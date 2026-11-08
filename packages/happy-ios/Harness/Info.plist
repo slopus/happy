@@ -25,6 +25,8 @@
 	<string>Allow Happy to use your microphone to talk with your coding agents.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Allow Happy Chat Harness to turn what you say into text.</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Allow Happy Chat Harness to see whether Music is playing during a call check.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Allow Happy Chat Harness to find and connect to local devices on your network.</string>
 	<key>UIApplicationSceneManifest</key>
@@ -32,6 +34,10 @@
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>
