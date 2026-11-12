@@ -110,6 +110,7 @@ import com.slopus.happy.ui.components.rememberReduceMotion
 import com.slopus.happy.ui.components.rememberThumbHash
 import com.slopus.happy.ui.home.BlockedDotColor
 import com.slopus.happy.ui.home.LocalHomeRowObserver
+import com.slopus.happy.ui.home.SwipeToArchive
 import com.slopus.happy.ui.home.UnreadDotColor
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
@@ -588,6 +589,8 @@ fun LazyListScope.agentHomeRows(
     onOpenAutomations: () -> Unit = {},
     onOpenWidgets: (String?) -> Unit = {},
     onOpenTeamPage: (AgentFeedRow) -> Unit = {},
+    /** A conversation row's swipe archives what its [AgentFeedRow.Conversation.archive] names; null offers no swipe. */
+    onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
 ) {
     val openers = HomeRowOpeners(onOpen, onOpenArtifacts, onOpenSurface, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox, onOpenAutomations, onOpenWidgets, onOpenTeamPage)
     items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: it::class }) { item ->
@@ -620,6 +623,7 @@ fun LazyListScope.agentHomeRows(
                 onOpenAutomations = onOpenAutomations,
                 onOpenWidgets = onOpenWidgets,
                 selectedKey = selected,
+                onArchive = onArchive,
             )
             is AgentHomeItem.Card -> LayoutWidgetCard(item, layout, motion) { onOpenWidgets(item.row.widget.id) }
             is AgentHomeItem.LayoutGap -> Spacer(
@@ -666,6 +670,7 @@ internal fun AgentHomeCardRow(
     onOpenWidgets: (String?) -> Unit = {},
     /** What the tablet's main panel shows ([MainPanelKey]), for the half of a split that opened it. */
     selectedKey: String? = null,
+    onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
@@ -687,7 +692,12 @@ internal fun AgentHomeCardRow(
             ActionMenu(held, remember(held) { if (held) layout.holdActions(item.row.key) else emptyList() }) { held = false }
         }
         when (val row = item.row) {
-            is AgentFeedRow.Conversation -> ConversationRow(row, onOpen, onHold)
+            // Swiped left, a row the person may archive uncovers Archive, as the server list's rows do.
+            is AgentFeedRow.Conversation -> SwipeToArchive(
+                enabled = onArchive != null && row.archive != null,
+                onArchive = { onArchive?.invoke(row) },
+                modifier = Modifier.fillMaxSize(),
+            ) { ConversationRow(row, onOpen, onHold) }
             is AgentFeedRow.Folder -> FolderRow(row)
             // In the layout a Space's entry leaves as any other does, from its hold.
             is AgentFeedRow.OpenSpace -> if (layout != null) PlaceRow(row.title, { PlaceMark(row) }, { onOpenSpace(row.id, row.preview) }, onLongClick = hold)
@@ -1200,6 +1210,7 @@ fun AgentHomeList(
     layout: HomeLayout? = null,
     onOpenAutomations: () -> Unit = {},
     onOpenWidgets: (String?) -> Unit = {},
+    onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
 ) {
     val opened = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
     val teamPages: (AgentFeedRow) -> Unit = LocalTeamPageOpener.current ?: {}
@@ -1225,7 +1236,7 @@ fun AgentHomeList(
             contentPadding = contentPadding,
         ) {
             header?.invoke(this)
-            agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging = messaging, adds = adds, onOpenInbox = onOpenInbox, layout = layout, onOpenAutomations = onOpenAutomations, onOpenWidgets = onOpenWidgets, onOpenTeamPage = teamPages)
+            agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging = messaging, adds = adds, onOpenInbox = onOpenInbox, layout = layout, onOpenAutomations = onOpenAutomations, onOpenWidgets = onOpenWidgets, onOpenTeamPage = teamPages, onArchive = onArchive)
             item(key = "bottom", contentType = "bottom") { bottom() }
         }
     }

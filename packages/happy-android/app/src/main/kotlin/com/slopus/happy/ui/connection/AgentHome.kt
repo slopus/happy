@@ -181,6 +181,12 @@ class AgentHomeActions(
     val onOpenArtifact: (ArtifactRef) -> Unit = {},
     /** Opens the person's Feed on this computer. */
     val onOpenFeed: () -> Unit = {},
+    /**
+     * Archives what a conversation row names ([AgentFeedRow.Conversation.archive],
+     * [com.slopus.happy.agent.AgentSession.archive]): its row goes at once and
+     * comes back if the computer refuses. Null offers no Archive.
+     */
+    val onArchive: (suspend (AgentFeedRow.Conversation) -> Unit)? = null,
     /** Signs a team server in again, once its sign-in expired (edge SSO). */
     val onSignIn: () -> Unit = {},
     /** Opens new work with "+"'s sheet up, for its first message's picture. */
@@ -329,6 +335,7 @@ fun AgentHomeScreen(
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
     val closeSearch = {
         focus.clearFocus()
         searching = false
@@ -450,6 +457,11 @@ fun AgentHomeScreen(
             else listOf(HoldAction(discardDraft, Ionicon.TrashOutline, destructive = true) { discard(taskId) })
         }
     }
+    // A row's swipe and its preview's menu archive alike, without waiting on the computer.
+    val archive: ((AgentFeedRow.Conversation) -> Unit)? = remember(actions.onArchive, scope) {
+        actions.onArchive?.let { run -> { row: AgentFeedRow.Conversation -> scope.launch { run(row) }; Unit } }
+    }
+    val archiveTitle = stringResource(R.string.session_archive_action)
     val previewBlur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     Box(Modifier.fillMaxSize()) {
         GlassBarLayout(
@@ -535,6 +547,7 @@ fun AgentHomeScreen(
                             onHold = preview?.let { { row, source -> chatPreview.open(row, source) } },
                             adds = actions.sectionAdds,
                             layout = layout,
+                            onArchive = archive,
                             // The list starts under the glass bar and scrolls on beneath it.
                             contentPadding = PaddingValues(top = top),
                             // The notice is the list's first row (iOS ba0d7da0e): it comes and goes as a row does, the rows it
@@ -668,7 +681,12 @@ fun AgentHomeScreen(
             }
         } }
         // Over the bar too: the whole screen blurs under a held row's preview.
-        if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, menu = { row -> layout?.holdActions(row.key).orEmpty() + actions.holdActions(row) + draftActions(row) }, content = preview)
+        if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, menu = { row ->
+                // The held row's own items, then Archive where the person may archive the row (a draft's is Discard).
+                layout?.holdActions(row.key).orEmpty() + actions.holdActions(row) + draftActions(row) + listOfNotNull(
+                    archive?.takeIf { row.archive != null && !row.draft }?.let { run -> HoldAction(archiveTitle, Ionicon.ArchiveOutline, destructive = true) { run(row) } },
+                )
+            }, content = preview)
         // Carrying a held row closes its preview: the row goes with the finger instead.
         if (layout != null) {
             val carried = layout.carried
@@ -1258,6 +1276,8 @@ private fun SignedInAgentHome(
                     else -> messaging?.onOpen?.invoke((place as com.slopus.happy.agent.HappyLink.MessagePlace.Channel).channelId)
                 }
             },
+            // Whoever may start work may archive it, as on desktop; a viewer's home has no Archive.
+            onArchive = if (canCompose) { row -> row.archive?.let { session.archive(it.kind, it.id) } } else null,
             onSignIn = { graph.agentConnections.accounts.value.firstOrNull { it.id == id }?.server?.let(onSignIn) },
             onVoice = voice.takeIf { canCompose },
             onOpenVaultItem = onOpenVaultItem,
