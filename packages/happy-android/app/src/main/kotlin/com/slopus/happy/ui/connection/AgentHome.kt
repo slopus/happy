@@ -120,6 +120,9 @@ import com.slopus.happy.connection.LinkState
 import com.slopus.happy.ui.chat.rememberShownLinkState
 import com.slopus.happy.ui.conversation.linkState
 import com.slopus.happy.ui.components.TopBar
+import com.slopus.happy.ui.components.Alert
+import com.slopus.happy.ui.components.AlertButton
+import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.GlassBarLayout
 import com.slopus.happy.ui.components.GlassSpec
 import com.slopus.happy.ui.components.HomeCardSpec
@@ -172,6 +175,13 @@ class AgentHomeActions(
      * comes back if the computer refuses. Null offers no Archive.
      */
     val onArchive: (suspend (AgentFeedRow.Conversation) -> Unit)? = null,
+    /**
+     * Archives the worktree's workspace a folder row names
+     * ([AgentFeedRow.Folder.archive], [com.slopus.happy.agent.AgentSession.archive]),
+     * once the person confirms: its row and chats go at once and come back if
+     * the computer refuses. Null offers no Archive workspace.
+     */
+    val onArchiveWorkspace: (suspend (AgentFeedRow.Folder) -> Unit)? = null,
     /** Signs a team server in again, once its sign-in expired (edge SSO). */
     val onSignIn: () -> Unit = {},
     /** Opens new work with "+"'s sheet up, for its first message's picture. */
@@ -288,6 +298,8 @@ fun AgentHomeScreen(
     var query by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
+    // The workspace whose Archive waits on the confirm: archiving one removes its folder for good.
+    var confirmingArchive by remember { mutableStateOf<AgentFeedRow.Folder?>(null) }
     val closeSearch = {
         focus.clearFocus()
         searching = false
@@ -459,6 +471,7 @@ fun AgentHomeScreen(
                             onHold = preview?.let { { row, source -> chatPreview.open(row, source) } },
                             pins = pins,
                             onArchive = archive,
+                            onArchiveWorkspace = actions.onArchiveWorkspace?.let { { folder: AgentFeedRow.Folder -> confirmingArchive = folder } },
                             // The list starts under the glass bar and scrolls on beneath it.
                             contentPadding = PaddingValues(top = top),
                             // The notice is the list's first row (iOS ba0d7da0e): it comes and goes as a row does, the rows it
@@ -579,6 +592,39 @@ fun AgentHomeScreen(
         )
         pins?.Dialogs()
     }
+    ArchiveWorkspaceDialog(
+        confirming = confirmingArchive,
+        onConfirm = { folder -> actions.onArchiveWorkspace?.let { archive -> scope.launch { archive(folder) } } },
+        onDismiss = { confirmingArchive = null },
+    )
+}
+
+/**
+ * Archiving a worktree's workspace, after its row's Archive workspace:
+ * "Archive “name”?" with what that does (its chats archived with it, the work
+ * in it stopped, its folder deleted, and no way back), Cancel or Archive in
+ * the error colour; the row and its chats then go at once (API.md,
+ * `POST /v0/workspaces/:workspaceId/archive`).
+ */
+@Composable
+private fun ArchiveWorkspaceDialog(
+    confirming: AgentFeedRow.Folder?,
+    onConfirm: (AgentFeedRow.Folder) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (confirming == null) return
+    HappyAlert(
+        Alert(
+            title = stringResource(R.string.agent_home_archive_workspace_title, confirming.name),
+            message = stringResource(R.string.agent_home_archive_workspace_message),
+            buttons = listOf(
+                AlertButton(stringResource(R.string.common_cancel)),
+                AlertButton(stringResource(R.string.session_archive_action), destructive = true) { onConfirm(confirming) },
+            ),
+            cancelable = false,
+        ),
+        onDismiss = onDismiss,
+    )
 }
 
 /** What home's page shows under the bar. */
@@ -975,6 +1021,8 @@ private fun SignedInAgentHome(
             onOpenFeed = onOpenFeed,
             // Whoever may start work may archive it, as on desktop; a viewer's home has no Archive.
             onArchive = if (canCompose) { row -> row.archive?.let { session.archive(it.kind, it.id) } } else null,
+            // A workspace too, after its confirm (desktop archives one from its sidebar row).
+            onArchiveWorkspace = if (canCompose) { row -> row.archive?.let { session.archive(it.kind, it.id) } } else null,
             onSignIn = { graph.agentConnections.accounts.value.firstOrNull { it.id == id }?.server?.let(onSignIn) },
             onVoice = voice.takeIf { canCompose },
             onOpenVaultItem = onOpenVaultItem,
