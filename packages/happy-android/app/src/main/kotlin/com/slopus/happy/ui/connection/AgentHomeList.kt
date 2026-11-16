@@ -591,6 +591,8 @@ fun LazyListScope.agentHomeRows(
     onOpenTeamPage: (AgentFeedRow) -> Unit = {},
     /** A conversation row's swipe archives what its [AgentFeedRow.Conversation.archive] names; null offers no swipe. */
     onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
+    /** A worktree workspace row's swipe asks to archive what its [AgentFeedRow.Folder.archive] names; null offers no swipe. */
+    onArchiveWorkspace: ((AgentFeedRow.Folder) -> Unit)? = null,
 ) {
     val openers = HomeRowOpeners(onOpen, onOpenArtifacts, onOpenSurface, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging, onOpenInbox, onOpenAutomations, onOpenWidgets, onOpenTeamPage)
     items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: it::class }) { item ->
@@ -624,6 +626,7 @@ fun LazyListScope.agentHomeRows(
                 onOpenWidgets = onOpenWidgets,
                 selectedKey = selected,
                 onArchive = onArchive,
+                onArchiveWorkspace = onArchiveWorkspace,
             )
             is AgentHomeItem.Card -> LayoutWidgetCard(item, layout, motion) { onOpenWidgets(item.row.widget.id) }
             is AgentHomeItem.LayoutGap -> Spacer(
@@ -671,6 +674,7 @@ internal fun AgentHomeCardRow(
     /** What the tablet's main panel shows ([MainPanelKey]), for the half of a split that opened it. */
     selectedKey: String? = null,
     onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
+    onArchiveWorkspace: ((AgentFeedRow.Folder) -> Unit)? = null,
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
@@ -698,7 +702,13 @@ internal fun AgentHomeCardRow(
                 onArchive = { onArchive?.invoke(row) },
                 modifier = Modifier.fillMaxSize(),
             ) { ConversationRow(row, onOpen, onHold) }
-            is AgentFeedRow.Folder -> FolderRow(row)
+            // Swiped left, a worktree's workspace uncovers Archive workspace, which asks before it archives (AgentHome).
+            is AgentFeedRow.Folder -> if (row.archive == null) FolderRow(row) else SwipeToArchive(
+                enabled = onArchiveWorkspace != null,
+                onArchive = { onArchiveWorkspace?.invoke(row) },
+                modifier = Modifier.fillMaxSize(),
+                workspace = true,
+            ) { FolderRow(row) }
             // In the layout a Space's entry leaves as any other does, from its hold.
             is AgentFeedRow.OpenSpace -> if (layout != null) PlaceRow(row.title, { PlaceMark(row) }, { onOpenSpace(row.id, row.preview) }, onLongClick = hold)
             else com.slopus.happy.ui.spaces.SpaceShortcut(row, { onOpenSpace(row.id, row.preview) }) { modifier, tap ->
@@ -1211,6 +1221,8 @@ fun AgentHomeList(
     onOpenAutomations: () -> Unit = {},
     onOpenWidgets: (String?) -> Unit = {},
     onArchive: ((AgentFeedRow.Conversation) -> Unit)? = null,
+    /** A worktree workspace row's swipe asks to archive it; null offers no swipe. */
+    onArchiveWorkspace: ((AgentFeedRow.Folder) -> Unit)? = null,
 ) {
     val opened = com.slopus.happy.ui.spaces.LocalOpenedSpaces.current
     val teamPages: (AgentFeedRow) -> Unit = LocalTeamPageOpener.current ?: {}
@@ -1236,7 +1248,7 @@ fun AgentHomeList(
             contentPadding = contentPadding,
         ) {
             header?.invoke(this)
-            agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging = messaging, adds = adds, onOpenInbox = onOpenInbox, layout = layout, onOpenAutomations = onOpenAutomations, onOpenWidgets = onOpenWidgets, onOpenTeamPage = teamPages, onArchive = onArchive)
+            agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, onOpenSpace, messaging = messaging, adds = adds, onOpenInbox = onOpenInbox, layout = layout, onOpenAutomations = onOpenAutomations, onOpenWidgets = onOpenWidgets, onOpenTeamPage = teamPages, onArchive = onArchive, onArchiveWorkspace = onArchiveWorkspace)
             item(key = "bottom", contentType = "bottom") { bottom() }
         }
     }
