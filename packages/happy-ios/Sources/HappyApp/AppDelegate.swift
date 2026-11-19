@@ -153,6 +153,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         coordinator?.context.account.agentConnections.location?.setActive(true)
         activeGuest?.setActive(true)
         PushNotifications.shared.appBecameActive()
+        // Siri learns the agents' names for the phrases that take one.
+        HappyShortcuts.updateAppShortcutParameters()
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {

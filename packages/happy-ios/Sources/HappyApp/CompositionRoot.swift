@@ -10,6 +10,9 @@ import UIKit
 /// defaults suites, and account stores in Application Support.
 @MainActor
 enum CompositionRoot {
+    /// A headless Siri launch shares the pending context with the first scene.
+    static var context: AppContext { callContext() }
+
     /// The app's context: the scene's, or one made for a call that rang
     /// before any scene connected (a launch for a VoIP push), which the
     /// scene then takes.
