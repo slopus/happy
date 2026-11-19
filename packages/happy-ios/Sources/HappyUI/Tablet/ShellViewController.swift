@@ -80,6 +80,11 @@ public final class ShellViewController: UIViewController {
     /// UIKit may announce its default columns before the expansion has
     /// applied the window's saved mode, including on a cold launch.
     private var restoringSidebar = false
+    /// The sidebar slides over the main panel rather than sits beside it
+    /// (`SplitRule.sidebar`, `.over`): a display that folds, open too thin.
+    private(set) var overlays = false
+    /// The display folds (iOS 27.1's hinge): an iPhone Duo.
+    private(set) var folds = false
     /// The voice call's bar across the window's top (`CallController`), and
     /// whether it shows. While it does, the content's safe area starts at its foot.
     let callBar = CallBarView()
@@ -375,7 +380,7 @@ public final class ShellViewController: UIViewController {
     private func rememberPhoneSidebar(hidden: Bool) {
         guard UIDevice.current.userInterfaceIdiom == .phone,
               Self.acceptsSidebarChoice(active: view.window?.windowScene?.activationState == .foregroundActive,
-                                        beside: isExpanded, moving: rewriting || resizing || restoringSidebar) else { return }
+                                        beside: isExpanded && !overlays, moving: rewriting || resizing || restoringSidebar) else { return }
         sidebarHidden = hidden
     }
 
@@ -392,6 +397,8 @@ public final class ShellViewController: UIViewController {
             main.setViewControllers([controller], animated: false)
         }
         followMainPanel()
+        // Over the main panel, the sidebar makes way for what it opened.
+        if overlays, let split, split.displayMode != .secondaryOnly { split.hide(.primary) }
     }
 
     /// The sidebar's button, first at the leading edge of the main panel's
@@ -481,10 +488,12 @@ public final class ShellViewController: UIViewController {
 
     /// The hinge moved (iOS 27.1, `UIHingeInteraction`): a display folded
     /// partway or flat again moves the sidebar's edge to the crease or back.
+    /// Its first update says whether the display folds at all.
     private func observeHinge() {
         #if compiler(>=6.4.1)
         if #available(iOS 27.1, *) {
-            view.addInteraction(UIHingeInteraction { [weak self] _, _ in
+            view.addInteraction(UIHingeInteraction { [weak self] _, update in
+                self?.folds = update.hinge != nil
                 // The division regions follow the hinge in the same update.
                 DispatchQueue.main.async { self?.updateMode(animated: true) }
             })
@@ -533,13 +542,25 @@ public final class ShellViewController: UIViewController {
                 resize()
             }
         }
-        let wanted = SplitRule.showsSplit(
+        let placement = SplitRule.sidebar(
             width: width,
             isRegularWidth: traitCollection.horizontalSizeClass == .regular,
             isRegularHeight: traitCollection.verticalSizeClass != .compact,
+            folds: folds,
             // A place an iPhone's drawer made the root has its home behind it.
             showsHome: Self.isHome(stack.first) || agentHome != nil || legacyHome != nil
         )
+        let wanted = placement != .none
+        if wanted, overlays != (placement == .over) {
+            overlays = placement == .over
+            split.preferredSplitBehavior = overlays ? .overlay : .tile
+            if isExpanded {
+                resizing = true
+                settle()
+                split.preferredDisplayMode = preferredMode
+                if !overlays { DispatchQueue.main.async { [weak self] in self?.restoreSidebar() } }
+            }
+        }
         let forcedCompact = split.traitOverrides.contains(UITraitHorizontalSizeClass.self)
         if wanted == forcedCompact {
             resizing = true
@@ -660,7 +681,7 @@ public final class ShellViewController: UIViewController {
     }
 
     private func restoreSidebar() {
-        guard let split, isExpanded else { return }
+        guard let split, isExpanded, !overlays else { return }
         UIView.performWithoutAnimation {
             let mode = preferredMode
             if split.preferredDisplayMode != mode { split.preferredDisplayMode = mode }
@@ -668,8 +689,11 @@ public final class ShellViewController: UIViewController {
         }
     }
 
+    /// Beside the main panel, as the person left it. Over it, put away,
+    /// unless the main panel has nothing to show.
     private var preferredMode: UISplitViewController.DisplayMode {
-        sidebarHidden ? .secondaryOnly : .oneBesideSecondary
+        if overlays { return main.viewControllers.first === placeholder ? .oneOverSecondary : .secondaryOnly }
+        return sidebarHidden ? .secondaryOnly : .oneBesideSecondary
     }
 
     public override func viewIsAppearing(_ animated: Bool) {
@@ -699,7 +723,7 @@ extension ShellViewController: UISplitViewControllerDelegate {
         }
         guard UIDevice.current.userInterfaceIdiom != .phone,
               Self.acceptsSidebarChoice(active: view.window?.windowScene?.activationState == .foregroundActive,
-                                        beside: isExpanded && !svc.isCollapsed,
+                                        beside: isExpanded && !overlays && !svc.isCollapsed,
                                         moving: rewriting || resizing || restoringSidebar) else { return }
         // iPad keeps UIKit's existing display-mode handling. On the Duo,
         // the explicit action above saves the choice instead.
