@@ -1,5 +1,7 @@
 package com.slopus.happy.conversation
 
+import com.slopus.happy.chat.markdown.MarkdownBlock
+import com.slopus.happy.chat.markdown.MessageMath
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.TransportResponse
 import kotlinx.coroutines.CompletableDeferred
@@ -94,6 +96,17 @@ class SideThreadsTest {
         assertEquals(listOf("/v0/agents/a1/side-questions"), computer.paths("POST"))
         assertEquals("Which file?", computer.requests.single().third!!["question"]!!.jsonPrimitive.content)
         assertNull("a first question has no history", computer.requests.single().third!!["history"])
+    }
+
+    @Test fun `an answer's math is read as the chat reads it`() = runTest {
+        val computer = Computer()
+        computer.post { answered("q1", "It grows as \$x^2\$.") }
+        val threads = threads(computer)
+        threads.ask("a1", "How fast?")
+        advanceUntilIdle()
+        val answer = threads.answers()!!.single() as SideAnswer.Answered
+        val spans = answer.blocks.filterIsInstance<MarkdownBlock.Text>().flatMap { it.content }
+        assertEquals(listOf(MessageMath("x^2", false)), spans.mapNotNull { it.math })
     }
 
     @Test fun `one still answering is collected until it is answered`() = runTest {

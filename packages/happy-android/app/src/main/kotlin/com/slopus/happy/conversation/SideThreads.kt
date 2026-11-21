@@ -1,6 +1,6 @@
 package com.slopus.happy.conversation
 
-import com.slopus.happy.chat.markdown.parseMarkdown
+import com.slopus.happy.chat.markdown.parseMessageMarkdown
 import com.slopus.happy.connection.AgentConnectionException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -172,7 +172,7 @@ class SideThreads(
                 is SideReply.Answered -> {
                     // Words that are only blank are no answer either.
                     val response = now.response?.takeIf { it.isNotBlank() }
-                    return SideAnswer.Answered(response, now.synthetic, response?.takeIf { !now.synthetic }?.let { parseMarkdown(it) }.orEmpty())
+                    return SideAnswer.Answered(response, now.synthetic, response?.takeIf { !now.synthetic }?.let { parseMessageMarkdown(it) }.orEmpty())
                 }
                 is SideReply.Failed -> return SideAnswer.Failed(now.error.takeIf { it.isNotBlank() }?.let(Problem::Said) ?: Problem.Unknown)
                 is SideReply.Answering -> {
