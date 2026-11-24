@@ -36,9 +36,11 @@ public struct AgentConnection: Codable, Equatable, Sendable, Identifiable {
     /// through a restart; nil (not false) when it isn't, so what earlier
     /// builds saved reads as it was.
     public var waitlisted: Bool? = nil
-    /// The team user a pairing belongs to, as its daemon says
-    /// (`SyncEngine.Computer.owner`), once read; nil for a computer of
-    /// the person's own. A sign-in's member is in its credentials.
+    /// The team user this connection is on its server, as the server's
+    /// bootstrap says (`SyncEngine.Computer.owner`), once read; nil on a
+    /// computer of the person's own. It is who a pairing's pushes name
+    /// (`AgentConnections.pushMember`); a sign-in's member is in its
+    /// credentials.
     public var member: String? = nil
 
     public init(id: String, name: String, addedAt: Date = Date()) {
