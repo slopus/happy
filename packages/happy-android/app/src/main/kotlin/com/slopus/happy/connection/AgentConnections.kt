@@ -49,6 +49,8 @@ data class AgentConnection(
     val protocol: Int? = null,
     /** A Happy Cloud server's state for its members, as its last refusal or `GET /v0/server/access` said: waitlisted or banned, home is that screen. */
     val access: ServerAccess = ServerAccess.Active,
+    /** Health's `capabilities.pushRegistrations` when last read: the server keeps phones to notify (`/v0/cloud/push`). */
+    val pushRegistrations: Boolean = false,
 ) {
     /**
      * A team server's session ended (not just a name owed): the phone shows

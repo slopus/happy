@@ -32,6 +32,8 @@ data class AgentInfo(
     val systemMonitorSurfaces: Boolean = false,
     /** Health's `capabilities.hostSystemMonitor`: `GET /v0/system-monitor` reads the machine with no Surface. */
     val hostSystemMonitor: Boolean = false,
+    /** Health's `capabilities.pushRegistrations`; null when health wasn't read, and what is known stays. */
+    val pushRegistrations: Boolean? = null,
 )
 
 /** What `/v0/node/avatar` answered. The ETag, not the ThumbHash, says which bytes these are. */
