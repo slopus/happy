@@ -340,7 +340,9 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
   - **Presentation.** In the foreground a push only sets the badge and goes
     in the list. When the app is inactive or in the background, it shows
     in full.
-  - **Opening.** A tap (default action only, once per request id) reads
+  - **Opening.** A tap (default action only, once per delivered
+    notification: request id and delivery time, since a push with a collapse
+    id arrives under the same request id every time) reads
     `sessionId`, or a `url` naming `/session/<id>`, from the payload's
     `body`, then calls `AppCoordinator.openSession(fromNotification:)`:
     - if another signed-in account's store holds the session
