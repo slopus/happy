@@ -25,6 +25,8 @@
     <string name="scan_account_code_elsewhere">Questo codice collega un nuovo dispositivo. Scansionalo da Impostazioni › Backup e ripristino › Collega nuovo dispositivo.</string>
     <string name="scan_pairing_unavailable">Questo codice collega Happy Agent. Usa Aggiungi nel menu account della home.</string>
     <string name="scan_close">Chiudi</string>
+    <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
+    <string name="toast_close">Chiudi</string>
     <string name="scan_hint">Inquadra il codice QR con la fotocamera</string>
     <string name="scan_open_settings">Apri impostazioni</string>
     <string name="scan_torch_on">Accendi la torcia</string>

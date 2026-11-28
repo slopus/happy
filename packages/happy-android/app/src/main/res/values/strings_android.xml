@@ -39,6 +39,8 @@
 
     <!-- The QR scanner (ui/connect/QrScannerScreen.kt); happy-app uses Google Code Scanner's. -->
     <string name="scan_close">Close</string>
+    <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
+    <string name="toast_close">Close</string>
     <string name="scan_hint">Point the camera at the QR code</string>
     <string name="scan_open_settings">Open Settings</string>
     <string name="scan_torch_on">Turn on flashlight</string>

@@ -23,6 +23,8 @@
     <string name="scan_account_code_elsewhere">このコードは新しいデバイスをリンクします。「設定 › バックアップと復元 › 新しいデバイスをリンク」からスキャンしてください。</string>
     <string name="scan_pairing_unavailable">このコードは Happy Agent を接続します。ホームのアカウントメニューにある「追加」を使ってください。</string>
     <string name="scan_close">閉じる</string>
+    <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
+    <string name="toast_close">閉じる</string>
     <string name="scan_hint">カメラを QR コードに向けてください</string>
     <string name="scan_open_settings">設定を開く</string>
     <string name="scan_torch_on">ライトをオン</string>
