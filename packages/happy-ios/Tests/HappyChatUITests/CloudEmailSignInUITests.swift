@@ -6,7 +6,7 @@ import XCTest
 /// isn't set up for, the address, the code step, Change email, a wrong
 /// code, wrong codes until Verify waits, and the right code to Join a
 /// server; and an invite link from its invite to its server, the code
-/// pasted. Runs only with `TEST_RUNNER_HAPPY_CLOUD_EMAIL_MOCK` set to the
+/// pasted with the field's edit menu. Runs only with `TEST_RUNNER_HAPPY_CLOUD_EMAIL_MOCK` set to the
 /// mock's origin as the phone reaches it (`http://<this Mac>:8790`).
 @MainActor
 final class CloudEmailSignInUITests: XCTestCase {
@@ -67,11 +67,11 @@ final class CloudEmailSignInUITests: XCTestCase {
         replace(address, with: "steve@unsupported.test")
         app.buttons["cloud-email-send"].tap()
         // The first request may wait on the local network prompt; ask again once allowed.
-        if !label("cloud-email-status", becomes: "Email sign-in isn’t available yet. Sign in with Apple or GitHub.", timeout: 8) {
+        if !label("warning-toast-text", becomes: "Email sign-in isn’t available yet. Sign in with Apple or GitHub.", timeout: 8) {
             allowLocalNetwork()
             app.buttons["cloud-email-send"].tap()
         }
-        XCTAssertTrue(label("cloud-email-status", becomes: "Email sign-in isn’t available yet. Sign in with Apple or GitHub."), "email sign-in not set up isn't said")
+        XCTAssertTrue(label("warning-toast-text", becomes: "Email sign-in isn’t available yet. Sign in with Apple or GitHub."), "email sign-in not set up isn't said")
         keep("01-unsupported")
 
         replace(address, with: "steve@example.com")
@@ -92,13 +92,16 @@ final class CloudEmailSignInUITests: XCTestCase {
 
         code.tap()
         code.typeText("000000")
-        XCTAssertTrue(label("cloud-email-code-status", becomes: "That code didn't work."), "a wrong code isn't said")
+        XCTAssertTrue(label("warning-toast-text", becomes: "That code didn't work."), "a wrong code isn't said")
+        XCTAssertTrue(app.buttons["warning-toast-close"].exists, "the toast has no close button")
         keep("04-wrong-code")
+        app.buttons["warning-toast-close"].tap()
+        XCTAssertTrue(until(5) { !self.element("warning-toast-text").exists || !self.element("warning-toast-text").isHittable }, "the toast didn't close")
 
         code.typeText("111111")
-        XCTAssertTrue(label("cloud-email-code-status", becomes: "That code didn't work."))
+        XCTAssertTrue(label("warning-toast-text", becomes: "That code didn't work."))
         code.typeText("222222")
-        XCTAssertTrue(label("cloud-email-code-status", becomes: "Too many wrong codes. Wait a moment and try again."), "the wait isn't said")
+        XCTAssertTrue(label("warning-toast-text", becomes: "Too many wrong codes. Wait a moment and try again."), "the wait isn't said")
         XCTAssertTrue(app.buttons["cloud-email-verify"].label.hasPrefix("Verify in 0:"))
         keep("05-rate-limited")
 
@@ -137,13 +140,26 @@ final class CloudEmailSignInUITests: XCTestCase {
         return done()
     }
 
+    /// The field's own edit menu, and Paste in it.
+    private func pasteWithTheEditMenu(into field: XCUIElement) {
+        let paste = app.menuItems["Paste"]
+        for _ in 0..<3 where !paste.exists {
+            field.tap()
+            if !paste.waitForExistence(timeout: 2) { field.press(forDuration: 1.2) }
+            _ = paste.waitForExistence(timeout: 2)
+        }
+        XCTAssertTrue(paste.exists, "the field's edit menu offers no Paste")
+        paste.tap()
+        // iOS may still ask once in a test runner's simulator.
+        for button in ["Allow Paste"] where springboard.alerts.buttons[button].waitForExistence(timeout: 1) { springboard.alerts.buttons[button].tap() }
+    }
+
     /// An invite link, end to end against scripts/cloud-email-mock: the
     /// invite is shown before any sign-in; Sign in to join opens the
-    /// sign-in; the code, copied in another app, goes in with iOS's Paste
-    /// (a real tap on `UIPasteControl`, which nothing in the app's own
-    /// process can stand in for) and signs in; and the invite is then taken
-    /// with no second tap, on to Connecting. Coming back from the other app
-    /// finds the code step as it was, its field holding the keyboard.
+    /// sign-in; the code, copied in another app as an email says it, goes
+    /// in with the field's own edit menu (the step has no Paste button of
+    /// its own) and signs in; and the invite is then taken with no second
+    /// tap, on to Connecting.
     func testAnInviteIsShownThenJoinedWithAPastedCode() throws {
         guard let mock = ProcessInfo.processInfo.environment["HAPPY_CLOUD_EMAIL_MOCK"] else { throw XCTSkip("no cloud email mock") }
         app.launchArguments = ["-screen", "cloud", "-cloudScreen", "invite", "-cloudName", "happy://cloud/join#q7Xk2_bN-9vLmR4tY8wE1zA6sD3fG5hJ0kP2oI9uYtR",
@@ -174,28 +190,19 @@ final class CloudEmailSignInUITests: XCTestCase {
             app.buttons["cloud-email-send"].tap()
         }
         XCTAssertTrue(code.waitForExistence(timeout: 15), "no code step")
-        let paste = first([element("cloud-email-paste"), app.buttons["Paste"]])
-        XCTAssertTrue(paste.waitForExistence(timeout: 5), "no Paste on the code step")
+        XCTAssertFalse(element("cloud-email-paste").exists, "the step has a Paste button of its own")
+        XCTAssertFalse(app.buttons["Open Mail"].exists)
+        // Verify, then Resend code, then Change email.
+        let verify = app.buttons["cloud-email-verify"].frame, resend = app.buttons["cloud-email-resend"].frame, change = app.buttons["cloud-email-change"].frame
+        XCTAssertLessThan(verify.maxY, resend.minY + 1)
+        XCTAssertLessThan(resend.maxY, change.minY + 1)
         sleep(1)
         keep("11-code-step")
 
-        // Something copied that holds no code: Paste says so.
-        code.typeText("12")
-        copyElsewhere("See you at 9")
-        XCTAssertTrue(until(5) { (code.value(forKey: "hasKeyboardFocus") as? Bool) == true }, "back in the app, the code field lost the keyboard")
-        XCTAssertEqual(code.value as? String, "12", "back in the app, the step isn't as it was left")
-        XCTAssertTrue(app.keyboards.firstMatch.exists)
-        paste.tap()
-        XCTAssertTrue(label("cloud-email-code-status", becomes: "No 6-digit code to paste. Copy it from the email first."), "text without a code isn't said")
-        XCTAssertEqual(code.value as? String, "12")
-        keep("12-nothing-to-paste")
-
-        // The code as an email says it.
+        // The code as an email says it, copied elsewhere, pasted with the
+        // field's edit menu.
         copyElsewhere("Your Happy sign-in code is 123456. It expires in 10 minutes.")
-        XCTAssertTrue(until(5) { (code.value(forKey: "hasKeyboardFocus") as? Bool) == true })
-        sleep(1)
-        keep("13-back-with-the-code-copied")
-        paste.tap()
+        pasteWithTheEditMenu(into: code)
 
         // Signed in: the invite is taken at once, and goes on to its server.
         XCTAssertTrue(element("cloud-connecting").waitForExistence(timeout: 20), "the pasted code didn't sign in and join")

@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import HappyCore
+import HappyLayout
 @testable import HappyUI
 import UIKit
 import XCTest
@@ -52,6 +53,9 @@ final class CloudEmailScreensTests: XCTestCase {
     }
 
     override func tearDown() {
+        // A step left on screen holds the keyboard: put away, so the next
+        // test's screen isn't laid out over it.
+        window?.endEditing(true)
         window?.isHidden = true
         window = nil
         CloudScreens.account = nil
@@ -75,6 +79,16 @@ final class CloudEmailScreensTests: XCTestCase {
 
     private func type(_ text: String, into field: CloudField) {
         field.text.text = text
+        (field.text.delegate as? CloudEmailStepViewController)?.edited()
+    }
+
+    /// `text` put in after what the field holds, whole, as the edit menu's
+    /// Paste and the keyboard's suggestion put it: the field changes, then
+    /// says so (`.editingChanged`, whose action is `edited`; a control's
+    /// actions aren't delivered without an app), which is all the step
+    /// hears of either.
+    private func arrive(_ text: String, in field: CloudField) {
+        field.text.text = (field.text.text ?? "") + text
         (field.text.delegate as? CloudEmailStepViewController)?.edited()
     }
 
@@ -115,15 +129,18 @@ final class CloudEmailScreensTests: XCTestCase {
         type(" steve@example.com ", into: screen.field)
         XCTAssertTrue(screen.primary.isEnabled)
         screen.primary.tapped()
-        await settle { !screen.primary.isLoading && !screen.status.string.isEmpty }
-        XCTAssertEqual(screen.status.string, "Email sign-in isn’t available yet. Sign in with Apple or GitHub.")
+        let resting = stepFrames(screen)
+        await settle { !screen.primary.isLoading && screen.toast.isShowing }
+        XCTAssertEqual(screen.toast.message, "Email sign-in isn’t available yet. Sign in with Apple or GitHub.")
+        screen.view.layoutIfNeeded()
+        XCTAssertEqual(stepFrames(screen), resting, "said over the step: nothing on it moved")
         let first = await http.bodies("POST /v2/auth/email/start")
         XCTAssertEqual(first, [["email": "steve@example.com"]])
 
         await http.answer("POST /v2/auth/email/start", 429, #"{"code":"rate_limited","error":"Too many codes requested.","retryAfter":45}"#, headers: ["Retry-After": "45"])
         screen.primary.tapped()
-        await settle { screen.status.string == "Too many codes requested." && !screen.primary.isLoading }
-        XCTAssertEqual(screen.status.string, "Too many codes requested.")
+        await settle { screen.toast.message == "Too many codes requested." && !screen.primary.isLoading }
+        XCTAssertEqual(screen.toast.message, "Too many codes requested.", "the newer one in the first's place")
         XCTAssertEqual(screen.primary.title, "Send code in 0:45")
         XCTAssertFalse(screen.primary.isEnabled)
         clock.now += 45
@@ -137,7 +154,8 @@ final class CloudEmailScreensTests: XCTestCase {
         let code = try XCTUnwrap(navigation.topViewController as? CloudEmailCodeViewController)
         XCTAssertEqual(code.email, "steve@example.com")
         XCTAssertEqual(code.bodyLabel.string, "Enter the 6-digit code we sent to steve@example.com.")
-        XCTAssertEqual(screen.status.string, "")
+        XCTAssertFalse(screen.toast.isShowing, "trying again took it away")
+        XCTAssertFalse(code.toast.isShowing)
     }
 
     /// The code step: a one-time-code field taking six digits and checking
@@ -162,22 +180,27 @@ final class CloudEmailScreensTests: XCTestCase {
         XCTAssertFalse(screen.primary.isEnabled)
 
         await http.answer("POST /v2/auth/email/verify", 400, #"{"code":"invalid_code","error":"That code didn't work."}"#)
-        type("12 34", into: screen.field)
+        type("1234", into: screen.field)
         XCTAssertEqual(screen.field.text.text, "1234")
         XCTAssertFalse(screen.primary.isEnabled)
-        type("12 34 56 7", into: screen.field)
-        XCTAssertEqual(screen.field.text.text, "123456", "six digits at most")
-        await settle { screen.status.string == "That code didn't work." && !screen.primary.isLoading }
-        XCTAssertEqual(screen.status.string, "That code didn't work.")
+        type("12 34 56", into: screen.field)
+        XCTAssertEqual(screen.field.text.text, "123456", "its six digits")
+        await settle { screen.toast.message == "That code didn't work." && !screen.primary.isLoading }
+        XCTAssertEqual(screen.toast.message, "That code didn't work.")
         XCTAssertEqual(screen.field.text.text, "", "a wrong code is cleared for the next")
         let tried = await http.bodies("POST /v2/auth/email/verify")
         XCTAssertEqual(tried, [["email": "steve@example.com", "code": "123456"]])
 
         await http.answer("POST /v2/auth/email/verify", 429, #"{"code":"rate_limited","error":"Too many wrong codes.","retryAfter":30}"#)
         type("222222", into: screen.field)
-        await settle { screen.status.string == "Too many wrong codes." && !screen.primary.isLoading }
+        await settle { screen.toast.message == "Too many wrong codes." && !screen.primary.isLoading }
+        XCTAssertEqual(screen.toast.message, "Too many wrong codes.")
         XCTAssertEqual(screen.primary.title, "Verify in 0:30")
         XCTAssertFalse(screen.primary.isEnabled)
+        XCTAssertEqual(screen.field.text.text, "222222", "the code waits with it")
+        // A key past the sixth changes nothing and asks nothing again.
+        type("2222223", into: screen.field)
+        XCTAssertEqual(screen.field.text.text, "222222")
 
         clock.now += 60
         screen.update()
@@ -188,8 +211,10 @@ final class CloudEmailScreensTests: XCTestCase {
 
         await http.answer("POST /v2/auth/email/start", 202, "{}")
         screen.secondary?.tapped()
-        await settle { screen.status.string == "We sent a new code." && screen.secondary?.isLoading == false }
-        XCTAssertEqual(screen.secondary?.title, "Resend code in 1:00")
+        await settle { screen.secondary?.title == "Resend code in 1:00" && screen.secondary?.isLoading == false }
+        XCTAssertEqual(screen.secondary?.title, "Resend code in 1:00", "its countdown starting again says a code went")
+        XCTAssertFalse(screen.toast.isShowing, "nothing went wrong: no toast")
+        XCTAssertEqual(screen.field.text.text, "", "the old code is no use")
         XCTAssertEqual(screen.secondary?.isEnabled, false)
         let resent = await http.bodies("POST /v2/auth/email/start")
         XCTAssertEqual(resent, [["email": "steve@example.com"]])
@@ -208,191 +233,174 @@ final class CloudEmailScreensTests: XCTestCase {
         XCTAssertEqual(listed?.headers["Authorization"], "Bearer \(pass)")
     }
 
-    func testChangeEmailGoesBackToTheAddress() async {
+    func testChangeEmailGoesBackToTheAddress() async throws {
         let address = CloudEmailViewController(context: context(), http: EmailHTTP())
         let screen = CloudEmailCodeViewController(context: context(), email: "steve@example.com", http: EmailHTTP(), sentAt: Date())
         let navigation = UINavigationController(rootViewController: address)
         navigation.pushViewController(screen, animated: false)
         show(navigation)
         screen.loadViewIfNeeded()
-        XCTAssertEqual(screen.change.title, "Change email")
-        screen.change.tapped()
+        let change = try XCTUnwrap(screen.change)
+        XCTAssertEqual(change.title, "Change email")
+        change.tapped()
         await settle { navigation.topViewController === address }
         XCTAssertTrue(navigation.topViewController === address)
     }
 
-    // MARK: A code read in another mail app
+    // MARK: The code step's layout, its toast, and text that arrives whole
 
-    /// The code step on screen over `http`, with the mail apps `installed`.
-    private func codeStep(_ http: EmailHTTP, installed: Set<String> = []) -> (CloudEmailCodeViewController, UINavigationController, opened: () -> [URL]) {
-        final class Opened { var urls: [URL] = [] }
-        let opened = Opened()
+    /// The code step on screen over `http`.
+    private func codeStep(_ http: EmailHTTP) -> (CloudEmailCodeViewController, UINavigationController) {
         let address = CloudEmailViewController(context: context(), http: http)
         let screen = CloudEmailCodeViewController(context: context(), email: "steve@example.com", http: http, sentAt: Date())
-        screen.canOpen = { installed.contains($0.scheme ?? "") }
-        screen.open = { opened.urls.append($0) }
         let navigation = UINavigationController(rootViewController: address)
         navigation.pushViewController(screen, animated: false)
         show(navigation)
         screen.view.layoutIfNeeded()
-        return (screen, navigation, { opened.urls })
+        return (screen, navigation)
     }
 
-    /// Where the step's parts sit, in the screen, once Paste has the size
-    /// iOS gives it a moment after it is made (it draws nothing before).
-    private func restingFrames(_ screen: CloudEmailCodeViewController) async -> [CGRect] {
-        for _ in 0..<100 where screen.paste.intrinsicContentSize.width <= 0 {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        screen.view.layoutIfNeeded()
-        return frames(screen)
-    }
-
-    private func frames(_ screen: CloudEmailCodeViewController) -> [CGRect] {
-        ([screen.titleLabel, screen.bodyLabel, screen.field, screen.field.text, screen.paste, screen.status, screen.change, screen.primary, screen.secondary] as [UIView?])
+    /// Where a step's parts sit, in the screen.
+    private func stepFrames(_ screen: CloudEmailStepViewController) -> [CGRect] {
+        ([screen.titleLabel, screen.bodyLabel, screen.field, screen.field.text, screen.primary, screen.secondary, screen.tertiary] as [UIView?])
             .compactMap { $0 }.map { $0.convert($0.bounds, to: screen.view) }
     }
 
-    /// Paste is iOS's own control, in the field at its right end, and is
-    /// there from the start: no pasteboard is read to decide it, and the
-    /// text keeps clear of it.
-    func testPasteIsInTheFieldFromTheStart() async {
-        let (screen, _, _) = codeStep(EmailHTTP())
-        XCTAssertIdentical(screen.paste.superview, screen.field)
-        XCTAssertIdentical(screen.paste.target as AnyObject, screen.pasteTarget)
-        XCTAssertFalse(screen.paste.isHidden)
-        XCTAssertEqual(screen.paste.configuration.displayMode, .labelOnly)
-        XCTAssertEqual(screen.pasteTarget.pasteConfiguration?.acceptableTypeIdentifiers.isEmpty, false)
-        XCTAssertEqual(screen.field.text.clearButtonMode, .never, "nothing else sits where Paste is")
-        let paste = screen.paste.frame, text = screen.field.text.frame, field = screen.field.bounds
-        XCTAssertGreaterThan(paste.width, 0)
-        XCTAssertGreaterThanOrEqual(paste.height, 28, "big enough to tap")
-        XCTAssertEqual(paste.maxX, field.maxX - 10, accuracy: 0.5)
-        XCTAssertEqual(paste.midY, field.midY, accuracy: 0.5)
-        XCTAssertEqual(text.maxX, paste.minX - 8, accuracy: 0.5, "the code ends before Paste")
-        XCTAssertGreaterThan(text.width, 150, "six digits have their room")
+    /// Under the field: Verify, then Resend code with its countdown, then
+    /// Change email, the way out, last. Nothing else is on the step: no
+    /// Paste button, no links to mail apps, no line kept for an error.
+    func testVerifyThenResendThenChangeEmail() async throws {
+        let (screen, _) = codeStep(EmailHTTP())
+        let field = screen.field.convert(screen.field.bounds, to: screen.view)
+        let verify = screen.primary.convert(screen.primary.bounds, to: screen.view)
+        let resend = try XCTUnwrap(screen.secondary), change = try XCTUnwrap(screen.tertiary)
+        XCTAssertEqual(screen.primary.title, "Verify")
+        XCTAssertEqual(resend.title, "Resend code in 1:00")
+        XCTAssertEqual(change.title, "Change email")
+        let resendFrame = resend.convert(resend.bounds, to: screen.view), changeFrame = change.convert(change.bounds, to: screen.view)
+        XCTAssertLessThan(field.maxY, verify.minY)
+        XCTAssertEqual(resendFrame.minY, verify.maxY + 4, accuracy: 0.5, "Resend code right under Verify")
+        XCTAssertEqual(changeFrame.minY, resendFrame.maxY + 4, accuracy: 0.5, "Change email closes the column")
+        XCTAssertEqual(resendFrame.midX, verify.midX, accuracy: 0.5)
+        XCTAssertEqual(changeFrame.midX, verify.midX, accuracy: 0.5)
+        XCTAssertLessThanOrEqual(changeFrame.maxY, screen.view.bounds.maxY - screen.view.safeAreaInsets.bottom)
+        XCTAssertEqual(screen.field.subviews.filter { $0 is UIControl }.count, 1, "the field holds its text and no button")
+        XCTAssertEqual(screen.content.subviews.count, 1, "the field alone: \(screen.content.subviews)")
+        XCTAssertFalse(screen.view.recursiveSubviews.contains { $0 is UIPasteControl })
     }
 
-    /// What Paste hands over: the code is taken out of whatever was copied
-    /// and checked as a typed one is, with no tap on Verify.
-    func testPastedTextWithACodeIsCheckedAtOnce() async throws {
+    /// What went wrong is a toast over the top of the step, under the bar:
+    /// amber, regular text, with a close button. Nothing on the step moves
+    /// when it comes, when its words change, or when it goes; it goes at
+    /// its close button, at the next key, and when the step leaves.
+    func testAnErrorIsAToastThatMovesNothing() async throws {
         let http = EmailHTTP()
         await http.answer("POST /v2/auth/email/verify", 400, #"{"code":"invalid_code","error":"That code didn't work."}"#)
-        let (screen, _, _) = codeStep(http)
-        let before = await restingFrames(screen)
-        screen.pasteTarget.paste(itemProviders: [NSItemProvider(object: "Your Happy sign-in code is 428913. It expires in 10 minutes." as NSString)])
+        let (screen, navigation) = codeStep(http)
+        let resting = stepFrames(screen)
+        XCTAssertFalse(screen.toast.isShowing)
+        XCTAssertTrue(screen.toast.isHidden)
+        XCTAssertFalse(screen.toast.point(inside: CGPoint(x: 195, y: 120), with: nil), "away, it takes no touch")
+
+        type("123456", into: screen.field)
+        await settle { screen.toast.isShowing && !screen.primary.isLoading }
+        screen.view.layoutIfNeeded()
+        XCTAssertEqual(screen.toast.message, "That code didn't work.")
+        XCTAssertEqual(screen.toast.label.string, "That code didn't work.")
+        XCTAssertEqual(stepFrames(screen), resting, "the toast lies over the step")
+        XCTAssertIdentical(screen.toast.superview, screen.view)
+        XCTAssertIdentical(screen.view.subviews.last, screen.toast, "over everything on the step")
+        let card = screen.toast.cardFrame
+        XCTAssertEqual(card.minY, screen.view.safeAreaInsets.top + 8, accuracy: 0.5, "under the bar, in the safe area")
+        XCTAssertEqual(card.minX, 16, accuracy: 0.5)
+        XCTAssertEqual(card.maxX, screen.view.bounds.maxX - 16, accuracy: 0.5)
+        XCTAssertEqual(screen.toast.label.style.face, .regular, "regular text")
+        XCTAssertEqual(screen.toast.label.color, Palette.warningToastText)
+        XCTAssertNotEqual(screen.toast.label.color, Palette.textDestructive, "not red")
+        let label = screen.toast.label.convert(screen.toast.label.bounds, to: screen.view), close = screen.toast.close.convert(screen.toast.close.bounds, to: screen.view)
+        XCTAssertTrue(card.contains(label), "its words are inside it")
+        XCTAssertGreaterThanOrEqual(label.height, screen.toast.label.measurable.height(fitting: label.width) - 0.5, "none cut off")
+        XCTAssertLessThanOrEqual(label.maxX, close.minX + 0.5)
+        XCTAssertEqual(close.size, CGSize(width: 44, height: 44), "a finger's room")
+        XCTAssertEqual(screen.toast.close.accessibilityLabel, "Close")
+        XCTAssertTrue(screen.toast.point(inside: CGPoint(x: card.midX, y: card.midY), with: nil))
+        XCTAssertFalse(screen.toast.point(inside: CGPoint(x: card.midX, y: card.maxY + 40), with: nil), "the step under the rest stays live")
+
+        // A longer one: taller, still whole.
+        screen.say("Happy Cloud couldn’t send or check codes just now. Try again in a moment. If this keeps happening, check your connection.")
+        screen.view.layoutIfNeeded()
+        let tall = screen.toast.cardFrame, words = screen.toast.label.convert(screen.toast.label.bounds, to: screen.view)
+        XCTAssertGreaterThan(tall.height, card.height, "more lines, more room")
+        XCTAssertEqual(tall.minY, card.minY, "from the same place")
+        XCTAssertTrue(tall.contains(words))
+        XCTAssertGreaterThanOrEqual(words.height, screen.toast.label.measurable.height(fitting: words.width) - 0.5)
+        XCTAssertEqual(stepFrames(screen), resting)
+
+        // Its close button.
+        screen.toast.close.sendActions(for: .primaryActionTriggered)
+        XCTAssertFalse(screen.toast.isShowing)
+        screen.view.layoutIfNeeded()
+        XCTAssertEqual(stepFrames(screen), resting)
+
+        // The next key.
+        screen.say("That code didn't work.")
+        XCTAssertTrue(screen.toast.isShowing)
+        type("1", into: screen.field)
+        XCTAssertFalse(screen.toast.isShowing, "typing again took it away")
+
+        // Leaving the step.
+        screen.say("That code didn't work.")
+        navigation.popViewController(animated: false)
+        await settle { navigation.topViewController !== screen && screen.viewIfLoaded?.window == nil }
+        XCTAssertFalse(screen.toast.isShowing, "gone with the step")
+    }
+
+    /// Text that arrives in the field whole, by iOS's own means (the edit
+    /// menu's Paste, the code iOS suggests over the keyboard): the code in
+    /// it is what the field then holds, checked as typing the sixth digit
+    /// checks it. The app reads no pasteboard itself. (The edit menu's
+    /// Paste itself, from another app's copy, is `CloudEmailSignInUITests`:
+    /// a test's own read of the pasteboard is what iOS asks about.)
+    func testTextArrivingWholeIsReadForItsCode() async throws {
+        let http = EmailHTTP()
+        await http.answer("POST /v2/auth/email/verify", 400, #"{"code":"invalid_code","error":"That code didn't work."}"#)
+        let (screen, _) = codeStep(http)
+        XCTAssertTrue(screen.field.text.isMember(of: UITextField.self), "a plain text field: iOS's suggestion and its edit menu reach it")
+        XCTAssertIdentical(screen.field.text.delegate, screen)
+
+        XCTAssertEqual(screen.field.text.actions(forTarget: screen, forControlEvent: .editingChanged), ["edited"], "the step hears every edit of the field")
+        arrive("Your Happy sign-in code is 493021. It expires in 10 minutes.", in: screen.field)
+        XCTAssertEqual(screen.field.text.text, "493021", "the code alone")
         await settle { await http.requests.count == 1 }
         let tried = await http.bodies("POST /v2/auth/email/verify")
-        XCTAssertEqual(tried, [["email": "steve@example.com", "code": "428913"]], "the code alone, sent as typing it sends it")
-        await settle { screen.status.string == "That code didn't work." && !screen.primary.isLoading }
-        XCTAssertEqual(screen.status.string, "That code didn't work.")
+        XCTAssertEqual(tried, [["email": "steve@example.com", "code": "493021"]], "sent with no tap on Verify")
+        await settle { screen.toast.isShowing && !screen.primary.isLoading }
         XCTAssertEqual(screen.field.text.text, "", "a wrong code is cleared for the next, as a typed one is")
-        screen.view.layoutIfNeeded()
-        XCTAssertEqual(frames(screen), before, "nothing moved")
 
-        // The right one signs in.
+        // Text with no code in it puts nothing in and asks nothing.
+        type("12", into: screen.field)
+        for text in ["hello", "See you at 9", "https://example.com/1234567", "call 555 0100 2368"] {
+            arrive(text, in: screen.field)
+            XCTAssertEqual(screen.field.text.text, "12", text)
+        }
+        let asked = await http.requests.count
+        XCTAssertEqual(asked, 1)
+
+        // The right one, spaced as some emails write it, signs in.
         let pass = Self.jwt(audience: HappyCloud.api + "/")
         await http.answer("POST /v2/auth/email/verify", 200, #"{"id_token":"\#(Self.jwt(audience: "happy"))","expires_in":300}"#)
         await http.answer("POST /v1/session", 200, #"{"access_token":"\#(pass)","refresh_token":"ar1","expires_in":3600}"#)
-        screen.pasted("123 456")
+        type("", into: screen.field)
+        arrive("123 456", in: screen.field)
         XCTAssertEqual(screen.field.text.text, "123456")
         await settle { CloudScreens.account != nil }
         XCTAssertNotNil(CloudScreens.account, "signed in from the pasted code")
         let sent = await http.bodies("POST /v2/auth/email/verify")
         XCTAssertEqual(sent.last, ["email": "steve@example.com", "code": "123456"])
     }
+}
 
-    /// Text without a code says so under the field and changes nothing
-    /// else: no request, the field as it was.
-    func testPastedTextWithoutACodeSaysSo() async throws {
-        let http = EmailHTTP()
-        let (screen, _, _) = codeStep(http)
-        let before = await restingFrames(screen)
-        type("12", into: screen.field)
-        for text in ["", "hello", "https://example.com/1234567", "12345", "call 555 0100 2368"] {
-            screen.pasted(text)
-            XCTAssertEqual(screen.status.string, "No 6-digit code to paste. Copy it from the email first.", text)
-            XCTAssertEqual(screen.field.text.text, "12", text)
-        }
-        screen.pasteTarget.paste(itemProviders: [])
-        screen.pasteTarget.paste(itemProviders: [NSItemProvider(object: URL(string: "https://example.com")! as NSURL)])
-        try await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(screen.field.text.text, "12")
-        screen.view.layoutIfNeeded()
-        XCTAssertEqual(frames(screen), before, "the line has its room: nothing moved")
-        let asked = await http.requests.count
-        XCTAssertEqual(asked, 0)
-        // Typing on clears it.
-        type("123", into: screen.field)
-        XCTAssertEqual(screen.status.string, "")
-    }
-
-    /// Open Mail, and Open Gmail when Gmail is installed, sit in one row
-    /// with Change email; the row is the same line whatever it holds, so
-    /// the step is laid out the same on every phone.
-    func testTheMailAppsHereAreOfferedInOneRow() async throws {
-        let (none, _, _) = codeStep(EmailHTTP())
-        XCTAssertTrue(none.mailLinks.isEmpty, "no mail app that can be opened: none offered")
-
-        let (mail, _, _) = codeStep(EmailHTTP(), installed: ["message"])
-        XCTAssertEqual(mail.mailLinks.map(\.app), [.mail])
-        XCTAssertEqual(mail.mailLinks.map(\.link.title), ["Open Mail"])
-
-        let (both, _, opened) = codeStep(EmailHTTP(), installed: ["message", "googlegmail"])
-        XCTAssertEqual(both.mailLinks.map(\.app), [.mail, .gmail])
-        XCTAssertEqual(both.mailLinks.map(\.link.title), ["Open Mail", "Open Gmail"])
-        let row = (both.mailLinks.map(\.link) + [both.change]).map { $0.convert($0.bounds, to: both.view) }
-        XCTAssertEqual(Set(row.map(\.minY)).count, 1, "one row: \(row)")
-        XCTAssertEqual(Set(row.map(\.height)).count, 1)
-        for (left, right) in zip(row, row.dropFirst()) { XCTAssertEqual(right.minX, left.maxX + 4, accuracy: 0.5, "side by side, in order") }
-        let column = both.field.convert(both.field.bounds, to: both.view)
-        XCTAssertGreaterThanOrEqual(row[0].minX, column.minX - 0.5, "within the column")
-        XCTAssertLessThanOrEqual(row[2].maxX, column.maxX + 0.5)
-        XCTAssertEqual((row[0].minX + row[2].maxX) / 2, column.midX, accuracy: 0.5, "centred")
-        for link in both.mailLinks.map(\.link) + [both.change] {
-            let label = link.label.convert(link.label.bounds, to: link)
-            XCTAssertGreaterThanOrEqual(label.minX, 0)
-            XCTAssertLessThanOrEqual(label.maxX, link.bounds.maxX + 0.5, "\(link.title) isn't cut short")
-        }
-        // Everything but Change email's own place across the row is where it is with no mail app.
-        var withBoth = await restingFrames(both), withMail = await restingFrames(mail), withNone = await restingFrames(none)
-        let change = 6
-        XCTAssertEqual(withBoth[change].minY, withNone[change].minY)
-        XCTAssertEqual(withBoth[change].height, withNone[change].height)
-        withBoth.remove(at: change); withMail.remove(at: change); withNone.remove(at: change)
-        XCTAssertEqual(withBoth, withNone, "the mail apps move nothing")
-        XCTAssertEqual(withMail, withNone)
-
-        both.mailLinks[0].link.tapped()
-        both.mailLinks[1].link.tapped()
-        XCTAssertEqual(opened().map(\.absoluteString), ["message://", "googlegmail://"])
-    }
-
-    /// Back in Happy from the mail app, the step is as it was left: its
-    /// code, its line, and the keyboard in its field again.
-    func testComingBackLeavesTheStepWithItsFieldFocused() async throws {
-        let (screen, navigation, _) = codeStep(EmailHTTP(), installed: ["googlegmail"])
-        type("12", into: screen.field)
-        screen.say("We sent a new code.", problem: false)
-        screen.field.text.resignFirstResponder()
-        XCTAssertFalse(screen.field.text.isFirstResponder)
-        let before = frames(screen)
-        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
-        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-        await settle { screen.field.text.isFirstResponder }
-        XCTAssertTrue(screen.field.text.isFirstResponder, "the field has the keyboard again")
-        XCTAssertEqual(screen.field.text.text, "12")
-        XCTAssertEqual(screen.status.string, "We sent a new code.")
-        XCTAssertTrue(navigation.topViewController === screen)
-        XCTAssertEqual(navigation.viewControllers.count, 2)
-        XCTAssertEqual(frames(screen).count, before.count)
-
-        // Not its business once another step is on top.
-        screen.field.text.resignFirstResponder()
-        navigation.popViewController(animated: false)
-        await settle { navigation.topViewController !== screen && navigation.transitionCoordinator == nil }
-        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-        XCTAssertFalse(screen.field.text.isFirstResponder)
-    }
+private extension UIView {
+    var recursiveSubviews: [UIView] { subviews + subviews.flatMap(\.recursiveSubviews) }
 }
 #endif

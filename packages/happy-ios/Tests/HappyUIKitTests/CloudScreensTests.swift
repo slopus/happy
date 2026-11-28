@@ -746,6 +746,8 @@ final class CloudScreensTests: XCTestCase {
             XCTAssertEqual(screen.titleLabel.string, "Invitation expired", "the title says why")
             XCTAssertEqual(screen.bodyLabel.alpha, 0, "no “you’ve been invited” over a refusal")
             XCTAssertEqual(screen.status.string, "This invitation has expired.", "in the API's own sentence")
+            XCTAssertEqual(screen.status.color, Palette.startTextSecondary, "what the screen now is, in the role's colour: not red")
+            XCTAssertFalse(screen.toast.isShowing, "a refusal is the screen's content, not a toast")
             XCTAssertEqual(screen.name.string, "")
             XCTAssertIdentical(screen.picture.image, CloudInviteViewController.linkGlyph, "a link, not an empty disc")
             XCTAssertEqual(screen.primary.title, account == nil ? "Close" : "Show My Servers", "one way out, and no Join")
@@ -785,10 +787,16 @@ final class CloudScreensTests: XCTestCase {
         screen.view.layoutIfNeeded()
         XCTAssertEqual(screen.phase, .failed("Try again in a moment."))
         XCTAssertEqual(screen.primary.title, "Try Again")
+        XCTAssertEqual(screen.toast.message, "Try again in a moment.", "what went wrong is the toast's")
+        XCTAssertEqual(screen.status.string, "", "and takes no line of the screen")
         XCTAssertEqual(frames(screen), loading, "nothing moved for the failure")
+        let card = screen.toast.cardFrame
+        XCTAssertEqual(card.minY, screen.view.safeAreaInsets.top + 8, accuracy: 0.5, "under the bar")
+        XCTAssertIdentical(screen.view.subviews.last, screen.toast)
 
         await http.answer("POST /v1/invites/preview", 200, Self.offer)
         screen.primary.tapped()
+        XCTAssertFalse(screen.toast.isShowing, "trying again took it away")
         XCTAssertEqual(screen.phase, .loading)
         await settle { screen.phase != .loading }
         guard case .offered = screen.phase else { return XCTFail("\(screen.phase)") }
@@ -799,6 +807,8 @@ final class CloudScreensTests: XCTestCase {
         screen.view.layoutIfNeeded()
         XCTAssertEqual(screen.phase, .failed("Try again in a moment."))
         XCTAssertEqual(screen.name.string, "Acme", "the server stays")
+        XCTAssertTrue(screen.status.string.hasPrefix("You’ll join as Viewer."), "and what it offers: \(screen.status.string)")
+        XCTAssertEqual(screen.toast.message, "Try again in a moment.")
         XCTAssertEqual(screen.primary.title, "Try Again")
         XCTAssertFalse(screen.primary.isLoading)
         XCTAssertEqual(frames(screen), loading)
@@ -830,10 +840,12 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertTrue(navigation.topViewController === screen)
         XCTAssertEqual(screen.primary.title, "Sign in to join")
         XCTAssertFalse(screen.primary.isLoading)
-        XCTAssertEqual(screen.status.string, "Your Happy Cloud sign-in has ended. Sign in again.")
+        XCTAssertEqual(screen.toast.message, "Your Happy Cloud sign-in has ended. Sign in again.")
+        XCTAssertTrue(screen.status.string.hasPrefix("You’ll join as Viewer."), "the offer as it was under it: \(screen.status.string)")
         XCTAssertEqual(screen.name.string, "Acme")
         XCTAssertEqual(frames(screen), offered)
         screen.primary.tapped()
+        XCTAssertFalse(screen.toast.isShowing)
         await settle { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
         XCTAssertTrue(navigation.topViewController is CloudWelcomeViewController)
         XCTAssertEqual(CloudScreens.pendingJoin?.invite, Self.invite)

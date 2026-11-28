@@ -453,7 +453,8 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         try await settle(navigation)
 
         let back = CloudFrames(window: window, navigation: navigation, views: stepViews { navigation.topViewController as? CloudEmailViewController })
-        await back.sample(seconds: 1.4) { step.change.tapped() }
+        let change = try XCTUnwrap(step.change)
+        await back.sample(seconds: 1.4) { change.tapped() }
         back.attachStrip("change-email", to: self)
         print(back.summary("change-email", moving: "step", ["title", "primary"]))
         XCTAssertLessThanOrEqual(back.keyboardDip, 1, "Change email keeps the keyboard up\n" + back.log(names))
@@ -608,8 +609,10 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         }
     }
 
-    /// The code step: a wrong code, a wait, We sent a new code, and the
-    /// countdowns on Verify and Resend code move nothing.
+    /// The code step: a wrong code and a wait, each said in the toast
+    /// over the step, the toast going, and the countdowns on Verify and
+    /// Resend code move nothing; the toast itself comes in under the bar
+    /// and stays where it rests.
     func testTheCodeStepsLinesMoveNothing() async throws {
         let welcome = CloudWelcomeViewController(context: context())
         let (window, navigation) = try await present(welcome)
@@ -619,12 +622,20 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         var views = stepViews { step }
         views["change"] = { step.change }
         let frames = CloudFrames(window: window, navigation: navigation, views: views)
+        var shown: [CGRect] = []
         await frames.sample(seconds: 0.4) {
             for line in [Strings.CloudEmail.failure(CloudAccountError.refused(status: 400, code: "invalid_code", message: nil)),
-                         Strings.CloudEmail.failure(CloudAccountError.rateLimited(retryAfter: 600, message: nil)), Strings.CloudEmail.resent, ""] {
-                step.say(line.isEmpty ? nil : line, problem: line != Strings.CloudEmail.resent)
-                try? await Task.sleep(for: .milliseconds(300))
+                         Strings.CloudEmail.failure(CloudAccountError.rateLimited(retryAfter: 600, message: nil)), ""] {
+                step.say(line.isEmpty ? nil : line)
+                try? await Task.sleep(for: .milliseconds(450))
+                if step.toast.isShowing { shown.append(step.toast.convert(step.toast.cardFrame, to: window)) }
             }
+        }
+        XCTAssertEqual(shown.count, 2)
+        XCTAssertFalse(step.toast.isShowing, "taken away")
+        for card in shown {
+            XCTAssertEqual(card.minY, step.view.safeAreaInsets.top + 8, accuracy: 0.5, "the toast rests under the bar")
+            XCTAssertGreaterThanOrEqual(card.minX, 16 - 0.5)
         }
         frames.attachStrip("code-lines", to: self)
         print(frames.summary("code-lines", ["title", "content", "primary", "secondary"]))

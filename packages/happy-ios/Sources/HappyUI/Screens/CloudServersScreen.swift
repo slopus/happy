@@ -599,6 +599,10 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
 /// `signsOutOnBack`.
 ///
 /// Nothing on a step moves but for the keyboard:
+/// - what went wrong and can be tried again (a wrong code, no network) is
+///   said in a toast over the top of the step (`warn`, `WarningToastView`),
+///   which lies over it and moves nothing; it goes when it is closed, the
+///   person acts again (`warn(nil)`) or the step leaves the screen;
 /// - the block is centred by its steady measure (`steadyContentHeight`,
 ///   `steadyBody`), so a status line, a hint or a list arriving grows down
 ///   from where it is; a status line keeps two lines' room
@@ -634,6 +638,11 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
         }
     }
     let secondary: RoundButton?
+    /// A quiet text action under the secondary one, the step's last (the
+    /// code step's Change email).
+    let tertiary: RoundButton?
+    /// What went wrong, over the top of the step (`warn`).
+    let toast = WarningToastView()
     /// Pinned to the keyboard layout guide: where a finger has the keyboard
     /// while it drags it.
     private let keyboardProbe = UIView()
@@ -680,18 +689,21 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
     /// Where the pinned actions start in the view; nil without any shown.
     private var actionsTop: CGFloat?
 
-    init(context: AppContext, scene: StateScene?, title: String, body: String, primary: String, secondary: String? = nil, secondaryDisplay: RoundButtonDisplay = .inverted) {
+    init(context: AppContext, scene: StateScene?, title: String, body: String, primary: String, secondary: String? = nil, secondaryDisplay: RoundButtonDisplay = .inverted,
+         tertiary: String? = nil) {
         self.context = context
         art = scene.map { StateSceneView(scene: $0, size: StartLayout.Metrics.art, replayLabel: title) }
         titleLabel = StartGalleryView.titleLabel(title)
         bodyLabel = CloudStageViewController.bodyLabel(body)
         self.primary = RoundButton(title: primary)
         self.secondary = secondary.map { RoundButton(title: $0, size: secondaryDisplay == .filled ? .large : .normal, display: secondaryDisplay) }
+        self.tertiary = tertiary.map { RoundButton(title: $0, size: .normal, display: .inverted) }
         super.init(nibName: nil, bundle: nil)
         for button in [self.primary, self.secondary].compactMap({ $0 }) where button.display == .filled {
             button.label.style.maxScale = CloudStageLayout.Metrics.pillTextMaxScale
         }
         if let secondary = self.secondary, secondaryDisplay == .inverted { Self.quiet(secondary) }
+        if let tertiary = self.tertiary { Self.quiet(tertiary) }
         followsTextSize()
     }
 
@@ -726,7 +738,9 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
         scroll.delegate = self
         view.addSubview(scroll)
         for subview in [art, titleLabel, bodyLabel, content].compactMap({ $0 }) { scroll.addSubview(subview) }
-        for subview in [primary, secondary].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
+        for subview in [primary, secondary, tertiary].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
+        // Over everything on the step, the pinned actions too.
+        view.addSubview(toast)
         // A drag begun on a row's button scrolls the list, as a table's does.
         (scroll as? CloudStageScroll)?.scrollsFromControls = pinsActions
         // The guide, read only while a finger drags the keyboard; a
@@ -804,6 +818,13 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
         }
     }
 
+    /// Gone from the screen (Back, or a step over it): what it said went
+    /// wrong isn't there to come back to.
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        toast.hide(animated: false)
+    }
+
     // MARK: The keyboard
 
     /// The guide's top, nil where it rests on the safe area (no keyboard),
@@ -868,6 +889,14 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
     /// Places the step's own part in `content`'s bounds.
     func layoutContent() {}
 
+    /// Says what went wrong and can be tried again, in the toast over the
+    /// top of the step; nil takes it away (the person is acting again).
+    /// Nothing on the step moves either way.
+    func warn(_ text: String?) {
+        loadViewIfNeeded()
+        if let text, !text.isEmpty { toast.show(text) } else { toast.hide() }
+    }
+
     func relayout() { view.setNeedsLayout() }
 
     override func viewDidLayoutSubviews() {
@@ -882,6 +911,9 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
         if let secondary, !secondary.isHidden || keepsActionRoom {
             let gap = secondary.display == .filled ? CloudStageLayout.Metrics.actionGap : CloudStageLayout.Metrics.textActionGap
             actions.append(.init(height: secondary.layout(width: column).size.height, gap: gap))
+        }
+        if let tertiary, !tertiary.isHidden || keepsActionRoom {
+            actions.append(.init(height: tertiary.layout(width: column).size.height, gap: CloudStageLayout.Metrics.textActionGap))
         }
         let keyboard = followsGuide ? guideTop : keyboardTop
         let layout = CloudStageLayout(
@@ -916,9 +948,12 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
             primary.setLayoutFrame(frame)
             primaryReplacement?.setLayoutFrame(frame)
         }
-        if let secondary, let frame = frames.popFirst() { secondary.setLayoutFrame(frame) }
+        if let secondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(frame) }
+        if let tertiary, !tertiary.isHidden || keepsActionRoom, let frame = frames.popFirst() { tertiary.setLayoutFrame(frame) }
         actionsTop = pinsActions ? [primaryShown ? primary.frame : nil, secondary.flatMap { $0.isHidden ? nil : $0.frame }].compactMap { $0?.minY }.min() : nil
         placeFade()
+        view.bringSubviewToFront(toast)
+        toast.place(in: view.bounds, safeArea: view.safeAreaInsets)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { placeFade() }
@@ -1842,16 +1877,6 @@ final class CloudField: UIView {
     private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     private let prefix = UILabel()
     let text = UITextField()
-    /// A control at the field's right end (the code step's Paste), at its
-    /// own size; the text ends before it.
-    var accessory: UIView? {
-        didSet {
-            oldValue?.removeFromSuperview()
-            if let accessory { addSubview(accessory) }
-            setNeedsLayout()
-        }
-    }
-
     init(prefix: String?, placeholder: String) {
         super.init(frame: .zero)
         glass.clipsToBounds = true
@@ -1879,11 +1904,9 @@ final class CloudField: UIView {
         super.layoutSubviews()
         glass.frame = bounds
         let prefixWidth = prefix.text == nil ? 0 : ceil(prefix.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: bounds.height)).width)
-        let accessorySize = accessory.map { $0.sizeThatFits(bounds.size) } ?? .zero
-        let layout = CloudFieldLayout(size: bounds.size, prefix: prefixWidth, accessory: CGSize(width: ceil(accessorySize.width), height: ceil(accessorySize.height)))
-        prefix.frame = layout.prefix
-        text.frame = layout.text
-        accessory?.setLayoutFrame(layout.accessory)
+        prefix.frame = CGRect(x: 18, y: 0, width: prefixWidth, height: bounds.height)
+        let x = prefixWidth > 0 ? prefix.frame.maxX + 1 : 18
+        text.frame = CGRect(x: x, y: 0, width: bounds.width - x - 12, height: bounds.height)
     }
 }
 
@@ -1956,7 +1979,15 @@ public enum CloudScreensPreview {
                 }
             }
             if screen == "code" {
-                navigation.pushViewController(CloudEmailCodeViewController(context: context, email: name ?? "you@example.com", http: http, sentAt: Date()), animated: false)
+                let step = CloudEmailCodeViewController(context: context, email: name ?? "you@example.com", http: http, sentAt: Date())
+                navigation.pushViewController(step, animated: false)
+                // A code typed into it, as a person would: a wrong one shows its toast.
+                if let code {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                        step.field.text.text = code
+                        step.edited()
+                    }
+                }
             }
         case "invite", "inviteSignedIn":
             let invite = CloudInviteViewController(context: context, link: name.flatMap(URL.init(string:)).flatMap(CloudInviteLink.init(url:)) ?? .invalid)
