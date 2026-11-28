@@ -16,6 +16,7 @@ import com.slopus.happy.browser.BrowserLink
 import com.slopus.happy.browser.BrowserProblem
 import com.slopus.happy.browser.BrowserProgress
 import com.slopus.happy.browser.BrowserRefusals
+import com.slopus.happy.ui.connect.DeepLinks
 
 /** One entry of a page's history, as the back and forward menus list it. */
 data class BrowserHistoryItem(val steps: Int, val title: String, val host: String?)
@@ -202,6 +203,8 @@ class BrowserState internal constructor() {
     }
 
     internal fun load(url: String, view: WebView) {
+        // A Happy Cloud invite is its invite screen's, never a page: nothing is loaded, shown as loading or kept.
+        if (DeepLinks.offerCloudInvite(url)) return
         // WebView says a load started only once its first answer is in, after the tunnel: it is under way from now.
         loading = true
         progress = progress.begin()

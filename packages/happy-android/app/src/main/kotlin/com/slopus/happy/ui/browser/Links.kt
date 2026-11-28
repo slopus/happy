@@ -59,7 +59,9 @@ import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.ui.call.SheetStatusIcons
 import com.slopus.happy.browser.BrowserPolicy
+import com.slopus.happy.connection.CloudInviteLink
 import com.slopus.happy.references.HappyReferences
+import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.components.MaterialSymbols
 import com.slopus.happy.ui.components.TrackOverlay
 import com.slopus.happy.ui.theme.HappyTheme
@@ -97,12 +99,25 @@ class LinkOpener internal constructor(
     private val external: (String) -> Unit,
     private val opensUrl: (String) -> Boolean = { true },
 ) {
-    fun open(url: String) = tap(url)
+    /**
+     * A Happy Cloud invite goes to its invite screen and nowhere else,
+     * whichever way it was asked for (a tap, or the menu's in-app or
+     * outside browser): its token must reach no browser, route or history.
+     */
+    fun open(url: String) {
+        if (!DeepLinks.offerCloudInvite(url)) tap(url)
+    }
 
     /** Whether a tap on [url] opens anything; false for an app's own link that goes nowhere here (a Happy link shown as a button is its words then). */
     fun opens(url: String): Boolean = opensUrl(url)
-    fun openInApp(url: String) = inApp(url)
-    fun openExternal(url: String) = external(url)
+
+    fun openInApp(url: String) {
+        if (!DeepLinks.offerCloudInvite(url)) inApp(url)
+    }
+
+    fun openExternal(url: String) {
+        if (!DeepLinks.offerCloudInvite(url)) external(url)
+    }
 
     /** The link whose menu is up. */
     var menu: String? by mutableStateOf(null)
@@ -169,8 +184,25 @@ fun ProvideLinks(opener: LinkOpener, content: @Composable () -> Unit) {
     }
 }
 
-/** A Custom Tab for [url] in the app's theme, not the system's, else whatever opens it. */
+/**
+ * A page's navigation to [url] (a WebView's `shouldOverrideUrlLoading`),
+ * when [url] is at a Happy Cloud invite's address
+ * ([CloudInviteLink.of]): true, and the page must not load it, in any
+ * frame, so the token reaches no page, page history or storage. Where the
+ * person [followed] it in the page itself (a tap, a redirect on the way
+ * to a page, or all the page had to show) it opens its invite screen, by
+ * the path a link from outside takes; a frame's or a script's own
+ * navigation opens nothing. False for any other address.
+ */
+internal fun cloudInviteNavigation(url: String, followed: () -> Boolean): Boolean {
+    if (CloudInviteLink.of(url) == null) return false
+    if (followed()) DeepLinks.offerCloudInvite(url)
+    return true
+}
+
+/** A Custom Tab for [url] in the app's theme, not the system's, else whatever opens it. A Happy Cloud invite opens its invite screen instead. */
 internal fun openCustomTab(context: Context, url: String, dark: Boolean) {
+    if (DeepLinks.offerCloudInvite(url)) return
     try {
         CustomTabsIntent.Builder().setShowTitle(true)
             .setColorScheme(if (dark) CustomTabsIntent.COLOR_SCHEME_DARK else CustomTabsIntent.COLOR_SCHEME_LIGHT)

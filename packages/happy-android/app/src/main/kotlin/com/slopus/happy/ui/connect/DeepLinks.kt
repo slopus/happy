@@ -251,6 +251,21 @@ object DeepLinks {
         inbox.value = link
     }
 
+    /**
+     * A Happy Cloud invite met inside the app (a tap in a chat or in guest
+     * content, a page's navigation in the in-app browser): handed to the
+     * path a link from outside takes, in memory, for its invite screen.
+     * True when [url] is at an invite's address ([CloudInviteLink.of]),
+     * well-formed or not; it then goes nowhere else: no browser, in the app
+     * or out, no navigation route, no page history. Every way the app opens
+     * a link asks this first.
+     */
+    fun offerCloudInvite(url: String): Boolean {
+        val invite = CloudInviteLink.of(url) ?: return false
+        offer(DeepLink.CloudServerInvite(invite))
+        return true
+    }
+
     /** Takes [link] off the inbox if it is still the pending one. */
     fun consume(link: DeepLink): Boolean = inbox.compareAndSet(link, null)
 }

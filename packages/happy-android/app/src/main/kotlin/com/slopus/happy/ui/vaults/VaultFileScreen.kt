@@ -256,7 +256,7 @@ private fun VaultApp(session: AgentSession, entry: VaultItem, number: Int, compu
         },
         computer = computer,
         agentStatus = status,
-        onOpenElsewhere = { url -> open(com.slopus.happy.ui.artifacts.BrowserRoute(session.connectionId, url)) },
+        onOpenElsewhere = { url -> com.slopus.happy.ui.artifacts.browserRoute(session.connectionId, url)?.let(open) },
     )
 }
 

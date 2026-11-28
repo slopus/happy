@@ -40,7 +40,7 @@ import com.slopus.happy.push.PushRegistrationEffect
 import com.slopus.happy.ui.call.OfferHost
 import com.slopus.happy.ui.artifacts.AgentArtifactsRoute
 import com.slopus.happy.ui.feed.AgentFeedRoute
-import com.slopus.happy.ui.artifacts.BrowserRoute
+import com.slopus.happy.ui.artifacts.openBrowser
 import com.slopus.happy.ui.artifacts.computerName
 import com.slopus.happy.ui.artifacts.openArtifact
 import com.slopus.happy.ui.browser.LinkOpener
@@ -346,7 +346,7 @@ private fun rememberLinks(graph: AppGraph, nav: NavHostController, agent: String
             context, computer,
             app = { url -> happy?.open(url, agent) == true },
             opens = { url -> !com.slopus.happy.agent.HappyUrls.owns(url) || happy?.opens(url, agent) == true },
-        ) { url -> nav.navigate(BrowserRoute(agent, url)) }
+        ) { url -> nav.openBrowser(agent, url) }
     }
 }
 
