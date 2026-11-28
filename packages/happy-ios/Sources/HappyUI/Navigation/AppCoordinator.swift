@@ -208,8 +208,7 @@ public final class AppCoordinator {
         // app, Settings' Happy Cloud switch on or off; a newer one takes
         // the place of one still waiting or on screen.
         if let invite = CloudInviteLink(url: url) {
-            pendingInvite = invite
-            openPendingInvite()
+            open(invite)
             return true
         }
         let text = url.absoluteString
@@ -223,6 +222,15 @@ public final class AppCoordinator {
         pendingLink = text
         openPendingLink()
         return true
+    }
+
+    /// An invite link: its invite, with the link held in memory only. A
+    /// consent given on an invite already open ends here, before anything
+    /// moves.
+    private func open(_ invite: CloudInviteLink) {
+        CloudScreens.pendingJoin = nil
+        pendingInvite = invite
+        openPendingInvite()
     }
 
     /// A Happy Cloud invite: the Cloud flow over whatever is shown, on the

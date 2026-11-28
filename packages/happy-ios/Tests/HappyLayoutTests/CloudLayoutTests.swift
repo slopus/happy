@@ -386,6 +386,20 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(layout.height, 284)
     }
 
+    /// The title is drawn at its full size when that is one line, at the
+    /// largest size under it that is when not, and never under the least.
+    func testAnInvitesTitleIsDrawnAtTheSizeThatKeepsItOnOneLine() {
+        XCTAssertEqual(CloudInviteLayout.titleSize(full: 28) { _ in true }, 28)
+        XCTAssertEqual(CloudInviteLayout.titleSize(full: 28) { $0 <= 24 }, 24)
+        XCTAssertEqual(CloudInviteLayout.titleSize(full: 28) { $0 <= 24.5 }, 24, "whole points")
+        XCTAssertEqual(CloudInviteLayout.titleSize(full: 28) { _ in false }, 20, "then it wraps")
+        XCTAssertEqual(CloudInviteLayout.titleSize(full: 28, least: 26) { _ in false }, 26)
+        XCTAssertEqual(CloudInviteLayout.titleSize(full: 18) { _ in false }, 18, "never grown to the least")
+        var asked: [CGFloat] = []
+        _ = CloudInviteLayout.titleSize(full: 28) { asked.append($0); return $0 <= 26 }
+        XCTAssertEqual(asked, [28, 27, 26], "nothing smaller is tried once one fits")
+    }
+
     /// Only the inviter's pair follows the name's width; nothing else moves.
     func testOnlyTheInvitersPairFollowsItsName() {
         let short = CloudInviteLayout(width: 345, inviterLabel: 60, status: 72)

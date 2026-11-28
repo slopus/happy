@@ -145,7 +145,8 @@ final class HostedCloudSwitchOffTests: XCTestCase {
         XCTAssertTrue(coordinator.open(scheme), "happy://cloud/join isn't the app's")
         let replaced = try await until { shown().map { $0 !== first && $0.viewIfLoaded?.window != nil } ?? false }
         XCTAssertTrue(replaced, "the second link didn't take the first's place")
-        XCTAssertEqual(shown()?.phase, .refused(.invalid))
+        XCTAssertEqual(shown()?.phase, .refused(CloudInviteRefusal(.invalid)))
+        XCTAssertEqual(shown()?.titleLabel.string, "Invalid invitation")
         XCTAssertEqual(shown()?.primary.title, Strings.CloudConnect.inviteClose)
 
         // Another page of the web host, and its servers' web apps, aren't invites.
@@ -153,6 +154,56 @@ final class HostedCloudSwitchOffTests: XCTestCase {
             XCTAssertFalse(coordinator.open(try XCUnwrapURL(other)), other)
         }
         withExtendedLifetime(coordinator) {}
+    }
+
+    /// Show My Servers on a refused invite that is the sheet's first
+    /// screen: the list takes its place with the sheet's Close, so the
+    /// person is never left on a first screen with no Back and no Close.
+    func testShowMyServersFromTheSheetsFirstScreenKeepsItsClose() async throws {
+        let account = controller()
+        await account.agentConnections.setForeground(false)
+        addTeardownBlock { @MainActor in account.cancelAddingAccount() }
+        let context = AppContext(account: account, variant: .production, version: "test")
+        let scene = try await hostedActiveScene()
+        let hostWindow = scene.keyWindow
+        // A home with no navigation of its own: the flow is a sheet over it.
+        let home = UIViewController()
+        let window = hostedKeyWindow(in: scene, root: home)
+        addTeardownBlock { @MainActor in
+            window.rootViewController?.presentedViewController?.dismiss(animated: false)
+            window.isHidden = true
+            hostWindow?.makeKey()
+        }
+        window.layoutIfNeeded()
+        CloudScreens.account = CloudAccount.preview(token: "account", http: NoNetwork())
+
+        // A link without a token: refused at once, signed in.
+        AccountAdding.connectToCloud(context: context, from: home, invite: .invalid)
+        let flow = try XCTUnwrap(home.presentedViewController as? CloudNavigationController, "the flow is a sheet")
+        let screen = try XCTUnwrap(flow.viewControllers.first as? CloudInviteViewController)
+        XCTAssertEqual(flow.viewControllers.count, 1, "the invite is the sheet's first screen")
+        XCTAssertEqual(screen.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-close")
+        let up = try await until { screen.viewIfLoaded?.window != nil && !flow.isBeingPresented && flow.transitionCoordinator == nil }
+        XCTAssertTrue(up, "the invite never came up")
+        XCTAssertEqual(screen.titleLabel.string, "Invalid invitation")
+        XCTAssertEqual(screen.primary.title, Strings.CloudConnect.inviteShowServers)
+
+        screen.primary.tapped()
+        let listed = try await until { flow.topViewController is CloudServersViewController && flow.transitionCoordinator == nil }
+        XCTAssertTrue(listed, "Show My Servers showed no list: \(flow.viewControllers)")
+        let list = try XCTUnwrap(flow.topViewController as? CloudServersViewController)
+        XCTAssertEqual(flow.viewControllers.count, 1, "in the invite's place: no Back to an invite that is over")
+        let close = try XCTUnwrap(list.navigationItem.leftBarButtonItem, "the list is a first screen with no way out")
+        XCTAssertEqual(close.accessibilityIdentifier, "cloud-close")
+        let shown = try await until { list.viewIfLoaded?.window != nil }
+        XCTAssertTrue(shown)
+        XCTAssertTrue(flow.navigationBar.topItem === list.navigationItem)
+
+        // And it closes the flow.
+        let action = try XCTUnwrap(close.primaryAction)
+        action.performWithSender(close, target: nil)
+        let gone = try await until { home.presentedViewController == nil }
+        XCTAssertTrue(gone, "Close left the flow up")
     }
 
     func testTheAccountMenuKeepsSigningOutOfHappyCloud() async throws {

@@ -487,4 +487,16 @@ public struct CloudInviteLayout: Equatable, Sendable {
         status = CGRect(x: 0, y: inviterPicture.maxY + M.statusGap, width: width, height: statusHeight)
         height = status.maxY
     }
+
+    /// The size the screen's title is drawn at so that it stays on one
+    /// line, as "Join a server" is: `full` when that `fits`, else the
+    /// largest whole point under it that does, down to `least`. A refusal
+    /// with more to say (Invitation already accepted, on a phone) is drawn
+    /// a little smaller instead of running to a second line, which would
+    /// move everything under it. `least` when nothing fits: then it wraps.
+    public static func titleSize(full: CGFloat, least: CGFloat = 20, fits: (CGFloat) -> Bool) -> CGFloat {
+        var size = full
+        while size > least, !fits(size) { size = max(least, size - 1) }
+        return size
+    }
 }
