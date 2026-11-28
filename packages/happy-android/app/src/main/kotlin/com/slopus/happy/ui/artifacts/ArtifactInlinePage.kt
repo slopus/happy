@@ -42,6 +42,7 @@ import com.slopus.happy.browser.BrowserPolicy
 import com.slopus.happy.browser.BrowserProxy
 import com.slopus.happy.browser.browserNetwork
 import com.slopus.happy.agent.HappyUrls
+import com.slopus.happy.ui.browser.cloudInviteNavigation
 import com.slopus.happy.references.References
 import com.slopus.happy.artifacts.ArtifactClient
 import com.slopus.happy.artifacts.ArtifactPageMode
@@ -286,6 +287,8 @@ private class InlinePageClient(
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val url = request.url.toString()
         if (BrowserPolicy.isInPage(url)) return false
+        // A Happy Cloud invite tapped in the page opens its invite screen; it is never loaded, and never handed on as a page.
+        if (cloudInviteNavigation(url) { request.isForMainFrame && request.hasGesture() }) return true
         val own = page?.url ?: return true
         if (BrowserPolicy.Authority.of(url) == BrowserPolicy.Authority.of(own) && !HappyUrls.owns(url)) return false
         if (request.isForMainFrame && request.hasGesture()) onOpen(url)

@@ -30,7 +30,7 @@ import com.slopus.happy.conversation.ModeCatalog
 import com.slopus.happy.conversation.Problem
 import com.slopus.happy.conversation.Shared
 import com.slopus.happy.conversation.SharedFeed
-import com.slopus.happy.ui.artifacts.BrowserRoute
+import com.slopus.happy.ui.artifacts.openBrowser
 import com.slopus.happy.ui.artifacts.computerName
 import com.slopus.happy.ui.browser.LinkOpener
 import com.slopus.happy.ui.browser.ProvideLinks
@@ -232,7 +232,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     val happyLinks = com.slopus.happy.ui.connection.LocalHappyLinks.current
     val links = remember(nav, computer, route.agentId, happyLinks) {
         LinkOpener.agent(context, computer, app = { url -> happyLinks?.open(url, route.connectionId) == true }) { url ->
-            nav.navigate(BrowserRoute(route.connectionId, url, route.agentId))
+            nav.openBrowser(route.connectionId, url, route.agentId)
         }
     }
     CompositionLocalProvider(LocalAgentPictures provides session.pictures) {

@@ -68,6 +68,7 @@ import com.slopus.happy.browser.BrowserPolicy
 import com.slopus.happy.browser.BrowserProblem
 import com.slopus.happy.browser.BrowserProgress
 import com.slopus.happy.browser.BrowserProxy
+import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
@@ -480,8 +481,10 @@ fun displayUrl(url: String): String = url.removePrefix("https://").let { if (it.
  * Hands [url] to whatever on the phone opens it (a `mailto:`, `tel:`, or
  * the outside browser on request); false when nothing does. A Happy Agent
  * URL ([HappyUrls]) never leaves the app: it is the app's own to open, or nothing's.
+ * Nor does a Happy Cloud invite, which opens its invite screen: its token
+ * goes to no other app.
  */
-internal fun openOutside(context: Context, url: String): Boolean = if (com.slopus.happy.agent.HappyUrls.owns(url)) true else try {
+internal fun openOutside(context: Context, url: String): Boolean = if (DeepLinks.offerCloudInvite(url) || com.slopus.happy.agent.HappyUrls.owns(url)) true else try {
     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     true
 } catch (_: ActivityNotFoundException) {
@@ -521,6 +524,9 @@ private class BrowserClient(
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val url = request.url.toString()
         if (BrowserPolicy.isInPage(url)) return false
+        // A Happy Cloud invite is never loaded here, in any frame: its token stays out of the page, its history and its
+        // storage. Followed in the page itself (a tap, a redirect, or all there was to show), it opens its invite screen.
+        if (cloudInviteNavigation(url) { request.isForMainFrame && (request.hasGesture() || request.isRedirect || view.copyBackForwardList().size == 0) }) return true
         // A share link tapped on any page opens in the app as the Happy URL it carries (desktop 5a4c075c).
         if (request.isForMainFrame && com.slopus.happy.agent.HappyShareLinks.parse(url) != null) {
             if (request.hasGesture()) onElsewhere(url)
@@ -651,7 +657,8 @@ private class BrowserChromeClient(private val state: BrowserState, private val d
         window.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()
-                if (BrowserPolicy.route(url) == BrowserPolicy.Route.Web) onWindow(url)
+                // A Happy Cloud invite opened as a window is its invite screen, not a page.
+                if (!DeepLinks.offerCloudInvite(url) && BrowserPolicy.route(url) == BrowserPolicy.Route.Web) onWindow(url)
                 close()
                 return true
             }

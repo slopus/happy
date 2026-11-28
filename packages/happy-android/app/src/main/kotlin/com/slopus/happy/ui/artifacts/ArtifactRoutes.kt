@@ -16,6 +16,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
@@ -45,6 +46,7 @@ import com.slopus.happy.ui.browser.BrowserScreen
 import com.slopus.happy.ui.browser.openOutside
 import com.slopus.happy.ui.genui.GenUiSecretApi
 import com.slopus.happy.ui.plugins.openPlugin
+import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.connection.LocalHappyLinks
 import kotlinx.serialization.Serializable
 
@@ -70,8 +72,29 @@ import kotlinx.serialization.Serializable
     val ref: ArtifactRef get() = ArtifactRef(artifactId, version, type, title, followsLatest, pinned)
 }
 
-/** A web page in the in-app browser, through the computer of [connectionId]; [agentId]'s workspace when given. */
+/**
+ * A web page in the in-app browser, through the computer of [connectionId];
+ * [agentId]'s workspace when given. A route is saved with the back stack,
+ * so it is only ever made by [browserRoute], which makes none for a Happy
+ * Cloud invite.
+ */
 @Serializable data class BrowserRoute(val connectionId: String, val url: String, val agentId: String? = null)
+
+/**
+ * The in-app browser's route for [url], and the one place it is made
+ * (`CloudInviteInAppTest`). Null for a Happy Cloud invite
+ * ([com.slopus.happy.connection.CloudInviteLink.of]): that goes to its
+ * invite screen by the path a link from outside takes
+ * ([DeepLinks.offerCloudInvite]), so its token is in no route, no saved
+ * back stack and no page.
+ */
+fun browserRoute(connectionId: String, url: String, agentId: String? = null): BrowserRoute? =
+    if (DeepLinks.offerCloudInvite(url)) null else BrowserRoute(connectionId, url, agentId)
+
+/** Opens [url] in the in-app browser over whatever screen is up ([browserRoute]); a Happy Cloud invite opens its invite screen instead. */
+fun NavController.openBrowser(connectionId: String, url: String, agentId: String? = null) {
+    browserRoute(connectionId, url, agentId)?.let { navigate(it) }
+}
 
 /** Opens [ref] over whatever screen is up. */
 fun NavHostController.openArtifact(connectionId: String, ref: ArtifactRef) {
@@ -174,7 +197,7 @@ private fun ArtifactEntry(graph: AppGraph, nav: NavHostController, route: Artifa
                 link = loader::link,
                 onOpenFile = { version, path -> nav.navigate(route.copy(openedVersion = version, path = path)) },
                 // A Happy URL the page followed opens in the app; any other its own browser.
-                onOpenWeb = { url -> if (happyLinks?.open(url, route.connectionId) != true) nav.navigate(BrowserRoute(route.connectionId, url)) },
+                onOpenWeb = { url -> if (happyLinks?.open(url, route.connectionId) != true) nav.openBrowser(route.connectionId, url) },
                 // A Happy URL stays in the app: an internal one means this connection, an external one its own.
                 onOpenExternal = { url -> if (happyLinks?.open(url, route.connectionId) != true) openOutside(context, url) },
                 artifactLink = { id ->
@@ -244,7 +267,7 @@ private fun BrowserEntry(graph: AppGraph, nav: NavHostController, route: Browser
         onOpenElsewhere = { url ->
             // A share link the page followed opens in the app.
             if (happyLinks?.open(url, route.connectionId) != true && BrowserPolicy.route(url) == BrowserPolicy.Route.Web) {
-                nav.navigate(BrowserRoute(route.connectionId, url, route.agentId))
+                nav.openBrowser(route.connectionId, url, route.agentId)
             }
         },
     )

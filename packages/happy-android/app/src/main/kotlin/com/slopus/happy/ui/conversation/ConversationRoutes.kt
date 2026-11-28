@@ -76,7 +76,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.slopus.happy.browser.BrowserPolicy
-import com.slopus.happy.ui.artifacts.BrowserRoute
+import com.slopus.happy.ui.artifacts.openBrowser
 import com.slopus.happy.ui.artifacts.InlinePages
 import com.slopus.happy.ui.genui.GenUiInline
 import com.slopus.happy.ui.artifacts.computerName
@@ -505,7 +505,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val happyLinks = com.slopus.happy.ui.connection.LocalHappyLinks.current
     val references = remember(nav, session, happyLinks) { com.slopus.happy.ui.references.ReferenceOpener(nav, route.connectionId, session.references, happyLinks, session::isHere) }
     val links = remember(nav, computer, conversation.agentId, references) {
-        LinkOpener.agent(context, computer, app = references::open, opens = references::opens) { url -> nav.navigate(BrowserRoute(route.connectionId, url, conversation.agentId)) }
+        LinkOpener.agent(context, computer, app = references::open, opens = references::opens) { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) }
     }
     val kept = rememberKeptMedia(graph, session, conversation.agentId)
     // A team's role writes content; the Chief of Staff, an admin bot, takes words only from those who manage bots.
@@ -556,13 +556,13 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                     // A Happy URL a page followed opens in the app; any other its own browser.
                     pages = InlinePages.of(session.client) { url ->
                         if (happyLinks?.open(url, route.connectionId) != true && BrowserPolicy.route(url) == BrowserPolicy.Route.Web) {
-                            nav.navigate(BrowserRoute(route.connectionId, url, conversation.agentId))
+                            nav.openBrowser(route.connectionId, url, conversation.agentId)
                         }
                     },
                     genUi = GenUiInline(
                         session.client, session.media, conversation.agentId,
                         onMessage = { words -> conversation.send(words) },
-                        onOpenWeb = { url -> nav.navigate(BrowserRoute(route.connectionId, url, conversation.agentId)) },
+                        onOpenWeb = { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) },
                         plugins = session.pluginsAvailable,
                         onOpenPlugin = { id -> nav.openPlugin(route.connectionId, id) },
                     ),

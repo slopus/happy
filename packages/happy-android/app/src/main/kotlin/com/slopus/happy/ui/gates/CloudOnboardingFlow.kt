@@ -566,6 +566,8 @@ internal fun stepName(gate: OnboardingGate): String = stringResource(
 )
 
 internal fun openUrl(context: android.content.Context, url: String) {
+    // A Happy Cloud invite is the app's own to open, on its invite screen.
+    if (com.slopus.happy.ui.connect.DeepLinks.offerCloudInvite(url)) return
     try {
         context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: android.content.ActivityNotFoundException) {
