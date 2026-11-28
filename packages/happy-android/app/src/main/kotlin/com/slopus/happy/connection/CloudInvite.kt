@@ -10,7 +10,7 @@ import java.net.URISyntaxException
  * API anything.
  */
 sealed interface CloudInviteLink {
-    /** At an invite's address with no token, a misshapen one, or one put anywhere but the fragment. */
+    /** At an invite's address with no fragment, or one that isn't a bare token (misshapen, or doubled). */
     data object Malformed : CloudInviteLink
 
     companion object {
@@ -20,30 +20,39 @@ sealed interface CloudInviteLink {
         private const val PATH = "/join"
 
         /**
-         * [link] as an invite link: `https://<webHost>/join#<token>` or
-         * `happy://cloud/join#<token>`, and nothing else. Null for any other
-         * host or path (the web host's `/` is the server picker and
-         * `<name>.<webHost>` a server's web app), and wherever the build has
-         * no Happy Cloud (a null [webHost]). At that address, anything but a
-         * bare 43-character token as the whole fragment (none, a misshapen
-         * one, a query, a port, user info) is [Malformed].
+         * [link] as an invite link, by the one grammar every Happy client
+         * reads: `https://<webHost>/join#<token>` or
+         * `happy://cloud/join#<token>`, the scheme and host in any case,
+         * the raw path exactly `/join` (no `/join/`, nothing
+         * percent-encoded), and the token the whole fragment. A query is
+         * ignored: links get decorated (`?utm_source=`), and a token is
+         * never read from one.
+         *
+         * Null for anything that isn't that address: another host or path
+         * (the web host's `/` is the server picker and `<name>.<webHost>` a
+         * server's web app), user info, a port, and wherever the build has
+         * no Happy Cloud (a null [webHost]). At that address, a fragment
+         * that is missing, misshapen or doubled (`#a#b`) is [Malformed].
          */
         fun of(link: String, webHost: String? = HappyCloud.webHost): CloudInviteLink? {
             if (webHost == null) return null
+            // Split by hand: a second `#` is no URI at all, and at this address it must still say "Invalid invitation".
+            val parts = link.trim().split('#', limit = 2)
+            // The query goes unread, so nothing in it (a space, a brace) can make the address unreadable.
             val uri = try {
-                URI(link.trim())
+                URI(parts[0].substringBefore('?'))
             } catch (_: URISyntaxException) {
                 return null
             }
-            val host = uri.host?.lowercase() ?: return null
+            val host = uri.host ?: return null
             val ours = when (uri.scheme?.lowercase()) {
-                "https" -> host == webHost.lowercase()
-                SCHEME -> host == SCHEME_HOST
+                "https" -> host.equals(webHost, ignoreCase = true)
+                SCHEME -> host.equals(SCHEME_HOST, ignoreCase = true)
                 else -> false
             }
-            if (!ours || uri.rawPath.orEmpty().removeSuffix("/") != PATH) return null
-            if (uri.rawUserInfo != null || uri.port != -1 || uri.rawQuery != null) return Malformed
-            return uri.rawFragment?.takeIf(CloudInvite.TOKEN::matches)?.let(::CloudInvite) ?: Malformed
+            // The authority is the host and nothing more: no user info, and no port, not even an empty one.
+            if (!ours || uri.rawAuthority != host || uri.rawPath != PATH) return null
+            return parts.getOrNull(1)?.takeIf(CloudInvite.TOKEN::matches)?.let(::CloudInvite) ?: Malformed
         }
     }
 }
