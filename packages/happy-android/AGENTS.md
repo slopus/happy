@@ -1438,19 +1438,32 @@ change its wire behaviour on Android alone.
   /v2/auth/email/verify`, checked as its sixth digit comes; the field
   carries the one-time-code autofill hint), for the same session as the
   password sign-in below (`CloudAccount.startEmail`/`verifyEmail`,
-  `EmailSignIn`). For a code read in Gmail or another mail app, the field
-  has Paste inside it at its end: it takes the first run of exactly six
-  digits on the clipboard (`CloudEmail.pastedCode`) and checks it as typing
-  does, or says there is no code there. The clipboard is read on that press
-  and never before (Android 12 and later tell the person at each read).
-  "Open email app" beside Change email opens the mail app in its own task
-  (`mailAppIntent`: `ACTION_MAIN` with `CATEGORY_APP_EMAIL`, which the
-  manifest's `<queries>` lets the app see), so the step is as it was on the
-  way back; it is left out on a phone with none. Resend waits 60 s after
-  each code and Change email goes back. `invalid_email`, `invalid_code` and `unavailable` read in our words;
+  `EmailSignIn`). The code field is the only thing to fill. Its autofill
+  hint is the one-time code's (`ContentType.SmsOtpCode`, the platform's
+  `AUTOFILL_HINT_SMS_OTP`), and whatever arrives in it whole by the
+  system's own means (the keyboard's clipboard suggestion, a long-press
+  Paste, autofill) is read for its code: the first run of exactly six
+  digits in what arrived, over whatever was typed (`CloudEmail.entered`,
+  `pastedCode`), checked as a sixth digit typed is. So "Your code is
+  493021" pasted there works. **The app never reads the clipboard itself
+  and has no Paste button**: a read would have Android tell the person, and
+  a button for it is a permission to ask for. There is no "Open email app"
+  either, and the manifest asks to see no mail app (`CloudEmailTest`
+  holds both). At the bottom of the step, in this order: Verify, Resend
+  code (which waits 60 s after each code), Change email (which goes back).
+  `invalid_email`, `invalid_code` and `unavailable` read in our words;
   `unsupported_provider` and `429 rate_limited` show the service's own
   `error`, and a 429 holds Send code, Verify and Resend for its
-  `Retry-After` (else `retryAfter`, else 60 s), counting down in m:ss. The
+  `Retry-After` (else `retryAfter`, else 60 s), counting down in m:ss.
+  **What an email step is told never moves it**: why it was refused, a
+  wait, a failed resend are a `Toast` over the top of the screen
+  (`ui/components/Toast.kt`, `CloudFrame`'s `notice`: a warning-coloured
+  ground under regular text, a close button, a polite live region, no
+  timer), there until it is closed or the person types or presses again; a
+  resend's "We sent you a new code." is the same toast on the plain
+  surface. The step under it is where it is with nothing said. Use `Toast`
+  for any screen's "that didn't work, try again"; never add a line of red
+  text to a layout for it. The
   account's session (an hour's access token, a rotating refresh token good
   for 30 days) is held in memory only, never stored, and only ever sent to
   the API. Its access token is refreshed at the API's `/token`
@@ -1567,7 +1580,12 @@ change its wire behaviour on Android alone.
   (`CloudAccount.authorized`, `renew`). A 401 on the accept, or the account
   changed under it, is the offer again, to be pressed again. A preview or
   an accept that couldn't be asked offers Try again for
-  that same step. An invite that can't be used is titled by why
+  that same step, and why (out of reach, the sign-in over) is a `Toast`
+  over the top of the screen, which moves nothing, until it is closed or
+  the button is pressed again (`CloudInviteFlow.failureClosed`). That is
+  for what only failed this time. Where an invite ended is the screen's
+  own content, in its place under the details, in the text's colour: no
+  red, no pill, no toast. An invite that can't be used is titled by why
   (`CloudInviteRefusal`: "Invalid invitation", "Invitation expired",
   "Invitation revoked", "Invitation used up", "Invitation already
   accepted", the words of every client and the web page), with the

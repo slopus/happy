@@ -3,11 +3,16 @@ package com.slopus.happy.ui.connection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.CloudInvitePreview
@@ -15,6 +20,10 @@ import com.slopus.happy.connection.CloudInviteRefusal
 import com.slopus.happy.connection.CloudInviter
 import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.PHONE_WIDTH
+import com.slopus.happy.ui.assertDp
+import com.slopus.happy.ui.components.ToastTags
+import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
@@ -37,6 +46,7 @@ class CloudInviteScreenTest {
     private val preview = CloudInvitePreview(acme, roleName = "Viewer", inviter = CloudInviter("Ada Lovelace", image = null), expiresAt = expiresAt)
     private var step by mutableStateOf<CloudInviteStep>(CloudInviteStep.Loading)
     private var signedIn by mutableStateOf(true)
+    private var failureClosed by mutableStateOf(false)
 
     private fun screen(first: CloudInviteStep, signedIn: Boolean = true) {
         step = first
@@ -50,6 +60,8 @@ class CloudInviteScreenTest {
                 onRetry = { taps += "retry" },
                 onOtherAccount = { taps += "other" },
                 onBack = { taps += "back" },
+                failureClosed = failureClosed,
+                onCloseFailure = { taps += "close"; failureClosed = true },
             )
         }
     }
@@ -77,8 +89,9 @@ class CloudInviteScreenTest {
 
     /**
      * The offer says when it runs out, with the server, the role and who
-     * invited, before any sign-in and while it joins. A problem takes its
-     * place, in the same room; an invite that can't be used has none.
+     * invited, before any sign-in, while it joins, and still when the
+     * accept couldn't be asked (that is said over the top). Why the invite
+     * is over takes its place, in the same room.
      */
     @Test
     fun theOfferSaysWhenItRunsOut() {
@@ -94,12 +107,13 @@ class CloudInviteScreenTest {
 
         step = CloudInviteStep.Ready(preview, failure = CloudException.Reason.Unreachable)
         rule.waitForIdle()
-        rule.onNodeWithText(expires).assertDoesNotExist()
-        rule.node(CloudTags.INVITE_PROBLEM).assertExists()
+        rule.onNodeWithText(expires).assertExists()
+        rule.node(CloudTags.INVITE_PROBLEM).assertDoesNotExist()
         step = CloudInviteStep.Refused(CloudInviteRefusal.Expired, preview)
         rule.waitForIdle()
         rule.onNodeWithText(expires).assertDoesNotExist()
         rule.node(CloudTags.INVITE_EXPIRY).assertDoesNotExist()
+        rule.node(CloudTags.INVITE_PROBLEM).assertExists()
 
         // The service didn't say: the offer says nothing of it.
         step = CloudInviteStep.Ready(preview.copy(expiresAt = null))
@@ -174,29 +188,80 @@ class CloudInviteScreenTest {
         assertEquals(listOf("back"), taps)
     }
 
-    /** The accept couldn't be asked: the offer stays, and its button is Try again, the same press as Join. */
+    /**
+     * The accept couldn't be asked: the offer stays as it is, its button
+     * Try again (the same press as Join), and why is a toast over the top
+     * of the screen, in nothing's way and nobody's room. Closing it tells
+     * the caller; closed, it stays away while the button still says Try
+     * again.
+     */
     @Test
-    fun anAcceptThatFailedOffersTryAgain() {
-        screen(CloudInviteStep.Ready(preview, failure = CloudException.Reason.Unreachable))
+    fun anAcceptThatFailedSaysSoOverTheTopAndOffersTryAgain() {
+        screen(CloudInviteStep.Ready(preview))
+        val offer = layout()
+        rule.node(ToastTags.TOAST).assertDoesNotExist()
+        step = CloudInviteStep.Ready(preview, failure = CloudException.Reason.Unreachable)
+        rule.waitForIdle()
         rule.onNodeWithText("You’re invited").assertExists()
-        rule.onNodeWithText("Happy Cloud couldn't be reached. Check your connection and try again.").assertExists()
+        rule.node(ToastTags.TEXT).assertTextEquals("Happy Cloud couldn't be reached. Check your connection and try again.")
+        assertEquals("the failure moved something", offer, layout())
+        val toast = rule.node(ToastTags.TOAST).bounds
+        assertDp("at the top", 12.dp, toast.top)
+        assertEquals("above the title, over the picture", true, toast.bottom < rule.node(CloudTags.TITLE).bounds.top)
+        // Not in the screen's own words, and not where the invite's end is said.
+        rule.node(CloudTags.INVITE_PROBLEM).assertDoesNotExist()
         rule.onNodeWithText("Join").assertDoesNotExist()
+        rule.node(ToastTags.CLOSE).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("close"), taps)
+        rule.node(ToastTags.TOAST).assertDoesNotExist()
+        assertEquals(offer, layout())
         rule.onNodeWithText("Try again").performClick()
-        assertEquals(listOf("join"), taps)
+        assertEquals(listOf("close", "join"), taps)
     }
 
-    /** The preview couldn't be had: Try again loads it again. */
+    /** The preview couldn't be had: said over the top the same way, and Try again loads it again. */
     @Test
     fun aPreviewThatFailedOffersTryAgain() {
-        screen(CloudInviteStep.Unloaded(CloudException.Reason.Unreachable))
+        screen(CloudInviteStep.Loading)
+        val loading = layout()
+        step = CloudInviteStep.Unloaded(CloudException.Reason.Unreachable)
+        rule.waitForIdle()
+        rule.node(ToastTags.TEXT).assertTextEquals("Happy Cloud couldn't be reached. Check your connection and try again.")
+        assertEquals(loading, layout())
         rule.onNodeWithText("Try again").performClick()
         assertEquals(listOf("retry"), taps)
     }
 
-    /** The session gone on the accept: the offer, signed out. */
+    /**
+     * Where an invite ended is the screen's own sentence: in its place
+     * under the details, as wide as the column, in the text's colour (not
+     * the red of a failure), with no pill and no toast.
+     */
+    @Test
+    fun whereAnInviteEndedIsPlainWordsInTheirPlace() {
+        screen(CloudInviteStep.Ready(preview))
+        val expiry = rule.node(CloudTags.INVITE_EXPIRY).bounds
+        for (refusal in listOf(CloudInviteRefusal.Expired, CloudInviteRefusal.Revoked, CloudInviteRefusal.UsedUp, CloudInviteRefusal.Accepted, CloudInviteRefusal.Unknown, CloudInviteRefusal.EmailMismatch("s…@…"))) {
+            step = CloudInviteStep.Refused(refusal, preview)
+            rule.waitForIdle()
+            rule.node(ToastTags.TOAST).assertDoesNotExist()
+            val sentence = rule.node(CloudTags.INVITE_PROBLEM)
+            assertDp("$refusal: where the offer's note was", expiry.top, sentence.bounds.top)
+            assertDp("$refusal: as wide as the column", (PHONE_WIDTH - 48).dp, sentence.bounds.width)
+            val results = ArrayList<TextLayoutResult>()
+            sentence.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(results)
+            val style = results.single().layoutInput.style
+            assertEquals("$refusal: the screen's text colour", StartSpec.lightText, style.color)
+            assertEquals("$refusal: regular weight", FontWeight.Normal, style.fontWeight ?: FontWeight.Normal)
+        }
+    }
+
+    /** The session gone on the accept: the offer, signed out, and that the sign-in is over said over the top. */
     @Test
     fun aSessionGoneOffersSignInToJoin() {
         screen(CloudInviteStep.Ready(preview, failure = CloudException.Reason.SignInRequired), signedIn = false)
+        rule.node(ToastTags.TEXT).assertTextEquals("Your sign-in to this server has expired. Sign in again.")
         rule.onNodeWithText("Try again").assertDoesNotExist()
         rule.onNodeWithText("Sign in to join").performClick()
         assertEquals(listOf("join"), taps)
@@ -211,7 +276,19 @@ class CloudInviteScreenTest {
         assertEquals(listOf("other"), taps)
     }
 
-    /** Steve's rule: scenes don't jump. The title, the details and both buttons stay put through every step. */
+    /** Where the title, the details, the note's room and both buttons' places are: what no step and no toast may move. */
+    private fun layout(): List<DpRect> {
+        // The detail lines are centred, so only their width follows what they say.
+        fun DpRect.rows() = DpRect(0.dp, top, 0.dp, bottom)
+        return listOf(
+            rule.node(CloudTags.TITLE).bounds,
+            rule.node(CloudTags.INVITE_SERVER).bounds.rows(),
+            rule.node(CloudTags.INVITER).bounds.rows(),
+            rule.node(CloudTags.PRIMARY).bounds,
+        )
+    }
+
+    /** Steve's rule: scenes don't jump. The title, the details and both buttons stay put through every step, a toast over them or not. */
     @Test
     fun everyStepKeepsOneLayout() {
         val steps = listOf(
@@ -221,6 +298,7 @@ class CloudInviteScreenTest {
             CloudInviteStep.Joined(acme, signIn = 1),
             CloudInviteStep.Ready(preview.copy(expiresAt = null)),
             CloudInviteStep.Ready(preview, failure = CloudException.Reason.Unreachable),
+            CloudInviteStep.Ready(preview, failure = CloudException.Reason.SignInRequired),
             CloudInviteStep.Unloaded(CloudException.Reason.Unreachable),
             CloudInviteStep.Refused(CloudInviteRefusal.Expired),
             CloudInviteStep.Refused(CloudInviteRefusal.Expired, preview, sentence = "This invitation expired on 19 November."),
@@ -231,14 +309,6 @@ class CloudInviteScreenTest {
             CloudInviteStep.Refused(CloudInviteRefusal.EmailMismatch("s…@…"), preview),
         )
         screen(steps.first(), signedIn = false)
-        // The detail lines are centred, so only their width follows what they say.
-        fun DpRect.rows() = DpRect(0.dp, top, 0.dp, bottom)
-        fun layout(): List<DpRect> = listOf(
-            rule.node(CloudTags.TITLE).bounds,
-            rule.node(CloudTags.INVITE_SERVER).bounds.rows(),
-            rule.node(CloudTags.INVITER).bounds.rows(),
-            rule.node(CloudTags.PRIMARY).bounds,
-        )
         val first = layout()
         for (next in steps.drop(1)) {
             step = next

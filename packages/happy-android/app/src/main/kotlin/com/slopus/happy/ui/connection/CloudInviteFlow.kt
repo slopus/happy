@@ -87,6 +87,18 @@ class CloudInviteFlow(link: CloudInviteLink, private val service: CloudInviteSer
     private var consent: Long? = null
     private var work: Job? = null
 
+    /**
+     * The person closed what the last failure said ([closeFailure]), or
+     * acted on it: it is not said again. Each new try ([load], the accept)
+     * may say its own.
+     */
+    var failureClosed by mutableStateOf(false)
+        private set
+
+    fun closeFailure() {
+        failureClosed = true
+    }
+
     init {
         load()
         scope.launch { service.signIn.collect(::signedIn) }
@@ -97,6 +109,7 @@ class CloudInviteFlow(link: CloudInviteLink, private val service: CloudInviteSer
         val invite = invite ?: return
         if (step is CloudInviteStep.Joined || (step as? CloudInviteStep.Ready)?.joining == true) return
         work?.cancel()
+        failureClosed = false
         step = CloudInviteStep.Loading
         work = scope.launch {
             step = try {
@@ -117,6 +130,8 @@ class CloudInviteFlow(link: CloudInviteLink, private val service: CloudInviteSer
         if (ready.joining) return
         val signIn = service.signIn.value
         if (signIn == null) {
+            // Pressed again: what the last try said is put away as the sign-in opens.
+            failureClosed = true
             consent = service.signInMark()
             onSignIn()
             return
@@ -165,6 +180,7 @@ class CloudInviteFlow(link: CloudInviteLink, private val service: CloudInviteSer
     private fun accept(preview: CloudInvitePreview, signIn: Long) {
         val invite = invite ?: return
         work?.cancel()
+        failureClosed = false
         step = CloudInviteStep.Ready(preview, joining = true)
         work = scope.launch {
             step = try {

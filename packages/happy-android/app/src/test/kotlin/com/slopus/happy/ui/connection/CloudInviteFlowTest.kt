@@ -319,6 +319,48 @@ class CloudInviteFlowTest {
     }
 
     /**
+     * What a failure said is put away by its close button, and by the
+     * press that tries again; each new try says its own, the same failure
+     * straight after included. Signed out, "Sign in to join" puts it away
+     * as it opens the sign-in.
+     */
+    @Test
+    fun aFailureIsSaidUntilItIsClosedOrTriedAgain() = runTest(UnconfinedTestDispatcher()) {
+        val service = service(signedIn = true).apply { acceptAnswer = { throw CloudException(CloudException.Reason.Unreachable) } }
+        val flow = flow(service)
+        assertEquals(false, flow.failureClosed)
+        flow.join {}
+        assertEquals(CloudInviteStep.Ready(preview, failure = CloudException.Reason.Unreachable), flow.step)
+        assertEquals("said", false, flow.failureClosed)
+        flow.closeFailure()
+        assertEquals(true, flow.failureClosed)
+        assertEquals("closing it changes nothing else", CloudInviteStep.Ready(preview, failure = CloudException.Reason.Unreachable), flow.step)
+        // The same failure again, at once: said again.
+        flow.join {}
+        assertEquals(CloudInviteStep.Ready(preview, failure = CloudException.Reason.Unreachable), flow.step)
+        assertEquals(false, flow.failureClosed)
+
+        // The session gone: the offer signed out, saying so, until "Sign in to join" is pressed.
+        service.acceptAnswer = { service.signOut(); throw CloudException(CloudException.Reason.SignInRequired) }
+        flow.join {}
+        assertEquals(CloudInviteStep.Ready(preview, failure = CloudException.Reason.SignInRequired), flow.step)
+        assertEquals(false, flow.failureClosed)
+        flow.join {}
+        assertEquals("put away as the sign-in opens", true, flow.failureClosed)
+
+        // The preview's failure, the same way.
+        val offline = Service(signedIn = true).apply { previewAnswer = { throw CloudException(CloudException.Reason.Unreachable) } }
+        val unloaded = flow(offline)
+        assertEquals(CloudInviteStep.Unloaded(CloudException.Reason.Unreachable), unloaded.step)
+        assertEquals(false, unloaded.failureClosed)
+        unloaded.closeFailure()
+        assertEquals(true, unloaded.failureClosed)
+        unloaded.load()
+        assertEquals(CloudInviteStep.Unloaded(CloudException.Reason.Unreachable), unloaded.step)
+        assertEquals(false, unloaded.failureClosed)
+    }
+
+    /**
      * Try again repeats only the step that failed (contract v2 §6). Once
      * the accept has answered, the invite is over: adding and opening the
      * server is the server sign-in's to retry, and no press, sign-in or

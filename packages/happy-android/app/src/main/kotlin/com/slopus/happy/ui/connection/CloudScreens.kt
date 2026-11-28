@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -107,7 +106,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -139,6 +137,8 @@ import com.slopus.happy.ui.components.RoundButtonDisplay
 import com.slopus.happy.ui.components.RoundButtonSize
 import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.components.StackHeader
+import com.slopus.happy.ui.components.Toast
+import com.slopus.happy.ui.components.ToastTone
 import com.slopus.happy.ui.components.avatar.PlaceholderAvatar
 import com.slopus.happy.ui.components.rememberThumbHash
 import com.slopus.happy.ui.onboarding.OnboardingContentSpec
@@ -155,6 +155,7 @@ import com.slopus.happy.ui.components.PageProgressIndicator as CircularProgressI
 object CloudTags {
     const val PRIMARY = "cloud.primary"
     const val SECONDARY = "cloud.secondary"
+    const val TERTIARY = "cloud.tertiary"
     const val NAME = "cloud.name"
     const val MENU = "cloud.menu"
     const val MEMBERS = "cloud.members"
@@ -172,9 +173,6 @@ object CloudTags {
     const val EMAIL = "cloud.email"
     const val EMAIL_CODE = "cloud.email.code"
     const val EMAIL_SIGN_IN = "cloud.email.signIn"
-    const val CHANGE_EMAIL = "cloud.email.change"
-    const val EMAIL_PASTE = "cloud.email.paste"
-    const val OPEN_MAIL = "cloud.email.openMail"
     fun server(name: String) = "cloud.server.$name"
     fun join(name: String) = "cloud.join.$name"
     fun member(accountId: String) = "cloud.member.$accountId"
@@ -197,11 +195,6 @@ object CloudSpec {
     val joinWidth = 104.dp
     val fieldRadius = 16.dp
     val fieldMinHeight = 56.dp
-    /** Either side of a field's own action (Paste), which is as tall as the field and never narrower than a touch target. */
-    val fieldActionPadding = 16.dp
-    val fieldActionMin = 48.dp
-    /** Between two quiet actions that share a line, and between their lines when they don't. */
-    val linkGap = 8.dp
     val spinner = 28.dp
     /** Over the welcome's button, its note. */
     val noteGap = 12.dp
@@ -225,9 +218,13 @@ object CloudSpec {
  * system bars, a clear bar with back, then one centred column: [art] (a
  * scene) over a large [title] (onboarding's 28/34) and its [body], then
  * [content], and at the bottom one [primary] action, as wide as its label
- * (at least 280), with an optional quiet [secondary] under it. It keeps
- * clear of the keyboard (the scene leaves while it is up) and scrolls when
- * it outgrows the window.
+ * (at least 280), with an optional quiet [secondary] under it and a
+ * quieter [tertiary] under that. It keeps clear of the keyboard (the scene
+ * leaves while it is up) and scrolls when it outgrows the window.
+ *
+ * What didn't work is never in the column: [notice] is a [Toast] over the
+ * top of the screen, which takes no room, so the column is where it is
+ * with nothing said.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -241,6 +238,10 @@ internal fun CloudFrame(
     onArtPress: ((Long) -> Unit)? = null,
     primary: CloudAction? = null,
     secondary: CloudAction? = null,
+    /** Under [secondary], as quiet: the way back out of this step (Change email). */
+    tertiary: CloudAction? = null,
+    /** Said over the top of the screen, until it is closed or the person acts again. */
+    notice: CloudNotice? = null,
     /** The bar's ⋮: what is done rarely, out of the way of the one action. */
     menu: List<CloudAction> = emptyList(),
     /** Over the title in [art]'s place, and staying while the keyboard is up: a picture to choose. */
@@ -287,6 +288,16 @@ internal fun CloudFrame(
                     // A pill of its own, as the cards are: never a bare line of text.
                     modifier = (if (secondary != null) buttonWidth.testTag(CloudTags.SECONDARY) else buttonWidth.alpha(0f).clearAndSetSemantics {})
                         .then(if (steadyButtons) Modifier.clip(RoundedCornerShape(percent = 50)).background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)) else Modifier),
+                )
+            }
+            if (tertiary != null) {
+                // Straight under the secondary: two quiet lines, each a target of its own.
+                RoundButton(
+                    title = tertiary.title,
+                    onClick = tertiary.onClick,
+                    enabled = tertiary.enabled,
+                    display = RoundButtonDisplay.Inverted,
+                    modifier = buttonWidth.testTag(CloudTags.TERTIARY),
                 )
             }
         }
@@ -400,8 +411,17 @@ internal fun CloudFrame(
                 }
             }
         }
+        // Over everything, the bar too, and in nobody's way: it takes no room.
+        Toast(notice?.text, notice?.onClose ?: {}, tone = notice?.tone ?: ToastTone.Warning)
     }
 }
+
+/**
+ * What a Happy Cloud step says over its top ([Toast]): what the person did
+ * that didn't work and can be tried again, in [text]; [onClose] is its
+ * close button. A [ToastTone.Notice] only says that something happened.
+ */
+internal class CloudNotice(val text: String, val onClose: () -> Unit, val tone: ToastTone = ToastTone.Warning)
 
 /** The text scale from which a pinned screen with the keyboard up drops its picture. */
 private const val LARGE_TEXT = 1.3f
@@ -816,7 +836,7 @@ private fun GoogleButton(action: CloudAction, modifier: Modifier = Modifier) {
 
 /** A quiet action in a screen's column: a surface pill, as the cards and the secondary buttons are, never bare text. */
 @Composable
-private fun CloudLink(action: CloudAction, tag: String, minWidth: Dp = StartSpec.connectMinWidth) {
+private fun CloudLink(action: CloudAction, tag: String) {
     val dark = HappyTheme.colors.dark
     RoundButton(
         title = action.title,
@@ -825,7 +845,7 @@ private fun CloudLink(action: CloudAction, tag: String, minWidth: Dp = StartSpec
         display = RoundButtonDisplay.Inverted,
         contentColor = if (dark) StartSpec.darkText else StartSpec.lightText,
         modifier = Modifier
-            .widthIn(min = minWidth)
+            .widthIn(min = StartSpec.connectMinWidth)
             .width(IntrinsicSize.Max)
             .clip(RoundedCornerShape(percent = 50))
             .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
@@ -962,12 +982,19 @@ fun CloudCreateScreen(
  * (invalid, expired, revoked, used up, already accepted), with the
  * service's own sentence for it under the details (the app's own where it
  * sent none, or nothing was asked) and OK as its one way out; another
- * address's offers signing in with another email. An accept that couldn't
- * be asked reads Try again on the same button. Every step keeps one
- * layout, so nothing jumps as it loads, joins or fails: room for the
- * picture, a title, a two-line body, a line each for the server and the
- * inviter, a note's room for the expiry or for why it can't go on, and two
- * buttons as wide as the column.
+ * address's offers signing in with another email. That sentence is where
+ * the invite ended, the screen's own words: in the text's colour, in its
+ * place under the details, no warning.
+ *
+ * What only didn't work this time (Happy Cloud out of reach for the
+ * preview or the accept, the sign-in over) is a toast over the top of the
+ * screen instead ([Toast]), until it is closed ([onCloseFailure], after
+ * which [failureClosed]) or the person presses again; an accept that
+ * couldn't be asked reads Try again on the same button meanwhile. Every
+ * step keeps one layout, so nothing jumps as it loads, joins or fails:
+ * room for the picture, a title, a two-line body, a line each for the
+ * server and the inviter, a note's room for the expiry or for why the
+ * invite is over, and two buttons as wide as the column.
  */
 @Composable
 fun CloudInviteScreen(
@@ -978,6 +1005,9 @@ fun CloudInviteScreen(
     onRetry: () -> Unit,
     onOtherAccount: () -> Unit,
     onBack: () -> Unit,
+    /** The failure's toast was closed: it stays away until something fails anew. */
+    failureClosed: Boolean = false,
+    onCloseFailure: () -> Unit = {},
 ) {
     val colors = HappyTheme.colors
     val preview = when (step) {
@@ -987,11 +1017,11 @@ fun CloudInviteScreen(
     }
     val refusal = (step as? CloudInviteStep.Refused)?.refusal
     val failure = (step as? CloudInviteStep.Unloaded)?.reason ?: (step as? CloudInviteStep.Ready)?.failure
-    // Why not, under the title: the service's own sentence where it answered with one; the app's where nothing was asked (a
-    // link with no usable token) or nothing came. Another address's keeps the app's, which names the address and what to do.
+    // Why the invite is over, under the details: the service's own sentence where it answered with one; the app's where nothing was
+    // asked (a link with no usable token) or nothing came. Another address's keeps the app's, which names the address and what to do.
     val sentence = (step as? CloudInviteStep.Refused)?.sentence
     val problem = when (refusal) {
-        null -> failure?.let { stringResource(cloudFailureText(it)) }
+        null -> null
         CloudInviteRefusal.Expired -> sentence ?: stringResource(R.string.cloud_invite_expired)
         CloudInviteRefusal.Revoked -> sentence ?: stringResource(R.string.cloud_invite_revoked)
         CloudInviteRefusal.UsedUp -> sentence ?: stringResource(R.string.cloud_invite_used_up)
@@ -1022,6 +1052,8 @@ fun CloudInviteScreen(
     }
     val line = happyTextStyle(fontSize = 15, lineHeight = 20)
     CloudFrame(
+        // What didn't work this time, and may the next: over the top, where it moves nothing.
+        notice = failure?.takeIf { !failureClosed }?.let { CloudNotice(stringResource(cloudFailureText(it)), onCloseFailure) },
         title = stringResource(
             when (refusal) {
                 null -> R.string.cloud_invite_title
@@ -1080,17 +1112,25 @@ fun CloudInviteScreen(
         }
         Box(Modifier.fillMaxWidth().heightIn(min = CloudSpec.inviteNote), contentAlignment = Alignment.TopCenter) {
             Crossfade(note, animationSpec = tween(CloudSpec.SWAP_MILLIS), label = "invite note") { shown ->
-                if (shown != null) {
-                    Box(Modifier.testTag(if (shown.problem) CloudTags.INVITE_PROBLEM else CloudTags.INVITE_EXPIRY)) {
-                        NotePill(shown.text, colors.textDestructive.takeIf { shown.problem })
-                    }
+                when {
+                    shown == null -> Unit
+                    // The invite's own end: plain words, the screen's, in the text's colour.
+                    shown.problem -> Text(
+                        shown.text,
+                        // Its lines of a length: no last word alone under the rest.
+                        style = line.copy(lineBreak = LineBreak.Heading),
+                        color = if (colors.dark) StartSpec.darkText else StartSpec.lightText,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().testTag(CloudTags.INVITE_PROBLEM),
+                    )
+                    else -> Box(Modifier.testTag(CloudTags.INVITE_EXPIRY)) { NotePill(shown.text, null) }
                 }
             }
         }
     }
 }
 
-/** The line under an invite's details: why it can't be used or joined ([problem]), else when the offer runs out. */
+/** The line under an invite's details: why the invite is over ([problem]), else when the offer runs out. */
 private data class InviteNote(val text: String, val problem: Boolean)
 
 /** When an invite runs out, as [locale] writes a date and a time, in the phone's time zone ([zone]). */
@@ -1116,8 +1156,10 @@ private fun InviterAvatar(name: String, picture: String?, image: suspend (String
 /**
  * Continue with email, its first step: the address, then Send code, which
  * mails a one-time code to it (`POST /v2/auth/email/start`) and goes on to
- * [CloudEmailCodeScreen]. Why it was refused shows under the field. While
- * the service asks to wait ([wait], seconds), Send code says how long.
+ * [CloudEmailCodeScreen]. Why it was refused is said over the top of the
+ * screen ([emailNotice]), which moves nothing, until it is closed
+ * ([onDismiss]) or the address is typed at again. While the service asks
+ * to wait ([wait], seconds), Send code says how long.
  */
 @Composable
 fun CloudEmailScreen(
@@ -1128,6 +1170,7 @@ fun CloudEmailScreen(
     onEmail: (String) -> Unit,
     onSend: () -> Unit,
     onBack: () -> Unit,
+    onDismiss: () -> Unit = {},
 ) {
     CloudFrame(
         title = stringResource(R.string.cloud_email_title),
@@ -1139,27 +1182,37 @@ fun CloudEmailScreen(
             enabled = CloudEmail.plausible(email) && wait <= 0 && !busy,
             loading = busy,
         ),
+        notice = emailNotice(outcome, onDismiss),
         onBack = onBack,
     ) {
         CloudField(email, onEmail, stringResource(R.string.cloud_email_placeholder), CloudTags.EMAIL, !busy, KeyboardType.Email, ImeAction.Done, autofill = ContentType.EmailAddress)
-        EmailNote(outcome)
     }
 }
 
 /**
  * Continue with email, its second step: the 6-digit code mailed to [email],
- * typed (or filled in by the keyboard's one-time code) and checked as its
- * sixth digit comes, or with Verify (`POST /v2/auth/email/verify`). The
- * field stays enabled through a check, so the keyboard stays up for the
- * next try. Paste, inside the field at its end, takes the code from what
- * was copied in a mail app ([CloudEmail.pastedCode]) and checks it as
- * typing does. Under the field, "Open email app" where the phone has one
- * and Change email, which goes back to the address: side by side where
- * both fit, else stacked. Resend code under them waits a minute after each
- * code ([resendWait]). While the service asks to wait ([wait]), Verify and
- * Resend both say how long.
+ * checked as its sixth digit comes, or with Verify (`POST
+ * /v2/auth/email/verify`). The field stays enabled through a check, so the
+ * keyboard stays up for the next try.
+ *
+ * The field is all there is to fill, and the app never reads the clipboard
+ * itself. It carries the one-time-code autofill hint
+ * ([ContentType.SmsOtpCode]), and whatever arrives in it by the system's
+ * own means (the keyboard's clipboard suggestion, a long-press Paste,
+ * autofill) is read for its code ([CloudEmail.entered]): the first run of
+ * exactly six digits in it, so a whole "Your code is 493021" pasted there
+ * is checked as typing it would be.
+ *
+ * At the bottom, Verify, then Resend code, which waits a minute after each
+ * code ([resendWait]), then Change email, which goes back to the address.
+ * While the service asks to wait ([wait]), Verify and Resend both say how
+ * long.
+ *
+ * Nothing said moves anything: why a code was refused, a wait, a failed
+ * resend, and a resend's "We sent you a new code." are a toast over the
+ * top of the screen ([emailNotice]), there until it is closed
+ * ([onDismiss]) or the person types or presses again.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CloudEmailCodeScreen(
     email: String,
@@ -1173,12 +1226,7 @@ fun CloudEmailCodeScreen(
     onResend: () -> Unit,
     onChangeEmail: () -> Unit,
     onBack: () -> Unit,
-    /** Paste, at the field's end: the caller reads the clipboard then, never before. */
-    onPaste: () -> Unit = {},
-    /** The clipboard had no code when Paste was pressed: said under the field. */
-    pasteMissed: Boolean = false,
-    /** "Open email app"; null where the phone has none, and the action is left out. */
-    onOpenMail: (() -> Unit)? = null,
+    onDismiss: () -> Unit = {},
 ) {
     val resendIn = maxOf(wait, resendWait)
     CloudFrame(
@@ -1196,11 +1244,13 @@ fun CloudEmailCodeScreen(
             onResend,
             enabled = resendIn <= 0 && !busy,
         ),
+        tertiary = CloudAction(stringResource(R.string.cloud_email_change), onChangeEmail, enabled = !busy),
+        notice = emailNotice(outcome, onDismiss),
         onBack = onBack,
     ) {
         CloudField(
             code,
-            { onCode(CloudEmail.typedCode(it)) },
+            { onCode(CloudEmail.entered(code, it)) },
             stringResource(R.string.cloud_email_code_placeholder),
             CloudTags.EMAIL_CODE,
             // Never disabled: the keyboard stays up through a check, for the next try.
@@ -1208,42 +1258,28 @@ fun CloudEmailCodeScreen(
             KeyboardType.NumberPassword,
             ImeAction.Done,
             autofill = ContentType.SmsOtpCode,
-            trailing = CloudAction(stringResource(R.string.cloud_email_paste), onPaste, enabled = !busy),
-            trailingTag = CloudTags.EMAIL_PASTE,
         )
-        if (pasteMissed && outcome == null) NotePill(stringResource(R.string.cloud_email_paste_none), null) else EmailNote(outcome)
-        val change = CloudAction(stringResource(R.string.cloud_email_change), onChangeEmail, enabled = !busy)
-        if (onOpenMail == null) {
-            CloudLink(change, CloudTags.CHANGE_EMAIL)
-        } else {
-            // Side by side where both fit the column, else one over the other: decided by their words, so it never changes while the screen is up.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(CloudSpec.linkGap, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(CloudSpec.linkGap),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                CloudLink(CloudAction(stringResource(R.string.cloud_email_open_mail), onOpenMail), CloudTags.OPEN_MAIL, minWidth = 0.dp)
-                CloudLink(change, CloudTags.CHANGE_EMAIL, minWidth = 0.dp)
-            }
-        }
     }
 }
 
-/** Under an email step's field: why it was refused, in red; a resend's new code, quietly. */
+/**
+ * What an email step says over its top: why it was refused, as a warning;
+ * a resend's new code, quietly. In our words, or the service's own where
+ * it gave some, shown as they came.
+ */
 @Composable
-private fun EmailNote(outcome: EmailSignIn?) {
-    val red = HappyTheme.colors.textDestructive
-    when (outcome) {
-        EmailSignIn.Sent -> NotePill(stringResource(R.string.cloud_email_resent), null)
-        EmailSignIn.InvalidEmail -> NotePill(stringResource(R.string.cloud_email_invalid), red)
-        EmailSignIn.InvalidCode -> NotePill(stringResource(R.string.cloud_email_code_wrong), red)
-        EmailSignIn.Unavailable -> NotePill(stringResource(R.string.cloud_email_unavailable), red)
-        // The service's own words where it gave some, shown as they came.
-        is EmailSignIn.Unsupported -> NotePill(outcome.message ?: stringResource(R.string.cloud_email_unsupported), red)
-        is EmailSignIn.RateLimited -> NotePill(outcome.message ?: stringResource(R.string.cloud_email_rate_limited), red)
-        is EmailSignIn.Failed -> NotePill(stringResource(cloudFailureText(outcome.reason)), red)
-        EmailSignIn.SignedIn, null -> Unit
+private fun emailNotice(outcome: EmailSignIn?, onClose: () -> Unit): CloudNotice? {
+    val text = when (outcome) {
+        EmailSignIn.Sent -> return CloudNotice(stringResource(R.string.cloud_email_resent), onClose, ToastTone.Notice)
+        EmailSignIn.InvalidEmail -> stringResource(R.string.cloud_email_invalid)
+        EmailSignIn.InvalidCode -> stringResource(R.string.cloud_email_code_wrong)
+        EmailSignIn.Unavailable -> stringResource(R.string.cloud_email_unavailable)
+        is EmailSignIn.Unsupported -> outcome.message ?: stringResource(R.string.cloud_email_unsupported)
+        is EmailSignIn.RateLimited -> outcome.message ?: stringResource(R.string.cloud_email_rate_limited)
+        is EmailSignIn.Failed -> stringResource(cloudFailureText(outcome.reason))
+        EmailSignIn.SignedIn, null -> return null
     }
+    return CloudNotice(text, onClose)
 }
 
 /** Continue with email's rules: what may be sent, what is typed, and how a wait reads. */
@@ -1262,11 +1298,28 @@ internal object CloudEmail {
     fun typedCode(text: String): String = text.filter { it in '0'..'9' }.take(CODE_LENGTH)
 
     /**
-     * The code in what Paste found on the clipboard (a whole email, a
-     * subject line, the code alone): the first run of exactly six digits,
-     * never six out of a longer number. Null when there is none.
+     * The code in a text that came whole (a mail's line, its subject, the
+     * code alone): the first run of exactly six digits, never six out of a
+     * longer number. Null when there is none.
      */
     fun pastedCode(text: CharSequence?): String? = text?.let(SIX_DIGITS::find)?.value
+
+    /**
+     * What the code field holds once its text is [text], having shown
+     * [shown]. A key at a time, it is what was typed ([typedCode]). More
+     * than one character arriving at once is the system's doing (the
+     * keyboard's clipboard suggestion, Paste, autofill): the code in what
+     * arrived ([pastedCode]) takes the field's place, whatever was there;
+     * with none in it, the code the whole text now makes; with none there
+     * either, its digits as typed.
+     */
+    fun entered(shown: String, text: String): String {
+        val before = text.commonPrefixWith(shown).length
+        val after = text.substring(before).commonSuffixWith(shown.substring(before)).length
+        val arrived = text.substring(before, text.length - after)
+        if (arrived.length <= 1) return typedCode(text)
+        return pastedCode(arrived) ?: pastedCode(text) ?: typedCode(text)
+    }
 
     private val SIX_DIGITS = Regex("(?<![0-9])[0-9]{$CODE_LENGTH}(?![0-9])")
 
@@ -1434,24 +1487,14 @@ internal fun CloudField(
     autofill: ContentType? = null,
     /** The keyboard's action key. */
     onIme: (() -> Unit)? = null,
-    /** A text action inside the field at its end (Paste), which the typed text stops short of. */
-    trailing: CloudAction? = null,
-    trailingTag: String? = null,
 ) {
-    val trailingStyle = happyTextStyle(fontSize = 16, lineHeight = 22, weight = FontWeight.Medium)
-    // Measured here, so the field's text is inset by it from its first frame.
-    val measurer = rememberTextMeasurer()
-    val trailingWidth = trailing?.let { action ->
-        (with(LocalDensity.current) { measurer.measure(action.title, trailingStyle, maxLines = 1).size.width.toDp() } + CloudSpec.fieldActionPadding * 2)
-            .coerceAtLeast(CloudSpec.fieldActionMin)
-    }
     Box(Modifier.fillMaxWidth().clearOfFades().clip(RoundedCornerShape(CloudSpec.fieldRadius)).background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))) {
         HappyTextField(
             value = value,
             onValueChange = onChange,
             placeholder = placeholder,
             textStyle = happyTextStyle(fontSize = 18, lineHeight = 24),
-            contentPadding = PaddingValues(start = 18.dp, top = 16.dp, end = trailingWidth ?: 18.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
             minHeight = CloudSpec.fieldMinHeight,
             cornerRadius = CloudSpec.fieldRadius,
             singleLine = true,
@@ -1461,20 +1504,6 @@ internal fun CloudField(
             keyboardActions = KeyboardActions(onAny = { onIme?.invoke() }),
             modifier = Modifier.testTag(tag).then(if (autofill == null) Modifier else Modifier.semantics { contentType = autofill }),
         )
-        if (trailing != null && trailingWidth != null) {
-            Box(
-                Modifier
-                    .align(Alignment.CenterEnd)
-                    .then(if (trailingTag == null) Modifier else Modifier.testTag(trailingTag))
-                    .heightIn(min = CloudSpec.fieldMinHeight)
-                    .width(trailingWidth)
-                    .alpha(if (trailing.enabled) 1f else 0.5f)
-                    .clickable(enabled = trailing.enabled, role = Role.Button, onClick = trailing.onClick),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(trailing.title, style = trailingStyle, color = HappyTheme.colors.textLink, maxLines = 1, softWrap = false)
-            }
-        }
     }
 }
 
