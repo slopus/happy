@@ -25,6 +25,8 @@
     <string name="scan_account_code_elsewhere">Aquest codi enllaça un dispositiu nou. Escaneja\'l des de Configuració › Còpia de seguretat i restauració › Enllaça un nou dispositiu.</string>
     <string name="scan_pairing_unavailable">Aquest codi connecta Happy Agent. Fes servir Afegeix al menú de comptes de l\'inici.</string>
     <string name="scan_close">Tanca</string>
+    <!-- ui/components/Toast.kt: its close button, for TalkBack. -->
+    <string name="toast_close">Tanca</string>
     <string name="scan_hint">Apunta la càmera al codi QR</string>
     <string name="scan_open_settings">Obre els paràmetres</string>
     <string name="scan_torch_on">Encén la llanterna</string>
