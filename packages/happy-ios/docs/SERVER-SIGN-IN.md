@@ -274,6 +274,17 @@ split contract (v1, frozen 2026-11-15).
   - `happy://cloud/join#<token>`, what the web page's Open in Happy
     opens; it needs no association file.
 
+  Beside them, **`happy://cloud/servers`** (`CloudLink.servers`): what
+  the web's join page opens once someone has joined in a phone's
+  browser. It opens the Happy Cloud flow as the account menu's Connect
+  does (`AppCoordinator.open`, `AccountAdding.connectToCloud`): signed
+  in, the account's servers, asked for as it opens, so the one just
+  joined is among them; signed out, the welcome. Like an invite it opens
+  whatever the Happy Cloud switch says, and takes the place of a Cloud
+  flow already up. It is read as an invite link is (scheme and host in
+  any case, nothing else in the authority, the path exactly `/servers`);
+  a query or a fragment is ignored. Only the `happy://` form.
+
   The token is 43 of `A-Za-z0-9_-` and only ever the fragment: it is
   never logged or printed (`CloudInvite` describes itself as
   `CloudInvite(…)`), never put in a query, and sent only in the bodies of
@@ -863,9 +874,11 @@ consent's going to the servers, and a late answer for a replaced invite
 holds a link a screen opens, and one the app's browser is sent to, going
 to the invite and never loading. `HostedCloudSwitchOffTests` opens both
 forms through the coordinator in the App Store variant with the switch
-off, then one from inside the app, and follows Show My Servers from a
+off, then one from inside the app, follows Show My Servers from a
 refused invite that is the sheet's first screen to a list that keeps the
-sheet's Close.
+sheet's Close, and opens `happy://cloud/servers` signed out (the welcome)
+and signed in (the servers, asked for each time). `CloudInviteTests` holds
+that link's grammar too (`testTheServersLink`).
 
 `scripts/cloud-email-mock/server.mjs` plays the accounts service's email
 routes (`/v2/auth/email/*`, identity tokens; `/v1/auth/*` answers `410

@@ -10,6 +10,17 @@ private struct NoNetwork: HTTPTransport {
     func send(_ request: HTTPRequest) async throws -> HTTPResponse { throw URLError(.notConnectedToInternet) }
 }
 
+/// The API's list of the account's servers, counting how often it is asked.
+private actor Listing: HTTPTransport {
+    private(set) var asked = 0
+
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        guard request.method == "GET", request.url.path == "/v1/servers" else { throw URLError(.notConnectedToInternet) }
+        asked += 1
+        return HTTPResponse(status: 200, body: Data(#"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}]}"#.utf8))
+    }
+}
+
 private struct NoSockets: WebSocketConnector {
     func connect(to url: URL) async throws -> WebSocketConnection { throw URLError(.notConnectedToInternet) }
 }
@@ -168,6 +179,78 @@ final class HostedCloudSwitchOffTests: XCTestCase {
         // Another page of the web host, and its servers' web apps, aren't invites.
         for other in ["https://\(HappyCloud.web)/", "https://acme.\(HappyCloud.web)/join#\(token)"] {
             XCTAssertFalse(coordinator.open(try XCUnwrapURL(other)), other)
+        }
+        withExtendedLifetime(coordinator) {}
+    }
+
+    /// `happy://cloud/servers`, what the web's join page opens after
+    /// someone joins in a phone's browser: the Happy Cloud flow as the
+    /// account menu opens it, with the switch off too. Signed out it is
+    /// the welcome; signed in, the account's servers, asked for then, so
+    /// the one just joined is among them.
+    func testTheServersLinkOpensTheAccountsServers() async throws {
+        let account = controller()
+        await account.agentConnections.setForeground(false)
+        await account.restore()
+        try await account.signIn(Credentials(token: "t", secret: Data(repeating: 7, count: 32)))
+        addTeardownBlock { @MainActor in account.cancelAddingAccount() }
+        let context = AppContext(account: account, variant: .production, version: "test")
+        let scene = try await hostedActiveScene()
+        let hostWindow = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        let coordinator = AppCoordinator(window: window, context: context)
+        coordinator.start()
+        addTeardownBlock { @MainActor in
+            window.rootViewController?.presentedViewController?.dismiss(animated: false)
+            window.isHidden = true
+            hostWindow?.makeKey()
+        }
+        let home = try await until { window.rootViewController != nil && Self.top(of: window) is LegacyHomeViewController }
+        XCTAssertTrue(home, "the window never showed home")
+        try await Task.sleep(for: .milliseconds(600))
+        func first() -> UIViewController? {
+            let flow = window.rootViewController?.presentedViewController as? CloudNavigationController
+            return flow.flatMap { $0.isBeingDismissed ? nil : $0.viewControllers.first }
+        }
+
+        // Signed out: the welcome.
+        XCTAssertTrue(coordinator.open(try XCUnwrapURL("happy://cloud/servers")), "happy://cloud/servers isn't the app's")
+        let welcomed = try await until { first()?.viewIfLoaded?.window != nil }
+        XCTAssertTrue(welcomed, "the link opened nothing")
+        let welcome = try XCTUnwrap(first())
+        XCTAssertTrue(welcome is CloudWelcomeViewController, "\(welcome)")
+        XCTAssertEqual(welcome.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-close")
+
+        // Signed in: the servers, in the welcome's place, loaded then.
+        let listing = Listing()
+        CloudScreens.account = CloudAccount.preview(token: "account", http: listing)
+        XCTAssertTrue(coordinator.open(try XCUnwrapURL("HAPPY://Cloud/servers?from=join#joined")))
+        let listed = try await until { first().map { $0 !== welcome && $0.viewIfLoaded?.window != nil } ?? false }
+        XCTAssertTrue(listed, "the second link didn't take the first's place")
+        let servers = try XCTUnwrap(first() as? CloudServersViewController, "\(String(describing: first()))")
+        XCTAssertEqual(servers.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "cloud-close")
+        var asked = 0
+        for _ in 0..<250 where asked == 0 {
+            try await Task.sleep(for: .milliseconds(20))
+            asked = await listing.asked
+        }
+        XCTAssertEqual(asked, 1, "the list is asked for as the link opens")
+        XCTAssertNotNil(CloudScreens.account, "opening it signs nobody out")
+        XCTAssertNil(CloudScreens.pendingJoin)
+
+        // Again (another server joined in the browser): asked again.
+        XCTAssertTrue(coordinator.open(try XCUnwrapURL("happy://cloud/servers")))
+        let again = try await until { first().map { $0 !== servers && $0 is CloudServersViewController && $0.viewIfLoaded?.window != nil } ?? false }
+        XCTAssertTrue(again, "a newer link didn't open a fresh list")
+        for _ in 0..<250 where asked < 2 {
+            try await Task.sleep(for: .milliseconds(20))
+            asked = await listing.asked
+        }
+        XCTAssertEqual(asked, 2, "freshly loaded each time")
+
+        // Other happy://cloud links aren't it.
+        for other in ["happy://cloud/servers/", "happy://cloud/", "https://\(HappyCloud.web)/servers"] {
+            XCTAssertNil(CloudLink(other), other)
         }
         withExtendedLifetime(coordinator) {}
     }
