@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -670,6 +671,8 @@ class CloudAccountTest {
         assertEquals(CloudInviter("Ada Lovelace", image = null), preview.inviter)
         assertEquals("data:image/png;base64,iVBORw0KGgo=", preview.server.image?.url)
         assertEquals(listOf(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A), inviteImage(preview.server.image!!.url)!!.map { it.toInt() and 0xFF })
+        // When it runs out, for the offer to say.
+        assertEquals(java.time.Instant.parse("2026-11-19T09:28:08.851234Z").toEpochMilli(), preview.expiresAt)
         assertEquals(null, inviteImage("https://evil.example/a.png"))
         val asked = server.takeRequest()
         assertEquals("POST /v1/invites/preview", "${asked.method} ${asked.target}")
@@ -677,14 +680,14 @@ class CloudAccountTest {
         assertEquals(null, asked.headers["Authorization"])
 
         // Signed out, the accept asks for the sign-in and sends nothing.
-        assertFails(CloudException.Reason.SignInRequired) { account.acceptInvite(invite) }
+        assertFails(CloudException.Reason.SignInRequired) { account.acceptInvite(invite, signIn = 1) }
         assertEquals(1, server.requestCount)
         assertEquals(0, accounts.requestCount)
 
         val pass = jwt(audience, tag = "a1")
         signIn(account, pass)
         server.enqueue(json("""{"server":{"id":"6f1c","name":"acme","displayName":"acme","url":"https://acme.happy.computer/","webUrl":"https://acme.happybases.com/","image":null,"createdAt":"2026-11-12T09:00:00Z"}}"""))
-        val joined = account.acceptInvite(invite)
+        val joined = account.acceptInvite(invite, account.signIn.value!!)
         assertEquals("6f1c", joined.id)
         assertEquals("https://acme.happy.computer", joined.origin)
         val accept = server.takeRequest()
@@ -698,20 +701,30 @@ class CloudAccountTest {
         val account = account()
         signIn(account, jwt(audience, tag = "a1"))
         val answers = listOf(
-            json("""{"code":"expired","error":"Expired"}""", 410) to CloudInviteRefusal.Expired,
-            json("""{"code":"revoked","error":"Revoked"}""", 410) to CloudInviteRefusal.Revoked,
-            json("""{"code":"exhausted","error":"Used up"}""", 410) to CloudInviteRefusal.UsedUp,
-            json("""{"code":"accepted","error":"Already accepted"}""", 410) to CloudInviteRefusal.Accepted,
-            json("""{"code":"invalid","error":"No such invite"}""", 410) to CloudInviteRefusal.Unknown,
-            json("""{"code":"email_mismatch","error":"Wrong email","emailHint":"s…@…"}""", 403) to CloudInviteRefusal.EmailMismatch("s…@…"),
+            Triple("""{"code":"expired","error":"This invitation expired on 19 November."}""", 410, CloudInviteRefusal.Expired) to "This invitation expired on 19 November.",
+            Triple("""{"code":"revoked","error":"Revoked"}""", 410, CloudInviteRefusal.Revoked) to "Revoked",
+            Triple("""{"code":"exhausted","error":"Used up"}""", 410, CloudInviteRefusal.UsedUp) to "Used up",
+            Triple("""{"code":"accepted","error":" Already accepted "}""", 410, CloudInviteRefusal.Accepted) to "Already accepted",
+            Triple("""{"code":"invalid","error":"No such invite"}""", 410, CloudInviteRefusal.Unknown) to "No such invite",
+            Triple("""{"code":"email_mismatch","error":"Wrong email","emailHint":"s…@…"}""", 403, CloudInviteRefusal.EmailMismatch("s…@…")) to "Wrong email",
+            // No sentence of the service's to show: none, an empty one, one that isn't text, one too long to be a sentence.
+            Triple("""{"code":"expired"}""", 410, CloudInviteRefusal.Expired) to null,
+            Triple("""{"code":"expired","error":"  "}""", 410, CloudInviteRefusal.Expired) to null,
+            Triple("""{"code":"expired","error":{"message":"Expired"}}""", 410, CloudInviteRefusal.Expired) to null,
+            Triple("""{"code":"expired","error":"${"x".repeat(241)}"}""", 410, CloudInviteRefusal.Expired) to null,
         )
-        for ((answer, refusal) in answers) {
-            server.enqueue(answer)
-            try {
-                account.acceptInvite(invite)
-                fail("expected $refusal")
-            } catch (e: CloudInviteException) {
-                assertEquals(refusal, e.refusal)
+        // The accept's refusals, and the preview's, carry the service's own sentence for the screen to show.
+        for ((answer, sentence) in answers) {
+            val (body, status, refusal) = answer
+            for (ask in listOf<suspend () -> Any>({ account.acceptInvite(invite, account.signIn.value!!) }, { account.previewInvite(invite) })) {
+                server.enqueue(json(body, status))
+                try {
+                    ask()
+                    fail("expected $refusal")
+                } catch (e: CloudInviteException) {
+                    assertEquals(refusal, e.refusal)
+                    assertEquals(body, sentence, e.sentence)
+                }
             }
         }
         server.enqueue(json("""{"code":"unavailable","error":"Try again"}""", 503))
@@ -719,8 +732,150 @@ class CloudAccountTest {
         // A 401 on the accept, and the refresh refused: the session is over.
         server.enqueue(json("""{"code":"unauthorized"}""", 401))
         server.enqueue(json("""{"error":"invalid_grant"}""", 400))
-        assertFails(CloudException.Reason.SignInRequired) { account.acceptInvite(invite) }
+        assertFails(CloudException.Reason.SignInRequired) { account.acceptInvite(invite, account.signIn.value!!) }
         assertEquals(CloudAccountState.SignedOut(expired = true), account.state.value)
+        assertEquals(null, account.signIn.value)
+    }
+
+    /**
+     * A preview carries the server's picture and the inviter's inline, as
+     * base64 data: URLs, and Desktop takes pictures of up to 2 MiB each:
+     * both at full size are well over the megabyte other answers are read
+     * to, and read. Past its own bound (8 MiB) an answer can't be read, and
+     * fails as any other that can't.
+     */
+    @Test
+    fun aPreviewWithTwoFullSizePicturesReads() = runBlocking {
+        val account = account()
+        val bytes = 2 * 1024 * 1024
+        val picture = "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(ByteArray(bytes) { (it % 251).toByte() })
+        val body = """{"server":{"name":"acme","displayName":null,"image":"$picture"},"inviter":{"name":"Ada","image":"$picture"},"roleName":"Member","expiresAt":"2026-12-05T10:00:00+01:00"}"""
+        assertEquals("over five megabytes", true, body.length > 5 * 1024 * 1024)
+        server.enqueue(json(body))
+        val preview = account.previewInvite(invite)
+        assertEquals(bytes, inviteImage(preview.server.image!!.url)!!.size)
+        assertEquals(bytes, inviteImage(preview.inviter!!.image!!)!!.size)
+        assertEquals("Member", preview.roleName)
+        assertEquals(java.time.Instant.parse("2026-12-05T09:00:00Z").toEpochMilli(), preview.expiresAt)
+
+        // An expiry that can't be read is left out; the rest stands.
+        server.enqueue(json("""{"server":{"name":"acme"},"roleName":"Member","expiresAt":"soon"}"""))
+        assertEquals(null, account.previewInvite(invite).expiresAt)
+        server.enqueue(json("""{"server":{"name":"acme"},"roleName":"Member"}"""))
+        assertEquals(null, account.previewInvite(invite).expiresAt)
+
+        val huge = """{"server":{"name":"acme","image":"data:image/png;base64,${"A".repeat(8 * 1024 * 1024)}"},"roleName":"Member"}"""
+        server.enqueue(json(huge))
+        assertFails(CloudException.Reason.Failed) { account.previewInvite(invite) }
+    }
+
+    /**
+     * Who the account is signed in as has a number ([CloudAccount.signIn]),
+     * each sign-in's own, taken as it begins: a refresh keeps it, and
+     * signing out, or in again, changes it. A sign-in begun before a mark
+     * was read ([CloudAccount.signInMark]) lands at or under it however
+     * late it lands; one begun after is over it.
+     */
+    @Test
+    fun theSignInBehindTheSessionSurvivesARefreshAndChangesWithTheAccount() = runBlocking {
+        val account = account()
+        assertEquals(null, account.signIn.value)
+        val before = account.signInMark()
+        signIn(account, jwt(audience, tag = "a1"))
+        val first = account.signIn.value!!
+        assertEquals(true, first > before)
+
+        // A refresh is the same account.
+        now += 3_600_000L - 119_000L
+        server.enqueue(refreshed(jwt(audience, tag = "a2"), "r2"))
+        server.enqueue(json("""{"servers":[]}"""))
+        account.servers()
+        assertEquals(first, account.signIn.value)
+        assertEquals("/token", server.takeRequest().target)
+        assertEquals("/v1/servers", server.takeRequest().target)
+
+        // Signed out: nobody. In again: another number, over any mark read before it began.
+        server.enqueue(json("{}"))
+        account.signOut()
+        assertEquals(null, account.signIn.value)
+        assertEquals("/revoke", server.takeRequest().target)
+        val mark = account.signInMark()
+        signIn(account, jwt(audience, tag = "b1"))
+        val second = account.signIn.value!!
+        assertEquals(true, second > mark && second > first)
+
+        // Begun before a mark, landing after it: at or under the mark.
+        val page = account.browserUrl(CloudProvider.GitHub).toHttpUrl()
+        val later = account.signInMark()
+        accounts.enqueue(identity())
+        server.enqueue(session(jwt(audience, tag = "c1")))
+        account.callback("happy://oauth/callback?code=c1&state=${page.queryParameter("state")}")
+        val third = withTimeout(5_000) { account.signIn.first { it != null && it != second } }!!
+        assertEquals(true, third <= later && third > second)
+    }
+
+    /**
+     * An accept is one account's from start to end. Refused with a 401, it
+     * refreshes and goes once more, but only as the same account: with
+     * another signed in while the refresh was out, nothing more is sent,
+     * and whoever is signed in now stays so.
+     */
+    @Test
+    fun anAcceptRetriedAfterA401IsNeverSentAsWhoeverSignedInMeanwhile() = runBlocking {
+        val account = account()
+        val a = jwt(audience, tag = "a1")
+        signIn(account, a)
+        val asA = account.signIn.value!!
+        val b = jwt(audience, tag = "b1")
+        val refreshing = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val accepts = java.util.concurrent.CopyOnWriteArrayList<String?>()
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse = when (request.target) {
+                "/v1/invites/accept" -> {
+                    accepts += request.headers["Authorization"]
+                    // A's token is refused; B's would be taken, and B would be on a server B never asked to join.
+                    if (request.headers["Authorization"] == "Bearer $a") json("""{"code":"unauthorized"}""", 401)
+                    else json("""{"server":{"id":"6f1c","name":"acme","url":"https://acme.happy.computer/"}}""")
+                }
+                "/token" -> {
+                    refreshing.countDown()
+                    release.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                    refreshed(jwt(audience, tag = "a2"), "r2")
+                }
+                "/v1/session" -> session(b, "rb")
+                else -> json("{}", 404)
+            }
+        }
+        val accept = async(Dispatchers.Default) { runCatching { account.acceptInvite(invite, asA) } }
+        assertEquals("the 401 is being refreshed", true, refreshing.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        // B signs in while A's refresh is out.
+        val page = account.browserUrl(CloudProvider.GitHub).toHttpUrl()
+        accounts.enqueue(identity())
+        account.callback("happy://oauth/callback?code=c2&state=${page.queryParameter("state")}")
+        val asB = withTimeout(5_000) { account.signIn.first { it != null && it != asA } }
+        withTimeout(5_000) { account.state.first { it == CloudAccountState.SignedIn } }
+        release.countDown()
+
+        assertEquals(CloudException.Reason.SignInRequired, (accept.await().exceptionOrNull() as CloudException).reason)
+        assertEquals("sent once, as A, and never as B", listOf<String?>("Bearer $a"), accepts.toList())
+        assertEquals(CloudAccountState.SignedIn, account.state.value)
+        assertEquals(asB, account.signIn.value)
+
+        // Asked as A once B is the one signed in: nothing is sent at all, for an invite or for a server's token.
+        assertFails(CloudException.Reason.SignInRequired) { account.acceptInvite(invite, asA) }
+        try {
+            account.serverToken(AgentOrigin.parse("https://acme.happy.computer"), "6f1c", signIn = asA)
+            fail("expected SignInRequired")
+        } catch (e: ServerAuthException) {
+            assertEquals(ServerAuthException.Reason.SignInRequired, e.reason)
+        }
+        assertEquals(1, accepts.size)
+        assertEquals(CloudAccountState.SignedIn, account.state.value)
+        assertEquals(asB, account.signIn.value)
+        // B's own press is B's to make.
+        assertEquals("6f1c", account.acceptInvite(invite, asB!!).id)
+        assertEquals(listOf<String?>("Bearer $a", "Bearer $b"), accepts.toList())
     }
 
     private suspend fun assertFails(reason: CloudException.Reason, block: suspend () -> Unit) {

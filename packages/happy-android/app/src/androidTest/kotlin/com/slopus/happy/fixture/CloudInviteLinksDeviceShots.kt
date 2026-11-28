@@ -68,7 +68,8 @@ class CloudInviteLinksDeviceShots {
     @Test
     fun theInviteScreenInEachState() {
         val acme = CloudServer(id = "", name = "acme", url = "", displayName = "Acme")
-        val preview = CloudInvitePreview(acme, roleName = "Member", inviter = CloudInviter("Ada Lovelace", image = null))
+        // A week from now, as the service would say: the offer says when it runs out.
+        val preview = CloudInvitePreview(acme, roleName = "Member", inviter = CloudInviter("Ada Lovelace", image = null), expiresAt = System.currentTimeMillis() + 7 * 24 * 3_600_000L)
         var step by mutableStateOf<CloudInviteStep>(CloudInviteStep.Loading)
         var signedIn by mutableStateOf(false)
         rule.setContent {
@@ -84,6 +85,9 @@ class CloudInviteLinksDeviceShots {
             Triple("invite-preview-failed", CloudInviteStep.Unloaded(CloudException.Reason.Unreachable), false),
             Triple("invite-closed-invalid", CloudInviteStep.Refused(CloudInviteRefusal.Unknown), false),
             Triple("invite-closed-expired", CloudInviteStep.Refused(CloudInviteRefusal.Expired), false),
+            // The service's own sentence for it, in place of the app's.
+            Triple("invite-closed-expired-service-sentence", CloudInviteStep.Refused(CloudInviteRefusal.Expired, sentence = "This invitation expired on November 19, 2026."), false),
+            Triple("invite-offered-no-expiry", CloudInviteStep.Ready(preview.copy(expiresAt = null)), false),
             Triple("invite-closed-revoked", CloudInviteStep.Refused(CloudInviteRefusal.Revoked), false),
             Triple("invite-closed-used-up", CloudInviteStep.Refused(CloudInviteRefusal.UsedUp), false),
             Triple("invite-closed-accepted", CloudInviteStep.Refused(CloudInviteRefusal.Accepted), false),

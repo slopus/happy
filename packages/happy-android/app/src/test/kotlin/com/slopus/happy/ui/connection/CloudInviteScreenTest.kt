@@ -32,7 +32,9 @@ class CloudInviteScreenTest {
 
     private val taps = mutableListOf<String>()
     private val acme = CloudServer(id = "", name = "acme", url = "", displayName = "Acme")
-    private val preview = CloudInvitePreview(acme, roleName = "Viewer", inviter = CloudInviter("Ada Lovelace", image = null))
+    /** 5 December 2026, 10:00 UTC. */
+    private val expiresAt = 1_796_464_800_000L
+    private val preview = CloudInvitePreview(acme, roleName = "Viewer", inviter = CloudInviter("Ada Lovelace", image = null), expiresAt = expiresAt)
     private var step by mutableStateOf<CloudInviteStep>(CloudInviteStep.Loading)
     private var signedIn by mutableStateOf(true)
 
@@ -71,6 +73,81 @@ class CloudInviteScreenTest {
         screen(CloudInviteStep.Ready(preview), signedIn = false)
         rule.onNodeWithText("Sign in to join").performClick()
         assertEquals(listOf("join"), taps)
+    }
+
+    /**
+     * The offer says when it runs out, with the server, the role and who
+     * invited, before any sign-in and while it joins. A problem takes its
+     * place, in the same room; an invite that can't be used has none.
+     */
+    @Test
+    fun theOfferSaysWhenItRunsOut() {
+        val expires = "This invite expires ${inviteExpiry(expiresAt, java.util.Locale.US)}."
+        screen(CloudInviteStep.Ready(preview), signedIn = false)
+        rule.onNodeWithText(expires).assertExists()
+        rule.node(CloudTags.INVITE_EXPIRY).assertExists()
+        rule.onNodeWithText("Sign in to join").assertExists()
+        signedIn = true
+        step = CloudInviteStep.Ready(preview, joining = true)
+        rule.waitForIdle()
+        rule.onNodeWithText(expires).assertExists()
+
+        step = CloudInviteStep.Ready(preview, failure = CloudException.Reason.Unreachable)
+        rule.waitForIdle()
+        rule.onNodeWithText(expires).assertDoesNotExist()
+        rule.node(CloudTags.INVITE_PROBLEM).assertExists()
+        step = CloudInviteStep.Refused(CloudInviteRefusal.Expired, preview)
+        rule.waitForIdle()
+        rule.onNodeWithText(expires).assertDoesNotExist()
+        rule.node(CloudTags.INVITE_EXPIRY).assertDoesNotExist()
+
+        // The service didn't say: the offer says nothing of it.
+        step = CloudInviteStep.Ready(preview.copy(expiresAt = null))
+        rule.waitForIdle()
+        rule.onNodeWithText("This invite expires", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Join").assertExists()
+    }
+
+    /** A date and a time as the locale writes them, in the phone's time zone. */
+    @Test
+    fun theExpiryIsWrittenAsTheLocaleDoes() {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        val american = inviteExpiry(expiresAt, java.util.Locale.US, utc)
+        assertEquals(american, true, "Dec 5, 2026" in american && "10:00" in american)
+        val german = inviteExpiry(expiresAt, java.util.Locale.GERMANY, utc)
+        assertEquals(german, true, "05.12.2026" in german && "10:00" in german)
+        val tokyo = inviteExpiry(expiresAt, java.util.Locale.US, java.util.TimeZone.getTimeZone("Asia/Tokyo"))
+        assertEquals(tokyo, true, "Dec 5, 2026" in tokyo && "7:00" in tokyo)
+    }
+
+    /**
+     * Why an invite can't be used is the service's own sentence where it
+     * answered with one, from the preview or from the accept; the app's
+     * where nothing was asked (a link with no usable token) or nothing
+     * came. Another address's keeps the app's, which names the address.
+     */
+    @Test
+    fun aRefusalSaysTheServicesOwnSentence() {
+        screen(CloudInviteStep.Refused(CloudInviteRefusal.Expired, sentence = "This invitation expired on 19 November."))
+        rule.onNodeWithText("Invitation expired").assertExists()
+        rule.onNodeWithText("This invitation expired on 19 November.").assertExists()
+        rule.onNodeWithText("This invite has expired. Ask whoever sent it for a new link.").assertDoesNotExist()
+
+        step = CloudInviteStep.Refused(CloudInviteRefusal.Unknown, preview, sentence = "No such invitation.")
+        rule.waitForIdle()
+        rule.onNodeWithText("Invalid invitation").assertExists()
+        rule.onNodeWithText("No such invitation.").assertExists()
+
+        // A link with no usable token: nothing was asked, so the words are the app's.
+        step = CloudInviteStep.Refused(CloudInviteRefusal.Unknown)
+        rule.waitForIdle()
+        rule.onNodeWithText("Invalid invitation").assertExists()
+        rule.onNodeWithText("This invite link isn’t valid. Check that you opened the whole link.").assertExists()
+
+        step = CloudInviteStep.Refused(CloudInviteRefusal.EmailMismatch("s…@…"), preview, sentence = "Wrong email.")
+        rule.waitForIdle()
+        rule.onNodeWithText("This invite was sent to ${CloudEmail.unbroken("s…@…")} Sign in with that email to join.").assertExists()
+        rule.onNodeWithText("Wrong email.").assertDoesNotExist()
     }
 
     /** Closed: titled by why, with the sentence under it, no Join, and OK as the one way out. */
@@ -141,10 +218,12 @@ class CloudInviteScreenTest {
             CloudInviteStep.Loading,
             CloudInviteStep.Ready(preview),
             CloudInviteStep.Ready(preview, joining = true),
-            CloudInviteStep.Joined(acme),
+            CloudInviteStep.Joined(acme, signIn = 1),
+            CloudInviteStep.Ready(preview.copy(expiresAt = null)),
             CloudInviteStep.Ready(preview, failure = CloudException.Reason.Unreachable),
             CloudInviteStep.Unloaded(CloudException.Reason.Unreachable),
             CloudInviteStep.Refused(CloudInviteRefusal.Expired),
+            CloudInviteStep.Refused(CloudInviteRefusal.Expired, preview, sentence = "This invitation expired on 19 November."),
             CloudInviteStep.Refused(CloudInviteRefusal.Revoked),
             CloudInviteStep.Refused(CloudInviteRefusal.UsedUp),
             CloudInviteStep.Refused(CloudInviteRefusal.Accepted),

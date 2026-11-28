@@ -84,6 +84,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -164,6 +165,8 @@ object CloudTags {
     const val CREATE = "cloud.create"
     const val TITLE = "cloud.title"
     const val INVITE_SERVER = "cloud.invite.server"
+    const val INVITE_EXPIRY = "cloud.invite.expiry"
+    const val INVITE_PROBLEM = "cloud.invite.problem"
     const val INVITER = "cloud.invite.inviter"
     const val GOOGLE = "cloud.google"
     const val EMAIL = "cloud.email"
@@ -952,16 +955,19 @@ fun CloudCreateScreen(
 
 /**
  * An invite link's screen: the server's picture in the scene's place, who
- * invited the person, the server's `@name` and the role it gives, all
- * before any sign-in, then Join, or "Sign in to join" when [signedIn]
- * isn't, which signs in to Happy Cloud first. An invite that can't be used
- * is titled by why (invalid, expired, revoked, used up, already accepted)
- * with OK as its one way out; another address's offers signing in with
- * another email. An accept that couldn't be asked reads Try again on the
- * same button. Every step keeps one layout, so nothing jumps as it loads,
- * joins or fails: room for the picture, a title, a two-line body, a line
- * each for the server and the inviter, a note's room for why it can't go
- * on, and two buttons as wide as the column.
+ * invited the person, the server's `@name`, the role it gives and when
+ * the invite runs out ("This invite expires …"), all before any sign-in,
+ * then Join, or "Sign in to join" when [signedIn] isn't, which signs in to
+ * Happy Cloud first. An invite that can't be used is titled by why
+ * (invalid, expired, revoked, used up, already accepted), with the
+ * service's own sentence for it under the details (the app's own where it
+ * sent none, or nothing was asked) and OK as its one way out; another
+ * address's offers signing in with another email. An accept that couldn't
+ * be asked reads Try again on the same button. Every step keeps one
+ * layout, so nothing jumps as it loads, joins or fails: room for the
+ * picture, a title, a two-line body, a line each for the server and the
+ * inviter, a note's room for the expiry or for why it can't go on, and two
+ * buttons as wide as the column.
  */
 @Composable
 fun CloudInviteScreen(
@@ -981,16 +987,23 @@ fun CloudInviteScreen(
     }
     val refusal = (step as? CloudInviteStep.Refused)?.refusal
     val failure = (step as? CloudInviteStep.Unloaded)?.reason ?: (step as? CloudInviteStep.Ready)?.failure
-    val note = when (refusal) {
+    // Why not, under the title: the service's own sentence where it answered with one; the app's where nothing was asked (a
+    // link with no usable token) or nothing came. Another address's keeps the app's, which names the address and what to do.
+    val sentence = (step as? CloudInviteStep.Refused)?.sentence
+    val problem = when (refusal) {
         null -> failure?.let { stringResource(cloudFailureText(it)) }
-        CloudInviteRefusal.Expired -> stringResource(R.string.cloud_invite_expired)
-        CloudInviteRefusal.Revoked -> stringResource(R.string.cloud_invite_revoked)
-        CloudInviteRefusal.UsedUp -> stringResource(R.string.cloud_invite_used_up)
-        CloudInviteRefusal.Accepted -> stringResource(R.string.cloud_invite_accepted)
-        CloudInviteRefusal.Unknown -> stringResource(R.string.cloud_invite_unknown)
+        CloudInviteRefusal.Expired -> sentence ?: stringResource(R.string.cloud_invite_expired)
+        CloudInviteRefusal.Revoked -> sentence ?: stringResource(R.string.cloud_invite_revoked)
+        CloudInviteRefusal.UsedUp -> sentence ?: stringResource(R.string.cloud_invite_used_up)
+        CloudInviteRefusal.Accepted -> sentence ?: stringResource(R.string.cloud_invite_accepted)
+        CloudInviteRefusal.Unknown -> sentence ?: stringResource(R.string.cloud_invite_unknown)
         is CloudInviteRefusal.EmailMismatch -> refusal.emailHint?.let { stringResource(R.string.cloud_invite_email_mismatch, CloudEmail.unbroken(it)) }
             ?: stringResource(R.string.cloud_invite_email_mismatch_unknown)
     }
+    // The offer says when it runs out, before any sign-in, in the room a problem would take: nothing moves as one comes.
+    val locale = LocalConfiguration.current.locales[0]
+    val expiry = (step as? CloudInviteStep.Ready)?.preview?.expiresAt?.let { stringResource(R.string.cloud_invite_expires, inviteExpiry(it, locale)) }
+    val note = problem?.let { InviteNote(it, problem = true) } ?: expiry?.let { InviteNote(it, problem = false) }
     val joining = (step as? CloudInviteStep.Ready)?.joining == true || step is CloudInviteStep.Joined
     val join = stringResource(
         when {
@@ -1067,11 +1080,22 @@ fun CloudInviteScreen(
         }
         Box(Modifier.fillMaxWidth().heightIn(min = CloudSpec.inviteNote), contentAlignment = Alignment.TopCenter) {
             Crossfade(note, animationSpec = tween(CloudSpec.SWAP_MILLIS), label = "invite note") { shown ->
-                if (shown != null) NotePill(shown, colors.textDestructive)
+                if (shown != null) {
+                    Box(Modifier.testTag(if (shown.problem) CloudTags.INVITE_PROBLEM else CloudTags.INVITE_EXPIRY)) {
+                        NotePill(shown.text, colors.textDestructive.takeIf { shown.problem })
+                    }
+                }
             }
         }
     }
 }
+
+/** The line under an invite's details: why it can't be used or joined ([problem]), else when the offer runs out. */
+private data class InviteNote(val text: String, val problem: Boolean)
+
+/** When an invite runs out, as [locale] writes a date and a time, in the phone's time zone ([zone]). */
+internal fun inviteExpiry(at: Long, locale: java.util.Locale, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String =
+    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT, locale).apply { timeZone = zone }.format(java.util.Date(at))
 
 /** Who sent an invite: their picture, or their initials on the surface without one. */
 @Composable

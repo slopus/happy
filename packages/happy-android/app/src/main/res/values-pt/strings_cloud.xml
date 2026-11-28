@@ -87,6 +87,7 @@
     <string name="cloud_invite_title_revoked">Convite revogado</string>
     <string name="cloud_invite_title_used_up">Convite esgotado</string>
     <string name="cloud_invite_title_accepted">Convite já aceito</string>
+    <string name="cloud_invite_expires">Este convite expira em %1$s.</string>
     <string name="cloud_invite_expired">Este convite expirou. Peça um novo link a quem o enviou.</string>
     <string name="cloud_invite_revoked">Este convite foi retirado. Peça um novo link a quem o enviou.</string>
     <string name="cloud_invite_used_up">Este convite já foi usado. Peça um novo link a quem o enviou.</string>

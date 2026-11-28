@@ -1476,8 +1476,14 @@ change its wire behaviour on Android alone.
   forms: `https://WEB/join#<token>` (`HAPPY_CLOUD_WEB`, happybases.com: the
   link people are sent) and `happy://cloud/join#<token>` (the web join
   page's "Open in Happy"), the token 43 characters of base64url and only
-  ever the fragment (`CloudInviteLink.of`, `CloudInvite`). There is no
-  separate invite host. Every build
+  ever the fragment (`CloudInviteLink.of`, `CloudInvite`). One grammar on
+  every client (invite contract v2 §5): scheme and host in any case, the
+  raw path exactly `/join` (no `/join/`, nothing percent-encoded), a query
+  ignored (links get decorated: `?utm_source=`), the token never read from
+  one. At that address a fragment that is missing, misshapen or doubled is
+  an invite all the same, shown as "Invalid invitation" with nothing asked;
+  user info, a port, another host or another path is no invite at all.
+  There is no separate invite host. Every build
   claims `/join` on the web host as an `autoVerify` app link, on
   `MainActivity` in the main manifest, and that path only (`/` is the
   server picker, `<name>.WEB` the servers' web apps); it verifies once
@@ -1492,25 +1498,83 @@ change its wire behaviour on Android alone.
   state; it never prints, and the token goes nowhere but the two API calls)
   and opens `CloudInviteRoute`, the one invite screen: a second link
   replaces what it shows, over any sign-in the first had started.
+  **An invite met inside the app goes the same way, never to a browser**
+  (v2 §4): every way the app opens a link asks `DeepLinks.offerCloudInvite`
+  first and stops there when it is one: `LinkOpener`'s tap and both of its
+  menu's browsers, on an agent connection and a Happy account alike (so
+  chats, guest content, documents); `openOutside`, `openCustomTab` and
+  onboarding's `openUrl`; and `browserRoute`, the one place a `BrowserRoute`
+  is made, which makes none for an invite, since a route is saved with the
+  back stack (never construct `BrowserRoute` directly: use `browserRoute`
+  or `NavController.openBrowser`). A page's own navigation to one is never
+  loaded, in any frame (`cloudInviteNavigation` in each WebView client's
+  `shouldOverrideUrlLoading`, and `BrowserState.load`), and opens the
+  invite screen where the person followed it in the page itself (a tap, a
+  redirect on the way to a page, a window it opens). So the token reaches
+  no web view URL, route, page history or other app. The in-app browser
+  has no address bar. `CloudInviteInAppTest` holds all of it, by behaviour
+  and by reading the sources for a new unguarded way.
   `CloudInviteFlow` is the state machine all clients share
-  (iOS, desktop). A link at the address with no usable token (none,
-  misshapen, in the query) is "Invalid invitation" with nothing asked.
-  Otherwise it previews (`POST /v1/invites/preview` at the API, no session)
-  and offers the server, who invited and the role before any sign-in, with
+  (iOS, desktop). A link at the address with no usable token is "Invalid
+  invitation" with nothing asked.
+  Otherwise it previews (`POST /v1/invites/preview` at the API, no session;
+  read up to 8 MiB, since it carries two pictures inline that may each be
+  2 MiB before base64) and offers the server, who invited, the role and
+  when the invite runs out ("This invite expires …", a date and time as
+  the locale writes them) before any sign-in, with
   Join, or "Sign in to join" signed out. Nothing is accepted without that
-  press. Join accepts (`POST /v1/invites/accept`, the session) and opens
-  the server as Join on the list does, or the connection the phone already
-  has. "Sign in to join" goes through the Cloud sign-in, which hands back
-  to the invite once signed in (`Cloud` pops to `CloudInviteRoute`) and
-  accepts with the same token by itself, that press being the consent;
-  coming back from the sign-in without one leaves the offer and spends the
-  consent (`signInGivenUp`). A 401 on the accept is the offer again, signed
-  out. A preview or an accept that couldn't be asked offers Try again for
+  press. Join accepts (`POST /v1/invites/accept`, the session), and that
+  is the end of the invite (`CloudInviteStep.Joined`: nothing asks the
+  service again). The server is then added **as the account that
+  accepted, never found by its address** (v2 §1, `joinCloudServer`): a
+  server token of that account's own (`CloudAccount.serverToken`, pinned
+  to the sign-in that accepted) through `ServerSignInFlow.startWith` with
+  nothing named to replace, so `AgentConnections.addServer` reuses a
+  connection only when it is that member's on that server; another
+  member's connection to the same server, or a signed-out one, is neither
+  opened in its place nor touched (`TeamServerTest`'s two people on one
+  server). A failure there is the server sign-in screen's Try again, which
+  asks for the token and adds again, never the accept (v2 §6).
+  **The consent of "Sign in to join" is narrow** (v2 §2). The press notes
+  the sign-ins begun so far (`CloudAccount.signInMark`; each sign-in takes
+  a number as it begins, by any way in, and its session keeps it across
+  refreshes: `CloudAccount.signIn`) and opens the Cloud sign-in step. Only
+  a sign-in begun after the press and landing while that step is still up
+  is accepted for, as that account (`acceptInvite(invite, signIn)`); one
+  begun earlier or elsewhere accepts nothing however late it lands, and
+  spends nothing. Cancelling one provider and trying another without
+  leaving the step is the same consent. It ends at once, before any
+  animation, when the step is left, the invite closes or a newer link takes
+  the screen: `CloudInviteHolder` (the invite entry's ViewModel) is told
+  of every change to the back stack by `CloudInviteWatch`, a
+  `NavController.OnDestinationChangedListener` put on the navigation at the
+  app's root (in `DeepLinkEffect`), which runs inside `navigate` and
+  `popBackStack` themselves, is there again whenever the activity is made
+  anew, and does not depend on the invite screen being on top or composed.
+  Never tie the consent to the invite screen's lifecycle or composition:
+  resume comes after the animation. In that listener ask the back stack by
+  destination id, not by route type: `getBackStackEntry<T>()` reads
+  `currentBackStack`, which a listener sees one step behind. The step
+  closes itself as its sign-in lands (`Cloud` pops to `CloudInviteRoute`);
+  told the step is gone before it saw the sign-in, the flow accepts for it
+  all the same, once. A result for an invite no longer on screen does
+  nothing (v2 §3): its flow's scope is cancelled as it leaves the stack.
+  **An accept is one account's from start to end**: every request under the
+  account's session is pinned to the sign-in it started under, and after a
+  401 it refreshes and is sent again only as that same sign-in; should the
+  account have signed out, or another signed in, it is `SignInRequired`
+  with nothing more sent and whoever is in now left alone
+  (`CloudAccount.authorized`, `renew`). A 401 on the accept, or the account
+  changed under it, is the offer again, to be pressed again. A preview or
+  an accept that couldn't be asked offers Try again for
   that same step. An invite that can't be used is titled by why
   (`CloudInviteRefusal`: "Invalid invitation", "Invitation expired",
   "Invitation revoked", "Invitation used up", "Invitation already
-  accepted", the words of every client and the web page) with OK as its one
-  way out; another address's ("Use your invited email") offers "Sign in
+  accepted", the words of every client and the web page), with the
+  service's own sentence for it under the details (the `error` of its 410;
+  the app's own words only where nothing was asked or none came) and OK as
+  its one way out; another address's ("Use your invited email") keeps the
+  app's sentence, which names the address, and offers "Sign in
   with another email", which signs the account out and signs in again.
   Join a server also loads its list again each time the app comes
   back to the foreground (`serversOnReturn`), and the first Bootstrap gives

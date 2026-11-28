@@ -87,6 +87,7 @@
     <string name="cloud_invite_title_revoked">Invito revocato</string>
     <string name="cloud_invite_title_used_up">Invito esaurito</string>
     <string name="cloud_invite_title_accepted">Invito già accettato</string>
+    <string name="cloud_invite_expires">Questo invito scade il %1$s.</string>
     <string name="cloud_invite_expired">Questo invito è scaduto. Chiedi a chi te l\'ha inviato un nuovo link.</string>
     <string name="cloud_invite_revoked">Questo invito è stato ritirato. Chiedi a chi te l\'ha inviato un nuovo link.</string>
     <string name="cloud_invite_used_up">Questo invito è già stato usato. Chiedi a chi te l\'ha inviato un nuovo link.</string>

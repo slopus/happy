@@ -87,6 +87,7 @@
     <string name="cloud_invite_title_revoked">招待は取り消されました</string>
     <string name="cloud_invite_title_used_up">招待は使用済みです</string>
     <string name="cloud_invite_title_accepted">招待は承諾済みです</string>
+    <string name="cloud_invite_expires">この招待の有効期限は%1$sです。</string>
     <string name="cloud_invite_expired">この招待は期限切れです。送信者に新しいリンクを依頼してください。</string>
     <string name="cloud_invite_revoked">この招待は取り消されました。送信者に新しいリンクを依頼してください。</string>
     <string name="cloud_invite_used_up">この招待はすでに使用されています。送信者に新しいリンクを依頼してください。</string>
