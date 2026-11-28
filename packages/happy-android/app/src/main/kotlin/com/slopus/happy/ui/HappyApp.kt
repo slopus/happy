@@ -8,6 +8,7 @@ import com.slopus.happy.analytics.SignInMethod
 import com.slopus.happy.ui.todos.todoRoutes
 
 import com.slopus.happy.ui.connection.openAgentSettingsRow
+import com.slopus.happy.ui.connection.openCloudServers
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -271,6 +272,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                 DeepLinkEffect(
                     nav, signedIn = signedIn, onOpenSession = { id -> nav.navigate(SessionRoute(id)) }, openConnection = agent, onHappyLink = happyLinks::take,
                     cloudInvites = graph.cloudAccount != null,
+                    onCloudServers = graph.cloudAccount?.let { account -> { nav.openCloudServers(account) } },
                     // A terminal link while no Happy account is open: the one it goes to opens, as from home's account menu.
                     openHappyAccount = { graph.accountStore.registry.value.forTerminal(graph.accountStore.unreadable.value::readable)?.id?.also(switcher::fromHome) != null },
                 )

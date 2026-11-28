@@ -159,6 +159,23 @@ fun rememberCloudConnect(graph: AppGraph, nav: NavHostController): (() -> Unit)?
 }
 
 /**
+ * `happy://cloud/servers` ([com.slopus.happy.ui.connect.DeepLink.CloudServers]):
+ * Happy Cloud as the account menu's Connect opens it
+ * ([rememberCloudConnect]), whatever Settings' switch says. Signed in, the
+ * account's servers; signed out, or with a session that is over, its
+ * sign-in. Always a screen of its own, new: one already on the stack goes,
+ * with whatever was opened over it, so the list is loaded now and has the
+ * server just joined elsewhere. An invite's screen on the stack goes too,
+ * and its consent with it ([CloudInviteHolder]): the person came for the
+ * servers, and the sign-in step would otherwise hand them back to it.
+ */
+fun NavController.openCloudServers(account: CloudAccount) {
+    account.signedIn()
+    popBackStack<CloudInviteRoute>(inclusive = true)
+    navigate(CloudRoute) { popUpTo<CloudRoute> { inclusive = true } }
+}
+
+/**
  * Signing out of Happy Cloud from the account menu, while the account is
  * signed in and its + is left out (Settings' switch off): the switch hides
  * the way in, never the way out. With the + there, Join a server, where it

@@ -59,7 +59,8 @@
             android:windowSoftInputMode="adjustResize">
             <!-- app.config.js scheme: happy://terminal?<key> (ui/connect/DeepLinks.kt),
                  happy://oauth/callback, team server sign-in's redirect URI (MainActivity.oauthCallback), and
-                 happy://cloud/join#<token>, a Happy Cloud invite from the web join page -->
+                 happy://cloud/join#<token>, a Happy Cloud invite from the web join page, and
+                 happy://cloud/servers, the account's servers after joining there -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

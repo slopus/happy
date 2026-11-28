@@ -1327,7 +1327,8 @@ verifies with, so a Play-distributed build should verify as it does; a build
 signed with only the upload key won't. A Happy Cloud invite is no app path:
 `https://<HAPPY_CLOUD_WEB>/join#<token>`, which every build's main manifest
 claims, and `happy://cloud/join#<token>` open its invite screen, signed in
-or out (`CloudInviteLink.of`; see "Happy Cloud, the one exception"). Signed out, only the screens that need
+or out (`CloudInviteLink.of`; see "Happy Cloud, the one exception"), and
+`happy://cloud/servers` opens Happy Cloud's servers the same way. Signed out, only the screens that need
 no account (server, restore, troubleshoot, changelog, onboarding settings)
 open; other links are dropped rather than pushed onto empty signed-in screens.
 A terminal link is never dropped: with an agent connection open, or none,
@@ -1511,6 +1512,14 @@ change its wire behaviour on Android alone.
   state; it never prints, and the token goes nowhere but the two API calls)
   and opens `CloudInviteRoute`, the one invite screen: a second link
   replaces what it shows, over any sign-in the first had started.
+  `happy://cloud/servers` (exactly that: the scheme and host in any case,
+  a query or fragment ignored, `isCloudServersLink`) is where the web join
+  page sends someone who joined there: it opens Happy Cloud as the account
+  menu's Connect does, whatever Settings' switch says and with or without
+  an account in the app (`DeepLink.CloudServers`, `openCloudServers`):
+  signed in, the account's servers on a screen made then, so the list is
+  loaded now and has the server just joined; signed out, the sign-in. An
+  invite screen on the stack goes with it, and its consent too.
   **An invite met inside the app goes the same way, never to a browser**
   (v2 §4): every way the app opens a link asks `DeepLinks.offerCloudInvite`
   first and stops there when it is one: `LinkOpener`'s tap and both of its
