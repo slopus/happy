@@ -155,6 +155,47 @@ class DeepLinkRoutingTest {
     }
 
     /**
+     * `happy://cloud/servers` is Happy Cloud's to open, like its invites:
+     * with or without an account in the app, and with Settings' switch off
+     * (it only hides the ways in). It is taken once, and goes nowhere else:
+     * not Home, not a screen of the open account's. A build without Happy
+     * Cloud has no one to give it to, and drops it.
+     */
+    @Test
+    fun theCloudServersLinkIsHappyCloudsSignedInOrOut() {
+        var signedIn by mutableStateOf(false)
+        var offered by mutableStateOf(true)
+        var opened = 0
+        rule.setContent {
+            nav = rememberNavController()
+            NavHost(nav, startDestination = StartRoute) {
+                composable<StartRoute> { Text("start") }
+                composable<HomeRoute> { Text("home") }
+                composable<ServerRoute> { Text("another screen") }
+            }
+            DeepLinkEffect(nav, signedIn, onCloudServers = if (offered) ({ opened++ }) else null)
+        }
+        rule.runOnUiThread { nav.navigate(ServerRoute) }
+        for (account in listOf(false, true)) {
+            signedIn = account
+            rule.waitForIdle()
+            val before = opened
+            DeepLinks.offer(parseDeepLink("happy://cloud/servers?utm_source=join#x")!!)
+            rule.waitForIdle()
+            assertEquals("signed in $account", before + 1, opened)
+            assertNull(DeepLinks.pending.value)
+            assertAt<ServerRoute>()
+        }
+        offered = false
+        rule.waitForIdle()
+        DeepLinks.offer(parseDeepLink("happy://cloud/servers")!!)
+        rule.waitForIdle()
+        assertEquals(2, opened)
+        assertNull(DeepLinks.pending.value)
+        assertAt<ServerRoute>()
+    }
+
+    /**
      * One invite screen: a second link while the first is up is handed to
      * the same screen, and one that comes during the first's sign-in goes
      * back to it over the sign-in, so no invite is left under it waiting to

@@ -102,6 +102,59 @@ class DeepLinksTest {
         assertEquals(DeepLink.Home, parseDeepLink("happy://cloud#$token"))
     }
 
+    /**
+     * `happy://cloud/servers`, exactly: the scheme and host in any case,
+     * a query or a fragment ignored (links get decorated), and nothing
+     * else at that address or near it. Not the https web host's, which is
+     * the browser's, and never an invite.
+     */
+    @Test
+    fun theCloudServersLink() {
+        val token = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde"
+        val host = com.slopus.happy.connection.HappyCloud.webHost!!
+        for (link in listOf(
+            "happy://cloud/servers",
+            "  happy://cloud/servers\n",
+            "HAPPY://Cloud/servers",
+            "happy://cloud/servers?utm_source=join&x=%7B",
+            "happy://cloud/servers#$token",
+            "happy://cloud/servers?a=1#b#c",
+            "happy://cloud/servers?",
+            "happy://cloud/servers#",
+        )) {
+            assertEquals(link, DeepLink.CloudServers, parseDeepLink(link))
+            assertTrue(link, isCloudServersLink(link))
+        }
+        for (link in listOf(
+            "happy://cloud/servers/",
+            "happy://cloud/servers/s1",
+            "happy://cloud/Servers",
+            "happy://cloud/server",
+            "happy://cloud//servers",
+            "happy://cloud/%73ervers",
+            "happy://cloud",
+            "happy://cloud/",
+            "happy://cloud:443/servers",
+            "happy://user@cloud/servers",
+            "happy://clouds/servers",
+            "happy:///cloud/servers",
+            "happy:cloud/servers",
+            "happy://servers",
+            "https://cloud/servers",
+            "https://$host/servers",
+            "https://app.happy.engineering/cloud/servers",
+            "not a link",
+            "",
+        )) {
+            assertFalse(link, isCloudServersLink(link))
+            assertFalse(link, parseDeepLink(link) == DeepLink.CloudServers)
+        }
+        // Beside it, the invite's address is still the invite's.
+        assertEquals(DeepLink.CloudServerInvite(com.slopus.happy.connection.CloudInvite(token)), parseDeepLink("happy://cloud/join#$token"))
+        // Nothing of a decorated link is kept or printed.
+        assertEquals("CloudServers", parseDeepLink("happy://cloud/servers#$token").toString())
+    }
+
     @Test
     fun theTerminalSchemeOpensTheConfirmScreen() {
         assertEquals(DeepLink.Terminal(key), parseDeepLink("happy://terminal?$key"))

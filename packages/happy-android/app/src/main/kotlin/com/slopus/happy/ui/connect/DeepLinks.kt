@@ -94,6 +94,15 @@ sealed interface DeepLink {
      */
     data class CloudServerInvite(val invite: CloudInviteLink) : DeepLink
 
+    /**
+     * `happy://cloud/servers` ([isCloudServersLink]), where the web join
+     * page sends someone who joined there: Happy Cloud as the account
+     * menu's Connect opens it, so the account's servers, loaded then (the
+     * one just joined among them), or its sign-in when signed out. Opens
+     * whether or not the app has an account.
+     */
+    data object CloudServers : DeepLink
+
     /** `/`, and app paths with no screen on Android (excluded features, or none at all): Home. */
     data object Home : DeepLink
 }
@@ -114,6 +123,7 @@ fun parseDeepLink(link: String): DeepLink? {
     if (HappyCode.isAgentPairing(link)) return DeepLink.AgentPairing(link.trim())
     GuestInvitation.parse(link)?.let { return DeepLink.GuestInvite(it.url) }
     CloudInviteLink.of(link)?.let { return DeepLink.CloudServerInvite(it) }
+    if (isCloudServersLink(link)) return DeepLink.CloudServers
     // A link.happy.page share link opens as the instance link it carries; any other address on that host is the web's.
     com.slopus.happy.agent.HappyShareLinks.parse(link.trim())?.let { share ->
         return HappyUrls.parse(share.url)?.let { url -> url.instanceId?.let { DeepLink.Instance(it, url.link) } }
@@ -134,6 +144,22 @@ fun parseDeepLink(link: String): DeepLink? {
         else -> return null
     }.filter { it.isNotEmpty() }.map(::decode)
     return route(segments, uri.rawQuery) ?: DeepLink.Home
+}
+
+/**
+ * Whether [link] is `happy://cloud/servers`, exactly: the scheme and host
+ * in any case, the raw path `/servers` and nothing more (no `/servers/`,
+ * nothing percent-encoded), no user info or port. A query or a fragment is
+ * ignored, and never read: nothing rides on this link.
+ */
+internal fun isCloudServersLink(link: String): Boolean {
+    val uri = try {
+        URI(link.trim().substringBefore('#').substringBefore('?'))
+    } catch (_: URISyntaxException) {
+        return false
+    }
+    val host = uri.host ?: return false
+    return uri.scheme.equals(SCHEME, ignoreCase = true) && host.equals("cloud", ignoreCase = true) && uri.rawAuthority == host && uri.rawPath == "/servers"
 }
 
 /** An unlocked `happy://settings…`, which is happy-app's path before it is a Happy settings link. */
