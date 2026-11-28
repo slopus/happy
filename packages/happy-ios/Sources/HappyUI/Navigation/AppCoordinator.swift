@@ -63,10 +63,14 @@ public final class AppCoordinator {
             self?.show(state)
         }
         linkRequests = NotificationCenter.default.addObserver(forName: Self.openLinkRequested, object: window, queue: .main) { [weak self] note in
-            guard let text = note.userInfo?["link"] as? String else { return }
+            let invite = note.userInfo?["invite"] as? CloudInviteLink
+            let text = note.userInfo?["link"] as? String
             MainActor.assumeIsolated {
-                self?.pendingInstanceLink = text
-                self?.openPendingInstanceLink()
+                if let invite { self?.open(invite) }
+                else if let text {
+                    self?.pendingInstanceLink = text
+                    self?.openPendingInstanceLink()
+                }
             }
         }
         // language.tsx reloads the app after a new language; here the
@@ -224,9 +228,10 @@ public final class AppCoordinator {
         return true
     }
 
-    /// An invite link: its invite, with the link held in memory only. A
-    /// consent given on an invite already open ends here, before anything
-    /// moves.
+    /// An invite link, from outside the app or met inside it (a message,
+    /// a document, the app's browser: `openCloudInvite`): its invite, on
+    /// the one path, with the link held in memory only. A consent given
+    /// on an invite already open ends here, before anything moves.
     private func open(_ invite: CloudInviteLink) {
         CloudScreens.pendingJoin = nil
         pendingInvite = invite
@@ -476,7 +481,8 @@ public final class AppCoordinator {
 
     /// Posted by a screen, with its window as the object and the link as
     /// `userInfo["link"]`, for a Happy link to open as one from outside
-    /// does (`openHappyLink`).
+    /// does (`openHappyLink`); or a Happy Cloud invite link, already read,
+    /// as `userInfo["invite"]` (`openCloudInvite`).
     static let openLinkRequested = Notification.Name("AppCoordinator.openLinkRequested")
 
     /// How long one home takes to dissolve into the next on a switch. A
