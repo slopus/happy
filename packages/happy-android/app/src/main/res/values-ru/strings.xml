@@ -4,9 +4,9 @@
   packages/happy-i18n/translations/ru.json (ru). Do not edit.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation,UnusedQuantity,UnusedResources,Typos,PluralsCandidate,StringFormatCount,ImpliedQuantity">
-    <string name="cloud_settings_zones">Зоны</string>
+    <string name="cloud_settings_zones">Зоны безопасности</string>
     <string name="cloud_settings_secrets">Секреты</string>
-    <string name="cloud_settings_restricted_zone">Закрытая зона</string>
+    <string name="cloud_settings_restricted_zone">Закрытая зона безопасности</string>
     <string name="cloud_settings_internet_on">Интернет включён</string>
     <string name="cloud_settings_internet_off">Без интернета</string>
     <string name="cloud_settings_compute_any">Любой компьютер</string>
@@ -16,7 +16,7 @@
     <string name="cloud_settings_no_members">Никто</string>
     <string name="cloud_settings_may_join">Кто может войти: %1$s</string>
     <string name="cloud_settings_manage_on_desktop">Управление в настольном приложении</string>
-    <string name="cloud_settings_no_zones">Нет зон для отображения</string>
+    <string name="cloud_settings_no_zones">Нет зон безопасности для отображения</string>
     <string name="cloud_settings_no_secrets">Нет секретов для отображения</string>
     <string name="cloud_settings_load_failed">Не удалось загрузить список</string>
     <string name="cloud_settings_owner_team">Сервер</string>

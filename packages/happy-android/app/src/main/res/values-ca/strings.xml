@@ -4,9 +4,9 @@
   packages/happy-i18n/translations/ca.json (ca). Do not edit.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation,UnusedQuantity,UnusedResources,Typos,PluralsCandidate,StringFormatCount,ImpliedQuantity">
-    <string name="cloud_settings_zones">Zones</string>
+    <string name="cloud_settings_zones">Zones de seguretat</string>
     <string name="cloud_settings_secrets">Secrets</string>
-    <string name="cloud_settings_restricted_zone">Zona restringida</string>
+    <string name="cloud_settings_restricted_zone">Zona de seguretat restringida</string>
     <string name="cloud_settings_internet_on">Internet activat</string>
     <string name="cloud_settings_internet_off">Sense internet</string>
     <string name="cloud_settings_compute_any">Qualsevol ordinador</string>
@@ -16,7 +16,7 @@
     <string name="cloud_settings_no_members">Cap membre</string>
     <string name="cloud_settings_may_join">Hi poden accedir: %1$s</string>
     <string name="cloud_settings_manage_on_desktop">Gestiona-ho des de l’aplicació d’escriptori</string>
-    <string name="cloud_settings_no_zones">No hi ha zones per mostrar</string>
+    <string name="cloud_settings_no_zones">No hi ha zones de seguretat per mostrar</string>
     <string name="cloud_settings_no_secrets">No hi ha secrets per mostrar</string>
     <string name="cloud_settings_load_failed">No s’ha pogut carregar la llista</string>
     <string name="cloud_settings_owner_team">Servidor</string>

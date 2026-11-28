@@ -4,9 +4,9 @@
   packages/happy-i18n/translations/zh-Hant.json (zh-Hant). Do not edit.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation,UnusedQuantity,UnusedResources,Typos,PluralsCandidate,StringFormatCount,ImpliedQuantity">
-    <string name="cloud_settings_zones">區域</string>
+    <string name="cloud_settings_zones">安全區域</string>
     <string name="cloud_settings_secrets">機密</string>
-    <string name="cloud_settings_restricted_zone">受限區域</string>
+    <string name="cloud_settings_restricted_zone">受限安全區域</string>
     <string name="cloud_settings_internet_on">可存取網際網路</string>
     <string name="cloud_settings_internet_off">無網際網路</string>
     <string name="cloud_settings_compute_any">任意電腦</string>
@@ -16,7 +16,7 @@
     <string name="cloud_settings_no_members">無成員</string>
     <string name="cloud_settings_may_join">可加入的成員：%1$s</string>
     <string name="cloud_settings_manage_on_desktop">在桌面應用程式中管理</string>
-    <string name="cloud_settings_no_zones">沒有可顯示的區域</string>
+    <string name="cloud_settings_no_zones">沒有可顯示的安全區域</string>
     <string name="cloud_settings_no_secrets">沒有可顯示的機密</string>
     <string name="cloud_settings_load_failed">無法載入清單</string>
     <string name="cloud_settings_owner_team">伺服器</string>
