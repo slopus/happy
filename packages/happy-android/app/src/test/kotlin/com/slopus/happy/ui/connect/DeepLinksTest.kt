@@ -70,6 +70,9 @@ class DeepLinksTest {
             assertEquals(invite, DeepLinks.pending.value)
             DeepLinks.consume(invite)
         }
+        // A link decorated on its way: the query is not read, and the fragment's token stands.
+        assertEquals(invite, parseDeepLink("https://$host/join?utm_source=mail&fbclid=x#$token"))
+        assertEquals(invite, parseDeepLink("happy://cloud/join?x=1#$token"))
         // At the invite's address with no usable token: its screen still, to say the invitation is invalid.
         val malformed = DeepLink.CloudServerInvite(com.slopus.happy.connection.CloudInviteLink.Malformed)
         assertEquals(malformed, parseDeepLink("https://$host/join#short"))
@@ -77,11 +80,24 @@ class DeepLinksTest {
         assertEquals(malformed, parseDeepLink("https://$host/join?token=$token"))
         assertEquals(malformed, parseDeepLink("happy://cloud/join#short"))
         assertEquals(malformed, parseDeepLink("happy://cloud/join?token=$token"))
+        // A doubled fragment is no URI to a strict reader, and still the invite's address: its screen, never nothing.
+        assertEquals(malformed, parseDeepLink("https://$host/join#$token#$token"))
+        assertEquals(malformed, parseDeepLink("happy://cloud/join#$token#x"))
+        for (doubled in listOf("https://$host/join#$token#$token", "happy://cloud/join#$token#x")) {
+            assertTrue(DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(doubled))))
+            assertEquals(malformed, DeepLinks.pending.value)
+            DeepLinks.consume(malformed)
+        }
         // Any other host or path is no invite: the web's own, or an app path with no screen.
         assertNull(parseDeepLink("https://$host/#$token"))
         assertNull(parseDeepLink("https://$host/"))
         assertNull(parseDeepLink("https://acme.$host/join#$token"))
         assertNull(parseDeepLink("https://join.$host/#$token"))
+        // `/join` to the letter, on the host alone: a trailing slash, a port or user info is not the invite's address.
+        assertNull(parseDeepLink("https://$host/join/#$token"))
+        assertNull(parseDeepLink("https://$host:443/join#$token"))
+        assertNull(parseDeepLink("https://user@$host/join#$token"))
+        assertEquals(DeepLink.Home, parseDeepLink("happy://cloud/join/#$token"))
         assertEquals(DeepLink.Home, parseDeepLink("happy://cloud/other#$token"))
         assertEquals(DeepLink.Home, parseDeepLink("happy://cloud#$token"))
     }
