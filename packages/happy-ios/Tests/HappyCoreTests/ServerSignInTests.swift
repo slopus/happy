@@ -1391,6 +1391,31 @@ final class CloudInviteTests: XCTestCase {
         XCTAssertNil(CloudInviteLink("join#\(token)"))
     }
 
+    /// `happy://cloud/servers` is the account's servers: what the web's
+    /// join page opens after someone joins in a phone's browser. Scheme and
+    /// host in any case, the path to the letter, a query or a fragment
+    /// ignored. An invite link is a Happy Cloud link too.
+    func testTheServersLink() {
+        for link in ["happy://cloud/servers", "HAPPY://Cloud/servers", "happy://cloud/servers?utm_source=join", "happy://cloud/servers#joined",
+                     "happy://cloud/servers?server=acme#x", "happy://cloud/servers#\(Self.token)"] {
+            XCTAssertEqual(CloudLink(link), .servers, link)
+            XCTAssertEqual(URL(string: link).flatMap(CloudLink.init(url:)), .servers, link)
+            XCTAssertNil(CloudLink(link)?.invite, link)
+            XCTAssertNil(CloudInviteLink(link), link)
+        }
+        for link in ["happy://cloud/servers/", "happy://cloud/Servers", "happy://cloud/server", "happy://cloud/servers/acme", "happy://cloud/%73ervers",
+                     "happy://cloud//servers", "happy://cloud", "happy://cloud/", "happy://servers", "happy://cloud:1/servers", "happy://user@cloud/servers",
+                     "happy://terminal/servers", "happy:///cloud/servers", "happy:cloud/servers", "other://cloud/servers",
+                     "https://happybases.com/servers", "https://happybases.com/", "https://cloud/servers", "", "servers"] {
+            XCTAssertNil(CloudLink(link), link)
+        }
+        let invite = "https://happybases.com/join#\(Self.token)"
+        XCTAssertEqual(CloudLink(invite), CloudInviteLink(invite).map(CloudLink.invite))
+        XCTAssertEqual(CloudLink(invite)?.invite, CloudInviteLink(invite))
+        XCTAssertEqual(CloudLink("happy://cloud/join"), .invite(.invalid))
+        XCTAssertNil(CloudLink("happy://cloud/join/"))
+    }
+
     /// A token is 43 of `A-Z a-z 0-9 _ -`, nothing else.
     func testATokensShape() {
         XCTAssertEqual(CloudInvite(token: Self.token)?.token, Self.token)

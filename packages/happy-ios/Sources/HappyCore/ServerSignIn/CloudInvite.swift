@@ -58,23 +58,13 @@ public enum CloudInviteLink: Equatable, Sendable {
 
     /// The invite link `text` is; nil for anything else.
     public init?(_ text: String) {
-        // ASCII only, so that no other letter folds to one of these.
-        func lowered(_ part: Substring) -> String? { part.utf8.allSatisfy { $0 < 128 } ? part.lowercased() : nil }
-        guard let colon = text.range(of: "://") else { return nil }
-        let host: String
-        switch lowered(text[..<colon.lowerBound]) {
-        case "https": host = HappyCloud.web.lowercased()
-        case "happy": host = "cloud"
+        guard let parts = CloudLinkText(text), parts.path.utf8.elementsEqual("/join".utf8) else { return nil }
+        switch (parts.scheme, parts.authority) {
+        case ("https", HappyCloud.web.lowercased()), ("happy", "cloud"): break
         default: return nil
         }
-        let rest = text[colon.upperBound...]
-        let authorityEnd = rest.firstIndex { $0 == "/" || $0 == "?" || $0 == "#" } ?? rest.endIndex
-        guard lowered(rest[..<authorityEnd]) == host else { return nil }
-        let after = rest[authorityEnd...]
-        let pathEnd = after.firstIndex { $0 == "?" || $0 == "#" } ?? after.endIndex
-        guard after[..<pathEnd].utf8.elementsEqual("/join".utf8) else { return nil }
         // Everything after the first `#`: a second one is in no token.
-        guard let hash = after.firstIndex(of: "#"), let invite = CloudInvite(token: String(after[after.index(after: hash)...])) else {
+        guard let fragment = parts.fragment, let invite = CloudInvite(token: String(fragment)) else {
             self = .invalid
             return
         }
@@ -175,5 +165,66 @@ public struct CloudInviteRefusal: Error, Equatable, Sendable {
     public init(_ reason: CloudInviteError, message: String? = nil) {
         self.reason = reason
         self.message = message.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+    }
+}
+
+/// A link the app opens in Happy Cloud's flow, whatever Settings' Happy
+/// Cloud switch says:
+///
+/// - an invite, in either form (`CloudInviteLink`);
+/// - `happy://cloud/servers`, the account's servers: what the web's join
+///   page opens once someone has joined in a phone's browser, so the
+///   server just joined is there to open. Signed out it is the welcome.
+///   Read as an invite link is: scheme and host in any case, nothing else
+///   in the authority, the path exactly `/servers`; a query or a fragment
+///   is ignored. Only the `happy://` form: the web host has no such page.
+public enum CloudLink: Equatable, Sendable {
+    case invite(CloudInviteLink)
+    case servers
+
+    public init?(url: URL) {
+        self.init(url.absoluteString)
+    }
+
+    public init?(_ text: String) {
+        if let invite = CloudInviteLink(text) {
+            self = .invite(invite)
+        } else if let parts = CloudLinkText(text), parts.scheme == "happy", parts.authority == "cloud", parts.path.utf8.elementsEqual("/servers".utf8) {
+            self = .servers
+        } else {
+            return nil
+        }
+    }
+
+    /// The invite to open on; nil for the servers.
+    public var invite: CloudInviteLink? {
+        if case .invite(let invite) = self { invite } else { nil }
+    }
+}
+
+/// A link as it was written, cut where a URL is cut and not decoded: so
+/// `/join/`, `/%6Aoin` and a host with a port are what they say, not what
+/// a parser would make of them.
+struct CloudLinkText {
+    /// Lowercased; nil'd out (no link) when either has a letter outside ASCII.
+    let scheme: String
+    let authority: String
+    /// From the authority's end to the first `?` or `#`, as written.
+    let path: Substring
+    /// Everything after the first `#`; nil without one.
+    let fragment: Substring?
+
+    init?(_ text: String) {
+        // ASCII only, so that no other letter folds to one of ours.
+        func lowered(_ part: Substring) -> String? { part.utf8.allSatisfy { $0 < 128 } ? part.lowercased() : nil }
+        guard let colon = text.range(of: "://"), let scheme = lowered(text[..<colon.lowerBound]) else { return nil }
+        let rest = text[colon.upperBound...]
+        let authorityEnd = rest.firstIndex { $0 == "/" || $0 == "?" || $0 == "#" } ?? rest.endIndex
+        guard let authority = lowered(rest[..<authorityEnd]) else { return nil }
+        let after = rest[authorityEnd...]
+        self.scheme = scheme
+        self.authority = authority
+        path = after[..<(after.firstIndex { $0 == "?" || $0 == "#" } ?? after.endIndex)]
+        fragment = after.firstIndex(of: "#").map { after[after.index(after: $0)...] }
     }
 }
