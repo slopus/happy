@@ -1264,33 +1264,39 @@ final class CloudInviteTests: XCTestCase {
     private static let token = "q7Xk2_bN-9vLmR4tY8wE1zA6sD3fG5hJ0kP2oI9uYtR"
 
     /// An invite link is `/join` on the web host, or `happy://cloud/join`,
-    /// with the token in the fragment.
+    /// with the token in the fragment. The scheme and host read in any
+    /// case, and a query beside the token (what a link picks up on its
+    /// way: `?utm_source=`, `?fbclid=`) is ignored.
     func testBothLinkFormsAreInvites() {
         let token = Self.token
         XCTAssertEqual(token.count, 43)
         for link in [
             "https://happybases.com/join#\(token)",
-            "https://happybases.com/join/#\(token)",
             "https://HappyBases.com/join#\(token)",
             "HTTPS://happybases.com/join#\(token)",
+            "https://happybases.com/join?utm_source=mail#\(token)",
+            "https://happybases.com/join?fbclid=abc&x=1#\(token)",
+            "https://happybases.com/join?#\(token)",
+            "https://happybases.com/join?token=wrong#\(token)",
             "happy://cloud/join#\(token)",
-            "happy://cloud/join/#\(token)",
             "happy://CLOUD/join#\(token)",
+            "Happy://cloud/join#\(token)",
+            "happy://cloud/join?x=1#\(token)",
         ] {
             let url = URL(string: link)!
             XCTAssertEqual(CloudInviteLink(url: url), CloudInvite(token: token).map { .invite($0) }, link)
+            XCTAssertEqual(CloudInviteLink(link), CloudInvite(token: token).map { .invite($0) }, link)
             XCTAssertEqual(CloudInvite(url: url)?.token, token, link)
         }
     }
 
-    /// At the invite's place without a token that could be one (none, a
-    /// misshapen one, one in a query, a query beside it): an invite link
-    /// that doesn't work, never an invite.
+    /// At the invite's place without a token that could be one (no
+    /// fragment, a misshapen one, two of them, a token only in a query):
+    /// an invite link that doesn't work, never an invite.
     func testAnInviteLinkWithoutAGoodTokenIsInvalid() {
         let token = Self.token
         for link in [
             "https://happybases.com/join",
-            "https://happybases.com/join/",
             "https://happybases.com/join#",
             "https://happybases.com/join#\(token.dropLast())",
             "https://happybases.com/join#\(token)A",
@@ -1298,52 +1304,91 @@ final class CloudInviteTests: XCTestCase {
             "https://happybases.com/join#\(token.dropLast())%41",
             "https://happybases.com/join?token=\(token)",
             "https://happybases.com/join?\(token)",
-            "https://happybases.com/join?t=1#\(token)",
-            "https://happybases.com/join?#\(token)",
+            "https://happybases.com/join?",
+            "https://happybases.com/join?t=1#",
+            "https://happybases.com/join?t=1#short",
             "happy://cloud/join",
             "happy://cloud/join#short",
             "happy://cloud/join?token=\(token)",
-            "happy://cloud/join?x=1#\(token)",
         ] {
+            XCTAssertEqual(CloudInviteLink(link), .invalid, link)
             let url = URL(string: link)!
             XCTAssertEqual(CloudInviteLink(url: url), .invalid, link)
             XCTAssertNil(CloudInvite(url: url), link)
         }
+        // Two fragments: neither is the token, whichever is right. Read
+        // off the text as written (a URL may not hold a second `#`).
+        for link in [
+            "https://happybases.com/join#\(token)#\(token)",
+            "https://happybases.com/join#x#\(token)",
+            "https://happybases.com/join#\(token)#",
+            "https://happybases.com/join##\(token)",
+            "happy://cloud/join#\(token)#\(token)",
+        ] {
+            XCTAssertEqual(CloudInviteLink(link), .invalid, link)
+            if let url = URL(string: link) { XCTAssertEqual(CloudInviteLink(url: url), .invalid, link) }
+        }
     }
 
     /// Another host, another path, another scheme: not an invite link at
-    /// all.
+    /// all. The path is `/join` to the letter (no slash after it, no other
+    /// case, no percent-encoded spelling), and the authority is the host
+    /// alone.
     func testOtherLinksAreNotInviteLinks() {
         let token = Self.token
         for link in [
             "http://happybases.com/join#\(token)",
             "https://happybases.com/#\(token)",
             "https://happybases.com#\(token)",
+            "https://happybases.com/join/#\(token)",
+            "https://happybases.com/join/",
             "https://happybases.com/join/x#\(token)",
             "https://happybases.com/joined#\(token)",
             "https://happybases.com/Join#\(token)",
+            "https://happybases.com/JOIN#\(token)",
+            "https://happybases.com/%6Aoin#\(token)",
+            "https://happybases.com/join%2F#\(token)",
+            "https://happybases.com/join%20#\(token)",
+            "https://happybases.com//join#\(token)",
+            "https://happybases.com/./join#\(token)",
+            "https://happybases.com/x/../join#\(token)",
+            "https://happybases.com/join;x#\(token)",
             "https://happybases.com/x/join#\(token)",
             "https://happybases.com:8443/join#\(token)",
+            "https://happybases.com:443/join#\(token)",
+            "https://happybases.com:/join#\(token)",
             "https://user@happybases.com/join#\(token)",
             "https://user:pass@happybases.com/join#\(token)",
+            "https://@happybases.com/join#\(token)",
+            "https://happybases.com./join#\(token)",
             "https://acme.happybases.com/join#\(token)",
             "https://happybases.com.evil.example/join#\(token)",
             "https://evil.example/join#\(token)",
+            "https://evil.example/?next=https://happybases.com/join#\(token)",
             "https://app.happy.engineering/bot/invite/\(token)",
             "happy://cloud/#\(token)",
             "happy://cloud#\(token)",
+            "happy://cloud/join/#\(token)",
             "happy://cloud/join/x#\(token)",
+            "happy://cloud/Join#\(token)",
             "happy://join#\(token)",
             "happy://terminal/join#\(token)",
             "happy://cloud:1/join#\(token)",
             "happy://user@cloud/join#\(token)",
             "happy:///cloud/join#\(token)",
+            "happy:cloud/join#\(token)",
             "other://cloud/join#\(token)",
         ] {
-            let url = URL(string: link)!
+            XCTAssertNil(CloudInviteLink(link), link)
+            guard let url = URL(string: link) else { continue }
             XCTAssertNil(CloudInviteLink(url: url), link)
             XCTAssertNil(CloudInvite(url: url), link)
         }
+        // Letters that fold to these in some alphabet are not them.
+        XCTAssertNil(CloudInviteLink("https://happybases.com/\u{212A}join#\(token)"))
+        XCTAssertNil(CloudInviteLink("happ\u{0443}://cloud/join#\(token)"))
+        XCTAssertNil(CloudInviteLink(""))
+        XCTAssertNil(CloudInviteLink("join#\(token)"))
     }
 
     /// A token is 43 of `A-Z a-z 0-9 _ -`, nothing else.
@@ -1392,12 +1437,15 @@ final class CloudInviteTests: XCTestCase {
         XCTAssertEqual(undated, CloudInvitePreview(server: .init(name: "acme"), roleName: "Member"))
 
         // A preview refused says why; a 401 there is no session's end.
+        // A refusal carries the API's own sentence, which the person is shown.
         let closed: [(Int, String, any Error)] = [
-            (410, #"{"code":"invalid","error":"Invalid invitation."}"#, CloudInviteError.invalid),
-            (410, #"{"code":"expired","error":"Expired."}"#, CloudInviteError.expired),
-            (410, #"{"code":"revoked","error":"Revoked."}"#, CloudInviteError.revoked),
-            (410, #"{"code":"exhausted","error":"Used up."}"#, CloudInviteError.exhausted),
-            (410, #"{"code":"accepted","error":"Already accepted."}"#, CloudInviteError.accepted),
+            (410, #"{"code":"invalid","error":"Invalid invitation."}"#, CloudInviteRefusal(.invalid, message: "Invalid invitation.")),
+            (410, #"{"code":"expired","error":"Expired."}"#, CloudInviteRefusal(.expired, message: "Expired.")),
+            (410, #"{"code":"revoked","error":"Revoked."}"#, CloudInviteRefusal(.revoked, message: "Revoked.")),
+            (410, #"{"code":"exhausted","error":"Used up."}"#, CloudInviteRefusal(.exhausted, message: "Used up.")),
+            (410, #"{"code":"accepted","error":"Already accepted."}"#, CloudInviteRefusal(.accepted, message: "Already accepted.")),
+            (410, #"{"code":"expired"}"#, CloudInviteRefusal(.expired)),
+            (410, #"{"code":"expired","error":"  "}"#, CloudInviteRefusal(.expired)),
             (503, #"{"code":"unavailable","error":"Try again."}"#, CloudAccountError.refused(status: 503, code: "unavailable", message: "Try again.")),
             (401, #"{"code":"unauthorized","error":"Sign in."}"#, CloudAccountError.refused(status: 401, code: "unauthorized", message: "Sign in.")),
         ]
@@ -1416,12 +1464,13 @@ final class CloudInviteTests: XCTestCase {
         XCTAssertEqual(try JSONSerialization.jsonObject(with: http.requests.last?.body ?? Data()) as? [String: String], ["token": Self.token])
 
         let refusals: [(Int, String, any Error)] = [
-            (410, #"{"code":"invalid","error":"Invalid invitation."}"#, CloudInviteError.invalid),
-            (410, #"{"code":"expired","error":"Expired."}"#, CloudInviteError.expired),
-            (410, #"{"code":"revoked","error":"Revoked."}"#, CloudInviteError.revoked),
-            (410, #"{"code":"exhausted","error":"Used up."}"#, CloudInviteError.exhausted),
-            (410, #"{"code":"accepted","error":"Already accepted."}"#, CloudInviteError.accepted),
-            (403, #"{"code":"email_mismatch","error":"For another email.","emailHint":"s…@…"}"#, CloudInviteError.emailMismatch(hint: "s…@…")),
+            (410, #"{"code":"invalid","error":"Invalid invitation."}"#, CloudInviteRefusal(.invalid, message: "Invalid invitation.")),
+            (410, #"{"code":"expired","error":"Expired."}"#, CloudInviteRefusal(.expired, message: "Expired.")),
+            (410, #"{"code":"revoked","error":"Revoked."}"#, CloudInviteRefusal(.revoked, message: "Revoked.")),
+            (410, #"{"code":"exhausted","error":"Used up."}"#, CloudInviteRefusal(.exhausted, message: "Used up.")),
+            (410, #"{"code":"accepted","error":"Already accepted."}"#, CloudInviteRefusal(.accepted, message: "Already accepted.")),
+            (403, #"{"code":"email_mismatch","error":"For another email.","emailHint":"s…@…"}"#,
+             CloudInviteRefusal(.emailMismatch(hint: "s…@…"), message: "For another email.")),
             (503, #"{"code":"unavailable","error":"Try again."}"#, CloudAccountError.refused(status: 503, code: "unavailable", message: "Try again.")),
             // Last: with nothing to refresh with, a 401 ends the session.
             (401, #"{"code":"unauthorized","error":"Sign in."}"#, CloudAccountError.signInRequired),
@@ -1432,6 +1481,23 @@ final class CloudInviteTests: XCTestCase {
                 XCTAssertEqual("\($0)", "\(expected)", body)
             }
         }
+    }
+
+    /// The preview carries the server's and the inviter's pictures inline,
+    /// as base64 `data:` URLs, and nothing on the phone caps its size: one
+    /// with two pictures of 2 MB each (some 5.6 MB of JSON, far over any
+    /// avatar) reads whole.
+    func testAPreviewWithTwoLargePicturesReadsWhole() async throws {
+        let http = ScriptedHTTP()
+        let invite = try XCTUnwrap(CloudInvite(token: Self.token))
+        let picture = Data((0..<2_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        let url = "data:image/png;base64," + picture.base64EncodedString()
+        let body = #"{"server":{"name":"acme","displayName":"Acme","image":"\#(url)"},"roleName":"Member","expiresAt":null,"inviter":{"name":"Steve K","image":"\#(url)"}}"#
+        XCTAssertGreaterThan(body.utf8.count, 5_000_000)
+        http.json(HappyCloud.api + "/v1/invites/preview", body)
+        let preview = try await CloudAccount.preview(invite, http: http)
+        XCTAssertEqual(preview.server.imageData, picture)
+        XCTAssertEqual(preview.inviter?.imageData, picture)
     }
 
     /// The token never prints.

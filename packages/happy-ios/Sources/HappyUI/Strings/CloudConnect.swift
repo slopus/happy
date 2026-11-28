@@ -59,8 +59,19 @@ extension Strings {
         /// An invite link opened in the app.
         static let inviteTitle = "Join a server"
         static let inviteBody = "You’ve been invited to a server on Happy Cloud."
-        /// An invite that can't be taken, and one for another email.
-        static let inviteUnavailable = "Invite unavailable"
+        /// An invite that can't be taken, by why, in the words every
+        /// Happy client and the web's join page use; and one for another
+        /// email.
+        static func inviteRefused(_ reason: CloudInviteError) -> String {
+            switch reason {
+            case .invalid: "Invalid invitation"
+            case .expired: "Invitation expired"
+            case .revoked: "Invitation revoked"
+            case .exhausted: "Invitation used up"
+            case .accepted: "Invitation already accepted"
+            case .emailMismatch: inviteOtherEmail
+            }
+        }
         static let inviteOtherEmail = "Use your invited email"
         static func inviteRole(_ role: String) -> String { "You’ll join as \(role)." }
         static func invitedBy(_ name: String) -> String { "\(name) invited you" }
@@ -89,14 +100,18 @@ extension Strings {
         static var inviteRefusals: [String] {
             [inviteInvalid, inviteExpired, inviteRevoked, inviteExhausted, inviteAccepted, inviteEmailMismatch("m…@…")]
         }
-        static func invite(_ error: CloudInviteError) -> String {
-            switch error {
-            case .invalid: inviteInvalid
-            case .expired: inviteExpired
-            case .revoked: inviteRevoked
-            case .exhausted: inviteExhausted
-            case .accepted: inviteAccepted
+        /// Under a refusal's title: the API's own sentence about it. The
+        /// app's only where there was none to take (a link without a
+        /// token asks nothing), and for another email's, which names the
+        /// address the API hinted at.
+        static func invite(_ refusal: CloudInviteRefusal) -> String {
+            switch refusal.reason {
             case .emailMismatch(let hint): inviteEmailMismatch(hint)
+            case .invalid: refusal.message ?? inviteInvalid
+            case .expired: refusal.message ?? inviteExpired
+            case .revoked: refusal.message ?? inviteRevoked
+            case .exhausted: refusal.message ?? inviteExhausted
+            case .accepted: refusal.message ?? inviteAccepted
             }
         }
 

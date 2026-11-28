@@ -278,13 +278,23 @@ split contract (v1, frozen 2026-11-15).
   The token is 43 of `A-Za-z0-9_-` and only ever the fragment: it is
   never logged or printed (`CloudInvite` describes itself as
   `CloudInvite(…)`), never put in a query, and sent only in the bodies of
-  the API's two invite calls. A link at the invite's place without a
-  token that could be one (none, a misshapen one, a query beside it) is
-  an invite link that doesn't work: it opens the invite's screen as
-  refused, and nothing is asked of the network. Another host
-  (`<name>.happybases.com`, a server's web app) or another path is not an
-  invite link. The debug stand-in `-HappyCloudWeb` moves the https form
-  with the web host.
+  the API's two invite calls. One grammar, the same on every Happy
+  client, read off the link as written (`CloudInviteLink.init(_:)`):
+  - the scheme and the host in any case, and nothing else in the
+    authority: userinfo or a port (even an empty one) makes it another
+    link, as does another host (`<name>.happybases.com`, a server's web
+    app);
+  - the path exactly `/join`: `/join/`, `/Join` and a percent-encoded
+    spelling are other pages;
+  - a query is ignored (links pick up `?utm_source=…` on their way); a
+    token in one is never read;
+  - at that address without a token that could be one (no fragment, a
+    misshapen one, two `#`) the link is an invite link that doesn't work:
+    it opens the invite's screen as "Invalid invitation", and nothing is
+    asked of the network.
+
+  The debug stand-in `-HappyCloudWeb` moves the https form with the web
+  host.
 
   The screen, the same order on every client:
 
@@ -298,7 +308,7 @@ split contract (v1, frozen 2026-11-15).
           └ signed out: Sign in to join ─ tap ─▶ the welcome, pushed over the invite
   the welcome ── signed in ──▶ joining            (the tap was the consent)
               └─ Back ──▶ offered, signed out
-  joining ── 200 ──▶ Connecting; or the server opens when it is on the phone
+  joining ── 200 ──▶ Connecting, in the invite's place for good
           ├─ 403 email_mismatch ──▶ Use your invited email
           │        └ Sign in with another email ─▶ the account signed out ─▶ the welcome
           ├─ 410 ──▶ refused
@@ -310,32 +320,68 @@ split contract (v1, frozen 2026-11-15).
     `{ token }` needs no session and gets none (`CloudAccount.preview`),
     and answers the server (its picture, name and `@name`), who invited
     the person, the role's name and `expiresAt`: "You’ll join as Member.
-    This invite expires Dec 5, 2026 at 3:36 AM."
+    This invite expires Dec 5, 2026 at 3:36 AM." The pictures come inline
+    as `data:` URLs; nothing on the phone caps the answer's size.
   - **Nothing is taken without a tap** on Join or Sign in to join:
     opening a link never joins, and what the preview names never stands
     in for the tap (it is unauthenticated and says nothing about the
     account). `POST /v1/invites/accept` `{ token }` goes under the
     account's session.
-  - **Sign in to join** pushes the welcome over the invite
-    (`CloudScreens.pendingJoin`). Whoever signs in, by any way, takes the
-    invite at once: a new invite screen, joining, takes the place of the
-    invite and every sign-in step (`CloudScreens.signedIn`), showing what
-    was offered without asking for it again. Back from the welcome is
-    the invite as offered, and the tap is forgotten: a later sign-in
-    joins nothing.
-  - A server already on the phone opens after the accept
-    (`CloudScreens.connection`); no second connection is made.
-  - A **refused** invite keeps the screen and says why under the title
-    "Invite unavailable" (`Strings.CloudConnect.invite`); its one button
-    is Show My Servers, or Close while the account is signed out. One
-    for another email reads "Use your invited email" with the hinted
-    address, and Sign in with another email signs the account out and
-    opens the welcome over the invite, as Sign in to join does.
+  - **Sign in to join** pushes the welcome over the invite, and the
+    consent that tap gives is **that sign-in's alone**
+    (`CloudScreens.PendingJoin`: the invite, what it offered, and the
+    welcome pushed for it). A sign-in finished on that welcome, or on a
+    step pushed over it (email's address and code; cancelling one
+    provider and choosing another), takes the invite at once: a new
+    invite screen, joining, takes the place of the invite and every
+    sign-in step (`CloudScreens.signedIn`), showing what was offered
+    without asking for it again. The consent ends at once when the
+    person goes Back to the invite, closes it, another link arrives, or
+    the account changes. A sign-in begun anywhere else, or before the
+    tap, that finishes meanwhile (a code still being checked in a flow
+    this link replaced) neither takes the invite nor uses the consent
+    up: one whose step has left the screen signs nobody in at all, and
+    its session is let go.
+  - **Whose server.** Once the accept answers, the invite's screen is
+    over: Connecting takes its place, asks for the server's token for
+    the account that accepted (`POST /v1/servers/:id/token`) and adds
+    the server as the member that token names. A connection already on
+    the phone is used again only when it is to that server *as that
+    member* (`AgentConnections.addServer` matches the server and the
+    member's id); another person's saved session for the same server,
+    or a signed-out one, is never opened in its place.
+  - **Try Again repeats only what failed.** On the invite's screen that
+    is the preview or the accept. After the accept, a failure to get the
+    token or reach the server is tried again on Connecting, which never
+    accepts: an invite good for one use is not taken twice.
+  - **A late answer does nothing.** An answer for an invite the person
+    has left (closed, or another link in its place) or from an account
+    that has since changed shows nothing: no server opens, the newer
+    invite isn't dismissed, nobody is signed out, no error is said
+    (`CloudScreens.isCurrent`: still in the stack on screen, in the flow
+    now going; a newer flow makes the older one's screens stale as it
+    begins, `CloudScreens.flow`). Connecting left behind that way still
+    keeps the server it was adding, without opening it.
+  - A **refused** invite keeps the screen. Its title says why, in the
+    words every Happy client uses: "Invalid invitation", "Invitation
+    expired", "Invitation revoked", "Invitation used up", "Invitation
+    already accepted". Under it, in the status line, is the API's own
+    sentence (the 410's `error`, `CloudInviteRefusal.message`), and the
+    app's only when there was none to take (a link without a token asks
+    nothing). Its one button is Show My Servers, which puts the list in
+    the invite's place with the flow's Close (`CloudScreens.replace`),
+    or Close while the account is signed out. One for another email
+    reads "Use your invited email" with the hinted address, and Sign in
+    with another email signs the account out and opens the welcome over
+    the invite, as Sign in to join does.
   - A second link takes the place of the invite on screen
     (`AppCoordinator.open`, `AccountAdding.connectToCloud`).
   - Every state is one layout (`CloudInviteLayout`): the title and the
     button only change their words, and the status line keeps the room of
-    the longest it can say.
+    the longest it can say. The title stays on one line: one too long
+    for the column ("Invitation already accepted", on a phone) is drawn a
+    point or more smaller rather than wrapped
+    (`CloudInviteLayout.titleSize`).
 - **Connecting** (after Bootstrap or an invite; Join on the list does the
   same in place) asks the API for the server's own tokens,
   `POST /v1/servers/:id/token` under the session: no browser. The access
@@ -795,13 +841,21 @@ text has a code, `CloudCodeStepLayoutTests` the field's and the row's
 frames.
 
 Invite links: `CloudInviteTests` (in `ServerSignInTests.swift`) holds the
-two forms, the invalid ones and every link that isn't an invite, and the
-preview's and the accept's requests and refusals. `CloudScreensTests`
-holds the screen's order: shown before any sign-in, Sign in to join then
-joining with no second tap, Back to the invite, the mismatch, the 401,
-Try Again, and an invalid link asking nothing. `HostedCloudSwitchOffTests`
+grammar (the two forms, a query ignored, the invalid ones, every link
+that isn't an invite), the preview's and the accept's requests, each
+refusal with the API's sentence, and a preview with two large pictures.
+`CloudScreensTests` holds the screen's order: shown before any sign-in,
+Sign in to join then joining with no second tap, Back to the invite, the
+mismatch, the 401, Try Again, an invalid link asking nothing, each
+refusal's title over the API's sentence; and whose server, whose consent
+and which invite: two people on one server (the second never gets the
+first's session), Try Again after the accept never accepting again, only
+the sign-in the tap opened taking the invite, a sign-in that isn't the
+consent's going to the servers, and a late answer for a replaced invite
+(or a Connecting left behind) doing nothing. `HostedCloudSwitchOffTests`
 opens both forms through the coordinator in the App Store variant with
-the switch off.
+the switch off, and follows Show My Servers from a refused invite that is
+the sheet's first screen to a list that keeps the sheet's Close.
 
 `scripts/cloud-email-mock/server.mjs` plays the accounts service's email
 routes (`/v2/auth/email/*`, identity tokens; `/v1/auth/*` answers `410

@@ -31,28 +31,50 @@ public struct CloudInvite: Equatable, Sendable, CustomStringConvertible, CustomD
 ///   link; `<web>` is `HappyCloud.web`);
 /// - `happy://cloud/join#<token>`, what the web page's Open in Happy opens.
 ///
-/// Only `/join` there is an invite: the web host's other pages (its server
-/// picker at `/`) and other hosts (`<name>.<web>`, a server's web app) are
-/// not. The token is the fragment and only ever the fragment: one in a
-/// query is never read.
+/// One grammar, the same on every Happy client, read off the link as it
+/// was written:
+///
+/// - the scheme and the host in any case; nothing else in the authority
+///   (userinfo or a port, even an empty one, makes it another link);
+/// - the path exactly `/join`: not `/join/`, not `/Join`, not a
+///   percent-encoded spelling of it;
+/// - the token is the fragment and only ever the fragment. A query is
+///   ignored (links pick up `?utm_source=…` on their way), and a token in
+///   one is never read.
+///
+/// The web host's other pages (its server picker at `/`) and other hosts
+/// (`<name>.<web>`, a server's web app) are not invite links.
 public enum CloudInviteLink: Equatable, Sendable {
     case invite(CloudInvite)
-    /// A link to the invite page without a token that could be one: none,
-    /// a misshapen one, or a query beside it. It opens as an invite that
-    /// doesn't work, and nothing is asked of the network.
+    /// A link to the invite page without a token that could be one: no
+    /// fragment, a misshapen one, or two of them. It opens as an invite
+    /// that doesn't work, and nothing is asked of the network.
     case invalid
 
     /// The invite link `url` is; nil for any other link.
     public init?(url: URL) {
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              parts.user == nil, parts.password == nil, parts.port == nil,
-              let host = parts.host?.lowercased(), parts.path == "/join" || parts.path == "/join/" else { return nil }
-        switch parts.scheme?.lowercased() {
-        case "https": guard host == HappyCloud.web.lowercased() else { return nil }
-        case "happy": guard host == "cloud" else { return nil }
+        self.init(url.absoluteString)
+    }
+
+    /// The invite link `text` is; nil for anything else.
+    public init?(_ text: String) {
+        // ASCII only, so that no other letter folds to one of these.
+        func lowered(_ part: Substring) -> String? { part.utf8.allSatisfy { $0 < 128 } ? part.lowercased() : nil }
+        guard let colon = text.range(of: "://") else { return nil }
+        let host: String
+        switch lowered(text[..<colon.lowerBound]) {
+        case "https": host = HappyCloud.web.lowercased()
+        case "happy": host = "cloud"
         default: return nil
         }
-        guard parts.query == nil, let invite = CloudInvite(token: parts.percentEncodedFragment ?? "") else {
+        let rest = text[colon.upperBound...]
+        let authorityEnd = rest.firstIndex { $0 == "/" || $0 == "?" || $0 == "#" } ?? rest.endIndex
+        guard lowered(rest[..<authorityEnd]) == host else { return nil }
+        let after = rest[authorityEnd...]
+        let pathEnd = after.firstIndex { $0 == "?" || $0 == "#" } ?? after.endIndex
+        guard after[..<pathEnd].utf8.elementsEqual("/join".utf8) else { return nil }
+        // Everything after the first `#`: a second one is in no token.
+        guard let hash = after.firstIndex(of: "#"), let invite = CloudInvite(token: String(after[after.index(after: hash)...])) else {
             self = .invalid
             return
         }
@@ -127,7 +149,7 @@ public struct CloudInvitePreview: Decodable, Equatable, Sendable {
     }
 }
 
-/// Why an invite can't be taken, from the accounts service's answer.
+/// Why an invite can't be taken, from the API's `code`.
 public enum CloudInviteError: Error, Equatable, Sendable {
     /// Unknown or malformed.
     case invalid
@@ -141,4 +163,17 @@ public enum CloudInviteError: Error, Equatable, Sendable {
     /// It is for another email address; `hint` is that address, partly
     /// hidden (`s…@…`).
     case emailMismatch(hint: String?)
+}
+
+/// An invite refused: why, and the sentence the API said it in (its
+/// `error`), which is what the person is shown. nil when nothing was
+/// asked (a link without a token), or the answer had none.
+public struct CloudInviteRefusal: Error, Equatable, Sendable {
+    public var reason: CloudInviteError
+    public var message: String?
+
+    public init(_ reason: CloudInviteError, message: String? = nil) {
+        self.reason = reason
+        self.message = message.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+    }
 }

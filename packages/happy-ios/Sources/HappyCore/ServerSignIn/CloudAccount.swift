@@ -290,20 +290,23 @@ public actor CloudAccount {
         return value.server
     }
 
-    /// An invite refused, as a `CloudInviteError` when its `code` is one.
-    /// A 401 is the session's (`endsPass`), whatever it says.
+    /// An invite refused, as a `CloudInviteRefusal` when its `code` is
+    /// one, with the sentence beside it (`error`). A 401 is the session's
+    /// (`endsPass`), whatever it says.
     private static func inviteRefusal(_ response: HTTPResponse, endsPass: Bool = true) -> any Error {
-        struct Failure: Decodable { let code: String?; let emailHint: String? }
+        struct Failure: Decodable { let code: String?; let error: String?; let emailHint: String? }
         let failure = try? JSONDecoder().decode(Failure.self, from: response.body)
-        switch response.status == 401 ? nil : failure?.code {
-        case "invalid": return CloudInviteError.invalid
-        case "expired": return CloudInviteError.expired
-        case "revoked": return CloudInviteError.revoked
-        case "exhausted": return CloudInviteError.exhausted
-        case "accepted": return CloudInviteError.accepted
-        case "email_mismatch": return CloudInviteError.emailMismatch(hint: failure?.emailHint)
-        default: return refusal(response, endsPass: endsPass)
+        let reason: CloudInviteError? = switch response.status == 401 ? nil : failure?.code {
+        case "invalid": .invalid
+        case "expired": .expired
+        case "revoked": .revoked
+        case "exhausted": .exhausted
+        case "accepted": .accepted
+        case "email_mismatch": .emailMismatch(hint: failure?.emailHint)
+        default: nil
         }
+        guard let reason else { return refusal(response, endsPass: endsPass) }
+        return CloudInviteRefusal(reason, message: failure?.error)
     }
 
     /// A server image's bytes. Only from the API's origin: the session's

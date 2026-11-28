@@ -1,6 +1,6 @@
 #if canImport(UIKit)
 import AuthenticationServices
-import HappyCore
+@testable import HappyCore
 import HappyLayout
 @testable import HappyUI
 import UIKit
@@ -742,10 +742,10 @@ final class CloudScreensTests: XCTestCase {
             let loading = frames(screen)
             await settle { screen.phase != .loading }
             screen.view.layoutIfNeeded()
-            XCTAssertEqual(screen.phase, .refused(.expired))
-            XCTAssertEqual(screen.titleLabel.string, "Invite unavailable")
+            XCTAssertEqual(screen.phase, .refused(CloudInviteRefusal(.expired, message: "This invitation has expired.")))
+            XCTAssertEqual(screen.titleLabel.string, "Invitation expired", "the title says why")
             XCTAssertEqual(screen.bodyLabel.alpha, 0, "no “you’ve been invited” over a refusal")
-            XCTAssertEqual(screen.status.string, "This invite has expired. Ask for a new link.")
+            XCTAssertEqual(screen.status.string, "This invitation has expired.", "in the API's own sentence")
             XCTAssertEqual(screen.name.string, "")
             XCTAssertIdentical(screen.picture.image, CloudInviteViewController.linkGlyph, "a link, not an empty disc")
             XCTAssertEqual(screen.primary.title, account == nil ? "Close" : "Show My Servers", "one way out, and no Join")
@@ -762,9 +762,9 @@ final class CloudScreensTests: XCTestCase {
     func testAnInvalidLinkIsRefusedWithoutARequest() async throws {
         let http = CloudHTTP()
         let (screen, _) = inviteScreen(http, account: nil, link: try XCTUnwrap(CloudInviteLink(url: URL(string: "happy://cloud/join#short")!)))
-        XCTAssertEqual(screen.phase, .refused(.invalid))
-        XCTAssertEqual(screen.titleLabel.string, "Invite unavailable")
-        XCTAssertEqual(screen.status.string, "This invite link doesn’t work. Ask for a new one.")
+        XCTAssertEqual(screen.phase, .refused(CloudInviteRefusal(.invalid)))
+        XCTAssertEqual(screen.titleLabel.string, "Invalid invitation")
+        XCTAssertEqual(screen.status.string, "This invite link doesn’t work. Ask for a new one.", "nothing was asked, so the app's own words")
         XCTAssertEqual(screen.primary.title, "Close")
         XCTAssertTrue(screen.primary.isEnabled)
         try await Task.sleep(for: .milliseconds(100))
@@ -866,7 +866,9 @@ final class CloudScreensTests: XCTestCase {
         let offered = frames(screen)
         XCTAssertEqual(screen.status.string, "You’ll join as Member.", "no time it ends: none said")
         screen.primary.tapped()
-        await settle { screen.phase == .refused(.emailMismatch(hint: "s…@…")) }
+        let mismatch = CloudInviteRefusal(.emailMismatch(hint: "s…@…"), message: "This invitation is for another email address.")
+        await settle { screen.phase == .refused(mismatch) }
+        XCTAssertEqual(screen.phase, .refused(mismatch))
         screen.view.layoutIfNeeded()
         XCTAssertEqual(frames(screen), offered, "nothing moved for the mismatch")
         XCTAssertEqual(screen.handle.string, "@acme", "the server stays")
@@ -894,13 +896,374 @@ final class CloudScreensTests: XCTestCase {
         await settle { navigation.topViewController is CloudInviteViewController && navigation.transitionCoordinator == nil }
         let again = try XCTUnwrap(navigation.topViewController as? CloudInviteViewController)
         XCTAssertNotIdentical(again, screen)
-        await settle { again.phase == .refused(.accepted) }
-        XCTAssertEqual(again.phase, .refused(.accepted))
+        let taken = CloudInviteRefusal(.accepted, message: "This invitation has already been accepted.")
+        await settle { again.phase == .refused(taken) }
+        XCTAssertEqual(again.phase, .refused(taken))
+        XCTAssertEqual(again.titleLabel.string, "Invitation already accepted")
+        XCTAssertEqual(again.status.string, "This invitation has already been accepted.")
         XCTAssertEqual(again.primary.title, "Show My Servers")
         let sent = await http.requests
         XCTAssertEqual(sent.last?.url.path, "/v1/invites/accept")
         XCTAssertEqual(sent.last?.headers["Authorization"], "Bearer other", "the new account takes it, with no second tap")
         XCTAssertEqual(sent.filter { $0.url.path == "/v1/invites/preview" }.count, 1)
+    }
+
+    /// Each refusal has its own title, the words every Happy client uses,
+    /// over the API's sentence; without one from the API, the app's.
+    func testEachRefusalHasItsTitleOverTheAPIsSentence() async throws {
+        let titles = ["invalid": "Invalid invitation", "expired": "Invitation expired", "revoked": "Invitation revoked",
+                      "exhausted": "Invitation used up", "accepted": "Invitation already accepted"]
+        for (code, title) in titles.sorted(by: { $0.key < $1.key }) {
+            let http = CloudHTTP()
+            await http.answer("POST /v1/invites/preview", 410, #"{"code":"\#(code)","error":"The cluster says \#(code)."}"#)
+            let (screen, _) = inviteScreen(http, account: nil)
+            let loading = frames(screen)
+            await settle { screen.phase != .loading }
+            screen.view.layoutIfNeeded()
+            XCTAssertEqual(screen.titleLabel.string, title, code)
+            XCTAssertEqual(screen.status.string, "The cluster says \(code).", code)
+            XCTAssertEqual(screen.primary.title, "Close", code)
+            XCTAssertEqual(frames(screen), loading, "\(code): its title and sentence move nothing")
+            window?.isHidden = true
+        }
+        let http = CloudHTTP()
+        await http.answer("POST /v1/invites/preview", 410, #"{"code":"revoked"}"#)
+        let (screen, _) = inviteScreen(http, account: nil)
+        await settle { screen.phase != .loading }
+        XCTAssertEqual(screen.titleLabel.string, "Invitation revoked")
+        XCTAssertEqual(screen.status.string, "This invite was withdrawn. Ask for a new link.", "no sentence from the API: the app's")
+    }
+
+    // MARK: Whose server, whose consent, which invite
+
+    /// A cloud server's daemon and the API beside it, for a member the
+    /// server knows as `userId`.
+    private func server(_ http: CloudHTTP, userId: String) async -> CloudDaemon {
+        let origin = HappyCloud.server(named: "acme")
+        await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(token(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
+        await http.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":"\#(userId)","methods":[]}"#)
+        let daemon = CloudDaemon()
+        await daemon.answer("/v0/health", #"{"ready":true}"#)
+        return daemon
+    }
+
+    /// Two people, one server, one phone. A's session for the server is
+    /// kept here and Happy Cloud is signed out; B opens an invite to the
+    /// same server and takes it. B gets the server's token for B and is
+    /// added as B: A's session is never opened in B's place. The same
+    /// member taking another invite to it gets their own connection again.
+    func testJoiningAsAnotherPersonNeverOpensTheSessionAlreadyHere() async throws {
+        let origin = HappyCloud.server(named: "acme")
+        let context = context()
+        let connections = context.account.agentConnections
+        addTeardownBlock { @MainActor in
+            for account in connections.accounts {
+                Session.forget(account.id)
+                try? await connections.remove(account.id)
+            }
+        }
+        // A, here before: signed in to the server as u1.
+        let http = CloudHTTP()
+        var daemon = await server(http, userId: "u1")
+        let first = CloudConnectingViewController(context: context, account: CloudAccount.preview(token: "a", http: http),
+                                                  server: CloudServer(id: "s1", name: "acme", url: origin + "/", role: .member))
+        first.makeFlow = { [daemon] in try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in daemon }) }
+        show(UINavigationController(rootViewController: first))
+        await settle { connections.accounts.count == 1 && connections.activeID != nil }
+        let a = try XCTUnwrap(connections.accounts.first, "A's server was never kept")
+        XCTAssertEqual(connections.activeID, a.id)
+        XCTAssertEqual(a.server, origin)
+        XCTAssertNotNil(CloudScreens.connection(to: CloudServer(id: "s1", name: "acme", url: origin + "/", role: .member), context: context),
+                        "by its address alone, A's session is “the server, here already”")
+        window?.isHidden = true
+
+        // B, signed in to Happy Cloud, takes an invite to the same server.
+        daemon = await server(http, userId: "u2")
+        await http.answer("POST /v1/invites/preview", 200, Self.offer)
+        await http.answer("POST /v1/invites/accept", 200, #"{"server":{"id":"s1","name":"acme","displayName":"acme","url":"\#(origin)/","image":null}}"#)
+        func take(as bearer: String) async throws -> UINavigationController {
+            let (screen, navigation) = inviteScreen(http, account: CloudAccount.preview(token: bearer, http: http))
+            screen.connecting = { [daemon] account, server in
+                let connecting = CloudConnectingViewController(context: context, account: account, server: server)
+                connecting.makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in daemon }) }
+                return connecting
+            }
+            await settle { screen.primary.isEnabled }
+            screen.primary.tapped()
+            await settle { navigation.topViewController is CloudConnectingViewController }
+            XCTAssertTrue(navigation.topViewController is CloudConnectingViewController, "taken: Connecting, whatever is on the phone already")
+            return navigation
+        }
+        _ = try await take(as: "b")
+        await settle { connections.accounts.count == 2 }
+        XCTAssertEqual(connections.accounts.count, 2, "B is added beside A, not let into A's session")
+        let b = try XCTUnwrap(connections.accounts.first { $0.id != a.id })
+        await settle { connections.activeID == b.id }
+        XCTAssertEqual(connections.activeID, b.id, "the server opens as B")
+        XCTAssertEqual(connections.credential(for: a.id)?.signIn?.userId, "u1", "A's session is as it was")
+        XCTAssertEqual(connections.credential(for: b.id)?.signIn?.userId, "u2")
+        let tokens = await http.requests.filter { $0.url.path == "/v1/servers/s1/token" }
+        XCTAssertEqual(tokens.map { $0.headers["Authorization"] }, ["Bearer a", "Bearer b"], "the server's token was asked for B")
+        window?.isHidden = true
+
+        // B again (another invite to it): B's own connection, no third.
+        try await context.account.switchAccount(to: a.id)
+        XCTAssertEqual(connections.activeID, a.id)
+        _ = try await take(as: "b")
+        await settle { connections.activeID == b.id }
+        XCTAssertEqual(connections.activeID, b.id, "B's own session opens")
+        XCTAssertEqual(connections.accounts.count, 2, "and no second one is made for B")
+        let again = await http.requests.filter { $0.url.path == "/v1/servers/s1/token" }
+        XCTAssertEqual(again.last?.headers["Authorization"], "Bearer b")
+        XCTAssertEqual(again.count, 3)
+    }
+
+    /// Once the invite is taken, what fails after it (the server's token,
+    /// the server itself) is tried again on its own: the invite, which may
+    /// be good for one use, is never taken twice.
+    func testTryAgainAfterTheInviteIsTakenNeverTakesItAgain() async throws {
+        let origin = HappyCloud.server(named: "acme")
+        let context = context()
+        let connections = context.account.agentConnections
+        addTeardownBlock { @MainActor in
+            for account in connections.accounts {
+                Session.forget(account.id)
+                try? await connections.remove(account.id)
+            }
+        }
+        let http = CloudHTTP()
+        let daemon = await server(http, userId: "u1")
+        await http.answer("POST /v1/servers/s1/token", 503, #"{"code":"unavailable","error":"Try again in a moment."}"#)
+        await http.answer("POST /v1/invites/preview", 200, Self.offer)
+        await http.answer("POST /v1/invites/accept", 200, #"{"server":{"id":"s1","name":"acme","displayName":"acme","url":"\#(origin)/","image":null}}"#)
+        let (screen, navigation) = inviteScreen(http, account: CloudAccount.preview(token: "account", http: http))
+        screen.connecting = { account, server in
+            let connecting = CloudConnectingViewController(context: context, account: account, server: server)
+            connecting.makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in daemon }) }
+            return connecting
+        }
+        await settle { screen.primary.isEnabled }
+        screen.primary.tapped()
+        await settle { navigation.topViewController is CloudConnectingViewController && navigation.transitionCoordinator == nil }
+        let connecting = try XCTUnwrap(navigation.topViewController as? CloudConnectingViewController)
+        XCTAssertFalse(navigation.viewControllers.contains { $0 === screen }, "the invite's screen is over once it is taken")
+        await settle { !connecting.primary.isHidden }
+        XCTAssertEqual(connecting.titleLabel.string, "Couldn’t connect")
+        XCTAssertEqual(connecting.bodyLabel.string, "Try again in a moment.")
+        XCTAssertEqual(connecting.primary.title, "Try Again")
+
+        // Try Again, failing once more, then working.
+        connecting.primary.tapped()
+        await settle { await http.requests.filter { $0.url.path == "/v1/servers/s1/token" }.count == 2 }
+        await settle { !connecting.primary.isLoading && !connecting.primary.isHidden }
+        await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(token(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
+        connecting.primary.tapped()
+        await settle { connections.accounts.count == 1 }
+        XCTAssertEqual(connections.accounts.count, 1, "the server is kept in the end")
+        let all = await paths(http)
+        XCTAssertEqual(all.filter { $0 == "/v1/invites/accept" }.count, 1, "taken once, however often what came after was tried")
+        XCTAssertEqual(all.filter { $0 == "/v1/servers/s1/token" }.count, 3)
+    }
+
+    /// The consent of Sign in to join is that sign-in's alone. A sign-in
+    /// from a flow no longer on screen (a code still being checked when
+    /// this link took its place) signs nobody in and uses nothing up; one
+    /// finished on the welcome the tap opened, or on a step over it, takes
+    /// the invite; and after Back to the invite, nothing does.
+    func testOnlyTheSignInItsTapOpenedTakesTheInvite() async throws {
+        let http = CloudHTTP()
+        await http.answer("POST /v1/invites/preview", 200, Self.offer)
+        await http.answer("POST /v1/invites/accept", 200, Self.joined)
+        // Another flow's sign-in step, its sheet since gone.
+        let gone = CloudWelcomeViewController(context: context())
+        let closed = UINavigationController(rootViewController: gone)
+        closed.loadViewIfNeeded()
+        XCTAssertFalse(CloudScreens.isShown(gone))
+
+        let (screen, navigation) = inviteScreen(http, account: nil)
+        await settle { screen.phase != .loading }
+        screen.primary.tapped()
+        await settle { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+        let welcome = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+        XCTAssertTrue(CloudScreens.pendingJoin?.belongs(to: welcome) == true)
+        XCTAssertFalse(CloudScreens.pendingJoin?.belongs(to: gone) == true)
+        XCTAssertFalse(CloudScreens.pendingJoin?.belongs(to: screen) == true, "the invite under it is no sign-in")
+
+        // The other flow's sign-in comes back now.
+        CloudScreens.signedIn(CloudAccount.preview(token: "stranger", http: http), context: context(), from: gone)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(CloudScreens.account, "it signs nobody in under this invite")
+        XCTAssertEqual(CloudScreens.pendingJoin?.invite, Self.invite, "and the consent is still this sign-in's to use")
+        XCTAssertTrue(navigation.topViewController === welcome)
+        XCTAssertEqual(closed.viewControllers.count, 1, "nothing is built where nobody is looking")
+        XCTAssertTrue(closed.topViewController === gone)
+        var asked = await paths(http)
+        XCTAssertEqual(asked, ["/v1/invites/preview"], "nothing was taken")
+
+        // Back to the invite: the tap's sign-in is over, and one that
+        // finishes on the welcome after that takes nothing.
+        navigation.popViewController(animated: false)
+        XCTAssertFalse(CloudScreens.pendingJoin?.belongs(to: welcome) == true, "off the stack, at once")
+        await settle { CloudScreens.pendingJoin == nil }
+        XCTAssertNil(CloudScreens.pendingJoin)
+        CloudScreens.signedIn(CloudAccount.preview(token: "late", http: http), context: context(), from: welcome)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(CloudScreens.account)
+        XCTAssertTrue(navigation.topViewController === screen)
+        asked = await paths(http)
+        XCTAssertEqual(asked, ["/v1/invites/preview"])
+
+        // Tapped again; the sign-in ends on a step over the welcome
+        // (email's), which is still that sign-in.
+        screen.primary.tapped()
+        await settle { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+        let second = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+        XCTAssertNotIdentical(second, welcome)
+        XCTAssertFalse(CloudScreens.pendingJoin?.belongs(to: welcome) == true, "the first welcome's sign-in is not this tap's")
+        let email = CloudEmailViewController(context: context(), http: http)
+        navigation.pushViewController(email, animated: false)
+        XCTAssertTrue(CloudScreens.pendingJoin?.belongs(to: email) == true)
+        await http.hold("POST /v1/invites/accept")
+        let account = CloudAccount.preview(token: "account", http: http)
+        CloudScreens.signedIn(account, context: context(), from: email)
+        XCTAssertTrue(CloudScreens.account === account)
+        XCTAssertNil(CloudScreens.pendingJoin, "used once")
+        await settle { navigation.topViewController is CloudInviteViewController && navigation.transitionCoordinator == nil }
+        let joining = try XCTUnwrap(navigation.topViewController as? CloudInviteViewController)
+        XCTAssertNotIdentical(joining, screen)
+        let connecting = UIViewController()
+        joining.connecting = { _, _ in connecting }
+        await http.release("POST /v1/invites/accept")
+        await settle { navigation.topViewController === connecting }
+        XCTAssertTrue(navigation.topViewController === connecting)
+        let sent = await http.requests.filter { $0.url.path == "/v1/invites/accept" }
+        XCTAssertEqual(sent.map { $0.headers["Authorization"] }, ["Bearer account"])
+    }
+
+    /// The account changing ends a consent: someone else signed in, by
+    /// another way, is shown their servers and joins nothing.
+    func testASignInThatIsNotTheConsentsGoesToTheServers() async throws {
+        let http = CloudHTTP()
+        await http.answer("POST /v1/invites/preview", 200, Self.offer)
+        await http.answer("POST /v1/invites/accept", 200, Self.joined)
+        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s9","name":"other","displayName":"Other","url":"https://other.happy-clusters.com/","image":null}]}"#)
+        let (screen, navigation) = inviteScreen(http, account: nil)
+        await settle { screen.phase != .loading }
+        screen.primary.tapped()
+        await settle { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+        XCTAssertNotNil(CloudScreens.pendingJoin)
+        // The invite's own screen is on the stack, but is not the sign-in
+        // its tap opened.
+        CloudScreens.signedIn(CloudAccount.preview(token: "other", http: http), context: context(), from: screen)
+        XCTAssertNil(CloudScreens.pendingJoin, "the account changed: the consent is over")
+        await settle { navigation.topViewController is CloudServersViewController && navigation.transitionCoordinator == nil }
+        XCTAssertTrue(navigation.topViewController is CloudServersViewController, "\(String(describing: navigation.topViewController))")
+        try await Task.sleep(for: .milliseconds(200))
+        let asked = await paths(http)
+        XCTAssertFalse(asked.contains("/v1/invites/accept"), "\(asked)")
+    }
+
+    /// Join tapped on one invite, then another link takes its place while
+    /// the first is still being taken. Whatever the first's answer is, it
+    /// shows nothing: no server opens over the newer invite, the account
+    /// isn't signed out under it, and it is not taken itself.
+    func testALateAnswerForAReplacedInviteDoesNothing() async throws {
+        let other = try XCTUnwrap(CloudInvite(token: String(repeating: "B", count: 43)))
+        for answer in [(200, Self.joined), (401, #"{"code":"unauthorized","error":"Sign in."}"#), (410, #"{"code":"revoked","error":"Revoked."}"#),
+                       (503, #"{"code":"unavailable","error":"Try again in a moment."}"#)] {
+            let http = CloudHTTP()
+            await http.answer("POST /v1/invites/preview", 200, Self.offer)
+            await http.answer("POST /v1/invites/accept", answer.0, answer.1)
+            CloudScreens.inviteHTTP = http
+            addTeardownBlock { @MainActor in CloudScreens.inviteHTTP = NoRedirectURLSessionTransport() }
+            let context = context()
+            let account = CloudAccount.preview(token: "account", http: http)
+            CloudScreens.account = account
+            CloudScreens.pendingJoin = nil
+            addTeardownBlock { @MainActor in
+                CloudScreens.account = nil
+                CloudScreens.pendingJoin = nil
+            }
+            // Pushed on the first screen's stack, as with no account here.
+            let start = UIViewController()
+            let navigation = UINavigationController(rootViewController: start)
+            show(navigation)
+            AccountAdding.connectToCloud(context: context, from: start, invite: .invite(Self.invite))
+            await settle { navigation.topViewController is CloudInviteViewController && navigation.transitionCoordinator == nil }
+            let first = try XCTUnwrap(navigation.topViewController as? CloudInviteViewController)
+            var connected = false
+            first.connecting = { _, _ in connected = true; return UIViewController() }
+            await settle { first.primary.isEnabled }
+            await http.hold("POST /v1/invites/accept")
+            first.primary.tapped()
+            await settle { await http.requests.contains { $0.url.path == "/v1/invites/accept" } }
+
+            // The newer link, as the coordinator opens it over a pushed flow.
+            AccountAdding.connectToCloud(context: context, from: first, invite: .invite(other))
+            // The first's answer, at once: before the newer invite is even in.
+            await http.release("POST /v1/invites/accept")
+            await settle { navigation.topViewController is CloudInviteViewController && navigation.topViewController !== first && navigation.transitionCoordinator == nil }
+            let second = try XCTUnwrap(navigation.topViewController as? CloudInviteViewController)
+            XCTAssertNotIdentical(second, first, "\(answer.0)")
+            await settle { second.primary.isEnabled }
+            try await Task.sleep(for: .milliseconds(300))
+            XCTAssertFalse(connected, "\(answer.0): no server opens for an invite that is off the screen")
+            XCTAssertTrue(navigation.topViewController === second, "\(answer.0): the newer invite stays")
+            XCTAssertEqual(navigation.viewControllers.count, 2, "\(answer.0)")
+            XCTAssertTrue(CloudScreens.account === account, "\(answer.0): nobody is signed out under the newer invite")
+            guard case .offered = second.phase else { return XCTFail("\(answer.0): \(second.phase)") }
+            XCTAssertEqual(second.primary.title, "Join", "\(answer.0)")
+            guard case .joining = first.phase else { return XCTFail("\(answer.0): the first says nothing more: \(first.phase)") }
+            let sent = await http.requests.filter { $0.url.path == "/v1/invites/accept" }
+            XCTAssertEqual(sent.count, 1, "\(answer.0): the newer invite is not taken without its own tap")
+            XCTAssertEqual(try JSONSerialization.jsonObject(with: sent[0].body ?? Data()) as? [String: String], ["token": Self.invite.token])
+            let tokens = await http.requests.filter { $0.url.path.hasSuffix("/token") }
+            XCTAssertTrue(tokens.isEmpty, "\(answer.0)")
+            window?.isHidden = true
+        }
+    }
+
+    /// The same for the step after it: Connecting left behind by a newer
+    /// link keeps the server it was adding, quietly, and opens nothing
+    /// over the invite the person is now looking at.
+    func testConnectingLeftBehindOpensNothing() async throws {
+        let origin = HappyCloud.server(named: "acme")
+        let context = context()
+        let connections = context.account.agentConnections
+        addTeardownBlock { @MainActor in
+            for account in connections.accounts {
+                Session.forget(account.id)
+                try? await connections.remove(account.id)
+            }
+            CloudScreens.account = nil
+            CloudScreens.inviteHTTP = NoRedirectURLSessionTransport()
+        }
+        let http = CloudHTTP()
+        let daemon = await server(http, userId: "u1")
+        await http.answer("POST /v1/invites/preview", 200, Self.offer)
+        CloudScreens.inviteHTTP = http
+        let account = CloudAccount.preview(token: "account", http: http)
+        CloudScreens.account = account
+        let start = UIViewController()
+        let navigation = UINavigationController(rootViewController: start)
+        show(navigation)
+        let connecting = CloudConnectingViewController(context: context, account: account, server: CloudServer(id: "s1", name: "acme", url: origin + "/", role: .member))
+        connecting.makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in daemon }) }
+        await http.hold("POST /v1/servers/s1/token")
+        navigation.pushViewController(connecting, animated: false)
+        await settle { await http.requests.contains { $0.url.path == "/v1/servers/s1/token" } }
+
+        AccountAdding.connectToCloud(context: context, from: connecting, invite: .invite(Self.invite))
+        await http.release("POST /v1/servers/s1/token")
+        await settle { navigation.topViewController is CloudInviteViewController && navigation.transitionCoordinator == nil }
+        let invite = try XCTUnwrap(navigation.topViewController as? CloudInviteViewController)
+        await settle { connections.accounts.count == 1 }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(connections.accounts.count, 1, "the server it was adding is kept")
+        XCTAssertNil(connections.activeID, "but not opened over the newer invite")
+        XCTAssertTrue(navigation.topViewController === invite)
+        XCTAssertEqual(navigation.viewControllers.count, 2)
+        XCTAssertTrue(CloudScreens.account === account)
     }
 
     /// No server yet: Bootstrap a server leads, says so, and Back from it

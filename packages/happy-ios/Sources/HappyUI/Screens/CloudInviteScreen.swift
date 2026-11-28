@@ -19,7 +19,7 @@ import UIKit
 ///                                                     step's place (`CloudScreens.signedIn`):
 ///                                                     the tap was the consent
 ///                 └─ Back ──▶ offered (signed out)
-///     joining ── 200 ──▶ Connecting, or the server opens when it is here already
+///     joining ── 200 ──▶ Connecting                   in the invite's place, for good
 ///             ├─ 403 email_mismatch ──▶ refused(.emailMismatch)
 ///             │        └ Sign in with another email ─▶ the account signed out ─▶ the welcome
 ///             ├─ 410 ──▶ refused
@@ -28,14 +28,28 @@ import UIKit
 ///
 /// Nothing is taken without a tap on Join or Sign in to join: opening a
 /// link never joins, and what the preview names never stands in for the
-/// tap (it is unauthenticated, and says nothing about the account). A
-/// refused invite offers the account's servers (one already accepted,
+/// tap (it is unauthenticated, and says nothing about the account). The
+/// consent of Sign in to join is that one sign-in's (`CloudScreens.PendingJoin`).
+///
+/// Once the invite is taken this screen is over: Connecting gets the
+/// server's token for the account that took it and opens the server as
+/// that member, never a session someone else left on the phone for the
+/// same server, and whatever fails there is tried again there. So the
+/// invite is never taken twice.
+///
+/// An answer that comes back after the person has left this screen (it
+/// was closed, or another link took its place) or after the account
+/// changed does nothing: no server opens, nobody is signed out, nothing
+/// is said (`isCurrent`).
+///
+/// A refused invite says why in its title and, under it, in the API's own
+/// sentence; it offers the account's servers (one already accepted,
 /// perhaps by this account, is in that list), or Close while signed out.
 /// Settings' Happy Cloud switch plays no part here.
 ///
 /// Every state keeps one layout (`CloudInviteLayout`): the title only
-/// changes its words (Invite unavailable for a refusal, Use your invited
-/// email for another email's) and the line under it fades out for a
+/// changes its words (why, for a refusal; Use your invited email for
+/// another email's) and the line under it fades out for a
 /// refusal but keeps its room, the server's and the inviter's places are
 /// kept while there is nothing to show in them (a link glyph in the
 /// server's when the invite can't say which), the status line keeps the room of the
@@ -46,7 +60,7 @@ final class CloudInviteViewController: CloudStageViewController {
         case loading
         case offered(CloudInvitePreview)
         case joining(CloudInvitePreview)
-        case refused(CloudInviteError)
+        case refused(CloudInviteRefusal)
         case failed(String)
     }
 
@@ -87,7 +101,7 @@ final class CloudInviteViewController: CloudStageViewController {
             phase = offer.map { .joining($0) } ?? .loading
         case .invalid:
             invite = nil
-            phase = .refused(.invalid)
+            phase = .refused(CloudInviteRefusal(.invalid))
         }
         connecting = { CloudConnectingViewController(context: context, account: $0, server: $1) }
         super.init(context: context, scene: nil, title: Strings.CloudConnect.inviteTitle, body: Strings.CloudConnect.inviteBody,
@@ -128,11 +142,16 @@ final class CloudInviteViewController: CloudStageViewController {
 
     /// Back on top for good (not an edge swipe let go of halfway): the
     /// sign-in it sent the person to is over, so nothing later joins on
-    /// the strength of that tap.
+    /// the strength of that tap. (While the welcome is on its way out it
+    /// is already out of the stack, and no sign-in of its is the
+    /// consent's: `PendingJoin.belongs`.)
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if let invite, CloudScreens.pendingJoin?.invite == invite { CloudScreens.pendingJoin = nil }
     }
+
+    /// Still the screen the person is on, in the flow now going.
+    private var isCurrent: Bool { CloudScreens.isCurrent(self) }
 
     private func load() {
         guard let invite else { return }
@@ -140,9 +159,11 @@ final class CloudInviteViewController: CloudStageViewController {
         Task {
             do {
                 let offer = try await CloudAccount.preview(invite, http: http)
+                guard isCurrent else { return }
                 self.offer = offer
                 phase = .offered(offer)
             } catch {
+                guard isCurrent else { return }
                 settle(error)
             }
         }
@@ -153,18 +174,22 @@ final class CloudInviteViewController: CloudStageViewController {
         switch phase {
         case .offered:
             joinOrSignIn()
-        case .refused(.emailMismatch):
-            // Another account takes it: this one is signed out, and the
-            // invite waits under the welcome as it was offered.
-            CloudScreens.account = nil
-            if let offer { phase = .offered(offer) }
-            signIn()
-        case .refused:
-            guard let account, let navigation = navigationController else {
+        case .refused(let refusal):
+            if case .emailMismatch = refusal.reason {
+                // Another account takes it: this one is signed out, and the
+                // invite waits under the welcome as it was offered.
+                CloudScreens.account = nil
+                if let offer { phase = .offered(offer) }
+                return signIn()
+            }
+            guard let account, navigationController != nil else {
                 context.account.cancelAddingAccount()
                 return CloudScreens.finish(from: self, opened: false)
             }
-            navigation.setViewControllers(Array(navigation.viewControllers.dropLast()) + [CloudServersViewController(context: context, account: account)], animated: true)
+            // In the invite's place as a flow's step is (`replace`): the
+            // first screen of a sheet keeps the sheet's Close, so the list
+            // is never a screen with no way out.
+            CloudScreens.replace(from: self, with: CloudServersViewController(context: context, account: account))
         case .failed:
             if offer == nil { load() } else { joinOrSignIn() }
         case .loading, .joining:
@@ -177,18 +202,20 @@ final class CloudInviteViewController: CloudStageViewController {
     }
 
     /// Sign in to join: the welcome over the invite, which whoever signs
-    /// in then takes (`CloudScreens.signedIn`). Back from it is the invite
-    /// again, as offered.
+    /// in on it then takes (`CloudScreens.signedIn`). The consent is for
+    /// this welcome's sign-in alone. Back from it is the invite again, as
+    /// offered.
     private func signIn() {
-        guard let invite, let offer else { return }
+        guard let invite, let offer, let navigation = navigationController else { return }
         phase = .offered(offer)
-        CloudScreens.pendingJoin = (invite, offer)
         let welcome = CloudWelcomeViewController(context: context)
         welcome.http = http
-        navigationController?.pushViewController(welcome, animated: true)
+        CloudScreens.pendingJoin = CloudScreens.PendingJoin(invite: invite, offer: offer, step: welcome)
+        navigation.pushViewController(welcome, animated: true)
     }
 
-    /// Takes the invite (`POST /v1/invites/accept`), under the account.
+    /// Takes the invite (`POST /v1/invites/accept`), under the account,
+    /// and hands over to Connecting for good.
     private func join() {
         guard let invite, let offer else { return }
         guard let account else {
@@ -199,17 +226,23 @@ final class CloudInviteViewController: CloudStageViewController {
         Task {
             do {
                 let server = try await account.accept(invite)
-                // Here already: it opens, and no second connection is made.
-                if let id = CloudScreens.connection(to: server, context: context) {
-                    return try await CloudScreens.open(id, context: context, from: self)
-                }
+                guard isCurrent else { return }
                 // Connecting in the invite's place, over the servers' list
-                // where there is one, so Back never returns to it. The
-                // account stays signed in when the flow ends over the
-                // server, so the next invite link opens straight on Join.
+                // where there is one, so Back never returns to it. It adds
+                // the server as the member this account is there
+                // (`CloudScreens.join`), whoever else's session for the
+                // same server is on the phone. The account stays signed in
+                // when the flow ends over the server, so the next invite
+                // link opens straight on Join.
                 let list = navigationController?.viewControllers.last { $0 is CloudServersViewController }
                 CloudScreens.replace(from: self, with: connecting(account, server), keeping: list)
             } catch {
+                guard isCurrent else { return }
+                // Another account since the tap: this answer was the old one's.
+                guard CloudScreens.account === account else {
+                    phase = .offered(offer)
+                    return
+                }
                 settle(error)
             }
         }
@@ -223,7 +256,7 @@ final class CloudInviteViewController: CloudStageViewController {
             CloudScreens.account = nil
             signInEnded = true
             if let offer { phase = .offered(offer) } else { phase = .failed(CloudScreens.problem(error)) }
-        case let error as CloudInviteError: phase = .refused(error)
+        case let refusal as CloudInviteRefusal: phase = .refused(refusal)
         default: phase = .failed(CloudScreens.problem(error))
         }
     }
@@ -234,12 +267,9 @@ final class CloudInviteViewController: CloudStageViewController {
         picture.image = offer.map { serverPicture($0.server) } ?? (phase == .loading ? AvatarPlaceholderImages.pending(side: side) : Self.linkGlyph)
         // A refusal's line would say the opposite; its room is kept.
         switch phase {
-        case .refused(.emailMismatch):
-            titleLabel.string = Strings.CloudConnect.inviteOtherEmail
-            bodyLabel.alpha = 1
-        case .refused:
-            titleLabel.string = Strings.CloudConnect.inviteUnavailable
-            bodyLabel.alpha = 0
+        case .refused(let refusal):
+            titleLabel.string = Strings.CloudConnect.inviteRefused(refusal.reason)
+            if case .emailMismatch = refusal.reason { bodyLabel.alpha = 1 } else { bodyLabel.alpha = 0 }
         default:
             titleLabel.string = Strings.CloudConnect.inviteTitle
             bodyLabel.alpha = 1
@@ -265,10 +295,10 @@ final class CloudInviteViewController: CloudStageViewController {
             primary.title = joins
             primary.isEnabled = phase != .loading
             if case .joining = phase { joining = true }
-        case .refused(let error):
-            status.string = Strings.CloudConnect.invite(error)
+        case .refused(let refusal):
+            status.string = Strings.CloudConnect.invite(refusal)
             status.textColor = UIColor(Palette.textDestructive)
-            primary.title = if case .emailMismatch = error { Strings.CloudConnect.inviteOtherAccount }
+            primary.title = if case .emailMismatch = refusal.reason { Strings.CloudConnect.inviteOtherAccount }
                 else if account == nil { Strings.CloudConnect.inviteClose } else { Strings.CloudConnect.inviteShowServers }
             primary.isEnabled = true
         case .failed(let text):
@@ -349,6 +379,40 @@ final class CloudInviteViewController: CloudStageViewController {
     }
 
     override func contentHeight(width: CGFloat) -> CGFloat { layout(width: width).height }
+
+    /// What the title was last fitted for (`fitTitle`).
+    private var titleFit: TitleFit?
+
+    private struct TitleFit: Equatable {
+        var title: String
+        var width: CGFloat
+        var textSize: UIContentSizeCategory
+    }
+
+    /// Draws the title at the size that keeps it on one line in the
+    /// column (`CloudInviteLayout.titleSize`): a refusal with more to say
+    /// than "Join a server" is a little smaller, and nothing under it
+    /// moves. Fitted again only when the words, the column or the
+    /// person's text size change.
+    private func fitTitle() {
+        let column = CloudStageLayout.column(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets))
+        let fit = TitleFit(title: titleLabel.string, width: column, textSize: traitCollection.preferredContentSizeCategory)
+        guard fit != titleFit else { return }
+        titleFit = fit
+        var style = TextStyles.startSlideTitle
+        style.size = CloudInviteLayout.titleSize(full: style.size) { size in
+            var candidate = style
+            candidate.size = size
+            titleLabel.style = candidate
+            return titleLabel.measurable.size(fitting: column).height <= titleLabel.lineHeight + 0.5
+        }
+        titleLabel.style = style
+    }
+
+    override func viewDidLayoutSubviews() {
+        fitTitle()
+        super.viewDidLayoutSubviews()
+    }
 
     override func layoutContent() {
         let layout = layout(width: content.bounds.width)
