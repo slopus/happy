@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.connect
 
 import com.slopus.happy.ui.connection.CloudInviteRoute
+import com.slopus.happy.ui.connection.CloudInviteWatch
 import com.slopus.happy.ui.connection.CloudInvites
 import com.slopus.happy.connection.PairingStart
 import com.slopus.happy.ui.components.LocalOverlays
@@ -91,7 +92,10 @@ fun NavGraphBuilder.connectRoutes(graph: AppGraph, nav: NavHostController) {
  *
  * A Happy Cloud invite opens on its invite wherever the build has Happy
  * Cloud ([cloudInvites]), Settings' switch on or off, and takes the place
- * of one already up, with whatever sign-in that one had started.
+ * of one already up, with whatever sign-in that one had started. The
+ * invite screen is told of every change to the back stack from here
+ * ([CloudInviteWatch]), which is how its consent ends with the screen
+ * that carried it.
  */
 @Composable
 fun DeepLinkEffect(
@@ -106,6 +110,8 @@ fun DeepLinkEffect(
     val pending by DeepLinks.pending.collectAsStateWithLifecycle()
     val connectAgent = LocalAgentPairing.current
     val overlays = LocalOverlays.current
+    // The invite screen hears of the back stack as it changes, from the moment there is one.
+    if (cloudInvites) CloudInviteWatch(nav)
     LaunchedEffect(pending, signedIn, cloudInvites) {
         val link = pending ?: return@LaunchedEffect
         if (link is DeepLink.OnConnection && link.connectionId != openConnection) return@LaunchedEffect

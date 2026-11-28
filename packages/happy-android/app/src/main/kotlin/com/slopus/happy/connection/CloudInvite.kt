@@ -77,10 +77,11 @@ data class CloudInvite(val token: String) : CloudInviteLink {
 /**
  * What the accounts service says of an invite (`POST /v1/invites/preview`):
  * the server it opens (its name, display name and picture only; no id or
- * address until the accept) and the name of the role it gives, the
- * server's own words ("Viewer").
+ * address until the accept), the name of the role it gives, the server's
+ * own words ("Viewer"), and when the invite runs out ([expiresAt], epoch
+ * milliseconds; null when the service didn't say).
  */
-data class CloudInvitePreview(val server: CloudServer, val roleName: String?, val inviter: CloudInviter? = null)
+data class CloudInvitePreview(val server: CloudServer, val roleName: String?, val inviter: CloudInviter? = null, val expiresAt: Long? = null)
 
 /** Who sent the invite: their name, and their picture as a data: URL when they have one. */
 data class CloudInviter(val name: String, val image: String?)
@@ -116,12 +117,27 @@ sealed interface CloudInviteRefusal {
     data class EmailMismatch(val emailHint: String?) : CloudInviteRefusal
 }
 
-/** A preview or accept the service refused for a reason the person can act on. */
-class CloudInviteException(val refusal: CloudInviteRefusal) : Exception(refusal.toString())
+/**
+ * A preview or accept the service refused for a reason the person can act
+ * on. [sentence] is the service's own words for it (its `error`), shown
+ * under the refusal's title as they came; null when it sent none.
+ */
+class CloudInviteException(val refusal: CloudInviteRefusal, val sentence: String? = null) : Exception(refusal.toString())
 
-/** An invite's calls to the accounts service, and where the account's sign-in stands ([CloudAccount]'s). */
+/** An invite's calls to the accounts service, and who the account is signed in as ([CloudAccount]'s). */
 interface CloudInviteService {
-    val state: StateFlow<CloudAccountState>
+    /**
+     * The sign-in the account's session came from, by its number; null
+     * signed out. A refresh keeps it; signing out, or in again (as anyone),
+     * changes it.
+     */
+    val signIn: StateFlow<Long?>
+
+    /** The number of the latest sign-in begun, by any way in: one begun after this was read has a higher one, whenever it lands. */
+    fun signInMark(): Long
+
     suspend fun previewInvite(invite: CloudInvite): CloudInvitePreview
-    suspend fun acceptInvite(invite: CloudInvite): CloudServer
+
+    /** Accepts for the account [signIn] signed in, and no other: should it no longer be the one signed in, [CloudException.Reason.SignInRequired], nothing sent as anyone else. */
+    suspend fun acceptInvite(invite: CloudInvite, signIn: Long): CloudServer
 }

@@ -87,6 +87,7 @@
     <string name="cloud_invite_title_revoked">Zaproszenie wycofane</string>
     <string name="cloud_invite_title_used_up">Zaproszenie wyczerpane</string>
     <string name="cloud_invite_title_accepted">Zaproszenie już przyjęte</string>
+    <string name="cloud_invite_expires">To zaproszenie wygasa %1$s.</string>
     <string name="cloud_invite_expired">To zaproszenie wygasło. Poproś nadawcę o nowy link.</string>
     <string name="cloud_invite_revoked">To zaproszenie zostało wycofane. Poproś nadawcę o nowy link.</string>
     <string name="cloud_invite_used_up">To zaproszenie zostało już wykorzystane. Poproś nadawcę o nowy link.</string>

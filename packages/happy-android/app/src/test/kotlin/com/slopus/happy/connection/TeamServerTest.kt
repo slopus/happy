@@ -613,6 +613,70 @@ class TeamServerTest {
         assertEquals(listOf("GET /v0/authentication"), (0 until sso.requestCount).map { sso.takeRequest().let { r -> "${r.method} ${r.target}" } })
     }
 
+    /**
+     * Two people, one server, one phone (invite contract v2 §1). A's
+     * connection to the server is on the phone when B accepts an invite to
+     * it. The server is added the way an accepted invite adds it
+     * (`joinCloudServer`): with a token of the accepting account's own,
+     * the member read from that token, and nothing named to replace. B gets
+     * a connection of their own; A's is not the one that opens, and is left
+     * exactly as it was, signed in or signed out. Only the same member on
+     * the same server is the same connection.
+     */
+    @Test
+    fun twoPeopleOnOneServerEachGetTheirOwnConnection() = runBlocking {
+        val connections = connections()
+        val server = "https://localhost:${sso.port}"
+        val here = AgentOrigin.parse(server)
+        fun credential(refresh: String, user: String? = null) = OAuthCredential("happy-accounts", "happy", "https://auth.example/token", refresh, "$server/", userId = user)
+        /** An invite just accepted by the account whose server token is [access], which the server says is [user]'s. */
+        suspend fun join(access: String, refresh: String, user: String): AgentConnection {
+            daemon.valid += access
+            val flow = ServerSignInFlow(scope, connections, auth)
+            sso.enqueue(json("""{"authenticated":true,"userId":"$user","methods":[]}"""))
+            flow.startWith(server) { OAuthGrant(AccessToken(access, now + 600_000), refresh) to credential(refresh) }
+            val done = withTimeout(5_000) { flow.state.first { it is ServerSignInState.Done || it is ServerSignInState.Failed } }
+            assertTrue(done.toString(), done is ServerSignInState.Done)
+            return (done as ServerSignInState.Done).account
+        }
+        suspend fun kept(id: String) = connections.credentials(id)?.oauth?.refreshToken
+
+        val accessA = jwt(server, tag = "a")
+        daemon.valid += accessA
+        val a = connections.addServer(here, credential("refresh-a", user = "u-a"), AccessToken(accessA, now + 600_000), fallbackName = "acme")
+
+        // B joins: a connection of B's own beside A's, which is as it was.
+        val b = join(jwt(server, tag = "b"), "refresh-b", "u-b")
+        assertTrue("B is not opened as A", b.id != a.id)
+        assertEquals("u-b", b.userId)
+        assertEquals(server, b.server)
+        assertEquals(setOf(a.id, b.id), connections.accounts.value.map { it.id }.toSet())
+        assertEquals("u-a", connections.accounts.value.first { it.id == a.id }.userId)
+        assertEquals("refresh-a", kept(a.id))
+        assertEquals("refresh-b", kept(b.id))
+        assertFalse(connections.accounts.value.any { it.signInRequired })
+
+        // A's signed out, and someone else joins: A's is neither opened, signed in as them, nor wiped.
+        connections.signedOut(a.id)
+        val c = join(jwt(server, tag = "c"), "refresh-c", "u-c")
+        assertEquals(setOf(a.id, b.id, c.id), connections.accounts.value.map { it.id }.toSet())
+        assertEquals("u-c", c.userId)
+        val left = connections.accounts.value.first { it.id == a.id }
+        assertTrue("A's stays signed out", left.signInRequired)
+        assertEquals("u-a", left.userId)
+
+        // The same member on the same server is the one connection reused: B joining again renews B's in place.
+        val again = join(jwt(server, tag = "b2"), "refresh-b2", "u-b")
+        assertEquals(b.id, again.id)
+        assertEquals("refresh-b2", kept(b.id))
+        assertEquals(setOf(a.id, b.id, c.id), connections.accounts.value.map { it.id }.toSet())
+        // And A, signed out, joining again as A gets A's own back, signed in.
+        val back = join(jwt(server, tag = "a2"), "refresh-a2", "u-a")
+        assertEquals(a.id, back.id)
+        assertFalse(connections.accounts.value.first { it.id == a.id }.signInRequired)
+        assertEquals(3, connections.accounts.value.size)
+    }
+
     @Test
     fun aTokenThatCannotBeHadFailsAndRetriesTheSameWay() = runBlocking {
         val connections = connections()

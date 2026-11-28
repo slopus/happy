@@ -598,9 +598,11 @@ class AppGraph(
      * Starts signing in to the team server at [address] (a scanned code's),
      * or signing [replacing] in again; replaces any unfinished one. It is
      * kept only as [instanceId]'s installation: the code's, or the one
-     * [replacing] was.
+     * [replacing] was. [cloudSignIn] pins a Happy Cloud server's token to
+     * the account that sign-in signed in ([CloudAccount.signIn]): an
+     * invite's server is added as the account that accepted it, or not at all.
      */
-    fun startServerSignIn(address: String, replacing: String? = null, instanceId: String? = null, cloudId: String? = null) {
+    fun startServerSignIn(address: String, replacing: String? = null, instanceId: String? = null, cloudId: String? = null, cloudSignIn: Long? = null) {
         serverSignInState.value?.close()
         val existing = agentConnections.accounts.value.firstOrNull { it.id == replacing }
         val onboarding = existing?.takeIf { it.profileRequired }?.server
@@ -611,7 +613,7 @@ class AppGraph(
             .also { flow ->
                 when {
                     onboarding != null -> flow.onboard(onboarding)
-                    cloud != null -> flow.startWith(address) { origin -> cloud.serverToken(origin, cloudId) }
+                    cloud != null -> flow.startWith(address) { origin -> cloud.serverToken(origin, cloudId, cloudSignIn) }
                     else -> flow.start(address)
                 }
             }

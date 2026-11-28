@@ -87,6 +87,7 @@
     <string name="cloud_invite_title_revoked">Приглашение отозвано</string>
     <string name="cloud_invite_title_used_up">Приглашение исчерпано</string>
     <string name="cloud_invite_title_accepted">Приглашение уже принято</string>
+    <string name="cloud_invite_expires">Приглашение действует до %1$s.</string>
     <string name="cloud_invite_expired">Срок действия приглашения истёк. Попросите отправителя прислать новую ссылку.</string>
     <string name="cloud_invite_revoked">Приглашение отозвано. Попросите отправителя прислать новую ссылку.</string>
     <string name="cloud_invite_used_up">Приглашение уже использовано. Попросите отправителя прислать новую ссылку.</string>

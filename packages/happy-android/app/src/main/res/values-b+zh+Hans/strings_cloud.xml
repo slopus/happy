@@ -87,6 +87,7 @@
     <string name="cloud_invite_title_revoked">邀请已撤回</string>
     <string name="cloud_invite_title_used_up">邀请次数已用完</string>
     <string name="cloud_invite_title_accepted">邀请已被接受</string>
+    <string name="cloud_invite_expires">此邀请将于 %1$s 过期。</string>
     <string name="cloud_invite_expired">此邀请已过期。请向发送者索取新的链接。</string>
     <string name="cloud_invite_revoked">此邀请已被撤回。请向发送者索取新的链接。</string>
     <string name="cloud_invite_used_up">此邀请已被使用。请向发送者索取新的链接。</string>
