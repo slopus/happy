@@ -43,9 +43,16 @@ import UIKit
 /// is said (`isCurrent`).
 ///
 /// A refused invite says why in its title and, under it, in the API's own
-/// sentence; it offers the account's servers (one already accepted,
-/// perhaps by this account, is in that list), or Close while signed out.
-/// Settings' Happy Cloud switch plays no part here.
+/// sentence, in the colour the role's line has: that is what the screen
+/// now is, not something to try again. It offers the account's servers
+/// (one already accepted, perhaps by this account, is in that list), or
+/// Close while signed out. Settings' Happy Cloud switch plays no part
+/// here.
+///
+/// What went wrong and can be tried again (no network, the account's
+/// sign-in over) is said in the toast over the top of the screen
+/// (`warn`), over Try Again or the offer as it was: it takes no room, and
+/// goes at the next tap.
 ///
 /// Every state keeps one layout (`CloudInviteLayout`): the title only
 /// changes its words (why, for a refusal; Use your invited email for
@@ -83,9 +90,6 @@ final class CloudInviteViewController: CloudStageViewController {
     var connecting: (CloudAccount, CloudServer) -> UIViewController
     /// What the invite offered, kept when Join is then refused or fails.
     private var offer: CloudInvitePreview?
-    /// Join found the account's sign-in over: said in the role's place
-    /// until the next tap.
-    private var signInEnded = false
     private(set) var phase: Phase {
         didSet { if isViewLoaded { UIView.transition(with: scroll, duration: 0.2, options: .transitionCrossDissolve) { self.apply() } } }
     }
@@ -170,7 +174,8 @@ final class CloudInviteViewController: CloudStageViewController {
     }
 
     private func primaryTapped() {
-        signInEnded = false
+        // Acting again: what the toast said was about the last try.
+        warn(nil)
         switch phase {
         case .offered:
             joinOrSignIn()
@@ -254,11 +259,18 @@ final class CloudInviteViewController: CloudStageViewController {
             // The account's sign-in ended on the way: the invite again,
             // signed out.
             CloudScreens.account = nil
-            signInEnded = true
-            if let offer { phase = .offered(offer) } else { phase = .failed(CloudScreens.problem(error)) }
+            guard let offer else { return fail(CloudScreens.problem(error)) }
+            phase = .offered(offer)
+            warn(Strings.CloudConnect.expired)
         case let refusal as CloudInviteRefusal: phase = .refused(refusal)
-        default: phase = .failed(CloudScreens.problem(error))
+        default: fail(CloudScreens.problem(error))
         }
+    }
+
+    /// Something to try again: Try Again, under the toast that says what.
+    private func fail(_ text: String) {
+        phase = .failed(text)
+        warn(text)
     }
 
     private func apply() {
@@ -285,25 +297,18 @@ final class CloudInviteViewController: CloudStageViewController {
         var joining = false
         switch phase {
         case .loading, .offered, .joining:
-            if signInEnded {
-                status.string = Strings.CloudConnect.expired
-                status.textColor = UIColor(Palette.textDestructive)
-            } else {
-                status.string = Self.terms(offer)
-                status.textColor = UIColor(Palette.startTextSecondary)
-            }
+            status.string = Self.terms(offer)
             primary.title = joins
             primary.isEnabled = phase != .loading
             if case .joining = phase { joining = true }
         case .refused(let refusal):
             status.string = Strings.CloudConnect.invite(refusal)
-            status.textColor = UIColor(Palette.textDestructive)
             primary.title = if case .emailMismatch = refusal.reason { Strings.CloudConnect.inviteOtherAccount }
                 else if account == nil { Strings.CloudConnect.inviteClose } else { Strings.CloudConnect.inviteShowServers }
             primary.isEnabled = true
-        case .failed(let text):
-            status.string = text
-            status.textColor = UIColor(Palette.textDestructive)
+        case .failed:
+            // What failed is in the toast; here, what is known of the invite.
+            status.string = Self.terms(offer)
             primary.title = Strings.HappyCloud.tryAgain
             primary.isEnabled = true
         }
@@ -365,7 +370,7 @@ final class CloudInviteViewController: CloudStageViewController {
     /// role, every refusal, and what it says now.
     private func statusHeight(width: CGFloat) -> CGFloat {
         if let room = statusRoom, room.width == width, room.text == status.string { return room.height }
-        let lines = Strings.CloudConnect.inviteRefusals + [Strings.CloudConnect.inviteRole("Viewer"), Strings.CloudConnect.expired, status.string]
+        let lines = Strings.CloudConnect.inviteRefusals + [Strings.CloudConnect.inviteRole("Viewer"), status.string]
         let height = lines.map { text -> CGFloat in
             measure.string = text
             return ceil(measure.measurable.height(fitting: width))

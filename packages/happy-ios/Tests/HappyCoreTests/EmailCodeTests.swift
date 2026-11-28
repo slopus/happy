@@ -34,6 +34,42 @@ final class EmailCodeTests: XCTestCase {
         }
     }
 
+    /// A code typed a key at a time: its digits so far, six at most.
+    func testTypingKeepsTheDigitsSoFar() {
+        XCTAssertEqual(EmailCode.entered("4", after: ""), "4")
+        XCTAssertEqual(EmailCode.entered("4930", after: "493"), "4930")
+        XCTAssertEqual(EmailCode.entered("493021", after: "49302"), "493021")
+        XCTAssertEqual(EmailCode.entered("4930217", after: "493021"), "493021", "a key past the sixth changes nothing")
+        XCTAssertEqual(EmailCode.entered("49302", after: "493021"), "49302", "deleting")
+        XCTAssertEqual(EmailCode.entered("", after: "4"), "")
+        XCTAssertEqual(EmailCode.entered("49a", after: "49"), "49", "only digits")
+    }
+
+    /// Text arriving whole (the edit menu's Paste, the keyboard's
+    /// suggestion): the code in it, whatever the field held.
+    func testTextArrivingWholeGivesItsCode() {
+        XCTAssertEqual(EmailCode.entered("Your code is 493021", after: ""), "493021")
+        XCTAssertEqual(EmailCode.entered("493021", after: ""), "493021", "the keyboard's suggestion")
+        XCTAssertEqual(EmailCode.entered("493 021", after: ""), "493021")
+        XCTAssertEqual(EmailCode.entered("12Your Happy code is 493021. It expires in 10 minutes.", after: "12"), "493021", "over what was typed")
+        XCTAssertEqual(EmailCode.entered("Order 20261128, code 493021", after: ""), "493021")
+        XCTAssertEqual(EmailCode.entered("493", after: ""), "493", "part of one is kept, to go on from")
+    }
+
+    /// Text arriving whole with no code in it: nothing of it is taken, so
+    /// digits cut out of a sentence or a phone number are never checked as
+    /// a code. Digits alone, six at most, are part of one and are kept.
+    func testTextArrivingWholeWithoutACodeIsRefusedWhole() {
+        XCTAssertEqual(EmailCode.entered("call 555 0100 2368", after: ""), "")
+        XCTAssertEqual(EmailCode.entered("12call 555 0100 2368", after: "12"), "12")
+        XCTAssertEqual(EmailCode.entered("https://example.com/1234567", after: "12"), "12")
+        XCTAssertEqual(EmailCode.entered("12See you at 9", after: "12"), "12")
+        XCTAssertEqual(EmailCode.entered("12hello", after: "12"), "12")
+        XCTAssertEqual(EmailCode.entered("hello", after: ""), "")
+        XCTAssertEqual(EmailCode.entered("12345678", after: "12"), "12", "more digits than a code")
+        XCTAssertEqual(EmailCode.entered("12493", after: "12"), "12493", "digits alone go on from what is there")
+    }
+
     func testTheLengthIsSix() {
         XCTAssertEqual(EmailCode.length, 6)
     }

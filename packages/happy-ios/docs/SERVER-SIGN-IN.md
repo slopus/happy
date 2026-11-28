@@ -167,44 +167,43 @@ split contract (v1, frozen 2026-11-15).
     Two steps, each on the gradient like the rest:
     1. *Sign in with email*: the address (`.emailAddress`), then Send code,
        `POST /v2/auth/email/start` `{ email }`, answered `202 {}`.
-    2. *Check your email*: "Enter the 6-digit code we sent to …", a field
-       with `.oneTimeCode` and the number pad, so Mail's code fills it. It
-       keeps digits only, six at most, and the sixth checks the code at
-       once: `POST /v2/auth/email/verify` `{ email, code }` answers the
-       same identity token as `/v2/auth/native`, traded for the session the
-       same way, then Join a server in the
-       place of the welcome and both steps, as after every sign-in. Resend code waits 60 s
-       after each code sent, its title counting down ("Resend code in
-       0:42"); Change email goes back to the address, kept.
+    2. *Check your email*: "Enter the 6-digit code we sent to …", and one
+       field: a plain `UITextField` with `.oneTimeCode` and the number
+       pad, so iOS offers a code from Messages or Apple Mail over the
+       keyboard, and the field's own edit menu pastes one read anywhere
+       else (Gmail's app, say). The app has no Paste button of its own
+       and never reads the pasteboard, so iOS asks no "Allow Paste".
+       However text gets in, the field then holds the code in it and
+       nothing else (`EmailCode.entered`): the first run of exactly six
+       digits ("Your code is 493021" pasted is `493021`), else the
+       text's digits when they are six in all (`123 456`); a key at a
+       time, its digits, six at most. Text arriving whole with no code in
+       it ("See you at 9", a phone number) is refused whole, so digits cut
+       out of something else are never checked. The sixth digit checks
+       the code at once: `POST /v2/auth/email/verify` `{ email, code }`
+       answers the same identity token as `/v2/auth/native`, traded for
+       the session the same way, then Join a server in the place of the
+       welcome and both steps, as after every sign-in.
 
-       iOS offers a code over the keyboard only from Messages and Apple
-       Mail, so for one read anywhere else (Gmail's app, say) the step
-       has:
-       - **Paste**, a filled pill at the field's right end: iOS's own
-         `UIPasteControl` (`PasteControl`), so tapping it reads the
-         pasteboard with no "Allow Paste" prompt, and nothing reads the
-         pasteboard before the tap. It is always there; iOS dims it
-         while the pasteboard holds no text. What it hands over goes
-         through `EmailCode.find`: the first run of exactly six digits
-         ("Your code is 428913."), else the text's digits when they are
-         six in all (`123 456`), is put in the field and checked as the
-         sixth typed digit is. Text without one says "No 6-digit code to
-         paste. Copy it from the email first." under the field and
-         changes nothing. The control knows its size only once iOS has
-         drawn it, a moment after it is made; it keeps a pill's room
-         until then and the field is laid out again when the size comes
-         (`CloudFieldLayout`).
-       - **Open Mail** (`message://`) and, when Gmail is installed,
-         **Open Gmail** (`googlegmail://`), quiet links in one row with
-         Change email (`CloudLinksLayout`). Which are there is asked
-         once, before the step shows (`canOpenURL`, with both schemes in
-         every Info.plist's `LSApplicationQueriesSchemes`), and the row
-         is one line whatever it holds, so the step is laid out the same
-         on every phone and nothing on it comes or goes. Back in Happy
-         the step is as it was left, and its field takes the keyboard
-         again (`cameBack`).
+       Under the field, in the order they are likely to be wanted:
+       **Verify**; **Resend code**, which waits 60 s after each code
+       sent, its title counting down ("Resend code in 0:42"), and whose
+       countdown starting again is what says a new code went (VoiceOver
+       is told "We sent a new code."); then **Change email**, the way
+       out, back to the address, kept. The same order as Android's.
 
-    Refusals are `{ code, error }`, said under the field: `400
+    **What went wrong is a toast**, on both steps (`CloudStageViewController.warn`,
+    `WarningToastView`, `WarningToastLayout`): an amber card over the top
+    of the step, under the bar and inside the safe area, in regular text
+    (not red, not bold), with a close button. It lies over the step and
+    moves nothing on it, and no room is kept for it: the step is laid out
+    the same with and without one. A newer one takes the place of the one
+    showing; it goes at its close button, when the person acts again (a
+    key, the primary button) and when the step leaves the screen, never
+    on a timer; VoiceOver is told its words, and at a larger text size it
+    grows by as many lines as they need.
+
+    Refusals are `{ code, error }`, said in that toast: `400
     invalid_email`, `400 invalid_code` and `502 unavailable` in the
     service's words (ours when it gives none); a wrong code is cleared.
     `400 unsupported_provider` (email sign-in not set up) reads "Email
@@ -377,12 +376,21 @@ split contract (v1, frozen 2026-11-15).
     already accepted". Under it, in the status line, is the API's own
     sentence (the 410's `error`, `CloudInviteRefusal.message`), and the
     app's only when there was none to take (a link without a token asks
-    nothing). Its one button is Show My Servers, which puts the list in
+    nothing). That sentence is what the screen now is, not something to
+    try again: it stays in its place, in the colour the role's line has,
+    not red, and is no toast. Its one button is Show My Servers, which puts the list in
     the invite's place with the flow's Close (`CloudScreens.replace`),
     or Close while the account is signed out. One for another email
     reads "Use your invited email" with the hinted address, and Sign in
     with another email signs the account out and opens the welcome over
     the invite, as Sign in to join does.
+  - **What can be tried again is a toast** (`warn`, the email steps'
+    toast above): the API out of reach or a 5xx, over Try Again, and
+    "Your Happy Cloud sign-in has ended. Sign in again." over the offer
+    as it was, signed out. The status line under it keeps what is known
+    of the invite (its role and end), or nothing. The toast takes no
+    room and goes at the next tap on the button, at its close button and
+    when the screen is left.
   - A second link takes the place of the invite on screen
     (`AppCoordinator.open`, `AccountAdding.connectToCloud`).
   - Every state is one layout (`CloudInviteLayout`): the title and the
@@ -828,11 +836,15 @@ a test account's, and email's two requests with every refusal and the
 `429` wait from the body or the header. `CloudEmailScreensTests`
 (HappyUIKitTests) covers email's steps: the welcome's button, Send code,
 the code field, Resend code's and a `429`'s countdowns, Change email, and
-the servers after the right code; and the code read elsewhere: Paste in
-the field, pasted text with and without a code, the mail apps' row, and
-the field focused on coming back. `EmailCodeTests` holds which pasted
-text has a code, `CloudCodeStepLayoutTests` the field's and the row's
-frames.
+the servers after the right code; Verify, Resend code and Change email in
+that order with nothing else on the step; an error as a toast that moves
+nothing, grows for more words, and goes at its close button, the next key
+and on leaving; and text arriving whole in the field (inserted as the
+edit menu's Paste and the keyboard's suggestion insert it, and pasted
+from the pasteboard) read for its code. `EmailCodeTests` holds which text
+has a code and what the field holds after an edit;
+`WarningToastLayoutTests` the toast's frames on a phone, a tablet, a
+phone held sideways and at a larger text size.
 
 Invite links: `CloudInviteTests` (in `ServerSignInTests.swift`) holds the
 grammar (the two forms, a query ignored, the invalid ones, every link
@@ -840,8 +852,9 @@ that isn't an invite), the preview's and the accept's requests, each
 refusal with the API's sentence, and a preview with two large pictures.
 `CloudScreensTests` holds the screen's order: shown before any sign-in,
 Sign in to join then joining with no second tap, Back to the invite, the
-mismatch, the 401, Try Again, an invalid link asking nothing, each
-refusal's title over the API's sentence; and whose server, whose consent
+mismatch, the 401 and a failure said in the toast with nothing moved, Try
+Again, an invalid link asking nothing, each refusal's title over the
+API's sentence in the role's colour; and whose server, whose consent
 and which invite: two people on one server (the second never gets the
 first's session), Try Again after the accept never accepting again, only
 the sign-in the tap opened taking the invite, a sign-in that isn't the
@@ -866,12 +879,14 @@ and runs `CloudEmailSignInUITests` on a connected phone or a simulator
 welcome's sign-ins and the API's calls there, then exports the
 screenshots. Its second test opens an invite (`-cloudScreen invite
 -cloudName happy://cloud/join#<token>`), signs in by email with the code
-copied in another app and pasted with a real tap on Paste, and ends on
-Connecting. On a
+copied in another app and pasted with the field's own edit menu, and ends
+on Connecting. On a
 phone whose UI automation can't be turned on, the harness's own
 `-cloudScreen email -cloudName <address> -cloudSend -cloudCode <code>`
 fills the address, taps Send code and types the code through the same
-screens and requests, for `devicectl` screenshots.
+screens and requests, for `devicectl` screenshots; `-cloudScreen code
+-cloudCode <code>` types one straight into the code step (a wrong one
+shows the toast).
 
 `Tests/HappyWireTests/ServerLinkTests.swift`: the server code's grammar,
 formatting, and every malformed form. `ScanRouteTests` routes it from any
