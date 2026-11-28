@@ -10,6 +10,12 @@ extension UIViewController {
     /// instance-link routing, which opens it on its connection or says it
     /// can't. False for a link that is no Happy link.
     func openHappyLink(_ text: String, references: References, rows: [Row], session: Session, file: ((HappyLink.File) -> Void)? = nil) -> Bool {
+        // A Happy Cloud invite, in either form, is neither this
+        // installation's link nor a page for the browser: its invite.
+        if let invite = CloudInviteLink(text) {
+            openCloudInvite(invite)
+            return true
+        }
         guard let link = ChatLinks.happyLink(text) else { return HappyLink.isHappyURL(text) }
         switch ChatLinks.kind(text, references: references) {
         case .here(_, _):

@@ -149,6 +149,22 @@ final class HostedCloudSwitchOffTests: XCTestCase {
         XCTAssertEqual(shown()?.titleLabel.string, "Invalid invitation")
         XCTAssertEqual(shown()?.primary.title, Strings.CloudConnect.inviteClose)
 
+        // One met inside the app (a link in a message opens through its
+        // screen's `openBrowser`): the same invite screen, by the same
+        // way, and no browser anywhere.
+        window.rootViewController?.presentedViewController?.dismiss(animated: false)
+        account.cancelAddingAccount()
+        let screen = try XCTUnwrap(Self.top(of: window))
+        let closed = try await until { shown() == nil && screen.viewIfLoaded?.window != nil }
+        XCTAssertTrue(closed, "the flow never closed")
+        let inside = try XCUnwrapURL("https://\(HappyCloud.web)/join?utm_source=chat#\(token)")
+        screen.openBrowser(inside)
+        let third = try await until { shown()?.viewIfLoaded?.window != nil }
+        XCTAssertTrue(third, "a link tapped inside the app opened no invite")
+        XCTAssertNotEqual(shown()?.phase, .refused(CloudInviteRefusal(.invalid)), "its token was read, the query beside it ignored")
+        XCTAssertFalse(screen.navigationController?.viewControllers.contains { $0 is BrowserViewController } ?? true, "no browser was pushed for it")
+        XCTAssertNil(CloudScreens.pendingJoin)
+
         // Another page of the web host, and its servers' web apps, aren't invites.
         for other in ["https://\(HappyCloud.web)/", "https://acme.\(HappyCloud.web)/join#\(token)"] {
             XCTAssertFalse(coordinator.open(try XCUnwrapURL(other)), other)

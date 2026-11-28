@@ -581,6 +581,14 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private func policy(for action: WKNavigationAction, in webView: WKWebView) -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
         let mainFrame = action.targetFrame?.isMainFrame != false
+        // A Happy Cloud invite is never a page here: its token would be in
+        // the web view's address and its history. Wherever the page was
+        // going with it (a tap, a redirect, a script), the invite opens in
+        // the app instead; a frame's load of one just stops.
+        if let invite = CloudInviteLink(url: url) {
+            if mainFrame { openCloudInvite(invite) }
+            return .cancel
+        }
         if BrowserPolicy.isInPage(url) { return .allow }
         if mainFrame, action.navigationType == .linkActivated, HappyShareLink.parse(url.absoluteString) != nil {
             openHappyLink(url.absoluteString)
@@ -629,6 +637,10 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
 extension UIViewController {
     func openBrowser(_ url: URL, session: Session? = nil, agentID: String? = nil) {
+        // A Happy Cloud invite opens on its invite, in the app, before any
+        // browser is made for it: its token is in no web view, no history
+        // and no other app.
+        if let invite = CloudInviteLink(url: url) { return openCloudInvite(invite) }
         // A share link is a Happy link, opened in the app and never in a browser.
         if HappyShareLink.parse(url.absoluteString) != nil { return openHappyLink(url.absoluteString) }
         let session = session ?? browserConnection()
@@ -680,6 +692,14 @@ extension UIViewController {
     /// on the connection to the server it names, or not at all.
     func openHappyLink(_ text: String) {
         NotificationCenter.default.post(name: AppCoordinator.openLinkRequested, object: view.window, userInfo: ["link": text])
+    }
+
+    /// A Happy Cloud invite link met inside the app (a message, a
+    /// document, a page in the app's browser), opened as one from outside
+    /// the app is: on its invite, by the coordinator. The link goes there
+    /// as it was read, in memory, and nowhere else.
+    func openCloudInvite(_ invite: CloudInviteLink) {
+        NotificationCenter.default.post(name: AppCoordinator.openLinkRequested, object: view.window, userInfo: ["invite": invite])
     }
 }
 #endif

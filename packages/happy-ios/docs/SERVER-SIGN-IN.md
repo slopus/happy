@@ -296,6 +296,15 @@ split contract (v1, frozen 2026-11-15).
   The debug stand-in `-HappyCloudWeb` moves the https form with the web
   host.
 
+  An invite link **met inside the app** opens the same screen by the same
+  in-memory way (`openCloudInvite`, then `AppCoordinator`), never a
+  browser: a link tapped in a message or a document (`openHappyLink`),
+  anything a screen would open in the app's browser (`openBrowser`), and
+  any navigation of a page already in it (a tap, a redirect, a script, a
+  new window: `BrowserViewController`'s policy stops the load before it
+  starts; a frame's load of one just stops). So the token is in no web
+  view's address or history and in no other app.
+
   The screen, the same order on every client:
 
   ```
@@ -837,10 +846,13 @@ and which invite: two people on one server (the second never gets the
 first's session), Try Again after the accept never accepting again, only
 the sign-in the tap opened taking the invite, a sign-in that isn't the
 consent's going to the servers, and a late answer for a replaced invite
-(or a Connecting left behind) doing nothing. `HostedCloudSwitchOffTests`
-opens both forms through the coordinator in the App Store variant with
-the switch off, and follows Show My Servers from a refused invite that is
-the sheet's first screen to a list that keeps the sheet's Close.
+(or a Connecting left behind) doing nothing. `CloudInviteInAppLinkTests`
+holds a link a screen opens, and one the app's browser is sent to, going
+to the invite and never loading. `HostedCloudSwitchOffTests` opens both
+forms through the coordinator in the App Store variant with the switch
+off, then one from inside the app, and follows Show My Servers from a
+refused invite that is the sheet's first screen to a list that keeps the
+sheet's Close.
 
 `scripts/cloud-email-mock/server.mjs` plays the accounts service's email
 routes (`/v2/auth/email/*`, identity tokens; `/v1/auth/*` answers `410
