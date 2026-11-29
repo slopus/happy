@@ -109,13 +109,15 @@ enum Glyphs {
 
     /// A template image to tint, `size` points as RN sizes an icon.
     static func image(_ name: String, size: CGFloat = 16) -> UIImage {
+        // Not among the generated outlines: SF Symbols' cloud, as wide as the glyph.
+        // Matched on the glyph name, before it becomes an Icon, so the icon catalog
+        // test does not read it as an Ionicons name the app needs generated.
+        if name == "cloud-outline", let cloud = UIImage(systemName: "cloud", withConfiguration: UIImage.SymbolConfiguration(pointSize: size * 0.75)) {
+            return cloud.withRenderingMode(.alwaysTemplate)
+        }
         let icon = icon(name)
         // Centred on its square, not on the pencil sticking out of it.
         if icon == .ionicons("create-outline") { return .composeIcon(size: size) }
-        // Not among the generated outlines: SF Symbols' cloud, as wide as the glyph.
-        if icon == .ionicons("cloud-outline"), let cloud = UIImage(systemName: "cloud", withConfiguration: UIImage.SymbolConfiguration(pointSize: size * 0.75)) {
-            return cloud.withRenderingMode(.alwaysTemplate)
-        }
         return UIImage.icon(icon, size: size)
     }
 }
