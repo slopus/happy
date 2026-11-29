@@ -145,6 +145,9 @@ extension AgentWire {
             /// The computer's own System Monitor (`GET /v0/system-monitor`);
             /// missing is read from a `system_monitor` Surface, if any.
             public var hostSystemMonitor: Bool?
+            /// `message.partial` while text streams, at most every 5 s;
+            /// missing is none, and a missed delta is read for at once.
+            public var messagePartials: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?

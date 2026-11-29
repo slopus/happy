@@ -196,6 +196,10 @@ public actor Store {
 
     public func carrierReset() { carrierResets += 1 }
 
+    /// The computer sends `message.partial` while text streams, so a
+    /// missed delta waits for one before the conversation is read again.
+    func sendsMessagePartials() -> Bool { capabilities.messagePartials == true }
+
     /// The account's stream is open. It carries everything after
     /// `missedBefore`; what came before it, those following read again.
     /// Nil: it picked up where it left off and replays what they missed.
