@@ -136,16 +136,6 @@ public extension AgentClient {
         } catch { throw TeamChangeRefusal.of(error) }
     }
 
-    /// Sets the custom teams someone is directly in, all at once; the
-    /// teams the server says they are in after.
-    func setTeams(of accountId: String, _ teams: [String], mutationId: String = ClientID.make()) async throws -> [String] {
-        struct Response: Decodable { struct Member: Decodable { var teams: [String] }; var member: Member }
-        do {
-            let body: JSONValue = .object(["teams": .array(teams.map(JSONValue.string)), "mutationId": .string(mutationId)])
-            return try await decode(Response.self, "PUT", "/v0/members/\(Self.escape(accountId))/teams", json: body).member.teams
-        } catch { throw TeamChangeRefusal.of(error) }
-    }
-
     /// Gives or takes someone's owner flag, which only an owner may.
     func setOwner(_ accountId: String, _ owner: Bool, mutationId: String = ClientID.make()) async throws {
         do {

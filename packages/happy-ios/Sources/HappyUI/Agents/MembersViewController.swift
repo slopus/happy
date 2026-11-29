@@ -93,16 +93,19 @@ final class MembersViewController: DirectoryPageViewController {
 /// One member's page on a Happy Cloud server, for those who may change
 /// them: their face, what they are and since when; Owner, which only an
 /// owner turns on or off; the server's own teams, a tap putting them in
-/// or taking them out (`PUT /v0/members/:accountId/teams`, at once); their
+/// or taking them out (`PUT`/`DELETE /v0/teams/:teamId/people/:accountId`,
+/// one team a tap, so nobody else's change to their other teams is undone); their
 /// profile; and Remove from Server. What the server refuses is said in
 /// an alert and the page shows what is there.
 final class MemberViewController: DirectoryPageViewController {
     let accountId: String
     /// What is being saved: `owner`, `team-<id>`, `remove`.
     private(set) var saving: Set<String> = []
-    /// What a write answered, shown until a read agrees.
-    private var shownTeams: [String]?
+    /// What writes made, by team ID and of the owner flag, shown until a
+    /// read started after the last of them (`settledAt`) answers.
+    private var shownIn: [String: Bool] = [:]
     private var shownOwner: Bool?
+    private var settledAt: Int?
 
     init(session: Session, accountId: String, name: String?) {
         self.accountId = accountId
@@ -117,9 +120,10 @@ final class MemberViewController: DirectoryPageViewController {
     private var member: ServerMember? { directory.members?.first { $0.accountId == accountId } }
 
     override func changed() {
-        if let member {
-            if shownTeams.map({ Set($0) == Set(member.teams) }) == true { shownTeams = nil }
-            if shownOwner == member.owner { shownOwner = nil }
+        if let settledAt, directory.generation > settledAt {
+            shownIn = [:]
+            shownOwner = nil
+            self.settledAt = nil
         }
         super.changed()
     }
@@ -133,7 +137,10 @@ final class MemberViewController: DirectoryPageViewController {
             gone.dimmed = true
             return [[gone]]
         }
-        member.teams = shownTeams ?? member.teams
+        for (teamId, isIn) in shownIn {
+            member.teams.removeAll { $0 == teamId }
+            if isIn { member.teams.append(teamId) }
+        }
         member.owner = shownOwner ?? member.owner
         let shown = MemberRow.rows([member], teams: teams, users: directory.users, me: me)[0]
         // The server keeps at least one owner.
@@ -203,12 +210,12 @@ final class MemberViewController: DirectoryPageViewController {
     // MARK: Changes
 
     func toggle(_ teamId: String) {
-        guard let member, managesTeams, saving.isEmpty else { return }
-        let current = shownTeams ?? member.teams
-        let next = current.contains(teamId) ? current.filter { $0 != teamId } : current + [teamId]
+        guard let member, let team = directory.teams?.first(where: { $0.id == teamId }), managesTeams, mayGive(team, among: directory.teams ?? []),
+              saving.isEmpty else { return }
+        let into = !(shownIn[teamId] ?? member.teams.contains(teamId))
         write("team-\(teamId)") { client, accountId in
-            let teams = try await client.setTeams(of: accountId, next)
-            return { $0.shownTeams = teams }
+            _ = try await client.setPerson(accountId, in: teamId, into)
+            return { $0.shownIn[teamId] = into }
         }
     }
 
@@ -243,12 +250,13 @@ final class MemberViewController: DirectoryPageViewController {
         guard managesMembers, saving.isEmpty else { return }
         write("remove") { client, accountId in
             try await client.removeMember(accountId)
-            return { $0.navigationController?.popViewController(animated: true) }
+            return { $0.leave() }
         }
     }
 
     /// Runs `change` with `key` saving; what it returns is applied on
-    /// success, and the directory read again either way.
+    /// success, and the directory read again either way, a read already
+    /// under way dropped.
     private func write(_ key: String, _ change: @escaping @Sendable (AgentClient, String) async throws -> @MainActor @Sendable (MemberViewController) -> Void) {
         saving.insert(key)
         reload()
@@ -259,13 +267,13 @@ final class MemberViewController: DirectoryPageViewController {
                 guard let self else { return }
                 saving.remove(key)
                 apply(self)
+                settledAt = directory.generation
             } catch {
                 guard let self else { return }
                 saving.remove(key)
-                shownTeams = nil; shownOwner = nil
-                Alerts.show(Strings.Members.actionFailed, Self.words(error), on: self)
+                refused(Strings.Members.actionFailed, error)
             }
-            self?.directory.refresh()
+            self?.directory.reread()
             self?.reload()
         }
     }

@@ -54,9 +54,12 @@ public struct ServerInvite: Decodable, Equatable, Sendable {
     public var maxUses: Int?
     /// `failed` when an email invite's email didn't go out.
     public var deliveryStatus: String?
+    /// When its email last went out; nil for a link.
+    public var lastSentAt: String?
 
     public init(id: String, email: String? = nil, status: Status = .pending, teams: [String] = [], owner: Bool = false, createdAt: String? = nil,
-                expiresAt: String? = nil, acceptedAt: String? = nil, uses: Int? = nil, maxUses: Int? = nil, deliveryStatus: String? = nil) {
+                expiresAt: String? = nil, acceptedAt: String? = nil, uses: Int? = nil, maxUses: Int? = nil, deliveryStatus: String? = nil,
+                lastSentAt: String? = nil) {
         self.id = id
         self.email = email
         self.status = status
@@ -68,9 +71,10 @@ public struct ServerInvite: Decodable, Equatable, Sendable {
         self.uses = uses
         self.maxUses = maxUses
         self.deliveryStatus = deliveryStatus
+        self.lastSentAt = lastSentAt
     }
 
-    enum CodingKeys: String, CodingKey { case id, email, status, teams, owner, createdAt, expiresAt, acceptedAt, uses, maxUses, deliveryStatus }
+    enum CodingKeys: String, CodingKey { case id, email, status, teams, owner, createdAt, expiresAt, acceptedAt, uses, maxUses, deliveryStatus, lastSentAt }
 
     /// A status it doesn't know is over: nothing offers to revoke it.
     public init(from decoder: Decoder) throws {
@@ -87,6 +91,7 @@ public struct ServerInvite: Decodable, Equatable, Sendable {
         uses = optional(.uses)
         maxUses = optional(.maxUses)
         deliveryStatus = optional(.deliveryStatus)
+        lastSentAt = optional(.lastSentAt)
     }
 
     public var stage: Stage {
@@ -107,6 +112,17 @@ public struct ServerInvite: Decodable, Equatable, Sendable {
         return precise.date(from: text) ?? ISO8601DateFormatter().date(from: text)
     }
     public var emailFailed: Bool { deliveryStatus == "failed" }
+
+    /// The server sends an email again only a minute after the last one.
+    public static let resendAfter: TimeInterval = 60
+
+    /// Whether its email may go out again at `now`: a pending email
+    /// invite whose last email is a minute old.
+    public func resendable(at now: Date = Date()) -> Bool {
+        guard stage == .pending, !isLink else { return false }
+        guard let sent = Self.date(lastSentAt) else { return true }
+        return now.timeIntervalSince(sent) >= Self.resendAfter
+    }
 }
 
 public extension AgentClient {
