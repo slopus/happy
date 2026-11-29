@@ -285,7 +285,8 @@ final class GenUIButtonElement: GenUIElement {
     private let ink: ColorToken
     private let surface: GenUISurface
     /// The leading glyph: the button's own, or a lock on a secret button
-    /// that names none, whose place a saved form's check takes.
+    /// (a link on a plugin button) that names none, whose place a done
+    /// element's check takes.
     private let icon: String?
     private let height: CGFloat
 
@@ -309,7 +310,7 @@ final class GenUIButtonElement: GenUIElement {
         }
         self.ink = ink
         self.surface = surface
-        icon = button.icon.flatMap { GenUIIcons.exists($0) ? $0 : nil } ?? (button.action.opensSecretForm ? "lock" : nil)
+        icon = button.icon.flatMap { GenUIIcons.exists($0) ? $0 : nil } ?? (button.action.opensSecretForm ? "lock" : button.action.opensPlugin ? "link" : nil)
         label = genuiLine(button.label, ChatTextStyles.genuiButton, ink, alignment: .center, in: context.environment)
         labelWidth = genuiWidth(label)
         let line = genuiLineHeight(ChatTextStyles.genuiButton, context.environment)

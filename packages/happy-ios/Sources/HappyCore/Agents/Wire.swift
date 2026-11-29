@@ -133,6 +133,10 @@ extension AgentWire {
             /// Saves Gen UI secret actions' forms
             /// (`POST /v0/artifacts/:id/versions/:n/actions`); missing is none.
             public var artifactSecretActions: Bool?
+            /// Gen UI action results: `plugin` elements submitted once set up,
+            /// and what each submission came to carried by the message the
+            /// origin agent is told with (`metadata.genUiAction`); missing is none.
+            public var artifactActionResults: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?
@@ -811,6 +815,9 @@ extension AgentWire {
         public var senderAgentExplanation: String?
         public var userId: String?
         public var pipelineRun: PipelineRunNotice?
+        /// What a Gen UI element the person acted on came to, on the
+        /// message the origin agent was told with.
+        public var genUiAction: GenUIActionResult?
 
         public init(senderAgentId: String? = nil, senderAgentExplanation: String? = nil, userId: String? = nil, pipelineRun: PipelineRunNotice? = nil) {
             self.senderAgentId = senderAgentId
@@ -820,7 +827,7 @@ extension AgentWire {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case senderAgentId, senderAgentExplanation, userId, pipelineRun
+            case senderAgentId, senderAgentExplanation, userId, pipelineRun, genUiAction
         }
 
         /// A `pipelineRun` this app can't read leaves the message as it
@@ -831,6 +838,7 @@ extension AgentWire {
             senderAgentExplanation = try container.decodeIfPresent(String.self, forKey: .senderAgentExplanation)
             userId = try container.decodeIfPresent(String.self, forKey: .userId)
             pipelineRun = (try? container.decodeIfPresent(PipelineRunNotice.self, forKey: .pipelineRun)) ?? nil
+            genUiAction = (try? container.decodeIfPresent(GenUIActionResult.self, forKey: .genUiAction)) ?? nil
         }
     }
 

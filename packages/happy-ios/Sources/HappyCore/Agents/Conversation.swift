@@ -19,6 +19,10 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// A turn that failed: desktop's failure card, its reason the item's
         /// text, with Retry or a switch to the composer's model.
         case failure(Failure)
+        /// The person's message telling the origin agent what a Gen UI
+        /// element came to (`metadata.genUiAction`), or this phone's
+        /// optimistic copy of it: one compact outcome row, its text unread.
+        case actionResult(GenUIActionResult)
         /// One tool call of the agent's turn (`Turns.swift`); what it showed
         /// the person (pictures, files, an artifact) is its pieces.
         case tool(Tool)
@@ -353,6 +357,9 @@ public struct ChatSnapshot: Equatable, Sendable {
     /// hasn't taken yet: desktop draws it under the working line, as next
     /// in the queue, until the agent takes it up.
     public var queued = 0
+    /// What the loaded messages say Gen UI elements came to, this phone's
+    /// optimistic copies included: what their cards' elements are joined from.
+    public var actionResults: [GenUIActionResult] = []
     /// The provider's latest measurement of the conversation's context
     /// (the bootstrap's, then each `agent.context.updated`); nil until one.
     public var context: AgentWire.ContextUsage?
@@ -535,6 +542,10 @@ public actor Conversation {
     private var outgoingTools: [String: AgentWire.ToolCallRequest] = [:]
     /// When each send was made, in ms, for its bubble's time.
     private var outgoingTimes: [String: Double] = [:]
+    /// Optimistic Gen UI action messages, drawn until the server's copy
+    /// under the same ID comes (`notice`). Never sent: the server delivers
+    /// its own.
+    private var notices: [(id: String, result: GenUIActionResult)] = []
     private var admitting: Set<String> = []
     /// Standalone consumers and fixtures never persist a conversation. Every
     /// production Session supplies its account's durable engine.
@@ -925,6 +936,7 @@ public actor Conversation {
         let echoed = Set(messages.keys)
         attachmentCleanup.formUnion(echoed)
         outgoing.removeAll { echoed.contains($0.id) }
+        notices.removeAll { echoed.contains($0.id) }
         // A send taken before the daemon started its run keeps the line
         // and the send's clock until the run's own events come.
         let awaiting = activeRun != nil && activeRun?.id == nil && (outgoing.contains { $0.accepted } || !transcript.pending.isEmpty)
@@ -1026,6 +1038,7 @@ public actor Conversation {
             behind[message.id] = nil
             attachmentCleanup.insert(message.id)
             outgoing.removeAll { $0.id == message.id }
+            notices.removeAll { $0.id == message.id }
             UploadProgressBoard.shared.clear(message: message.id)
             if let runId = payload["runId"]?.stringValue {
                 transcript.place(message.id, in: runId)
@@ -1313,6 +1326,23 @@ public actor Conversation {
                 inline.append((file.mimeType, bytes)); inlineBytes += bytes.count
             } else { files.append(file) }
         }
+    }
+
+    /// Draws `result` at once as the person's message with ID `id`, the
+    /// one the server will tell the origin agent under: the server's copy
+    /// takes its place when it comes. Nothing is sent from here.
+    public func notice(_ result: GenUIActionResult, id: String) {
+        guard transcript[message: id] == nil else { return }
+        notices.removeAll { $0.id == id }
+        notices.append((id, result))
+        publish()
+    }
+
+    /// Takes an optimistic action message back: the server told no one.
+    public func withdraw(_ id: String) {
+        guard notices.contains(where: { $0.id == id }) else { return }
+        notices.removeAll { $0.id == id }
+        publish()
     }
 
     /// Sends a failed message again, with the mode the composer shows now:
@@ -2286,6 +2316,11 @@ public actor Conversation {
             items.append(item)
         }
         madeSends = sends
+        snapshot.actionResults = items.compactMap { if case .actionResult(let result) = $0.role { result } else { nil } }
+        for notice in notices where transcript[message: notice.id] == nil {
+            items.append(ChatItem(id: notice.id, role: .actionResult(notice.result), pieces: [], delivery: .pending, time: notice.result.at).stamped())
+            snapshot.actionResults.append(notice.result)
+        }
         snapshot.items = items
         // Only steering for a run already going: a send that starts one is
         // its first message, not next in line.
@@ -2390,6 +2425,15 @@ public actor Conversation {
             let explanation = message.metadata?.senderAgentExplanation.flatMap { $0.isEmpty ? nil : $0 }
             made.items = [ChatItem(id: message.id, role: .own(explanation: explanation, pipelineRun: message.metadata?.pipelineRun),
                                    pieces: trimmed.isEmpty ? [] : [.text(trimmed)], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()]
+            return
+        }
+        if message.role == "user", message.metadata?.senderAgentId == nil, let action = message.metadata?.genUiAction, action.isKnown {
+            // The person's own words to the agent, drawn as what they tell of.
+            let text = message.content.compactMap { block -> String? in if case .text(let text) = block { text } else { nil } }.joined(separator: "\n")
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            made.items = [ChatItem(id: message.id, role: .actionResult(action), pieces: trimmed.isEmpty ? [] : [.text(trimmed)],
+                                   delivery: message.status == "pending" ? .pending : .sent, turn: turn, time: message.createdAt,
+                                   author: message.metadata?.userId, madeAt: message.createdAt).stamped()]
             return
         }
         if message.role == "user" || message.role == "agent", let sender = Self.collaborator(message, agentId: agentId, parentAgentId: parentAgentId) {

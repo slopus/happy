@@ -32,10 +32,14 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
     private var saving = false
     private var tried = false
     private var retry: String?
+    /// The optimistic message's ID, kept with `retry`, on a server that keeps results.
+    private var retryMessage: String?
+    private let tracker: GenUIActionTracker?
     private var saved: GenUIClusterSecretSaved?
 
     init(client: AgentClient, artifactId: String, version: Int, element: String, prefill: GenUIClusterSecretPrefill, savedId: String?,
-         onSaved: @escaping (GenUIClusterSecretSaved) -> Void) {
+         tracker: GenUIActionTracker? = nil, onSaved: @escaping (GenUIClusterSecretSaved) -> Void) {
+        self.tracker = tracker
         self.client = client
         self.artifactId = artifactId
         self.version = version
@@ -359,6 +363,7 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
     private func edit(_ change: (inout GenUIClusterSecretDraft) -> Void) {
         change(&draft)
         retry = nil
+        retryMessage = nil
         reload()
         showSave()
     }
@@ -370,6 +375,7 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
         let before = (draft.changing, draft.movesValues, draft.keepsEmptyValues)
         set(id, text)
         retry = nil
+        retryMessage = nil
         if tried || before != (draft.changing, draft.movesValues, draft.keepsEmptyValues) { reload() }
         showSave()
     }
@@ -455,12 +461,23 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
         showSave()
         let id = retry ?? ClientID.make()
         retry = id
+        let messageId = tracker == nil ? nil : retryMessage ?? ClientID.make()
+        retryMessage = messageId
         let body = draft.body()
+        let tracker = tracker
+        let optimistic = messageId.map {
+            GenUIActionResult(artifactId: artifactId, version: version, element: element, kind: "cluster_secret", title: draft.name, userId: tracker?.me,
+                              at: Date().timeIntervalSince1970 * 1000, messageId: $0,
+                              outcome: .success(plugin: nil, secret: (prefill.id ?? savedId).map(GenUIActionResult.Outcome.Secret.init)))
+        }
         Task { @MainActor [weak self, client, artifactId, version, element] in
+            if let optimistic { await tracker?.begin(optimistic) }
             do {
-                let done = try await client.saveClusterSecretAction(artifactId: artifactId, version: version, element: element, id: id, secret: body)
+                let done = try await client.saveClusterSecretAction(artifactId: artifactId, version: version, element: element, id: id, secret: body, messageId: messageId)
+                tracker?.end(.stored(done.action))
                 self?.finish(done)
             } catch {
+                tracker?.end(.of(error))
                 guard let self else { return }
                 self.saving = false
                 self.reload()
@@ -486,6 +503,7 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
         for field in fields.values { field.text = nil }
         saving = false
         retry = nil
+        retryMessage = nil
         saved = done
         onSaved(done)
         reload()
@@ -495,6 +513,7 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
 
     private func close() {
         loading?.cancel()
+        tracker?.abandon()
         draft.forget()
         for field in fields.values { field.text = nil }
         dismiss(animated: true)

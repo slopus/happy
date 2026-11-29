@@ -151,6 +151,12 @@ final class WarmChats {
     /// conversations held, and whether the path monitor can still call in.
     var watchedCount: Int { observers.count }
     var warmedCount: Int { chats.count }
+
+    /// `agentId`'s conversation, when it is read and kept here: where a Gen
+    /// UI action's optimistic message is drawn.
+    func loaded(_ agentId: String) -> Conversation? {
+        chats[agentId].flatMap { $0.snapshot.loaded ? $0.conversation : nil }
+    }
     var listensToPath: Bool { path.pathUpdateHandler != nil }
 
     /// Low Data Mode, Low Power Mode, a hot phone or a memory warning.
@@ -304,6 +310,10 @@ final class WarmChats {
         chat.following = Task { [weak self, weak chat] in
             for await snapshot in updates {
                 guard let self, let chat else { return }
+                // Its cards' elements, wherever they show, joined from its messages.
+                if snapshot.actionResults != chat.snapshot.actionResults {
+                    GenUIAnswers.join(self.client, agentId: chat.agentId, snapshot.actionResults)
+                }
                 chat.snapshot = snapshot
                 for watcher in chat.watchers.values { watcher(snapshot) }
                 if chat.watchers.isEmpty { self.replan(chat) }
@@ -314,6 +324,7 @@ final class WarmChats {
     }
 
     private func stop(_ chat: Chat) {
+        if !chat.snapshot.actionResults.isEmpty { GenUIAnswers.join(client, agentId: chat.agentId, []) }
         chat.following?.cancel()
         chat.planning?.cancel()
         let conversation = chat.conversation
