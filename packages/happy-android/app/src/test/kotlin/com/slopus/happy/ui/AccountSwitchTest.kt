@@ -171,6 +171,8 @@ class AccountSwitchTest {
         assertEquals(OpenAccount.Agent(agent), graph.openAccount.value)
         assertEquals(header, rule.node(SettingsPageTags.HEADER).fetchSemanticsNode().boundsInRoot.top, 1f)
         assertFalse(shows(HomeTags.BAR))
+        // Its drawer comes shut.
+        assertTrue(rule.onAllNodes(hasTestTag(com.slopus.happy.ui.connection.AgentDrawerTags.SHEET), useUnmergedTree = true).fetchSemanticsNodes().none { it.boundsInRoot.right > 1f })
 
         // Back lands on the agent's home, which replaced the Happy account's underneath.
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }

@@ -60,6 +60,13 @@ object TabletShellSpec {
     val placeholderScene = 128.dp
     /** A Material top app bar's, where a root's back would stand. */
     val barHeight = 64.dp
+    /**
+     * What stands off the start edge while there is no drawer (a Happy
+     * account, the split): with nothing there, shut and open are the same
+     * place, and the drawer a switch or a narrower window brings would
+     * start open, Material keeping the anchor nearest where it was.
+     */
+    val parkedDrawerWidth = 360.dp
 
     /** 30% of the window, as happy-app's drawer, floored, held to 340–360. */
     fun sidebarWidth(windowWidth: Dp): Dp =
@@ -162,7 +169,10 @@ fun TabletShell(
                 val detail = if (shows && !hidden) window.besideSidebar(direction) else window
                 // Always in the tree, so the stack keeps its place as the drawer comes and goes.
                 ModalNavigationDrawer(
-                    drawerContent = { if (drawing && drawer != null) drawer(panel) { scope.launch { drawerState.close() } } },
+                    drawerContent = {
+                        if (drawing && drawer != null) drawer(panel) { scope.launch { drawerState.close() } }
+                        else Box(Modifier.width(TabletShellSpec.parkedDrawerWidth).fillMaxHeight())
+                    },
                     drawerState = drawerState,
                     gesturesEnabled = drawing && (atRoot || drawerState.isOpen),
                 ) {
