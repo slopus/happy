@@ -3,7 +3,7 @@ import { Platform, View } from 'react-native';
 import Animated, { useAnimatedStyle, interpolate, Extrapolation } from 'react-native-reanimated';
 import { DrawerProgressContext } from '@react-navigation/drawer';
 import { useUnistyles } from 'react-native-unistyles';
-import { useIsTablet } from '@/utils/responsive';
+import { useIsTablet, useIsLandscape } from '@/utils/responsive';
 import { useAuth } from '@/auth/AuthContext';
 
 /**
@@ -25,14 +25,17 @@ import { useAuth } from '@/auth/AuthContext';
 export const CardStackScene = React.memo((props: { children: React.ReactNode }) => {
     const progress = React.useContext(DrawerProgressContext);
     const isTablet = useIsTablet();
+    const isLandscape = useIsLandscape();
     const auth = useAuth();
     const { theme } = useUnistyles();
 
     const enabled = !!progress && !isTablet && auth.isAuthenticated && Platform.OS !== 'web';
 
     const animatedStyle = useAnimatedStyle(() => {
-        if (!enabled) {
-            return {};
+        // Keep the same native host mounted through rotation so drafts, scroll and
+        // navigation survive. Explicit identity values clear an open portrait transform.
+        if (!enabled || isLandscape) {
+            return { transform: [{ translateX: 0 }, { scale: 1 }], borderRadius: 0 };
         }
         const p = progress?.value ?? 0;
         return {

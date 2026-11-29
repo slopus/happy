@@ -27,6 +27,7 @@ import { PluginLeftSidebarSlot } from './plugins/PluginLeftSidebarSlot';
 import { usePluginSurfaceViews } from './plugins/usePluginSurfaceViews';
 import { resolvePluginText } from './plugins/pluginText';
 import { DESKTOP_PRIMARY_NAVIGATION_WIDTH } from '@/utils/desktopNavigationLayout';
+import { useIsLandscape } from '@/utils/responsive';
 import { restoreProjectLocation } from '@/utils/projectReturnLocation';
 
 const stylesheet = StyleSheet.create((theme) => ({
@@ -75,8 +76,9 @@ const stylesheet = StyleSheet.create((theme) => ({
         flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
         minHeight: 52, paddingHorizontal: 8,
     },
+    mobileLandscapeHeader: { minHeight: 48 },
     mobileHeaderTitle: { flex: 1, fontSize: 17, color: theme.colors.text, ...Typography.default('semiBold') },
-    mobileHeaderButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
+    mobileHeaderButton: { minWidth: 44, minHeight: 44, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
     mobileContent: { flex: 1, minHeight: 0 },
     hiddenContent: { display: 'none' },
     desktopRail: {
@@ -179,6 +181,16 @@ const stylesheet = StyleSheet.create((theme) => ({
         borderColor: theme.colors.divider,
         backgroundColor: theme.colors.surface,
         gap: 8,
+    },
+    newSessionButtonLandscape: {
+        marginHorizontal: 4,
+        marginTop: 0,
+        marginBottom: 0,
+        minHeight: 44,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        minWidth: 64,
+        flexShrink: 1,
     },
     newSessionButtonPressed: {
         backgroundColor: theme.colors.surfacePressed,
@@ -428,6 +440,8 @@ export const SidebarView = React.memo(({
     const router = useRouter();
     const pathname = useDesktopWorkspacePathname();
     const mobileNavigation = !desktopDensity;
+    const isLandscape = useIsLandscape();
+    const compactLandscape = mobileNavigation && Platform.OS !== 'web' && isLandscape;
     const { leftVisible, leftPinned, toggleLeftSidebar } = useDesktopWorkspaceLayout();
     const railNavigation = desktopPrimaryNavigation || mobileNavigation;
     const [mobilePanel, setMobilePanel] = React.useState<'sessions' | 'advisor'>(pathname === '/relationship-advisor' ? 'advisor' : 'sessions');
@@ -693,7 +707,7 @@ export const SidebarView = React.memo(({
                     styles.footerMenuSlot,
                     desktopDensity && styles.footerMenusDesktop,
                     railNavigation && styles.footerMenusRail,
-                    { paddingBottom: safeArea.bottom },
+                    { paddingBottom: compactLandscape ? 0 : safeArea.bottom },
                 ]}
                 testID={desktopDensity ? 'sidebar-footer-menus' : undefined}
             >
@@ -748,6 +762,18 @@ export const SidebarView = React.memo(({
         </>
     );
 
+    const mobileNewSession = (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('sidebar.newSession')}
+            onPress={() => go('/new')}
+            style={({ pressed }) => [styles.newSessionButton, compactLandscape && styles.newSessionButtonLandscape, pressed && styles.newSessionButtonPressed]}
+            testID="mobile-sidebar-new-session"
+        >
+            <NewSessionGlyph /><Text numberOfLines={compactLandscape ? 1 : undefined} style={[styles.newSessionText, compactLandscape && { flexShrink: 1 }]}>{t('sidebar.newSession')}</Text>
+        </Pressable>
+    );
+
     return (
         <View
             style={[
@@ -755,7 +781,7 @@ export const SidebarView = React.memo(({
                 { backgroundColor: theme.colors.groupped.background, borderColor: theme.colors.divider },
                 (desktopDensity || railNavigation) && styles.containerDesktop,
                 dreamskin && desktopDensity && { backgroundColor: reducedTransparency ? theme.colors.desktopSkin.reducedFrame : theme.colors.desktopSkin.frame, borderColor: theme.colors.desktopSkin.border },
-                { paddingTop: safeArea.top + (desktopDensity ? 4 : 12) },
+                { paddingTop: safeArea.top + (desktopDensity || compactLandscape ? 4 : 12), paddingBottom: compactLandscape ? safeArea.bottom : 0 },
             ]}
             testID={desktopDensity ? 'sidebar-desktop-density' : 'sidebar-mobile-rail-layout'}
         >
@@ -805,7 +831,7 @@ export const SidebarView = React.memo(({
                         </View>}
                         {mobileNavigation ? (
                             <>
-                                <View style={styles.mobileHeader}>
+                                <View style={[styles.mobileHeader, compactLandscape && styles.mobileLandscapeHeader]} testID="mobile-sidebar-header">
                                     {advisorSidebarActive ? (
                                         <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={() => setMobilePanel('sessions')} style={styles.mobileHeaderButton} testID="mobile-sidebar-back-to-sessions">
                                             <Ionicons name="chevron-back" size={20} color={styles.mobileHeaderTitle.color} />
@@ -818,15 +844,12 @@ export const SidebarView = React.memo(({
                                                 ? t('sessionHistory.archiveTitle')
                                                 : t('tabs.sessions')}
                                     </Text>
+                                    {compactLandscape && !advisorSidebarActive && mobileNewSession}
                                     <Pressable accessibilityRole="button" accessibilityLabel={t('sidebarLists.close')} onPress={closeDrawer} style={styles.mobileHeaderButton} testID="mobile-sidebar-close">
                                         <Ionicons name="close" size={20} color={styles.mobileHeaderTitle.color} />
                                     </Pressable>
                                 </View>
-                                {!advisorSidebarActive && <>
-                                    <Pressable accessibilityRole="button" accessibilityLabel={t('sidebar.newSession')} onPress={() => go('/new')} style={styles.newSessionButton} testID="mobile-sidebar-new-session">
-                                        <NewSessionGlyph /><Text style={styles.newSessionText}>{t('sidebar.newSession')}</Text>
-                                    </Pressable>
-                                </>}
+                                {!advisorSidebarActive && !compactLandscape && mobileNewSession}
                                 <View style={[styles.mobileContent, advisorSidebarActive && styles.hiddenContent]} accessibilityElementsHidden={advisorSidebarActive} importantForAccessibility={advisorSidebarActive ? 'no-hide-descendants' : 'auto'}>
 
                                     <DesktopSidebarSessionsNavigation />

@@ -3,7 +3,7 @@ import { AndroidDrawerSwipeLockProvider, useAndroidDrawerSwipeLocked } from '@/h
 import { useAuth } from '@/auth/AuthContext';
 import * as React from 'react';
 import { Drawer } from 'expo-router/drawer';
-import { useIsTablet, useHeaderHeight } from '@/utils/responsive';
+import { useIsTablet, useIsLandscape, useHeaderHeight } from '@/utils/responsive';
 import { SidebarView } from './SidebarView';
 import { useWindowDimensions, View, Pressable, Platform, BackHandler, Text } from 'react-native';
 import { useLocalSetting, useLocalSettingMutable } from '@/sync/storage';
@@ -59,6 +59,8 @@ export const SidebarNavigator = React.memo(() => {
 const SidebarNavigatorContent = React.memo(() => {
     const auth = useAuth();
     const isTablet = useIsTablet();
+    const isLandscape = useIsLandscape();
+    const safeArea = useSafeAreaInsets();
     const workspacePath = useDesktopWorkspacePathname();
     const projectWorkspace = workspacePath === '/projects';
     const botsWorkspace = workspacePath === '/bots' || workspacePath.startsWith('/bots/') || workspacePath === '/scheduled-tasks';
@@ -81,9 +83,9 @@ const SidebarNavigatorContent = React.memo(() => {
 
     // Calculate target drawer width
     const fullDrawerWidth = React.useMemo(() => {
-        if (!isDesktopLayout) return Math.max(0, Math.min(windowWidth - 16, 420));
+        if (!isDesktopLayout) return Math.max(0, Math.min(windowWidth - safeArea.left - safeArea.right - 16, 420));
         return leftExpandedWidth + (Platform.OS === 'web' ? DESKTOP_PRIMARY_NAVIGATION_WIDTH : 0);
-    }, [isDesktopLayout, leftExpandedWidth, windowWidth]);
+    }, [isDesktopLayout, leftExpandedWidth, windowWidth, safeArea.left, safeArea.right]);
     const fixedRail = isDesktopLayout && Platform.OS === 'web';
     const drawerWidth = fixedRail && botsWorkspace ? DESKTOP_PRIMARY_NAVIGATION_WIDTH : (fixedRail ? leftPinned : showSidebar) ? fullDrawerWidth : fixedRail ? DESKTOP_PRIMARY_NAVIGATION_WIDTH : 0;
     const hideDrawer = isDesktopLayout && !showSidebar && !fixedRail;
@@ -122,14 +124,10 @@ const SidebarNavigatorContent = React.memo(() => {
             return {
                 lazy: false,
                 headerShown: false,
-                // Card-stack: on native the sidebar and the main content slide
-                // TOGETHER as one filmstrip (drawerType 'slide') — two cards moving
-                // side-by-side, neither covering the other. ('back' fixed the sidebar
-                // and let content cover it; 'front' slides a panel over the top.)
-                // CardStackScene adds scale + corner radius to the content for the card
-                // look. Web keeps 'front' because its drawer progress is a 0/1 binary
-                // jump (no per-frame value), so the scale would flicker.
-                drawerType: (Platform.OS === 'web' ? 'front' : 'slide') as 'front' | 'slide',
+                // Portrait keeps the sliding card stack. Landscape overlays the drawer
+                // so the chat is not pushed off the short, wide screen. Web also uses
+                // front because its drawer progress has no intermediate animation frames.
+                drawerType: (Platform.OS === 'web' || isLandscape ? 'front' : 'slide') as 'front' | 'slide',
                 swipeEnabled: !selectionMode && !(Platform.OS === 'android' && androidDrawerSwipeLocked),
                 // Full-screen open gesture: a right-swipe started anywhere on the screen
                 // pulls the sidebar in (not just the left edge / left third). May contend
@@ -175,7 +173,7 @@ const SidebarNavigatorContent = React.memo(() => {
             drawerItemStyle: { display: 'none' as const },
             drawerLabelStyle: { display: 'none' as const },
         };
-    }, [isDesktopLayout, drawerWidth, windowWidth, auth.isAuthenticated, fullDrawerWidth, selectionMode, androidDrawerSwipeLocked, theme.colors.surface, theme.colors.groupped.background, dreamskin, reducedTransparency]);
+    }, [isDesktopLayout, isLandscape, drawerWidth, windowWidth, auth.isAuthenticated, fullDrawerWidth, selectionMode, androidDrawerSwipeLocked, theme.colors.surface, theme.colors.groupped.background, dreamskin, reducedTransparency]);
 
     const drawerContent = React.useCallback(
         ({ navigation }: { navigation: { closeDrawer: () => void } }) => (

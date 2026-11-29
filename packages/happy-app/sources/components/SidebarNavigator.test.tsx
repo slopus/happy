@@ -14,7 +14,10 @@ const mocks = vi.hoisted(() => ({
     secondPanelActive: false,
     selectionMode: false,
     isTablet: true,
+    isLandscape: false,
+    orientationListener: null as null | (() => void),
     windowWidth: 1200,
+    safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 },
     clearSelection: vi.fn(),
     setZenMode: vi.fn(),
     setDesktopLeftSidebarCollapsed: vi.fn(),
@@ -30,10 +33,16 @@ vi.mock('@react-navigation/native', async () => ({ StackRouter: (await import('@
 vi.mock('@/auth/AuthContext', () => ({
     useAuth: () => ({ isAuthenticated: true }),
 }));
-vi.mock('@/utils/responsive', () => ({
+vi.mock('@/utils/responsive', async () => {
+    const ReactModule = await import('react');
+    return ({
     useIsTablet: () => mocks.isTablet,
+    useIsLandscape: () => ReactModule.useSyncExternalStore(
+        listener => { mocks.orientationListener = listener; return () => { mocks.orientationListener = null; }; },
+        () => mocks.isLandscape,
+    ),
     useHeaderHeight: () => 48,
-}));
+}); });
 vi.mock('./SidebarView', () => ({ SidebarView: 'SidebarView' }));
 vi.mock('./ProjectFavoriteShortcuts', () => ({ ProjectFavoriteShortcuts: 'ProjectFavoriteShortcuts' }));
 function PanelLock({ active }: { active: boolean }) {
@@ -74,7 +83,7 @@ vi.mock('@/sync/storage', () => ({
         : [mocks.desktopLeftSidebarCollapsed, mocks.setDesktopLeftSidebarCollapsed],
 }));
 vi.mock('react-native-safe-area-context', () => ({
-    useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+    useSafeAreaInsets: () => mocks.safeAreaInsets,
 }));
 vi.mock('expo-image', () => ({ Image: 'Image' }));
 vi.mock('@expo/vector-icons', () => ({ Feather: 'Feather', Ionicons: 'Ionicons' }));
@@ -197,7 +206,9 @@ describe('SidebarNavigator drawer behavior', () => {
         mocks.selectionMode = false;
         mocks.hovered = false;
         mocks.isTablet = true;
+        mocks.isLandscape = false;
         mocks.windowWidth = 1200;
+        mocks.safeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 };
         mocks.zenMode = false;
         mocks.desktopLeftSidebarCollapsed = false;
         mocks.pathname = '/';
@@ -223,6 +234,37 @@ describe('SidebarNavigator drawer behavior', () => {
         act(() => content.root.findByType('SidebarView').props.onCloseDrawer());
         expect(closeDrawer).toHaveBeenCalledOnce();
         act(() => content.unmount());
+        act(() => renderer.unmount());
+    });
+
+    it('keeps the dismiss edge inside the native horizontal safe area', () => {
+        (Platform as { OS: string }).OS = 'android';
+        mocks.isTablet = false;
+        mocks.windowWidth = 390;
+        mocks.safeAreaInsets = { top: 0, right: 18, bottom: 0, left: 34 };
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<SidebarNavigator />); });
+        expect(renderer.root.findByType('Drawer').props.screenOptions.drawerStyle.width).toBe(322);
+        act(() => renderer.unmount());
+    });
+
+    it('overlays the chat in native phone landscape and restores the portrait slide gesture', () => {
+        (Platform as { OS: string }).OS = 'android';
+        mocks.isTablet = false;
+        mocks.isLandscape = true;
+        mocks.windowWidth = 880;
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<SidebarNavigator />); });
+        let options = renderer.root.findByType('Drawer').props.screenOptions;
+        expect(options.drawerType).toBe('front');
+        expect(options.drawerStyle.width).toBe(420);
+        expect(options.swipeEnabled).toBe(true);
+        mocks.isLandscape = false;
+        mocks.windowWidth = 390;
+        act(() => { mocks.orientationListener?.(); });
+        options = renderer.root.findByType('Drawer').props.screenOptions;
+        expect(options.drawerType).toBe('slide');
+        expect(options.drawerStyle.width).toBe(374);
         act(() => renderer.unmount());
     });
 

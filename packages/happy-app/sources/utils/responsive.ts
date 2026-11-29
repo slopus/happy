@@ -68,7 +68,11 @@ export function useIsTablet(): boolean {
 // Hook to detect landscape orientation
 export function useIsLandscape(): boolean {
     const { width, height } = useWindowDimensions();
-    return width > height;
+    if (Platform.OS === 'web') return width > height;
+    // adjustResize can make a portrait window wider than its remaining height.
+    // Only treat it as landscape when the screen has actually rotated as well.
+    const screen = Dimensions.get('screen');
+    return width > height && screen.width > screen.height;
 }
 
 // Hook to get header height based on platform, device type, and orientation

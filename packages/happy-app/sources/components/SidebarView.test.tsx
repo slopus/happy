@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { act } from 'react';
+import { Platform } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SidebarView } from './SidebarView';
 import { appThemes } from '@/themePacks';
@@ -13,6 +14,8 @@ const mocks = vi.hoisted(() => ({
     railNotificationCount: 0,
     railRunningCount: 0,
     railOpen: false,
+    isLandscape: false,
+    orientationListener: null as null | (() => void),
     desktopSkin: 'default',
     desktopProjectLocation: null as string | null,
     accountFirstActionFocus: vi.fn(),
@@ -69,6 +72,13 @@ vi.mock('react-native', () => ({
     Pressable: 'Pressable',
     ScrollView: 'ScrollView',
 }));
+vi.mock('@/utils/responsive', async () => {
+    const ReactModule = await import('react');
+    return { useIsLandscape: () => ReactModule.useSyncExternalStore(
+        listener => { mocks.orientationListener = listener; return () => { mocks.orientationListener = null; }; },
+        () => mocks.isLandscape,
+    ) };
+});
 vi.mock('react-native-safe-area-context', () => ({
     useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
@@ -213,6 +223,8 @@ describe('SidebarView Agent space exit', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        (Platform as { OS: string }).OS = 'web';
+        mocks.isLandscape = false;
         mocks.railNotificationCount = 0;
         mocks.railRunningCount = 0;
         mocks.railOpen = false;
@@ -538,6 +550,27 @@ describe('SidebarView Agent space exit', () => {
         expect(renderer.root.findByType('PluginMarketplaceModal').props.visible).toBe(true);
         expect(renderer.root.findByType('PluginMarketplaceModal').props.initialPluginId).toBeNull();
 
+        act(() => renderer.unmount());
+    });
+
+    it('keeps new-session and close reachable in one landscape header across rotation', () => {
+        (Platform as { OS: string }).OS = 'android';
+        mocks.isLandscape = true;
+        const close = vi.fn();
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<SidebarView onCloseDrawer={close} />); });
+        const header = renderer.root.findByProps({ testID: 'mobile-sidebar-header' });
+        const newSession = header.findByProps({ testID: 'mobile-sidebar-new-session' });
+        expect(renderer.root.findAllByProps({ testID: 'mobile-sidebar-new-session' })).toHaveLength(1);
+        act(() => newSession.props.onPress());
+        expect(mocks.navigate).toHaveBeenCalledWith('/new');
+        expect(close).toHaveBeenCalledOnce();
+        act(() => header.findByProps({ testID: 'mobile-sidebar-close' }).props.onPress());
+        expect(close).toHaveBeenCalledTimes(2);
+        mocks.isLandscape = false;
+        act(() => { mocks.orientationListener?.(); });
+        expect(renderer.root.findByProps({ testID: 'mobile-sidebar-header' }).findAllByProps({ testID: 'mobile-sidebar-new-session' })).toHaveLength(0);
+        expect(renderer.root.findAllByProps({ testID: 'mobile-sidebar-new-session' })).toHaveLength(1);
         act(() => renderer.unmount());
     });
 
