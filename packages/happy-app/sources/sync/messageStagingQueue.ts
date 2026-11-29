@@ -57,8 +57,11 @@ export type StagingSnapshot = {
  * runner has started and finished that turn (or reports a new completed ID).
  */
 function recoveredMessage(message: StagedMessage, availableBlobUris: ReadonlySet<string> = new Set()): StagedMessage {
-    const expiredAttachmentIds = message.attachments?.filter(attachment => attachment.uri.startsWith('blob:') && !availableBlobUris.has(attachment.uri)).map(attachment => attachment.id) ?? [];
     const previouslyExpired = expiredStagedAttachments(message);
+    const expiredAttachmentIds = [...new Set([
+        ...(message.attachments?.filter(attachment => attachment.uri.startsWith('blob:') && !availableBlobUris.has(attachment.uri)) ?? []),
+        ...previouslyExpired.filter(attachment => !availableBlobUris.has(attachment.uri)),
+    ].map(attachment => attachment.id))];
     const unresolvedPreviousFlag = message.attachmentsExpired && (!previouslyExpired.length || previouslyExpired.some(attachment => !availableBlobUris.has(attachment.uri)));
     const attachmentsExpired = expiredAttachmentIds.length > 0 || unresolvedPreviousFlag;
     return {

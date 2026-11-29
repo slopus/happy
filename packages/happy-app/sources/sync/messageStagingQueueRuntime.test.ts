@@ -1,4 +1,11 @@
 vi.mock('./roleConfigurationHandoff', () => ({ prepareRoleConfigurationSessionMessage: () => null }));
+// This suite exercises staging policy; native file bytes/GC have their own
+// FileSystem-backed runtime cases in stagedAttachmentStorage.native.test.ts.
+vi.mock('./stagedAttachmentStorage', () => ({
+    persistStagedAttachments: async (_namespace: string, attachments: unknown[]) => attachments,
+    restoreStagedAttachments: async (_namespace: string, snapshot: unknown) => ({ snapshot, availableBlobUris: new Set<string>() }),
+    deleteStagedAttachments: async () => {}, clearStagedAttachments: async () => {},
+}));
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isSessionArchived } from '@/utils/sessionLifecycle';
 

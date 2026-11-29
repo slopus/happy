@@ -8,6 +8,7 @@ import TestRenderer from 'react-test-renderer';
 
 const mocks = vi.hoisted(() => ({
     platformOS: 'web',
+    backHandlers: new Set<() => boolean | null | undefined>(),
     updateEffort: vi.fn(),
     updateModel: vi.fn(),
     updatePermission: vi.fn(),
@@ -15,6 +16,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/sync/ops', () => ({ sessionRefreshModels: vi.fn().mockResolvedValue(undefined) }));
 
 vi.mock('react-native', () => ({
+    BackHandler: { addEventListener: vi.fn((_name: string, handler: () => boolean | null | undefined) => {
+        mocks.backHandlers.add(handler);
+        return { remove: () => mocks.backHandlers.delete(handler) };
+    }) },
     LayoutAnimation: {
         configureNext: vi.fn(),
         Presets: { easeInEaseOut: {} },
@@ -175,6 +180,7 @@ describe('SessionInfoDropdown', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.platformOS = 'web';
+        mocks.backHandlers.clear();
         (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
         consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     });
@@ -182,6 +188,31 @@ describe('SessionInfoDropdown', () => {
     afterEach(() => {
         consoleErrorSpy.mockRestore();
         document.body.replaceChildren();
+    });
+
+    it('consumes Android hardware Back while open and leaves route navigation available after dismissal', () => {
+        mocks.platformOS = 'android';
+        const routeBack = vi.fn(() => true);
+        mocks.backHandlers.add(routeBack);
+        const dispatchBack = () => [...mocks.backHandlers].reverse().some(handler => handler() === true);
+        const { renderer, onClose } = renderPanel(true);
+        act(() => { expect(dispatchBack()).toBe(true); });
+        expect(onClose).toHaveBeenCalledOnce();
+        expect(routeBack).not.toHaveBeenCalled();
+        expect(mocks.updateModel).not.toHaveBeenCalled();
+        expect(mocks.updatePermission).not.toHaveBeenCalled();
+        act(() => renderer.unmount());
+        expect(mocks.backHandlers.size).toBe(1);
+        act(() => { expect(dispatchBack()).toBe(true); });
+        expect(routeBack).toHaveBeenCalledOnce();
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it.each(['web', 'ios'])('does not intercept hardware Back outside Android: %s', platform => {
+        mocks.platformOS = platform;
+        const { renderer } = renderPanel(true);
+        expect(mocks.backHandlers.size).toBe(0);
+        act(() => renderer.unmount());
     });
 
     it('keeps panel and owning trigger clicks inside, but dismisses outside the chat and across stopped bubbling', () => {

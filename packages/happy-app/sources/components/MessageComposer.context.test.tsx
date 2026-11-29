@@ -147,6 +147,18 @@ describe('MessageComposer unified context entry', () => {
         expect(newSession).toHaveBeenCalledOnce();
         expect(send).toHaveBeenCalledOnce();
     });
+    it.each(['android', 'ios'])('keeps native pending-Agent send in the existing action without a new-session button or permission bar on %s', platform => {
+        mocks.platformOS = platform;
+        const send = vi.fn(), newSession = vi.fn();
+        mount({ mode: 'session', sessionId: 's', newSessionAgent: 'claude', onSend: send, onNewSession: newSession,
+            permissionSelector: { online: true, supported: true, supportsAutomatic: true, currentMode: 'default',
+                level: 'workspace', onLevelChange: vi.fn() } });
+        type('Synthetic explicit native handoff');
+        expect(renderer.root.findAllByProps({ testID: 'message-composer-new-session-button' })).toHaveLength(0);
+        expect(renderer.root.findAllByType('SessionComposerPermissionSelector')).toHaveLength(0);
+        act(() => renderer.root.findByProps({ testID: 'message-composer-send-button' }).props.onPress());
+        expect(send).toHaveBeenCalledOnce(); expect(newSession).not.toHaveBeenCalled();
+    });
     it('uses Enter for ordinary send and never creates a session from Enter or Tab', () => {
         mocks.platformOS = 'web';
         mocks.enterToSend = true;

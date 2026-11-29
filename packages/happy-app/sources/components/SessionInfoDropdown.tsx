@@ -1,6 +1,6 @@
 import { useAgyConfig } from '@/hooks/useAgyConfig';
 import * as React from 'react';
-import { View, Text, Pressable, Platform, LayoutAnimation } from 'react-native';
+import { View, Text, Pressable, Platform, LayoutAnimation, BackHandler } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Ionicons } from '@expo/vector-icons';
 import { Typography } from '@/constants/Typography';
@@ -87,6 +87,13 @@ interface SessionInfoDropdownProps {
 export const SessionInfoDropdown = React.memo(({ session, machineName, online, top, canCopySessionId = false, onClose, onShareSession, onViewDetails }: SessionInfoDropdownProps) => {
     const { theme } = useUnistyles();
     const panelRef = React.useRef<View>(null);
+    // This panel is mounted only while open. Android Back dismisses it
+    // before the navigator can leave the conversation and its draft.
+    React.useEffect(() => {
+        if (Platform.OS !== 'android') return;
+        const subscription = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
+        return () => subscription.remove();
+    }, [onClose]);
     useWebPopoverDismiss({
         enabled: true,
         onDismiss: onClose,

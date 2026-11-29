@@ -1,3 +1,12 @@
+// Native attachment bytes and account cleanup are covered by the dedicated
+// FileSystem-backed staging suite; this harness owns route/persistence policy.
+vi.mock('@/sync/stagedAttachmentStorage', () => ({
+    persistStagedAttachments: async (_namespace: string, attachments: unknown[]) => attachments,
+    restoreStagedAttachments: async (_namespace: string, snapshot: unknown) => ({ snapshot, availableBlobUris: new Set<string>() }),
+    deleteStagedAttachments: async () => {}, clearStagedAttachments: async () => {},
+}));
+// Agent switching is exercised through the real shared hook in its own suites.
+vi.mock('@/hooks/useSessionAgentComposer', () => ({ useSessionAgentComposer: () => undefined }));
 import * as React from 'react';
 import { vi } from 'vitest';
 

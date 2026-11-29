@@ -1,3 +1,5 @@
+// This suite verifies queue namespace/metadata ownership, not native file IO.
+vi.mock('./stagedAttachmentStorage', () => ({ deleteStagedAttachments: async () => {}, clearStagedAttachments: async () => {} }));
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ stores: new Map<string, Map<string, string>>(), held: new Set<string>(), nextId: 0 }));

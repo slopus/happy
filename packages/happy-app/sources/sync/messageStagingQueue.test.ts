@@ -1,6 +1,6 @@
 import { discussionMessage } from './discussionMode';
 import { describe, expect, it, vi } from 'vitest';
-import { canSendStagedMessageNow, createMessageStagingQueue, type StagingSession, type StagingSnapshot } from './messageStagingQueue';
+import { availableStagedAttachments, canSendStagedMessageNow, createMessageStagingQueue, expiredStagedAttachments, type StagingSession, type StagingSnapshot } from './messageStagingQueue';
 
 function setup(initial?: StagingSnapshot) {
     let session: StagingSession = { connected: true, state: 'running', turnId: 'old', supportsSteer: true };
@@ -19,6 +19,27 @@ function setup(initial?: StagingSnapshot) {
 const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
 describe('message staging queue', () => {
+    it('retains exact native missing IDs while healing restored healthy URIs', () => {
+        const attachment = (id: string) => ({ id, uri: `file:///native-live/${id}.png`, name: `${id}.png`, size: 1, width: 1, height: 1, mimeType: 'image/png' });
+        const initial: StagingSnapshot = { messages: [{ id: 'native', sessionId: 's', text: 'synthetic native draft', modeMeta: {}, status: 'failed',
+            attachments: [attachment('healthy'), attachment('missing')], attachmentsExpired: true, expiredAttachmentIds: ['healthy', 'missing'] }], barriers: {} };
+        const t = setup();
+        t.queue.restore(initial, new Set(['file:///native-live/healthy.png']));
+        const restored = t.queue.getSnapshot().messages[0];
+        expect(restored.expiredAttachmentIds).toEqual(['missing']);
+        expect(expiredStagedAttachments(restored).map(item => item.id)).toEqual(['missing']);
+        expect(availableStagedAttachments(restored).map(item => item.id)).toEqual(['healthy']);
+        t.queue.restore(initial, new Set(initial.messages[0].attachments!.map(item => item.uri)));
+        expect(t.queue.getSnapshot().messages[0].attachmentsExpired).toBeUndefined();
+        expect(t.queue.getSnapshot().messages[0].expiredAttachmentIds).toBeUndefined();
+    });
+
+    it('does not treat unflagged legacy native file URIs as expired browser blobs', () => {
+        const initial: StagingSnapshot = { messages: [{ id: 'legacy', sessionId: 's', text: 'synthetic native draft', modeMeta: {}, status: 'queued',
+            attachments: [{ id: 'legacy-file', uri: 'file:///legacy/file.png', name: 'legacy.png', size: 1, width: 1, height: 1, mimeType: 'image/png' }] }], barriers: {} };
+        const t = setup(initial);
+        expect(t.queue.getSnapshot().messages[0]).toMatchObject({ status: 'queued', attachmentsExpired: undefined, expiredAttachmentIds: undefined });
+    });
     it.each([false, true])('releases only the interrupted message barrier after explicit recovery (sealed=%s) so a new request is schedulable', async sealed => {
         let saved: StagingSnapshot = { messages: [{ id: 'interrupted', sessionId: 's', text: 'Model context', draftText: 'Original draft',
             ...(sealed ? { transportEnvelope: 'sealed-original-transport' } : {}), modeMeta: {}, status: 'sending' }],
