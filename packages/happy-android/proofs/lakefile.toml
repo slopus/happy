@@ -1,0 +1,11 @@
+name = "HappySync"
+version = "0.1.0"
+defaultTargets = ["HappySync", "vectors"]
+
+[[lean_lib]]
+name = "HappySync"
+
+# `lake exe vectors` regenerates the conformance vectors the Android unit tests replay.
+[[lean_exe]]
+name = "vectors"
+root = "Vectors"
