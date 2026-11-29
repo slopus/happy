@@ -9,8 +9,10 @@ import UIKit
 /// face, its title, when it last changed and a dot while it is unread;
 /// under them up to three faces of who changed it and its newest change.
 /// Opening one opens its subject and counts it seen. The bar's switch
-/// turns to Following: the places whose changes come in, each followed or
-/// muted, and a tap peeks at one's newest entries.
+/// turns to Team, where the computer keeps other people's tasks apart
+/// (`feedViews`), with its own unread count, and to Following: the places
+/// whose changes come in, each followed or muted, and a tap peeks at one's
+/// newest entries.
 ///
 /// The bar's filter shows all of Activity or its Highlights, the entries
 /// about artifacts and tasks, as the person last chose on this computer
@@ -48,6 +50,11 @@ final class FeedViewController: UIViewController {
     }()
     /// The filter the bar shows as chosen.
     private var shownFilter = FeedFilter.all
+    /// The bar's switch: Activity (Main), Team where the computer has
+    /// views, and Following.
+    enum Tab: Equatable { case main, team, following }
+    private(set) var tabList: [Tab] = [.main, .following]
+    private var teamUnread = 0
     private var pipeline: ApplyPipeline<FeedListInput, Applied, Output>?
     private var clustersPipeline: ApplyPipeline<FeedClustersInput, Applied, ClustersOutput>?
     private var watching: Task<Void, Never>?
@@ -85,6 +92,9 @@ final class FeedViewController: UIViewController {
         /// Open among the entries the filter shows.
         var unread: Int
         var filter: FeedFilter
+        var views: Bool
+        var view: FeedView
+        var teamUnread: Int
         var hasMore: Bool
         var loadingMore: Bool
         var width: CGFloat
@@ -190,12 +200,14 @@ final class FeedViewController: UIViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(dayChanged), name: .NSCalendarDayChanged, object: nil)
     }
 
-    /// The switch between Activity and Following in the bar's middle, and
-    /// Mark All Read at its right.
+    /// The switch between Activity (or Main and Team) and Following in the
+    /// bar's middle, and Mark All Read at its right.
     private func setUpBar() {
         HeaderBar.edge(activity.edge, in: self)
         tabs.selectedSegmentIndex = 0
         tabs.accessibilityIdentifier = "feed-tabs"
+        // Main, Team and Following side by side: each as wide as its words.
+        tabs.apportionsSegmentWidthsByContent = true
         tabs.addAction(UIAction { [weak self] _ in self?.switched() }, for: .valueChanged)
         navigationItem.titleView = tabs
         readAllItem.accessibilityLabel = Strings.Feed.words.markAllRead
@@ -297,7 +309,8 @@ final class FeedViewController: UIViewController {
         }
         let output = Output(
             items: items, faces: next.faces, entries: entries, rows: rows, lastEntryId: input.state.items.last?.id,
-            unread: input.state.shownUnread, filter: input.state.filter, hasMore: input.state.hasMore, loadingMore: input.state.loadingMore,
+            unread: input.state.shownUnread, filter: input.state.filter,
+            views: input.state.views, view: input.state.view, teamUnread: input.state.teamUnread, hasMore: input.state.hasMore, loadingMore: input.state.loadingMore,
             width: input.width, replan: replan
         )
         return (output, state)
@@ -330,6 +343,7 @@ final class FeedViewController: UIViewController {
         loadingMore = output.loadingMore
         readAllItem.isEnabled = output.unread > 0
         showFilter(output.filter)
+        showTabs(views: output.views, view: output.view, teamUnread: output.teamUnread)
         activity.apply(output.items, animated: true, replan: output.replan)
         loadMoreIfNeeded()
         return true
@@ -394,17 +408,62 @@ final class FeedViewController: UIViewController {
 
     /// Turns the bar's switch to Following, as a tap on it does.
     func showFollowing() {
-        tabs.selectedSegmentIndex = 1
+        select(.following)
+    }
+
+    /// Turns the bar's switch to Team, where there is one.
+    func showTeam() {
+        guard tabList.contains(.team) else { return }
+        select(.team)
+    }
+
+    private func select(_ tab: Tab) {
+        guard let index = tabList.firstIndex(of: tab) else { return }
+        tabs.selectedSegmentIndex = index
         switched()
     }
 
-    private func switched() {
-        let showsFollowing = tabs.selectedSegmentIndex == 1
+    private var selectedTab: Tab { tabList.indices.contains(tabs.selectedSegmentIndex) ? tabList[tabs.selectedSegmentIndex] : .main }
+
+    /// Team's segment comes and goes with the computer's views, and says
+    /// how many of its entries are open; the one chosen stays chosen.
+    private func showTabs(views: Bool, view: FeedView, teamUnread: Int) {
+        let next: [Tab] = views ? [.main, .team, .following] : [.main, .following]
+        let words = Strings.Feed.words
+        if next != tabList {
+            let chosen = selectedTab == .following ? Tab.following : (views && view == .team ? .team : .main)
+            tabList = next
+            tabs.removeAllSegments()
+            for (index, tab) in next.enumerated() {
+                let title = switch tab {
+                case .main: views ? words.main : words.activity
+                case .team: words.team(unread: teamUnread)
+                case .following: words.following
+                }
+                tabs.insertSegment(withTitle: title, at: index, animated: false)
+            }
+            self.teamUnread = teamUnread
+            tabs.selectedSegmentIndex = next.firstIndex(of: chosen) ?? 0
+            tabs.sizeToFit()
+            switched(reading: false)
+        } else if teamUnread != self.teamUnread, let index = next.firstIndex(of: .team) {
+            self.teamUnread = teamUnread
+            tabs.setTitle(words.team(unread: teamUnread), forSegmentAt: index)
+            tabs.sizeToFit()
+        }
+    }
+
+    private func switched(reading: Bool = true) {
+        let tab = selectedTab
+        let showsFollowing = tab == .following
         activity.isHidden = showsFollowing
         following.isHidden = !showsFollowing
         HeaderBar.edge(showsFollowing ? following.edge : activity.edge, in: self)
-        navigationItem.rightBarButtonItems = showsFollowing ? nil : [readAllItem, filterItem]
-        if showsFollowing { readClusters() }
+        // Team is all tasks: no filter applies to it.
+        navigationItem.rightBarButtonItems = showsFollowing ? nil : tab == .team ? [readAllItem] : [readAllItem, filterItem]
+        if showsFollowing, reading { readClusters() }
+        guard reading, tabList.contains(.team), tab != .following else { return }
+        Task { [feed] in await feed.setView(tab == .team ? .team : .main) }
     }
 
     /// The places, read again each time Following shows: they live on the
@@ -668,7 +727,7 @@ final class FeedPeekViewController: UIViewController {
 /// Surface's screen, an artifact's viewer, as its row resolved them from
 /// the directory. Chats count themselves read, which counts them seen;
 /// Surfaces and artifacts tell the Feed they were opened (`SurfaceScreens`,
-/// `ArtifactViewController`).
+/// `ArtifactScreens`).
 @MainActor
 enum FeedOpening {
     static func open(_ row: FeedRow, session: Session, from controller: UIViewController) {
@@ -686,7 +745,7 @@ enum FeedOpening {
         case .surface(let surface):
             return SurfaceScreens.make(session: session, surface: surface)
         case .artifact(let artifact):
-            return ArtifactViewController(session: session, artifact: artifact)
+            return ArtifactScreens.make(session: session, artifact: artifact)
         case nil:
             return nil
         }

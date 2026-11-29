@@ -8,16 +8,20 @@ import HappyWire
 /// through a cursor, and read-all. It can lack a feed or be away, and
 /// every write is heard.
 actor FakeFeedServer: FeedRoutes {
-    struct Write: Equatable { var route: String; var target: String; var through: String?; var mutationId: String; var subjects: [String]? = nil }
+    struct Write: Equatable { var route: String; var target: String; var through: String?; var mutationId: String; var subjects: [String]? = nil; var view: FeedView? = nil }
     private(set) var items: [FeedItem] = []
     private(set) var writes: [Write] = []
     private(set) var reads: [String?] = []
     /// Each read's `subjects`, in order.
     private(set) var filters: [[String]?] = []
+    /// Each read's `view`, in order.
+    private(set) var viewsRead: [FeedView?] = []
     var capable = true
     /// Health's `feedSubjectFilter` and `artifactCovers`.
     var filtering = false
     var covers = false
+    /// Health's `feedViews`: entries keep their `view`, counted apart.
+    var views = false
     var away = false
     var gone = false
     var clusters: [FeedCluster] = []
@@ -26,6 +30,7 @@ actor FakeFeedServer: FeedRoutes {
     func setCapable(_ capable: Bool) { self.capable = capable }
     func setFiltering(_ filtering: Bool) { self.filtering = filtering }
     func setCovers(_ covers: Bool) { self.covers = covers }
+    func setViews(_ views: Bool) { self.views = views }
     func setGone(_ gone: Bool) { self.gone = gone }
     func seed(_ items: [FeedItem]) { self.items = items.sorted(by: FeedLibrary.newestFirst) }
 
@@ -35,19 +40,22 @@ actor FakeFeedServer: FeedRoutes {
     }
 
     var unread: Int { items.filter(\.open).count }
+    var teamUnread: Int? { views ? items.filter { $0.open && $0.view == "team" }.count : nil }
 
     /// What its bootstrap's `health` says of the Feed.
-    func capabilities() -> FeedCapabilities { FeedCapabilities(feed: capable, subjectFilter: filtering, covers: covers) }
+    func capabilities() -> FeedCapabilities { FeedCapabilities(feed: capable, subjectFilter: filtering, covers: covers, views: views) }
 
-    func feed(before: String?, limit: Int, subjects: [String]?) async throws -> FeedPage {
+    func feed(before: String?, limit: Int, subjects: [String]?, view: FeedView?) async throws -> FeedPage {
         try reachable()
         reads.append(before)
         filters.append(subjects)
-        // An older daemon ignores `subjects`.
+        viewsRead.append(view)
+        // An older daemon ignores `subjects` and `view`.
         let subjects = filtering ? subjects : nil
-        let about = items.filter { subjects?.contains($0.subject.type) ?? true }
+        let view = views ? view : nil
+        let about = items.filter { item in (subjects?.contains(item.subject.type) ?? true) && (view.map { item.feedView == $0 } ?? true) }
         let older = about.filter { before == nil || $0.cursor < before! }
-        return FeedPage(items: Array(older.prefix(limit)), unread: unread, filteredUnread: subjects == nil ? nil : about.filter(\.open).count, hasMore: older.count > limit, cursor: nil)
+        return FeedPage(items: Array(older.prefix(limit)), unread: unread, filteredUnread: subjects == nil ? nil : about.filter(\.open).count, teamUnread: teamUnread, hasMore: older.count > limit, cursor: nil)
     }
 
     func markFeedSeen(_ subject: FeedSubject, through: String?, mutationId: String) async throws -> FeedSeenAnswer {
@@ -59,18 +67,19 @@ actor FakeFeedServer: FeedRoutes {
             items[index].version = items[index].version + "z"
             closed.append(items[index])
         }
-        return FeedSeenAnswer(items: closed, unread: unread)
+        return FeedSeenAnswer(items: closed, unread: unread, teamUnread: teamUnread)
     }
 
-    func markFeedReadAll(through: String?, subjects: [String]?, mutationId: String) async throws -> Int {
+    func markFeedReadAll(through: String?, subjects: [String]?, view: FeedView?, mutationId: String) async throws -> FeedUnread {
         try reachable()
-        writes.append(Write(route: "readAll", target: "all", through: through, mutationId: mutationId, subjects: subjects))
+        writes.append(Write(route: "readAll", target: "all", through: through, mutationId: mutationId, subjects: subjects, view: view))
+        if view != nil, !views { throw AgentClientError.status(400, code: "invalid_request", message: nil) }
         for index in items.indices where items[index].open && (through.map { items[index].cursor <= $0 } ?? true)
-            && (subjects.map { $0.contains(items[index].subject.type) } ?? true) {
+            && (subjects.map { $0.contains(items[index].subject.type) } ?? true) && (view.map { items[index].feedView == $0 } ?? true) {
             items[index].seenAt = 9
             items[index].version = items[index].version + "z"
         }
-        return unread
+        return FeedUnread(unread: unread, team: teamUnread)
     }
 
     func feedClusters() async throws -> [FeedCluster] {
@@ -107,13 +116,13 @@ final class FeedLibraryTests: XCTestCase {
     /// UUIDv7-like cursors that sort as text, newest greatest.
     private static func cursor(_ n: Int) -> String { String(format: "0199%08x-0000-7000-8000-000000000000", n) }
 
-    private static func item(_ n: Int, subject: String = "task", id: String? = nil, version: Int = 1, open: Bool = true, actors: [FeedActor] = [], updates: Int = 0) -> FeedItem {
+    private static func item(_ n: Int, subject: String = "task", id: String? = nil, version: Int = 1, open: Bool = true, actors: [FeedActor] = [], updates: Int = 0, view: String? = nil) -> FeedItem {
         FeedItem(
             id: "item\(n)", version: String(format: "v%04d", version), cursor: cursor(n),
             subject: FeedSubject(type: subject, id: id ?? "\(subject)\(n)"), cluster: "team",
             created: true, updates: updates, actors: actors,
             latest: FeedLatest(type: "\(subject).created"),
-            firstAt: Double(n) * 1000, lastAt: Double(n) * 1000, seenAt: open ? nil : 5
+            firstAt: Double(n) * 1000, lastAt: Double(n) * 1000, seenAt: open ? nil : 5, view: view
         )
     }
 
@@ -611,6 +620,79 @@ final class FeedLibraryTests: XCTestCase {
         XCTAssertEqual(writes.map(\.subjects), [nil, ["artifact", "task"]])
         let unread = await server.unread
         XCTAssertEqual(unread, 0)
+    }
+
+    /// A computer with views: Main shows the reader's own, and its count is
+    /// home's; Team holds other people's tasks, read on its own with its
+    /// own count; a live entry goes to the view it names.
+    func testViewsKeepOtherPeoplesTasksApart() async throws {
+        let server = FakeFeedServer()
+        await server.setViews(true)
+        await server.seed([Self.item(1, subject: "artifact", view: "main"), Self.item(2, view: "team"), Self.item(3, view: "team")])
+        let account = await launch(server, keep: MemoryFeedKeep())
+        // The bootstrap's count is both views'.
+        await connect(account, unread: 3)
+        try await eventually { let state = await account.library.current; return state.items.count == 1 && state.teamUnread == 2 }
+        var state = await account.library.current
+        XCTAssertTrue(state.views)
+        XCTAssertEqual(state.items.map(\.id), ["item1"])
+        XCTAssertEqual(state.unread, 1, "home's count is Main's")
+        let views = await server.viewsRead
+        XCTAssertEqual(views.prefix(2), [.main, .team])
+
+        await account.library.setView(.team)
+        state = await account.library.current
+        XCTAssertEqual(state.view, .team)
+        XCTAssertEqual(state.items.map(\.id), ["item3", "item2"])
+        XCTAssertEqual(state.shownUnread, 2)
+
+        await account.library.receive(Self.event("feed.item.created", cursor: 4, ["item": Self.json(Self.item(4, view: "team"))]))
+        await account.library.receive(Self.event("feed.unread.updated", cursor: 4, ["unread": .number(4), "unreadByView": ["main": .number(1), "team": .number(3)]]))
+        state = await account.library.current
+        XCTAssertEqual(state.items.map(\.id), ["item4", "item3", "item2"])
+        XCTAssertEqual(state.unread, 1)
+        XCTAssertEqual(state.teamUnread, 3)
+
+        await account.library.setView(.main)
+        state = await account.library.current
+        XCTAssertEqual(state.items.map(\.id), ["item1"], "Team's entry never shows in Main")
+    }
+
+    /// Mark All Read in Team closes only Team's, and says so to the computer.
+    func testReadingAllOfTeamClosesOnlyTeam() async throws {
+        let server = FakeFeedServer()
+        await server.setViews(true)
+        await server.seed([Self.item(1, subject: "artifact", view: "main"), Self.item(2, view: "team")])
+        let account = await launch(server, keep: MemoryFeedKeep())
+        await connect(account, unread: 2)
+        try await eventually { await account.library.current.teamUnread == 1 }
+        await account.library.setView(.team)
+        await account.library.readAll()
+        var state = await account.library.current
+        XCTAssertEqual(state.teamUnread, 0)
+        XCTAssertEqual(state.unread, 1)
+        try await eventually { await account.outbox.pending().isEmpty }
+        let writes = await server.writes
+        XCTAssertEqual(writes.map(\.view), [.team])
+        state = await account.library.current
+        XCTAssertEqual(state.unread, 1, "Main's entry stays open")
+        XCTAssertEqual(state.teamUnread, 0)
+    }
+
+    /// A computer without views shows one feed, and never names a view.
+    func testNoViewsIsOneFeed() async throws {
+        let server = FakeFeedServer()
+        await server.seed([Self.item(1), Self.item(2, view: "team")])
+        let account = await launch(server, keep: MemoryFeedKeep())
+        await connect(account, unread: 2)
+        try await eventually { await account.library.current.items.count == 2 }
+        await account.library.setView(.team)
+        let state = await account.library.current
+        XCTAssertFalse(state.views)
+        XCTAssertEqual(state.view, .main)
+        XCTAssertEqual(state.unread, 2)
+        let views = await server.viewsRead
+        XCTAssertTrue(views.allSatisfy { $0 == nil })
     }
 }
 

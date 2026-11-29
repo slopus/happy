@@ -106,6 +106,7 @@ enum FeedListItems {
             else if !state.items.isEmpty && !input.directory.loaded { text = words.loading }
             // Highlights filtered here is still reading older pages for some.
             else if highlights && state.loadingMore { text = words.loading }
+            else if state.views && state.view == .team { text = words.teamEmpty }
             else { text = highlights ? words.noHighlights : words.empty }
             return ([note("feed:note", text, input)], [:], [])
         }

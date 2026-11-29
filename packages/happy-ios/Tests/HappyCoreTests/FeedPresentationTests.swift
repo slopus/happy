@@ -26,6 +26,7 @@ final class FeedPresentationTests: XCTestCase {
             words.actors(["Ann"], count: 1), words.actors(["Ann", "Bo"], count: 2), words.actors(["Ann", "Bo"], count: 4),
             words.muted, words.mute("Research"),
             words.filter, words.all, words.highlights, words.noHighlights, words.showMore, words.showLess,
+            words.main, words.team(unread: 0), words.team(unread: 3), words.teamEmpty,
         ]
     }
 
@@ -36,7 +37,8 @@ final class FeedPresentationTests: XCTestCase {
         XCTAssertEqual(written[23...27], ["Created", "Created · 2 new versions", "1 new todo", "3 edits", "Changed"])
         XCTAssertEqual(written[28...30], ["Ann", "Ann and Bo", "Ann and 3 others"])
         XCTAssertEqual(written[31...32], ["Muted", "Mute Research"])
-        XCTAssertEqual(written[33...], ["Filter", "All", "Highlights", "No highlights yet. Artifacts and new tasks show up here.", "Show more", "Show less"])
+        XCTAssertEqual(written[33...38], ["Filter", "All", "Highlights", "No highlights yet. Artifacts and new tasks show up here.", "Show more", "Show less"])
+        XCTAssertEqual(written[39...], ["Main", "Team", "Team · 3", "Nothing from your teammates yet. Their tasks show up here."])
     }
 
     func testEveryLanguageSaysEverything() {
@@ -68,10 +70,11 @@ final class FeedPresentationTests: XCTestCase {
         XCTAssertEqual(FeedSubjectKind(subject: "task"), .task)
         XCTAssertEqual(FeedSubjectKind(subject: "bot"), .bot)
         XCTAssertEqual(FeedSubjectKind(subject: "artifact"), .artifact)
-        XCTAssertEqual(FeedSubjectKind(subject: "surface", surfaceType: "document"), .document)
-        XCTAssertEqual(FeedSubjectKind(subject: "surface", surfaceType: "todo"), .todoList)
-        XCTAssertEqual(FeedSubjectKind(subject: "surface", surfaceType: "calendar"), .calendar)
-        XCTAssertEqual(FeedSubjectKind(subject: "surface", surfaceType: "chat"), .surface)
+        XCTAssertEqual(FeedSubjectKind(subject: "artifact", artifactType: "rich_document"), .document)
+        XCTAssertEqual(FeedSubjectKind(subject: "artifact", artifactType: "todo"), .todoList)
+        XCTAssertEqual(FeedSubjectKind(subject: "artifact", artifactType: "calendar"), .calendar)
+        XCTAssertEqual(FeedSubjectKind(subject: "artifact", artifactType: "document"), .artifact)
+        XCTAssertEqual(FeedSubjectKind(subject: "surface"), .surface)
         XCTAssertEqual(FeedSubjectKind(subject: "story"), .unknown)
     }
 
