@@ -91,8 +91,8 @@ class CloudWelcomeTest {
     /**
      * Desktop's five slides in its order, with its words (the first in Liquid
      * Metal), then the accounts service's sign-in page's four buttons, in
-     * its order: Sign in with Apple, Continue with Google, Sign in with
-     * GitHub, Continue with email.
+     * Android's order, Google first: Continue with Google, Sign in with
+     * Apple, Sign in with GitHub, Continue with email.
      */
     @Test
     fun theWelcomeIsDesktopsSlidesThenTheFourWaysIn() {
@@ -114,20 +114,26 @@ class CloudWelcomeTest {
         rule.onNodeWithText("Other ways", substring = true).assertDoesNotExist()
         for ((_, label) in buttons) rule.onNodeWithText(label).performClick()
         rule.node(HeaderTags.LEFT).performClick()
-        assertEquals(listOf("browser apple", "google", "browser github", "email", "back"), taps)
+        assertEquals(listOf("google", "browser apple", "browser github", "email", "back"), taps)
     }
 
     private val buttons = listOf(
-        CloudTags.PRIMARY to "Sign in with Apple",
         CloudTags.GOOGLE to "Continue with Google",
+        CloudTags.PRIMARY to "Sign in with Apple",
         CloudTags.SECONDARY to "Sign in with GitHub",
         CloudTags.EMAIL_SIGN_IN to "Continue with email",
     )
 
     /** While Google's sheet is up or the code is exchanged none can be pressed again. */
     @Test
-    fun whileFinishingAllWait() {
-        screen(CloudAccountState.Finishing)
+    fun whileFinishingAllWait() = checkAllWait(CloudAccountState.Finishing)
+
+    /** Nor while the browser's sign-in is up. */
+    @Test
+    fun whileInTheBrowserAllWait() = checkAllWait(CloudAccountState.InBrowser)
+
+    private fun checkAllWait(state: CloudAccountState) {
+        screen(state)
         rule.node(CloudTags.PRIMARY).assertIsNotEnabled()
         rule.node(CloudTags.GOOGLE).assertIsNotEnabled()
         rule.node(CloudTags.SECONDARY).assertIsNotEnabled()

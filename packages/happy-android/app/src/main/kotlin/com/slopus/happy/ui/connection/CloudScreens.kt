@@ -181,6 +181,8 @@ object CloudTags {
     const val GOOGLE = "cloud.google"
     /** A welcome button's mark. */
     const val MARK = "cloud.mark"
+    /** The spinner in a welcome button's mark's place, while its attempt is out. */
+    const val BUSY = "cloud.busy"
     const val EMAIL = "cloud.email"
     const val EMAIL_CODE = "cloud.email.code"
     const val EMAIL_SIGN_IN = "cloud.email.signIn"
@@ -540,7 +542,7 @@ fun CloudScreen(
     onBack: () -> Unit,
 ) {
     when (state) {
-        // Signed out, waiting for the Auth Tab, finishing, or why it failed: all the welcome, its one button saying which.
+        // Signed out, waiting for the Auth Tab, finishing, or why it failed: all the welcome, the one pressed spinning while it's out.
         is CloudAccountState.SignedOut, CloudAccountState.InBrowser, CloudAccountState.Finishing, is CloudAccountState.Failed ->
             CloudWelcome(state, onOpenBrowser, onSignInWithGoogle, onEmail, signInWithPassword, onBack)
         CloudAccountState.SignedIn -> {
@@ -587,13 +589,19 @@ fun CloudScreen(
  * Cloud's slides ([CloudSlides]) as the first screen's [StartGallery] on its
  * gradient, desktop's scenes drifting down the sides ([CloudDrift]), and at
  * the bottom the accounts service's sign-in page's four buttons, the same
- * pill each ([CloudProviderButtons]): Sign in with Apple, Continue with
- * Google, Sign in with GitHub, Continue with email. Apple and GitHub open
- * that provider's sign-in in the app (Apple has no native sign-in on
- * Android); Google's is its own sheet on the phone; email signs in with a
- * code mailed to the person and no browser ([CloudEmailScreen]). Over
- * them, a note: the session ended, or why the last sign-in failed. While
- * the sheet is up or the code is exchanged the one pressed spins.
+ * pill each ([CloudProviderButtons]), Google first on Android: Continue
+ * with Google, Sign in with Apple, Sign in with GitHub, Continue with
+ * email. Apple and GitHub open that provider's sign-in in the app (Apple
+ * has no native sign-in on Android); Google's is its own sheet on the
+ * phone; email signs in with a code mailed to the person and no browser
+ * ([CloudEmailScreen]). Over them, a note: the session ended, or why the
+ * last sign-in failed.
+ *
+ * From the press until the attempt ends, the one pressed spins in its
+ * mark's place and none of the four can be pressed: through the browser
+ * ([CloudAccountState.InBrowser]), Google's sheet and the code's exchange
+ * ([CloudAccountState.Finishing]). Cancelled or failed, the account is
+ * signed out or failed again, and all four are back.
  *
  * The slides' art pressed [UNLOCK_TAPS] times within [UNLOCK_MILLIS]
  * reveals a test account's sign-in, login and password, for people and
@@ -613,22 +621,20 @@ private fun CloudWelcome(
     var unlocked by remember { mutableStateOf(false) }
     val presses = remember { ArrayDeque<Long>() }
     // Which one was pressed, so the spinner is on it; kept while the browser is up, through a fold or unfold.
-    var pressed by rememberSaveable { mutableStateOf(CloudProvider.Apple) }
-    fun action(provider: CloudProvider, title: String) = CloudAction(
+    var pressed by rememberSaveable { mutableStateOf<CloudProvider?>(null) }
+    // An attempt is out, from the press (the browser opening, Google's sheet) until it lands or ends.
+    val out = state == CloudAccountState.InBrowser || state == CloudAccountState.Finishing
+    fun action(provider: CloudProvider, title: String, onPress: () -> Unit) = CloudAction(
         title,
-        { pressed = provider; onSignIn(provider) },
-        enabled = state != CloudAccountState.Finishing,
-        loading = state == CloudAccountState.Finishing && pressed == provider,
+        { pressed = provider; onPress() },
+        enabled = !out,
+        loading = out && pressed == provider,
     )
-    val apple = action(CloudProvider.Apple, stringResource(R.string.cloud_sign_in_apple))
-    val github = action(CloudProvider.GitHub, stringResource(R.string.cloud_sign_in_github))
-    val google = CloudAction(
-        stringResource(R.string.cloud_sign_in_google),
-        { pressed = CloudProvider.Google; onSignInWithGoogle() },
-        enabled = state != CloudAccountState.Finishing,
-        loading = state == CloudAccountState.Finishing && pressed == CloudProvider.Google,
-    )
-    val email = CloudAction(stringResource(R.string.cloud_sign_in_email), onEmail, enabled = state != CloudAccountState.Finishing)
+    val apple = action(CloudProvider.Apple, stringResource(R.string.cloud_sign_in_apple)) { onSignIn(CloudProvider.Apple) }
+    val github = action(CloudProvider.GitHub, stringResource(R.string.cloud_sign_in_github)) { onSignIn(CloudProvider.GitHub) }
+    val google = action(CloudProvider.Google, stringResource(R.string.cloud_sign_in_google), onSignInWithGoogle)
+    // Its own screens, straight away: no spinner, but not while another attempt is out.
+    val email = CloudAction(stringResource(R.string.cloud_sign_in_email), onEmail, enabled = !out)
     if (!unlocked) {
         val colors = HappyTheme.colors
         val note = when (state) {
@@ -640,8 +646,8 @@ private fun CloudWelcome(
         CloudDeck(
             note = note,
             buttons = listOf(
-                CloudProviderButton(CloudMark.Apple, apple, CloudTags.PRIMARY),
                 CloudProviderButton(CloudMark.Google, google, CloudTags.GOOGLE),
+                CloudProviderButton(CloudMark.Apple, apple, CloudTags.PRIMARY),
                 CloudProviderButton(CloudMark.GitHub, github, CloudTags.SECONDARY),
                 CloudProviderButton(CloudMark.Email, email, CloudTags.EMAIL_SIGN_IN),
             ),
@@ -772,8 +778,8 @@ private class CloudProviderButton(val mark: CloudMark, val action: CloudAction, 
  * large so the marks read as one size. Google's G keeps its four colours,
  * unaltered, as Google's branding guidelines require. Apple's is Apple's
  * own file, drawn [file] large ([CloudProviderSpec.appleLogo]: as tall as
- * the button, its padding Apple's) and centred on the 20, as Apple's
- * guidelines for Sign in with Apple ask.
+ * the button, uncropped, its padding Apple's) and centred on the 20, as
+ * Apple's guidelines for Sign in with Apple ask.
  */
 private enum class CloudMark(@DrawableRes val drawable: Int, val inked: Boolean, val scale: Float = 1f, val file: DpSize? = null) {
     Apple(R.drawable.cloud_mark_apple, inked = true, file = CloudProviderSpec.appleLogo),
@@ -805,17 +811,15 @@ object CloudProviderSpec {
     val darkLinePressed = Color.White.copy(alpha = 0.44f)
 
     /**
-     * Sign in with Apple, by Apple's rules for its button: white with black
-     * in the light, black with white in the dark (each keeping the others'
-     * hairline, so it reads on the sky), the title about 43% of the
-     * button's height (21 at 50), and the logo Apple's file, as tall as the
-     * button: its 31 by 44 for a 44 tall one, here 50.
+     * Sign in with Apple, by Apple's rules for a custom button (HIG, Sign in
+     * with Apple): its fill white and its logo and title black, in the
+     * light and the dark alike (white is the style for dark backgrounds,
+     * with an outline for light ones), the others' hairline its outline, and
+     * the others' title, which Apple leaves to the app. Apple's logo file is
+     * as tall as the button: its 24 by 44 for a 44 tall one, here 50.
      */
-    val appleTitle = 21
-    val appleTitleLine = 26
-    val appleLogo = DpSize(31.dp * 50 / 44, 50.dp)
-    val appleLightPressed = Color(0xFFF2F2F2)
-    val appleDarkPressed = Color(0xFF1C1C1E)
+    val appleLogo = DpSize(24.dp * 50 / 44, 50.dp)
+    val applePressed = Color(0xFFF2F2F2)
 }
 
 /**
@@ -828,42 +832,25 @@ object CloudProviderSpec {
  * starts them at max(16, 50% − 102), its English words' width; here it is
  * the widest label as measured, so a longer language's, or larger text,
  * stays whole and still lines up. Words that can't fit wrap and the pill
- * grows. Disabled is 50%; while one loads a spinner takes its place.
+ * grows. Disabled is 50%; while one's attempt is out a spinner takes its
+ * mark's place, in its ink, and the words stay where they are.
  *
  * Sign in with Apple keeps the layout but follows Apple's rules for its
- * button ([CloudProviderSpec.appleTitle]): pure black or white, Apple's
- * logo file, a title of 21. Where a language's title is too long for the
- * button at 21 it is as large as fits, never smaller than the others'.
+ * button ([CloudProviderSpec.appleLogo]): white, black words, Apple's
+ * logo file.
  */
 @Composable
 private fun CloudProviderButtons(buttons: List<CloudProviderButton>, modifier: Modifier = Modifier) {
+    val style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     BoxWithConstraints(modifier.widthIn(max = CloudProviderSpec.maxWidth).fillMaxWidth()) {
-        val room = maxWidth - CloudProviderSpec.minInset * 2 - CloudProviderSpec.mark - CloudProviderSpec.markGap
-        fun width(title: String, style: TextStyle) = with(density) { measurer.measure(title, style, maxLines = 1).size.width.toDp() }
-        val styles = buttons.map { button ->
-            val style = cloudProviderTitle(button.mark)
-            val wide = width(button.action.title, style)
-            if (button.mark != CloudMark.Apple || wide <= room) {
-                style
-            } else {
-                val size = (CloudProviderSpec.appleTitle * (room / wide)).coerceAtLeast(17f)
-                style.copy(fontSize = size.sp, lineHeight = (size * CloudProviderSpec.appleTitleLine / CloudProviderSpec.appleTitle).sp)
-            }
-        }
-        val widest = buttons.indices.maxOf { width(buttons[it].action.title, styles[it]) }
+        val widest = buttons.maxOf { with(density) { measurer.measure(it.action.title, style, maxLines = 1).size.width.toDp() } }
         val start = maxOf(CloudProviderSpec.minInset, (maxWidth - widest - CloudProviderSpec.mark - CloudProviderSpec.markGap) / 2)
         Column(verticalArrangement = Arrangement.spacedBy(CloudProviderSpec.gap)) {
-            buttons.forEachIndexed { i, button -> CloudProviderPill(button, start, styles[i]) }
+            buttons.forEach { CloudProviderPill(it, start, style) }
         }
     }
-}
-
-/** A provider button's title: Apple's 21/26 (its rules), the others' 17/22, all semibold. */
-private fun cloudProviderTitle(mark: CloudMark): TextStyle = when (mark) {
-    CloudMark.Apple -> happyTextStyle(fontSize = CloudProviderSpec.appleTitle, lineHeight = CloudProviderSpec.appleTitleLine, weight = FontWeight.SemiBold)
-    else -> happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
 }
 
 @Composable
@@ -872,15 +859,14 @@ private fun CloudProviderPill(button: CloudProviderButton, start: Dp, style: Tex
     val action = button.action
     val apple = button.mark == CloudMark.Apple
     val ink = when {
-        apple -> if (dark) Color.White else Color.Black
+        apple -> Color.Black
         dark -> StartSpec.darkText
         else -> StartSpec.lightText
     }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val fill = when {
-        apple && dark -> if (pressed) CloudProviderSpec.appleDarkPressed else Color.Black
-        apple -> if (pressed) CloudProviderSpec.appleLightPressed else Color.White
+        apple -> if (pressed) CloudProviderSpec.applePressed else Color.White
         dark && pressed -> CloudProviderSpec.darkFillPressed
         dark -> CloudProviderSpec.darkFill
         pressed -> CloudProviderSpec.lightFillPressed
@@ -897,7 +883,8 @@ private fun CloudProviderPill(button: CloudProviderButton, start: Dp, style: Tex
         Modifier
             .fillMaxWidth()
             .heightIn(min = CloudProviderSpec.height)
-            .alpha(if (action.enabled) 1f else 0.5f)
+            // The one pressed stays whole while its attempt is out; the others wait at half.
+            .alpha(if (action.enabled || action.loading) 1f else 0.5f)
             .clip(shape)
             .background(fill)
             .border(CloudProviderSpec.line, line, shape)
@@ -909,14 +896,15 @@ private fun CloudProviderPill(button: CloudProviderButton, start: Dp, style: Tex
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(CloudProviderSpec.markGap),
             modifier = Modifier
-                .padding(start = start, end = CloudProviderSpec.minInset)
-                // One line of words fills the 50 between these.
-                .padding(vertical = if (apple) (CloudProviderSpec.height - CloudProviderSpec.appleTitleLine.dp) / 2 else CloudProviderSpec.inset)
-                .alpha(if (action.loading) 0f else 1f),
+                .padding(start = start, end = CloudProviderSpec.minInset, top = CloudProviderSpec.inset, bottom = CloudProviderSpec.inset),
         ) {
             val mark = button.mark
             // The mark's place is 20 whatever it is drawn at; Apple's file, larger, is centred on it, its own padding around its logo.
             Box(Modifier.size(CloudProviderSpec.mark).testTag(CloudTags.MARK), contentAlignment = Alignment.Center) {
+                if (action.loading) {
+                    CircularProgressIndicator(modifier = Modifier.size(CloudProviderSpec.mark).testTag(CloudTags.BUSY), color = ink, strokeWidth = 2.dp)
+                    return@Box
+                }
                 Image(
                     painterResource(mark.drawable),
                     contentDescription = null,
@@ -929,7 +917,6 @@ private fun CloudProviderPill(button: CloudProviderButton, start: Dp, style: Tex
             }
             Text(action.title, style = style, color = ink)
         }
-        if (action.loading) CircularProgressIndicator(modifier = Modifier.align(Alignment.Center).size(20.dp), color = ink, strokeWidth = 2.dp)
     }
 }
 
