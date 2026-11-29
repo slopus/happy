@@ -1,6 +1,4 @@
 <resources>
-    <string name="todo_create_failed_title">No s’ha creat</string>
-    <string name="todo_create_failed">No s’ha pogut crear. %1$s</string>
     <string name="todo_empty">Encara no hi ha res. Què cal fer?</string>
     <string name="todo_loading">S’estan carregant les tasques…</string>
     <string name="todo_missing">Aquesta llista de tasques no és aquí. Pot pertànyer a un Happy Agent al qual aquest no pot accedir.</string>
@@ -36,14 +34,4 @@
     <string name="todo_history_restored">Restaurada</string>
     <string name="todo_history_moved">Moguda</string>
     <string name="todo_history_changed_and">S’ha canviat i %1$s</string>
-    <string name="todo_new_list">Llista de tasques nova</string>
-    <string name="todo_new_document">Document nou</string>
-    <string name="todo_no_lists">Encara no hi ha llistes de tasques. Toca + per crear-ne una.</string>
-    <string name="todo_loading_lists">S’estan carregant les llistes de tasques…</string>
-    <string name="todo_unsupported">Aquest Happy Agent no admet llistes de tasques.</string>
-    <string name="surface_lists_documents">Documents</string>
-    <string name="surface_lists_todos">Tasques</string>
-    <string name="document_lists_empty">Encara no hi ha documents. Toca + per crear-ne un.</string>
-    <string name="document_lists_loading">S’estan carregant els documents…</string>
-    <string name="document_lists_unsupported">Aquest Happy Agent no admet documents.</string>
 </resources>

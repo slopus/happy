@@ -93,15 +93,15 @@ class FeedScreenTest {
 
     private val items = listOf(
         item("9", FeedSubject("artifact", "a1"), now - hour, updates = 2, actors = listOf(FeedActor(agentId = "ab1"))),
-        item("8", FeedSubject("surface", "s1"), now - 2 * hour, updates = 3, actors = listOf(FeedActor(userId = "u1"), FeedActor(agentId = "ab1"), FeedActor(userId = "u7"), FeedActor(userId = "u8")), actorCount = 6, latest = FeedLatest("todo.created", todoId = "td1")),
+        item("8", FeedSubject("artifact", "l1"), now - 2 * hour, updates = 3, actors = listOf(FeedActor(userId = "u1"), FeedActor(agentId = "ab1"), FeedActor(userId = "u7"), FeedActor(userId = "u8")), actorCount = 6, latest = FeedLatest("todo.created", todoId = "td1")),
         item("7", FeedSubject("task", "t1"), now - 3 * hour, seen = true, created = true, updates = 5, actors = listOf(FeedActor(agentId = "at1"))),
-        item("6", FeedSubject("surface", "s2"), now - 26 * hour, seen = true, updates = 1, actors = listOf(FeedActor(userId = "u1"))),
+        item("6", FeedSubject("artifact", "d2"), now - 26 * hour, seen = true, updates = 1, actors = listOf(FeedActor(userId = "u1"))),
         item("5", FeedSubject("bot", "b1"), now - 5 * 24 * hour, seen = true, created = true),
     )
 
     private val found = FeedLookups.Found(
-        artifacts = mapOf("a1" to FeedLookups.Artifact("Release plan", "markdown", 4, deleted = false)),
-        todos = mapOf(FeedLookups.todoKey("s1", "td1") to "Oat milk"),
+        artifacts = mapOf("a1" to FeedLookups.Artifact("Release plan", "markdown", 4, deleted = false), "l1" to FeedLookups.Artifact("Shopping", "todo", 1, deleted = false), "d2" to FeedLookups.Artifact("Launch notes", "rich_document", 1, deleted = false)),
+        todos = mapOf(FeedLookups.todoKey("l1", "td1") to "Oat milk"),
     )
 
     private val state = FeedLibrary.State(available = true, items = items, unread = 2, loaded = true)
@@ -445,7 +445,8 @@ class FeedScreenTest {
         rule.node(FeedTags.filter(FeedFilter.Highlights)).assertIsSelected()
         rule.onNodeWithText("Q3 revenue").assertExists()
         rule.onNodeWithText("Fix the login redirect on Safari").assertExists()
-        rule.onNodeWithText("Groceries").assertDoesNotExist()
+        // The bot's entry, which is neither.
+        rule.onNodeWithText("Created").assertDoesNotExist()
         // The filter spans the cards' width, 8 under the bar: its segments 2 inside it.
         val slot = rule.node(FeedTags.FILTER).bounds
         val all = rule.node(FeedTags.filter(FeedFilter.All)).bounds

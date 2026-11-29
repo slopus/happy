@@ -37,7 +37,6 @@ import com.slopus.happy.conversation.ConversationState
 import com.slopus.happy.conversation.Message
 import com.slopus.happy.conversation.Mode
 import com.slopus.happy.conversation.Presentation
-import com.slopus.happy.conversation.Todo
 import com.slopus.happy.data.SessionRecord
 import com.slopus.happy.model.HomeModelFixtures.machine
 import com.slopus.happy.model.HomeModelFixtures.machineMetadata
@@ -64,10 +63,6 @@ import com.slopus.happy.ui.connection.AgentHomeActions
 import com.slopus.happy.ui.connection.AgentHomeLayoutTest
 import com.slopus.happy.ui.connection.AgentHomeScreen
 import com.slopus.happy.ui.connection.AgentHomeTags
-import com.slopus.happy.ui.connection.AgentPlacesTags
-import com.slopus.happy.ui.connection.PlaceRead
-import com.slopus.happy.ui.connection.SurfaceBody
-import com.slopus.happy.ui.connection.SurfaceScreen
 import com.slopus.happy.ui.conversation.AgentPageActions
 import com.slopus.happy.ui.conversation.AgentPageFixtures
 import com.slopus.happy.ui.conversation.AgentPageScreen
@@ -382,16 +377,6 @@ abstract class FoldableLayoutTest(
         assertOnKeylines("artifacts", glyph(ConversationScreenTags.BACK, 24.dp), null, card)
         assertRestsBelowFeather("artifacts", held = true)
         shot("artifacts")
-    }
-
-    @Test
-    fun surface() {
-        show {
-            SurfaceScreen("Groceries", PlaceRead.Ready(SurfaceBody.Todos(listOf(Todo("t1", "Eggs", false), Todo("t2", "Milk", true)))), {}, {}, {})
-        }
-        assertOnKeylines("surface", glyph(ConversationScreenTags.BACK, 24.dp), null, first(AgentPlacesTags.TODO))
-        assertRestsBelowFeather("surface", held = true)
-        shot("surface")
     }
 
     @Test

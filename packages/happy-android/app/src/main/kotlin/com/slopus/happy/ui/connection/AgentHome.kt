@@ -65,7 +65,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.RememberObserver
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -93,6 +92,7 @@ import com.slopus.happy.connection.AgentConnection
 import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.R
 import com.slopus.happy.artifacts.ArtifactRef
+import com.slopus.happy.artifacts.CollaborativeType
 import com.slopus.happy.conversation.HeldConversations
 import com.slopus.happy.ui.conversation.makeConversation
 import com.slopus.happy.ui.conversation.Typesetter
@@ -119,12 +119,9 @@ import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.connection.LinkState
 import com.slopus.happy.ui.chat.rememberShownLinkState
 import com.slopus.happy.ui.conversation.linkState
-import com.slopus.happy.ui.components.Alert
-import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.TopBar
 import com.slopus.happy.ui.components.GlassBarLayout
 import com.slopus.happy.ui.components.GlassSpec
-import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.HomeCardSpec
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.LoadingIndicator
@@ -143,7 +140,6 @@ import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
@@ -166,18 +162,10 @@ class AgentHomeActions(
     val onOpenArtifact: (ArtifactRef) -> Unit = {},
     /** Opens the person's Feed on this computer. */
     val onOpenFeed: () -> Unit = {},
-    /**
-     * Leaves a Surface ([com.slopus.happy.agent.AgentSession.leaveSurface]):
-     * null once left, else the agent's words for its refusal, empty where
-     * it gave none. Null here offers no Leave.
-     */
-    val onLeaveSurface: (suspend (AgentFeedRow.Surface) -> String?)? = null,
     /** Signs a team server in again, once its sign-in expired (edge SSO). */
     val onSignIn: () -> Unit = {},
     /** Opens new work with "+"'s sheet up, for its first message's picture. */
     val onComposeWithPicture: () -> Unit = onCompose,
-    val onOpenDocuments: () -> Unit = {},
-    val onOpenTodos: () -> Unit = {},
     val onOpenPlugins: () -> Unit = {},
     val onOpenPipelines: () -> Unit = {},
     /** Starts a voice call on this connection ([com.slopus.happy.call.CallController]); null shows no voice button. */
@@ -286,10 +274,6 @@ fun AgentHomeScreen(
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
-    val scope = rememberCoroutineScope()
-    // The Surface whose Leave waits on the confirm, and a refused one's name and the agent's reason.
-    var confirmingLeave by remember { mutableStateOf<AgentFeedRow.Surface?>(null) }
-    var leaveRefused by remember { mutableStateOf<Pair<String, String>?>(null) }
     val closeSearch = {
         focus.clearFocus()
         searching = false
@@ -316,8 +300,6 @@ fun AgentHomeScreen(
     val untitled = stringResource(R.string.session_new_chat)
     val artifacts = stringResource(R.string.artifacts_title)
     val feedTitle = stringResource(R.string.feed_title)
-    val documents = stringResource(R.string.surface_lists_documents)
-    val todos = stringResource(R.string.surface_lists_todos)
     val plugins = stringResource(R.string.plugins_title)
     val pipelines = stringResource(R.string.pipelines_title)
     val words = rememberAgentSearchWords()
@@ -355,8 +337,6 @@ fun AgentHomeScreen(
                 AgentFeedRow.Plugins -> plugins
                 AgentFeedRow.Pipelines -> pipelines
                 is AgentFeedRow.Feed -> feedTitle
-                AgentFeedRow.Documents -> documents
-                AgentFeedRow.Todos -> todos
                 is AgentFeedRow.Section -> null
             }
         }
@@ -462,12 +442,9 @@ fun AgentHomeScreen(
                             onOpen = actions.onOpenConversation,
                             onOpenArtifacts = actions.onOpenArtifacts,
                             onOpenFeed = actions.onOpenFeed,
-                            onOpenDocuments = actions.onOpenDocuments,
-                            onOpenTodos = actions.onOpenTodos,
                             onOpenPlugins = actions.onOpenPlugins,
                             onOpenPipelines = actions.onOpenPipelines,
                             onOpenSurface = actions.onOpenSurface,
-                            onLeaveSurface = actions.onLeaveSurface?.let { { surface: AgentFeedRow.Surface -> confirmingLeave = surface } },
                             onHold = preview?.let { { row, source -> chatPreview.open(row, source) } },
                             // The list starts under the glass bar and scrolls on beneath it.
                             contentPadding = PaddingValues(top = top),
@@ -541,14 +518,6 @@ fun AgentHomeScreen(
                             focus.clearFocus()
                             actions.onOpenFeed()
                         },
-                        onOpenDocuments = {
-                            focus.clearFocus()
-                            actions.onOpenDocuments()
-                        },
-                        onOpenTodos = {
-                            focus.clearFocus()
-                            actions.onOpenTodos()
-                        },
                         onOpenPlugins = {
                             focus.clearFocus()
                             actions.onOpenPlugins()
@@ -586,60 +555,6 @@ fun AgentHomeScreen(
         // Over the bar too: the whole screen blurs under a held row's preview.
         if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, preview)
     }
-    val refusals = LocalResources.current
-    LeaveSurfaceDialogs(
-        confirming = confirmingLeave,
-        refused = leaveRefused,
-        onConfirm = { surface ->
-            actions.onLeaveSurface?.let { leave ->
-                scope.launch { leave(surface)?.let { reason -> leaveRefused = surface.name to refusals.refusalText(reason) } }
-            }
-        },
-        onDismissConfirm = { confirmingLeave = null },
-        onDismissRefused = { leaveRefused = null },
-    )
-}
-
-/**
- * Leaving a Surface, after its row's Leave: first "Leave “name”?" with what
- * that does, Cancel or Leave; the row then goes at once. If the agent
- * refuses, the row is back and "Couldn't leave “name”" says why, in the
- * agent's words or, where it gave none, that it didn't answer (iOS shows
- * the same words in home's notice).
- */
-@Composable
-private fun LeaveSurfaceDialogs(
-    confirming: AgentFeedRow.Surface?,
-    refused: Pair<String, String>?,
-    onConfirm: (AgentFeedRow.Surface) -> Unit,
-    onDismissConfirm: () -> Unit,
-    onDismissRefused: () -> Unit,
-) {
-    if (confirming != null) {
-        HappyAlert(
-            Alert(
-                title = stringResource(R.string.surface_leave_title, confirming.name),
-                message = stringResource(R.string.surface_leave_message),
-                buttons = listOf(
-                    AlertButton(stringResource(R.string.common_cancel)),
-                    AlertButton(stringResource(R.string.surface_leave)) { onConfirm(confirming) },
-                ),
-                cancelable = false,
-            ),
-            onDismiss = onDismissConfirm,
-        )
-    }
-    if (refused != null) {
-        val (name, reason) = refused
-        HappyAlert(
-            Alert(
-                title = stringResource(R.string.surface_leave_failed, name),
-                message = reason.ifEmpty { stringResource(R.string.surface_leave_no_answer) },
-                buttons = listOf(AlertButton(stringResource(R.string.common_ok))),
-            ),
-            onDismiss = onDismissRefused,
-        )
-    }
 }
 
 /** What home's page shows under the bar. */
@@ -650,17 +565,18 @@ private const val SEARCH_DEBOUNCE_MS = 120L
 
 /**
  * What a result the daemon found opens, as the phone's own row of the
- * same thing would: its conversation (a message's too), Surface, todo's
- * list, event's calendar, artifact or vault item. A project or worktree opens nothing,
+ * same thing would: its conversation (a message's too), Surface, the
+ * artifact (a document's, a todo's list, an event's calendar) or vault
+ * item. A project or worktree opens nothing,
  * as on home.
  */
 private fun openHit(hit: SearchHit, actions: AgentHomeActions): (() -> Unit)? = when (hit) {
     is SearchHit.Agent -> { { actions.onOpenConversation(hit.agentId) } }
     is SearchHit.Message -> { { actions.onOpenConversation(hit.agentId) } }
-    is SearchHit.Document -> { { actions.onOpenSurface(AgentFeedRow.Surface(hit.surfaceId, hit.name, SurfaceReader.DOCUMENT)) } }
+    is SearchHit.Document -> { { actions.onOpenArtifact(ArtifactRef(hit.surfaceId, 1, CollaborativeType.DOCUMENT, hit.name, followsLatest = true)) } }
     is SearchHit.Surface -> { { actions.onOpenSurface(AgentFeedRow.Surface(hit.surfaceId, hit.name, hit.surfaceType)) } }
-    is SearchHit.Todo -> { { actions.onOpenSurface(AgentFeedRow.Surface(hit.surfaceId, "", SurfaceReader.TODO)) } }
-    is SearchHit.CalendarEvent -> { { actions.onOpenSurface(AgentFeedRow.Surface(hit.surfaceId, "", "calendar")) } }
+    is SearchHit.Todo -> { { actions.onOpenArtifact(ArtifactRef(hit.surfaceId, 1, CollaborativeType.TODO, "", followsLatest = true)) } }
+    is SearchHit.CalendarEvent -> { { actions.onOpenArtifact(ArtifactRef(hit.surfaceId, 1, CollaborativeType.CALENDAR, "", followsLatest = true)) } }
     is SearchHit.Artifact -> { { actions.onOpenArtifact(ArtifactRef(hit.artifactId, 1, hit.artifactType, hit.title, followsLatest = true)) } }
     is SearchHit.VaultFile -> { { actions.onOpenVaultItem(hit.surfaceId, hit.fileId, false, hit.name) } }
     is SearchHit.VaultFolder -> { { actions.onOpenVaultItem(hit.surfaceId, hit.folderId, true, hit.name) } }
@@ -689,19 +605,16 @@ private fun rememberAgentSearchWords(): AgentSearchWords {
             people = resources.getString(R.string.agent_search_people),
             notJoined = resources.getString(R.string.agent_search_not_joined),
             taskNotJoined = resources.getString(R.string.agent_search_task_not_joined),
-            openTodos = { count -> resources.getQuantityString(R.plurals.agent_search_open_todos, count, count) },
         )
     }
 }
 
 /** A Surface kind's name (desktop's `surfaceTypeLabel`), which a query finds it by too. */
 private fun surfaceTypeName(type: String): Int = when (type) {
-    SurfaceReader.TODO -> R.string.agent_search_kind_todo
-    "calendar" -> R.string.agent_search_kind_calendar
     "system_monitor" -> R.string.agent_search_kind_system_monitor
     "vault" -> R.string.vaults_kind
     "chat" -> R.string.agent_search_kind_chat
-    else -> R.string.agent_search_kind_document
+    else -> R.string.agent_search_kind_shared
 }
 
 /** An artifact type's name (desktop's `happyAgentArtifactTypeLabel`). */
@@ -711,7 +624,10 @@ private fun artifactTypeName(type: String): Int = when (type) {
     "image" -> R.string.agent_search_kind_image
     "image_series" -> R.string.agent_search_kind_image_series
     "video" -> R.string.agent_search_kind_video
-    "document" -> R.string.agent_search_kind_document
+    "document" -> R.string.artifact_kind_document
+    CollaborativeType.DOCUMENT -> R.string.agent_search_kind_document
+    CollaborativeType.TODO -> R.string.agent_search_kind_todo
+    CollaborativeType.CALENDAR -> R.string.agent_search_kind_calendar
     "gen_ui" -> R.string.artifact_kind_gen_ui
     else -> R.string.agent_search_kind_artifact
 }
@@ -856,8 +772,6 @@ fun AgentHome(
     onOpenFeed: () -> Unit = {},
     /** Signs the team server at [server] in again ([AgentConnection.server]). */
     onSignIn: (server: String) -> Unit = {},
-    onOpenDocuments: () -> Unit = {},
-    onOpenTodos: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenPipelines: () -> Unit = {},
     onOpenVaultItem: (surfaceId: String, itemId: String, folder: Boolean, name: String) -> Unit = { _, _, _, _ -> },
@@ -878,7 +792,7 @@ fun AgentHome(
         )
         return
     }
-    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenDocuments, onOpenTodos, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson)
+    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson)
 }
 
 /**
@@ -954,8 +868,6 @@ private fun SignedInAgentHome(
     onOpenArtifact: (ArtifactRef) -> Unit,
     onOpenFeed: () -> Unit,
     onSignIn: (server: String) -> Unit,
-    onOpenDocuments: () -> Unit,
-    onOpenTodos: () -> Unit,
     onOpenPlugins: () -> Unit,
     onOpenPipelines: () -> Unit,
     onOpenVaultItem: (surfaceId: String, itemId: String, folder: Boolean, name: String) -> Unit,
@@ -984,7 +896,7 @@ private fun SignedInAgentHome(
     val canCompose = permissions.canWrite
     val canAskChief = permissions.allows(com.slopus.happy.agent.Permission.BOTS_MANAGE)
     val providerSignIn by session.providerSignInAvailable.collectAsStateWithLifecycle()
-    val actions = remember(graph, session, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, add, switchAccount, onSignIn, onOpenDocuments, onOpenTodos, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn) {
+    val actions = remember(graph, session, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, add, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn) {
         AgentHomeActions(
             onOpenConversation = onOpenConversation,
             onCompose = onCompose,
@@ -994,14 +906,11 @@ private fun SignedInAgentHome(
             onSwitchAccount = switchAccount,
             onAdd = { add?.scan() },
             onOpenArtifacts = onOpenArtifacts,
-            onOpenDocuments = onOpenDocuments,
-            onOpenTodos = onOpenTodos,
             onOpenPlugins = onOpenPlugins,
             onOpenPipelines = onOpenPipelines,
             onOpenSurface = onOpenSurface,
             onOpenArtifact = onOpenArtifact,
             onOpenFeed = onOpenFeed,
-            onLeaveSurface = { session.leaveSurface(it.id) },
             onSignIn = { graph.agentConnections.accounts.value.firstOrNull { it.id == id }?.server?.let(onSignIn) },
             onVoice = voice.takeIf { canCompose },
             onOpenVaultItem = onOpenVaultItem,
@@ -1027,10 +936,10 @@ private fun SignedInAgentHome(
             preview = { row -> ConversationPreview(session, row, settings.userMessageBubbleColor) },
             listState = rememberAgentHomeListState(graph, id),
             searchSources = remember(session) {
-                { read -> withContext(Dispatchers.IO) { AgentSearchSources.read(session.catalog.value, session.feed.value, { key -> session.cachedResource(key) ?: read[key] }, session.intents.pending.value) } }
+                { read -> withContext(Dispatchers.IO) { AgentSearchSources.read(session.catalog.value, { key -> session.cachedResource(key) ?: read[key] }) } }
             },
             searchReads = remember(session) {
-                { withContext(Dispatchers.IO) { AgentSearchSources.reads(session.feed.value, session::cachedResource) { path -> session.client.decode<JsonObject>("GET", path) } } }
+                { withContext(Dispatchers.IO) { AgentSearchSources.reads(session::cachedResource) { path -> session.client.decode<JsonObject>("GET", path) } } }
             },
             search = remember(session) { { query -> session.search(query) } },
             people = people,

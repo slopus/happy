@@ -11,11 +11,7 @@
     <string name="agent_home_update_required">このエージェントには新しいバージョンの Happy が必要です。使うにはアプリを更新してください。</string>
     <string name="agent_artifacts_untitled">無題</string>
     <string name="agent_surface_add_todo">ToDo を追加</string>
-    <string name="agent_surface_no_todos">まだ何もありません。</string>
-    <string name="agent_surface_todo_done">完了</string>
-    <string name="agent_surface_empty_document">このドキュメントは空です。</string>
     <string name="agent_surface_open_on_computer">使うにはコンピュータで開いてください。</string>
-    <string name="agent_surface_failed">読み込めませんでした</string>
     <string name="agent_search_clear">クリア</string>
     <string name="agent_search_actions">クイックアクション</string>
     <string name="agent_search_open_settings">設定を開く</string>
@@ -34,9 +30,6 @@
     <string name="agent_search_by_agent">エージェント</string>
     <string name="agent_search_task_not_joined">参加していないタスク</string>
     <string name="agent_search_not_joined">未参加</string>
-    <plurals name="agent_search_open_todos">
-        <item quantity="other">未完了 %d 件</item>
-    </plurals>
     <string name="agent_settings_edit_name">エージェントの名前を変更</string>
     <string name="agent_settings_edit_avatar">エージェントのアバターを変更</string>
     <string name="agent_settings_edit_name_prefix">"名前を次に変えて: "</string>

@@ -95,22 +95,3 @@ class AgentTodoRoutes(private val client: AgentClient, private val people: (List
 
     override suspend fun names(ids: List<String>): Map<String, String> = people(ids)
 }
-
-/**
- * A new Surface of [type] named [name], joined by its maker
- * (`POST /v0/surfaces`); [id] is the retry key. Answers the Surface as the
- * agent wrote it, for the catalog to show at once.
- */
-suspend fun AgentClient.createSurface(type: String, name: String, id: String = AgentClient.newId()): JsonObject {
-    val response = send("POST", "/v0/surfaces", buildJsonObject {
-        put("id", JsonPrimitive(id))
-        put("type", JsonPrimitive(type))
-        put("name", JsonPrimitive(name))
-        put("mutationId", JsonPrimitive(AgentClient.newId()))
-    })
-    return try {
-        AgentClient.json.parseToJsonElement(response.text).obj?.get("surface").obj
-    } catch (_: Exception) {
-        null
-    } ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
-}

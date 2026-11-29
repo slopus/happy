@@ -56,7 +56,7 @@ class AgentFeedTest {
         val feed = AgentFeed.derive(catalog(sample))
         assertEquals(
             listOf(
-                "section-places", "artifacts", "documents", "todos",
+                "section-places", "artifacts",
                 "section-bots", "agent-ab1", "agent-as1", "agent-as2", "agent-ab2",
                 "section-tasks", "agent-at2", "agent-at1",
                 "section-projects", "folder-p1", "agent-ap1", "folder-w1", "agent-aw1",
@@ -78,23 +78,23 @@ class AgentFeedTest {
     }
 
     @Test
-    fun aConnectionWithPluginsListsThemUnderTodos() {
-        val places = { plugins: Boolean -> AgentFeed.derive(catalog(sample), plugins = plugins).rows.map { it.key }.take(5) }
-        assertEquals(listOf("section-places", "artifacts", "documents", "todos", "plugins"), places(true))
-        assertEquals(listOf("section-places", "artifacts", "documents", "todos", "section-bots"), places(false))
+    fun aConnectionWithPluginsListsThemUnderArtifacts() {
+        val places = { plugins: Boolean -> AgentFeed.derive(catalog(sample), plugins = plugins).rows.map { it.key }.take(3) }
+        assertEquals(listOf("section-places", "artifacts", "plugins"), places(true))
+        assertEquals(listOf("section-places", "artifacts", "section-bots"), places(false))
     }
 
     @Test
     fun thePlacesComeInTheDrawersOrder() {
-        val keys = AgentFeed.derive(catalog(sample), feedUnread = 2, plugins = true, pipelines = true).rows.map { it.key }.take(7)
-        assertEquals(listOf("section-places", "feed", "artifacts", "documents", "todos", "plugins", "pipelines"), keys)
+        val keys = AgentFeed.derive(catalog(sample), feedUnread = 2, plugins = true, pipelines = true).rows.map { it.key }.take(5)
+        assertEquals(listOf("section-places", "feed", "artifacts", "plugins", "pipelines"), keys)
     }
 
     @Test
     fun aServerWithPipelinesListsThemUnderPlugins() {
-        val places = { plugins: Boolean, pipelines: Boolean -> AgentFeed.derive(catalog(sample), plugins = plugins, pipelines = pipelines).rows.map { it.key }.take(6) }
-        assertEquals(listOf("section-places", "artifacts", "documents", "todos", "plugins", "pipelines"), places(true, true))
-        assertEquals(listOf("section-places", "artifacts", "documents", "todos", "pipelines", "section-bots"), places(false, true))
+        val places = { plugins: Boolean, pipelines: Boolean -> AgentFeed.derive(catalog(sample), plugins = plugins, pipelines = pipelines).rows.map { it.key }.take(4) }
+        assertEquals(listOf("section-places", "artifacts", "plugins", "pipelines"), places(true, true))
+        assertEquals(listOf("section-places", "artifacts", "pipelines", "section-bots"), places(false, true))
     }
 
     @Test
@@ -107,7 +107,7 @@ class AgentFeedTest {
         val hidden = catalog(sample.with("userSettings", kotlinx.serialization.json.JsonArray(listOf(Wire.projectsHidden(true, "v2")))))
         assertTrue(hidden.projectsHidden)
         assertEquals(
-            listOf("section-places", "artifacts", "documents", "todos", "section-bots", "agent-ab1", "agent-as1", "agent-as2", "agent-ab2", "section-tasks", "agent-at2", "agent-at1"),
+            listOf("section-places", "artifacts", "section-bots", "agent-ab1", "agent-as1", "agent-as2", "agent-ab2", "section-tasks", "agent-at2", "agent-at1"),
             keys(hidden),
         )
 
@@ -322,41 +322,21 @@ class AgentFeedTest {
         val empty = AgentFeed.derive(catalog(Wire.bootstrap()))
         assertTrue(empty.loaded)
         // The fixed Places rows remain even before anything is created.
-        assertEquals(listOf("section-places", "artifacts", "documents", "todos"), empty.rows.map { it.key })
+        assertEquals(listOf("section-places", "artifacts"), empty.rows.map { it.key })
     }
 
+    /** Desktop c17b54ce: the first group is Activity and Artifacts; a Surface the person joined is no row. */
     @Test
-    fun theOtherSurfacesThePersonJoinedFollowTodosInTheirOrderAndDocumentsAndListsGoUnderTheirRows() {
+    fun theSurfacesThePersonJoinedAreNoRows() {
         val bootstrap = Wire.bootstrap(
             surfaces = listOf(
-                Wire.surface("s1", "Groceries", "todo", mapOf("u2" to "0", Wire.USER to "3")),
-                Wire.surface("s2", "Launch plan", "document", mapOf(Wire.USER to "1")),
-                Wire.surface("s3", "Week", "calendar", mapOf(Wire.USER to "2")),
-                Wire.surface("s4", "Not mine", "todo", mapOf("u2" to "1")),
-                Wire.surface("s5", "Old", "todo", archived = true),
+                Wire.surface("s1", "Ops", "system_monitor", mapOf(Wire.USER to "1")),
+                Wire.surface("s2", "Company Drive", "vault", mapOf(Wire.USER to "2")),
             ),
             bots = listOf(Wire.bot("b1", "Happy", Wire.agent("ab1"))),
         )
         val feed = AgentFeed.derive(catalog(bootstrap))
-        assertEquals(
-            listOf("section-places", "artifacts", "documents", "todos", "surface-s3", "section-bots", "agent-ab1"),
-            feed.rows.map { it.key },
-        )
-        assertEquals(AgentFeedRow.Surface("s3", "Week", "calendar"), feed.rows[4])
-        assertEquals(listOf(AgentFeedRow.Surface("s2", "Launch plan", "document"), AgentFeedRow.Surface("s1", "Groceries", "todo")), feed.lists)
-    }
-
-    @Test
-    fun aComputerWithNoAccountListsItsOnePersonsSurfaces() {
-        fun local(id: String, name: String, orderKey: String) = buildJsonObject {
-            put("id", id); put("name", name); put("type", "todo"); put("status", "active"); put("archivedAt", JsonNull)
-            put("members", JsonArray(listOf(buildJsonObject { put("userId", JsonNull); put("orderKey", orderKey) })))
-        }
-        val bootstrap = JsonObject(
-            Wire.bootstrap(surfaces = listOf(local("s1", "Groceries", "2"), local("s2", "Launch", "1"))) +
-                ("profile" to buildJsonObject { put("userId", JsonNull) }),
-        )
-        assertEquals(listOf("s2", "s1"), AgentFeed.derive(catalog(bootstrap)).lists.map { it.id })
+        assertEquals(listOf("section-places", "artifacts", "section-bots", "agent-ab1"), feed.rows.map { it.key })
     }
 
     @Test

@@ -47,7 +47,7 @@ class SurfaceReferenceTest {
         assertEquals(ConversationRoute("c", "agent-task"), surfaceTarget("c", reference(SurfaceType.TASK, "task1"), catalog))
         assertNull("Not visible to the reader", surfaceTarget("c", reference(SurfaceType.ARTIFACT, null, available = false), catalog))
         assertNull("A task the phone doesn't hold", surfaceTarget("c", reference(SurfaceType.TASK, "task9"), catalog))
-        assertNull("Not a reference", surfaceTarget("c", Surface("d", SurfaceType.DOCUMENT, "Notes"), catalog))
+        assertNull("Not a reference", surfaceTarget("c", Surface("d", SurfaceType.VAULT, "Notes"), catalog))
     }
 
     @Test

@@ -399,10 +399,6 @@ class AgentSession internal constructor(
     private val providerSignInAvailability = keptCapability(PROVIDER_SIGN_IN_AVAILABLE)
     val providerSignInAvailable: StateFlow<Boolean> get() = providerSignInAvailability.available
 
-    /** Whether the Artifacts page makes documents, todo lists and calendars: bootstrap health's `capabilities.collaborativeArtifacts`. */
-    private val collaborativeArtifactsAvailability = keptCapability(COLLABORATIVE_ARTIFACTS_AVAILABLE)
-    val collaborativeArtifactsAvailable: StateFlow<Boolean> get() = collaborativeArtifactsAvailability.available
-
     /** Whether an artifact's page sets and removes its picture: bootstrap health's `capabilities.artifactImages`. */
     private val artifactImagesAvailability = keptCapability(ARTIFACT_IMAGES_AVAILABLE)
     val artifactImagesAvailable: StateFlow<Boolean> get() = artifactImagesAvailability.available
@@ -775,23 +771,6 @@ class AgentSession internal constructor(
     }
 
     /**
-     * Makes a Surface of [type] named [name] (`POST /v0/surfaces`), under an
-     * id chosen here so a retry makes the same one; it is in the catalog,
-     * and the person's list, once the computer answers.
-     */
-    suspend fun createSurface(type: String, name: String, id: String = AgentClient.newId()): Surface {
-        val body = client.decode<JsonObject>("POST", "/v0/surfaces", buildJsonObject {
-            put("id", id)
-            put("type", type)
-            put("name", name)
-            put("mutationId", AgentClient.newId())
-        })
-        val surface = body["surface"] as? JsonObject ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
-        catalogLock.withLock { catalogState.update { it.withSurface(surface) } }
-        return Surface.parse(surface) ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
-    }
-
-    /**
      * A Surface's one shared chat (desktop b3204bde, `ensureSurfaceChat`):
      * the agent it already has, or the one the computer makes the first time
      * anyone asks. A request that never arrived, or a computer still
@@ -1123,7 +1102,6 @@ class AgentSession internal constructor(
         pipelinesAvailability.noteHealth(info.pipelines)
         featuresAvailability.noteHealth(info.features)
         providerSignInAvailability.noteHealth(info.providerSignIn)
-        collaborativeArtifactsAvailability.noteHealth(info.collaborativeArtifacts)
         artifactImagesAvailability.noteHealth(info.artifactImages)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
         if (known != null) {
@@ -1485,7 +1463,6 @@ class AgentSession internal constructor(
         const val FEATURES_AVAILABLE = "features-available"
         /** Where the connection keeps whether its accounts sign in here. */
         const val PROVIDER_SIGN_IN_AVAILABLE = "provider-sign-in-available"
-        const val COLLABORATIVE_ARTIFACTS_AVAILABLE = "collaborative-artifacts-available"
         const val ARTIFACT_IMAGES_AVAILABLE = "artifact-images-available"
 
         /** Surface events that come together read the snapshot once. */

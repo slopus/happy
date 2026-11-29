@@ -22,12 +22,8 @@ import com.slopus.happy.agent.AgentPictures
 import com.slopus.happy.agent.ConversationKind
 import com.slopus.happy.agent.FolderMark
 import com.slopus.happy.ui.components.avatar.LocalAnimatedAvatars
-import com.slopus.happy.conversation.Todo
 import com.slopus.happy.ui.connection.AgentHomeActions
 import com.slopus.happy.ui.connection.AgentHomeTags
-import com.slopus.happy.ui.connection.PlaceRead
-import com.slopus.happy.ui.connection.SurfaceBody
-import com.slopus.happy.ui.connection.SurfaceScreen
 import com.slopus.happy.ui.connection.AgentHomeScreen
 import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.home.AccountMenu
@@ -68,9 +64,6 @@ class AgentHomeMarksDeviceTest {
         rows = listOf(
             AgentFeedRow.Section(AgentFeedSection.Places),
             AgentFeedRow.Artifacts,
-            AgentFeedRow.Surface("s1", "Groceries", "todo"),
-            AgentFeedRow.Surface("s2", "Launch plan", "document"),
-            AgentFeedRow.Surface("s3", "Team calendar", "calendar"),
             AgentFeedRow.Section(AgentFeedSection.Bots),
             conversation("ab1", "Happy", ConversationKind.Bot, minutes = 20, picture = "/v0/bots/b1/avatar"),
             conversation("as1", "Review the PR", ConversationKind.Subtask, depth = 1, parentId = "ab1", working = true),
@@ -123,16 +116,6 @@ class AgentHomeMarksDeviceTest {
             SystemClock.sleep(1000)
             device.takeScreenshot(File(evidence, "$name-later.png"))
         }
-    }
-
-    /** A todo list Surface as home's Groceries row opens it. */
-    @Test fun captureSurface() {
-        rule.runOnUiThread { rule.activity.enableEdgeToEdge() }
-        val todos = listOf(Todo("t1", "Eggs", false), Todo("t2", "Sourdough loaf", false), Todo("t3", "Milk", true))
-        rule.setContent { HappyTheme { SurfaceScreen("Groceries", PlaceRead.Ready(SurfaceBody.Todos(todos)), {}, {}, {}) } }
-        rule.waitForIdle()
-        SystemClock.sleep(500)
-        device.takeScreenshot(File(evidence, "agent-surface-todo.png"))
     }
 
     private fun picture(ground: Int): ByteArray {

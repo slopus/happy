@@ -11,11 +11,7 @@
     <string name="agent_home_update_required">Этому агенту нужна более новая версия Happy. Обновите приложение, чтобы им пользоваться.</string>
     <string name="agent_artifacts_untitled">Без названия</string>
     <string name="agent_surface_add_todo">Добавить задачу</string>
-    <string name="agent_surface_no_todos">Здесь пока ничего нет.</string>
-    <string name="agent_surface_todo_done">готово</string>
-    <string name="agent_surface_empty_document">Этот документ пуст.</string>
     <string name="agent_surface_open_on_computer">Откройте это на компьютере, чтобы пользоваться.</string>
-    <string name="agent_surface_failed">Не удалось прочитать</string>
     <string name="agent_search_clear">Очистить</string>
     <string name="agent_search_actions">Быстрые действия</string>
     <string name="agent_search_open_settings">Открыть настройки</string>
@@ -34,12 +30,6 @@
     <string name="agent_search_by_agent">Агент</string>
     <string name="agent_search_task_not_joined">Задача, в которой вы не участвуете</string>
     <string name="agent_search_not_joined">вы не участник</string>
-    <plurals name="agent_search_open_todos">
-        <item quantity="one">%d открыта</item>
-        <item quantity="few">%d открыты</item>
-        <item quantity="many">%d открыто</item>
-        <item quantity="other">%d открыто</item>
-    </plurals>
     <string name="agent_settings_edit_name">Изменить имя агента</string>
     <string name="agent_settings_edit_avatar">Изменить аватар агента</string>
     <string name="agent_settings_edit_name_prefix">"Смени своё имя на "</string>

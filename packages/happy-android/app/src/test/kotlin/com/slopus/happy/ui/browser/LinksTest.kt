@@ -40,9 +40,6 @@ import com.slopus.happy.ui.changelog.ChangelogTags
 import com.slopus.happy.ui.chat.MessageCallbacks
 import com.slopus.happy.ui.chat.MessageView
 import com.slopus.happy.ui.chat.userMessageBubblePalette
-import com.slopus.happy.ui.connection.PlaceRead
-import com.slopus.happy.ui.connection.SurfaceBody
-import com.slopus.happy.ui.connection.SurfaceScreen
 import com.slopus.happy.ui.onboarding.DESKTOP_URL
 import com.slopus.happy.ui.onboarding.LinkComputerContent
 import com.slopus.happy.ui.onboarding.OnboardingContentTags
@@ -249,17 +246,6 @@ class LinksTest {
         assertLinkSite({ rule.node(MarkdownTags.TEXT) }, url, calls)
         assertEquals("A tap resolves through the artifact, as before", listOf(url), web)
         assertTrue(calls.taps.isEmpty())
-    }
-
-    @Test fun surfaceDocumentLinks() {
-        val calls = Calls()
-        rule.setHappyContent {
-            ProvideLinks(opener(calls)) {
-                SurfaceScreen("Plan", PlaceRead.Ready(SurfaceBody.Document("[example link here](https://example.com/page) and more")), {}, {}, {})
-            }
-        }
-        assertLinkSite({ rule.node(MarkdownTags.TEXT) }, url, calls)
-        assertEquals(listOf(url), calls.taps)
     }
 
     @Test fun legacyChatMessageLinks() {

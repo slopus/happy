@@ -32,11 +32,7 @@ class AgentDrawerTest {
     @get:Rule val rule = createComposeRule()
 
     private val bootstrap = Wire.bootstrap(
-        surfaces = listOf(
-            Wire.surface("cal", "Week", "calendar", mapOf(Wire.USER to "1")),
-            Wire.surface("doc", "Plan", "document", mapOf(Wire.USER to "2")),
-            Wire.surface("list", "Groceries", "todo", mapOf(Wire.USER to "3")),
-        ),
+        surfaces = listOf(Wire.surface("mon", "Ops", "system_monitor", mapOf(Wire.USER to "1"))),
         bots = listOf(
             Wire.bot("b1", "Happy", Wire.agent("ab1")),
             Wire.bot("bs", "Chief", Wire.agent("abs"), orderKey = "0").with("kind", "shared"),
@@ -48,25 +44,22 @@ class AgentDrawerTest {
     private val feed = AgentFeed.derive(AgentHomeLayoutTest.catalog(bootstrap), feedUnread = 3, plugins = true, pipelines = true)
 
     @Test
-    fun theDrawerListsHomesPlacesInItsOrderThenTheOtherSurfaces() {
+    fun theDrawerListsHomesPlacesInItsOrderAndNoSurface() {
         val items = AgentDrawerItems.of(feed)
+        // Desktop's first group: a Surface the person joined is no item; the shared bot stays on home.
         assertEquals(
-            listOf(MainPanelKey.FEED, MainPanelKey.ARTIFACTS, MainPanelKey.DOCUMENTS, MainPanelKey.TODOS, MainPanelKey.PLUGINS, MainPanelKey.PIPELINES),
+            listOf(MainPanelKey.FEED, MainPanelKey.ARTIFACTS, MainPanelKey.PLUGINS, MainPanelKey.PIPELINES),
             items.places.map { it.panelKey() },
         )
-        // Documents and todo lists are under their rows; the shared bot stays on home.
-        assertEquals(listOf("cal"), items.surfaces.map { it.id })
     }
 
     @Test
     fun theStacksRootLightsItsItemAndAnythingFromHomeLightsHome() {
         fun selected(root: String?) = AgentDrawerItems.selected(root, feed)
         assertEquals(AgentDrawerItems.HOME, selected(null))
-        assertEquals(MainPanelKey.DOCUMENTS, selected(MainPanelKey.DOCUMENTS))
-        assertEquals(MainPanelKey.surface("cal"), selected(MainPanelKey.surface("cal")))
-        // A document or todo list opened straight (search, a link) is in its section.
-        assertEquals(MainPanelKey.DOCUMENTS, selected(MainPanelKey.surface("doc")))
-        assertEquals(MainPanelKey.TODOS, selected(MainPanelKey.surface("list")))
+        assertEquals(MainPanelKey.ARTIFACTS, selected(MainPanelKey.ARTIFACTS))
+        // A Surface opened straight (search, a link) is opened from home.
+        assertEquals(AgentDrawerItems.HOME, selected(MainPanelKey.surface("mon")))
         assertEquals(MainPanelKey.SETTINGS, selected(MainPanelKey.SETTINGS))
         assertEquals(AgentDrawerItems.HOME, selected(MainPanelKey.conversation("at1")))
     }
@@ -86,21 +79,20 @@ class AgentDrawerTest {
         val accounts = AccountMenu(listOf(AccountMenuEntry("c1", "Studio", agent = true, active = true), AccountMenuEntry("c2", "Laptop", agent = true, active = false)))
         rule.setHappyContent {
             AgentDrawer(
-                name = "Studio", accounts = accounts, items = AgentDrawerItems.of(feed), selected = MainPanelKey.DOCUMENTS,
+                name = "Studio", accounts = accounts, items = AgentDrawerItems.of(feed), selected = MainPanelKey.ARTIFACTS,
                 onSwitchAccount = { picked += "switch:$it" }, onAdd = {}, onCloud = null,
                 onHome = { picked += "home" }, onPlace = { picked += it.panelKey().orEmpty() }, onSettings = { picked += "settings" },
             )
         }
         rule.onNodeWithText("Studio").assertExists()
-        rule.node(AgentDrawerTags.item(MainPanelKey.DOCUMENTS)).assertIsSelected()
+        rule.node(AgentDrawerTags.item(MainPanelKey.ARTIFACTS)).assertIsSelected()
         rule.node(AgentDrawerTags.item(AgentDrawerItems.HOME)).assertIsNotSelected()
         rule.onNodeWithText("3").assertExists()
         rule.node(AgentDrawerTags.item(AgentDrawerItems.HOME)).performClick()
-        rule.node(AgentDrawerTags.item(MainPanelKey.TODOS)).performClick()
-        rule.node(AgentDrawerTags.item(MainPanelKey.surface("cal"))).performClick()
+        rule.node(AgentDrawerTags.item(MainPanelKey.PLUGINS)).performClick()
         rule.node(AgentDrawerTags.SETTINGS).performClick()
         rule.node(AgentDrawerTags.HEADER).performClick()
         rule.node(AccountMenuTags.entry("c2")).performClick()
-        assertEquals(listOf("home", MainPanelKey.TODOS, MainPanelKey.surface("cal"), "settings", "switch:c2"), picked)
+        assertEquals(listOf("home", MainPanelKey.PLUGINS, "settings", "switch:c2"), picked)
     }
 }

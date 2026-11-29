@@ -19,7 +19,7 @@ sealed interface AgentFeedRow {
         override val key get() = "artifacts"
     }
 
-    /** Desktop's Plugins row under TODOs, where the connection has plugins: those installed and the rest it offers. */
+    /** Desktop's Plugins row under Artifacts, where the connection has plugins: those installed and the rest it offers. */
     data object Plugins : AgentFeedRow {
         override val key get() = "plugins"
     }
@@ -33,18 +33,10 @@ sealed interface AgentFeedRow {
     data class Feed(val unread: Int) : AgentFeedRow {
         override val key get() = "feed"
     }
-    /** Desktop's fixed Documents row: a page of every document Surface, joined or not; home lists none as a row. */
-    data object Documents : AgentFeedRow { override val key get() = "documents" }
-
-    /** Desktop's fixed TODOs row, under Documents: a page of every todo list, joined or not; home lists none as a row. */
-    data object Todos : AgentFeedRow { override val key get() = "todos" }
-
     /**
-     * A Surface the person joined: a calendar, a system monitor, a vault or
-     * a chat ([type]); a document or a todo list only as search finds it,
-     * home having them under [Documents] and [Todos]. It opens on its own
-     * page. A [locked] vault is listed for the team, but the person's role
-     * can't open it.
+     * A Surface: a system monitor, a vault or a chat ([type]), as search
+     * finds it; home lists none. It opens on its own page. A [locked] vault
+     * is listed for the team, but the person's role can't open it.
      */
     data class Surface(val id: String, val name: String, val type: String, val locked: Boolean = false) : AgentFeedRow {
         override val key get() = "surface-$id"
@@ -109,10 +101,10 @@ sealed interface AgentFeedRow {
     }
 }
 
-/** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Plugins, Pipelines, Documents or TODOs. */
+/** One of home's fixed places, a page of the phone's own: Activity, Artifacts, Plugins or Pipelines. */
 val AgentFeedRow.homePage: Boolean
     get() = this is AgentFeedRow.Feed || this == AgentFeedRow.Artifacts || this == AgentFeedRow.Plugins ||
-        this == AgentFeedRow.Pipelines || this == AgentFeedRow.Documents || this == AgentFeedRow.Todos
+        this == AgentFeedRow.Pipelines
 
 enum class ConversationKind { Bot, Task, Project, Subtask }
 
@@ -154,8 +146,6 @@ enum class AgentFeedSection(val key: String) { Places("places"), Bots("bots"), T
 data class AgentFeed(
     val loaded: Boolean = false,
     val rows: List<AgentFeedRow> = emptyList(),
-    /** The joined documents and todo lists, in the person's order: listed under [AgentFeedRow.Documents] and [AgentFeedRow.Todos], not as rows. */
-    val lists: List<AgentFeedRow.Surface> = emptyList(),
 ) {
     val conversations: List<AgentFeedRow.Conversation> get() = rows.filterIsInstance<AgentFeedRow.Conversation>()
 
@@ -170,35 +160,32 @@ data class AgentFeed(
         /**
          * iOS's home (SidebarRows.swift), in the agent's own orders, never
          * by activity, so nothing moves while nothing is done: desktop's places
-         * (Activity, Artifacts, Documents, TODOs, Plugins, Pipelines; the
-         * phone's drawer's order), the
-         * other Surfaces the person joined (in their own order; documents and
-         * todo lists go to [lists]) and Happy Cloud's shared bot
+         * (Activity, Artifacts, Plugins, Pipelines; the phone's drawer's
+         * order) and Happy Cloud's shared bot
          * ([BotKind.Shared]), then the other bots
          * (catalog order), then the tasks in the person's list (their
          * order), then the projects, each a folder over its root
          * workspace's conversations, then each worktree's folder over its
          * own. Under each conversation, its active subtasks, at most two
          * levels (API.md, "Agents"); a worktree a bot's or task's subtask
-         * works in is listed under that subtask only. Archived ones, hidden
-         * subagents and Stem Cells' Surfaces are left out, and the projects
-         * altogether while the person hides them on the desktop
-         * ([AgentCatalog.projectsHidden]), and the Surfaces being left
-         * ([leaving]), gone at once while the agent is asked. What this
-         * phone has on its way ([intents]) shows already: a chat read has
-         * no dot, a task, bot, subtask or Surface archived or left is gone,
-         * a task or bot renamed wears its new name.
+         * works in is listed under that subtask only. Archived ones and
+         * hidden subagents are left out, and the projects altogether while
+         * the person hides them on the desktop
+         * ([AgentCatalog.projectsHidden]). Surfaces are no rows (desktop
+         * c17b54ce): they open from links and search. What this phone has
+         * on its way ([intents]) shows already: a chat read has no dot, a
+         * task, bot or subtask archived is gone, a task or bot renamed
+         * wears its new name.
          */
         fun derive(
             catalog: AgentCatalog,
-            leaving: Set<String> = emptySet(),
             git: Map<String, WorkspaceLineChanges> = emptyMap(),
             intents: IntentOverlay = IntentOverlay(),
             /** The Feed's unread count; null where there is no Feed. */
             feedUnread: Int? = null,
             /** Team members read so far ([TeamDirectory]), whose faces their tasks wear. */
             users: Map<String, TeamUser> = emptyMap(),
-            /** The connection has plugins: a Plugins row under TODOs. */
+            /** The connection has plugins: a Plugins row under Artifacts. */
             plugins: Boolean = false,
             /** The server runs pipelines: a Pipelines row under Plugins. */
             pipelines: Boolean = false,
@@ -206,7 +193,6 @@ data class AgentFeed(
             if (!catalog.loaded) return Empty
             val removed = intents.removed
             val rows = ArrayList<AgentFeedRow>()
-            val lists = ArrayList<AgentFeedRow.Surface>()
             val shown = HashSet<String>()
 
             fun active(resource: JsonObject) = resource["archivedAt"].isNullish() &&
@@ -299,30 +285,12 @@ data class AgentFeed(
 
             // Happy Cloud's shared bot is a place of its own, the last of them; only owners are sent one.
             val (shared, listed) = bots.partition { BotKind.of(it) == BotKind.Shared }
-            // The drawer's order (Steve): Activity, Artifacts, Documents, TODOs, then Plugins and Pipelines.
+            // The drawer's order (Steve): Activity, Artifacts, then Plugins and Pipelines.
             section(AgentFeedSection.Places) {
                 feedUnread?.let { rows += AgentFeedRow.Feed(it) }
                 rows += AgentFeedRow.Artifacts
-                rows += AgentFeedRow.Documents
-                rows += AgentFeedRow.Todos
                 if (plugins) rows += AgentFeedRow.Plugins
                 if (pipelines) rows += AgentFeedRow.Pipelines
-                catalog.surfaces.values
-                    .filter { it.string("status") != "archived" && it["archivedAt"].isNullish() }
-                    .mapNotNull { surface ->
-                        // A computer with no Happy account has one person, with no ID on either side (iOS SidebarRows).
-                        val member = (surface["members"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-                            .firstOrNull { it.string("userId") == catalog.userId } ?: return@mapNotNull null
-                        surface to member.string("orderKey").orEmpty()
-                    }
-                    .sortedWith(compareBy({ it.second }, { it.first.string("id") }))
-                    .forEach { (surface, _) ->
-                        val id = surface.string("id")?.takeIf { it !in leaving && it !in removed } ?: return@forEach
-                        val type = surface.string("type").orEmpty()
-                        val locked = Surface.parse(surface)?.showsLock == true
-                        val row = AgentFeedRow.Surface(id, surface.string("name").orEmpty(), type, locked)
-                        if (type == SurfaceType.DOCUMENT || type == SurfaceType.TODO) lists += row else rows += row
-                    }
                 shared.forEach(::botRows)
             }
             section(AgentFeedSection.Bots) { listed.forEach(::botRows) }
@@ -371,7 +339,7 @@ data class AgentFeed(
                     folderActivity(projectAt)
                 }
             }
-            return AgentFeed(loaded = true, rows = rows, lists = lists)
+            return AgentFeed(loaded = true, rows = rows)
         }
 
         private val byOrderKey = compareBy<JsonObject>({ it.string("orderKey") ?: "\uFFFF" }, { it.string("id") ?: it.string("taskId") })

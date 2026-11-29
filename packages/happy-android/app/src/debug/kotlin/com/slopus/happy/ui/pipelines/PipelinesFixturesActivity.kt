@@ -186,9 +186,8 @@ class PipelinesFixturesActivity : ComponentActivity() {
                                     items = listOfNotNull(
                                         AgentHomeItem.Gap(AgentFeedSection.Places, first = true),
                                         AgentHomeItem.Row(AgentFeedRow.Artifacts, first = true, last = false),
-                                        AgentHomeItem.Row(AgentFeedRow.Plugins, first = false, last = false),
-                                        AgentHomeItem.Row(AgentFeedRow.Pipelines, first = false, last = false).takeIf { !off },
-                                        AgentHomeItem.Row(AgentFeedRow.Todos, first = false, last = true),
+                                        AgentHomeItem.Row(AgentFeedRow.Plugins, first = false, last = off),
+                                        AgentHomeItem.Row(AgentFeedRow.Pipelines, first = false, last = true).takeIf { !off },
                                     ),
                                     state = rememberLazyListState(),
                                     onOpen = {},

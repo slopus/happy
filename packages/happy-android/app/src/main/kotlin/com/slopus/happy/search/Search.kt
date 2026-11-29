@@ -16,7 +16,9 @@ import kotlinx.serialization.json.jsonObject
  * Result types): its [key] (`<type>:<id>`, the same one the phone's own
  * search gives it), its 1-based [rank] in the daemon's whole list, and the
  * fields its row shows. Skills (`skill`) have no page on the phone, so
- * they are left out as types it doesn't know are.
+ * they are left out as types it doesn't know are. A document's, todo's or
+ * calendar event's `surfaceId` is the artifact that holds it (the wire's
+ * `artifactId`, which it repeats).
  */
 @Immutable
 sealed interface SearchHit {

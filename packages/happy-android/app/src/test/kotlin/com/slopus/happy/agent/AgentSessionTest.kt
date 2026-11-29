@@ -1336,8 +1336,8 @@ class AgentSessionTest {
         }.session(id)!!
     }
 
-    /** The joined Surfaces home holds: its rows', then the documents and todo lists under Documents and TODOs. */
-    private fun surfaces(session: AgentSession) = session.feed.value.let { feed -> feed.rows.filterIsInstance<AgentFeedRow.Surface>() + feed.lists }.map { it.id }
+    /** The Surfaces the person is in, as the phone holds them, what is on its way included. */
+    private fun surfaces(session: AgentSession) = session.surfaces.value.let { catalog -> catalog.surfaces.filter(catalog::joined) }.map { it.id }
 
     @Test
     fun refreshingSurfacesMergesVersionsAndRetainsAccessibleUnjoinedInstances() = runBlocking {
@@ -1351,31 +1351,6 @@ class AgentSessionTest {
         eventually({ session.surfaces.value.surfaces.size }) { it == 3 }
         assertEquals("Groceries", session.surfaces.value["s1"]?.name)
         assertEquals("Team notes", session.surfaces.value["s2"]?.name)
-    }
-
-    @Test
-    fun aSurfaceWrittenDuringRefreshCannotBeRolledBackByThatRead() = runBlocking {
-        agent.bootstrap = Wire.bootstrap(surfaces = listOf(Wire.surface("s1", "Groceries", "todo").with("version", "01")))
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-        val session = sessions(transport = { object : Transport by agent {
-            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
-                if (path != "/v0/surfaces") return agent.request(method, path, credential, body, headers, category)
-                val response = if (method == "GET") {
-                    started.complete(Unit); release.await()
-                    buildJsonObject { put("surfaces", kotlinx.serialization.json.JsonArray(listOf(Wire.surface("s1", "Older read", "todo").with("version", "02")))) }
-                } else buildJsonObject { put("surface", Wire.surface("s1", "Latest answer", "todo").with("version", "03")) }
-                return TransportResponse(200, body = response.toString().toByteArray())
-            }
-        } }).session(id)!!
-        eventually({ session.surfaces.value.loaded }) { it }
-        val reading = async { session.refreshSurfaces() }
-        started.await()
-        session.createSurface("todo", "Latest answer", "s1")
-        release.complete(Unit)
-        assertTrue(reading.await())
-        eventually({ session.surfaces.value["s1"]?.name }) { it == "Latest answer" }
-        assertEquals("03", session.surfaces.value["s1"]?.version)
     }
 
     @Test

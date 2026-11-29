@@ -134,7 +134,7 @@ private fun AgentArtifacts(graph: AppGraph, nav: NavHostController, route: Agent
     val status = session?.status?.collectAsStateWithLifecycle()?.value
     val syncing = session?.isSyncing?.collectAsStateWithLifecycle()?.value ?: false
     val link = rememberShownLinkState(if (session == null) LinkState.Online else status.linkState(syncing, rememberNetworkPath()))
-    val makes = session?.collaborativeArtifactsAvailable?.collectAsStateWithLifecycle()?.value == true
+    val writes = session?.permissions?.collectAsStateWithLifecycle()?.value?.canWrite == true
     com.slopus.happy.ui.feed.WithPictures(graph, route.connectionId) { ArtifactsScreen(
         state = state,
         onBack = { nav.popBackStack() },
@@ -143,7 +143,7 @@ private fun AgentArtifacts(graph: AppGraph, nav: NavHostController, route: Agent
         link = link,
         covers = session?.feedCovers,
         shareLink = { HappyShareLinks.format(HappyLink.Reference(HappyReferenceKind.Artifact, it.id), instanceId(graph, route.connectionId)) },
-        onNew = if (session == null || !makes) null else { type, title ->
+        onNew = if (session == null || !writes) null else { type, title ->
             val artifact = ArtifactClient(session.client).create(type, title)
             session.artifacts.known(artifact)
             artifact["id"].str?.let { nav.navigate(ArtifactRoute(route.connectionId, it, type = type, title = title)) }
@@ -183,7 +183,7 @@ private class ArtifactHolder(session: AgentSession?, route: ArtifactRoute, resou
  * the artifact first.
  */
 @Composable
-private fun ArtifactEntry(graph: AppGraph, nav: NavHostController, route: ArtifactRoute) {
+internal fun ArtifactEntry(graph: AppGraph, nav: NavHostController, route: ArtifactRoute) {
     val session = remember(route.connectionId) { graph.agentSessions.session(route.connectionId) }
     // Opened: its Feed entry is seen (iOS `ArtifactViewController`).
     LaunchedEffect(session, route.artifactId) { session?.feedLibrary?.seen(FeedSubject.artifact(route.artifactId)) }
@@ -258,15 +258,15 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
                 }),
                 fileReader = { file, progress ->
                     val version = loader.version ?: throw IllegalStateException("not read")
-                    ArtifactClient(session!!.client).bytes(route.artifactId, version.number, file.path, chunk = ArtifactClient.PROGRESS_CHUNK, progress = progress)
+                    ArtifactClient(session.client).bytes(route.artifactId, version.number, file.path, chunk = ArtifactClient.PROGRESS_CHUNK, progress = progress)
                 },
                 artifactKey = "artifact-${route.artifactId}",
-                references = session?.references?.references,
+                references = session.references?.references,
                 resolve = { text, references -> HappyReferences.markdown(text, references, here = session::isHere, labels = true) },
                 openApp = { url -> opener.open(url) },
                 // The artifact itself, not one file of it a link opened.
-                onDelete = if (route.path == null) ({ ArtifactClient(session!!.client).delete(route.artifactId) }) else null,
-                genUiSecrets = session?.client?.let { GenUiSecretApi(it) },
+                onDelete = if (route.path == null) ({ ArtifactClient(session.client).delete(route.artifactId) }) else null,
+                genUiSecrets = GenUiSecretApi(session.client),
                 onOpenPlugin = if (plugins) ({ id -> nav.openPlugin(route.connectionId, id) }) else null,
                 more = if (route.path != null) null else ({
                     val catalog by session.artifacts.state.collectAsStateWithLifecycle()

@@ -26,8 +26,6 @@ data class AgentInfo(
     val features: Boolean = false,
     /** Health's `capabilities.providerSignIn`: accounts sign in to a credential the agent owns (Settings › Inference). */
     val providerSignIn: Boolean = false,
-    /** Health's `capabilities.collaborativeArtifacts`: todo lists, documents and calendars are artifacts, made from the Artifacts page. */
-    val collaborativeArtifacts: Boolean = false,
     /** Health's `capabilities.artifactImages`: an artifact may carry a picture of its own, set and removed from its page. */
     val artifactImages: Boolean = false,
 )
@@ -55,7 +53,7 @@ object AgentIdentity {
     private const val MAX_AVATAR_BYTES = 8 * 1024 * 1024
 
     @Serializable private class Version(val protocol: Int, val daemon: String? = null)
-    @Serializable private class Capabilities(val webSocketTunnels: Boolean = false, val search: Boolean = false, val plugins: Boolean = false, val pipelines: Boolean = false, val features: Boolean = false, val providerSignIn: Boolean = false, val collaborativeArtifacts: Boolean = false, val artifactImages: Boolean = false)
+    @Serializable private class Capabilities(val webSocketTunnels: Boolean = false, val search: Boolean = false, val plugins: Boolean = false, val pipelines: Boolean = false, val features: Boolean = false, val providerSignIn: Boolean = false, val artifactImages: Boolean = false)
     @Serializable private class Health(val ready: Boolean, val version: Version, val capabilities: Capabilities? = null, val instanceId: String? = null)
     @Serializable private class Avatar(val thumbhash: String? = null)
     @Serializable private class Node(val name: String, val avatar: Avatar? = null)
@@ -106,7 +104,6 @@ object AgentIdentity {
             pipelines = health.capabilities?.pipelines == true,
             features = health.capabilities?.features == true,
             providerSignIn = health.capabilities?.providerSignIn == true,
-            collaborativeArtifacts = health.capabilities?.collaborativeArtifacts == true,
             artifactImages = health.capabilities?.artifactImages == true,
         )
     }
@@ -160,7 +157,6 @@ object AgentIdentity {
             pipelines = state?.capabilities?.pipelines == true,
             features = state?.capabilities?.features == true,
             providerSignIn = state?.capabilities?.providerSignIn == true,
-            collaborativeArtifacts = state?.capabilities?.collaborativeArtifacts == true,
             artifactImages = state?.capabilities?.artifactImages == true,
         )
     }

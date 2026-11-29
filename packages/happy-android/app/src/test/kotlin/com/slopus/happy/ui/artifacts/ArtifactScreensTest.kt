@@ -33,13 +33,8 @@ import com.slopus.happy.artifacts.ArtifactFile
 import com.slopus.happy.artifacts.ArtifactRef
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
-import com.slopus.happy.conversation.Todo
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.components.LocalImageLoader
-import com.slopus.happy.ui.connection.AgentPlacesTags
-import com.slopus.happy.ui.connection.PlaceRead
-import com.slopus.happy.ui.connection.SurfaceBody
-import com.slopus.happy.ui.connection.SurfaceScreen
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import kotlinx.coroutines.CoroutineScope
@@ -377,44 +372,5 @@ class ArtifactScreensTest {
         shot("artifact-unavailable")
         ui = ArtifactUi.Loading
         rule.node(PlaceTags.LOADER).assertExists()
-    }
-
-    @Test fun aTodoSurfaceTakesANewOne() {
-        val added = mutableListOf<String>()
-        val todos = listOf(Todo("t1", "Eggs", false), Todo("t2", "Bread from the good bakery on the corner", false), Todo("t3", "Milk", true))
-        rule.setHappyContent { SurfaceScreen("Groceries", PlaceRead.Ready(SurfaceBody.Todos(todos)), {}, { added += it }, {}) }
-        rule.onAllNodesWithTag(AgentPlacesTags.TODO).assertCountEquals(3)
-        shot("surface-todo")
-        rule.node(AgentPlacesTags.TODO_FIELD).performTextInput("Butter")
-        rule.node(AgentPlacesTags.TODO_FIELD).performImeAction()
-        assertEquals(listOf("Butter"), added)
-    }
-
-    @Test fun anEmptyTodoSurfaceAndAWaitingOne() {
-        var read by androidx.compose.runtime.mutableStateOf<PlaceRead<SurfaceBody>>(PlaceRead.Reading)
-        rule.setHappyContent(dark = true) { SurfaceScreen("Groceries", read, {}, {}, {}) }
-        rule.node(PlaceTags.LOADER).assertExists()
-        read = PlaceRead.Ready(SurfaceBody.Todos(emptyList()))
-        rule.onNodeWithText("Nothing here yet.").assertExists()
-        shot("surface-todo-empty-dark")
-    }
-
-    @Test fun aDocumentSurfaceIsReadOnly() {
-        rule.setHappyContent {
-            SurfaceScreen("Launch plan", PlaceRead.Ready(SurfaceBody.Document("# Launch plan\n\nWhat ships, and when.\n\n- **Monday**: preview\n- **Thursday**: everyone")), {}, {}, {})
-        }
-        rule.node(AgentPlacesTags.DOCUMENT).assertExists()
-        rule.onAllNodesWithTag(AgentPlacesTags.TODO_FIELD).assertCountEquals(0)
-        shot("surface-document")
-    }
-
-    @Test fun anEmptyDocumentAndAnotherKind() {
-        var body by androidx.compose.runtime.mutableStateOf<SurfaceBody>(SurfaceBody.Document("  \n"))
-        rule.setHappyContent { SurfaceScreen("Notes", PlaceRead.Ready(body), {}, {}, {}) }
-        rule.onNodeWithText("This document is empty.").assertExists()
-        shot("surface-document-empty")
-        body = SurfaceBody.Elsewhere
-        rule.onNodeWithText("Open this on your computer to use it.").assertExists()
-        shot("surface-other")
     }
 }

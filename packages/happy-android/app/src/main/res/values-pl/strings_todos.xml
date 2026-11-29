@@ -1,6 +1,4 @@
 <resources>
-    <string name="todo_create_failed_title">Nie utworzono</string>
-    <string name="todo_create_failed">Nie udało się utworzyć. %1$s</string>
     <string name="todo_empty">Tu jeszcze nic nie ma. Co trzeba zrobić?</string>
     <string name="todo_loading">Wczytywanie zadań…</string>
     <string name="todo_missing">Nie ma tu tej listy zadań. Może należeć do Happy Agent, z którym ten agent nie może się połączyć.</string>
@@ -36,14 +34,4 @@
     <string name="todo_history_restored">Przywrócono</string>
     <string name="todo_history_moved">Przeniesiono</string>
     <string name="todo_history_changed_and">Zmieniono i %1$s</string>
-    <string name="todo_new_list">Nowa lista zadań</string>
-    <string name="todo_new_document">Nowy dokument</string>
-    <string name="todo_no_lists">Nie ma jeszcze list zadań. Naciśnij +, aby utworzyć listę.</string>
-    <string name="todo_loading_lists">Wczytywanie list zadań…</string>
-    <string name="todo_unsupported">Ten Happy Agent nie obsługuje list zadań.</string>
-    <string name="surface_lists_documents">Dokumenty</string>
-    <string name="surface_lists_todos">Zadania</string>
-    <string name="document_lists_empty">Nie ma jeszcze dokumentów. Naciśnij +, aby utworzyć dokument.</string>
-    <string name="document_lists_loading">Wczytywanie dokumentów…</string>
-    <string name="document_lists_unsupported">Ten Happy Agent nie obsługuje dokumentów.</string>
 </resources>

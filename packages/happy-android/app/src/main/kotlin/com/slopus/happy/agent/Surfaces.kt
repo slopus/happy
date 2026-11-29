@@ -21,9 +21,6 @@ internal fun AgentCatalog.withSurfaceIntents(intents: List<Intent>): AgentCatalo
 
 /** The Surface kinds the computer makes (happy-agent-client `protocol/surfaces.ts`); the wire may add more. */
 object SurfaceType {
-    const val TODO = "todo"
-    const val DOCUMENT = "document"
-    const val CALENDAR = "calendar"
     const val SYSTEM_MONITOR = "system_monitor"
     const val VAULT = "vault"
     const val CHAT = "chat"

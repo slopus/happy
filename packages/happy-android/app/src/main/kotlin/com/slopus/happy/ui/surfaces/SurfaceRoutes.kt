@@ -9,6 +9,7 @@ import com.slopus.happy.agent.AgentCatalog
 import com.slopus.happy.agent.Surface
 import com.slopus.happy.agent.SurfaceType
 import com.slopus.happy.agent.string
+import com.slopus.happy.ui.artifacts.ArtifactEntry
 import com.slopus.happy.ui.artifacts.ArtifactRoute
 import com.slopus.happy.ui.conversation.ConversationRoute
 import com.slopus.happy.ui.documents.DocumentHistoryScreen
@@ -30,7 +31,7 @@ import kotlinx.serialization.json.JsonObject
 fun NavGraphBuilder.surfaceRoutes(graph: AppGraph, nav: NavHostController) {
     page<SurfaceRoute> { entry ->
         val route = entry.toRoute<SurfaceRoute>()
-        SurfaceScreens(graph, route, onBack = { nav.popBackStack() }, open = { nav.navigate(it) })
+        SurfaceScreens(graph, route, onBack = { nav.popBackStack() }, open = { nav.navigate(it) }) { ArtifactEntry(graph, nav, it) }
     }
     page<DocumentHistoryRoute> { entry ->
         val route = entry.toRoute<DocumentHistoryRoute>()
@@ -51,8 +52,8 @@ fun NavGraphBuilder.surfaceRoutes(graph: AppGraph, nav: NavHostController) {
 }
 
 /**
- * Opens a Surface, from wherever it is named (home's row, a Surfaces list,
- * a `happy://surfaces/<id>` link): the screen at once, and a Surface the
+ * Opens a Surface, from wherever it is named (search, a
+ * `happy://surfaces/<id>` link): the screen at once, and a Surface the
  * person isn't in joined on the way (desktop de78af49's
  * `happyAgentRouterSurfaceOpen`), so it takes its place in their list. A
  * refused join is said on the Surface, which stays open.
@@ -64,6 +65,11 @@ fun NavHostController.openSurface(graph: AppGraph, connectionId: String, surface
     surface?.let { surfaceTarget(connectionId, it, session.catalog.value) }?.let {
         session.joinSurface(surfaceId)
         navigate(it)
+        return
+    }
+    // No Surface by that id: a document, todo list or calendar, now an artifact under the same id (API.md).
+    if (surface == null && session?.surfaces?.value?.loaded == true) {
+        navigate(ArtifactRoute(connectionId, surfaceId))
         return
     }
     navigate(SurfaceRoute(connectionId, surfaceId, surface?.name.orEmpty()))

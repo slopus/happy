@@ -11,11 +11,7 @@
     <string name="agent_home_update_required">Ten agent wymaga nowszej wersji Happy. Zaktualizuj aplikację, aby z niego korzystać.</string>
     <string name="agent_artifacts_untitled">Bez tytułu</string>
     <string name="agent_surface_add_todo">Dodaj zadanie</string>
-    <string name="agent_surface_no_todos">Na razie nic tu nie ma.</string>
-    <string name="agent_surface_todo_done">zrobione</string>
-    <string name="agent_surface_empty_document">Ten dokument jest pusty.</string>
     <string name="agent_surface_open_on_computer">Otwórz to na komputerze, aby z tego korzystać.</string>
-    <string name="agent_surface_failed">Nie udało się tego odczytać</string>
     <string name="agent_search_clear">Wyczyść</string>
     <string name="agent_search_actions">Szybkie akcje</string>
     <string name="agent_search_open_settings">Otwórz ustawienia</string>
@@ -34,12 +30,6 @@
     <string name="agent_search_by_agent">Agent</string>
     <string name="agent_search_task_not_joined">Zadanie, do którego nie dołączono</string>
     <string name="agent_search_not_joined">nie dołączono</string>
-    <plurals name="agent_search_open_todos">
-        <item quantity="one">%d otwarte</item>
-        <item quantity="few">%d otwarte</item>
-        <item quantity="many">%d otwartych</item>
-        <item quantity="other">%d otwartego</item>
-    </plurals>
     <string name="agent_settings_edit_name">Zmień nazwę agenta</string>
     <string name="agent_settings_edit_avatar">Zmień awatar agenta</string>
     <string name="agent_settings_edit_name_prefix">"Zmień swoją nazwę na "</string>

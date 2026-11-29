@@ -832,6 +832,3 @@ data class SecretSummary(
         }
     }
 }
-
-/** One todo of a todo list Surface. */
-data class Todo(val id: String, val text: String, val done: Boolean)

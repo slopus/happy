@@ -29,6 +29,7 @@ import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.ConversationKind
+import com.slopus.happy.R
 import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.ui.SettingsRoute
 import com.slopus.happy.ui.connection.AgentConnectionSettingsScreen
@@ -39,6 +40,7 @@ import com.slopus.happy.ui.settings.AboutInfo
 import com.slopus.happy.ui.settings.SettingsProfile
 import androidx.compose.ui.test.performScrollTo
 import com.slopus.happy.ui.RetainedNavHost
+import com.slopus.happy.ui.artifacts.AgentArtifactsRoute
 import com.slopus.happy.ui.artifacts.PlaceScaffold
 import com.slopus.happy.ui.backStackEntries
 import com.slopus.happy.ui.backdrop
@@ -61,10 +63,6 @@ import com.slopus.happy.ui.tablet.MainPanelKey
 import com.slopus.happy.ui.tablet.MainPanelTags
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.ThemePreference
-import com.slopus.happy.ui.todos.DocumentListsRoute
-import com.slopus.happy.ui.todos.SurfaceList
-import com.slopus.happy.ui.todos.SurfaceListEntry
-import com.slopus.happy.ui.todos.SurfaceListsContent
 import kotlinx.coroutines.launch
 import org.junit.Rule
 import org.junit.Test
@@ -96,10 +94,7 @@ class PhoneDrawerDeviceShots {
             AgentFeedRow.Section(AgentFeedSection.Places),
             AgentFeedRow.Feed(2),
             AgentFeedRow.Artifacts,
-            AgentFeedRow.Documents,
-            AgentFeedRow.Todos,
             AgentFeedRow.Plugins,
-            AgentFeedRow.Surface("cal", "Team calendar", "calendar"),
             AgentFeedRow.Surface("vault", "Company Drive", "vault"),
             AgentFeedRow.Conversation("chief", "Chief of Staff", ConversationKind.Bot, 0, seed = "chief", happy = true),
             AgentFeedRow.Section(AgentFeedSection.Bots),
@@ -113,7 +108,6 @@ class PhoneDrawerDeviceShots {
             AgentFeedRow.Conversation("proj-1", "Android home feed", ConversationKind.Project, 1),
         ),
     )
-    private val documents = listOf(SurfaceListEntry("d1", "Launch plan"), SurfaceListEntry("d2", "Meeting notes"), SurfaceListEntry("d3", "Onboarding guide"))
     private val accounts = AccountMenu(listOf(AccountMenuEntry("fx-connection", "Studio", agent = true, active = true)))
 
     @Test fun light() = walk(dark = false)
@@ -147,7 +141,7 @@ class PhoneDrawerDeviceShots {
                                 onHome = { close(); panel.showHome() },
                                 onPlace = { row ->
                                     close()
-                                    if (row == AgentFeedRow.Documents) panel.drawerOpener.open(row.panelKey()) { nav.navigate(DocumentListsRoute("fx")) }
+                                    if (row == AgentFeedRow.Artifacts) panel.drawerOpener.open(row.panelKey()) { nav.navigate(AgentArtifactsRoute("fx")) }
                                 },
                                 onSettings = { close(); panel.drawerOpener.open(MainPanelKey.SETTINGS) { nav.navigate(SettingsRoute()) } },
                             )
@@ -156,10 +150,10 @@ class PhoneDrawerDeviceShots {
                         CompositionLocalProvider(LocalMainPanel provides panel) {
                             RetainedNavHost(nav, HomeRoute, rememberNavMotion(), modifier = androidx.compose.ui.Modifier.backdrop(nav)) {
                                 page<HomeRoute> { AgentHomeScreen("Studio", feed, AgentLinkStatus.Connected, accounts, AgentHomeActions({}, {}, {}, {}, {}, {})) }
-                                page<DocumentListsRoute> {
-                                    PlaceScaffold(stringResource(SurfaceList.Documents.title), { nav.popBackStack() }, tag = "document.lists.screen", actions = {
-                                        BarIconButton(Ionicon.Add, stringResource(SurfaceList.Documents.create), {})
-                                    }) { SurfaceListsContent(SurfaceList.Documents, documents, loaded = true, unsupported = false, onOpen = {}, onRefresh = {}) }
+                                page<AgentArtifactsRoute> {
+                                    PlaceScaffold(stringResource(R.string.artifacts_title), { nav.popBackStack() }, tag = "artifacts.screen", actions = {
+                                        BarIconButton(Ionicon.Add, stringResource(R.string.artifact_new), {})
+                                    }) {}
                                 }
                                 page<SettingsRoute> {
                                     AgentConnectionSettingsScreen(
@@ -177,10 +171,10 @@ class PhoneDrawerDeviceShots {
         capture("home-$theme")
         drawerButton().performClick()
         capture("drawer-on-home-$theme")
-        rule.onNode(hasTestTag(AgentDrawerTags.item(MainPanelKey.DOCUMENTS))).performClick()
-        capture("documents-from-drawer-$theme")
+        rule.onNode(hasTestTag(AgentDrawerTags.item(MainPanelKey.ARTIFACTS))).performClick()
+        capture("artifacts-from-drawer-$theme")
         drawerButton().performClick()
-        capture("drawer-on-documents-$theme")
+        capture("drawer-on-artifacts-$theme")
         rule.onNode(hasTestTag(AgentDrawerTags.SETTINGS)).performClick()
         capture("settings-from-drawer-$theme")
         rule.onNode(hasTestTag(PluginsTags.ROW)).performScrollTo()

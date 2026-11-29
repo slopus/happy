@@ -70,8 +70,7 @@ class PluginsFixturesActivity : ComponentActivity() {
                                 items = listOf(
                                     AgentHomeItem.Gap(AgentFeedSection.Places, first = true),
                                     AgentHomeItem.Row(AgentFeedRow.Artifacts, first = true, last = false),
-                                    AgentHomeItem.Row(AgentFeedRow.Plugins, first = false, last = false),
-                                    AgentHomeItem.Row(AgentFeedRow.Todos, first = false, last = true),
+                                    AgentHomeItem.Row(AgentFeedRow.Plugins, first = false, last = true),
                                 ),
                                 state = rememberLazyListState(),
                                 onOpen = {},

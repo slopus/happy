@@ -11,11 +11,7 @@
     <string name="agent_home_update_required">此代理程式需要較新版本的 Happy。請更新 App 後再使用。</string>
     <string name="agent_artifacts_untitled">無標題</string>
     <string name="agent_surface_add_todo">新增待辦</string>
-    <string name="agent_surface_no_todos">這裡還沒有內容。</string>
-    <string name="agent_surface_todo_done">已完成</string>
-    <string name="agent_surface_empty_document">此文件是空的。</string>
     <string name="agent_surface_open_on_computer">請在電腦上開啟以使用。</string>
-    <string name="agent_surface_failed">無法讀取</string>
     <string name="agent_search_clear">清除</string>
     <string name="agent_search_actions">快速動作</string>
     <string name="agent_search_open_settings">開啟設定</string>
@@ -34,9 +30,6 @@
     <string name="agent_search_by_agent">智慧體</string>
     <string name="agent_search_task_not_joined">你未加入的任務</string>
     <string name="agent_search_not_joined">未加入</string>
-    <plurals name="agent_search_open_todos">
-        <item quantity="other">%d 項未完成</item>
-    </plurals>
     <string name="agent_settings_edit_name">變更代理程式名稱</string>
     <string name="agent_settings_edit_avatar">變更代理程式頭像</string>
     <string name="agent_settings_edit_name_prefix">把你的名字改成</string>

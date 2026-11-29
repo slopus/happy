@@ -350,29 +350,6 @@ class TodoLibraryTest {
         eventually { watcher.state.deleted.map { it.text } == listOf("Old") && watcher.state.deletedRead }
         account.library.restore(surfaceId, a2)
         eventually { watcher.state.active.map { it.text } == listOf("Milk", "Old") }
-        assertEquals(mapOf(surfaceId to 2), account.library.outstanding(listOf(surfaceId)))
-    }
-
-    @Test
-    fun indexCountsFollowOfflineChangesAndSurviveWithoutOpeningTheList() = runTest {
-        val server = FakeTodoServer(surfaceId)
-        server.seed(a1, "Milk")
-        server.seed(a2, "# Dairy")
-        val disk = Disk()
-        val account = launch(server, disk)
-        val watcher = watch(account)
-        eventually { !watcher.state.kept && disk.values.isNotEmpty() }
-        server.away = true
-        account.outbox.setOnline(false)
-        val counts = java.util.concurrent.atomic.AtomicReference<Map<String, Int>>(emptyMap())
-        account.scope.launch { account.library.outstandingStates(listOf(surfaceId)).collect(counts::set) }
-        eventually { counts.get() == mapOf(surfaceId to 1) }
-        account.library.setDone(surfaceId, a1, true)
-        eventually { counts.get() == mapOf(surfaceId to 0) && disk.intents.isNotEmpty() }
-        account.scope.cancel()
-        val restarted = launch(server, disk, online = false)
-        eventually { restarted.outbox.pending.value.isNotEmpty() }
-        assertEquals(mapOf(surfaceId to 0), restarted.library.outstanding(listOf(surfaceId)))
     }
 
     @Test

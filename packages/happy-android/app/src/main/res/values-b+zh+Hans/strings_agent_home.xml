@@ -11,11 +11,7 @@
     <string name="agent_home_update_required">此智能体需要更新版本的 Happy。请更新应用后再使用。</string>
     <string name="agent_artifacts_untitled">无标题</string>
     <string name="agent_surface_add_todo">添加待办</string>
-    <string name="agent_surface_no_todos">这里还没有内容。</string>
-    <string name="agent_surface_todo_done">已完成</string>
-    <string name="agent_surface_empty_document">此文档为空。</string>
     <string name="agent_surface_open_on_computer">请在电脑上打开以使用。</string>
-    <string name="agent_surface_failed">无法读取</string>
     <string name="agent_search_clear">清除</string>
     <string name="agent_search_actions">快捷操作</string>
     <string name="agent_search_open_settings">打开设置</string>
@@ -34,9 +30,6 @@
     <string name="agent_search_by_agent">智能体</string>
     <string name="agent_search_task_not_joined">你未加入的任务</string>
     <string name="agent_search_not_joined">未加入</string>
-    <plurals name="agent_search_open_todos">
-        <item quantity="other">%d 项未完成</item>
-    </plurals>
     <string name="agent_settings_edit_name">更改智能体名称</string>
     <string name="agent_settings_edit_avatar">更改智能体头像</string>
     <string name="agent_settings_edit_name_prefix">把你的名字改成</string>

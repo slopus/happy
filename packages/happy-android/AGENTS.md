@@ -505,11 +505,11 @@ win:
   daemon has answered with anything. It is the only search over vaults; a
   vault has none of its own.
   - The phone's half (`localSearch`), at keystroke speed, from what it
-    holds: home's conversations (`agent:`), the catalog's documents
-    (`document:`) and other Surfaces (`surface:`), joined or not
-    (`AgentSearchSources`, read only while search is open), the open todos
-    kept (`todo:`), the kept artifact page (`artifact:`), and home's own
-    pages (`home:`, phone only). Each kind is ranked by desktop's
+    holds: home's conversations (`agent:`), the catalog's Surfaces with a
+    page of their own (`surface:`), joined or not (`AgentSearchSources`,
+    read only while search is open), the kept artifact page (`artifact:`;
+    a document `document:`, the daemon's key for it), and home's own pages
+    (`home:`, phone only). Each kind is ranked by desktop's
     `AgentSearch.rank` (words in any order, a kind's name three below a
     title match, joined before not), then the kinds fused as the daemon
     fuses its providers: by place, then provider order; its best 12 go to
@@ -534,7 +534,7 @@ win:
   - Every found row is a title and desktop's meta under it (66 high): a
     conversation's kind (Bot, Task, Subtask) or, for a project's chat, its
     project and worktree; a Surface's kind; an artifact's type; a todo's
-    list, "Done" first when done; a vault item's vault and path; an
+    list (its artifact's title), "Done" first when done; a vault item's vault and path; an
     event's calendar and day; a message is its words, under its
     conversation, "Agent" when an agent wrote it, and its day. A content
     match's words take that line, on the phone's row too when both found
@@ -2946,8 +2946,8 @@ the wire and state, `ui/viewers/` the slot; words are
   text the minutes grow past their cell over the faces. `+N` is always
   drawn over the faces.
 - **Where:** the chat's bar (`ConversationScreen(viewers)`) and every
-  Surface's bar beside its menu (todo, document, calendar, system monitor,
-  vault, references and the rest).
+  Surface's bar beside its menu (system monitor, vault, references and the
+  rest), and a document's, todo list's or calendar's (`ViewerTarget.artifact`).
 - **Fixture:** debug builds have `ui.viewers.ViewersFixturesActivity`: the
   real store and slot over an in-memory computer (`--es viewers.screen
   chat|todo --es viewers.scene tiers|none|ten|live`). `LiveViewersTest`
@@ -2976,30 +2976,20 @@ picker's square JPEG as base64), Copy link to artifact, and Delete. Every
 change names the version read (`If-Match`), once more over a `409`'s
 `currentVersion`, and the answer goes to the catalog at once
 (`ArtifactCatalogFeed.known`). Any other artifact's viewer has the
-picture items alone in its ⋮. The Artifacts page's + (where health says
-`capabilities.collaborativeArtifacts`) offers New document, New todo list
-and New calendar: a name, then `POST /v0/artifacts` with a client id, and
-the new one opens. A row shows the artifact's picture where it has no
-cover; kinds are desktop's names (Markdown, Document, Todo list,
-Calendar, File). The Feed's entries about them are `artifact` entries: a
-new todo's words are read from `/v0/artifacts/:id/todos/:todoId`.
-
-### Documents and TODOs
-
-Desktop's two sections, the same on every client (Steve): home's places
-have a fixed Documents row then a TODOs row (`AgentFeedRow.Documents`,
-`AgentFeedRow.Todos`) after Artifacts, before Plugins and Pipelines (the
-phone drawer's order), never left or moved. A document or
-todo list is never a home row of its own: the feed keeps the joined ones in
-`AgentFeed.lists` (search's), not in `rows`; other Surface kinds stay rows.
-Nothing stored changes. Each row opens a page (`ui/todos/SurfaceListsScreen`,
-`DocumentListsRoute` / `TodoListsRoute`, `MainPanelKey.DOCUMENTS` / `TODOS`)
-of every Surface of that kind in the catalog, joined or not, by name; a
-todo list's open todos (headings left out) trail it when there are any,
-kept or read once for the page (`TodoLibrary.readOutstanding`). + makes one
-of that kind ("New document", "New todo list") and opens it. An item opens
-the Surface's own page, Back returning to the list; tabs are desktop's
-alone. Search and links open a Surface directly.
+picture items alone in its ⋮. The Artifacts page's + (for a person who
+may write) offers New document, New todo list and New calendar: a name,
+then `POST /v0/artifacts` with a client id, and the new one opens. A row
+shows the artifact's picture where it has no cover; kinds are desktop's
+names (Markdown, Document, Todo list, Calendar, File). The Feed's entries
+about them are `artifact` entries: a new todo's words are read from
+`/v0/artifacts/:id/todos/:todoId`. There is nothing else: no Documents or
+TODOs place, no Surface pages or create paths for them, no fallback for
+an older daemon (desktop f911c0a44). Search finds them as artifacts (a
+document under `document:<id>`, the daemon's key), and a daemon's
+document, todo or calendar event opens its artifact. A
+`happy://surfaces/<id>` the loaded catalog has no Surface by opens
+`ArtifactRoute(id)` (`SurfaceScreens`, `openSurface`): they kept their
+IDs.
 
 ### Phone drawer
 
@@ -3009,11 +2999,9 @@ Material modal navigation drawer from the start edge
 the stack, always in the tree so the stack keeps its place). Its header is
 the open account's picture and name, which opens the account menu
 (`AccountMenuDropdown`: switch, Add, Happy Cloud); then Home, Activity
-(its unread count), Artifacts, Documents, TODOs, Plugins and Pipelines
-where the connection has them, the other joined Surfaces under a divider
-(`AgentDrawerItems`), and Settings at the foot. The item for the stack's
-root is lit; a document or todo list opened straight lights its section,
-anything opened from home lights Home. A pick is the stack's new root over
+(its unread count), Artifacts, Plugins and Pipelines where the connection
+has them (`AgentDrawerItems`), and Settings at the foot. The item for the
+stack's root is lit; anything opened from home lights Home. A pick is the stack's new root over
 home at once (`MainPanel.drawerOpener`, the sidebar's `showRoot`), Home
 pops to home alone (`showHome`), and the drawer closes. Such a root's back
 is the drawer's ☰ (`BackOrSidebarToggle`, `DrawerButton`); system back
@@ -3033,7 +3021,7 @@ A Happy Cloud server's plugins (happy-cluster API.md, "Plugins"; desktop's
 plugin pages). `plugins/` is the wire and state, `ui/plugins/` the pages;
 words are `strings_plugins.xml` in every locale.
 
-- **Where:** home's Plugins row under TODOs (`AgentFeedRow.Plugins`,
+- **Where:** home's Plugins row under Artifacts (`AgentFeedRow.Plugins`,
   `MainPanelKey.PLUGINS` on the tablet), shown while
   `AgentSession.pluginsAvailable`: health's `capabilities.plugins`, kept per
   connection so the row doesn't come and go, and for servers deployed before
@@ -3079,8 +3067,8 @@ daemon sends none, and its bots stay as they were). `agent/Bots.kt` reads it
 
 - **Where:** a `shared` bot (only owners are sent it) is the last row of
   home's places card, after the order there (Activity, Artifacts,
-  Documents, TODOs, Plugins, Pipelines, then the other joined Surfaces),
-  opening its conversation; `personal`
+  Plugins, Pipelines; desktop's first group, no Surface rows), opening its
+  conversation; `personal`
   bots are the Bots section, each `agent` the caller's own conversation.
   Placement follows `kind` alone and editing `editable` alone, never
   `isAdmin` or `systemKey` (any pair of kind and admin reads). An unknown

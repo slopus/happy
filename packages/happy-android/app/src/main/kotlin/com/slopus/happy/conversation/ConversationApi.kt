@@ -374,29 +374,6 @@ open class ConversationApi(
         return call("POST", "/v0/secrets", body)["secret"].obj?.get("id").str ?: throw invalid()
     }
 
-    /** A todo list's active todos, then its completed ones (API.md "Surfaces"). */
-    open suspend fun todos(surfaceId: String): List<Todo> {
-        val path = "/v0/surfaces/todo/${escape(surfaceId)}"
-        fun parse(answer: JsonObject) = answer["todos"].arr.orEmpty().mapNotNull { item ->
-            val o = item.obj ?: return@mapNotNull null
-            Todo(o["id"].str ?: return@mapNotNull null, o["text"].str.orEmpty(), o["status"].str == "completed")
-        }
-        return parse(call("GET", path)) + parse(call("GET", "$path?scope=completed"))
-    }
-
-    /** A new todo at the top of the list; [id] is its retry key. */
-    open suspend fun addTodo(surfaceId: String, id: String, text: String) {
-        call("POST", "/v0/surfaces/todo/${escape(surfaceId)}", buildJsonObject {
-            put("id", id)
-            put("text", text)
-            put("mutationId", clientId())
-        })
-    }
-
-    /** A document as Markdown, its read-only projection. */
-    open suspend fun document(surfaceId: String): String =
-        call("GET", "/v0/surfaces/document/${escape(surfaceId)}")["document"].obj?.get("text").str.orEmpty()
-
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
         private val random = SecureRandom()

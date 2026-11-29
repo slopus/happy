@@ -23,16 +23,13 @@ import org.junit.Test
  */
 class AgentSearchTest {
     @Test
-    fun policyVaultLockReachesHomeAndSearchEvenForWriters() {
+    fun policyVaultLockReachesSearchEvenForWriters() {
         val state = catalog(Wire.bootstrap(surfaces = listOf(
             Wire.surface("policy", "Company policy", "vault").with("policyVault", true).with("access", "write"),
             Wire.surface("ordinary", "Policy", "vault").with("policyVault", false).with("access", "write"),
         )))
-        val home = AgentFeed.derive(state)
-        val locks = home.rows.filterIsInstance<AgentFeedRow.Surface>().associate { it.id to it.locked }
-        assertEquals(mapOf("policy" to true, "ordinary" to false), locks)
-        val search = AgentSearchSources.read(state, home, { null })
-        assertEquals(locks, search.surfaces.associate { it.row.id to it.row.locked })
+        val search = AgentSearchSources.read(state, { null })
+        assertEquals(mapOf("policy" to true, "ordinary" to false), search.surfaces.associate { it.row.id to it.row.locked })
     }
 
     private val feed = AgentFeed.derive(catalog(sample))
@@ -46,8 +43,6 @@ class AgentSearchTest {
             AgentFeedRow.Plugins -> "Plugins"
             AgentFeedRow.Pipelines -> "Pipelines"
             is AgentFeedRow.Feed -> "Activity"
-            AgentFeedRow.Documents -> "Documents"
-            AgentFeedRow.Todos -> "TODOs"
             is AgentFeedRow.Section -> null
         }
     }
@@ -56,7 +51,15 @@ class AgentSearchTest {
         actions = "Quick actions",
         settings = "Settings",
         surfaceType = { if (it == "todo") "Todo list" else it.replaceFirstChar(Char::uppercase) },
-        artifactType = { if (it == "html") "Web page" else it },
+        artifactType = {
+            when (it) {
+                "html" -> "Web page"
+                "rich_document" -> "Document"
+                "todo" -> "Todo list"
+                "calendar" -> "Calendar"
+                else -> it
+            }
+        },
         day = { millis, time, utc -> "day $millis${if (time) " at" else ""}${if (utc) " utc" else ""}" },
     )
 
@@ -94,8 +97,7 @@ class AgentSearchTest {
         assertEquals(listOf("agent:aw1"), found("scroll"))
         // The worktree named for it too opens nothing on the phone, so isn't offered.
         assertTrue(found("happy").none { it.startsWith("project:") })
-        // The best name first: the task that starts with it before the document a word of which does.
-        assertEquals(listOf("agent:at3", "document:s1"), found("plan"))
+        assertEquals(listOf("agent:at3"), found("plan"))
         // Home's own pages, which only the phone has.
         assertEquals(listOf("home:artifacts"), found("artif"))
         assertTrue(found("zzzz").isEmpty())
@@ -147,38 +149,38 @@ class AgentSearchTest {
 
     private val sources = AgentSearchSources(
         surfaces = listOf(
-            AgentSearchSources.Surface(AgentFeedRow.Surface("d2", "Plan for Q3", "document"), joined = false),
-            AgentSearchSources.Surface(AgentFeedRow.Surface("s1", "Launch plan", "document"), joined = true),
-            AgentSearchSources.Surface(AgentFeedRow.Surface("d1", "Plans archive", "document"), joined = true, updatedAt = 50),
-            AgentSearchSources.Surface(AgentFeedRow.Surface("l1", "Planning", "todo"), joined = true, updatedAt = 40),
-            AgentSearchSources.Surface(AgentFeedRow.Surface("c1", "Team", "calendar"), joined = true),
+            AgentSearchSources.Surface(AgentFeedRow.Surface("v2", "Plan vault", "vault"), joined = false),
+            AgentSearchSources.Surface(AgentFeedRow.Surface("v1", "Team", "vault"), joined = true),
         ),
-        todos = listOf(AgentSearchSources.Todo("todo1", "Plan the offsite", AgentFeedRow.Surface("l2", "Errands", "todo"))),
         artifacts = listOf(
+            AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("d1", 1, "rich_document", "Plans archive", followsLatest = true), 50),
+            AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("l1", 1, "todo", "Planning", followsLatest = true), 40),
+            AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("s1", 1, "rich_document", "Launch plan", followsLatest = true)),
             AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("a1", 2, "html", "Sprint plan", followsLatest = true)),
             AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("a2", 1, "markdown", "Notes", followsLatest = true)),
+            AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("c1", 1, "calendar", "Week", followsLatest = true)),
         ),
-        openTodos = mapOf("l1" to 3),
     )
 
     @Test
-    fun aQueryFindsDocumentsTodosArtifactsAndSurfacesRankedAsDesktopRanksThem() {
+    fun aQueryFindsArtifactsAndSurfacesRankedAsDesktopRanksThem() {
         assertEquals(
             listOf(
-                // Names that start with it: the person's own, the latest changed first; then a Surface they aren't in; then a todo.
-                "document:d1", "surface:l1", "agent:at3", "document:d2", "todo:todo1",
-                // A word in the name starts with it.
+                // Names that start with it: the person's own, the latest changed first; then a Surface they aren't in.
+                "document:d1", "artifact:l1", "agent:at3", "surface:v2",
+                // A word in the name starts with it. A document is under the key the daemon finds it by too.
                 "document:s1", "artifact:a1",
             ),
             found("plan", sources),
         )
         val lines = agentSearchResults(feed, "plan", label, words, emptyList(), emptyList(), sources).filterIsInstance<AgentSearchResult.Found>().associate { it.key to it.detail }
-        // Desktop's meta: a list with its open todos, a Surface the person isn't in, a todo's list.
-        assertEquals("Todo list · 3 open", lines["surface:l1"])
-        assertEquals("Document · not joined", lines["document:d2"])
-        assertEquals("Errands", lines["todo:todo1"])
-        // The kind's name finds a Surface; an artifact by its type too.
-        assertEquals(listOf("surface:c1", "surface:s4"), found("calendar", sources))
+        // Desktop's meta: an artifact's type, a Surface the person isn't in.
+        assertEquals("Todo list", lines["artifact:l1"])
+        assertEquals("Document", lines["document:d1"])
+        assertEquals("Vault · not joined", lines["surface:v2"])
+        // The kind's name finds a Surface, below a name that holds the word; an artifact by its type too.
+        assertEquals(listOf("surface:v2", "surface:v1"), found("vault", sources))
+        assertEquals(listOf("artifact:c1"), found("calendar", sources))
         assertEquals(listOf("artifact:a1"), found("web page", sources))
         // Nothing typed: none of it.
         assertTrue(agentSearchResults(feed, "", label, words, emptyList(), emptyList(), sources).all { it is AgentSearchResult.Home })
@@ -190,19 +192,19 @@ class AgentSearchTest {
             "plan",
             listOf(
                 SearchHit.VaultFile("vault_file:f1", 1, "v1", "f1", "Launch plan.md", "/Docs/Launch plan.md", match = "content", line = 4, snippet = "The launch   plan moves"),
-                SearchHit.Document("document:d2", 2, "d2", "Plan for Q3", match = "content", line = 2, snippet = "Plan the quarter"),
+                SearchHit.Document("document:s1", 2, "s1", "Launch plan", match = "content", line = 2, snippet = "Plan the quarter"),
                 SearchHit.Agent("agent:at3", 3, "at3", "Plan the launch", "task", workspaceId = "wt3"),
             ),
         )
         val results = agentSearchResults(feed, "plan", label, words, emptyList(), emptyList(), sources, remote).map { it as AgentSearchResult.Found }
-        // document:d2 and agent:at3 are in both lists, their scores added: 1/62 + 1/64 over 1/63 + 1/63.
+        // agent:at3 and document:s1 are in both lists, their scores added: 1/63 + 1/63 over 1/62 + 1/65.
         // Then 1/61 each, the daemon's before the phone's.
-        assertEquals(listOf("document:d2", "agent:at3", "vault_file:f1", "document:d1"), results.take(4).map { it.key })
+        assertEquals(listOf("agent:at3", "document:s1", "vault_file:f1", "document:d1"), results.take(4).map { it.key })
         val byKey = results.associateBy { it.key }
-        // A thing both found is the phone's row, with the words the daemon found it by under it, as on desktop.
-        assertEquals("Plan for Q3", byKey.getValue("document:d2").title)
-        assertEquals("Plan the quarter", byKey.getValue("document:d2").detail)
-        assertTrue(byKey.getValue("document:d2").local is AgentSearchResult.Home)
+        // A thing both found is the phone's, with the words the daemon found it by under it, as on desktop.
+        assertEquals("Launch plan", byKey.getValue("document:s1").title)
+        assertEquals("Plan the quarter", byKey.getValue("document:s1").detail)
+        assertTrue(byKey.getValue("document:s1").local is AgentSearchResult.Artifact)
         // Otherwise the line says what it is: the phone's task a task, its document a document.
         assertEquals("Task", byKey.getValue("agent:at3").detail)
         assertEquals("Document", byKey.getValue("document:d1").detail)
@@ -242,10 +244,11 @@ class AgentSearchTest {
         val remote = SearchAnswer(
             "launch",
             listOf(
-                SearchHit.VaultFolder("vault_folder:f3", 1, "c1", "f3", "Old", "/Apps/Old.artifact"),
+                SearchHit.VaultFolder("vault_folder:f3", 1, "v1", "f3", "Old", "/Apps/Old.artifact"),
                 SearchHit.Todo("todo:t1", 2, "l1", "t1", "Book the launch venue", "completed"),
                 SearchHit.CalendarEvent("calendar_event:e1", 3, "c1", "e1", "Launch", allDay = true, start = 5),
                 SearchHit.CalendarEvent("calendar_event:e2", 4, "c1", "e2", "Launch party", start = 6, match = "content", snippet = "Bring the banner"),
+                SearchHit.Document("document:z9", 11, "z9", "Launch notes"),
                 SearchHit.Surface("surface:x1", 5, "x1", "whiteboard", "Launch sketches"),
                 SearchHit.Agent("agent:ap9", 6, "ap9", "Launch chat", "chat", workspaceId = "p1", projectId = "p1"),
                 SearchHit.Artifact("artifact:r1", 7, "r1", "Launch site", "html"),
@@ -259,7 +262,9 @@ class AgentSearchTest {
         val lines = found.filter { it.hit != null && it.local == null }.associate { it.key to (it.title to it.detail) }
         assertEquals("Old" to "Team · /Apps/Old", lines["vault_folder:f3"])
         assertEquals("Book the launch venue" to "Done · Planning", lines["todo:t1"])
-        assertEquals("Launch" to "Team · day 5 utc", lines["calendar_event:e1"])
+        // A todo's and an event's place is the artifact that holds it.
+        assertEquals("Launch" to "Week · day 5 utc", lines["calendar_event:e1"])
+        assertEquals("Launch notes" to "Document", lines["document:z9"])
         assertEquals("Launch party" to "Bring the banner", lines["calendar_event:e2"])
         assertEquals("Launch sketches" to "Shared", lines["surface:x1"])
         assertEquals("Launch chat" to "Chat · happy", lines["agent:ap9"])
@@ -270,7 +275,7 @@ class AgentSearchTest {
     @Test
     fun eachSectionStandsWhereItsBestAnswerPutsIt() {
         val setting = AgentSearchEntry("theme", "Theme", com.slopus.happy.ui.components.Ionicon.SettingsOutline) {}
-        val held = AgentSearchSources(surfaces = listOf(AgentSearchSources.Surface(AgentFeedRow.Surface("z2", "Rethemed notes", "document"), joined = true)))
+        val held = AgentSearchSources(artifacts = listOf(AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("z2", 1, "rich_document", "Rethemed notes", followsLatest = true))))
         // "theme" is inside a word of a title the phone holds, but starts the setting: the settings come first, as on desktop.
         assertEquals(listOf("heading-Settings", "entry-theme", "document:z2"), agentSearchResults(feed, "theme", label, words, emptyList(), listOf(setting), held).map { it.key })
         // Once the daemon has answered with anything, what was found comes first: nothing has been chosen yet.
@@ -324,41 +329,23 @@ class AgentSearchTest {
     fun theSourcesAreTheCatalogsSurfacesAndWhatThePhoneKept() {
         val bootstrap = Wire.bootstrap(
             surfaces = listOf(
-                Wire.surface("s1", "Groceries", "todo"),
-                Wire.surface("s2", "Theirs", "document", mapOf("u2" to "1")),
-                Wire.surface("s3", "Old", "document", archived = true),
+                Wire.surface("s1", "Drive", "vault"),
+                Wire.surface("s2", "Theirs", "vault", mapOf("u2" to "1")),
+                Wire.surface("s3", "Old", "vault", archived = true),
                 Wire.surface("s4", "A bot", "bot"),
-                Wire.surface("s5", "Leaving", "document"),
             ),
         )
         val current = catalog(bootstrap)
         val kept = mapOf(
-            com.slopus.happy.todos.TodoLibrary.resource("s1") to kotlinx.serialization.json.buildJsonObject {
-                put("todos", kotlinx.serialization.json.JsonArray(listOf(
-                    com.slopus.happy.todos.TodoItem("t1", "s1", "Milk"),
-                    com.slopus.happy.todos.TodoItem("t2", "s1", "Eggs", com.slopus.happy.todos.TodoItem.Status.Completed),
-                    com.slopus.happy.todos.TodoItem("t3", "s1", "# Dairy"),
-                    com.slopus.happy.todos.TodoItem("t4", "s1", "Cheese", com.slopus.happy.todos.TodoItem.Status.Deleted),
-                ).map { it.json() }))
-            },
             com.slopus.happy.artifacts.ArtifactCatalogFeed.RESOURCE to kotlinx.serialization.json.buildJsonObject {
                 put("artifacts", kotlinx.serialization.json.buildJsonArray {
                     add(kotlinx.serialization.json.buildJsonObject { put("id", kotlinx.serialization.json.JsonPrimitive("a1")); put("title", kotlinx.serialization.json.JsonPrimitive("Chart")); put("type", kotlinx.serialization.json.JsonPrimitive("image")) })
                 })
             },
         )
-        val read = AgentSearchSources.read(current, AgentFeed.derive(current, leaving = setOf("s5")), kept::get)
+        val read = AgentSearchSources.read(current, kept::get)
         assertEquals(listOf("s1" to true, "s2" to false), read.surfaces.map { it.row.id to it.joined }.sortedBy { it.first })
-        assertEquals(listOf("Milk"), read.todos.map { it.text })
-        assertEquals("s1", read.todos.single().list.id)
         assertEquals(listOf("a1"), read.artifacts.map { it.ref.id })
-        // A list read says how many of its todos are open; one not read says nothing.
-        assertEquals(mapOf("s1" to 1), read.openTodos)
-        val create = com.slopus.happy.todos.TodoOp("s1", "local", com.slopus.happy.todos.TodoOp.Kind.Create("Bread", "1"), 5.0)
-        val complete = com.slopus.happy.todos.TodoOp("s1", "t1", com.slopus.happy.todos.TodoOp.Kind.Status(com.slopus.happy.todos.TodoItem.Status.Completed), 6.0)
-        val pending = listOf(create, complete).mapIndexed { i, op -> com.slopus.happy.agent.Intent("i$i", op.intentKind, op.todoId, op.value, i.toLong()) }
-        val offline = AgentSearchSources.read(current, AgentFeed.derive(current), kept::get, pending)
-        assertEquals("search sees the same optimistic list as the editor", listOf("Bread"), offline.todos.map { it.text })
     }
 
     /**
@@ -371,12 +358,13 @@ class AgentSearchTest {
     fun launchListsAsDesktopListsIt() {
         val launch = AgentSearchSources(
             surfaces = listOf(
-                AgentSearchSources.Surface(AgentFeedRow.Surface("faq", "Launch FAQ", "document"), joined = true, updatedAt = 1_794_160_538_666),
-                AgentSearchSources.Surface(AgentFeedRow.Surface("list", "Launch checklist", "todo"), joined = true, updatedAt = 1_794_160_514_714),
                 AgentSearchSources.Surface(AgentFeedRow.Surface("drive", "Company Drive", "vault"), joined = true, updatedAt = 1_794_160_538_338),
             ),
-            artifacts = listOf(AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("cd", 1, "html", "Launch countdown", followsLatest = true), 1_794_160_515_695)),
-            openTodos = mapOf("list" to 5),
+            artifacts = listOf(
+                AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("faq", 1, "rich_document", "Launch FAQ", followsLatest = true), 1_794_160_538_666),
+                AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("list", 1, "todo", "Launch checklist", followsLatest = true), 1_794_160_514_714),
+                AgentSearchSources.Artifact(com.slopus.happy.artifacts.ArtifactRef("cd", 1, "html", "Launch countdown", followsLatest = true), 1_794_160_515_695),
+            ),
         )
         val remote = SearchAnswer(
             "launch",
@@ -384,7 +372,7 @@ class AgentSearchTest {
                 SearchHit.VaultFolder("vault_folder:lm", 1, "drive", "lm", "Launch materials", "/Launch materials"),
                 SearchHit.Document("document:faq", 2, "faq", "Launch FAQ"),
                 SearchHit.Artifact("artifact:cd", 3, "cd", "Launch countdown", "html"),
-                SearchHit.Surface("surface:list", 4, "list", "todo", "Launch checklist"),
+                SearchHit.Artifact("artifact:list", 4, "list", "Launch checklist", "todo"),
                 SearchHit.VaultFile("vault_file:lp", 5, "drive", "lp", "Launch plan.md", "/Launch materials/Launch plan.md"),
                 SearchHit.VaultFile("vault_file:b", 6, "drive", "b", "Budget 2027.md", "/Budget 2027.md", match = "content", snippet = "Marketing spend for the launch week is capped at \$40k."),
                 SearchHit.VaultFile("vault_file:pk", 7, "drive", "pk", "Press kit.md", "/Launch materials/Press kit.md", match = "path"),
@@ -392,13 +380,13 @@ class AgentSearchTest {
         )
         // That computer's home holds nothing else that says launch.
         val home = AgentFeed(loaded = true)
-        assertEquals(listOf("document:faq", "artifact:cd", "surface:list"), agentSearchResults(home, "launch", label, words, emptyList(), emptyList(), launch).map { it.key })
+        assertEquals(listOf("document:faq", "artifact:cd", "artifact:list"), agentSearchResults(home, "launch", label, words, emptyList(), emptyList(), launch).map { it.key })
         val results = agentSearchResults(home, "launch", label, words, emptyList(), emptyList(), launch, remote).filterIsInstance<AgentSearchResult.Found>()
         assertEquals(
             listOf(
                 "Launch FAQ" to "Document",
                 "Launch countdown" to "Web page",
-                "Launch checklist" to "Todo list · 5 open",
+                "Launch checklist" to "Todo list",
                 "Launch materials" to "Company Drive · /Launch materials",
                 "Launch plan.md" to "Company Drive · /Launch materials/Launch plan.md",
                 "Budget 2027.md" to "Marketing spend for the launch week is capped at \$40k.",
@@ -426,7 +414,7 @@ class AgentSearchTest {
             ),
         )
         val home = AgentFeed.derive(current)
-        val read = AgentSearchSources.read(current, home, { null })
+        val read = AgentSearchSources.read(current, { null })
         assertEquals(listOf("t2" to "at2"), read.tasks.map { it.id to it.agentId })
         val found = agentSearchResults(home, "plan", label, words, emptyList(), emptyList(), read).filterIsInstance<AgentSearchResult.Found>()
         assertEquals(listOf("agent:at1" to "Task", "agent:at2" to "Task you have not joined"), found.map { it.key to it.detail })
@@ -437,18 +425,19 @@ class AgentSearchTest {
     /** What search reads from the computer as it opens: only what the phone hasn't kept, and never what failed. */
     @Test
     fun searchReadsWhatThePhoneHasntKept() {
-        val current = catalog(Wire.bootstrap(surfaces = listOf(Wire.surface("s1", "Groceries", "todo"), Wire.surface("s2", "Errands", "todo"), Wire.surface("s3", "Chores", "todo"), Wire.surface("d1", "Notes", "document"))))
-        val kept = mapOf(com.slopus.happy.todos.TodoLibrary.resource("s1") to kotlinx.serialization.json.JsonObject(emptyMap()))
         val asked = java.util.Collections.synchronizedList(ArrayList<String>())
         val read = kotlinx.coroutines.runBlocking {
-            AgentSearchSources.reads(AgentFeed.derive(current), kept::get) { path ->
+            AgentSearchSources.reads({ null }) { path ->
                 asked += path
-                if ("s3" in path) error("offline")
                 kotlinx.serialization.json.buildJsonObject { put("path", kotlinx.serialization.json.JsonPrimitive(path)) }
             }
         }
-        assertEquals(setOf("/v0/artifacts?limit=100", "/v0/surfaces/todo/s2?scope=active", "/v0/surfaces/todo/s3?scope=active"), asked.toSet())
-        assertEquals(setOf(com.slopus.happy.artifacts.ArtifactCatalogFeed.RESOURCE, com.slopus.happy.todos.TodoLibrary.resource("s2")), read.keys)
+        assertEquals(listOf("/v0/artifacts?limit=100"), asked)
+        assertEquals(setOf(com.slopus.happy.artifacts.ArtifactCatalogFeed.RESOURCE), read.keys)
+        val kept = kotlinx.coroutines.runBlocking { AgentSearchSources.reads({ kotlinx.serialization.json.JsonObject(emptyMap()) }) { error("not asked") } }
+        assertTrue(kept.isEmpty())
+        val offline = kotlinx.coroutines.runBlocking { AgentSearchSources.reads({ null }) { error("offline") } }
+        assertTrue(offline.isEmpty())
     }
 
     @Test

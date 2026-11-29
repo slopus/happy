@@ -2,11 +2,6 @@ package com.slopus.happy.ui.connection
 
 import com.slopus.happy.agent.SurfaceType
 import com.slopus.happy.chat.arr
-import com.slopus.happy.agent.Intent
-import com.slopus.happy.todos.TodoItem
-import com.slopus.happy.todos.TodoLibrary
-import com.slopus.happy.todos.TodoOp
-import com.slopus.happy.todos.TodoReducer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -57,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentCatalog
 import com.slopus.happy.agent.homePage
-import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.ConversationKind
@@ -67,6 +61,7 @@ import com.slopus.happy.agent.string
 import com.slopus.happy.artifacts.ArtifactCatalog
 import com.slopus.happy.artifacts.ArtifactCatalogFeed
 import com.slopus.happy.artifacts.ArtifactRef
+import com.slopus.happy.artifacts.CollaborativeType
 import com.slopus.happy.search.SearchAnswer
 import com.slopus.happy.search.SearchFusion
 import com.slopus.happy.search.SearchHit
@@ -246,11 +241,6 @@ sealed interface AgentSearchResult {
         override val key get() = "entry-${entry.id}"
     }
 
-    /** An open todo; it opens its list. */
-    data class Todo(val todo: AgentSearchSources.Todo, val place: HomeCardPlace) : AgentSearchResult {
-        override val key get() = "todo-${todo.id}"
-    }
-
     data class Artifact(val artifact: ArtifactRef, val place: HomeCardPlace) : AgentSearchResult {
         override val key get() = "artifact-${artifact.id}"
     }
@@ -276,7 +266,7 @@ sealed interface AgentSearchResult {
         val title: String = "",
         val detail: String? = null,
     ) : AgentSearchResult {
-        /** Home's own pages (Artifacts, Activity, Documents, TODOs), which only the phone has, draw as home draws them. */
+        /** Home's own pages (Activity, Artifacts, Plugins, Pipelines), which only the phone has, draw as home draws them. */
         val drawn: AgentSearchResult?
             get() = local.takeIf { (it as? Home)?.item?.row?.homePage == true }
     }
@@ -285,23 +275,19 @@ sealed interface AgentSearchResult {
 /**
  * What search finds beyond home's rows (desktop's ⌘K sources, 28342477):
  * every Surface in the catalog with a page of its own, joined or not,
- * newest first; the open todos of the joined lists, and how many each
- * has ([openTodos], by list, for the lists read); the artifact catalog,
- * newest change first. What the phone hasn't kept is read from the
- * computer as search opens ([reads]), as desktop's palette reads it.
+ * newest first; the artifact catalog, newest change first, documents,
+ * todo lists and calendars among them. What the phone hasn't kept is read
+ * from the computer as search opens ([reads]), as desktop's palette reads
+ * it.
  */
 @Immutable
 data class AgentSearchSources(
     val surfaces: List<Surface> = emptyList(),
-    val todos: List<Todo> = emptyList(),
     val artifacts: List<Artifact> = emptyList(),
-    val openTodos: Map<String, Int> = emptyMap(),
     /** The active tasks the person isn't in, which home doesn't list (desktop's task directory). */
     val tasks: List<Task> = emptyList(),
 ) {
     data class Surface(val row: AgentFeedRow.Surface, val joined: Boolean, val updatedAt: Long = 0)
-
-    data class Todo(val id: String, val text: String, val list: AgentFeedRow.Surface, val updatedAt: Long = 0)
 
     data class Artifact(val ref: ArtifactRef, val updatedAt: Long = 0)
 
@@ -311,24 +297,17 @@ data class AgentSearchSources(
         val None = AgentSearchSources()
 
         /** Kinds with a page of their own; one that only points at an artifact, a bot or a task is found under its own name. */
-        val KINDS = setOf(SurfaceReader.DOCUMENT, SurfaceReader.TODO, "calendar", "system_monitor", "vault", "chat")
+        val KINDS = setOf("system_monitor", "vault", "chat")
 
         /**
          * What desktop's palette reads while it is open that [kept] lacks,
          * from the computer ([get], a path's JSON), under the resource it
          * would be kept as: the artifact catalog's first page
-         * (`GET /v0/artifacts`), and the open todos of each of [feed]'s
-         * lists (`GET /v0/surfaces/todo/:id?scope=active`). One that fails
-         * is left out.
+         * (`GET /v0/artifacts`). One that fails is left out.
          */
-        suspend fun reads(feed: AgentFeed, kept: (String) -> JsonObject?, get: suspend (String) -> JsonObject): Map<String, JsonObject> = coroutineScope {
+        suspend fun reads(kept: (String) -> JsonObject?, get: suspend (String) -> JsonObject): Map<String, JsonObject> = coroutineScope {
             val paths = LinkedHashMap<String, String>()
             if (kept(ArtifactCatalogFeed.RESOURCE) == null) paths[ArtifactCatalogFeed.RESOURCE] = "/v0/artifacts?limit=${ArtifactCatalogFeed.PAGE_SIZE}"
-            for (row in feed.lists) {
-                if (row.type != SurfaceReader.TODO) continue
-                val resource = TodoLibrary.resource(row.id)
-                if (kept(resource) == null) paths[resource] = "/v0/surfaces/todo/${AgentClient.escape(row.id)}?scope=active"
-            }
             paths.map { (resource, path) ->
                 async {
                     try {
@@ -344,34 +323,21 @@ data class AgentSearchSources(
 
         /**
          * The sources from [catalog] and what [kept] holds (an agent
-         * session's `cachedResource`, so off the main thread). A Surface
-         * being left ([feed] no longer lists it) is out already.
+         * session's `cachedResource`, so off the main thread).
          */
-        fun read(catalog: AgentCatalog, feed: AgentFeed, kept: (String) -> JsonObject?, pending: List<Intent> = emptyList()): AgentSearchSources {
-            val listed = (feed.rows.filterIsInstance<AgentFeedRow.Surface>() + feed.lists).mapTo(HashSet()) { it.id }
+        fun read(catalog: AgentCatalog, kept: (String) -> JsonObject?): AgentSearchSources {
             val surfaces = catalog.surfaces.values
                 .filter { it.string("status") != "archived" && it["archivedAt"].isNullish() && it.string("type") in KINDS }
                 .mapNotNull { surface ->
                     val id = surface.string("id") ?: return@mapNotNull null
                     // A computer with no Happy account has one person, with no ID on either side (iOS SidebarRows).
                     val joined = (surface["members"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().any { it.string("userId") == catalog.userId }
-                    if (joined && id !in listed) return@mapNotNull null
                     val updatedAt = (surface["updatedAt"] as? JsonPrimitive)?.longOrNull ?: 0L
                     val type = surface.string("type").orEmpty()
                     val locked = com.slopus.happy.agent.Surface.parse(surface)?.showsLock == true
                     Surface(AgentFeedRow.Surface(id, surface.string("name").orEmpty(), type, locked), joined, updatedAt)
                 }
                 .sortedByDescending { it.updatedAt }
-            val ops = pending.mapNotNull(TodoOp::of).groupBy { it.surfaceId }
-            val openTodos = HashMap<String, Int>()
-            val todos = surfaces.filter { it.joined && it.row.type == SurfaceReader.TODO }.flatMap { list ->
-                val read = kept(TodoLibrary.resource(list.row.id)) ?: return@flatMap emptyList()
-                val confirmed = read["todos"].arr.orEmpty().mapNotNull(TodoItem::parse).associateBy { it.id }
-                val open = TodoReducer.overlay(confirmed, ops[list.row.id].orEmpty()).values
-                    .filter { it.status == TodoItem.Status.Active && it.heading == null }
-                openTodos[list.row.id] = open.size
-                open.map { Todo(it.id, it.text, list.row, it.updatedAt.toLong()) }
-            }
             val artifacts = kept(ArtifactCatalogFeed.RESOURCE)?.let(ArtifactCatalog::fromKept).orEmpty().map { Artifact(it.ref, it.updatedAt) }
             val tasks = catalog.tasks.values
                 .filter { it.string("id") !in catalog.memberships && it.string("status") != "archived" && it["archivedAt"].isNullish() }
@@ -381,7 +347,7 @@ data class AgentSearchSources(
                     val updatedAt = ((catalog.agents[agentId] ?: agent)["updatedAt"] as? JsonPrimitive)?.longOrNull ?: 0L
                     Task(task.string("id") ?: return@mapNotNull null, agentId, task.string("name") ?: agent.string("title").orEmpty(), updatedAt)
                 }
-            return AgentSearchSources(surfaces, todos, artifacts, openTodos, tasks)
+            return AgentSearchSources(surfaces, artifacts, tasks)
         }
     }
 }
@@ -410,8 +376,6 @@ class AgentSearchWords(
     val notJoined: String = "not joined",
     /** A found task the person isn't in (desktop's "Task you have not joined"). */
     val taskNotJoined: String = "Task you have not joined",
-    /** A found list's open todos, "5 open". */
-    val openTodos: (Int) -> String = { "$it open" },
     /** A day as a row's line says it, "Nov 8", with its time when [time]; an all-day event's ([utc]) is a date the same anywhere. */
     val day: (millis: Long, time: Boolean, utc: Boolean) -> String = ::searchDay,
 )
@@ -447,25 +411,22 @@ private class Local(
  * The phone's half of search for [query], as desktop's palette finds its
  * own (`localFound`): home's bots, tasks and conversations, each also by
  * its subtasks' titles (which aren't found apart); the catalog's
- * Surfaces with a page of their own, joined or not; the open todos kept or
- * read; the artifacts; and home's own pages, which only the phone has.
- * Best name first ([AgentSearch.rank], a Surface also by its kind and an
- * artifact by its type), then what is the person's own before what isn't
- * (desktop's tier: a project's conversation or a Surface not joined, then
- * a todo), then the latest changed.
+ * Surfaces with a page of their own, joined or not; the artifacts; and
+ * home's own pages, which only the phone has. Best name first
+ * ([AgentSearch.rank], a Surface also by its kind and an artifact by its
+ * type), then what is the person's own before what isn't (desktop's tier:
+ * a project's conversation or a Surface not joined), then the latest
+ * changed.
  */
 private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) -> String?, words: AgentSearchWords, sources: AgentSearchSources): List<Local> {
-    val surfaces = sources.surfaces +
-        (feed.rows.filterIsInstance<AgentFeedRow.Surface>() + feed.lists).filter { row -> sources.surfaces.none { it.row.id == row.id } }.map { AgentSearchSources.Surface(it, joined = true) }
     val candidates = ArrayList<Local>()
-    for (surface in surfaces) {
+    for (surface in sources.surfaces) {
         val row = surface.row
         if (row.type !in AgentSearchSources.KINDS) continue
         val kind = words.surfaceType(row.type)
-        val open = if (surface.joined && row.type == SurfaceReader.TODO) sources.openTodos[row.id]?.let(words.openTodos) else null
-        val detail = listOfNotNull(kind, open, if (surface.joined) null else words.notJoined).joinToString(" · ")
+        val detail = listOfNotNull(kind, if (surface.joined) null else words.notJoined).joinToString(" · ")
         candidates += Local(
-            if (row.type == SurfaceReader.DOCUMENT) "document:${row.id}" else "surface:${row.id}",
+            "surface:${row.id}",
             row.name,
             listOf(kind),
             if (surface.joined) 0 else 1,
@@ -473,13 +434,11 @@ private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) ->
             surface.updatedAt,
         ) { place -> AgentSearchResult.Home(AgentHomeItem.Row(row, place.first, place.last)) }
     }
-    // A todo is found by what it says, never by its list's name, under every list that answers as well.
-    for (todo in sources.todos) {
-        candidates += Local("todo:${todo.id}", todo.text, emptyList(), 2, todo.list.name.ifEmpty { null }, todo.updatedAt) { AgentSearchResult.Todo(todo, it) }
-    }
     for (artifact in sources.artifacts) {
         val kind = words.artifactType(artifact.ref.type)
-        candidates += Local("artifact:${artifact.ref.id}", artifact.ref.title, listOf(kind), 0, kind, artifact.updatedAt) { AgentSearchResult.Artifact(artifact.ref, it) }
+        // The daemon finds a document by this key too, so one found here by its title isn't offered again for its words.
+        val key = if (artifact.ref.type == CollaborativeType.DOCUMENT) "document:${artifact.ref.id}" else "artifact:${artifact.ref.id}"
+        candidates += Local(key, artifact.ref.title, listOf(kind), 0, kind, artifact.updatedAt) { AgentSearchResult.Artifact(artifact.ref, it) }
     }
     val folders = conversationFolders(feed)
     // The depth of the bot or task the rows under it are subtasks of, and the titles they add to what finds it.
@@ -634,13 +593,16 @@ fun agentSearchResults(
 
 /** What the phone holds to name what the daemon found by ID, and the words for it. */
 private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sources: AgentSearchSources, private val words: AgentSearchWords) {
-    private val surfaces: Map<String, AgentFeedRow.Surface> =
-        (feed.rows.filterIsInstance<AgentFeedRow.Surface>() + feed.lists).associateBy { it.id } + sources.surfaces.associate { it.row.id to it.row }
+    private val surfaces: Map<String, AgentFeedRow.Surface> = sources.surfaces.associate { it.row.id to it.row }
+    private val artifacts: Map<String, String> = sources.artifacts.associate { it.ref.id to it.ref.title }
     private val conversations: Map<String, String> =
         feed.rows.filterIsInstance<AgentFeedRow.Conversation>().mapNotNull { row -> label(row)?.let { row.agentId to it } }.toMap()
     private val projects: Map<String, String> = feed.rows.filterIsInstance<AgentFeedRow.Folder>().filter { it.depth == 0 }.associate { it.id to it.name }
 
     fun surfaceName(id: String): String? = surfaces[id]?.name?.ifEmpty { null }
+
+    /** A todo list's or calendar's title, the artifact that holds what was found. */
+    fun artifactTitle(id: String): String? = artifacts[id]?.ifEmpty { null }
 
     /** A daemon's result's name as its row shows it (desktop's `remoteRow` title); a message is its words. */
     fun title(hit: SearchHit): String = when (hit) {
@@ -654,9 +616,9 @@ private class SearchNames(feed: AgentFeed, label: (AgentFeedRow) -> String?, sou
         return when (hit) {
             is SearchHit.VaultFile -> joined(surfaceName(hit.surfaceId), VaultNames.shownPath(hit.path))
             is SearchHit.VaultFolder -> joined(surfaceName(hit.surfaceId), VaultNames.shownPath(hit.path))
-            is SearchHit.Document -> words.surfaceType(SurfaceReader.DOCUMENT)
-            is SearchHit.Todo -> joined(if (hit.status == "completed") words.done else null, surfaceName(hit.surfaceId))
-            is SearchHit.CalendarEvent -> joined(surfaceName(hit.surfaceId), hit.start.takeIf { it > 0 }?.let { words.day(it, !hit.allDay, hit.allDay) })
+            is SearchHit.Document -> words.artifactType(CollaborativeType.DOCUMENT)
+            is SearchHit.Todo -> joined(if (hit.status == "completed") words.done else null, artifactTitle(hit.surfaceId))
+            is SearchHit.CalendarEvent -> joined(artifactTitle(hit.surfaceId), hit.start.takeIf { it > 0 }?.let { words.day(it, !hit.allDay, hit.allDay) })
             is SearchHit.Message -> joined(
                 conversations[hit.agentId] ?: words.chat,
                 if (hit.role == "agent") words.agent else null,
@@ -757,8 +719,6 @@ fun AgentSearchResults(
     /** Room under the last result to scroll clear of what stands at the foot (the sidebar's settings and compose). */
     bottomClearance: Dp = 0.dp,
     onOpenFeed: () -> Unit = {},
-    onOpenDocuments: () -> Unit = {},
-    onOpenTodos: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenPipelines: () -> Unit = {},
     /** Opens what the daemon found that the phone draws no row of; null for what opens nothing (a project, as on home). */
@@ -810,8 +770,6 @@ fun AgentSearchResults(
                         tag = tag,
                         onOpen = onOpenConversation,
                         onOpenArtifacts = onOpenArtifacts,
-                        onOpenDocuments = onOpenDocuments,
-                        onOpenTodos = onOpenTodos,
                         onOpenPlugins = onOpenPlugins,
                         onOpenPipelines = onOpenPipelines,
                         onOpenSurface = onOpenSurface,
@@ -824,12 +782,6 @@ fun AgentSearchResults(
                         tag,
                         onClick = result.entry.run,
                     )
-                    is AgentSearchResult.Todo -> AgentSearchEntryRow(
-                        result.todo.text,
-                        Ionicon.CheckmarkCircleOutline,
-                        result.place,
-                        tag,
-                    ) { onOpenSurface(result.todo.list) }
                     is AgentSearchResult.Artifact -> AgentSearchEntryRow(
                         result.artifact.title.ifBlank { stringResource(R.string.agent_artifacts_untitled) },
                         artifactGlyph(result.artifact.type),
@@ -860,7 +812,6 @@ fun AgentSearchResults(
                                 }
                                 else -> Unit
                             }
-                            is AgentSearchResult.Todo -> AgentSearchEntryRow(result.title, Ionicon.CheckmarkCircleOutline, result.place, tag, result.detail) { onOpenSurface(local.todo.list) }
                             is AgentSearchResult.Artifact -> AgentSearchEntryRow(result.title.ifBlank { untitled }, artifactGlyph(local.artifact.type), result.place, tag, result.detail) {
                                 onOpenArtifact(local.artifact)
                             }
@@ -901,6 +852,9 @@ private fun artifactGlyph(type: String): Ionicon = when (type) {
     "image", "image_series" -> Ionicon.ImageOutline
     "video" -> Ionicon.PlayCircleOutline
     "document" -> Ionicon.DocumentOutline
+    CollaborativeType.DOCUMENT -> Ionicon.DocumentTextOutline
+    CollaborativeType.TODO -> Ionicon.CheckboxOutline
+    CollaborativeType.CALENDAR -> Ionicon.CalendarOutline
     "gen_ui" -> Ionicon.CodeWorkingOutline
     else -> Ionicon.CubeOutline
 }
