@@ -1,26 +1,40 @@
 package com.slopus.happy.ui.connection
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.R
+import com.slopus.happy.connection.AgentOrigin
+import com.slopus.happy.connection.CloudAccount
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.connection.PasswordSignIn
+import com.slopus.happy.connection.ServerAuthClient
+import com.slopus.happy.connection.ServerAuthException
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.PHONE_WIDTH
 import com.slopus.happy.ui.TOLERANCE
@@ -29,6 +43,11 @@ import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import com.slopus.happy.ui.start.StartSpec
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import okhttp3.OkHttpClient
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -39,7 +58,9 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The welcome's four ways in, as the accounts service's sign-in page draws
  * them (happy-accounts src/pages.rs, `choose`), with real text metrics:
- * one pill each, their marks in one column and their words at one x.
+ * one pill each, Google first, their marks in one column and their words
+ * at one x; and the one pressed spinning in its mark's place until its
+ * attempt ends.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -47,21 +68,30 @@ import org.robolectric.annotation.GraphicsMode
 class CloudWelcomeButtonsTest {
     @get:Rule val rule = createComposeRule()
 
+    /** The account's state as the welcome sees it: the browser's and Google's presses put it in [CloudAccountState.InBrowser] and [CloudAccountState.Finishing], as the account does. */
+    private val state = mutableStateOf<CloudAccountState>(CloudAccountState.SignedOut())
+    private var emails = 0
+    private val scope = CoroutineScope(SupervisorJob())
+
+    @After
+    fun tearDown() = scope.cancel()
+
     private fun screen(density: Density? = null, dark: Boolean = false) = rule.setHappyContent(dark) {
         CompositionLocalProvider(LocalDensity provides (density ?: LocalDensity.current)) {
             CloudScreen(
-                state = CloudAccountState.SignedOut(), servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
-                onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> PasswordSignIn.Wrong },
+                state = state.value, servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
+                onOpenBrowser = { state.value = CloudAccountState.InBrowser }, onSignInWithGoogle = { state.value = CloudAccountState.Finishing },
+                onEmail = { emails++ }, signInWithPassword = { _, _ -> PasswordSignIn.Wrong },
                 onReload = {}, onJoinServer = {}, onContinue = {}, onCreate = {}, onSignOut = {}, onBack = {},
             )
         }
     }
 
-    /** Each button's tag and its words, in the language the test runs in. */
+    /** Each button's tag and its words, in the language the test runs in, in their order: Google first on Android. */
     private val buttons get() = ApplicationProvider.getApplicationContext<android.content.Context>().let { context ->
         listOf(
-            CloudTags.PRIMARY to context.getString(R.string.cloud_sign_in_apple),
             CloudTags.GOOGLE to context.getString(R.string.cloud_sign_in_google),
+            CloudTags.PRIMARY to context.getString(R.string.cloud_sign_in_apple),
             CloudTags.SECONDARY to context.getString(R.string.cloud_sign_in_github),
             CloudTags.EMAIL_SIGN_IN to context.getString(R.string.cloud_sign_in_email),
         )
@@ -89,9 +119,8 @@ class CloudWelcomeButtonsTest {
     /**
      * Catalan's words are the longest ("Inicia la sessió amb GitHub"),
      * longer than the page's 102 a side allows for: measured, they stay
-     * whole and on one line, and still line up. Apple's title, too long
-     * for its button at 21, is as large as fits, and no smaller than the
-     * others'.
+     * whole and on one line, and still line up; none shrinks to fit, Apple's
+     * included, all four the others' 17.
      */
     @Test
     @Config(qualifiers = "+ca")
@@ -99,14 +128,14 @@ class CloudWelcomeButtonsTest {
         assertEquals("Inicia la sessió amb GitHub", buttons[2].second)
         screen()
         checkTheColumn(tall = 50.dp)
-        val apple = title(buttons[0].second).fontSize.value
-        assertEquals("apple's title shrunk to fit: $apple", true, apple in 17f..21f)
+        for ((_, label) in buttons) assertEquals("$label at 17", 17f, title(label).fontSize.value)
     }
 
     /**
-     * Sign in with Apple by Apple's rules, in the shared layout: a title of
-     * 21 (43% of 50), semibold, in pure black on white in the light and
-     * pure white on black in the dark; the other three keep the page's.
+     * Sign in with Apple by Apple's rules, in the shared layout: white with
+     * a black logo and title in the light and the dark alike, the title the
+     * others' size and weight (17, semibold); the other three keep the
+     * page's ink.
      */
     @Test
     fun appleByApplesRulesLight() = checkApple(dark = false)
@@ -117,12 +146,13 @@ class CloudWelcomeButtonsTest {
     private fun checkApple(dark: Boolean) {
         screen(dark = dark)
         val apple = title("Sign in with Apple")
-        assertEquals(21f, apple.fontSize.value)
-        assertEquals(26f, apple.lineHeight.value)
-        assertEquals(if (dark) Color.White else Color.Black, apple.color)
-        for ((_, label) in buttons.drop(1)) {
+        assertEquals(17f, apple.fontSize.value)
+        assertEquals(22f, apple.lineHeight.value)
+        assertEquals(Color.Black, apple.color)
+        for ((_, label) in buttons.filter { it.first != CloudTags.PRIMARY }) {
             val other = title(label)
             assertEquals(17f, other.fontSize.value)
+            assertEquals("$label's weight", other.fontWeight, apple.fontWeight)
             assertEquals(if (dark) StartSpec.darkText else StartSpec.lightText, other.color)
         }
         checkTheColumn(tall = 50.dp)
@@ -170,8 +200,9 @@ class CloudWelcomeButtonsTest {
 
     /**
      * The pill's own fill, beside its mark: Apple's pure white in the light
-     * and pure black in the dark; the other three the gradient through the
-     * page's see-through surface, none white or black.
+     * and the dark, inside the others' hairline (on the light sky, darker
+     * than its white); the other three the gradient through the page's
+     * see-through surface, none white or black.
      */
     @Test
     fun theSamePillLight() = checkFill(dark = false)
@@ -188,11 +219,100 @@ class CloudWelcomeButtonsTest {
             Color(image.getPixel(((pill.left + 10.dp).value * 3).toInt(), (((pill.top + pill.bottom) / 2).value * 3).toInt()))
         }
         val ink = if (dark) StartSpec.darkText else StartSpec.lightText
-        assertEquals("apple's own fill", (if (dark) Color.Black else Color.White).toArgb(), fills[0].toArgb())
-        for ((i, fill) in fills.withIndex().drop(1)) {
+        val apple = buttons.indexOfFirst { it.first == CloudTags.PRIMARY }
+        assertEquals("apple's own fill", Color.White.toArgb(), fills[apple].toArgb())
+        if (!dark) {
+            val pill = rule.node(CloudTags.PRIMARY).bounds
+            val edge = Color(image.getPixel((((pill.left + pill.right) / 2).value * 3).toInt(), (pill.top.value * 3).toInt() + 1))
+            assertEquals("apple's hairline", false, edge.toArgb() == Color.White.toArgb())
+        }
+        for ((i, fill) in fills.withIndex().filter { it.index != apple }) {
             assertEquals("${buttons[i].second}: see-through, not the ink", false, fill.toArgb() == ink.toArgb())
             assertEquals("${buttons[i].second}: see-through, not solid white", false, fill.toArgb() == Color.White.toArgb())
             assertEquals("${buttons[i].second}: light in the light, dark in the dark", !dark, fill.red + fill.green + fill.blue > 1.5f)
         }
+    }
+
+    /**
+     * Apple, Google or GitHub pressed: from the press until the attempt
+     * ends, that one spins in its mark's 20 (the browser up, Google's sheet,
+     * the code's exchange), its words where they were and nothing resized,
+     * and none of the four, email's included, can be pressed. Cancelled
+     * (signed out again) or failed, the spinner goes and all four are back.
+     */
+    @Test
+    fun thePressedOneSpinsInItsMarksPlaceTheOthersWait() {
+        screen()
+        val ends = listOf(
+            CloudTags.GOOGLE to CloudAccountState.SignedOut(),
+            CloudTags.PRIMARY to CloudAccountState.Failed(ServerAuthException.Reason.Unreachable),
+            CloudTags.SECONDARY to CloudAccountState.SignedOut(),
+            CloudTags.PRIMARY to CloudAccountState.SignedOut(),
+        )
+        for ((tag, end) in ends) {
+            val pills = buttons.map { rule.node(it.first).bounds }
+            val labels = buttons.map { rule.onNode(hasText(it.second), useUnmergedTree = true).bounds }
+            val marks = rule.onAllNodes(hasTestTag(CloudTags.MARK), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+            rule.node(tag).performClick()
+            rule.waitForIdle()
+            val busy = rule.onAllNodes(hasTestTag(CloudTags.BUSY), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+            assertEquals("$tag: one spinner", 1, busy.size)
+            assertEquals("$tag: the spinner in its mark's place", marks[buttons.indexOfFirst { it.first == tag }], busy.single())
+            for ((i, button) in buttons.withIndex()) {
+                rule.node(button.first).assertIsNotEnabled()
+                assertEquals("$tag: ${button.second} didn't move", pills[i], rule.node(button.first).bounds)
+                assertEquals("$tag: ${button.second}'s words didn't move", labels[i], rule.onNode(hasText(button.second), useUnmergedTree = true).bounds)
+            }
+            state.value = end
+            rule.waitForIdle()
+            checkReady()
+        }
+        rule.node(CloudTags.EMAIL_SIGN_IN).performClick()
+        assertEquals("email goes straight on", 1, emails)
+        checkReady()
+    }
+
+    /**
+     * The browser's sign-in given up with no word from it (a Custom Tab
+     * closed, the app gone and back with no redirect): on resume the
+     * account is signed out again and the spinner gone. Only the browser's:
+     * nothing changes while the app is away.
+     */
+    @Test
+    fun aBrowserClosedWithNoAnswerClearsOnResume() {
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        owner.registry.currentState = Lifecycle.State.RESUMED
+        val http = OkHttpClient()
+        val account = CloudAccount(scope, AgentOrigin.parse("https://accounts.example.com"), AgentOrigin.parse("https://api.example.com"), ServerAuthClient(http), http)
+        rule.setHappyContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                val now by account.state.collectAsState()
+                CloudScreen(
+                    state = now, servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
+                    onOpenBrowser = { account.browserUrl(it) }, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> PasswordSignIn.Wrong },
+                    onReload = {}, onJoinServer = {}, onContinue = {}, onCreate = {}, onSignOut = {}, onBack = {},
+                )
+                CloudBrowserReturn(account)
+            }
+        }
+        rule.node(CloudTags.SECONDARY).performClick()
+        // The tab opening: the app goes, and stays waiting.
+        owner.registry.currentState = Lifecycle.State.CREATED
+        rule.waitForIdle()
+        assertEquals(CloudAccountState.InBrowser, account.state.value)
+        rule.onNode(hasTestTag(CloudTags.BUSY), useUnmergedTree = true).assertExists()
+        owner.registry.currentState = Lifecycle.State.RESUMED
+        rule.waitForIdle()
+        assertEquals(CloudAccountState.SignedOut(), account.state.value)
+        checkReady()
+    }
+
+    /** No spinner, all four ready. */
+    private fun checkReady() {
+        rule.onAllNodes(hasTestTag(CloudTags.BUSY), useUnmergedTree = true).fetchSemanticsNodes().let { assertEquals("no spinner", 0, it.size) }
+        for ((tag, _) in buttons) rule.node(tag).assertIsEnabled()
     }
 }

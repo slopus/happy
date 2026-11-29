@@ -235,6 +235,30 @@ class CloudAccountTest {
         assertEquals(0, accounts.requestCount + server.requestCount)
     }
 
+    /**
+     * The browser's sign-in given up (its tab closed, the app back with no
+     * redirect): signed out again, and that sign-in's redirect, if it comes
+     * late, is ignored. One already finishing goes on.
+     */
+    @Test
+    fun aBrowserSignInGivenUpSignsOutAndOneFinishingGoesOn() = runBlocking {
+        val account = account()
+        val late = account.browserUrl(CloudProvider.Apple).toHttpUrl().queryParameter("state")
+        account.browserGivenUp()
+        assertEquals(CloudAccountState.SignedOut(), account.state.value)
+        account.callback("happy://oauth/callback?code=c1&state=$late")
+        assertEquals(CloudAccountState.SignedOut(), account.state.value)
+        assertEquals(0, accounts.requestCount + server.requestCount)
+
+        val page = account.browserUrl(CloudProvider.GitHub).toHttpUrl()
+        accounts.enqueue(identity())
+        server.enqueue(session(jwt(audience, tag = "a1")))
+        account.callback("happy://oauth/callback?code=c1&state=${page.queryParameter("state")}")
+        account.browserGivenUp()
+        withTimeout(5_000) { account.state.first { it == CloudAccountState.SignedIn || it is CloudAccountState.Failed } }
+        assertEquals(CloudAccountState.SignedIn, account.state.value)
+    }
+
     @Test
     fun aTestAccountSignsInWithItsPasswordForTheSameSession() = runBlocking {
         val account = account()

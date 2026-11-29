@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -240,11 +241,13 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
     val picker = viewModel { CloudServers(account) }
     val context = LocalContext.current
     val dark = com.slopus.happy.ui.theme.HappyTheme.colors.dark
-    // Back from the Auth Tab with the redirect; a cancel leaves the welcome as it is, its button ready again.
+    // Back from the Auth Tab with the redirect; a cancel puts the welcome back as it was, every button ready again.
     val authTab = rememberLauncherForActivityResult(AuthTabIntent.AuthenticateUserResultContract()) { result ->
         if (result.resultCode == AuthTabIntent.RESULT_OK) result.resultUri?.let { graph.oauthCallback(it.toString()) }
+        account.browserGivenUp()
     }
-    val openBrowser = { provider: CloudProvider -> openAuthTab(context, authTab, account.browserUrl(provider), dark) }
+    val openBrowser = { provider: CloudProvider -> if (!openAuthTab(context, authTab, account.browserUrl(provider), dark)) account.browserGivenUp() }
+    CloudBrowserReturn(account)
     // Google's own sheet; with no Google account or Play services here, Google's sign-in in the Auth Tab instead.
     val google = remember { GoogleSignIn() }
     val scope = rememberCoroutineScope()
@@ -741,6 +744,21 @@ private fun secondsUntil(until: Long): Long {
     return seconds
 }
 
+/**
+ * Back in the app with the account's browser sign-in still out: given up
+ * ([CloudAccount.browserGivenUp]), so the welcome's spinner clears. A
+ * closed Custom Tab says nothing, but its redirect (MainActivity's new
+ * intent) and the Auth Tab's result both come before the resume: still in
+ * the browser on resume is a tab closed, or the app back, with no answer.
+ */
+@Composable
+internal fun CloudBrowserReturn(account: CloudAccount) {
+    LifecycleResumeEffect(account) {
+        account.browserGivenUp()
+        onPauseOrDispose {}
+    }
+}
+
 /** Server names as typed: lower case, only what a name may hold, at most 32. */
 internal object CloudNames {
     fun typed(text: String): String = text.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '-' }.take(32)
@@ -752,16 +770,18 @@ internal object CloudNames {
  * the next sign-in can pick another GitHub account), which hands the
  * `happy://` redirect straight back to [launcher]. A browser without Auth
  * Tab opens it as a Custom Tab, whose redirect comes through MainActivity as
- * any sign-in's does.
+ * any sign-in's does. False when no browser here could open it.
  */
-internal fun openAuthTab(context: android.content.Context, launcher: ActivityResultLauncher<android.content.Intent>, url: String, dark: Boolean) {
+internal fun openAuthTab(context: android.content.Context, launcher: ActivityResultLauncher<android.content.Intent>, url: String, dark: Boolean): Boolean {
     val intent = AuthTabIntent.Builder()
         .setEphemeralBrowsingEnabled(true)
         .setColorScheme(if (dark) CustomTabsIntent.COLOR_SCHEME_DARK else CustomTabsIntent.COLOR_SCHEME_LIGHT)
         .build()
-    try {
+    return try {
         intent.launch(launcher, android.net.Uri.parse(url), ServerSignInFlow.REDIRECT_SCHEME)
+        true
     } catch (_: android.content.ActivityNotFoundException) {
         android.widget.Toast.makeText(context, R.string.team_server_no_browser, android.widget.Toast.LENGTH_LONG).show()
+        false
     }
 }

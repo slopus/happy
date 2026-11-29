@@ -1402,9 +1402,10 @@ change its wire behaviour on Android alone.
   open-hands, desktop's Lottie files minified, and its words) as the first
   screen's `StartGallery`, with desktop's scenes drifting down the sides
   (`CloudDrift`), then the accounts service's sign-in page's four buttons
-  (happy-accounts `src/pages.rs`, `choose`), in its order and words: Sign in
-  with Apple, Continue with Google, Sign in with GitHub, Continue with
-  email (`CloudProviderButtons`). They are one pill, none standing out: 50
+  (happy-accounts `src/pages.rs`, `choose`), in its words and Android's
+  order, Google first (iOS keeps Apple first): Continue with Google, Sign
+  in with Apple, Sign in with GitHub, Continue with email
+  (`CloudProviderButtons`). They are one pill, none standing out: 50
   tall, fully round, 12 apart, up to 320 wide; light rgba(255,255,255,.8)
   under a 1 rgba(20,17,46,.18) line, dark rgba(24,21,44,.82) under
   rgba(255,255,255,.2); 17/22 semibold in the gradient's ink. Each has a 20
@@ -1415,13 +1416,21 @@ change its wire behaviour on Android alone.
   app measures the widest label instead, so every language and text size
   stays whole and lined up. Change these with the page, not apart. **Sign
   in with Apple keeps that layout but follows Apple's button rules**: white
-  with black logo and title in the light, black with white in the dark
-  (both keeping the hairline), the title 21 (about 43% of 50; shrunk only
-  as far as a long language needs, never under 17), and the logo Apple's
-  own file (`cloud_mark_apple.xml`: the left-aligned Medium logo from
-  Apple Design Resources' Logo-Sign-in-with-Apple.dmg, unaltered, drawn as
-  tall as the button and centred on the marks' column). Never redraw it.
-  Apple and
+  with a black logo and title in the light and the dark alike (black only
+  where something requires it), inside the others' hairline, F2F2F2
+  pressed, its title the others' 17/22 semibold, and the logo Apple's own
+  file (`cloud_mark_apple.xml`: the left-aligned Small logo from Apple
+  Design Resources' Logo-Sign-in-with-Apple.dmg, unaltered, the variant
+  whose glyph sits closest to its file's middle, drawn as tall as the
+  button, uncropped and unpadded, centred on the marks' column). Never
+  redraw it. From the press until the attempt ends the one pressed spins
+  in its mark's 20, in its ink, its words still, and all four, email's
+  included, are disabled: through the browser (`InBrowser`), Google's
+  sheet and finishing (`Finishing`). Cancelled or failed, they are back:
+  the Auth Tab's cancel, no browser, and a resume still `InBrowser` (a
+  closed Custom Tab says nothing; its redirect and the Auth Tab's result
+  both come before the resume) give it up (`CloudAccount.browserGivenUp`,
+  `CloudBrowserReturn`). A spinner left behind is a bug. Apple and
   GitHub open the **account** sign-in in an Auth Tab (androidx.browser,
   ephemeral; a Custom Tab where there is none): PKCE against the accounts
   origin's `/authorize` and `/token`, `client_id` `happy`, `scope=openid`

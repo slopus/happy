@@ -1,13 +1,17 @@
 package com.slopus.happy.fixture
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.connection.PasswordSignIn
 import com.slopus.happy.ui.connection.CloudScreen
@@ -62,6 +66,57 @@ class CloudWelcomeDeviceShots {
             rule.waitForIdle()
             Thread.sleep(1500)
             device.takeScreenshot(File(evidence, "$name.png"))
+        }
+    }
+}
+
+/**
+ * The welcome with Sign in with Apple pressed and its browser up: Apple's
+ * pill spinning in its mark's place, the other three waiting at half, in
+ * the light theme and the dark. Outside a compose test rule, whose clock
+ * would hold the spinner still. Captured beside [CloudWelcomeDeviceShots]'.
+ */
+@RunWith(AndroidJUnit4::class)
+class CloudWelcomeBusyDeviceShots {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device = UiDevice.getInstance(instrumentation)
+    private val evidence = File(instrumentation.targetContext.filesDir, "device-evidence/cloud-welcome").apply { mkdirs() }
+
+    @Test
+    fun aPressedOneSpinsLightAndDark() {
+        var theme by mutableStateOf(ThemePreference.Light)
+        var state by mutableStateOf<CloudAccountState>(CloudAccountState.SignedOut())
+        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    HappyTheme(preference = theme) {
+                        CloudScreen(
+                            state = state,
+                            servers = null,
+                            failure = null,
+                            here = emptySet(),
+                            joins = emptyMap(),
+                            image = { null },
+                            onOpenBrowser = { state = CloudAccountState.InBrowser },
+                            onSignInWithGoogle = {},
+                            onEmail = {},
+                            signInWithPassword = { _, _ -> PasswordSignIn.Wrong },
+                            onReload = {},
+                            onJoinServer = {},
+                            onContinue = {},
+                            onCreate = {},
+                            onSignOut = {},
+                            onBack = {},
+                        )
+                    }
+                }
+            }
+            device.wait(Until.findObject(By.text("Sign in with Apple")), 5_000).click()
+            for ((name, preference) in listOf("busy-light" to ThemePreference.Light, "busy-dark" to ThemePreference.Dark)) {
+                instrumentation.runOnMainSync { theme = preference }
+                Thread.sleep(1500)
+                device.takeScreenshot(File(evidence, "$name.png"))
+            }
         }
     }
 }

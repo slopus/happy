@@ -215,6 +215,17 @@ class CloudAccount(
         return next.authorizeUrl.toHttpUrl().newBuilder().addQueryParameter("provider", provider.id).build().toString()
     }
 
+    /**
+     * The browser's sign-in ended with no redirect: its tab closed, the
+     * browser couldn't open, or the app came back without an answer. Back to
+     * signed out, every button ready again; one already finishing goes on.
+     */
+    fun browserGivenUp() {
+        if (mutableState.value != CloudAccountState.InBrowser) return
+        pending = null
+        mutableState.value = CloudAccountState.SignedOut()
+    }
+
     /** The browser came back to the redirect URI with [uri]; one that isn't this sign-in's is ignored. */
     fun callback(uri: String) {
         val pending = pending ?: return
