@@ -29,17 +29,11 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.slopus.happy.R
@@ -56,7 +50,6 @@ object ToolSectionTags {
     const val SUMMARY = "conversation.section.summary"
     const val KINDS = "conversation.section.kinds"
     const val DURATION = "conversation.section.duration"
-    const val ANSWERED = "conversation.answeredLine"
 }
 
 /**
@@ -350,41 +343,4 @@ internal fun ArrivingWords(
     val piece = rememberPiece(text, motion)
     val layout = remember { arrayOfNulls<TextLayoutResult>(1) }
     content(text, layout, modifier.arrivingText(piece, motion, lead, layout))
-}
-
-/**
- * A question answered before this chat showed it, under Group tool calls
- * (desktop's `AnsweredQuestionLine`): the section's 32 line, a 12 question
- * glyph in the 14 lane, then each prompt's header (14/20 medium; its
- * question where it has none) and what was answered, " · " between
- * prompts, in textSecondary, ending in "…" where it runs out of room.
- */
-@Composable
-internal fun AnsweredLine(row: ConversationRow.Ask, modifier: Modifier = Modifier) {
-    val colors = HappyTheme.colors
-    val none = stringResource(R.string.conversation_ask_no_answer)
-    val text: AnnotatedString = remember(row.question, none) {
-        buildAnnotatedString {
-            row.question.prompts.forEachIndexed { index, prompt ->
-                if (index > 0) append(" · ")
-                withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(prompt.header?.takeIf { it.isNotBlank() } ?: prompt.question) }
-                append(' ')
-                append(row.question.answers?.get(prompt.id)?.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: none)
-            }
-        }
-    }
-    Row(
-        modifier
-            .fillMaxWidth()
-            .testTag(ToolSectionTags.ANSWERED)
-            .padding(horizontal = TurnRowSpec.margin, vertical = TurnRowSpec.paddingV)
-            .height(TurnRowSpec.lineHeight),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(TurnRowSpec.lane), contentAlignment = Alignment.Center) {
-            Icon(Ionicon.HelpCircleOutline, TurnRowSpec.glyph, colors.textSecondary)
-        }
-        Spacer(Modifier.width(TurnRowSpec.gap))
-        Text(text, style = TurnRowSpec.subject, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }

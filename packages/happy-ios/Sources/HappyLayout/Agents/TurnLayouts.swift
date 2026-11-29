@@ -187,9 +187,9 @@ public struct TraceLayout: Equatable, Sendable {
 /// transcript's. Each prompt: the legend 6 above and 5 under, 12 in, its
 /// eyebrow (header, 8, the selection rule, on a 16 line) 3 over the
 /// question. Then the options 2 apart, each at least 32, 4 above and below
-/// and 12 in, an 18 box 9 before its label and description. Answered, each
-/// answer instead, 5 above and below. Prompts 8 apart; while pending, the
-/// Submit button closes it at the right, 4 above and below and 8 in.
+/// and 12 in, an 18 box 9 before its label and description; answered, the
+/// same, its picks ticked. Prompts 8 apart; the Submit button closes it at
+/// the right, 4 above and below and 8 in.
 public struct QuestionLayout: Equatable, Sendable {
     public enum Metrics {
         public static let outset: CGFloat = 12
@@ -203,7 +203,6 @@ public struct QuestionLayout: Equatable, Sendable {
         public static let optionPaddingV: CGFloat = 4
         public static let box: CGFloat = 18
         public static let boxGap: CGFloat = 9
-        public static let answerPaddingV: CGFloat = 5
         public static let promptGap: CGFloat = 8
         public static let footerPaddingV: CGFloat = 4
         public static let footerPaddingH: CGFloat = 8
@@ -214,7 +213,7 @@ public struct QuestionLayout: Equatable, Sendable {
         public static let marginV: CGFloat = 8
     }
 
-    /// One option or answer: its label over its description.
+    /// One option: its label over its description.
     public struct Choice {
         public var label: Measurable
         public var description: Measurable?
@@ -229,7 +228,6 @@ public struct QuestionLayout: Equatable, Sendable {
         public var header: CGSize
         public var rule: CGSize
         public var question: Measurable
-        /// The options while pending, the answers once answered.
         public var choices: [Choice]
 
         public init(header: CGSize, rule: CGSize, question: Measurable, choices: [Choice]) {
@@ -243,8 +241,7 @@ public struct QuestionLayout: Equatable, Sendable {
     public struct PlacedChoice: Equatable, Sendable {
         /// Its whole highlight, which a tap answers to.
         public var frame: CGRect
-        /// The checkbox; nil for an answer.
-        public var box: CGRect?
+        public var box: CGRect
         public var label: CGRect
         public var description: CGRect?
     }
@@ -260,11 +257,10 @@ public struct QuestionLayout: Equatable, Sendable {
     public var prompts: [PlacedPrompt]
     /// Why the answer didn't go, over the button (desktop's banner).
     public var note: CGRect?
-    public var button: CGRect?
+    public var button: CGRect
 
-    /// `buttonLabel` is Submit's width while the question waits; nil once
-    /// it is answered. `note` says why an answer didn't go.
-    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, prompts: [Prompt], buttonLabel: CGFloat?, note: Measurable? = nil) {
+    /// `buttonLabel` is Submit's width. `note` says why an answer didn't go.
+    public init(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, prompts: [Prompt], buttonLabel: CGFloat, note: Measurable? = nil) {
         typealias M = Metrics
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
         let left = column.x + MessageLayout.Metrics.marginH - M.outset
@@ -284,39 +280,35 @@ public struct QuestionLayout: Equatable, Sendable {
             let question = CGRect(x: textX, y: y, width: inner, height: ceil(questionSize.height))
             y = question.maxY + M.legendBottom
             var choices: [PlacedChoice] = []
-            let answered = buttonLabel == nil
             for (offset, choice) in prompt.choices.enumerated() {
                 if offset > 0 { y += M.optionGap }
-                let padding = answered ? M.answerPaddingV : M.optionPaddingV
-                let bodyX = answered ? textX : textX + M.box + M.boxGap
+                let bodyX = textX + M.box + M.boxGap
                 let bodyWidth = max(0, left + M.outset + inner - bodyX)
                 let labelHeight = ceil(choice.label.size(fitting: bodyWidth).height)
                 let descriptionHeight = choice.description.map { ceil($0.size(fitting: bodyWidth).height) }
                 let bodyHeight = labelHeight + (descriptionHeight ?? 0)
-                let height = answered ? bodyHeight + 2 * padding : max(M.optionMinHeight, bodyHeight + 2 * padding)
+                let height = max(M.optionMinHeight, bodyHeight + 2 * M.optionPaddingV)
                 let frame = CGRect(x: left, y: y, width: right - left, height: height)
                 let bodyTop = y + (height - bodyHeight) / 2
                 let label = CGRect(x: bodyX, y: bodyTop, width: bodyWidth, height: labelHeight)
                 let description = descriptionHeight.map { CGRect(x: bodyX, y: label.maxY, width: bodyWidth, height: $0) }
-                let box = answered ? nil : CGRect(x: textX, y: y + (height - M.box) / 2, width: M.box, height: M.box)
+                let box = CGRect(x: textX, y: y + (height - M.box) / 2, width: M.box, height: M.box)
                 choices.append(PlacedChoice(frame: frame, box: box, label: label, description: description))
                 y += height
             }
             placed.append(PlacedPrompt(header: header, rule: rule, question: question, choices: choices))
         }
         self.prompts = placed
-        if let note, buttonLabel != nil {
+        if let note {
             y += M.footerPaddingV
             let height = ceil(note.size(fitting: inner).height)
             self.note = CGRect(x: left + M.outset, y: y, width: inner, height: height)
             y += height
         }
-        if let buttonLabel {
-            y += M.footerPaddingV
-            let buttonWidth = ceil(buttonLabel) + 2 * M.buttonPaddingH
-            button = CGRect(x: right - M.footerPaddingH - buttonWidth, y: y, width: buttonWidth, height: M.button)
-            y += M.button + M.footerPaddingV
-        }
+        y += M.footerPaddingV
+        let buttonWidth = ceil(buttonLabel) + 2 * M.buttonPaddingH
+        button = CGRect(x: right - M.footerPaddingH - buttonWidth, y: y, width: buttonWidth, height: M.button)
+        y += M.button + M.footerPaddingV
         size = CGSize(width: max(0, width), height: y + M.marginV)
     }
 }

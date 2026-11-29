@@ -79,16 +79,16 @@ final class ToolSectionsTests: XCTestCase {
         XCTAssertEqual(ungrouped.map(\.id), ["u", "e", "r:trace", "a", "r:status"])
     }
 
-    /// An answered question is a line, unless this screen saw it waiting.
-    func testAnAnsweredQuestionIsALineUnlessAskedHere() {
+    /// An answered question stays the form it was filled in, grouped or
+    /// folded: it is never a line, and never folds away with its turn.
+    func testAnAnsweredQuestionStaysItsForm() {
         let question = AgentWire.Question(id: "q", status: "answered", questions: [.init(id: "p", header: "Scope", question: "Which?", multiSelect: false, options: nil)], answers: ["p": ["All"]])
-        func ask(_ phase: ChatItem.Ask.Phase) -> ChatItem { ChatItem(id: "q", role: .question(.init(question: question, phase: phase)), pieces: [], delivery: .sent, turn: "r") }
-        func line(_ item: ChatItem) -> Bool { if case .question(let ask) = item.role { ask.line } else { false } }
-        var fresh = ToolSections.Memory()
-        XCTAssertTrue(line(ToolSections.group([ask(.answered)], working: false, memory: &fresh)[0]))
-        var watched = ToolSections.Memory()
-        XCTAssertFalse(line(ToolSections.group([ask(.pending)], working: true, memory: &watched)[0]))
-        XCTAssertFalse(line(ToolSections.group([ask(.answered)], working: true, memory: &watched)[0]))
+        let asked = ChatItem(id: "q", role: .question(.init(question: question, phase: .answered)), pieces: [], delivery: .sent, turn: "r")
+        let items = [user("u", turn: "r"), tool("t1", at: 1), asked, tool("t2", at: 3), agent("a", at: 4, turn: "r"), ended("r", at: 5)]
+        var memory = ToolSections.Memory()
+        let closed = TurnFold.shown(items, working: false, queued: 0, grouped: true, expanded: [], memory: &memory)
+        XCTAssertEqual(closed.map(\.id), ["u", "q", "r:trace", "a", "r:status"])
+        XCTAssertEqual(closed.first { $0.id == "q" }, asked)
     }
 
     /// "Read 3 · Explore 2 · Edit": by count, then first run; past four

@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -44,7 +45,7 @@ import java.io.File
 /**
  * A question in the transcript (desktop 1b626346, iOS 7f6355041): waiting
  * at the end with its rule, ticked and sent from there or from the
- * composer, then frozen in its turn as what was answered.
+ * composer, then frozen in its turn as the form it was filled in.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -152,12 +153,15 @@ class AskRowTest {
         rule.setHappyContent(dark) { ConversationScreen(ConversationState(created = true, loaded = true, rows = rows, agent = agent), ConversationScreenActions()) }
         rule.waitForIdle()
         rule.onNodeWithText("Answered").assertExists()
-        // An unanswered prompt says so, under its rule and as its answer.
-        assertEquals(2, rule.onAllNodesWithText("No answer").fetchSemanticsNodes().size)
-        assertEquals(2, rule.onAllNodesWithTag(AskTags.ANSWER).fetchSemanticsNodes().size)
+        // An unanswered prompt says so under its rule.
+        rule.onNodeWithText("No answer").assertExists()
+        // The form stays as it was filled in: every option, what was answered ticked, nothing to tap.
+        val options = rule.onAllNodesWithTag(AskTags.OPTION).fetchSemanticsNodes()
+        assertEquals(4, options.size)
+        assertEquals(listOf(true, false, false, false), options.map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Selected] })
+        assertTrue(options.all { androidx.compose.ui.semantics.SemanticsProperties.Disabled in it.config })
         rule.onNodeWithText("Matches the stack.").assertExists()
-        rule.node(AskTags.SUBMIT).assertDoesNotExist()
-        assertEquals(0, rule.onAllNodesWithTag(AskTags.OPTION).fetchSemanticsNodes().size)
+        rule.node(AskTags.SUBMIT).assertExists().assertIsNotEnabled()
         // Between the words before it and the answer after it.
         val ask = rule.node(AskTags.ROW).bounds
         val agents = rule.onAllNodesWithTag(MessageTags.AGENT, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
@@ -166,7 +170,7 @@ class AskRowTest {
         shot(if (dark) "ask-answered-dark" else "ask-answered")
     }
 
-    @Test fun `answered, it stays in its turn as what was answered`() = answered(dark = false)
+    @Test fun `answered, it stays in its turn as the form it was filled in`() = answered(dark = false)
 
     @Test fun `answered, dark`() = answered(dark = true)
 

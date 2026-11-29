@@ -58,7 +58,6 @@ object AskTags {
     const val ROW = "conversation.ask"
     const val RULE = "conversation.ask.rule"
     const val OPTION = "conversation.ask.option"
-    const val ANSWER = "conversation.ask.answer"
     const val NOTE = "conversation.ask.note"
     const val SUBMIT = "conversation.ask.submit"
 }
@@ -82,7 +81,6 @@ object AskSpec {
     val box = 18.dp
     val boxGap = 9.dp
     val check = 14.dp
-    val answerPaddingV = 5.dp
     val promptGap = 8.dp
     val footerPaddingV = 4.dp
     val footerPaddingH = 8.dp
@@ -92,10 +90,9 @@ object AskSpec {
     /** Above and below the whole block, as a message has. */
     val marginV = 8.dp
 
-    /** How much of `--surface-selected` a picked option (72%) and an answer (58%) are washed in. */
+    /** How much of `--surface-selected` a picked option is washed in (72%). */
     const val PICKED_ALPHA = 0.72f
-    const val ANSWERED_ALPHA = 0.58f
-    /** A disabled Submit, and the options while the answer is on its way. */
+    /** A disabled Submit, and the options once the answer is on its way. */
     const val DISABLED_ALPHA = 0.48f
     const val PENDING_ALPHA = 0.55f
 
@@ -104,7 +101,6 @@ object AskSpec {
     val prompt = happyTextStyle(fontSize = 15, lineHeight = 22, weight = FontWeight.Medium)
     val option = happyTextStyle(fontSize = 14, lineHeight = 19)
     val description = happyTextStyle(fontSize = 12, lineHeight = 16)
-    val answer = happyTextStyle(fontSize = 14, lineHeight = 20, weight = FontWeight.Medium)
     val submit = happyTextStyle(fontSize = 12, lineHeight = 16, letterSpacing = 0.12f, weight = FontWeight.Bold)
     val title = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.SemiBold)
 }
@@ -167,10 +163,11 @@ class AskActions(private val scope: CoroutineScope, private val onAnswer: suspen
  * divider hairline) 8 from the right and 4 above and below, at 0.48 until
  * every prompt has a tick. While the answer goes the options fade to 0.55
  * and Submit's word shimmers; a refusal says "Answer not sent: why" in
- * textDestructive over it. Answered: the eyebrow says "Answered" (or "No
- * answer"), and each answer stands in its own surfaceSelected wash at
- * 0.58, 14/20 medium, 5 above and below. The agent's context, in Markdown,
- * leads; a permission request is named first.
+ * textDestructive over it. Answered: the same form as it was filled in,
+ * its eyebrow saying "Answered" (or "No answer"), what was answered ticked
+ * (an answer typed rather than picked as one more ticked option), the
+ * options at 0.55 and Submit at 0.48, nothing to tap. The agent's context,
+ * in Markdown, leads; a permission request is named first.
  */
 @Composable
 fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = Modifier) {
@@ -179,7 +176,7 @@ fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = 
     val answered = row.phase == AskPhase.Answered
     val sending = row.phase == AskPhase.Submitting
     val picked = if (answered) emptyMap() else actions?.picked(question.id).orEmpty()
-    val optionAlpha = if (sending) AskSpec.PENDING_ALPHA else 1f
+    val optionAlpha = if (sending || answered) AskSpec.PENDING_ALPHA else 1f
     val haptics = LocalHapticFeedback.current
     Column(
         modifier
@@ -218,38 +215,27 @@ fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = 
             Text(prompt.question, style = AskSpec.prompt, color = colors.text, modifier = inset)
             Spacer(Modifier.height(AskSpec.legendBottom))
             Column(verticalArrangement = Arrangement.spacedBy(AskSpec.optionGap)) {
+                for (option in prompt.options) {
+                    AskOption(
+                        option = option,
+                        ticked = option.label in values,
+                        alpha = optionAlpha,
+                        enabled = !sending && !answered && actions != null,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            actions?.pick(question, prompt.id, option.label)
+                        },
+                    )
+                }
+                // An answer typed rather than picked follows the options, ticked.
                 if (answered) {
-                    for (value in values.ifEmpty { listOf(stringResource(R.string.conversation_ask_no_answer)) }) {
-                        val description = prompt.options.firstOrNull { it.label == value }?.description?.takeIf { it.isNotEmpty() }
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .testTag(AskTags.ANSWER)
-                                .background(colors.surfaceSelected.copy(alpha = colors.surfaceSelected.alpha * AskSpec.ANSWERED_ALPHA), RoundedCornerShape(AskSpec.radius))
-                                .padding(horizontal = AskSpec.outset, vertical = AskSpec.answerPaddingV),
-                        ) {
-                            Text(value, style = AskSpec.answer, color = colors.text)
-                            description?.let { Text(it, style = AskSpec.description, color = colors.textSecondary) }
-                        }
-                    }
-                } else {
-                    for (option in prompt.options) {
-                        val ticked = option.label in values
-                        AskOption(
-                            option = option,
-                            ticked = ticked,
-                            alpha = optionAlpha,
-                            enabled = !sending && actions != null,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                actions?.pick(question, prompt.id, option.label)
-                            },
-                        )
+                    val labels = prompt.options.mapTo(HashSet()) { it.label }
+                    for (value in values) {
+                        if (value !in labels) AskOption(Question.Option(value, null), ticked = true, alpha = optionAlpha, enabled = false, onClick = {})
                     }
                 }
             }
         }
-        if (answered) return@Column
         (row.phase as? AskPhase.Failed)?.let { failed ->
             Spacer(Modifier.height(AskSpec.footerPaddingV))
             Text(
@@ -259,7 +245,7 @@ fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = 
                 modifier = inset.testTag(AskTags.NOTE),
             )
         }
-        val ready = question.complete(picked) && !sending && actions != null
+        val ready = !answered && question.complete(picked) && !sending && actions != null
         Row(
             Modifier
                 .fillMaxWidth()

@@ -363,30 +363,6 @@ extension ChatPlanner {
                            hits: [], accessibilityLabel: kinds + (time ?? ""))
     }
 
-    /// An answered question as one grey line (Group tool calls,
-    /// `AnsweredQuestionLine`): each question's header, then what was
-    /// answered to it, ending in an ellipsis where the row is too narrow.
-    static func questionLine(_ ask: ChatItem.Ask, id: String, key: Key) -> ChatRowPlan {
-        let environment = key.environment
-        let ink = Palette.textSecondary
-        let string = NSMutableAttributedString()
-        func add(_ words: String, _ style: ChatTextStyle) {
-            string.append(style.string(words, color: ink, lineBreakMode: .byTruncatingTail, in: environment))
-        }
-        for (index, prompt) in ask.question.questions.enumerated() {
-            if index > 0 { add(" · ", ChatTextStyles.activityText) }
-            add(prompt.header.flatMap { $0.isEmpty ? nil : $0 } ?? prompt.question, ChatTextStyles.activityVerb)
-            let answer = (ask.question.answers?[prompt.id] ?? []).joined(separator: ", ")
-            if !answer.isEmpty { add(" " + answer, ChatTextStyles.activityText) }
-        }
-        let layout = ToolRowLayout(width: key.width, maxContentWidth: key.maxContentWidth, verbWidth: 0, textWidth: ChatTextLayout(unwrapped: string).size.width)
-        let items: [ChatDrawItem] = [
-            .icon(.ionicons("help-circle-outline"), size: 12, frame: layout.glyph, tint: ink),
-            .text(ChatTextLayout(string, width: layout.text.width, maxLines: 1), layout.text),
-        ]
-        return ChatRowPlan(id: id, size: layout.size, items: items, hits: [ChatHit(frame: layout.text, action: .copyMenu(string.string), hold: true)], accessibilityLabel: string.string)
-    }
-
     /// A call that showed the person something (desktop's media and
     /// artifact rows, `ToolResultLayout`): its line, and under it the
     /// pictures, recordings, files or card it showed.
@@ -447,8 +423,8 @@ extension ChatPlanner {
     }
 
     /// A question the agent asked (`QuestionLayout`): pending, its options
-    /// to tick and Submit, shimmering while the answer goes; answered, what
-    /// was answered under each prompt.
+    /// to tick and Submit, shimmering while the answer goes; answered, the
+    /// same form as it was filled in, its picks ticked, nothing to tap.
     static func question(_ ask: ChatItem.Ask, id: String, key: Key) -> ChatRowPlan {
         typealias M = QuestionLayout.Metrics
         let environment = key.environment
@@ -461,7 +437,7 @@ extension ChatPlanner {
             var header: MeasuredText
             var rule: MeasuredText
             var question: MeasuredText
-            var choices: [(label: MeasuredText, description: MeasuredText?, picked: Bool, option: Int?)]
+            var choices: [(label: MeasuredText, description: MeasuredText?, picked: Bool)]
         }
         var drafted: [Drafted] = []
         var spoken: [String] = []
@@ -473,17 +449,15 @@ extension ChatPlanner {
                 : (prompt.multiSelect ?? false ? Strings.Turns.chooseAny : Strings.Turns.chooseOne)
             let rule = text(ruleText, ChatTextStyles.questionRule, Palette.textSecondary, lines: 1)
             let question = text(prompt.question, ChatTextStyles.questionPrompt, Palette.text)
-            var choices: [(label: MeasuredText, description: MeasuredText?, picked: Bool, option: Int?)] = []
-            if answered {
-                for value in values.isEmpty ? [Strings.Turns.noAnswer] : values {
-                    let description = options.first { $0.label == value }?.description.flatMap { $0.isEmpty ? nil : $0 }
-                    choices.append((text(value, ChatTextStyles.questionAnswer, Palette.text), description.map { text($0, ChatTextStyles.questionDescription, Palette.textSecondary) }, false, nil))
-                }
-            } else {
-                for (index, option) in options.enumerated() {
-                    let description = option.description.flatMap { $0.isEmpty ? nil : $0 }
-                    choices.append((text(option.label, ChatTextStyles.questionOption, Palette.text), description.map { text($0, ChatTextStyles.questionDescription, Palette.textSecondary) }, values.contains(option.label), index))
-                }
+            var choices: [(label: MeasuredText, description: MeasuredText?, picked: Bool)] = []
+            for option in options {
+                let description = option.description.flatMap { $0.isEmpty ? nil : $0 }
+                choices.append((text(option.label, ChatTextStyles.questionOption, Palette.text), description.map { text($0, ChatTextStyles.questionDescription, Palette.textSecondary) }, values.contains(option.label)))
+            }
+            // An answer typed rather than picked follows the options, ticked.
+            let labels = Set(options.map(\.label))
+            for value in values where answered && !labels.contains(value) {
+                choices.append((text(value, ChatTextStyles.questionOption, Palette.text), nil, true))
             }
             drafted.append(Drafted(header: header, rule: rule, question: question, choices: choices))
             spoken.append([prompt.header, ruleText, prompt.question].compactMap { $0 }.joined(separator: ", "))
@@ -502,30 +476,24 @@ extension ChatPlanner {
                     choices: draft.choices.map { QuestionLayout.Choice(label: $0.label.measurable, description: $0.description?.measurable) }
                 )
             },
-            buttonLabel: answered ? nil : button.layout(width: 10_000).size.width,
+            buttonLabel: button.layout(width: 10_000).size.width,
             note: failure?.measurable
         )
         var items: [ChatDrawItem] = []
         var hits: [ChatHit] = []
-        // The options stay readable while the answer goes, quieter.
-        let optionAlpha: CGFloat = sending ? Palette.questionPendingAlpha : 1
+        // The options stay readable while the answer goes and once it went, quieter.
+        let optionAlpha: CGFloat = sending || answered ? Palette.questionPendingAlpha : 1
         for (draft, placed) in zip(drafted, layout.prompts) {
             if placed.header.width > 0 { items.append(.text(draft.header.layout(for: placed.header), placed.header)) }
             items.append(.text(draft.rule.layout(for: placed.rule), placed.rule))
             items.append(.text(draft.question.layout(for: placed.question), placed.question))
             for (choice, frame) in zip(draft.choices, placed.choices) {
-                if answered {
-                    items.append(.box(ChatBox(frame: frame.frame, fill: Palette.questionSelected, radius: M.radius, alpha: Palette.questionAnsweredAlpha)))
-                } else if choice.picked {
+                if choice.picked {
                     items.append(.box(ChatBox(frame: frame.frame, fill: Palette.questionSelected, radius: M.radius, alpha: Palette.questionPickedAlpha * optionAlpha)))
-                }
-                if let box = frame.box {
-                    if choice.picked {
-                        items.append(.box(ChatBox(frame: box, fill: Palette.radioActive, border: Palette.radioActive, borderWidth: 1, radius: M.radius, alpha: optionAlpha)))
-                        items.append(.icon(.ionicons("checkmark-outline"), size: 14, frame: box, tint: Palette.questionCheck))
-                    } else {
-                        items.append(.box(ChatBox(frame: box, fill: Palette.questionBox, border: Palette.radioInactive, borderWidth: 1, radius: M.radius, alpha: optionAlpha)))
-                    }
+                    items.append(.box(ChatBox(frame: frame.box, fill: Palette.radioActive, border: Palette.radioActive, borderWidth: 1, radius: M.radius, alpha: optionAlpha)))
+                    items.append(.icon(.ionicons("checkmark-outline"), size: 14, frame: frame.box, tint: Palette.questionCheck))
+                } else {
+                    items.append(.box(ChatBox(frame: frame.box, fill: Palette.questionBox, border: Palette.radioInactive, borderWidth: 1, radius: M.radius, alpha: optionAlpha)))
                 }
                 let label = choice.label.layout(for: frame.label)
                 items.append(.text(optionAlpha < 1 ? label.dimmed(optionAlpha) : label, frame.label))
@@ -535,36 +503,35 @@ extension ChatPlanner {
                 }
             }
         }
-        // Each option answers a tap, by its prompt.
+        // Each option answers a tap, by its prompt, until the answer goes.
         for (prompt, placed) in zip(ask.question.questions, layout.prompts) where !answered && !sending {
             for (index, frame) in placed.choices.enumerated() {
                 hits.append(ChatHit(frame: frame.frame, action: .questionOption(toolId: id, questionId: prompt.id, option: index)))
             }
         }
         if let failure, let frame = layout.note { items.append(.text(failure.layout(for: frame), frame)) }
-        if let frame = layout.button {
-            let ready = ask.complete && !sending
-            let alpha = ready || sending ? 1 : Palette.questionDisabledAlpha
-            items.append(.box(ChatBox(frame: frame, fill: Palette.questionButton, border: Palette.questionButtonBorder, borderWidth: 1, radius: frame.height / 2, alpha: alpha)))
-            let label = button.layout(width: 10_000)
-            let labelFrame = CGRect(x: frame.midX - label.size.width / 2, y: frame.midY - label.size.height / 2, width: label.size.width, height: label.size.height)
-            if sending {
-                // Desktop's pending Submit: the label stays, shimmering.
-                func shimmered(_ color: ColorToken) -> ChatTextLayout {
-                    text(Strings.Turns.submit, ChatTextStyles.questionButton, color, lines: 1).layout(width: 10_000)
-                }
-                let ground = Palette.questionButton
-                items.append(.shimmer(ChatShimmerText(
-                    ink: label,
-                    rest: shimmered(Shimmer.rest(.lift, ink: Palette.text, ground: ground)),
-                    band: shimmered(Shimmer.highlight(.lift, ink: Palette.text, ground: ground))
-                ), frame: labelFrame))
-            } else {
-                items.append(.text(alpha < 1 ? label.dimmed(alpha) : label, labelFrame))
+        let frame = layout.button
+        let ready = ask.complete && !sending && !answered
+        let alpha = ready || sending ? 1 : Palette.questionDisabledAlpha
+        items.append(.box(ChatBox(frame: frame, fill: Palette.questionButton, border: Palette.questionButtonBorder, borderWidth: 1, radius: frame.height / 2, alpha: alpha)))
+        let label = button.layout(width: 10_000)
+        let labelFrame = CGRect(x: frame.midX - label.size.width / 2, y: frame.midY - label.size.height / 2, width: label.size.width, height: label.size.height)
+        if sending {
+            // Desktop's pending Submit: the label stays, shimmering.
+            func shimmered(_ color: ColorToken) -> ChatTextLayout {
+                text(Strings.Turns.submit, ChatTextStyles.questionButton, color, lines: 1).layout(width: 10_000)
             }
-            if ready { hits.insert(ChatHit(frame: frame.insetBy(dx: -8, dy: -8), action: .questionSubmit(toolId: id)), at: 0) }
-            spoken.append(Strings.Turns.submit)
+            let ground = Palette.questionButton
+            items.append(.shimmer(ChatShimmerText(
+                ink: label,
+                rest: shimmered(Shimmer.rest(.lift, ink: Palette.text, ground: ground)),
+                band: shimmered(Shimmer.highlight(.lift, ink: Palette.text, ground: ground))
+            ), frame: labelFrame))
+        } else {
+            items.append(.text(alpha < 1 ? label.dimmed(alpha) : label, labelFrame))
         }
+        if ready { hits.insert(ChatHit(frame: frame.insetBy(dx: -8, dy: -8), action: .questionSubmit(toolId: id)), at: 0) }
+        spoken.append(Strings.Turns.submit)
         return ChatRowPlan(id: id, size: layout.size, items: items, hits: hits, accessibilityLabel: spoken.joined(separator: "\n"))
     }
 }
