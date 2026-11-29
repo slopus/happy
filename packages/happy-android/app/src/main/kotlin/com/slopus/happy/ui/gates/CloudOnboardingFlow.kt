@@ -140,7 +140,7 @@ object CloudOnboardingJoins {
 }
 
 fun NavGraphBuilder.cloudOnboardingRoutes(graph: AppGraph, nav: NavHostController) {
-    page<CloudOnboardingRoute> { entry -> CloudOnboardingPage(graph, nav, entry.toRoute<CloudOnboardingRoute>()) }
+    page<CloudOnboardingRoute> { entry -> CloudOnboardingPage(graph, nav, entry.toRoute<CloudOnboardingRoute>(), entry.id) }
 }
 
 /**
@@ -220,7 +220,7 @@ private suspend fun complete(client: com.slopus.happy.agent.AgentClient, source:
  * opens for whoever created one, is never opened from here.
  */
 @Composable
-private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: CloudOnboardingRoute) {
+private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: CloudOnboardingRoute, entryId: String) {
     val connectionId = route.connectionId
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
     val source = session.onboarding ?: return
@@ -241,12 +241,15 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
         if (pinned == id) pinned = null
     }
     val client = session.client
+    // Only the page on top finishes: drawn again as it leaves, it has already, and would pop what is under it.
+    val onTop = { nav.currentBackStackEntry?.id == entryId }
     LaunchedEffect(gate == null) {
-        if (gate != null || finishing) return@LaunchedEffect
+        if (gate != null || finishing || !onTop()) return@LaunchedEffect
         finishing = true
         if (!onboarding.legacy) complete(client, source)
         val joy = if (session.server in CloudOnboardingJoins || passed.isNotEmpty()) findJoy(ConversationApi(session.conversationRequest())) else null
         CloudOnboardingJoins.landed(session.server)
+        if (!onTop()) return@LaunchedEffect
         if (joy != null) {
             nav.navigate(ConversationRoute(connectionId, joy)) { popUpTo<CloudOnboardingRoute> { inclusive = true } }
         } else {
