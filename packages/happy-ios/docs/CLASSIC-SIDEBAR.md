@@ -20,8 +20,10 @@ affected by them (API.md, Spaces). Sections have no titles: each is its
 own card, parted from the one before by a separator row. Nothing folds:
 every nested row is shown, and no row has a chevron.
 
-1. **Artifacts**, pinned, then the person's **joined Surfaces** in their
-   member `orderKey` order.
+1. **Activity** and **Artifacts**, then a Happy Cloud server's Plugins
+   and Pipelines, then the person's **joined chats and vaults** in their
+   member `orderKey` order while `SurfaceKinds.chatsAndVaultsEnabled` is
+   on. Documents, todo lists and calendars are artifacts, under Artifacts.
 2. **Bots**, in catalog order. Hidden bots (`happy-desktop.bot.<id>`) are
    left out, and muted ones draw quiet. Each bot's active subtasks nest
    under it.

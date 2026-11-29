@@ -152,13 +152,12 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         XCTAssertFalse((rig.home.navigationItem.rightBarButtonItems ?? []).contains { $0.accessibilityIdentifier == "settings" })
         capture(rig.window, "drawer-home")
 
-        // Open: Home lit, then the places in the drawer's order, the
-        // calendar under a divider, Settings at the foot.
+        // Open: Home lit, then the places in the drawer's order, and no
+        // Surface: the calendar is an artifact. Settings at the foot.
         drawer.open(animated: false)
-        try await wait("the drawer's rows") { self.drawn(drawer.list).contains("surface:family") }
+        try await wait("the drawer's rows") { self.drawn(drawer.list).contains("direct:pipelines") }
         XCTAssertEqual(drawn(drawer.list).filter { $0 != "direct:feed" }, [
-            "drawer:home", "direct:artifacts", "direct:documents", "direct:todos", "direct:plugins", "direct:pipelines",
-            Drawer.surfacesId, "surface:family",
+            "drawer:home", "direct:artifacts", "direct:plugins", "direct:pipelines",
         ])
         XCTAssertEqual(drawer.list.selectedRowId, Drawer.homeId)
         XCTAssertEqual(drawn(drawer.foot), [Drawer.settingsId])
@@ -170,25 +169,23 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         capture(rig.window, "drawer-open")
         rig.window.overrideUserInterfaceStyle = .light
 
-        // Documents: the root, in home's place, ☰ where back would be.
-        drawer.select(try XCTUnwrap(drawer.list.rows.first { $0.id == "direct:documents" }))
+        // Artifacts: the root, in home's place, ☰ where back would be.
+        drawer.select(try XCTUnwrap(drawer.list.rows.first { $0.id == "direct:artifacts" }))
         try await settled(rig.navigation)
-        let documents = try XCTUnwrap(rig.navigation.viewControllers.first as? SurfaceListViewController, "\(rig.navigation.viewControllers)")
+        let documents = try XCTUnwrap(rig.navigation.viewControllers.first as? ArtifactsViewController, "\(rig.navigation.viewControllers)")
         XCTAssertEqual(rig.navigation.viewControllers.count, 1)
-        XCTAssertEqual(documents.section, .documents)
         XCTAssertEqual(documents.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "drawer-menu")
         XCTAssertTrue(PhoneDrawer.of(rig.navigation) === drawer, "the drawer stays with the stack")
-        XCTAssertTrue(rig.shell.agentHome === rig.home, "the home behind Documents")
+        XCTAssertTrue(rig.shell.agentHome === rig.home, "the home behind Artifacts")
         XCTAssertEqual(drawer.progress, 0)
-        try await wait("the documents") { documents.list.items.filter { $0.kind == .row }.count == 2 }
         try await Task.sleep(for: .milliseconds(300))
-        capture(rig.window, "drawer-documents")
+        capture(rig.window, "drawer-artifacts")
 
-        // Opened again over Documents, Documents is lit.
+        // Opened again over Artifacts, Artifacts is lit.
         drawer.open(animated: false)
-        XCTAssertEqual(drawer.list.selectedRowId, "direct:documents")
+        XCTAssertEqual(drawer.list.selectedRowId, "direct:artifacts")
         try await Task.sleep(for: .milliseconds(450))
-        capture(rig.window, "drawer-open-documents")
+        capture(rig.window, "drawer-open-artifacts")
 
         // A screen pushed over the place: no drawer over it, and back is the place.
         drawer.close(animated: false)
@@ -216,7 +213,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         try await wait("Plugins in Settings") { settings.shownRow("plugins") != nil }
         let agents = try XCTUnwrap(settings.shownRowIDs.first { $0.contains("plugins") })
         XCTAssertEqual(agents.last, "plugins")
-        XCTAssertEqual(agents.dropLast().last, "usage")
+        XCTAssertEqual(Array(agents.suffix(3)), ["usage", "system-monitor", "plugins"])
         XCTAssertEqual(settings.shownRow("plugins")?.title, "Plugins")
         settings.tapRow("plugins")
         try await settled(rig.navigation)
@@ -238,9 +235,9 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         try await settled(rig.navigation)
         let drawer = try XCTUnwrap(PhoneDrawer.of(rig.navigation))
         drawer.open(animated: false)
-        drawer.select(try XCTUnwrap(drawer.list.rows.first { $0.id == "direct:todos" }))
+        drawer.select(try XCTUnwrap(drawer.list.rows.first { $0.id == "direct:pipelines" }))
         try await settled(rig.navigation)
-        XCTAssertTrue(rig.navigation.viewControllers.first is SurfaceListViewController)
+        XCTAssertFalse(rig.navigation.viewControllers.first === rig.home)
         rig.navigation.pushViewController(UIViewController(), animated: false)
         _ = await CallScreens.home(in: rig.shell)
         try await settled(rig.navigation)

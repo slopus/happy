@@ -30,9 +30,8 @@ final class DrawerTests: XCTestCase {
     func testTheDrawerListsHomeThePlacesThenTheOtherSurfaces() throws {
         let items = Drawer.items(try rows(pipelines: true), home: Drawer.homeRow(label: "Home"))
         XCTAssertEqual(items.map(\.id), [
-            "drawer:home", "direct:feed", "direct:artifacts", "direct:documents", "direct:todos", "direct:plugins", "direct:pipelines",
-            "drawer:surfaces", "surface:cal", "surface:vault",
-        ])
+            "drawer:home", "direct:feed", "direct:artifacts", "direct:plugins", "direct:pipelines",
+        ] + (SurfaceKinds.chatsAndVaultsEnabled ? ["drawer:surfaces", "surface:vault"] : []))
         XCTAssertEqual(items.first { $0.id == "direct:feed" }?.count, 3, "Activity keeps its unread count")
         XCTAssertEqual(items.first?.mark, .glyph("home"))
         XCTAssertFalse(items.contains { $0.sharedBot }, "the shared bot stays on home")

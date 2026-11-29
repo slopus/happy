@@ -41,7 +41,7 @@ final class ClassicSidebarTests: XCTestCase {
 
     func testDesktopsSectionsAndOrder() throws {
         XCTAssertEqual(labels(try rows()), [
-            "Artifacts", "Documents", "TODOs",
+            "Artifacts",
             "—", "Happy", "Sub one", "Sub two", "Research", "Release",
             "—", "Three", "One", "Two",
             "—", "App", "Root chat", "Feature", "Fix", "Docs",
@@ -54,10 +54,5 @@ final class ClassicSidebarTests: XCTestCase {
         XCTAssertFalse(rows.contains { $0.kind == .section })
         XCTAssertEqual(rows.filter { $0.kind == .separator }.map(\.id), ["direct:bots", "direct:tasks", "direct:projects"])
         XCTAssertTrue(rows.allSatisfy { $0.collapsed == nil }, "a row has a fold")
-    }
-
-    func testATaskWearsItsGlyph() throws {
-        let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(Self.fixture.utf8))
-        XCTAssertEqual(SidebarRows.sectioned(desktop).first { $0.label == "Groceries" }?.mark, .glyph("tasks"))
     }
 }

@@ -666,7 +666,6 @@ enum MainPanelKey {
         if let chat = controller as? ChatViewController, !chat.shownAgentId.isEmpty { return "agent:\(chat.shownAgentId)" }
         if controller is SettingsViewController { return "settings" }
         if controller is ArtifactsViewController { return "artifacts" }
-        if let list = controller as? SurfaceListViewController { return list.section.targetKind }
         if controller is FeedViewController { return "feed" }
         return nil
     }

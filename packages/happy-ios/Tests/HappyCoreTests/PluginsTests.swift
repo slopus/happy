@@ -36,11 +36,11 @@ final class PluginsTests: XCTestCase {
     ]}
     """#
 
-    func testACloudServerListsPluginsUnderTODOs() throws {
+    func testACloudServerListsPluginsUnderArtifacts() throws {
         let json = #"{"cursor":"c","profile":{"userId":"me"},"userSettings":[],"projects":[],"workspaces":[],"surfaces":[]}"#
         let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(json.utf8))
         let cloud = SidebarRows.make(desktop, settings: [:], plugins: true).prefix(4).map(\.id)
-        XCTAssertEqual(cloud, ["direct:artifacts", "direct:documents", "direct:todos", "direct:plugins"])
+        XCTAssertEqual(Array(cloud.prefix(2)), ["direct:artifacts", "direct:plugins"])
         XCTAssertFalse(SidebarRows.make(desktop, settings: [:]).contains { $0.targetKind == "plugins" }, "a computer listed plugins")
     }
 

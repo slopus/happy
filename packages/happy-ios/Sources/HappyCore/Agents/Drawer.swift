@@ -1,13 +1,14 @@
 import Foundation
 
 /// The phone's drawer (Steve, iPhone and Android alike): Home, then home's
-/// places, the Surfaces the person is in under a divider, and Settings at
+/// places, the chats and vaults the person is in under a divider, where
+/// they are shown (`SurfaceKinds`), and Settings at
 /// its foot. Home on a phone is then only the bots and tasks. Both are cut
 /// from the rows `SidebarRows.make` draws, so they keep its order.
 public enum Drawer {
     /// The places' kinds, in the drawer's order (Android's too): a Happy
     /// Cloud server's Plugins and Pipelines after the person's own.
-    public static let placeKinds = ["feed", "artifacts", "documents", "todos", "plugins", "pipelines"]
+    public static let placeKinds = ["feed", "artifacts", "plugins", "pipelines"]
     public static let homeId = "drawer:home"
     public static let settingsId = "drawer:settings"
     public static let surfacesId = "drawer:surfaces"
