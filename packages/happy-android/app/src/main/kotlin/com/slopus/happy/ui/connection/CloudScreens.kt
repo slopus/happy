@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -122,7 +123,9 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.slopus.happy.R
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.connection.CloudException
@@ -765,13 +768,15 @@ private class CloudProviderButton(val mark: CloudMark, val action: CloudAction, 
 
 /**
  * The welcome's marks, the accounts service's sign-in page's (happy-accounts
- * src/pages.rs): 20 square, in the button's ink, Apple's 1 higher and 1.06
- * times as large and GitHub's 0.96, so the four read as one size. Google's
- * G keeps its four colours, unaltered, as Google's branding guidelines
- * require.
+ * src/pages.rs): 20 square, in the button's ink, GitHub's 0.96 times as
+ * large so the marks read as one size. Google's G keeps its four colours,
+ * unaltered, as Google's branding guidelines require. Apple's is Apple's
+ * own file, drawn [file] large ([CloudProviderSpec.appleLogo]: as tall as
+ * the button, its padding Apple's) and centred on the 20, as Apple's
+ * guidelines for Sign in with Apple ask.
  */
-private enum class CloudMark(@DrawableRes val drawable: Int, val inked: Boolean, val rise: Dp = 0.dp, val scale: Float = 1f) {
-    Apple(R.drawable.cloud_mark_apple, inked = true, rise = 1.dp, scale = 1.06f),
+private enum class CloudMark(@DrawableRes val drawable: Int, val inked: Boolean, val scale: Float = 1f, val file: DpSize? = null) {
+    Apple(R.drawable.cloud_mark_apple, inked = true, file = CloudProviderSpec.appleLogo),
     Google(R.drawable.google_g, inked = false),
     GitHub(R.drawable.cloud_mark_github, inked = true, scale = 0.96f),
     Email(R.drawable.cloud_mark_email, inked = true),
@@ -798,6 +803,19 @@ object CloudProviderSpec {
     val darkFillPressed = Color(44, 40, 74).copy(alpha = 0.92f)
     val darkLine = Color.White.copy(alpha = 0.2f)
     val darkLinePressed = Color.White.copy(alpha = 0.44f)
+
+    /**
+     * Sign in with Apple, by Apple's rules for its button: white with black
+     * in the light, black with white in the dark (each keeping the others'
+     * hairline, so it reads on the sky), the title about 43% of the
+     * button's height (21 at 50), and the logo Apple's file, as tall as the
+     * button: its 31 by 44 for a 44 tall one, here 50.
+     */
+    val appleTitle = 21
+    val appleTitleLine = 26
+    val appleLogo = DpSize(31.dp * 50 / 44, 50.dp)
+    val appleLightPressed = Color(0xFFF2F2F2)
+    val appleDarkPressed = Color(0xFF1C1C1E)
 }
 
 /**
@@ -811,30 +829,58 @@ object CloudProviderSpec {
  * the widest label as measured, so a longer language's, or larger text,
  * stays whole and still lines up. Words that can't fit wrap and the pill
  * grows. Disabled is 50%; while one loads a spinner takes its place.
+ *
+ * Sign in with Apple keeps the layout but follows Apple's rules for its
+ * button ([CloudProviderSpec.appleTitle]): pure black or white, Apple's
+ * logo file, a title of 21. Where a language's title is too long for the
+ * button at 21 it is as large as fits, never smaller than the others'.
  */
 @Composable
 private fun CloudProviderButtons(buttons: List<CloudProviderButton>, modifier: Modifier = Modifier) {
-    val style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     BoxWithConstraints(modifier.widthIn(max = CloudProviderSpec.maxWidth).fillMaxWidth()) {
-        val widest = buttons.maxOf { measurer.measure(it.action.title, style, maxLines = 1).size.width }
-        val content = with(density) { widest.toDp() } + CloudProviderSpec.mark + CloudProviderSpec.markGap
-        val start = maxOf(CloudProviderSpec.minInset, (maxWidth - content) / 2)
+        val room = maxWidth - CloudProviderSpec.minInset * 2 - CloudProviderSpec.mark - CloudProviderSpec.markGap
+        fun width(title: String, style: TextStyle) = with(density) { measurer.measure(title, style, maxLines = 1).size.width.toDp() }
+        val styles = buttons.map { button ->
+            val style = cloudProviderTitle(button.mark)
+            val wide = width(button.action.title, style)
+            if (button.mark != CloudMark.Apple || wide <= room) {
+                style
+            } else {
+                val size = (CloudProviderSpec.appleTitle * (room / wide)).coerceAtLeast(17f)
+                style.copy(fontSize = size.sp, lineHeight = (size * CloudProviderSpec.appleTitleLine / CloudProviderSpec.appleTitle).sp)
+            }
+        }
+        val widest = buttons.indices.maxOf { width(buttons[it].action.title, styles[it]) }
+        val start = maxOf(CloudProviderSpec.minInset, (maxWidth - widest - CloudProviderSpec.mark - CloudProviderSpec.markGap) / 2)
         Column(verticalArrangement = Arrangement.spacedBy(CloudProviderSpec.gap)) {
-            buttons.forEach { CloudProviderPill(it, start, style) }
+            buttons.forEachIndexed { i, button -> CloudProviderPill(button, start, styles[i]) }
         }
     }
+}
+
+/** A provider button's title: Apple's 21/26 (its rules), the others' 17/22, all semibold. */
+private fun cloudProviderTitle(mark: CloudMark): TextStyle = when (mark) {
+    CloudMark.Apple -> happyTextStyle(fontSize = CloudProviderSpec.appleTitle, lineHeight = CloudProviderSpec.appleTitleLine, weight = FontWeight.SemiBold)
+    else -> happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
 }
 
 @Composable
 private fun CloudProviderPill(button: CloudProviderButton, start: Dp, style: TextStyle) {
     val dark = HappyTheme.colors.dark
     val action = button.action
-    val ink = if (dark) StartSpec.darkText else StartSpec.lightText
+    val apple = button.mark == CloudMark.Apple
+    val ink = when {
+        apple -> if (dark) Color.White else Color.Black
+        dark -> StartSpec.darkText
+        else -> StartSpec.lightText
+    }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val fill = when {
+        apple && dark -> if (pressed) CloudProviderSpec.appleDarkPressed else Color.Black
+        apple -> if (pressed) CloudProviderSpec.appleLightPressed else Color.White
         dark && pressed -> CloudProviderSpec.darkFillPressed
         dark -> CloudProviderSpec.darkFill
         pressed -> CloudProviderSpec.lightFillPressed
@@ -863,18 +909,19 @@ private fun CloudProviderPill(button: CloudProviderButton, start: Dp, style: Tex
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(CloudProviderSpec.markGap),
             modifier = Modifier
-                .padding(start = start, end = CloudProviderSpec.minInset, top = CloudProviderSpec.inset, bottom = CloudProviderSpec.inset)
+                .padding(start = start, end = CloudProviderSpec.minInset)
+                // One line of words fills the 50 between these.
+                .padding(vertical = if (apple) (CloudProviderSpec.height - CloudProviderSpec.appleTitleLine.dp) / 2 else CloudProviderSpec.inset)
                 .alpha(if (action.loading) 0f else 1f),
         ) {
             val mark = button.mark
-            // The mark's place is 20 whatever it is drawn at.
-            Box(Modifier.size(CloudProviderSpec.mark).testTag(CloudTags.MARK)) {
+            // The mark's place is 20 whatever it is drawn at; Apple's file, larger, is centred on it, its own padding around its logo.
+            Box(Modifier.size(CloudProviderSpec.mark).testTag(CloudTags.MARK), contentAlignment = Alignment.Center) {
                 Image(
                     painterResource(mark.drawable),
                     contentDescription = null,
                     colorFilter = if (mark.inked) ColorFilter.tint(ink) else null,
-                    modifier = Modifier.matchParentSize().graphicsLayer {
-                        translationY = -mark.rise.toPx()
+                    modifier = (mark.file?.let { Modifier.requiredSize(it) } ?: Modifier.matchParentSize()).graphicsLayer {
                         scaleX = mark.scale
                         scaleY = mark.scale
                     },
