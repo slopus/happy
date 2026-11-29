@@ -97,7 +97,7 @@ class MemberProfileTest {
 
     @Test fun `an owner says so before their teams`() {
         show(MemberProfileSource.State.Loaded(owner), members.copy(members = listOf(TeamMember("a0", userId = "u0", owner = true, teams = listOf("reviewers")))))
-        rule.onNodeWithText("Staff engineer · Owner, Reviewers").assertIsDisplayed()
+        rule.onNodeWithText("Staff engineer · Owner · Reviewers").assertIsDisplayed()
     }
 
     @Test fun `until the members are read the profile's own owner flag stands in`() {

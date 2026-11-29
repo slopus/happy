@@ -200,6 +200,8 @@ class AgentSettingsActions(
     val onAgents: (() -> Unit)? = null,
     /** Members: who is on this Happy Cloud server, and leaving it; null for any other connection. */
     val onMembers: (() -> Unit)? = null,
+    /** Teams: this Happy Cloud server's teams and who is in them; null for any other connection. */
+    val onTeams: (() -> Unit)? = null,
     /** Inference on a Happy Agent: where each Codex, Claude and Grok account's login comes from, and signing it in again; null where the agent doesn't offer it. */
     val onProviderAccounts: (() -> Unit)? = null,
     /** AI providers: the Happy Cloud server's connections, and adding ChatGPT, Claude and API keys; null for any other connection. */
@@ -243,7 +245,7 @@ data class AgentPerson(val name: String = "", val photo: ImageBitmap? = null, va
  * Data and Storage; Notifications, which is Sharing and on a Cloud server
  * its push settings too), Support Happy's boba row under it, Agents
  * (Agents, Inference: a Happy Agent's accounts or Cloud's providers, Compute, Usage, Plugins), Server (Members,
- * on Cloud; System monitor where the agent serves one); Privacy;
+ * Teams, on Cloud; System monitor where the agent serves one); Privacy;
  * the agent's version; About; Disconnect, after a
  * confirm. A device token can't reach
  * the agent's device list (API.md, "Credentials on the connector's
@@ -288,7 +290,7 @@ fun AgentConnectionSettingsScreen(
     // unheaded first group (General, here Appearance; Account, here Profile;
     // Voice; the phone's Data and Storage; and Notifications, Steve's
     // "Sharing is notifications"), then Agents (what new sessions start on, Inference,
-    // Compute, Zones, Secrets, Usage, Plugins) and Server (Members, System monitor; with none, no header). The phone's own cards keep their places: the accounts at the top,
+    // Compute, Zones, Secrets, Usage, Plugins) and Server (Members, Teams, System monitor; with none, no header). The phone's own cards keep their places: the accounts at the top,
     // Support Happy under the first group, Privacy and About at the end.
     val sections = listOf(
         SettingsSection(
@@ -415,6 +417,14 @@ fun AgentConnectionSettingsScreen(
                         id = CloudTags.MEMBERS,
                         title = stringResource(R.string.cloud_members),
                         icon = { SettingsTile(Ionicon.PeopleOutline, SettingsTiles.orange) },
+                        onClick = open,
+                    )
+                },
+                actions.onTeams?.let { open ->
+                    SettingsEntry(
+                        id = CloudTags.TEAMS,
+                        title = stringResource(R.string.cloud_teams),
+                        icon = { SettingsTile(Ionicon.ShieldCheckmarkOutline, SettingsTiles.indigo) },
                         onClick = open,
                     )
                 },
@@ -623,6 +633,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             onSharing = { nav.navigate(AgentSharingRoute(connectionId)) },
             onAgents = { nav.navigate(AgentAgentsRoute(connectionId)) },
             onMembers = if (cloud) ({ nav.navigate(CloudMembersRoute(connectionId)) }) else null,
+            onTeams = if (cloud) ({ nav.navigate(CloudTeamsRoute(connectionId)) }) else null,
             onProviderAccounts = if (providerAccounts) ({ nav.navigate(ProviderAccountsRoute(connectionId)) }) else null,
             onProviders = if (cloud) ({ nav.openCloudProviders(connectionId) }) else null,
             onPolicy = if (policy) ({ document -> nav.navigate(PolicyDocumentRoute(connectionId, document.id)) }) else null,

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -34,16 +35,57 @@ data class TeamMember(
     val isOwner: Boolean get() = owner ?: (role == "owner")
 }
 
-/** One of the server's teams (`GET /v0/teams`): the derived `owners` and `members`, or one its people made. */
+/**
+ * One of the server's teams (`GET /v0/teams`): the derived `owners` and
+ * `members`, or one its people made. [people] are the accounts directly in
+ * a custom team (the owners for `owners`, null for `members`), [teams] the
+ * teams directly inside it, [memberCount] everyone in it, nested ones
+ * included; [version] goes in `If-Match` when it is renamed or deleted.
+ */
 @Serializable
-data class ServerTeam(val id: String, val name: String, val kind: String = "custom")
+data class ServerTeam(
+    val id: String,
+    val name: String,
+    val kind: String = CUSTOM,
+    val description: String = "",
+    val color: String = "gray",
+    val image: TeamImage? = null,
+    /** What being directly in it holds; `owners` hold everything whatever it lists. */
+    val permissions: List<String> = emptyList(),
+    val people: List<String>? = null,
+    val teams: List<String> = emptyList(),
+    val memberCount: Int = 0,
+    val version: String = "",
+) {
+    /** `owners` and `members`: they follow the server's people, and nobody renames, deletes or changes who is in them. */
+    val builtIn: Boolean get() = kind != CUSTOM
+
+    companion object {
+        const val CUSTOM = "custom"
+        const val OWNERS = "owners"
+        const val MEMBERS = "members"
+    }
+}
+
+/** A team's picture, at [url] on the server; [digest] changes with it. */
+@Serializable
+data class TeamImage(val url: String, val digest: String)
 
 /** One of a pre-teams server's roles (`GET /v0/roles`): the built-in owner, admin, member and viewer, or one the server made. */
 @Serializable
 data class TeamRole(val id: String, val name: String, val builtIn: Boolean = false)
 
-/** Who is on the server, and what its teams (or, before teams, its roles) are called. */
-data class Team(val members: List<TeamMember>, val teams: List<ServerTeam> = emptyList(), val roles: List<TeamRole> = emptyList()) {
+/**
+ * Who is on the server, and what its teams (or, before teams, its roles)
+ * are called; [photos] the ThumbHash of each user's picture that has one
+ * (`GET /v0/users?ids=`), by user ID.
+ */
+data class Team(
+    val members: List<TeamMember>,
+    val teams: List<ServerTeam> = emptyList(),
+    val roles: List<TeamRole> = emptyList(),
+    val photos: Map<String, String> = emptyMap(),
+) {
     /** Team [id]'s name; null for one the server didn't list. */
     fun teamName(id: String): String? = teams.firstOrNull { it.id == id }?.name
 
@@ -61,9 +103,10 @@ object TeamMembers {
     @Serializable private class Roles(val roles: List<TeamRole>)
 
     /**
-     * The members and their teams' names; the names are a nicety, so a
-     * server that can't list them still lists its members. A server from
-     * before teams has no `/v0/teams`, and its roles' names stand in.
+     * The members, their teams' names and their pictures; the names and
+     * pictures are a nicety, so a server that can't give them still lists
+     * its members. A server from before teams has no `/v0/teams`, and its
+     * roles' names stand in.
      */
     suspend fun read(client: AgentClient): Team = coroutineScope {
         val names = async {
@@ -71,8 +114,17 @@ object TeamMembers {
             teams to if (teams == null) quietly { roles(client) } else null
         }
         val members = client.decode<Members>("GET", "/v0/members").members
+        val photos = quietly { photos(client, members.mapNotNull { it.userId }.distinct()) }
         val (teams, roles) = names.await()
-        Team(members, teams.orEmpty(), roles.orEmpty())
+        Team(members, teams.orEmpty(), roles.orEmpty(), photos.orEmpty())
+    }
+
+    /** Each of [userIds]' picture's ThumbHash, for those with one, a hundred users a read (`/v0/members` carries none). */
+    private suspend fun photos(client: AgentClient, userIds: List<String>): Map<String, String> = buildMap {
+        for (chunk in userIds.chunked(100)) {
+            val answer = client.decode<JsonObject>("GET", "/v0/users?ids=" + chunk.joinToString(",") { AgentClient.escape(it) })
+            TeamUser.parse(answer["users"] as? JsonArray).forEach { user -> user.photo?.let { put(user.id, it) } }
+        }
     }
 
     /** The server's teams (`GET /v0/teams`). */

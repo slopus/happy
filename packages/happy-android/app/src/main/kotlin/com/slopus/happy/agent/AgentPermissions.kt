@@ -34,6 +34,10 @@ object Permission {
     const val MCP_MANAGE = "mcp.manage"
     /** Changing the server's instructions and security policy ([PolicyDocument]); owners. */
     const val POLICY_EDIT = "policy.edit"
+    /** Inviting people, revoking invites, and removing people from the server. */
+    const val MEMBERS_MANAGE = "members.manage"
+    /** Making, renaming and deleting teams, and putting people in them and taking them out. */
+    const val TEAMS_MANAGE = "teams.manage"
 
     /**
      * A server's refusal for want of a permission (`403 { "error":

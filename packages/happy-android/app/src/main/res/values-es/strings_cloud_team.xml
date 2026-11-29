@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_teams">Equipos</string>
+    <string name="cloud_members_you">%1$s (tú)</string>
+    <plurals name="cloud_people_count">
+        <item quantity="one">%1$d persona</item>
+        <item quantity="many">%1$d personas</item>
+        <item quantity="other">%1$d personas</item>
+    </plurals>
+    <string name="cloud_members_reading">Leyendo los miembros…</string>
+    <string name="cloud_teams_reading">Leyendo los equipos…</string>
+    <string name="cloud_teams_built_in">Integrado</string>
+    <string name="cloud_teams_everyone">Todos en el servidor</string>
+    <string name="cloud_teams_new">Nuevo equipo</string>
+    <string name="cloud_teams_name">Nombre</string>
+    <string name="cloud_teams_create">Crear equipo</string>
+    <string name="cloud_teams_read_only">Solo quienes estén en equipos que gestionan equipos pueden cambiarlos.</string>
+    <string name="cloud_team_more">Más opciones</string>
+    <string name="cloud_team_rename_title">Cambiar nombre del equipo</string>
+    <string name="cloud_team_delete">Eliminar equipo</string>
+    <string name="cloud_team_delete_title">¿Eliminar %1$s?</string>
+    <string name="cloud_team_delete_message">Sus personas pierden lo que les daba. Sale de cada equipo, zona de seguridad, bóveda y secreto que lo incluye.</string>
+    <string name="cloud_team_built_in_note">Propietarios y Miembros siguen a las personas del servidor: nadie se añade ni se quita de ellos, y conservan sus nombres.</string>
+    <string name="cloud_team_people">Personas</string>
+    <string name="cloud_team_directly">Directamente</string>
+    <string name="cloud_team_through">A través de %1$s</string>
+    <string name="cloud_team_add_people">Añadir personas</string>
+    <string name="cloud_team_add_count">Añadir %1$d</string>
+    <string name="cloud_team_everyone_in">Todos en el servidor ya están en este equipo.</string>
+    <string name="cloud_team_remove">Quitar del equipo</string>
+    <string name="cloud_team_remove_title">¿Quitar a %1$s de %2$s?</string>
+    <string name="cloud_team_remove_message">Pierden lo que da este equipo. Siguen en el servidor.</string>
+    <string name="cloud_team_remove_confirm">Quitar</string>
+    <string name="cloud_team_nobody">Aún no hay nadie en este equipo.</string>
+    <string name="cloud_team_gone">Este equipo se eliminó.</string>
+    <string name="cloud_team_refused_not_held">Solo puedes dar o quitar lo que tú tienes, y esto daría o quitaría un permiso que no tienes.</string>
+    <string name="cloud_team_refused_not_owner">Solo un propietario da o quita la marca de propietario, o invita a un propietario.</string>
+    <string name="cloud_team_refused_built_in">Propietarios y Miembros siguen a las personas del servidor: nadie se añade ni se quita, ningún equipo va dentro de ellos y no se pueden eliminar.</string>
+    <string name="cloud_team_refused_taken">Ya existe un equipo con el ID de este nombre. Elige otro nombre.</string>
+    <string name="cloud_team_refused_too_many">Este servidor ya tiene todos los equipos que puede.</string>
+    <string name="cloud_team_refused_stale">Este equipo cambió mientras tanto. Ahora muestra lo último; inténtalo de nuevo.</string>
+    <string name="cloud_team_refused_gone">Ese equipo o esa persona ya no está en el servidor.</string>
+    <string name="cloud_invites">Invitaciones</string>
+    <string name="cloud_invites_email">Correo</string>
+    <string name="cloud_invites_create_link">Crear enlace</string>
+    <string name="cloud_invites_joins_as">Las personas nuevas se unen como %1$s.</string>
+    <string name="cloud_invites_link_made">Cualquiera con este enlace puede unirse. Solo se muestra esta vez.</string>
+    <string name="cloud_invites_copy_link">Copiar enlace</string>
+    <string name="cloud_invites_share_link">Compartir enlace</string>
+    <string name="cloud_invites_sent">Enviada a %1$s</string>
+    <string name="cloud_invites_email_failed">No se pudo enviar el correo a %1$s. La invitación se creó, pero su correo no salió.</string>
+    <string name="cloud_invites_no_email">Este servidor aún no puede enviar correos. Crea un enlace.</string>
+    <string name="cloud_invites_rate_limited">Se crearon demasiadas invitaciones hace un momento. Inténtalo en un minuto.</string>
+    <string name="cloud_invites_not_pending">Esa invitación ya se aceptó, se revocó o caducó.</string>
+    <string name="cloud_invites_pending">Pendientes</string>
+    <string name="cloud_invites_past">Anteriores</string>
+    <string name="cloud_invites_none">No hay invitaciones pendientes.</string>
+    <string name="cloud_invites_reading">Leyendo las invitaciones…</string>
+    <string name="cloud_invites_link">Enlace</string>
+    <string name="cloud_invites_resend">Reenviar</string>
+    <string name="cloud_invites_revoke">Revocar</string>
+    <string name="cloud_invites_revoke_title">¿Revocar esta invitación?</string>
+    <string name="cloud_invites_revoke_message">%1$s deja de funcionar. Puedes volver a invitar más tarde.</string>
+    <string name="cloud_invites_the_link">El enlace</string>
+    <string name="cloud_invites_accepted">Aceptada</string>
+    <string name="cloud_invites_expired">Caducada</string>
+    <string name="cloud_invites_revoked">Revocada</string>
+    <string name="cloud_invites_used_up">Agotada</string>
+    <plurals name="cloud_invites_expires_days">
+        <item quantity="one">Caduca en %1$d día</item>
+        <item quantity="many">Caduca en %1$d días</item>
+        <item quantity="other">Caduca en %1$d días</item>
+    </plurals>
+    <plurals name="cloud_invites_expires_hours">
+        <item quantity="one">Caduca en %1$d hora</item>
+        <item quantity="many">Caduca en %1$d horas</item>
+        <item quantity="other">Caduca en %1$d horas</item>
+    </plurals>
+    <plurals name="cloud_invites_pending_count">
+        <item quantity="one">%1$d invitación pendiente</item>
+        <item quantity="many">%1$d invitaciones pendientes</item>
+        <item quantity="other">%1$d invitaciones pendientes</item>
+    </plurals>
+</resources>

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A Happy Cloud server's people (ui/connection/CloudMembers.kt, CloudTeams.kt,
+  CloudInvites.kt): Members, its invite sheet, and Teams. Desktop's words
+  (happy-desktop Settings › Members and Teams). Not in happy-app's catalogs.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="cloud_teams">Teams</string>
+    <string name="cloud_members_you">%1$s (you)</string>
+    <plurals name="cloud_people_count">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+    <string name="cloud_members_reading">Reading the members…</string>
+    <string name="cloud_teams_reading">Reading the teams…</string>
+    <string name="cloud_teams_built_in">Built in</string>
+    <string name="cloud_teams_everyone">Everyone on the server</string>
+    <string name="cloud_teams_new">New team</string>
+    <string name="cloud_teams_name">Name</string>
+    <string name="cloud_teams_create">Create team</string>
+    <string name="cloud_teams_read_only">Only people whose teams may manage teams can change them.</string>
+    <string name="cloud_team_more">More options</string>
+    <string name="cloud_team_rename_title">Rename team</string>
+    <string name="cloud_team_delete">Delete team</string>
+    <string name="cloud_team_delete_title">Delete %1$s?</string>
+    <string name="cloud_team_delete_message">Its people lose what it gave them. It leaves every team, security zone, vault and secret that lists it.</string>
+    <string name="cloud_team_built_in_note">Owners and Members follow the server\'s people: nobody is added to them or taken out, and they keep their names.</string>
+    <string name="cloud_team_people">People</string>
+    <string name="cloud_team_directly">Directly</string>
+    <string name="cloud_team_through">Through %1$s</string>
+    <string name="cloud_team_add_people">Add people</string>
+    <string name="cloud_team_add_count">Add %1$d</string>
+    <string name="cloud_team_everyone_in">Everyone on the server is in this team already.</string>
+    <string name="cloud_team_remove">Remove from team</string>
+    <string name="cloud_team_remove_title">Remove %1$s from %2$s?</string>
+    <string name="cloud_team_remove_message">They lose what this team gives them. They stay on the server.</string>
+    <string name="cloud_team_remove_confirm">Remove</string>
+    <string name="cloud_team_nobody">Nobody is in this team yet.</string>
+    <string name="cloud_team_gone">This team was deleted.</string>
+    <string name="cloud_team_refused_not_held">You may only give or take what you hold yourself, and this would give or take a permission you don\'t hold.</string>
+    <string name="cloud_team_refused_not_owner">Only an owner gives or takes the owner flag, or invites an owner.</string>
+    <string name="cloud_team_refused_built_in">Owners and Members follow the server\'s people: nobody is added to them or taken out, no team goes inside them, and they can\'t be deleted.</string>
+    <string name="cloud_team_refused_taken">A team with this name\'s ID exists already. Pick another name.</string>
+    <string name="cloud_team_refused_too_many">This server already has as many teams as it may.</string>
+    <string name="cloud_team_refused_stale">This team changed meanwhile. It shows the latest now; try again.</string>
+    <string name="cloud_team_refused_gone">That team or person isn\'t on the server any more.</string>
+    <string name="cloud_invites">Invites</string>
+    <string name="cloud_invites_email">Email</string>
+    <string name="cloud_invites_create_link">Create link</string>
+    <string name="cloud_invites_joins_as">New people join as %1$s.</string>
+    <string name="cloud_invites_link_made">Anyone with this link can join. It\'s shown only this once.</string>
+    <string name="cloud_invites_copy_link">Copy link</string>
+    <string name="cloud_invites_share_link">Share link</string>
+    <string name="cloud_invites_sent">Sent to %1$s</string>
+    <string name="cloud_invites_email_failed">Couldn\'t email %1$s. The invite was made, but its email didn\'t go out.</string>
+    <string name="cloud_invites_no_email">This server can\'t send email yet. Create a link instead.</string>
+    <string name="cloud_invites_rate_limited">Too many invites were made just now. Try again in a minute.</string>
+    <string name="cloud_invites_not_pending">That invite was already accepted, revoked or expired.</string>
+    <string name="cloud_invites_pending">Pending</string>
+    <string name="cloud_invites_past">Past</string>
+    <string name="cloud_invites_none">No pending invites.</string>
+    <string name="cloud_invites_reading">Reading the invites…</string>
+    <string name="cloud_invites_link">Link</string>
+    <string name="cloud_invites_resend">Resend</string>
+    <string name="cloud_invites_revoke">Revoke</string>
+    <string name="cloud_invites_revoke_title">Revoke this invite?</string>
+    <string name="cloud_invites_revoke_message">%1$s stops working. You can invite them again later.</string>
+    <string name="cloud_invites_the_link">The link</string>
+    <string name="cloud_invites_accepted">Accepted</string>
+    <string name="cloud_invites_expired">Expired</string>
+    <string name="cloud_invites_revoked">Revoked</string>
+    <string name="cloud_invites_used_up">Used up</string>
+    <plurals name="cloud_invites_expires_days">
+        <item quantity="one">Expires in %1$d day</item>
+        <item quantity="other">Expires in %1$d days</item>
+    </plurals>
+    <plurals name="cloud_invites_expires_hours">
+        <item quantity="one">Expires in %1$d hour</item>
+        <item quantity="other">Expires in %1$d hours</item>
+    </plurals>
+    <plurals name="cloud_invites_pending_count">
+        <item quantity="one">%1$d pending invite</item>
+        <item quantity="other">%1$d pending invites</item>
+    </plurals>
+</resources>

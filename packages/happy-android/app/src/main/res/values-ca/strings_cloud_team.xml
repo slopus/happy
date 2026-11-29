@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_teams">Equips</string>
+    <string name="cloud_members_you">%1$s (tu)</string>
+    <plurals name="cloud_people_count">
+        <item quantity="one">%1$d persona</item>
+        <item quantity="many">%1$d persones</item>
+        <item quantity="other">%1$d persones</item>
+    </plurals>
+    <string name="cloud_members_reading">S\'estan llegint els membres…</string>
+    <string name="cloud_teams_reading">S\'estan llegint els equips…</string>
+    <string name="cloud_teams_built_in">Integrat</string>
+    <string name="cloud_teams_everyone">Tothom al servidor</string>
+    <string name="cloud_teams_new">Equip nou</string>
+    <string name="cloud_teams_name">Nom</string>
+    <string name="cloud_teams_create">Crea l\'equip</string>
+    <string name="cloud_teams_read_only">Només qui és en equips que gestionen equips els pot canviar.</string>
+    <string name="cloud_team_more">Més opcions</string>
+    <string name="cloud_team_rename_title">Canvia el nom de l\'equip</string>
+    <string name="cloud_team_delete">Suprimeix l\'equip</string>
+    <string name="cloud_team_delete_title">Vols suprimir %1$s?</string>
+    <string name="cloud_team_delete_message">Les seves persones perden el que els donava. Surt de cada equip, zona de seguretat, cofre i secret que l\'inclou.</string>
+    <string name="cloud_team_built_in_note">Propietaris i Membres segueixen les persones del servidor: ningú no s\'hi afegeix ni se\'n treu, i mantenen els seus noms.</string>
+    <string name="cloud_team_people">Persones</string>
+    <string name="cloud_team_directly">Directament</string>
+    <string name="cloud_team_through">A través de %1$s</string>
+    <string name="cloud_team_add_people">Afegeix persones</string>
+    <string name="cloud_team_add_count">Afegeix-ne %1$d</string>
+    <string name="cloud_team_everyone_in">Tothom al servidor ja és en aquest equip.</string>
+    <string name="cloud_team_remove">Treu de l\'equip</string>
+    <string name="cloud_team_remove_title">Vols treure %1$s de %2$s?</string>
+    <string name="cloud_team_remove_message">Perden el que dona aquest equip. Continuen al servidor.</string>
+    <string name="cloud_team_remove_confirm">Treu</string>
+    <string name="cloud_team_nobody">Encara no hi ha ningú en aquest equip.</string>
+    <string name="cloud_team_gone">Aquest equip s\'ha suprimit.</string>
+    <string name="cloud_team_refused_not_held">Només pots donar o treure el que tens, i això donaria o trauria un permís que no tens.</string>
+    <string name="cloud_team_refused_not_owner">Només un propietari dona o treu la marca de propietari, o convida un propietari.</string>
+    <string name="cloud_team_refused_built_in">Propietaris i Membres segueixen les persones del servidor: ningú no s\'hi afegeix ni se\'n treu, cap equip no hi va a dins i no es poden suprimir.</string>
+    <string name="cloud_team_refused_taken">Ja existeix un equip amb l\'ID d\'aquest nom. Tria un altre nom.</string>
+    <string name="cloud_team_refused_too_many">Aquest servidor ja té tots els equips que pot tenir.</string>
+    <string name="cloud_team_refused_stale">Aquest equip ha canviat mentrestant. Ara mostra el més recent; torna-ho a provar.</string>
+    <string name="cloud_team_refused_gone">Aquest equip o aquesta persona ja no és al servidor.</string>
+    <string name="cloud_invites">Invitacions</string>
+    <string name="cloud_invites_email">Correu</string>
+    <string name="cloud_invites_create_link">Crea un enllaç</string>
+    <string name="cloud_invites_joins_as">Les persones noves s\'uneixen com a %1$s.</string>
+    <string name="cloud_invites_link_made">Qualsevol amb aquest enllaç s\'hi pot unir. Només es mostra aquesta vegada.</string>
+    <string name="cloud_invites_copy_link">Copia l\'enllaç</string>
+    <string name="cloud_invites_share_link">Comparteix l\'enllaç</string>
+    <string name="cloud_invites_sent">Enviada a %1$s</string>
+    <string name="cloud_invites_email_failed">No s\'ha pogut enviar el correu a %1$s. La invitació s\'ha creat, però el correu no ha sortit.</string>
+    <string name="cloud_invites_no_email">Aquest servidor encara no pot enviar correus. Crea un enllaç.</string>
+    <string name="cloud_invites_rate_limited">S\'acaben de crear massa invitacions. Torna-ho a provar d\'aquí a un minut.</string>
+    <string name="cloud_invites_not_pending">Aquesta invitació ja s\'ha acceptat, revocat o ha caducat.</string>
+    <string name="cloud_invites_pending">Pendents</string>
+    <string name="cloud_invites_past">Anteriors</string>
+    <string name="cloud_invites_none">No hi ha invitacions pendents.</string>
+    <string name="cloud_invites_reading">S\'estan llegint les invitacions…</string>
+    <string name="cloud_invites_link">Enllaç</string>
+    <string name="cloud_invites_resend">Torna a enviar</string>
+    <string name="cloud_invites_revoke">Revoca</string>
+    <string name="cloud_invites_revoke_title">Vols revocar aquesta invitació?</string>
+    <string name="cloud_invites_revoke_message">%1$s deixa de funcionar. Pots tornar a convidar més tard.</string>
+    <string name="cloud_invites_the_link">L\'enllaç</string>
+    <string name="cloud_invites_accepted">Acceptada</string>
+    <string name="cloud_invites_expired">Caducada</string>
+    <string name="cloud_invites_revoked">Revocada</string>
+    <string name="cloud_invites_used_up">Esgotada</string>
+    <plurals name="cloud_invites_expires_days">
+        <item quantity="one">Caduca d\'aquí a %1$d dia</item>
+        <item quantity="many">Caduca d\'aquí a %1$d dies</item>
+        <item quantity="other">Caduca d\'aquí a %1$d dies</item>
+    </plurals>
+    <plurals name="cloud_invites_expires_hours">
+        <item quantity="one">Caduca d\'aquí a %1$d hora</item>
+        <item quantity="many">Caduca d\'aquí a %1$d hores</item>
+        <item quantity="other">Caduca d\'aquí a %1$d hores</item>
+    </plurals>
+    <plurals name="cloud_invites_pending_count">
+        <item quantity="one">%1$d invitació pendent</item>
+        <item quantity="many">%1$d invitacions pendents</item>
+        <item quantity="other">%1$d invitacions pendents</item>
+    </plurals>
+</resources>

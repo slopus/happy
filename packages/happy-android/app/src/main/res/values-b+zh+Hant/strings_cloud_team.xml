@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_teams">團隊</string>
+    <string name="cloud_members_you">%1$s（你）</string>
+    <plurals name="cloud_people_count">
+        <item quantity="other">%1$d 人</item>
+    </plurals>
+    <string name="cloud_members_reading">正在讀取成員…</string>
+    <string name="cloud_teams_reading">正在讀取團隊…</string>
+    <string name="cloud_teams_built_in">內建</string>
+    <string name="cloud_teams_everyone">伺服器上的所有人</string>
+    <string name="cloud_teams_new">新增團隊</string>
+    <string name="cloud_teams_name">名稱</string>
+    <string name="cloud_teams_create">建立團隊</string>
+    <string name="cloud_teams_read_only">只有所屬團隊可管理團隊的人才能變更團隊。</string>
+    <string name="cloud_team_more">更多選項</string>
+    <string name="cloud_team_rename_title">重新命名團隊</string>
+    <string name="cloud_team_delete">刪除團隊</string>
+    <string name="cloud_team_delete_title">刪除 %1$s？</string>
+    <string name="cloud_team_delete_message">其成員將失去它所授予的權限。它會從列出它的每個團隊、安全區、保管庫和密鑰中移除。</string>
+    <string name="cloud_team_built_in_note">擁有者和成員跟隨伺服器上的人：無法在其中新增或移除任何人，名稱也維持不變。</string>
+    <string name="cloud_team_people">人員</string>
+    <string name="cloud_team_directly">直接</string>
+    <string name="cloud_team_through">透過 %1$s</string>
+    <string name="cloud_team_add_people">新增人員</string>
+    <string name="cloud_team_add_count">新增 %1$d 人</string>
+    <string name="cloud_team_everyone_in">伺服器上的所有人都已在此團隊中。</string>
+    <string name="cloud_team_remove">從團隊中移除</string>
+    <string name="cloud_team_remove_title">將 %1$s 從 %2$s 移除？</string>
+    <string name="cloud_team_remove_message">他們會失去此團隊授予的權限，但仍留在伺服器上。</string>
+    <string name="cloud_team_remove_confirm">移除</string>
+    <string name="cloud_team_nobody">此團隊還沒有任何人。</string>
+    <string name="cloud_team_gone">此團隊已被刪除。</string>
+    <string name="cloud_team_refused_not_held">你只能授予或收回你自己擁有的權限，而這會授予或收回你沒有的權限。</string>
+    <string name="cloud_team_refused_not_owner">只有擁有者可以授予或收回擁有者標記，或邀請擁有者。</string>
+    <string name="cloud_team_refused_built_in">擁有者和成員跟隨伺服器上的人：無法新增或移除任何人，無法把團隊放入其中，也無法刪除。</string>
+    <string name="cloud_team_refused_taken">已有使用此名稱產生之 ID 的團隊。請換一個名稱。</string>
+    <string name="cloud_team_refused_too_many">此伺服器的團隊數量已達上限。</string>
+    <string name="cloud_team_refused_stale">此團隊在這段期間已變更。現在顯示的是最新內容；請再試一次。</string>
+    <string name="cloud_team_refused_gone">該團隊或該人員已不在伺服器上。</string>
+    <string name="cloud_invites">邀請</string>
+    <string name="cloud_invites_email">電子郵件</string>
+    <string name="cloud_invites_create_link">建立連結</string>
+    <string name="cloud_invites_joins_as">新成員將以 %1$s 身分加入。</string>
+    <string name="cloud_invites_link_made">任何持有此連結的人都能加入。它只會顯示這一次。</string>
+    <string name="cloud_invites_copy_link">複製連結</string>
+    <string name="cloud_invites_share_link">分享連結</string>
+    <string name="cloud_invites_sent">已傳送至 %1$s</string>
+    <string name="cloud_invites_email_failed">無法寄信給 %1$s。邀請已建立，但郵件未寄出。</string>
+    <string name="cloud_invites_no_email">此伺服器還無法寄送郵件。請改為建立連結。</string>
+    <string name="cloud_invites_rate_limited">剛才建立的邀請太多。請一分鐘後再試。</string>
+    <string name="cloud_invites_not_pending">該邀請已被接受、撤銷或已過期。</string>
+    <string name="cloud_invites_pending">待處理</string>
+    <string name="cloud_invites_past">過去</string>
+    <string name="cloud_invites_none">沒有待處理的邀請。</string>
+    <string name="cloud_invites_reading">正在讀取邀請…</string>
+    <string name="cloud_invites_link">連結</string>
+    <string name="cloud_invites_resend">重新傳送</string>
+    <string name="cloud_invites_revoke">撤銷</string>
+    <string name="cloud_invites_revoke_title">撤銷此邀請？</string>
+    <string name="cloud_invites_revoke_message">%1$s 將失效。你稍後可以再次邀請。</string>
+    <string name="cloud_invites_the_link">該連結</string>
+    <string name="cloud_invites_accepted">已接受</string>
+    <string name="cloud_invites_expired">已過期</string>
+    <string name="cloud_invites_revoked">已撤銷</string>
+    <string name="cloud_invites_used_up">已用完</string>
+    <plurals name="cloud_invites_expires_days">
+        <item quantity="other">%1$d 天後到期</item>
+    </plurals>
+    <plurals name="cloud_invites_expires_hours">
+        <item quantity="other">%1$d 小時後到期</item>
+    </plurals>
+    <plurals name="cloud_invites_pending_count">
+        <item quantity="other">%1$d 個待處理邀請</item>
+    </plurals>
+</resources>

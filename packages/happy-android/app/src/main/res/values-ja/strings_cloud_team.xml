@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_teams">チーム</string>
+    <string name="cloud_members_you">%1$s（あなた）</string>
+    <plurals name="cloud_people_count">
+        <item quantity="other">%1$d人</item>
+    </plurals>
+    <string name="cloud_members_reading">メンバーを読み込んでいます…</string>
+    <string name="cloud_teams_reading">チームを読み込んでいます…</string>
+    <string name="cloud_teams_built_in">組み込み</string>
+    <string name="cloud_teams_everyone">サーバーの全員</string>
+    <string name="cloud_teams_new">新しいチーム</string>
+    <string name="cloud_teams_name">名前</string>
+    <string name="cloud_teams_create">チームを作成</string>
+    <string name="cloud_teams_read_only">チームを変更できるのは、チームを管理できるチームに属する人だけです。</string>
+    <string name="cloud_team_more">その他のオプション</string>
+    <string name="cloud_team_rename_title">チーム名を変更</string>
+    <string name="cloud_team_delete">チームを削除</string>
+    <string name="cloud_team_delete_title">%1$sを削除しますか？</string>
+    <string name="cloud_team_delete_message">メンバーはこのチームが与えていた権限を失います。このチームを含むすべてのチーム、セキュリティゾーン、保管庫、シークレットから外れます。</string>
+    <string name="cloud_team_built_in_note">オーナーとメンバーはサーバーの人に従います。誰かを追加・削除することはできず、名前も変わりません。</string>
+    <string name="cloud_team_people">メンバー</string>
+    <string name="cloud_team_directly">直接</string>
+    <string name="cloud_team_through">%1$s経由</string>
+    <string name="cloud_team_add_people">メンバーを追加</string>
+    <string name="cloud_team_add_count">%1$d人を追加</string>
+    <string name="cloud_team_everyone_in">サーバーの全員がすでにこのチームにいます。</string>
+    <string name="cloud_team_remove">チームから外す</string>
+    <string name="cloud_team_remove_title">%1$sを%2$sから外しますか？</string>
+    <string name="cloud_team_remove_message">このチームが与える権限を失いますが、サーバーには残ります。</string>
+    <string name="cloud_team_remove_confirm">外す</string>
+    <string name="cloud_team_nobody">このチームにはまだ誰もいません。</string>
+    <string name="cloud_team_gone">このチームは削除されました。</string>
+    <string name="cloud_team_refused_not_held">自分が持っているものしか与えたり取り上げたりできません。これはあなたが持っていない権限を与えるか取り上げることになります。</string>
+    <string name="cloud_team_refused_not_owner">オーナーフラグの付与・解除やオーナーの招待はオーナーだけができます。</string>
+    <string name="cloud_team_refused_built_in">オーナーとメンバーはサーバーの人に従います。誰かを追加・削除することも、チームを中に入れることも、削除することもできません。</string>
+    <string name="cloud_team_refused_taken">この名前から作られるIDのチームがすでにあります。別の名前を選んでください。</string>
+    <string name="cloud_team_refused_too_many">このサーバーのチーム数は上限に達しています。</string>
+    <string name="cloud_team_refused_stale">このチームはその間に変更されました。最新の状態を表示しています。もう一度お試しください。</string>
+    <string name="cloud_team_refused_gone">そのチームまたはその人はもうサーバーにいません。</string>
+    <string name="cloud_invites">招待</string>
+    <string name="cloud_invites_email">メール</string>
+    <string name="cloud_invites_create_link">リンクを作成</string>
+    <string name="cloud_invites_joins_as">新しい人は%1$sとして参加します。</string>
+    <string name="cloud_invites_link_made">このリンクを持つ人は誰でも参加できます。表示されるのは今回だけです。</string>
+    <string name="cloud_invites_copy_link">リンクをコピー</string>
+    <string name="cloud_invites_share_link">リンクを共有</string>
+    <string name="cloud_invites_sent">%1$sに送信しました</string>
+    <string name="cloud_invites_email_failed">%1$sにメールを送れませんでした。招待は作成されましたが、メールは送信されていません。</string>
+    <string name="cloud_invites_no_email">このサーバーはまだメールを送信できません。リンクを作成してください。</string>
+    <string name="cloud_invites_rate_limited">短時間に招待が多すぎます。1分後にもう一度お試しください。</string>
+    <string name="cloud_invites_not_pending">その招待はすでに承諾、取り消し、または期限切れになっています。</string>
+    <string name="cloud_invites_pending">保留中</string>
+    <string name="cloud_invites_past">過去</string>
+    <string name="cloud_invites_none">保留中の招待はありません。</string>
+    <string name="cloud_invites_reading">招待を読み込んでいます…</string>
+    <string name="cloud_invites_link">リンク</string>
+    <string name="cloud_invites_resend">再送信</string>
+    <string name="cloud_invites_revoke">取り消す</string>
+    <string name="cloud_invites_revoke_title">この招待を取り消しますか？</string>
+    <string name="cloud_invites_revoke_message">%1$sは使えなくなります。後でもう一度招待できます。</string>
+    <string name="cloud_invites_the_link">リンク</string>
+    <string name="cloud_invites_accepted">承諾済み</string>
+    <string name="cloud_invites_expired">期限切れ</string>
+    <string name="cloud_invites_revoked">取り消し済み</string>
+    <string name="cloud_invites_used_up">使用済み</string>
+    <plurals name="cloud_invites_expires_days">
+        <item quantity="other">あと%1$d日で期限切れ</item>
+    </plurals>
+    <plurals name="cloud_invites_expires_hours">
+        <item quantity="other">あと%1$d時間で期限切れ</item>
+    </plurals>
+    <plurals name="cloud_invites_pending_count">
+        <item quantity="other">保留中の招待%1$d件</item>
+    </plurals>
+</resources>

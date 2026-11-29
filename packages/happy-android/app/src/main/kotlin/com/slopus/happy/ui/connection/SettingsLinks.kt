@@ -20,6 +20,7 @@ sealed interface SettingsPlace {
     /** Happy Cloud's servers. */
     data object Servers : SettingsPlace
     data object Members : SettingsPlace
+    data object Teams : SettingsPlace
     /** Instructions are documents in the server's Policy vault. */
     data object Instructions : SettingsPlace
     data object Compute : SettingsPlace
@@ -43,6 +44,7 @@ object SettingsLinks {
         "voice" -> SettingsPlace.Voice
         "servers" -> if (cloud) SettingsPlace.Servers else SettingsPlace.General
         "members" -> if (cloud) SettingsPlace.Members else null
+        "teams" -> if (cloud) SettingsPlace.Teams else null
         "instructions" -> if (cloud) SettingsPlace.Instructions else null
         "mobile-access", "experimental", "dev", "server" -> null
         "computes" -> if (cloud) SettingsPlace.Compute else null
@@ -78,6 +80,7 @@ fun NavHostController.openSettingsLink(graph: AppGraph, connectionId: String, pa
         SettingsPlace.Sharing -> navigate(AgentSharingRoute(connectionId))
         SettingsPlace.Voice -> navigate(AgentVoiceRoute(connectionId))
         SettingsPlace.Members -> navigate(CloudMembersRoute(connectionId))
+        SettingsPlace.Teams -> navigate(CloudTeamsRoute(connectionId))
         SettingsPlace.Instructions -> navigate(CloudInstructionsRoute(connectionId))
         SettingsPlace.Compute -> navigate(CloudComputeRoute(connectionId))
         SettingsPlace.Zones -> navigate(CloudZonesRoute(connectionId))

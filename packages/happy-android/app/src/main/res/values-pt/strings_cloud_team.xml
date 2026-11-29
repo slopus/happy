@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_teams">Equipas</string>
+    <string name="cloud_members_you">%1$s (você)</string>
+    <plurals name="cloud_people_count">
+        <item quantity="one">%1$d pessoa</item>
+        <item quantity="many">%1$d pessoas</item>
+        <item quantity="other">%1$d pessoas</item>
+    </plurals>
+    <string name="cloud_members_reading">A ler os membros…</string>
+    <string name="cloud_teams_reading">A ler as equipas…</string>
+    <string name="cloud_teams_built_in">Integrada</string>
+    <string name="cloud_teams_everyone">Todos no servidor</string>
+    <string name="cloud_teams_new">Nova equipa</string>
+    <string name="cloud_teams_name">Nome</string>
+    <string name="cloud_teams_create">Criar equipa</string>
+    <string name="cloud_teams_read_only">Só quem está em equipas que gerem equipas as pode alterar.</string>
+    <string name="cloud_team_more">Mais opções</string>
+    <string name="cloud_team_rename_title">Mudar o nome da equipa</string>
+    <string name="cloud_team_delete">Eliminar equipa</string>
+    <string name="cloud_team_delete_title">Eliminar %1$s?</string>
+    <string name="cloud_team_delete_message">As suas pessoas perdem o que ela lhes dava. Sai de cada equipa, zona de segurança, cofre e segredo que a inclui.</string>
+    <string name="cloud_team_built_in_note">Proprietários e Membros seguem as pessoas do servidor: ninguém é adicionado nem retirado, e mantêm os seus nomes.</string>
+    <string name="cloud_team_people">Pessoas</string>
+    <string name="cloud_team_directly">Diretamente</string>
+    <string name="cloud_team_through">Através de %1$s</string>
+    <string name="cloud_team_add_people">Adicionar pessoas</string>
+    <string name="cloud_team_add_count">Adicionar %1$d</string>
+    <string name="cloud_team_everyone_in">Todos no servidor já estão nesta equipa.</string>
+    <string name="cloud_team_remove">Remover da equipa</string>
+    <string name="cloud_team_remove_title">Remover %1$s de %2$s?</string>
+    <string name="cloud_team_remove_message">Perdem o que esta equipa lhes dá. Continuam no servidor.</string>
+    <string name="cloud_team_remove_confirm">Remover</string>
+    <string name="cloud_team_nobody">Ainda não há ninguém nesta equipa.</string>
+    <string name="cloud_team_gone">Esta equipa foi eliminada.</string>
+    <string name="cloud_team_refused_not_held">Só pode dar ou tirar o que tem, e isto daria ou tiraria uma permissão que não tem.</string>
+    <string name="cloud_team_refused_not_owner">Só um proprietário dá ou tira a marca de proprietário, ou convida um proprietário.</string>
+    <string name="cloud_team_refused_built_in">Proprietários e Membros seguem as pessoas do servidor: ninguém é adicionado nem retirado, nenhuma equipa vai para dentro deles e não podem ser eliminados.</string>
+    <string name="cloud_team_refused_taken">Já existe uma equipa com o ID deste nome. Escolha outro nome.</string>
+    <string name="cloud_team_refused_too_many">Este servidor já tem todas as equipas que pode ter.</string>
+    <string name="cloud_team_refused_stale">Esta equipa mudou entretanto. Mostra agora a mais recente; tente novamente.</string>
+    <string name="cloud_team_refused_gone">Essa equipa ou essa pessoa já não está no servidor.</string>
+    <string name="cloud_invites">Convites</string>
+    <string name="cloud_invites_email">Email</string>
+    <string name="cloud_invites_create_link">Criar link</string>
+    <string name="cloud_invites_joins_as">As novas pessoas entram como %1$s.</string>
+    <string name="cloud_invites_link_made">Qualquer pessoa com este link pode entrar. Só é mostrado desta vez.</string>
+    <string name="cloud_invites_copy_link">Copiar link</string>
+    <string name="cloud_invites_share_link">Partilhar link</string>
+    <string name="cloud_invites_sent">Enviado para %1$s</string>
+    <string name="cloud_invites_email_failed">Não foi possível enviar o email para %1$s. O convite foi criado, mas o email não saiu.</string>
+    <string name="cloud_invites_no_email">Este servidor ainda não pode enviar emails. Crie um link.</string>
+    <string name="cloud_invites_rate_limited">Foram criados demasiados convites agora mesmo. Tente daqui a um minuto.</string>
+    <string name="cloud_invites_not_pending">Esse convite já foi aceite, revogado ou expirou.</string>
+    <string name="cloud_invites_pending">Pendentes</string>
+    <string name="cloud_invites_past">Anteriores</string>
+    <string name="cloud_invites_none">Sem convites pendentes.</string>
+    <string name="cloud_invites_reading">A ler os convites…</string>
+    <string name="cloud_invites_link">Link</string>
+    <string name="cloud_invites_resend">Reenviar</string>
+    <string name="cloud_invites_revoke">Revogar</string>
+    <string name="cloud_invites_revoke_title">Revogar este convite?</string>
+    <string name="cloud_invites_revoke_message">%1$s deixa de funcionar. Pode voltar a convidar mais tarde.</string>
+    <string name="cloud_invites_the_link">O link</string>
+    <string name="cloud_invites_accepted">Aceite</string>
+    <string name="cloud_invites_expired">Expirado</string>
+    <string name="cloud_invites_revoked">Revogado</string>
+    <string name="cloud_invites_used_up">Esgotado</string>
+    <plurals name="cloud_invites_expires_days">
+        <item quantity="one">Expira em %1$d dia</item>
+        <item quantity="many">Expira em %1$d dias</item>
+        <item quantity="other">Expira em %1$d dias</item>
+    </plurals>
+    <plurals name="cloud_invites_expires_hours">
+        <item quantity="one">Expira em %1$d hora</item>
+        <item quantity="many">Expira em %1$d horas</item>
+        <item quantity="other">Expira em %1$d horas</item>
+    </plurals>
+    <plurals name="cloud_invites_pending_count">
+        <item quantity="one">%1$d convite pendente</item>
+        <item quantity="many">%1$d convites pendentes</item>
+        <item quantity="other">%1$d convites pendentes</item>
+    </plurals>
+</resources>

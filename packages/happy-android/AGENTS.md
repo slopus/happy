@@ -417,7 +417,7 @@ win:
   footer; `CloudPushGroups`), then on every connection the two "Join other
   people's…" switches with theirs. `AgentSharingRoute` (with `reveal`),
   `CloudPushSettingsRoute` and the `sharing` link all open it. There is no
-  Sharing row and no separate push row; Team is Members alone, on Cloud,
+  Sharing row and no separate push row; Team is Members and Teams, on Cloud,
   with no header where it is empty. Search finds "Notifications" once, and
   the page's switches by their own titles (`AgentSettingsPlace.Notifications`).
 - **Settings › Usage** (`ui/connection/AgentUsage.kt`, every agent
@@ -1694,17 +1694,41 @@ change its wire behaviour on Android alone.
   `Unreachable` (`ServerAuthClient.token`) and keeps the grant; only other
   4xx end a session. Happy Cloud out of reach reads "Happy Cloud couldn't
   be reached…" (`cloud_unreachable`), never a server address's words. A cloud server's
-  Settings has Members (`CloudMembers.kt`, `agent/AgentMembers.kt`). Roles
+  Settings has Members and Teams (`CloudMembers.kt`, `CloudTeams.kt`,
+  `CloudInvites.kt`; `agent/AgentMembers.kt`, `ServerTeams.kt`,
+  `ServerInvites.kt`), desktop's design in Material. Roles
   are gone for teams (happy-cluster docs/teams.md): `GET /v0/members` gives
   each person's direct custom teams and owner flag, named from `GET
-  /v0/teams`, and a row reads "Owner" and their teams ("Owner, Design"), or
+  /v0/teams`, their faces from `GET /v0/users?ids=` (members carry none).
+  Members is one minimal card by name (case aside, those not signed in yet
+  last): a 32 face, the name ("(you)" after the reader's) and, under it,
+  their teams ("Design, Ops"), "Owner · …" for an owner, or "Owner" /
   "Member" in none (`memberStanding`). A server from before teams sends
   `role` alone, named from `GET /v0/roles` (a built-in one in the app's
   words where roles can't be read). They are read again on every connect,
   `member.*`, `team.*`, `role.*` and `profile.updated`, since a member's name is
   their profile's (there is no `member.added`); Leave server is `POST
   /v0/members/leave`, confirmed, then the server is removed here too, and
-  its last owner gets `409 last_owner`. No account pass is needed. A
+  its last owner gets `409 last_owner`. No account pass is needed. Invites
+  are never in the list: with `members.manage` the bar has a person-add
+  button, badged with the pending count, opening a full-height bottom sheet
+  (`CloudInvitesSheet`): an email and Send invite, the custom teams the
+  reader holds every permission of as chips (none: Members), Create link
+  (`POST /v0/invites` with `teams`; a link is shown once, to copy or share),
+  one notice, then Pending (Resend for email a minute after it last went,
+  `POST /v0/invites/:id/resend`; Revoke, confirmed, `DELETE
+  /v0/invites/:id`) and Past, read again on `invite.*` and `member.*`.
+  Owner invites and the member sheet (a person's teams, owner flag,
+  removal) are desktop's alone. Teams lists Owners, Members (both "Built
+  in"), then the custom teams; a team's page (`GET /v0/teams/:id`) lists
+  who is in it, "Directly" or "Through …". With `teams.manage` a custom
+  team has ⋮ Rename and Delete team (`PATCH` / `DELETE` with `If-Match` the
+  version read; a stale one is read again and said), Add people (a sheet,
+  `PUT /v0/teams/:id/people/:accountId` each) and Remove on a direct
+  member, and Teams has New team (named in a prompt); Owners and Members
+  are read-only for everyone. Refusals read in desktop's words by `code`
+  (`TeamRefusal`). Permissions, nested teams and team pictures are edited
+  on desktop only. A
   member with a `userId` opens their profile (`MemberProfile.kt`,
   `agent/MemberProfiles.kt`; cluster `GET /v0/users/:id/profile`, Happy
   Cloud only): the agent page's header and tiles with their picture round,
@@ -1732,7 +1756,7 @@ change its wire behaviour on Android alone.
   snapshot, read again on `vault.settings.updated`. A `403 forbidden`
   reads "You don't have permission to do that." (`Problem.Forbidden`,
   `IntentRefusal.FORBIDDEN`), never the server's words. Mobile edits no
-  teams or access rules; iOS matches field for field. Where the copy used
+  access rules, and of teams only their names and direct people (above). Where the copy used
   to say "team" for the whole server, it says "server" (docs/teams.md §10);
   a wire value that says `team` for it (a secret's owner, a provider
   connection's scope) is still sent, and `server` is read as the same.
@@ -1874,7 +1898,7 @@ change its wire behaviour on Android alone.
   stacked in order. A malformed or blank-labelled settings link, and a
   malformed button, are their label as inert text. Pages open as iOS maps them:
   general → Settings, account → Profile, sharing, voice, servers → Happy Cloud's
-  servers (Settings elsewhere), members → Members on Happy Cloud; every other
+  servers (Settings elsewhere), members → Members and teams → Teams on Happy Cloud; every other
   page opens `https://<name>.HAPPY_CLOUD_WEB/#/settings/<page>` in a Custom Tab
   on a Happy Cloud server and is inert anywhere else. A conversation's rows
   are parsed for their connection (`AgentSession.settingsPages`, through

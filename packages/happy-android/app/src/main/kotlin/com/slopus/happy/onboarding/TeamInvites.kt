@@ -5,7 +5,9 @@ import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.decode
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -27,16 +29,20 @@ sealed class TeamInviteRefusal(message: String?) : Exception(message) {
     /** The server has no invite route. */
     object Unsupported : TeamInviteRefusal("unsupported")
 
-    /** Refused as it was asked: an address it won't take, a role; the server's words when it gave some. */
-    class Refused(message: String?) : TeamInviteRefusal(message)
+    /** Refused as it was asked: an address it won't take, a team; the server's words when it gave some, and its [status] and [code]. */
+    class Refused(message: String?, val status: Int = 0, val code: String? = null) : TeamInviteRefusal(message)
 }
 
 object TeamInvites {
-    /** Invites [email] as a member, or makes a link anyone may join by when null. */
-    suspend fun invite(client: AgentClient, email: String?): TeamInvite {
+    /**
+     * Invites [email], or makes a link anyone may join by when null, into
+     * the custom [teams] (none: `members` alone).
+     */
+    suspend fun invite(client: AgentClient, email: String?, teams: List<String> = emptyList()): TeamInvite {
         val body = buildJsonObject {
             put("mutationId", AgentClient.newId())
             if (email != null) put("email", email)
+            if (teams.isNotEmpty()) put("teams", JsonArray(teams.map(::JsonPrimitive)))
         }
         val answer = try {
             client.decode<JsonObject>("POST", "/v0/invites", body)
@@ -44,7 +50,7 @@ object TeamInvites {
             throw when {
                 e.status == 503 && e.code == "email_not_configured" -> TeamInviteRefusal.EmailNotConfigured
                 e.status == 404 || e.status == 405 -> TeamInviteRefusal.Unsupported
-                e.status in 400..499 && e.status != 401 -> TeamInviteRefusal.Refused(e.message)
+                e.status in 400..499 && e.status != 401 -> TeamInviteRefusal.Refused(e.message, e.status, e.code)
                 else -> e
             }
         }
