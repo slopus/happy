@@ -299,11 +299,12 @@ final class CloudScreensTests: XCTestCase {
     }
 
     /// The pills look alike, none standing out, in light and dark: the
-    /// page's fill, border and ink, the marks in one column 12 before words
-    /// that start together, a little left of the middle. Apple's keeps to
-    /// Apple's rules in the same column: white with black ink on light,
-    /// black with white on dark, Apple's logo, its words 21.5.
-    func testTheSignInButtonsAreOneSetWithTheirMarksInAColumn() {
+    /// page's border, the words 17 semibold, the marks in one column 12
+    /// before words that start together, a little left of the middle.
+    /// Apple's keeps to Apple's rules in the same column: white with black
+    /// ink on both, pressed too, and Apple's logo file as tall as the
+    /// button, centred on the column.
+    func testTheSignInButtonsAreOneSetWithTheirMarksInAColumn() throws {
         for style in [UIUserInterfaceStyle.light, .dark] {
             let welcome = CloudWelcomeViewController(context: context())
             let navigation = UINavigationController(rootViewController: welcome)
@@ -316,8 +317,13 @@ final class CloudScreensTests: XCTestCase {
                 XCTAssertEqual(button.layer.borderColor, UIColor(Palette.cloudPillLine).resolvedColor(with: traits).cgColor, name)
                 XCTAssertEqual(button.layer.borderWidth, 1, name)
                 XCTAssertEqual(button.layer.cornerRadius, 25, name)
-                XCTAssertEqual(button.mark.frame, CGRect(x: button.bounds.width / 2 - 102, y: 15, width: 20, height: 20), name)
-                XCTAssertEqual(button.label.frame.minX, button.mark.frame.maxX + 12, name)
+                let column = CGRect(x: button.bounds.width / 2 - 102, y: 15, width: 20, height: 20)
+                if button.provider != .apple { XCTAssertEqual(button.mark.frame, column, name) }
+                XCTAssertEqual(button.spinner.frame, column, name)
+                XCTAssertEqual(button.label.frame.minX, column.maxX + 12, name)
+                let style = button.label.renderedStyle
+                XCTAssertEqual([style.size, style.lineHeightValue], [17, 22], name)
+                XCTAssertEqual(style.face, .semiBold, name)
             }
             let apple = welcome.appleButton
             func rgb(_ color: UIColor?) -> [CGFloat] {
@@ -325,20 +331,28 @@ final class CloudScreensTests: XCTestCase {
                 color?.resolvedColor(with: traits).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
                 return [red, green, blue, alpha]
             }
-            let (fill, ink): ([CGFloat], [CGFloat]) = style == .dark ? ([0, 0, 0, 1], [1, 1, 1, 1]) : ([1, 1, 1, 1], [0, 0, 0, 1])
-            XCTAssertEqual(rgb(apple.backgroundColor), fill)
-            XCTAssertEqual(rgb(UIColor(apple.label.color)), ink)
-            XCTAssertEqual(rgb(apple.mark.tintColor), ink)
-            XCTAssertEqual(apple.label.renderedStyle.size, 21.5)
-            XCTAssertEqual((apple.mark as? UIImageView)?.image?.isSymbolImage, true, "Apple's own logo, the SF Symbol")
+            XCTAssertEqual(rgb(apple.backgroundColor), [1, 1, 1, 1])
+            XCTAssertEqual(rgb(UIColor(apple.label.color)), [0, 0, 0, 1])
+            XCTAssertEqual(rgb(apple.spinner.color), [0, 0, 0, 1])
+            apple.isHighlighted = true
+            XCTAssertEqual(rgb(apple.backgroundColor), [1, 1, 1, 1], "pressed, still white")
+            XCTAssertEqual(apple.transform, CGAffineTransform(scaleX: 0.99, y: 0.99))
+            apple.isHighlighted = false
+            let logo = try XCTUnwrap((apple.mark as? UIImageView)?.image, "Apple's logo file")
+            XCTAssertFalse(logo.isSymbolImage)
+            XCTAssertEqual(logo.pngData(), UIImage.happy("SignInWithAppleLogo")?.pngData())
+            XCTAssertEqual(logo.size, CloudProviderButtonLayout.Metrics.appleLogoFile, "Logo - SIWA - Left-aligned - Black - Medium, 31 by 44")
+            XCTAssertEqual(apple.mark.frame.height, 50)
+            XCTAssertEqual(apple.mark.frame.minY, 0)
+            XCTAssertEqual(apple.mark.frame.width / 50, 31 / 44, accuracy: 0.01, "uncropped, in its own proportions")
+            XCTAssertEqual(apple.mark.frame.midX, apple.spinner.frame.midX, accuracy: 0.5, "on the marks' column")
+            XCTAssertTrue(apple.clipsToBounds, "the file's padding inside the round ends")
             XCTAssertGreaterThanOrEqual(apple.bounds.width - apple.label.frame.maxX, apple.bounds.width * 0.08, "Apple's 8% after its words")
             for button in [welcome.google, welcome.github, welcome.email] {
                 let name = "\(button.label.string), \(style == .dark ? "dark" : "light")"
                 XCTAssertEqual(button.backgroundColor, UIColor(Palette.cloudPill).resolvedColor(with: traits), name)
                 XCTAssertEqual(button.label.color, Palette.startText, name)
-                let style = button.label.renderedStyle
-                XCTAssertEqual([style.size, style.lineHeightValue], [17, 22], name)
-                XCTAssertEqual(style.face, .semiBold, name)
+                XCTAssertEqual(button.spinner.color, UIColor(Palette.startText).resolvedColor(with: traits), name)
             }
         }
     }
@@ -353,7 +367,7 @@ final class CloudScreensTests: XCTestCase {
         show(navigation)
         welcome.view.layoutIfNeeded()
         for button in [welcome.appleButton, welcome.google, welcome.github, welcome.email] {
-            XCTAssertEqual(button.label.renderedStyle.size, button.provider == .apple ? 21.5 : 17, button.label.string)
+            XCTAssertEqual(button.label.renderedStyle.size, TextStyles.cloudProviderButton.size, button.label.string)
             XCTAssertEqual(button.frame.height, 50, button.label.string)
             let words = button.label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width
             XCTAssertLessThanOrEqual(words, button.label.frame.width + 0.5, "\(button.label.string) is cut short")
@@ -361,6 +375,101 @@ final class CloudScreensTests: XCTestCase {
         func labels(_ view: UIView) -> [StyledLabel] { [view as? StyledLabel].compactMap { $0 } + view.subviews.flatMap(labels) }
         let slide = labels(welcome.gallery).first { $0.string == CloudWelcomeViewController.slides.first?.body }
         XCTAssertGreaterThan(slide?.renderedStyle.size ?? 0, TextStyles.startSlideBody.size, "the slides' words still grow")
+    }
+
+    /// A sign-in held open: what it answers once `finish` is given.
+    @MainActor private final class HeldSignIn {
+        var finish: CheckedContinuation<CloudAccount, any Error>?
+        func attempt() async throws -> CloudAccount { try await withCheckedThrowingContinuation { finish = $0 } }
+    }
+
+    /// From a tap on Apple's, Google's or GitHub's until its sign-in ends,
+    /// that pill spins where its mark was and nothing moves; all four are
+    /// off, so another sign-in, or email, starts nothing. Cancelled (the
+    /// sheet closed) or failed (no network, said over the buttons), all
+    /// four are back as they were.
+    func testASignInSpinsItsPillAndHoldsAllFourUntilItEnds() async throws {
+        let welcome = CloudWelcomeViewController(context: context())
+        let navigation = UINavigationController(rootViewController: welcome)
+        show(navigation)
+        let buttons = [welcome.appleButton, welcome.google, welcome.github, welcome.email]
+        let frames = buttons.map { [$0.frame, $0.label.frame] }
+        let offline = URLError(.notConnectedToInternet)
+        for provider in [CloudSignInProvider.apple, .google, .github] {
+            for ending in [OAuthError.cancelled, offline] as [any Error] {
+                let name = "\(provider), \(ending)"
+                let held = HeldSignIn()
+                let attempt = Task { await welcome.signIn(with: provider, held.attempt) }
+                await settle { held.finish != nil }
+                XCTAssertEqual(welcome.signingIn, provider, name)
+                for button in buttons {
+                    let tapped = button.provider == provider
+                    XCTAssertFalse(button.isEnabled, name)
+                    XCTAssertEqual(button.isBusy, tapped, name)
+                    XCTAssertEqual(button.spinner.isAnimating, tapped, name)
+                    XCTAssertEqual(button.mark.isHidden, tapped, name)
+                    XCTAssertEqual([button.mark.alpha, button.label.alpha], tapped ? [1, 1] : [0.5, 0.5], name)
+                    XCTAssertEqual(button.alpha, 1, "the pill itself keeps its fill: \(name)")
+                    XCTAssertTrue(button.accessibilityTraits.contains(.notEnabled), name)
+                }
+                welcome.view.layoutIfNeeded()
+                XCTAssertEqual(buttons.map { [$0.frame, $0.label.frame] }, frames, "nothing moves: \(name)")
+                var second = false
+                await welcome.signIn(with: .google) { second = true; throw OAuthError.cancelled }
+                XCTAssertFalse(second, "no second sign-in: \(name)")
+                XCTAssertEqual(welcome.signingIn, provider, name)
+                welcome.email.tapped()
+                XCTAssertTrue(navigation.topViewController === welcome, "email waits too: \(name)")
+                held.finish?.resume(throwing: ending)
+                await attempt.value
+                XCTAssertNil(welcome.signingIn, name)
+                for button in buttons {
+                    XCTAssertTrue(button.isEnabled, name)
+                    XCTAssertFalse(button.isBusy, name)
+                    XCTAssertFalse(button.spinner.isAnimating, name)
+                    XCTAssertFalse(button.mark.isHidden, name)
+                    XCTAssertEqual([button.mark.alpha, button.label.alpha], [1, 1], name)
+                    XCTAssertEqual(button.accessibilityTraits, .button, name)
+                }
+                XCTAssertEqual(welcome.note.string, ending is OAuthError ? "" : Strings.HappyCloud.failure(offline), name)
+            }
+        }
+    }
+
+    /// Signed in, the pill spins until the servers have taken the
+    /// welcome's place; the welcome after a sign-out is a new one, nothing
+    /// spinning. Should a signed-in welcome come back, it is reset.
+    func testASignInThatSucceedsSpinsUntilTheWelcomeGoesAndNeverAfter() async throws {
+        defer { CloudScreens.account = nil }
+        let http = CloudHTTP()
+        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s9","name":"other","displayName":"Other","url":"https://other.happy-clusters.com/","image":null}]}"#)
+        let welcome = CloudWelcomeViewController(context: context())
+        let navigation = UINavigationController(rootViewController: welcome)
+        show(navigation)
+        let held = HeldSignIn()
+        let attempt = Task { await welcome.signIn(with: .github, held.attempt) }
+        await settle { held.finish != nil }
+        held.finish?.resume(returning: CloudAccount.preview(token: "account", http: http))
+        await attempt.value
+        XCTAssertEqual(welcome.signingIn, .github, "still spinning as the next screen comes")
+        XCTAssertTrue(welcome.github.spinner.isAnimating)
+        XCTAssertFalse(welcome.email.isEnabled)
+        await settle { navigation.topViewController is CloudServersViewController && navigation.transitionCoordinator == nil }
+        let servers = try XCTUnwrap(navigation.topViewController as? CloudServersViewController)
+        XCTAssertFalse(navigation.viewControllers.contains(welcome))
+        CloudScreens.signedOut(context: context(), from: servers)
+        await settle { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+        let again = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+        XCTAssertNotIdentical(again, welcome)
+        for button in [again.appleButton, again.google, again.github, again.email] {
+            XCTAssertTrue(button.isEnabled)
+            XCTAssertFalse(button.spinner.isAnimating)
+        }
+        navigation.setViewControllers([welcome], animated: false)
+        await settle { welcome.signingIn == nil }
+        XCTAssertNil(welcome.signingIn, "the signed-in welcome back on screen is reset")
+        XCTAssertTrue(welcome.github.isEnabled)
+        XCTAssertFalse(welcome.github.spinner.isAnimating)
     }
 
     /// The pass ended: the welcome says so over the buttons.
