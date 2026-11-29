@@ -26,4 +26,7 @@ extension TextStyles {
     /// A sign-in button's words on Happy Cloud's welcome: the accounts
     /// service's 17 semibold on 22.
     public static let cloudProviderButton = TextStyle(.semiBold, size: 17, lineHeight: 22)
+    /// Sign in with Apple's words: Apple's proportion for a custom
+    /// button, the title 43% of its height (21.5 of 50).
+    public static let cloudAppleButton = TextStyle(.semiBold, size: 21.5, lineHeight: 28)
 }

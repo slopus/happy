@@ -7,25 +7,32 @@ import CoreGraphics
 public enum CloudSignInProvider: CaseIterable, Sendable {
     case apple, google, github, email
 
-    public var mark: CloudProviderMark {
+    /// Nil for Apple's, whose logo is Apple's own artwork (the SF Symbol
+    /// `apple.logo`), never a redrawn one.
+    public var mark: CloudProviderMark? {
         switch self {
-        case .apple: CloudProviderMark.apple
+        case .apple: nil
         case .google: CloudProviderMark.google
         case .github: CloudProviderMark.github
         case .email: CloudProviderMark.email
         }
     }
+
+    /// The least room after the words, as a share of the width: Apple's
+    /// custom buttons keep 8% (Human Interface Guidelines, Sign in with
+    /// Apple); the others just the padding.
+    public var endMargin: CGFloat { self == .apple ? 0.08 : 0 }
 }
 
 /// A sign-in's mark, as the accounts service's `choose` page draws it
-/// (happy-accounts' pages.rs): Apple's logo, GitHub's and an envelope in
-/// the words' colour (`Palette.startText`), Google's "G" in its own four.
+/// (happy-accounts' pages.rs): GitHub's and an envelope in the words'
+/// colour (`Palette.startText`), Google's "G" in its own four.
 public struct CloudProviderMark: Equatable, Sendable {
     public var graphic: VectorGraphic
     /// Outlined this wide, in the view box's units; nil fills.
     public var stroke: CGFloat?
     /// Grown by this about the square's centre, then moved down by `nudge`
-    /// (the page's `scale` and `translateY`), so the four look one size.
+    /// (the page's `scale` and `translateY`), so the marks look one size.
     public var scale: CGFloat = 1
     public var nudge: CGFloat = 0
 
@@ -41,12 +48,10 @@ public struct CloudProviderMark: Equatable, Sendable {
         VectorGraphic(viewBox: box, layers: paths.map { VectorGraphic.Layer(path: (try? VectorPath(svg: $0)) ?? VectorPath(), color: Palette.startText) })
     }
 
-    public static let apple = CloudProviderMark(graphic: ink(applePath), scale: 1.06, nudge: -1)
     public static let google = CloudProviderMark(graphic: GoogleMark.graphic)
     public static let github = CloudProviderMark(graphic: ink(githubPath), scale: 0.96)
     public static let email = CloudProviderMark(graphic: ink(envelopePath, flapPath), stroke: 2)
 
-    static let applePath = "M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"
     static let githubPath = "M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
     // The page's `<rect x="2.5" y="4.5" width="19" height="15" rx="3"/>`,
     // its corners as the curves a circle's quarter is drawn with.
@@ -80,7 +85,8 @@ public enum GoogleMark {
 /// accounts service's: the mark, 12, then the words, from
 /// max(16, half the width − 102) in. Buttons of one width so have their
 /// marks in one column and their words starting together, the pair a
-/// little left of centre; the words are cut 16 short of the end.
+/// little left of centre; the words are cut 16 short of the end, or
+/// `endMargin` of the width where that is more (Apple's 8%).
 public struct CloudProviderButtonLayout: Equatable, Sendable {
     public enum Metrics {
         public static let height: CGFloat = 50
@@ -97,18 +103,24 @@ public struct CloudProviderButtonLayout: Equatable, Sendable {
     public var mark: CGRect
     public var label: CGRect
 
-    /// The narrowest the button can be with `label` on one line.
-    public static func width(label: CGSize) -> CGFloat {
+    /// The narrowest the button can be with `label` on one line: wide
+    /// enough for each of the start's two rules with each of the end's.
+    public static func width(label: CGSize, endMargin: CGFloat = 0) -> CGFloat {
         let content = Metrics.mark + Metrics.gap + ceil(label.width)
-        return max(Metrics.padding + content + Metrics.padding, 2 * (content + Metrics.padding - Metrics.lead))
+        var widths = [Metrics.padding + content + Metrics.padding, 2 * (content + Metrics.padding - Metrics.lead)]
+        if endMargin > 0 {
+            widths += [(Metrics.padding + content) / (1 - endMargin), (content - Metrics.lead) / (0.5 - endMargin)]
+        }
+        return ceil(widths.max() ?? 0)
     }
 
-    /// `label` is the words' own size; past the padding they are cut.
-    public init(size: CGSize, label: CGSize) {
+    /// `label` is the words' own size; past the end's room they are cut.
+    public init(size: CGSize, label: CGSize, endMargin: CGFloat = 0) {
         let x = max(Metrics.padding, (size.width / 2 - Metrics.lead).rounded())
         mark = CGRect(x: x, y: ((size.height - Metrics.mark) / 2).rounded(), width: Metrics.mark, height: Metrics.mark)
         let labelX = mark.maxX + Metrics.gap
-        let labelWidth = min(ceil(label.width), max(0, size.width - Metrics.padding - labelX))
+        let end = max(Metrics.padding, size.width * endMargin)
+        let labelWidth = min(ceil(label.width), max(0, size.width - end - labelX))
         self.label = CGRect(x: labelX, y: ((size.height - ceil(label.height)) / 2).rounded(), width: labelWidth, height: ceil(label.height))
     }
 }

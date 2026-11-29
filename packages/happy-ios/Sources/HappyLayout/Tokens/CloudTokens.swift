@@ -12,6 +12,11 @@ extension Palette {
     /// Pressed, the web's hover.
     public static let cloudPillPressed = ColorToken("#FFFFFF", "#2C284AEB")
     public static let cloudPillLinePressed = ColorToken("#14112E66", "#FFFFFF70")
+    /// Sign in with Apple's pill, by Apple's rules for a custom button: a
+    /// black or white fill, the logo and words the other, with the pills'
+    /// border, which on the dark sky keeps the black one in sight.
+    public static let cloudApplePill = ColorToken("#FFFFFF", "#000000")
+    public static let cloudAppleInk = ColorToken("#000000", "#FFFFFF")
     /// The "G"'s four colours, the same on both themes.
     public static let googleBlue = ColorToken("#4285F4")
     public static let googleGreen = ColorToken("#34A853")
@@ -19,6 +24,6 @@ extension Palette {
     public static let googleRed = ColorToken("#EA4335")
 
     public static let cloud: [ColorToken] = [
-        cloudPill, cloudPillLine, cloudPillPressed, cloudPillLinePressed, googleBlue, googleGreen, googleYellow, googleRed,
+        cloudPill, cloudPillLine, cloudPillPressed, cloudPillLinePressed, cloudApplePill, cloudAppleInk, googleBlue, googleGreen, googleYellow, googleRed,
     ]
 }

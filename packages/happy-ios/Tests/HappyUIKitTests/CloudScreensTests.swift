@@ -298,9 +298,11 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertNil(Self.find("cloud-connect", in: welcome.view), "no Other Ways to Sign In")
     }
 
-    /// The four pills look alike, none standing out, in light and dark:
-    /// the page's fill, border and ink, the marks in one column 12 before
-    /// words that start together, a little left of the middle.
+    /// The pills look alike, none standing out, in light and dark: the
+    /// page's fill, border and ink, the marks in one column 12 before words
+    /// that start together, a little left of the middle. Apple's keeps to
+    /// Apple's rules in the same column: white with black ink on light,
+    /// black with white on dark, Apple's logo, its words 21.5.
     func testTheSignInButtonsAreOneSetWithTheirMarksInAColumn() {
         for style in [UIUserInterfaceStyle.light, .dark] {
             let welcome = CloudWelcomeViewController(context: context())
@@ -311,16 +313,32 @@ final class CloudScreensTests: XCTestCase {
             let traits = welcome.traitCollection
             for button in [welcome.appleButton, welcome.google, welcome.github, welcome.email] {
                 let name = "\(button.label.string), \(style == .dark ? "dark" : "light")"
-                XCTAssertEqual(button.backgroundColor, UIColor(Palette.cloudPill).resolvedColor(with: traits), name)
                 XCTAssertEqual(button.layer.borderColor, UIColor(Palette.cloudPillLine).resolvedColor(with: traits).cgColor, name)
                 XCTAssertEqual(button.layer.borderWidth, 1, name)
                 XCTAssertEqual(button.layer.cornerRadius, 25, name)
+                XCTAssertEqual(button.mark.frame, CGRect(x: button.bounds.width / 2 - 102, y: 15, width: 20, height: 20), name)
+                XCTAssertEqual(button.label.frame.minX, button.mark.frame.maxX + 12, name)
+            }
+            let apple = welcome.appleButton
+            func rgb(_ color: UIColor?) -> [CGFloat] {
+                var red: CGFloat = -1, green: CGFloat = -1, blue: CGFloat = -1, alpha: CGFloat = -1
+                color?.resolvedColor(with: traits).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+                return [red, green, blue, alpha]
+            }
+            let (fill, ink): ([CGFloat], [CGFloat]) = style == .dark ? ([0, 0, 0, 1], [1, 1, 1, 1]) : ([1, 1, 1, 1], [0, 0, 0, 1])
+            XCTAssertEqual(rgb(apple.backgroundColor), fill)
+            XCTAssertEqual(rgb(UIColor(apple.label.color)), ink)
+            XCTAssertEqual(rgb(apple.mark.tintColor), ink)
+            XCTAssertEqual(apple.label.renderedStyle.size, 21.5)
+            XCTAssertEqual((apple.mark as? UIImageView)?.image?.isSymbolImage, true, "Apple's own logo, the SF Symbol")
+            XCTAssertGreaterThanOrEqual(apple.bounds.width - apple.label.frame.maxX, apple.bounds.width * 0.08, "Apple's 8% after its words")
+            for button in [welcome.google, welcome.github, welcome.email] {
+                let name = "\(button.label.string), \(style == .dark ? "dark" : "light")"
+                XCTAssertEqual(button.backgroundColor, UIColor(Palette.cloudPill).resolvedColor(with: traits), name)
                 XCTAssertEqual(button.label.color, Palette.startText, name)
                 let style = button.label.renderedStyle
                 XCTAssertEqual([style.size, style.lineHeightValue], [17, 22], name)
                 XCTAssertEqual(style.face, .semiBold, name)
-                XCTAssertEqual(button.mark.frame, CGRect(x: button.bounds.width / 2 - 102, y: 15, width: 20, height: 20), name)
-                XCTAssertEqual(button.label.frame.minX, button.mark.frame.maxX + 12, name)
             }
         }
     }
@@ -335,7 +353,7 @@ final class CloudScreensTests: XCTestCase {
         show(navigation)
         welcome.view.layoutIfNeeded()
         for button in [welcome.appleButton, welcome.google, welcome.github, welcome.email] {
-            XCTAssertEqual(button.label.renderedStyle.size, TextStyles.cloudProviderButton.size, button.label.string)
+            XCTAssertEqual(button.label.renderedStyle.size, button.provider == .apple ? 21.5 : 17, button.label.string)
             XCTAssertEqual(button.frame.height, 50, button.label.string)
             let words = button.label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width
             XCTAssertLessThanOrEqual(words, button.label.frame.width + 0.5, "\(button.label.string) is cut short")
