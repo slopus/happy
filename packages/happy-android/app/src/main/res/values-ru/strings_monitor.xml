@@ -60,4 +60,5 @@
     <string name="monitor_collecting">Сбор истории активности</string>
     <string name="monitor_sampled">Измерено в %1$s · Каждые %2$s с</string>
     <string name="monitor_waiting_sample">Ожидание первого измерения</string>
+    <string name="monitor_none">У этого Happy Agent пока нет системного монитора.</string>
 </resources>

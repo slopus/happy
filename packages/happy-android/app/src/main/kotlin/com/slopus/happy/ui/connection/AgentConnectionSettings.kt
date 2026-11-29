@@ -7,6 +7,8 @@ import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.ui.tablet.BackOrSidebarToggle
 import com.slopus.happy.ui.plugins.PluginsRoute
 import com.slopus.happy.ui.plugins.PluginsTags
+import com.slopus.happy.ui.monitor.SystemMonitorRoute
+import com.slopus.happy.ui.monitor.SystemMonitorTags
 import com.slopus.happy.ui.settings.SettingsTags
 import com.slopus.happy.call.CallAllowance
 import com.slopus.happy.ui.components.ProvideRowReveal
@@ -212,6 +214,8 @@ class AgentSettingsActions(
     val onUsage: (() -> Unit)? = null,
     /** Plugins, the same page home's Plugins row opens; null where the server doesn't serve them. */
     val onPlugins: (() -> Unit)? = null,
+    /** System monitor: the machine the agent runs on, live; null where it serves none. */
+    val onSystemMonitor: (() -> Unit)? = null,
     /** A Happy Cloud server: its push settings, on the same Notifications page. Every Cloud member can manage their own, read-only members included. */
     val onNotifications: (() -> Unit)? = null,
     /** Opens Notifications with one of its rows revealed, as search finds it; null where search shouldn't offer them. */
@@ -238,8 +242,8 @@ data class AgentPerson(val name: String = "", val photo: ImageBitmap? = null, va
  * desktop's Hide projects; the person's own Profile; Voice;
  * Data and Storage; Notifications, which is Sharing and on a Cloud server
  * its push settings too), Support Happy's boba row under it, Agents
- * (Agents, Inference: a Happy Agent's accounts or Cloud's providers, Compute, Usage, Plugins), Team (Members,
- * on Cloud); Privacy;
+ * (Agents, Inference: a Happy Agent's accounts or Cloud's providers, Compute, Usage, Plugins), Server (Members,
+ * on Cloud; System monitor where the agent serves one); Privacy;
  * the agent's version; About; Disconnect, after a
  * confirm. A device token can't reach
  * the agent's device list (API.md, "Credentials on the connector's
@@ -284,7 +288,7 @@ fun AgentConnectionSettingsScreen(
     // unheaded first group (General, here Appearance; Account, here Profile;
     // Voice; the phone's Data and Storage; and Notifications, Steve's
     // "Sharing is notifications"), then Agents (what new sessions start on, Inference,
-    // Compute, Zones, Secrets, Usage, Plugins) and Team (Members; with none, no header). The phone's own cards keep their places: the accounts at the top,
+    // Compute, Zones, Secrets, Usage, Plugins) and Server (Members, System monitor; with none, no header). The phone's own cards keep their places: the accounts at the top,
     // Support Happy under the first group, Privacy and About at the end.
     val sections = listOf(
         SettingsSection(
@@ -411,6 +415,15 @@ fun AgentConnectionSettingsScreen(
                         id = CloudTags.MEMBERS,
                         title = stringResource(R.string.cloud_members),
                         icon = { SettingsTile(Ionicon.PeopleOutline, SettingsTiles.orange) },
+                        onClick = open,
+                    )
+                },
+                // Desktop's Server group: the machine the agent runs on (ce24ec454), no Surface of its own.
+                actions.onSystemMonitor?.let { open ->
+                    SettingsEntry(
+                        id = SystemMonitorTags.ROW,
+                        title = stringResource(R.string.agent_search_kind_system_monitor),
+                        icon = { SettingsTile(Ionicon.PulseOutline, SettingsTiles.teal) },
                         onClick = open,
                     )
                 },
@@ -599,7 +612,8 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     // Happy Cloud keeps its own AI providers; a Happy Agent says it signs accounts in.
     val providerAccounts = !cloud && session?.providerSignInAvailable?.collectAsStateWithLifecycle()?.value == true
     val plugins = session?.pluginsAvailable?.collectAsStateWithLifecycle()?.value == true
-    val actions = remember(graph, nav, connectionId, switcher, cloud, askChief, compute, policy, providerAccounts, plugins) {
+    val monitor = session?.systemMonitorAvailable?.collectAsStateWithLifecycle()?.value == true
+    val actions = remember(graph, nav, connectionId, switcher, cloud, askChief, compute, policy, providerAccounts, plugins, monitor) {
         AgentSettingsActions(
             onBack = { nav.popBackStack() },
             onProfile = { nav.navigate(AgentProfileRoute(connectionId)) },
@@ -617,6 +631,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             onSecrets = if (cloud) ({ nav.navigate(CloudSecretsRoute(connectionId)) }) else null,
             onUsage = { nav.navigate(AgentUsageRoute(connectionId)) },
             onPlugins = if (plugins) ({ nav.navigate(PluginsRoute(connectionId)) }) else null,
+            onSystemMonitor = if (monitor) ({ nav.navigate(SystemMonitorRoute(connectionId)) }) else null,
             onNotifications = if (cloud) ({ nav.navigate(CloudPushSettingsRoute(connectionId)) }) else null,
             onNotificationsRow = { reveal -> nav.navigate(AgentSharingRoute(connectionId, reveal = reveal)) },
             onPrivacy = { nav.navigate(PrivacyRoute) },

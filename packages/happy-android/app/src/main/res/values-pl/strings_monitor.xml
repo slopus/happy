@@ -60,4 +60,5 @@
     <string name="monitor_collecting">Zbieranie historii aktywności</string>
     <string name="monitor_sampled">Pomiar %1$s · Co %2$s s</string>
     <string name="monitor_waiting_sample">Oczekiwanie na pierwszy pomiar</string>
+    <string name="monitor_none">Ten Happy Agent nie ma jeszcze monitora systemu do odczytu.</string>
 </resources>

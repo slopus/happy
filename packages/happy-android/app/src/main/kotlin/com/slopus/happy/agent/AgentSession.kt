@@ -403,6 +403,14 @@ class AgentSession internal constructor(
     private val artifactImagesAvailability = keptCapability(ARTIFACT_IMAGES_AVAILABLE)
     val artifactImagesAvailable: StateFlow<Boolean> get() = artifactImagesAvailability.available
 
+    /** Whether Settings lists System monitor: bootstrap health's `capabilities.systemMonitorSurfaces` or `hostSystemMonitor`. */
+    private val systemMonitorAvailability = keptCapability(SYSTEM_MONITOR_AVAILABLE)
+    val systemMonitorAvailable: StateFlow<Boolean> get() = systemMonitorAvailability.available
+
+    /** Whether the machine's monitor is read with no Surface (`GET /v0/system-monitor`): bootstrap health's `capabilities.hostSystemMonitor`. */
+    private val hostSystemMonitorAvailability = keptCapability(HOST_SYSTEM_MONITOR_AVAILABLE)
+    val hostSystemMonitorAvailable: StateFlow<Boolean> get() = hostSystemMonitorAvailability.available
+
     /** The provider accounts' sign-ins (Settings › Inference), made when a page first asks. */
     val providerAccounts: ProviderAccounts by lazy { ProviderAccounts(AgentProviderSignIns(client), events, scope) }
 
@@ -1103,6 +1111,8 @@ class AgentSession internal constructor(
         featuresAvailability.noteHealth(info.features)
         providerSignInAvailability.noteHealth(info.providerSignIn)
         artifactImagesAvailability.noteHealth(info.artifactImages)
+        systemMonitorAvailability.noteHealth(info.systemMonitorSurfaces || info.hostSystemMonitor)
+        hostSystemMonitorAvailability.noteHealth(info.hostSystemMonitor)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
         if (known != null) {
             val hasNode = bootstrap.config?.get("node") is JsonObject
@@ -1464,6 +1474,8 @@ class AgentSession internal constructor(
         /** Where the connection keeps whether its accounts sign in here. */
         const val PROVIDER_SIGN_IN_AVAILABLE = "provider-sign-in-available"
         const val ARTIFACT_IMAGES_AVAILABLE = "artifact-images-available"
+        const val SYSTEM_MONITOR_AVAILABLE = "system-monitor-available"
+        const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
 
         /** Surface events that come together read the snapshot once. */
         const val SNAPSHOT_COALESCE = 300L

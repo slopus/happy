@@ -1,5 +1,8 @@
 package com.slopus.happy.ui.connection
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertCountEquals
@@ -285,6 +288,29 @@ class AgentConnectionSettingsTest {
         assertTrue(rule.onNode(hasTestTag(plugins), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y > rule.onNode(hasTestTag(AgentUsageTags.ROW), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y)
         rule.node(plugins).performScrollTo().performClick()
         assertEquals(1, opened)
+    }
+
+    /** Where the agent serves a system monitor, System monitor follows Members in Server (desktop ce24ec454) and opens it; else no row. */
+    @Test
+    fun theSystemMonitorFollowsMembersInServer() {
+        var opened = 0
+        var monitor by mutableStateOf(true)
+        rule.setHappyContent {
+            AgentConnectionSettingsScreen(
+                profile = SettingsProfile("agent-connection-1", "Studio", "Connected"),
+                accounts = accounts,
+                actions = AgentSettingsActions(onAgents = {}, onUsage = {}, onMembers = {}, onSystemMonitor = if (monitor) ({ opened++ }) else null),
+                about = AboutInfo("1.8.0 (412)"),
+            )
+        }
+        val row = com.slopus.happy.ui.monitor.SystemMonitorTags.ROW
+        rule.onNode(hasTestTag(ItemGroupTags.CARD) and hasAnyDescendant(hasTestTag(CloudTags.MEMBERS)) and hasAnyDescendant(hasTestTag(row)), useUnmergedTree = true).assertExists()
+        rule.onNode(hasTestTag(row) and hasAnyDescendant(hasText("System monitor")), useUnmergedTree = true).assertExists()
+        assertTrue(rule.onNode(hasTestTag(row), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y > rule.onNode(hasTestTag(CloudTags.MEMBERS), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y)
+        rule.node(row).performScrollTo().performClick()
+        assertEquals(1, opened)
+        monitor = false
+        rule.onNode(hasTestTag(row), useUnmergedTree = true).assertDoesNotExist()
     }
 
     /**

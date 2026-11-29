@@ -60,4 +60,5 @@
     <string name="monitor_collecting">アクティビティ履歴を収集中</string>
     <string name="monitor_sampled">測定時刻 %1$s · %2$s秒ごと</string>
     <string name="monitor_waiting_sample">最初の測定値を待機中</string>
+    <string name="monitor_none">この Happy Agent には、まだ読み取れるシステムモニターがありません。</string>
 </resources>

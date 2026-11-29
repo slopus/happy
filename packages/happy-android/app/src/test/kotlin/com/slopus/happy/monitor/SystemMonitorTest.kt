@@ -266,4 +266,19 @@ class SystemMonitorFeedTest {
         eventually { feed.state.value.sample != null }
         assertEquals(SystemMonitorFeed.Status.Reconnecting, feed.state.value.status)
     }
+
+    /** Settings › System monitor (desktop ce24ec454): the host route where health serves it, else the first monitor Surface by name, else none; never one made. */
+    @Test fun theMachinesMonitorIsTheHostsElseTheFirstMonitorSurface() {
+        val monitors = com.slopus.happy.agent.SurfaceCatalog(
+            listOf(
+                com.slopus.happy.agent.Surface("v1", "vault", "Drive"),
+                com.slopus.happy.agent.Surface("m2", "system_monitor", "Studio"),
+                com.slopus.happy.agent.Surface("m1", "system_monitor", "Rig"),
+            ),
+            loaded = true,
+        )
+        assertEquals(SystemMonitorSource("/v0/system-monitor", "system-monitor:host"), SystemMonitorSource.of(host = true, monitors))
+        assertEquals(SystemMonitorSource("/v0/surfaces/system-monitor/m1", "system-monitor:m1"), SystemMonitorSource.of(host = false, monitors))
+        assertNull(SystemMonitorSource.of(host = false, com.slopus.happy.agent.SurfaceCatalog(listOf(com.slopus.happy.agent.Surface("v1", "vault", "Drive")), loaded = true)))
+    }
 }

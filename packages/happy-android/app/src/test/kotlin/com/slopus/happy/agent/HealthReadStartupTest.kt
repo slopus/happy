@@ -96,7 +96,7 @@ class HealthReadStartupTest {
         assertTrue(config.text.contains("config"))
         val following = session.usage.follow()
         session.references.readArtifacts(listOf("a1"))
-        val monitor = MonitorModel(session, "m1")
+        val monitor = MonitorModel(session, com.slopus.happy.monitor.SystemMonitorSource.surface("m1"))
         val store = ViewModelStore().also { it.put("monitor", monitor) }
         try {
             monitor.resume()

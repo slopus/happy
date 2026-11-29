@@ -444,6 +444,16 @@ win:
   put into words: no error text, and an account with no windows, no
   model tokens and no history is left out (`usageVendors`).
   `UsageFixtures` is the test and shot data (`UsageShots`).
+- **Settings › System monitor** (`ui/monitor/SystemMonitorSettings.kt`;
+  desktop ce24ec454) is the machine the agent runs on, live, in Server after
+  Members (`SystemMonitorTags.ROW`), listed where health says
+  `capabilities.systemMonitorSurfaces` or `hostSystemMonitor`
+  (`AgentSession.systemMonitorAvailable`). It reads `GET
+  /v0/system-monitor` where health says `hostSystemMonitor`, else through
+  the first `system_monitor` Surface the catalog lists, else says there is
+  none to read yet (`SystemMonitorSource.of`); it never makes one. It polls
+  at the snapshot's `intervalMs` only while on screen (`MonitorModel`). A
+  system monitor is no Surface page any more.
 - **Settings › Inference on a Happy Agent** (`ui/connection/ProviderAccounts.kt`,
   `agent/ProviderSignIn.kt`, `agent/ProviderAccounts.kt`; named as desktop's
   Settings › Inference, and iOS has the same pages and words; code keeps
@@ -2946,7 +2956,7 @@ the wire and state, `ui/viewers/` the slot; words are
   text the minutes grow past their cell over the faces. `+N` is always
   drawn over the faces.
 - **Where:** the chat's bar (`ConversationScreen(viewers)`) and every
-  Surface's bar beside its menu (system monitor, vault, references and the
+  Surface's bar beside its menu (vault, references and the
   rest), and a document's, todo list's or calendar's (`ViewerTarget.artifact`).
 - **Fixture:** debug builds have `ui.viewers.ViewersFixturesActivity`: the
   real store and slot over an in-memory computer (`--es viewers.screen

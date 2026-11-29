@@ -60,4 +60,5 @@
     <string name="monitor_collecting">Coletando histórico de atividade</string>
     <string name="monitor_sampled">Amostra às %1$s · A cada %2$s s</string>
     <string name="monitor_waiting_sample">Aguardando a primeira amostra</string>
+    <string name="monitor_none">Este Happy Agent ainda não tem um monitor do sistema para ler.</string>
 </resources>

@@ -60,4 +60,5 @@
     <string name="monitor_collecting">Raccolta della cronologia delle attività</string>
     <string name="monitor_sampled">Campionato alle %1$s · Ogni %2$s s</string>
     <string name="monitor_waiting_sample">In attesa del primo campione</string>
+    <string name="monitor_none">Questo Happy Agent non ha ancora un monitor di sistema da leggere.</string>
 </resources>

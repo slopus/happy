@@ -3,6 +3,8 @@ package com.slopus.happy.monitor
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.agent.SurfaceCatalog
+import com.slopus.happy.agent.SurfaceType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -161,5 +163,29 @@ class SystemMonitorFeed(
 
         /** The route a connection reads one System Monitor from. */
         fun path(surfaceId: String) = "/v0/surfaces/system-monitor/${AgentClient.escape(surfaceId)}"
+
+        /** The machine the agent runs on, read with no Surface (API.md `GET /v0/system-monitor`). */
+        const val HOST_PATH = "/v0/system-monitor"
+    }
+}
+
+/**
+ * Where Settings › System monitor reads the machine the agent runs on
+ * (desktop ce24ec454): [path], its last snapshot kept as [resource].
+ */
+data class SystemMonitorSource(val path: String, val resource: String) {
+    companion object {
+        val Host = SystemMonitorSource(SystemMonitorFeed.HOST_PATH, "system-monitor:host")
+
+        fun surface(surfaceId: String) = SystemMonitorSource(SystemMonitorFeed.path(surfaceId), "system-monitor:$surfaceId")
+
+        /**
+         * The host route where health says `capabilities.hostSystemMonitor`;
+         * otherwise through the first `system_monitor` Surface [catalog]
+         * lists, by name; null with none, for the page to say so. A Surface
+         * is never made for it.
+         */
+        fun of(host: Boolean, catalog: SurfaceCatalog): SystemMonitorSource? =
+            if (host) Host else catalog.of(SurfaceType.SYSTEM_MONITOR).firstOrNull()?.let { surface(it.id) }
     }
 }

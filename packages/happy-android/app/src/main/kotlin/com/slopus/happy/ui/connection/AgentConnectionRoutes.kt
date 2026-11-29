@@ -29,6 +29,7 @@ import com.slopus.happy.connection.ServerSignInState
 import com.slopus.happy.connection.server
 import com.slopus.happy.ui.artifacts.artifactRoutes
 import com.slopus.happy.ui.feed.feedRoutes
+import com.slopus.happy.ui.monitor.systemMonitorRoutes
 import com.slopus.happy.ui.pipelines.pipelineRoutes
 import com.slopus.happy.ui.plugins.pluginRoutes
 import com.slopus.happy.ui.surfaces.surfaceRoutes
@@ -65,6 +66,7 @@ fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostControlle
     feedRoutes(graph, nav)
     surfaceRoutes(graph, nav)
     vaultRoutes(graph, nav)
+    systemMonitorRoutes(graph, nav)
 }
 
 /** Starts pairing [code] and shows it, over whatever screen is up. */

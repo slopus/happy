@@ -60,4 +60,5 @@
     <string name="monitor_collecting">正在收集活動歷程</string>
     <string name="monitor_sampled">取樣於%1$s · 每%2$s秒</string>
     <string name="monitor_waiting_sample">等待首次取樣</string>
+    <string name="monitor_none">此 Happy Agent 尚無可讀取的系統監視器。</string>
 </resources>

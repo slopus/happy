@@ -60,4 +60,5 @@
     <string name="monitor_collecting">S’està recollint l’historial d’activitat</string>
     <string name="monitor_sampled">Mostra a les %1$s · Cada %2$s s</string>
     <string name="monitor_waiting_sample">S’espera la primera mostra</string>
+    <string name="monitor_none">Aquest Happy Agent encara no té cap monitor del sistema per llegir.</string>
 </resources>

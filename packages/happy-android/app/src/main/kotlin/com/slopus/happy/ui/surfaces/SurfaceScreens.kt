@@ -52,7 +52,6 @@ fun SurfaceScreens(
     val name = surface?.name ?: route.name
     when (surface?.type) {
         null -> if (catalog.loaded) artifact(ArtifactRoute(route.connectionId, route.surfaceId, title = route.name)) else SurfaceMissing(name, loading = true, onBack)
-        SurfaceType.SYSTEM_MONITOR -> SystemMonitorSurfaceScreen(session, route.surfaceId, onBack, open)
         SurfaceType.VAULT -> com.slopus.happy.ui.vaults.VaultFolderScreen(session, route.surfaceId, null, name, onBack, open)
         SurfaceType.ARTIFACT, SurfaceType.BOT, SurfaceType.TASK -> {
             val agentCatalog by session.catalog.collectAsStateWithLifecycle()
