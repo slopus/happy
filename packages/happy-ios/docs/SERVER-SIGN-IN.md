@@ -142,7 +142,8 @@ split contract (v1, frozen 2026-11-15).
   `{ id_token }` trades it for the account's session (below); a 401 there
   (`invalid_token`: expired, already used) is a failed sign-in, said as the
   API words it.
-  - *Sign in with Apple* (`CloudApple`): Apple's own button.
+  - *Sign in with Apple* (`CloudApple`): the Apple logo and "Sign in
+    with Apple" on the same pill as the other three (`CloudProviderButton`).
     `ASAuthorizationAppleIDProvider` asking for the name and email, its
     `nonce` the SHA-256 of a fresh random one. `POST /v2/auth/native` gets
     `provider` `apple`, the identity token, the raw nonce, the

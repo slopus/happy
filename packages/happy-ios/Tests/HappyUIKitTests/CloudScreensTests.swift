@@ -271,8 +271,8 @@ final class CloudScreensTests: XCTestCase {
     // MARK: The welcome and sign-in
 
     /// Desktop's five Cloud slides, word for word, and the sign-in under
-    /// them: Apple's own button where Start is, Google's under it, GitHub
-    /// under that, all as wide.
+    /// them: Apple's where Start is, Google's under it, GitHub's and
+    /// email's under that, one set of pills, 12 apart, all as wide.
     func testTheWelcomeIsDesktopsCloudSlidesOverTheSignIn() {
         let welcome = CloudWelcomeViewController(context: context())
         show(UINavigationController(rootViewController: welcome))
@@ -280,43 +280,66 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(CloudWelcomeViewController.slides.first?.body, "A hardened, high-performance control plane for your agents, hosted by Happy.")
         XCTAssertEqual(CloudWelcomeViewController.slides.map(\.art), [.cloud, .scene(.robot), .scene(.closedLock), .scene(.sparkles), .scene(.openHands)])
         XCTAssertEqual(welcome.gallery.dots.numberOfPages, 5)
-        let apple = try? XCTUnwrap(welcome.appleButton)
-        XCTAssertEqual(apple?.accessibilityIdentifier, "cloud-apple")
-        XCTAssertEqual(welcome.github.title, "Sign in with GitHub")
-        XCTAssertEqual(welcome.github.display, .filled)
-        XCTAssertEqual(welcome.google.accessibilityIdentifier, "cloud-google")
-        XCTAssertEqual(welcome.google.accessibilityLabel, "Continue with Google")
-        XCTAssertEqual(apple?.frame.width, welcome.github.frame.width)
-        XCTAssertEqual(welcome.google.frame.width, welcome.github.frame.width)
-        XCTAssertEqual(apple?.frame.minX, welcome.github.frame.minX)
-        XCTAssertEqual(welcome.google.frame.minX, welcome.github.frame.minX)
-        XCTAssertEqual(welcome.google.frame.height, apple?.frame.height)
-        XCTAssertEqual((apple?.frame.maxY ?? 0) + 12, welcome.google.frame.minY)
-        XCTAssertEqual(welcome.google.frame.maxY + 12, welcome.github.frame.minY)
-        XCTAssertGreaterThan(apple?.frame.minY ?? 0, welcome.gallery.frame.maxY)
+        let buttons = [welcome.appleButton, welcome.google, welcome.github, welcome.email]
+        XCTAssertEqual(buttons.map(\.provider), [.apple, .google, .github, .email])
+        XCTAssertEqual(buttons.map(\.accessibilityIdentifier), ["cloud-apple", "cloud-google", "cloud-github", "cloud-email"])
+        XCTAssertEqual(buttons.map(\.accessibilityLabel), ["Sign in with Apple", "Continue with Google", "Sign in with GitHub", "Continue with email"])
+        XCTAssertEqual(buttons.map(\.label.string), buttons.map(\.accessibilityLabel))
+        XCTAssertEqual(Set(buttons.map(\.frame.width)), [welcome.github.frame.width])
+        XCTAssertEqual(Set(buttons.map(\.frame.minX)), [welcome.github.frame.minX])
+        XCTAssertEqual(Set(buttons.map(\.frame.height)), [50])
+        for (upper, lower) in zip(buttons, buttons.dropFirst()) {
+            XCTAssertEqual(upper.frame.maxY + 12, lower.frame.minY, lower.label.string)
+        }
+        XCTAssertGreaterThan(welcome.appleButton.frame.minY, welcome.gallery.frame.maxY)
         XCTAssertEqual(welcome.note.string, "")
         XCTAssertEqual(welcome.note.frame.height, 0)
         XCTAssertNil(Self.find("cloud-continue", in: welcome.view), "no Continue: the sign-in is here")
         XCTAssertNil(Self.find("cloud-connect", in: welcome.view), "no Other Ways to Sign In")
     }
 
+    /// The four pills look alike, none standing out, in light and dark:
+    /// the page's fill, border and ink, the marks in one column 12 before
+    /// words that start together, a little left of the middle.
+    func testTheSignInButtonsAreOneSetWithTheirMarksInAColumn() {
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let welcome = CloudWelcomeViewController(context: context())
+            let navigation = UINavigationController(rootViewController: welcome)
+            navigation.overrideUserInterfaceStyle = style
+            show(navigation)
+            welcome.view.layoutIfNeeded()
+            let traits = welcome.traitCollection
+            for button in [welcome.appleButton, welcome.google, welcome.github, welcome.email] {
+                let name = "\(button.label.string), \(style == .dark ? "dark" : "light")"
+                XCTAssertEqual(button.backgroundColor, UIColor(Palette.cloudPill).resolvedColor(with: traits), name)
+                XCTAssertEqual(button.layer.borderColor, UIColor(Palette.cloudPillLine).resolvedColor(with: traits).cgColor, name)
+                XCTAssertEqual(button.layer.borderWidth, 1, name)
+                XCTAssertEqual(button.layer.cornerRadius, 25, name)
+                XCTAssertEqual(button.label.color, Palette.startText, name)
+                let style = button.label.renderedStyle
+                XCTAssertEqual([style.size, style.lineHeightValue], [17, 22], name)
+                XCTAssertEqual(style.face, .semiBold, name)
+                XCTAssertEqual(button.mark.frame, CGRect(x: button.bounds.width / 2 - 102, y: 15, width: 20, height: 20), name)
+                XCTAssertEqual(button.label.frame.minX, button.mark.frame.maxX + 12, name)
+            }
+        }
+    }
+
     /// At the largest text size the slides' words grow, but the four
     /// sign-in buttons keep one height and their words their designed
-    /// size, as Apple's own button does: none is cut short.
+    /// size: none is cut short.
     func testTheSignInButtonsKeepTheirSizeAtTheLargestText() {
         let welcome = CloudWelcomeViewController(context: context())
         let navigation = UINavigationController(rootViewController: welcome)
         navigation.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
         show(navigation)
         welcome.view.layoutIfNeeded()
-        let designed = TextStyles.roundButton(.large, display: .filled)
-        for button in [welcome.github, welcome.email] {
-            XCTAssertEqual(button.label.renderedStyle.size, designed.size, button.title)
-            XCTAssertEqual(button.frame.height, welcome.appleButton?.frame.height, button.title)
+        for button in [welcome.appleButton, welcome.google, welcome.github, welcome.email] {
+            XCTAssertEqual(button.label.renderedStyle.size, TextStyles.cloudProviderButton.size, button.label.string)
+            XCTAssertEqual(button.frame.height, 50, button.label.string)
             let words = button.label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width
-            XCTAssertLessThanOrEqual(words, button.label.frame.width + 0.5, "\(button.title) is cut short")
+            XCTAssertLessThanOrEqual(words, button.label.frame.width + 0.5, "\(button.label.string) is cut short")
         }
-        XCTAssertEqual(welcome.google.frame.height, welcome.appleButton?.frame.height)
         func labels(_ view: UIView) -> [StyledLabel] { [view as? StyledLabel].compactMap { $0 } + view.subviews.flatMap(labels) }
         let slide = labels(welcome.gallery).first { $0.string == CloudWelcomeViewController.slides.first?.body }
         XCTAssertGreaterThan(slide?.renderedStyle.size ?? 0, TextStyles.startSlideBody.size, "the slides' words still grow")
@@ -328,7 +351,7 @@ final class CloudScreensTests: XCTestCase {
         show(UINavigationController(rootViewController: welcome))
         XCTAssertEqual(welcome.note.string, "Your Happy Cloud sign-in has ended. Sign in again.")
         XCTAssertGreaterThan(welcome.note.frame.height, 0)
-        XCTAssertLessThanOrEqual(welcome.note.frame.maxY + 12, (welcome.appleButton?.frame.minY ?? 0) + 0.5)
+        XCTAssertLessThanOrEqual(welcome.note.frame.maxY + 12, welcome.appleButton.frame.minY + 0.5)
     }
 
     /// While the pass lasts the flow opens on Join a server; after, on the
