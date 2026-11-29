@@ -523,6 +523,12 @@ final class SignInRequiredTests: XCTestCase {
         XCTAssertEqual(roles, [.viewer, .admin, .other("reviewers")])
         XCTAssertEqual(http.requests.last?.headers["Authorization"], "Bearer \(pass)")
 
+        // Who signed in: the email the sign-in's label keeps.
+        http.json(api + "/v1/me", #"{"account":{"id":"acc1","name":"Ada","email":"ada@example.com"}}"#)
+        let me = try await account.me()
+        XCTAssertEqual(me, CloudMe(id: "acc1", name: "Ada", email: "ada@example.com"))
+        XCTAssertEqual(http.requests.last?.headers["Authorization"], "Bearer \(pass)", "under the session, to the API")
+
         http.json(api + "/v1/servers/availability?name=acme", #"{"name":"acme","available":false,"reason":"taken"}"#)
         let taken = try await account.availability("acme")
         XCTAssertEqual(taken, .taken)

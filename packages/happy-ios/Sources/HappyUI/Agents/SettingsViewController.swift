@@ -367,9 +367,10 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         UIView.transition(with: scroll, duration: AppCoordinator.rootCrossfade, options: [.transitionCrossDissolve, .allowUserInteraction], animations: apply)
     }
 
-    /// Telegram's "Add Account": the one Add flow (`AccountAdding`).
+    /// Telegram's "Add Account": the one Add flow, Happy Cloud or Local
+    /// Happy as the account menu's Connect asks (`AccountAdding.connect`).
     private func connectAgent() {
-        AccountAdding.begin(context: context, from: self)
+        AccountAdding.connect(context: context, from: self)
     }
 
     /// Another Happy account, beside the profiles there are.

@@ -659,11 +659,10 @@ final class ClusterHarness {
     }
 
     /// Walks the onboarding flow over `home`, a step every two seconds:
-    /// `name:<name>` saves the profile, `bot:<name>` names the admin bot,
-    /// `custom` opens the custom provider's form and `fill` fills it (`-fill`),
+    /// `name:<name>` saves the profile, `custom` opens the custom provider's form and `fill` fills it (`-fill`),
     /// `family:<kind>` picks a family in the open provider chooser,
     /// `shot:<name>` keeps the window as `Documents/<name>.png` (a device),
-    /// `photo` picks a picture, `plugin:<id>` opens a plugin from the
+    /// `photo` picks a profile picture, `plugin:<id>` opens a plugin from the
     /// plugins step, `install` and `setup:<method>` act on its page and
     /// `submit` sends a form, `email:<address>` invites (typed only with a
     /// trailing `+`), `back` goes back, `skip` and `primary` tap the
@@ -676,10 +675,6 @@ final class ClusterHarness {
                 profile.nameField.text.text = String(step.dropFirst("name:".count))
                 profile.edited()
                 await profile.submit()
-            } else if step.hasPrefix("bot:"), let bot = top as? OnboardingAdminBotViewController {
-                bot.nameField.text.text = String(step.dropFirst("bot:".count))
-                bot.edited()
-                await bot.submit()
             } else if step == "custom", let inference = top as? OnboardingInferenceViewController {
                 inference.chooser.addCustom()
             } else if step.hasPrefix("family:"), let chooser = (top?.presentedViewController as? UINavigationController)?.topViewController as? SettingsPageViewController {
@@ -704,9 +699,13 @@ final class ClusterHarness {
             } else if step.hasPrefix("shot:") {
                 Self.keep(window, as: String(step.dropFirst("shot:".count)))
             } else if step == "back" {
-                (home.presentedViewController as? UINavigationController)?.popViewController(animated: true)
-            } else if step == "photo", let photo = top as? OnboardingPhotoViewController {
-                photo.choose(CloudProfileViewController.previewPhoto())
+                if let back = top?.navigationItem.leftBarButtonItem, back.accessibilityIdentifier == "onboarding-back", let action = back.primaryAction {
+                    action.performWithSender(nil, target: nil)
+                } else {
+                    (home.presentedViewController as? UINavigationController)?.popViewController(animated: true)
+                }
+            } else if step == "photo", let profile = top as? CloudProfileViewController {
+                profile.choose(CloudProfileViewController.previewPhoto())
             } else if let notice = top as? CloudStageViewController {
                 if step == "skip" { notice.secondary?.tapped() } else if step == "primary" { notice.primary.tapped() }
             }

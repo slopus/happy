@@ -7,7 +7,7 @@ import UIKit
 /// ends by offering this phone a code, then scan it. happy-app's Link Your
 /// Computer checklist on one page, in Kirill's words: the animated TV,
 /// "Open Happy on your computer", where it offers this phone its code
-/// (Link Mobile App in its onboarding, or Settings › Mobile Access) and
+/// (Link Mobile App in its onboarding, or Settings › Mobile access) and
 /// "Download from happy.engineering" (a link, opening the site), with Scan QR code
 /// (`AccountAdding.begin`, the scanner as ever) at the bottom where Start
 /// was. On the first screen's Grain Gradient, so the two read
@@ -108,6 +108,13 @@ final class InstallDesktopViewController: UIViewController {
         site.apply(layout)
         descriptionLabel.setLayoutFrame(layout.description)
         scan.setLayoutFrame(layout.button)
+    }
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        turnsUprightOnPhone()
     }
 
     /// The scanner; whatever it reads, `HappyScan` routes.

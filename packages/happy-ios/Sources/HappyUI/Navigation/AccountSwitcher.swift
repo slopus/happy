@@ -208,16 +208,12 @@ final class AccountSwitcher: NSObject {
             action.accessibilityIdentifier = "account-\(account.id)"
             return action
         }
-        let add = UIAction(title: Strings.AccountSwitcher.add, image: UIImage(systemName: "plus")) { [weak self] _ in
+        // Happy Cloud or Local Happy, asked every time (`AccountAdding.connect`).
+        let connect = UIAction(title: Strings.AccountSwitcher.connect, image: UIImage(systemName: "plus")) { [weak self] _ in
             guard let self, let controller else { return }
-            AccountAdding.begin(context: context, from: controller)
+            AccountAdding.connect(context: context, from: controller)
         }
-        add.accessibilityIdentifier = "account-add"
-        let cloud = UIAction(title: Strings.ServerSignIn.cloudAction, image: UIImage(systemName: "cloud")) { [weak self] _ in
-            guard let self, let controller else { return }
-            AccountAdding.connectToCloud(context: context, from: controller)
-        }
-        cloud.accessibilityIdentifier = "account-cloud"
+        connect.accessibilityIdentifier = "account-connect"
         // Whether or not Happy Cloud is offered: the switch hides the way
         // in, never the way out.
         let cloudSignOut = UIDeferredMenuElement.uncached { completion in
@@ -225,7 +221,7 @@ final class AccountSwitcher: NSObject {
         }
         return [
             UIMenu(options: .displayInline, children: choices),
-            UIMenu(options: .displayInline, children: HappyCloud.isOffered(in: context.variant) ? [add, cloud, cloudSignOut] : [add, cloudSignOut]),
+            UIMenu(options: .displayInline, children: [connect, cloudSignOut]),
         ]
     }
 

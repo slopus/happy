@@ -156,6 +156,30 @@ final class QRScannerLayoutTests: XCTestCase {
         XCTAssertNil(layout.button)
     }
 
+    /// Adding an account, where the code comes from sits 16 under the
+    /// close button; on a phone with room the viewfinder stays centred.
+    func testAnExplanationSitsUnderTheCloseButton() {
+        let layout = QRScannerLayout(.init(size: phone, safeArea: phoneFullScreen,
+                                           mode: .scanning(hint: text("Scan the QR code", lineHeight: 22), explanation: block(height: 66))))
+        assertFrame(layout.explanation, rect(32, 127, 329, 66))
+        assertFrame(layout.viewfinder, rect(56.5, 298.5, 280, 280))
+        assertFrame(layout.hint, rect(32, 602.5, 329, 22))
+    }
+
+    /// A long one on a short phone pushes the viewfinder down to 24 under
+    /// it, rather than covering it.
+    func testATallExplanationPushesTheViewfinderDown() {
+        let size = CGSize(width: 375, height: 667)
+        let layout = QRScannerLayout(.init(size: size, safeArea: LayoutInsets(top: 20, bottom: 0),
+                                           mode: .scanning(hint: text("Scan", lineHeight: 22), explanation: block(height: 110))))
+        assertFrame(layout.explanation, rect(32, 88, 311, 110))
+        assertFrame(layout.viewfinder, rect(48, 222, 279, 279))
+        assertFrame(layout.hint, rect(32, 525, 311, 22))
+        let plain = QRScannerLayout(.init(size: size, safeArea: LayoutInsets(top: 20, bottom: 0), mode: .scanning(hint: text("Scan", lineHeight: 22))))
+        XCTAssertNil(plain.explanation)
+        assertFrame(plain.viewfinder, rect(48, 204, 279, 279))
+    }
+
     func testLandscapeViewfinderFitsTheHeight() {
         let size = CGSize(width: 852, height: 393)
         let insets = LayoutInsets(top: 0, left: 59, bottom: 21, right: 59)

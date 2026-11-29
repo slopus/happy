@@ -32,17 +32,48 @@ extension Strings {
         /// A test account's sign-in.
         static let signInTitle = "Sign in"
 
-        static let serversTitle = "Join a server"
-        static let serversMessage = "Your account is already on these servers. Join as many as you like."
+        /// The choice every add starts with on a phone, in the words of
+        /// desktop's Welcome chooser (happy-desktop
+        /// happyAgentWelcomeChoice.ts): Happy Cloud first, then Local Happy.
+        static let choiceTitle = "Welcome to Happy"
+        static let choiceBody = "Choose how you want to start."
+        static let cloudTitle = "Happy Cloud"
+        static let cloudTag = "Beta"
+        static let cloudSubtitle = "Your team and its agents, in one workspace"
+        static let cloudAction = "Connect to Happy Cloud"
+        static let localTitle = "Local Happy"
+        static let localSubtitle = "Your agents, on your own computer"
+        static let localAction = "Setup Local Happy"
+
+        /// The way the last sign-in on this phone was made, and its email,
+        /// which a tap on Forget drops.
+        static let lastUsed = "Last used"
+        static let forget = "Forget"
+        static func forgetLabel(_ email: String) -> String { "Forget \(email)" }
+
+        /// Your servers, desktop's: the ones in the app, then the ones the
+        /// account can join; creating one is desktop's alone for now.
+        static let serversTitle = "Your servers"
+        static let serversMessage = "Open a server or join one your account is on."
+        static let serversEmpty = "Your account isn’t on a server yet. Open an invite link from your team to join one."
+        static let inThisApp = "In this app"
+        static let youCanJoin = "You can join"
+        static func signedInAs(_ email: String) -> String { "Signed in as \(email)" }
+        static let signedIn = "Signed in to Happy Cloud"
+        static let useAnotherAccount = "Use another account"
+        static let open = "Open"
+        static func openServer(_ name: String) -> String { "Open \(name)" }
         static let join = "Join"
         static let joined = "Joined"
         static func joinServer(_ name: String) -> String { "Join \(name)" }
-        static let bootstrapNew = "Bootstrap a new one"
+        static let createOwn = "Create your own"
+        static let createDesktopOnly = "New server setup currently only works on desktop."
 
-        static let createTitle = "Bootstrap a server"
-        static let createMessage = "Name your new server. You can change it later."
-        static let createFirstMessage = "Your account has no servers yet. Name your first one."
-        static let createAction = "Bootstrap"
+        /// Creating a server, desktop's step 0. Not offered on a phone.
+        static let createTitle = "Create your server"
+        static let createMessage = "Name your team’s new server. \(CloudOnboarding.changeLater)"
+        static let createFirstMessage = "Name your team’s first server. \(CloudOnboarding.changeLater)"
+        static let createAction = "Create"
         static let namePlaceholder = "acme"
         static let checking = "Checking…"
         static let invalidName = "3–32 lowercase letters, digits or dashes, not starting or ending with a dash."
@@ -121,7 +152,7 @@ extension Strings {
         /// Create your profile, as agreed with desktop: a member's name and
         /// picture before their first server opens.
         static let profileTitle = "Create your profile"
-        static func profileMessage(_ handle: String) -> String { "This is how people and agents on \(handle) see you." }
+        static func profileMessage(_ server: String) -> String { CloudOnboarding.profileBody(server) }
         static let addPhoto = "Add photo"
         static let changePhoto = "Change photo"
         static let profileNamePlaceholder = "Your name"

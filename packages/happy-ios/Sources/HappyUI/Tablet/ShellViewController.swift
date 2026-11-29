@@ -103,6 +103,11 @@ public final class ShellViewController: UIViewController {
     public override var preferredStatusBarStyle: UIStatusBarStyle { callBarShown ? .lightContent : .default }
     public override var childForStatusBarHidden: UIViewController? { isExpanded ? main : phone }
     public override var childForHomeIndicatorAutoHidden: UIViewController? { isExpanded ? main : phone }
+    /// A phone's stack decides, so a screen held upright there
+    /// (`portraitOnPhone`) holds the window upright; a tablet turns freely.
+    public override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        split == nil ? phone.supportedInterfaceOrientations : super.supportedInterfaceOrientations
+    }
 
     public override func viewDidLoad() {
         super.viewDidLoad()

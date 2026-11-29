@@ -99,8 +99,11 @@ final class StartViewController: UIViewController {
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateLogo() }
     }
 
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        turnsUprightOnPhone()
         hidingBar = navigationController
         hidingBar?.setNavigationBarHidden(true, animated: animated)
     }

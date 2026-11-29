@@ -97,6 +97,62 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(wide.note, CGRect(x: 24, y: wide.button.minY - 12 - 40, width: 345, height: 40))
     }
 
+    /// The last sign-in's email and Forget sit 8 under email's button, as
+    /// wide, 24 above the bottom inset; the buttons rise to make room.
+    func testTheRememberedEmailSitsUnderTheButtons() {
+        let safe = LayoutInsets(top: 59, left: 0, bottom: 34, right: 0)
+        let apple = CGSize(width: 220, height: 50), github = CGSize(width: 236, height: 50), email = CGSize(width: 250, height: 50)
+        let welcome = CloudWelcomeLayout(size: phone, safeArea: safe, button: apple, secondary: github, tertiary: email, remembered: 44,
+                                         slides: slides(), dots: CGSize(width: 150, height: 26))
+        XCTAssertEqual(welcome.remembered, CGRect(x: 56.5, y: 852 - 34 - 24 - 44, width: 280, height: 44))
+        XCTAssertEqual(welcome.tertiary, CGRect(x: 56.5, y: 852 - 34 - 24 - 44 - 8 - 50, width: 280, height: 50))
+        XCTAssertEqual(welcome.secondary, CGRect(x: 56.5, y: welcome.tertiary.minY - 12 - 50, width: 280, height: 50))
+        XCTAssertEqual(welcome.button, CGRect(x: 56.5, y: welcome.secondary.minY - 12 - 50, width: 280, height: 50))
+        let plain = CloudWelcomeLayout(size: phone, safeArea: safe, button: apple, secondary: github, tertiary: email, slides: slides(), dots: CGSize(width: 150, height: 26))
+        XCTAssertEqual(plain.remembered, .zero)
+    }
+
+    /// "Last used" sits astride the pill's top edge, its end 20 in from the
+    /// pill's, so the pill's words never move.
+    func testTheLastUsedBadgeSitsOnThePillsTopEdge() {
+        let pill = CGRect(x: 56.5, y: 568, width: 280, height: 50)
+        XCTAssertEqual(CloudWelcomeLayout.badge(CGSize(width: 70, height: 20), on: pill), CGRect(x: 246.5, y: 558, width: 70, height: 20))
+    }
+
+    /// The email and Forget are centred as a pair, 8 apart; an email too
+    /// long for the row is cut short, never Forget.
+    func testTheRememberedRowCutsTheEmailNeverForget() {
+        let row = CloudRememberedLayout(size: CGSize(width: 280, height: 44), email: CGSize(width: 150.3, height: 20), forget: CGSize(width: 60, height: 44))
+        XCTAssertEqual(row.email, CGRect(x: 31, y: 12, width: 151, height: 20))
+        XCTAssertEqual(row.forget, CGRect(x: 190, y: 0, width: 60, height: 44))
+        let long = CloudRememberedLayout(size: CGSize(width: 280, height: 44), email: CGSize(width: 400, height: 20), forget: CGSize(width: 60, height: 44))
+        XCTAssertEqual(long.email, CGRect(x: 0, y: 12, width: 212, height: 20))
+        XCTAssertEqual(long.forget, CGRect(x: 220, y: 0, width: 60, height: 44))
+    }
+
+    // MARK: The Connect choice
+
+    /// The way's name 20 in and 16 down, its tag 8 after it centred on it,
+    /// the line 2 under, wrapping across the button, 16 under that.
+    func testAChoiceHoldsItsNameTagAndLine() {
+        let lines = Measurable { CGSize(width: $0, height: 40) }
+        let choice = ConnectChoiceLayout(width: 345, title: CGSize(width: 100.2, height: 22), tag: CGSize(width: 40, height: 20), subtitle: lines)
+        XCTAssertEqual(choice.title, CGRect(x: 20, y: 16, width: 101, height: 22))
+        XCTAssertEqual(choice.tag, CGRect(x: 129, y: 17, width: 40, height: 20))
+        XCTAssertEqual(choice.subtitle, CGRect(x: 20, y: 40, width: 305, height: 40))
+        XCTAssertEqual(choice.height, 96)
+        let plain = ConnectChoiceLayout(width: 345, title: CGSize(width: 100.2, height: 22), subtitle: lines)
+        XCTAssertEqual(plain.tag, .zero)
+        XCTAssertEqual(plain.height, 96)
+    }
+
+    /// A name too long for the button is cut short before its tag ever is.
+    func testALongNameIsCutBeforeItsTag() {
+        let choice = ConnectChoiceLayout(width: 345, title: CGSize(width: 400, height: 22), tag: CGSize(width: 40, height: 20), subtitle: .fixed(width: 100, height: 20))
+        XCTAssertEqual(choice.title.width, 257)
+        XCTAssertEqual(choice.tag.maxX, 325)
+    }
+
     // MARK: A step
 
     /// Sign in: the scene, the title and its line centred over Apple's and

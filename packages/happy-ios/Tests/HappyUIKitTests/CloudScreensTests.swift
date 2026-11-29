@@ -156,7 +156,7 @@ final class CloudScreensTests: XCTestCase {
         // The server's suggestion, then Back: nothing saved, and why.
         var (screen, profile, navigation) = try await connect(apple: nil)
         XCTAssertEqual(profile.titleLabel.string, "Create your profile")
-        XCTAssertEqual(profile.bodyLabel.string, "This is how people and agents on @acme see you.")
+        XCTAssertEqual(profile.bodyLabel.string, "This is how your team and agents see you on acme. You can always ask your assistant Joy to change this later.")
         XCTAssertEqual(profile.nameField.text.text, "Steve K")
         XCTAssertEqual(profile.photoButton.title(for: .normal), "Add photo")
         XCTAssertEqual(profile.seed, "acme", "the server's identity picks the placeholder, never a name")
@@ -481,6 +481,137 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertLessThanOrEqual(welcome.note.frame.maxY + 12, welcome.appleButton.frame.minY + 0.5)
     }
 
+    /// The last sign-in this phone keeps: "Last used" on its way's pill,
+    /// its email under the pills with Forget, and the email step filled in
+    /// with it. Forget drops it all and nothing else.
+    func testTheLastSignInIsALabelThatForgetDrops() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "cloud-last-sign-in-\(UUID().uuidString)"))
+        CloudLastSignIn.remember(email: "robin@example.com", method: .github, defaults: defaults)
+        let welcome = CloudWelcomeViewController(context: context())
+        welcome.defaults = defaults
+        let navigation = UINavigationController(rootViewController: welcome)
+        show(navigation)
+        welcome.view.layoutIfNeeded()
+        XCTAssertFalse(welcome.lastUsed.isHidden)
+        XCTAssertEqual(welcome.lastUsed.label.string, "Last used")
+        let badge = welcome.lastUsed.frame, github = welcome.github.frame
+        XCTAssertEqual(badge.midY, github.minY, accuracy: 1, "astride GitHub's top edge")
+        XCTAssertEqual(badge.maxX, github.maxX - 20, accuracy: 0.5)
+        XCTAssertEqual(welcome.github.accessibilityValue, "Last used")
+        XCTAssertNil(welcome.appleButton.accessibilityValue)
+        XCTAssertFalse(welcome.rememberedEmail.isHidden)
+        XCTAssertEqual(welcome.rememberedEmail.string, "robin@example.com")
+        XCTAssertFalse(welcome.forget.isHidden)
+        XCTAssertEqual(welcome.forget.accessibilityLabel, "Forget robin@example.com")
+        XCTAssertGreaterThan(welcome.rememberedEmail.frame.minY, welcome.email.frame.maxY, "under the pills")
+        XCTAssertEqual(welcome.forget.frame.minX, welcome.rememberedEmail.frame.maxX + 8, accuracy: 0.5)
+
+        welcome.email.onTap?()
+        await settle { navigation.topViewController is CloudEmailViewController && navigation.transitionCoordinator == nil }
+        let step = try XCTUnwrap(navigation.topViewController as? CloudEmailViewController)
+        XCTAssertEqual(step.address, "robin@example.com", "the email step is filled in")
+        navigation.popViewController(animated: false)
+        await settle { navigation.topViewController === welcome && navigation.transitionCoordinator == nil }
+
+        let pills = [welcome.appleButton, welcome.google, welcome.github, welcome.email].map(\.frame)
+        welcome.forgetLast()
+        welcome.view.layoutIfNeeded()
+        XCTAssertNil(CloudLastSignIn.load(defaults: defaults))
+        XCTAssertTrue(welcome.lastUsed.isHidden)
+        XCTAssertTrue(welcome.rememberedEmail.isHidden)
+        XCTAssertTrue(welcome.forget.isHidden)
+        XCTAssertNil(welcome.github.accessibilityValue)
+        XCTAssertTrue(zip(pills, [welcome.appleButton, welcome.google, welcome.github, welcome.email].map(\.frame)).allSatisfy { $0.minY < $1.minY },
+                      "the pills settle into the row's room")
+        welcome.email.onTap?()
+        await settle { navigation.topViewController is CloudEmailViewController && navigation.transitionCoordinator == nil }
+        let empty = try XCTUnwrap(navigation.topViewController as? CloudEmailViewController)
+        XCTAssertEqual(empty.address, "")
+    }
+
+    /// Nothing kept, nothing shown: a phone that never signed in.
+    func testNothingKeptShowsNoLabel() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "cloud-last-sign-in-\(UUID().uuidString)"))
+        let welcome = CloudWelcomeViewController(context: context())
+        welcome.defaults = defaults
+        welcome.loadViewIfNeeded()
+        XCTAssertTrue(welcome.lastUsed.isHidden)
+        XCTAssertTrue(welcome.rememberedEmail.isHidden)
+        XCTAssertTrue(welcome.forget.isHidden)
+    }
+
+    // MARK: Connect
+
+    /// The choice every add starts with: desktop's words, Happy Cloud
+    /// filled over Local Happy outlined, both as wide as the column; Happy
+    /// Cloud goes on to its sign-in, Local Happy to "Open Happy on your
+    /// computer".
+    func testTheConnectChoiceLeadsToHappyCloudOrLocalHappy() async throws {
+        let choice = ConnectChoiceViewController(context: context())
+        let navigation = CloudNavigationController(rootViewController: choice)
+        show(navigation)
+        choice.view.layoutIfNeeded()
+        XCTAssertEqual(choice.titleLabel.string, "Welcome to Happy")
+        XCTAssertEqual(choice.bodyLabel.string, "Choose how you want to start.")
+        XCTAssertEqual(choice.cloud.titleLabel.string, "Happy Cloud")
+        XCTAssertEqual(choice.cloud.badge?.label.string, "Beta")
+        XCTAssertEqual(choice.cloud.subtitleLabel.string, "Your team and its agents, in one workspace")
+        XCTAssertEqual(choice.local.titleLabel.string, "Local Happy")
+        XCTAssertNil(choice.local.badge)
+        XCTAssertEqual(choice.local.subtitleLabel.string, "Your agents, on your own computer")
+        XCTAssertTrue(choice.cloud.filled)
+        XCTAssertFalse(choice.local.filled)
+        XCTAssertEqual(choice.local.layer.borderWidth, 1, "outlined")
+        XCTAssertTrue(choice.primary.isHidden)
+        XCTAssertEqual(choice.cloud.frame.width, choice.content.bounds.width)
+        XCTAssertEqual(choice.local.frame.minY, choice.cloud.frame.maxY + 12, accuracy: 0.5, "Local Happy under Happy Cloud")
+        XCTAssertGreaterThanOrEqual(choice.local.frame.height, 72, "large")
+
+        choice.cloud.onTap?()
+        await settle { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+        XCTAssertTrue(navigation.topViewController is CloudWelcomeViewController)
+
+        let again = ConnectChoiceViewController(context: context())
+        let local = CloudNavigationController(rootViewController: again)
+        show(local)
+        again.local.onTap?()
+        await settle { local.topViewController is InstallDesktopViewController && local.transitionCoordinator == nil }
+        XCTAssertTrue(local.topViewController is InstallDesktopViewController)
+    }
+
+    /// Signed in from the choice, the servers take the sign-in's place and
+    /// leave the choice under them: it is where the flow started.
+    func testSigningInFromTheChoiceKeepsTheChoiceUnder() async throws {
+        let choice = ConnectChoiceViewController(context: context())
+        let navigation = CloudNavigationController(rootViewController: choice)
+        show(navigation)
+        choice.cloud.onTap?()
+        await settle { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+        let welcome = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+        defer { CloudScreens.account = nil }
+        CloudScreens.signedIn(CloudAccount.preview(token: "account", http: CloudHTTP()), method: nil, context: context(), from: welcome)
+        await settle { navigation.topViewController is CloudServersViewController && navigation.transitionCoordinator == nil }
+        XCTAssertEqual(navigation.viewControllers.count, 2)
+        XCTAssertTrue(navigation.viewControllers.first === choice)
+    }
+
+    /// The choice, sign-in, servers and onboarding stand upright on a phone;
+    /// their navigation asks the screen on top.
+    func testTheFlowStandsUprightOnAPhone() {
+        let choice = ConnectChoiceViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context())
+        let servers = CloudServersViewController(context: context(), account: CloudAccount.preview(token: "account", http: CloudHTTP()), load: { [] })
+        let phone = UIDevice.current.userInterfaceIdiom != .pad
+        for screen in [choice, welcome, servers, InstallDesktopViewController(context: context()), QRScannerViewController()] as [UIViewController] {
+            XCTAssertEqual(screen.supportedInterfaceOrientations, phone ? .portrait : .all, "\(type(of: screen))")
+        }
+        let navigation = CloudNavigationController(rootViewController: choice)
+        XCTAssertEqual(navigation.supportedInterfaceOrientations, phone ? .portrait : .all)
+        let other = UIViewController()
+        navigation.pushViewController(other, animated: false)
+        XCTAssertEqual(navigation.supportedInterfaceOrientations, other.supportedInterfaceOrientations, "a screen of its own turns as it likes")
+    }
+
     /// While the pass lasts the flow opens on Join a server; after, on the
     /// welcome.
     func testALivePassOpensOnTheServers() {
@@ -610,11 +741,13 @@ final class CloudScreensTests: XCTestCase {
         CloudScreens.account = nil
     }
 
-    // MARK: Join a server
+    // MARK: Your servers
 
-    /// Each server with its name, `@name` and Join; no Continue until one
-    /// is joined; Bootstrap a new one under them, and no invite code.
-    func testTheServersEachHaveJoin() async throws {
+    /// Each server the account can join under You can join, with its name,
+    /// `@name` and Join; no Continue until one is joined; Create your own
+    /// under them, off, saying why; no invite code; Use another account at
+    /// the top.
+    func testTheServersEachHaveJoinAndCreateIsOff() async throws {
         let account = CloudAccount.preview(token: "account", http: CloudHTTP())
         let servers = [CloudServer(id: "s1", name: "acme", url: "", role: .owner, displayName: "Acme"),
                        CloudServer(id: "s2", name: "globex", url: "", role: .member)]
@@ -623,20 +756,24 @@ final class CloudScreensTests: XCTestCase {
         navigation.pushViewController(screen, animated: false)
         show(navigation)
         await settle { Self.find("cloud-server-globex", in: screen.view) != nil }
-        XCTAssertEqual(screen.titleLabel.string, "Join a server")
-        XCTAssertEqual(screen.bodyLabel.string, "Your account is already on these servers. Join as many as you like.")
+        XCTAssertEqual(screen.titleLabel.string, "Your servers")
+        XCTAssertEqual(screen.bodyLabel.string, "Open a server or join one your account is on.")
         let join = try XCTUnwrap(Self.find("cloud-server-acme", in: screen.view) as? RoundButton)
         XCTAssertEqual(join.title, "Join")
         XCTAssertEqual(join.accessibilityLabel, "Join Acme")
         XCTAssertTrue(screen.primary.isHidden, "no Continue before a join")
-        XCTAssertEqual(screen.bootstrap.title, "Bootstrap a new one")
-        XCTAssertNil(Self.find("cloud-join", in: screen.view), "invites are links, accepted on the web")
-        XCTAssertFalse(screen.bootstrap.isHidden)
+        XCTAssertTrue(screen.inAppHeader.isHidden, "none is in the app yet")
+        XCTAssertFalse(screen.joinHeader.isHidden)
+        XCTAssertEqual(screen.joinHeader.string, "You can join")
+        XCTAssertEqual(screen.anotherAccount.title, "Use another account")
+        XCTAssertEqual(screen.create.title, "Create your own")
+        XCTAssertFalse(screen.create.isEnabled, "a phone doesn't set up a server")
+        XCTAssertEqual(screen.createNote.string, "New server setup currently only works on desktop.")
+        XCTAssertNil(Self.find("cloud-join", in: screen.view), "invites are links")
         screen.view.layoutIfNeeded()
-        XCTAssertGreaterThan(screen.bootstrap.frame.minY, join.convert(join.bounds, to: screen.content).maxY)
-        XCTAssertEqual(screen.bootstrap.display, .filled, "a button, not a line of text")
-        XCTAssertEqual(screen.bootstrap.glass, .regular)
-        XCTAssertEqual(screen.bootstrap.frame.width, screen.content.bounds.width)
+        XCTAssertGreaterThan(screen.create.frame.minY, join.convert(join.bounds, to: screen.content).maxY)
+        XCTAssertGreaterThan(screen.createNote.frame.minY, screen.create.frame.maxY)
+        XCTAssertEqual(screen.create.frame.width, screen.content.bounds.width)
     }
 
     /// More servers than the phone has room for: the step scrolls whole,
@@ -658,8 +795,8 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(screen.primary.frame.maxY, view.bounds.height - max(view.safeAreaInsets.bottom, 16) - 16, "where every step's rests")
         XCTAssertGreaterThan(screen.scroll.contentSize.height, view.bounds.height, "it scrolls")
         screen.scroll.contentOffset.y = screen.scroll.contentSize.height - view.bounds.height
-        let bootstrap = screen.bootstrap.convert(screen.bootstrap.bounds, to: view)
-        XCTAssertLessThanOrEqual(bootstrap.maxY, screen.primary.frame.minY - CloudStageLayout.Metrics.actionsGap, "scrolled to its end, the list is clear of Continue")
+        let note = screen.createNote.convert(screen.createNote.bounds, to: view)
+        XCTAssertLessThanOrEqual(note.maxY, screen.primary.frame.minY - CloudStageLayout.Metrics.actionsGap, "scrolled to its end, the list is clear of Continue")
     }
 
     /// Back in the app after accepting an invite link in the browser: the
@@ -740,7 +877,9 @@ final class CloudScreensTests: XCTestCase {
         return (screen, navigation)
     }
 
-    private func paths(_ http: CloudHTTP) async -> [String] { await http.requests.map(\.url.path) }
+    /// What was asked, but for the email a sign-in reads for the phone's
+    /// "Last used" label (`GET /v1/me`), which runs beside the flow.
+    private func paths(_ http: CloudHTTP) async -> [String] { await http.requests.map(\.url.path).filter { $0 != "/v1/me" } }
 
     /// An invite link, signed out: the server, who invited, the role and
     /// when it ends are shown before any sign-in, asked without a session,
@@ -795,7 +934,7 @@ final class CloudScreensTests: XCTestCase {
 
         // The accept waits, so the screen it runs on can be looked at.
         await http.hold("POST /v1/invites/accept")
-        CloudScreens.signedIn(CloudAccount.preview(token: "account", http: http), context: context(), from: welcome)
+        CloudScreens.signedIn(CloudAccount.preview(token: "account", http: http), method: nil, context: context(), from: welcome)
         XCTAssertNil(CloudScreens.pendingJoin, "taken up once")
         await settle { navigation.topViewController is CloudInviteViewController && navigation.transitionCoordinator == nil }
         let joining = try XCTUnwrap(navigation.topViewController as? CloudInviteViewController)
@@ -1053,7 +1192,7 @@ final class CloudScreensTests: XCTestCase {
 
         // The other account's accept is refused as well: nothing goes on to a server here.
         await http.answer("POST /v1/invites/accept", 410, #"{"code":"accepted","error":"This invitation has already been accepted."}"#)
-        CloudScreens.signedIn(CloudAccount.preview(token: "other", http: http), context: context(), from: welcome)
+        CloudScreens.signedIn(CloudAccount.preview(token: "other", http: http), method: nil, context: context(), from: welcome)
         XCTAssertNil(CloudScreens.pendingJoin, "taken up once")
         await settle { navigation.topViewController is CloudInviteViewController && navigation.transitionCoordinator == nil }
         let again = try XCTUnwrap(navigation.topViewController as? CloudInviteViewController)
@@ -1252,7 +1391,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertFalse(CloudScreens.pendingJoin?.belongs(to: screen) == true, "the invite under it is no sign-in")
 
         // The other flow's sign-in comes back now.
-        CloudScreens.signedIn(CloudAccount.preview(token: "stranger", http: http), context: context(), from: gone)
+        CloudScreens.signedIn(CloudAccount.preview(token: "stranger", http: http), method: nil, context: context(), from: gone)
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertNil(CloudScreens.account, "it signs nobody in under this invite")
         XCTAssertEqual(CloudScreens.pendingJoin?.invite, Self.invite, "and the consent is still this sign-in's to use")
@@ -1268,7 +1407,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertFalse(CloudScreens.pendingJoin?.belongs(to: welcome) == true, "off the stack, at once")
         await settle { CloudScreens.pendingJoin == nil }
         XCTAssertNil(CloudScreens.pendingJoin)
-        CloudScreens.signedIn(CloudAccount.preview(token: "late", http: http), context: context(), from: welcome)
+        CloudScreens.signedIn(CloudAccount.preview(token: "late", http: http), method: nil, context: context(), from: welcome)
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertNil(CloudScreens.account)
         XCTAssertTrue(navigation.topViewController === screen)
@@ -1287,7 +1426,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertTrue(CloudScreens.pendingJoin?.belongs(to: email) == true)
         await http.hold("POST /v1/invites/accept")
         let account = CloudAccount.preview(token: "account", http: http)
-        CloudScreens.signedIn(account, context: context(), from: email)
+        CloudScreens.signedIn(account, method: nil, context: context(), from: email)
         XCTAssertTrue(CloudScreens.account === account)
         XCTAssertNil(CloudScreens.pendingJoin, "used once")
         await settle { navigation.topViewController is CloudInviteViewController && navigation.transitionCoordinator == nil }
@@ -1316,7 +1455,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertNotNil(CloudScreens.pendingJoin)
         // The invite's own screen is on the stack, but is not the sign-in
         // its tap opened.
-        CloudScreens.signedIn(CloudAccount.preview(token: "other", http: http), context: context(), from: screen)
+        CloudScreens.signedIn(CloudAccount.preview(token: "other", http: http), method: nil, context: context(), from: screen)
         XCTAssertNil(CloudScreens.pendingJoin, "the account changed: the consent is over")
         await settle { navigation.topViewController is CloudServersViewController && navigation.transitionCoordinator == nil }
         XCTAssertTrue(navigation.topViewController is CloudServersViewController, "\(String(describing: navigation.topViewController))")
@@ -1428,27 +1567,48 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertTrue(CloudScreens.account === account)
     }
 
-    /// No server yet: Bootstrap a server leads, says so, and Back from it
-    /// signs the account out.
-    func testNoServersLeadsToBootstrapWhoseBackSignsOut() async throws {
+    /// No server yet: the list stays, saying to open an invite link from
+    /// the team, nothing to Continue to and no jump to Create, which a
+    /// phone doesn't offer; Back from it signs the account out.
+    func testNoServersStaysOnTheServersWithAnInviteHint() async throws {
         let account = CloudAccount.preview(token: "account", http: CloudHTTP())
         CloudScreens.account = account
         let welcome = CloudWelcomeViewController(context: context())
         let navigation = UINavigationController(rootViewController: welcome)
-        navigation.pushViewController(CloudServersViewController(context: context(), account: account, load: { [] }), animated: false)
+        let screen = CloudServersViewController(context: context(), account: account, load: { [] })
+        navigation.pushViewController(screen, animated: false)
         show(navigation)
-        await settle { navigation.topViewController is CloudCreateViewController && navigation.transitionCoordinator == nil }
-        let create = try XCTUnwrap(navigation.topViewController as? CloudCreateViewController)
-        create.loadViewIfNeeded()
-        XCTAssertEqual(navigation.viewControllers.count, 2)
-        XCTAssertEqual(create.titleLabel.string, "Bootstrap a server")
-        XCTAssertEqual(create.bodyLabel.string, "Your account has no servers yet. Name your first one.")
-        XCTAssertFalse(create.primary.isEnabled, "Bootstrap waits for a free name")
-        XCTAssertTrue(create.signsOutOnBack)
+        await settle { screen.bodyLabel.string != "Open a server or join one your account is on." }
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertTrue(navigation.topViewController === screen, "no jump to Create")
+        XCTAssertEqual(screen.bodyLabel.string, "Your account isn’t on a server yet. Open an invite link from your team to join one.")
+        XCTAssertTrue(screen.primary.isHidden)
+        XCTAssertTrue(screen.inAppHeader.isHidden)
+        XCTAssertTrue(screen.joinHeader.isHidden)
+        XCTAssertFalse(screen.create.isEnabled)
+        XCTAssertTrue(screen.signsOutOnBack)
         navigation.popViewController(animated: false)
         await settle { CloudScreens.account == nil }
         XCTAssertNil(CloudScreens.account, "Back signed the account out")
-        XCTAssertFalse(CloudCreateViewController(context: context(), account: account).signsOutOnBack, "a second server's Back doesn't")
+    }
+
+    /// Use another account signs this one out and goes back to the
+    /// sign-in in its place; nothing already joined goes.
+    func testUseAnotherAccountSignsOutToTheSignIn() async throws {
+        let account = CloudAccount.preview(token: "account", http: CloudHTTP())
+        CloudScreens.account = account
+        defer { CloudScreens.account = nil }
+        let start = UIViewController()
+        let navigation = UINavigationController(rootViewController: start)
+        let screen = CloudServersViewController(context: context(), account: account, load: { [] })
+        navigation.pushViewController(screen, animated: false)
+        show(navigation)
+        await settle { screen.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil }
+        screen.anotherAccount.tapped()
+        await settle { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+        XCTAssertNil(CloudScreens.account)
+        XCTAssertEqual(navigation.viewControllers.count, 2, "the welcome in the servers' place")
+        XCTAssertTrue(navigation.viewControllers.first === start)
     }
 
     /// Only Back signs out. A first Bootstrap (Back signs out) giving way
