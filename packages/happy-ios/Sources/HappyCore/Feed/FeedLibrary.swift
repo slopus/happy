@@ -227,6 +227,13 @@ public actor FeedLibrary {
         readFirstPage()
     }
 
+    /// A fresh stream from `cursor`: counts as of a cursor it sorts below
+    /// are of a journal whose cursors went back, and no longer stand over
+    /// the new one's (`HelloCursors`).
+    public func streamFresh(at cursor: String?) {
+        if let cursor, let held = unreadCursor, cursor < held { unreadCursor = nil }
+    }
+
     /// The stream said hello: what the person does reads from now.
     public func opened() {
         live = true

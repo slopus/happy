@@ -612,7 +612,19 @@ public actor SyncEngine {
                         // and what home lacks stays stale (`signalled`).
                         let same = daemon != nil && daemon == verifiedDaemon
                         verifiedDaemon = verified || continued || same ? daemon : nil
-                        if fresh { streamCursor = hello["cursor"]?.stringValue ?? streamCursor }
+                        if fresh {
+                            // Taken whatever its order: cursors grow only within one journal (`HelloCursors`).
+                            let held = HelloCursors(resume: streamCursor, covered: cursor)
+                            let next = held.taking(hello["cursor"]?.stringValue)
+                            if held.wentBack(to: hello["cursor"]?.stringValue) {
+                                // Nothing of the old journal says what the new one holds.
+                                appliedNews = []
+                                newsThrough = nil
+                            }
+                            streamCursor = next.resume
+                            cursor = next.covered
+                            await feed.streamFresh(at: next.resume)
+                        }
                         connection = (hello, gap, continued)
                         if continued {
                             verified = true
