@@ -1,9 +1,12 @@
 package com.slopus.happy.ui.connection
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.RawRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,7 +45,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.TextFieldValue
 import com.slopus.happy.ui.components.MaterialSymbols
 import androidx.compose.foundation.verticalScroll
@@ -170,6 +176,8 @@ object CloudTags {
     const val INVITE_PROBLEM = "cloud.invite.problem"
     const val INVITER = "cloud.invite.inviter"
     const val GOOGLE = "cloud.google"
+    /** A welcome button's mark. */
+    const val MARK = "cloud.mark"
     const val EMAIL = "cloud.email"
     const val EMAIL_CODE = "cloud.email.code"
     const val EMAIL_SIGN_IN = "cloud.email.signIn"
@@ -575,15 +583,14 @@ fun CloudScreen(
  * Signed out: the welcome, desktop's, with the sign-in in it (Steve): Happy
  * Cloud's slides ([CloudSlides]) as the first screen's [StartGallery] on its
  * gradient, desktop's scenes drifting down the sides ([CloudDrift]), and at
- * the bottom Sign in with Apple in Start's place and Sign in with GitHub
- * under it in Use Happy Cloud's, as iOS, with Continue with Google 12 over
- * them ([GoogleButton]). Apple and GitHub open that provider's sign-in in
- * the app (Apple has no native sign-in on Android); Google's is its own
- * sheet on the phone. Under them, the quiet Continue with email, which
- * signs in with a code mailed to the person and no browser
- * ([CloudEmailScreen]). Over them, a note: the session ended, or why the last
- * sign-in failed. While the sheet is up or the code is exchanged the one
- * pressed spins.
+ * the bottom the accounts service's sign-in page's four buttons, the same
+ * pill each ([CloudProviderButtons]): Sign in with Apple, Continue with
+ * Google, Sign in with GitHub, Continue with email. Apple and GitHub open
+ * that provider's sign-in in the app (Apple has no native sign-in on
+ * Android); Google's is its own sheet on the phone; email signs in with a
+ * code mailed to the person and no browser ([CloudEmailScreen]). Over
+ * them, a note: the session ended, or why the last sign-in failed. While
+ * the sheet is up or the code is exchanged the one pressed spins.
  *
  * The slides' art pressed [UNLOCK_TAPS] times within [UNLOCK_MILLIS]
  * reveals a test account's sign-in, login and password, for people and
@@ -629,10 +636,12 @@ private fun CloudWelcome(
         }
         CloudDeck(
             note = note,
-            google = google,
-            primary = apple,
-            secondary = github,
-            quiet = email,
+            buttons = listOf(
+                CloudProviderButton(CloudMark.Apple, apple, CloudTags.PRIMARY),
+                CloudProviderButton(CloudMark.Google, google, CloudTags.GOOGLE),
+                CloudProviderButton(CloudMark.GitHub, github, CloudTags.SECONDARY),
+                CloudProviderButton(CloudMark.Email, email, CloudTags.EMAIL_SIGN_IN),
+            ),
             onArtPress = remember {
                 { at: Long ->
                     presses.addLast(at)
@@ -690,16 +699,12 @@ private const val UNLOCK_MILLIS = 4_000L
  * The welcome's frame, the first screen's with back: the gradient, the
  * drift, the clear bar, [CloudSlides] centred between the bar's row and the
  * buttons (16 kept above and below, moving on every 12 s), then [note] if
- * any, 12 over [google] if any, 12 over [primary] where Start is, and [secondary] where Use Happy
- * Cloud is: 12 under it, 24 above the bottom inset, both as wide as the
- * wider (at least 280), [primary] rising to make room. [quiet], a text
- * action in the gradient's text colour, goes right under [secondary] and
- * takes its 24 above the bottom, the two buttons rising. It scrolls when it
- * outgrows the window. The drift keeps clear of the slides and of the
- * note and buttons.
+ * any, 12 over [buttons] ([CloudProviderButtons]), the last 24 above the
+ * bottom inset. It scrolls when it outgrows the window. The drift keeps
+ * clear of the slides and of the note and buttons.
  */
 @Composable
-private fun CloudDeck(note: Pair<String, Color?>?, google: CloudAction?, primary: CloudAction, secondary: CloudAction?, quiet: CloudAction?, onArtPress: (Long) -> Unit, onBack: () -> Unit) {
+private fun CloudDeck(note: Pair<String, Color?>?, buttons: List<CloudProviderButton>, onArtPress: (Long) -> Unit, onBack: () -> Unit) {
     val dark = HappyTheme.colors.dark
     val text = if (dark) StartSpec.darkText else StartSpec.lightText
     var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -741,43 +746,10 @@ private fun CloudDeck(note: Pair<String, Color?>?, google: CloudAction?, primary
                         Box(Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth)) { NotePill(note.first, note.second) }
                         Spacer(Modifier.height(CloudSpec.noteGap))
                     }
-                    // Start and Use Happy Cloud's places, as wide as the wider; both filled, as iOS: two ways in, neither the lesser.
-                    Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max)) {
-                        if (google != null) {
-                            GoogleButton(google, Modifier.testTag(CloudTags.GOOGLE))
-                            Spacer(Modifier.height(StartSpec.cloudGap))
-                        }
-                        RoundButton(
-                            title = primary.title,
-                            onClick = primary.onClick,
-                            enabled = primary.enabled,
-                            loading = primary.loading,
-                            modifier = Modifier.testTag(CloudTags.PRIMARY),
-                        )
-                        Box(Modifier.fillMaxWidth().heightIn(min = StartSpec.bottomPadding), contentAlignment = Alignment.TopCenter) {
-                            if (secondary != null) {
-                                RoundButton(
-                                    title = secondary.title,
-                                    onClick = secondary.onClick,
-                                    enabled = secondary.enabled,
-                                    loading = secondary.loading,
-                                    modifier = Modifier
-                                        .padding(top = StartSpec.cloudGap, bottom = if (quiet == null) StartSpec.cloudBottomPadding else 0.dp)
-                                        .testTag(CloudTags.SECONDARY),
-                                )
-                            }
-                        }
-                        if (quiet != null) {
-                            RoundButton(
-                                title = quiet.title,
-                                onClick = quiet.onClick,
-                                enabled = quiet.enabled,
-                                display = RoundButtonDisplay.Inverted,
-                                contentColor = text,
-                                modifier = Modifier.fillMaxWidth().padding(bottom = StartSpec.cloudBottomPadding).testTag(CloudTags.EMAIL_SIGN_IN),
-                            )
-                        }
-                    }
+                    CloudProviderButtons(
+                        buttons,
+                        Modifier.padding(start = CloudSpec.sidePadding, end = CloudSpec.sidePadding, bottom = StartSpec.cloudBottomPadding),
+                    )
                 }
             }
         }
@@ -788,49 +760,129 @@ private fun CloudDeck(note: Pair<String, Color?>?, google: CloudAction?, primary
         }
     }
 }
+/** One of the welcome's ways to sign in: its [mark], its press, and its test tag. */
+private class CloudProviderButton(val mark: CloudMark, val action: CloudAction, val tag: String)
+
 /**
- * Continue with Google, as Google's branding guidelines draw it
- * (developers.google.com/identity/branding-guidelines): the full-colour G,
- * 20, 10 before "Continue with Google" in medium weight, both centred; a
- * pill as tall as [RoundButton]'s Large (50) with its sides' 24. In the dark
- * theme Google's neutral button (#F2F2F2, #1F1F1F text, no stroke), a light
- * pill like the others there; in the light theme Google's light one (white,
- * a 1 #747775 stroke, #1F1F1F text). Disabled is 50%; while loading a
- * spinner stands over the hidden content, as RoundButton's.
+ * The welcome's marks, the accounts service's sign-in page's (happy-accounts
+ * src/pages.rs): 20 square, in the button's ink, Apple's 1 higher and 1.06
+ * times as large and GitHub's 0.96, so the four read as one size. Google's
+ * G keeps its four colours, unaltered, as Google's branding guidelines
+ * require.
+ */
+private enum class CloudMark(@DrawableRes val drawable: Int, val inked: Boolean, val rise: Dp = 0.dp, val scale: Float = 1f) {
+    Apple(R.drawable.cloud_mark_apple, inked = true, rise = 1.dp, scale = 1.06f),
+    Google(R.drawable.google_g, inked = false),
+    GitHub(R.drawable.cloud_mark_github, inked = true, scale = 0.96f),
+    Email(R.drawable.cloud_mark_email, inked = true),
+}
+
+/** The welcome's provider buttons, the accounts service's sign-in page's (happy-accounts src/pages.rs, `choose`). */
+object CloudProviderSpec {
+    val height = 50.dp
+    val gap = 12.dp
+    /** The page's form. */
+    val maxWidth = 320.dp
+    val mark = 20.dp
+    val markGap = 12.dp
+    /** The least room before the marks, and after the words. */
+    val minInset = 16.dp
+    /** Over and under one line of words, in [height]. */
+    val inset = 14.dp
+    val line = 1.dp
+    val lightFill = Color.White.copy(alpha = 0.8f)
+    val lightFillPressed = Color.White
+    val lightLine = StartSpec.lightText.copy(alpha = 0.18f)
+    val lightLinePressed = StartSpec.lightText.copy(alpha = 0.4f)
+    val darkFill = Color(24, 21, 44).copy(alpha = 0.82f)
+    val darkFillPressed = Color(44, 40, 74).copy(alpha = 0.92f)
+    val darkLine = Color.White.copy(alpha = 0.2f)
+    val darkLinePressed = Color.White.copy(alpha = 0.44f)
+}
+
+/**
+ * The welcome's ways to sign in, as the accounts service's sign-in page
+ * draws them: the same pill each, 50 tall and fully round, 12 apart, as
+ * wide as the column up to 320; the theme's see-through surface under a
+ * hairline, the words 17/22 semibold in the gradient's ink. In each, a 20
+ * mark, then 12, then the words, laid from the start: every mark in one
+ * column and every label starting at one x, the lot centred. The page
+ * starts them at max(16, 50% − 102), its English words' width; here it is
+ * the widest label as measured, so a longer language's, or larger text,
+ * stays whole and still lines up. Words that can't fit wrap and the pill
+ * grows. Disabled is 50%; while one loads a spinner takes its place.
  */
 @Composable
-private fun GoogleButton(action: CloudAction, modifier: Modifier = Modifier) {
+private fun CloudProviderButtons(buttons: List<CloudProviderButton>, modifier: Modifier = Modifier) {
+    val style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier.widthIn(max = CloudProviderSpec.maxWidth).fillMaxWidth()) {
+        val widest = buttons.maxOf { measurer.measure(it.action.title, style, maxLines = 1).size.width }
+        val content = with(density) { widest.toDp() } + CloudProviderSpec.mark + CloudProviderSpec.markGap
+        val start = maxOf(CloudProviderSpec.minInset, (maxWidth - content) / 2)
+        Column(verticalArrangement = Arrangement.spacedBy(CloudProviderSpec.gap)) {
+            buttons.forEach { CloudProviderPill(it, start, style) }
+        }
+    }
+}
+
+@Composable
+private fun CloudProviderPill(button: CloudProviderButton, start: Dp, style: TextStyle) {
     val dark = HappyTheme.colors.dark
+    val action = button.action
+    val ink = if (dark) StartSpec.darkText else StartSpec.lightText
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val fill = when {
+        dark && pressed -> CloudProviderSpec.darkFillPressed
+        dark -> CloudProviderSpec.darkFill
+        pressed -> CloudProviderSpec.lightFillPressed
+        else -> CloudProviderSpec.lightFill
+    }
+    val line = when {
+        dark && pressed -> CloudProviderSpec.darkLinePressed
+        dark -> CloudProviderSpec.darkLine
+        pressed -> CloudProviderSpec.lightLinePressed
+        else -> CloudProviderSpec.lightLine
+    }
     val shape = RoundedCornerShape(percent = 50)
-    val size = RoundButtonSize.Large
-    val text = Color(0xFF1F1F1F)
     Box(
-        modifier = modifier
+        Modifier
             .fillMaxWidth()
+            .heightIn(min = CloudProviderSpec.height)
             .alpha(if (action.enabled) 1f else 0.5f)
-            .defaultMinSize(minWidth = 64.dp, minHeight = size.height)
             .clip(shape)
-            .background(if (dark) Color(0xFFF2F2F2) else Color.White)
-            .then(if (dark) Modifier else Modifier.border(1.dp, Color(0xFF747775), shape))
-            .clickable(enabled = action.enabled && !action.loading, role = Role.Button, onClick = action.onClick)
-            .padding(horizontal = size.paddingHorizontal),
-        contentAlignment = Alignment.Center,
+            .background(fill)
+            .border(CloudProviderSpec.line, line, shape)
+            .clickable(interaction, indication = null, enabled = action.enabled && !action.loading, role = Role.Button, onClick = action.onClick)
+            .testTag(button.tag),
+        contentAlignment = Alignment.CenterStart,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.alpha(if (action.loading) 0f else 1f),
+            horizontalArrangement = Arrangement.spacedBy(CloudProviderSpec.markGap),
+            modifier = Modifier
+                .padding(start = start, end = CloudProviderSpec.minInset, top = CloudProviderSpec.inset, bottom = CloudProviderSpec.inset)
+                .alpha(if (action.loading) 0f else 1f),
         ) {
-            Image(painterResource(R.drawable.google_g), contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(
-                action.title,
-                style = happyTextStyle(fontSize = size.fontSize, lineHeight = size.lineHeight, weight = FontWeight.Medium),
-                color = text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val mark = button.mark
+            // The mark's place is 20 whatever it is drawn at.
+            Box(Modifier.size(CloudProviderSpec.mark).testTag(CloudTags.MARK)) {
+                Image(
+                    painterResource(mark.drawable),
+                    contentDescription = null,
+                    colorFilter = if (mark.inked) ColorFilter.tint(ink) else null,
+                    modifier = Modifier.matchParentSize().graphicsLayer {
+                        translationY = -mark.rise.toPx()
+                        scaleX = mark.scale
+                        scaleY = mark.scale
+                    },
+                )
+            }
+            Text(action.title, style = style, color = ink)
         }
-        if (action.loading) CircularProgressIndicator(modifier = Modifier.size(20.dp), color = text, strokeWidth = 2.dp)
+        if (action.loading) CircularProgressIndicator(modifier = Modifier.align(Alignment.Center).size(20.dp), color = ink, strokeWidth = 2.dp)
     }
 }
 

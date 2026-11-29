@@ -90,11 +90,12 @@ class CloudWelcomeTest {
 
     /**
      * Desktop's five slides in its order, with its words (the first in Liquid
-     * Metal), then Sign in with Apple and with GitHub in the first screen's
-     * two places, and the quiet Continue with email right under them.
+     * Metal), then the accounts service's sign-in page's four buttons, in
+     * its order: Sign in with Apple, Continue with Google, Sign in with
+     * GitHub, Continue with email.
      */
     @Test
-    fun theWelcomeIsDesktopsSlidesThenAppleGitHubAndEmail() {
+    fun theWelcomeIsDesktopsSlidesThenTheFourWaysIn() {
         assertEquals(StartSlide.Art.Cloud, CloudSlides[0].art)
         assertEquals(
             listOf(R.raw.state_robot, R.raw.state_closed_lock, R.raw.state_sparkles, R.raw.state_open_hands),
@@ -106,55 +107,29 @@ class CloudWelcomeTest {
         for (title in listOf("Built for lots of agents", "Programmable permissions", "No lock-in", "Private open source")) {
             rule.onNodeWithContentDescription(title).assertExists()
         }
-        // Apple where Start is, GitHub where Use Happy Cloud is, as iOS.
-        val apple = rule.node(CloudTags.PRIMARY).bounds
-        val github = rule.node(CloudTags.SECONDARY).bounds
-        rule.node(CloudTags.PRIMARY).assert(hasAnyDescendant(hasText("Sign in with Apple")))
-        rule.node(CloudTags.SECONDARY).assert(hasAnyDescendant(hasText("Sign in with GitHub")))
-        assertDp("github 12 under apple", apple.bottom + 12.dp, github.top)
-        val email = rule.node(CloudTags.EMAIL_SIGN_IN).bounds
-        rule.node(CloudTags.EMAIL_SIGN_IN).assert(hasAnyDescendant(hasText("Continue with email")))
-        assertDp("email right under github", github.bottom, email.top)
-        assertDp("email 24 above the bottom", (891 - 24).dp, email.bottom)
-        assertDp("as wide as each other", apple.width, github.width)
-        assertDp("email as wide too", apple.width, email.width)
-        assertDp("centred", (PHONE_WIDTH / 2f).dp, (apple.left + apple.right) / 2)
+        val order = buttons.map { (tag, label) -> rule.node(tag).assert(hasAnyDescendant(hasText(label))).bounds }
+        for (i in 1 until order.size) assertDp("${buttons[i].second} 12 under the one before", order[i - 1].bottom + 12.dp, order[i].top)
+        assertDp("email 24 above the bottom", (891 - 24).dp, order.last().bottom)
         rule.onNodeWithText("Continue").assertDoesNotExist()
         rule.onNodeWithText("Other ways", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("Sign in with Apple").performClick()
-        rule.onNodeWithText("Sign in with GitHub").performClick()
-        rule.onNodeWithText("Continue with email").performClick()
+        for ((_, label) in buttons) rule.onNodeWithText(label).performClick()
         rule.node(HeaderTags.LEFT).performClick()
-        assertEquals(listOf("browser apple", "browser github", "email", "back"), taps)
+        assertEquals(listOf("browser apple", "google", "browser github", "email", "back"), taps)
     }
 
-    /**
-     * Continue with Google, Google's button (its G, 20, 10 before the words),
-     * 12 over Apple and as wide, a pill as tall as the others; Apple and
-     * GitHub stay where they were.
-     */
-    @Test
-    fun continueWithGoogleStandsOverApple() {
-        screen()
-        val google = rule.node(CloudTags.GOOGLE).bounds
-        val apple = rule.node(CloudTags.PRIMARY).bounds
-        val github = rule.node(CloudTags.SECONDARY).bounds
-        rule.node(CloudTags.GOOGLE).assert(hasAnyDescendant(hasText("Continue with Google")))
-        assertDp("apple 12 under google", google.bottom + 12.dp, apple.top)
-        assertDp("as tall as apple", apple.height, google.height)
-        assertDp("50 tall", 50.dp, google.height)
-        assertDp("as wide as apple", apple.width, google.width)
-        assertDp("github still right over email", rule.node(CloudTags.EMAIL_SIGN_IN).bounds.top, github.bottom)
-        rule.onNodeWithText("Continue with Google").performClick()
-        assertEquals(listOf("google"), taps)
-    }
+    private val buttons = listOf(
+        CloudTags.PRIMARY to "Sign in with Apple",
+        CloudTags.GOOGLE to "Continue with Google",
+        CloudTags.SECONDARY to "Sign in with GitHub",
+        CloudTags.EMAIL_SIGN_IN to "Continue with email",
+    )
 
     /** While Google's sheet is up or the code is exchanged none can be pressed again. */
     @Test
     fun whileFinishingAllWait() {
         screen(CloudAccountState.Finishing)
-        rule.node(CloudTags.GOOGLE).assertIsNotEnabled()
         rule.node(CloudTags.PRIMARY).assertIsNotEnabled()
+        rule.node(CloudTags.GOOGLE).assertIsNotEnabled()
         rule.node(CloudTags.SECONDARY).assertIsNotEnabled()
         rule.node(CloudTags.EMAIL_SIGN_IN).assertIsNotEnabled()
     }

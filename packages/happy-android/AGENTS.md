@@ -1404,10 +1404,19 @@ change its wire behaviour on Android alone.
   CLOUD_SLIDES (`CloudSlides`, the logo then robot, closed-lock, sparkles and
   open-hands, desktop's Lottie files minified, and its words) as the first
   screen's `StartGallery`, with desktop's scenes drifting down the sides
-  (`CloudDrift`), then Sign in with Apple where Start is and Sign in with
-  GitHub under it where Use Happy Cloud is (iOS's), with Continue with
-  Google 12 over them (Google's branded button: its G, the neutral pill in
-  the dark theme, the light one with its stroke in the light). Apple and
+  (`CloudDrift`), then the accounts service's sign-in page's four buttons
+  (happy-accounts `src/pages.rs`, `choose`), in its order and words: Sign in
+  with Apple, Continue with Google, Sign in with GitHub, Continue with
+  email (`CloudProviderButtons`). They are one pill, none standing out: 50
+  tall, fully round, 12 apart, up to 320 wide; light rgba(255,255,255,.8)
+  under a 1 rgba(20,17,46,.18) line, dark rgba(24,21,44,.82) under
+  rgba(255,255,255,.2); 17/22 semibold in the gradient's ink. Each has a 20
+  mark 12 before its words (Apple's and GitHub's and an envelope in the
+  ink, Google's G in its own four colours, never recoloured), laid from
+  the start so the marks make one column and the words start at one x.
+  The page pads them by max(16, 50% − 102), its English words' width; the
+  app measures the widest label instead, so every language and text size
+  stays whole and lined up. Change these with the page, not apart. Apple and
   GitHub open the **account** sign-in in an Auth Tab (androidx.browser,
   ephemeral; a Custom Tab where there is none): PKCE against the accounts
   origin's `/authorize` and `/token`, `client_id` `happy`, `scope=openid`
@@ -1432,8 +1441,7 @@ change its wire behaviour on Android alone.
   Tab instead. Google knows each variant by package and signing SHA-1,
   registered as Android clients in project happy-coder-9fe36: a build
   signed with another key (any machine's own debug keystore) gets no Google
-  sign-in from the sheet. Under them, the quiet "Continue with email"
-  signs in with no browser (WorkOS Magic Auth behind the accounts service):
+  sign-in from the sheet. "Continue with email" signs in with no browser (WorkOS Magic Auth behind the accounts service):
   the address (`CloudEmailRoute`, `POST /v2/auth/email/start`), then the
   6-digit code mailed to it (`CloudEmailCodeRoute`, `POST
   /v2/auth/email/verify`, checked as its sixth digit comes; the field
