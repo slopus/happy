@@ -278,7 +278,7 @@ class DesktopMigrationTest {
         assertDp("22 to the server's step", step1.bottom + 22.dp, step2.top)
         assertDp("its detail 10 under", step2.bottom + 10.dp, detail.top)
         rule.node(DesktopMigrationTags.SITE).assertDoesNotExist()
-        rule.onNodeWithText("Go to Settings\u00A0›\u00A0Mobile\u00A0Access.").assertExists()
+        rule.onNodeWithText("Go to Settings\u00A0›\u00A0Mobile\u00A0access.").assertExists()
         rule.onNodeWithText("Using Happy on a server?").assertExists()
         rule.assertActionsLabelled()
         shot("w25-screen-direct-dark")

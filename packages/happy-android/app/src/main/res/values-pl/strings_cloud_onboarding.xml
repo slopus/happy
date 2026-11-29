@@ -35,7 +35,6 @@
     <string name="cloud_onboarding_teammates_body">Każda zaproszona osoba dołączy do %1$s jako członek.</string>
     <string name="cloud_onboarding_email_placeholder">imie@firma.pl</string>
     <string name="cloud_onboarding_send_invite">Zaproś</string>
-    <string name="cloud_onboarding_invite_sent">Zaproszenie wysłane</string>
     <string name="cloud_onboarding_sent">Wysłano</string>
     <string name="cloud_onboarding_email_failed">Nie wysłano</string>
     <string name="cloud_onboarding_share">Udostępnij</string>

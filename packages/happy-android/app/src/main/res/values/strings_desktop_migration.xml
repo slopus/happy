@@ -4,7 +4,7 @@
   e601c6dc1, 7c471796f; Strings.DesktopMigration, Kirill's words; every language from happy-ios
   NativeTranslations+DesktopMigration.swift). Not in happy-app's catalogs.
   Happy Desktop, Happy Agent, Chief of Staff and desktop's Settings › Mobile
-  Access keep their names.
+  access keep their names.
 -->
 <resources>
     <string name="desktop_migration_close">Close</string>
@@ -12,7 +12,7 @@
     <string name="desktop_migration_desktop_body">Multiplayer for remote servers, lower latency, better attachment support and much more. Please migrate! It takes around 5 minutes, a bit longer if you have several machines.</string>
     <string name="desktop_migration_agent_connection_title">Migrate to direct connection</string>
     <string name="desktop_migration_agent_connection_body">You’re using Happy Agent through the Happy server. Connect directly for the lowest latency and newest features.</string>
-    <string name="desktop_migration_settings_step">Go to Settings\u00A0›\u00A0Mobile\u00A0Access.</string>
+    <string name="desktop_migration_settings_step">Go to Settings\u00A0›\u00A0Mobile\u00A0access.</string>
     <string name="desktop_migration_up_to_date">Make sure Happy Desktop is up to date.</string>
     <string name="desktop_migration_server_step">Using Happy on a server?</string>
     <string name="desktop_migration_server_step_detail">Select it in Happy Desktop and scan its code.\nTo set up a new remote server, just ask the Chief of Staff bot in Happy Desktop.</string>

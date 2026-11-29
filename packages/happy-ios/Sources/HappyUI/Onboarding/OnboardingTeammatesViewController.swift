@@ -167,7 +167,8 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
                 }
             }
             row.title.string = email
-            row.subtitle.string = sent.invite.emailFailed ? Text.emailFailed : Text.inviteSent
+            // As desktop's: the address alone, Invited at the end; one not mailed says so under it.
+            row.subtitle.string = sent.invite.emailFailed ? Text.emailFailed : ""
             row.state = sent.invite.emailFailed && sent.invite.link != nil ? .join : .joined
             row.picture.image = AvatarPlaceholderImages.cached(seed: email, side: side) ?? AvatarPlaceholderImages.pending(side: side)
             Task { [weak row] in

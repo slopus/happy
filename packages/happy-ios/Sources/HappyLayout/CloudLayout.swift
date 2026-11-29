@@ -407,11 +407,12 @@ public struct CloudServerRowLayout: Equatable, Sendable {
     /// `button` is Join's (or Joined's) own size; `minButton` the least
     /// width it takes (Join's 104; a row of a list of its own, its own
     /// width). The row has room for `subtitleLines` subtitle lines; the
-    /// name and the `usedLines` its subtitle fills are centred down it.
+    /// name and the `usedLines` its subtitle fills are centred down it
+    /// (none: the name alone, centred).
     public init(width: CGFloat, button buttonSize: CGSize, minButton: CGFloat = Metrics.buttonWidth, subtitleLines: Int = 1, usedLines: Int? = nil,
                 titleHeight: CGFloat = Metrics.titleHeight, subtitleHeight: CGFloat = Metrics.subtitleHeight) {
         typealias M = Metrics
-        let lines = CGFloat(min(max(1, usedLines ?? subtitleLines), max(1, subtitleLines)))
+        let lines = usedLines == 0 ? 0 : CGFloat(min(max(1, usedLines ?? subtitleLines), max(1, subtitleLines)))
         let height = Self.height(subtitleLines: subtitleLines, titleHeight: titleHeight, subtitleHeight: subtitleHeight)
         picture = CGRect(x: M.padding, y: (height - M.picture) / 2, width: M.picture, height: M.picture)
         let buttonWidth = max(minButton, buttonSize.width)

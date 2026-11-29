@@ -16,9 +16,9 @@ import UIKit
 /// required later). Save and exit puts it away while nothing blocks the
 /// person; it comes back on the next home. Once nothing is left onboarding
 /// is completed (`completeOnboarding`) and, for someone who walked the
-/// steps here, their own Joy's conversation opens: a phone only joins
-/// servers, so the Chief of Staff, which opens for whoever created one, is
-/// never opened from here.
+/// steps here or just joined the server on this phone, their own Joy's
+/// conversation opens: a phone only joins servers, so the Chief of Staff,
+/// which opens for whoever created one, is never opened from here.
 @MainActor
 final class OnboardingFlow {
     private let session: Session
@@ -46,6 +46,11 @@ final class OnboardingFlow {
     /// (Create your profile before the server is kept, `CloudScreens.join`):
     /// their walk starts past it, so the profile is never asked twice.
     static var profiled: Set<String> = []
+
+    /// Servers, by address, joined on this phone (new to it) and not yet
+    /// landed in: every joiner, member or admin, ends in their Your Joy,
+    /// whether there were steps to walk or not.
+    static var joined: Set<String> = []
 
     struct Shown: Equatable {
         var gate: String
@@ -75,7 +80,7 @@ final class OnboardingFlow {
         guard let onboarding, !finishing else { return }
         let plan = plan(onboarding)
         guard let gate = plan.current, let stance = plan.stance else {
-            if navigation != nil { return finish(plan) }
+            if navigation != nil || joinedHere { return finish(plan) }
             return completeQuietly(onboarding, plan: plan)
         }
         let next = Shown(gate: gate.id, stance: stance, done: plan.currentDone)
@@ -305,7 +310,8 @@ final class OnboardingFlow {
     /// who walked the steps here lands in their own Joy.
     private func finish(_ plan: OnboardingPlan) {
         finishing = true
-        let walked = !passed.isEmpty
+        let walked = !passed.isEmpty || joinedHere
+        if let server { Self.joined.remove(server) }
         let session = session
         Task { @MainActor [weak self] in
             await Self.complete(session, legacy: plan.legacy)
@@ -315,6 +321,16 @@ final class OnboardingFlow {
                 if walked { self?.openJoy() }
             }
         }
+    }
+
+    /// The server's address, as `joined` and `profiled` keep it.
+    private var server: String? {
+        context.account.agentConnections.accounts.first(where: { $0.id == id })?.server
+    }
+
+    /// Joined on this phone and not landed in yet.
+    private var joinedHere: Bool {
+        server.map(Self.joined.contains) ?? false
     }
 
     /// Nothing to show and nothing finished: what is left is what a phone

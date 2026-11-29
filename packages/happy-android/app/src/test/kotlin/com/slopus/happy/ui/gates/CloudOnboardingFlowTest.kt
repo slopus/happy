@@ -177,6 +177,8 @@ class CloudOnboardingFlowTest {
         rule.waitForIdle()
         assertEquals(listOf<String?>("olga@acme.com"), invited)
         rule.onNodeWithText("olga@acme.com").assertIsDisplayed()
+        // As desktop's row: the address, then Invited once.
+        assertEquals(1, rule.onAllNodesWithText("Invited").fetchSemanticsNodes().size)
         // Sent: no skipping now, and the step waits for Continue.
         assertEquals(0, rule.onAllNodesWithText("Skip for now").fetchSemanticsNodes().size)
         assertEquals(listOf("check"), asked)

@@ -47,7 +47,6 @@ extension Strings {
         static let emailPlaceholder = "name@company.com"
         static let emailLabel = "Email address"
         static let sendInvite = "Invite"
-        static let inviteSent = "Invited"
         static let sent = "Invited"
         static let emailFailed = "Not sent"
         static let shareLink = "Share"

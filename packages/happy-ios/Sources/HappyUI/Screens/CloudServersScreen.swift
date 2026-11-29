@@ -302,6 +302,10 @@ enum CloudScreens {
         let (access, grant) = try await account.serverToken(for: server)
         let flow = try makeFlow(origin)
         let signedIn = try await flow.signedIn(access: access, grant: grant, installation: .recorded)
+        // New to the phone: a join, which ends in Your Joy (`OnboardingFlow.joined`).
+        if !context.account.agentConnections.accounts.contains(where: { $0.server == signedIn.origin.value }) {
+            OnboardingFlow.joined.insert(signedIn.origin.value)
+        }
         let open = open && isCurrent(controller)
         guard signedIn.needsProfile else { return (try await context.account.addServer(signedIn, open: open), open) }
         guard isCurrent(controller), let navigation = controller.navigationController else { throw NameNeeded() }
@@ -2126,8 +2130,11 @@ final class CloudServerRow: UIView {
         let lines = (title: title.lineHeight, subtitle: subtitle.lineHeight)
         var layout = CloudServerRowLayout(width: bounds.width, button: button, minButton: minButton, subtitleLines: subtitleLines,
                                           titleHeight: lines.title, subtitleHeight: lines.subtitle)
-        // A shorter subtitle than its room: the name and it stay together, centred.
-        if subtitleLines > 1 {
+        // No subtitle: the name alone, centred. A shorter subtitle than its room: the name and it stay together, centred.
+        if subtitle.string.isEmpty {
+            layout = CloudServerRowLayout(width: bounds.width, button: button, minButton: minButton, subtitleLines: subtitleLines, usedLines: 0,
+                                          titleHeight: lines.title, subtitleHeight: lines.subtitle)
+        } else if subtitleLines > 1 {
             let used = Int(ceil(subtitle.sizeThatFits(CGSize(width: layout.subtitle.width, height: .greatestFiniteMagnitude)).height / lines.subtitle - 0.25))
             layout = CloudServerRowLayout(width: bounds.width, button: button, minButton: minButton, subtitleLines: subtitleLines, usedLines: max(1, used),
                                           titleHeight: lines.title, subtitleHeight: lines.subtitle)

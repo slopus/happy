@@ -405,12 +405,13 @@ private fun SentInviteRow(index: Int, item: SentInvite, onShare: (String) -> Uni
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // As desktop's: the address alone, Invited at the end; one not mailed says so under it.
             val subtitle = when {
                 item.email == null -> R.string.cloud_onboarding_invite_link_note
                 item.invite.emailFailed -> R.string.cloud_onboarding_email_failed
-                else -> R.string.cloud_onboarding_invite_sent
+                else -> null
             }
-            Text(stringResource(subtitle), style = happyTextStyle(fontSize = 13, lineHeight = 18), color = colors.textSecondary)
+            if (subtitle != null) Text(stringResource(subtitle), style = happyTextStyle(fontSize = 13, lineHeight = 18), color = colors.textSecondary)
         }
         if (shares) {
             Text(

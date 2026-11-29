@@ -41,7 +41,6 @@
     <string name="cloud_onboarding_teammates_body">Everyone you invite joins %1$s as a member.</string>
     <string name="cloud_onboarding_email_placeholder">name@company.com</string>
     <string name="cloud_onboarding_send_invite">Invite</string>
-    <string name="cloud_onboarding_invite_sent">Invited</string>
     <string name="cloud_onboarding_sent">Invited</string>
     <string name="cloud_onboarding_email_failed">Not sent</string>
     <string name="cloud_onboarding_share">Share</string>

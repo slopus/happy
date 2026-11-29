@@ -35,7 +35,6 @@
     <string name="cloud_onboarding_teammates_body">Todas as pessoas que você convidar entram em %1$s como membros.</string>
     <string name="cloud_onboarding_email_placeholder">nome@empresa.com</string>
     <string name="cloud_onboarding_send_invite">Convidar</string>
-    <string name="cloud_onboarding_invite_sent">Convite enviado</string>
     <string name="cloud_onboarding_sent">Enviado</string>
     <string name="cloud_onboarding_email_failed">Não enviado</string>
     <string name="cloud_onboarding_share">Compartilhar</string>

@@ -6,7 +6,7 @@ extension Strings {
     /// either path (`MigrationPath`), in Kirill's words. Not in happy-app's
     /// catalogs: every language's are in `TranslationCatalog.nativeSources`
     /// (`desktopMigrationSources`). Happy Desktop, Happy Agent, Chief of
-    /// Staff and desktop's own Settings › Mobile Access keep their names.
+    /// Staff and desktop's own Settings › Mobile access keep their names.
     public enum DesktopMigration {
         public static var close: String { localized("native.desktopMigration.close", "Close") }
 
@@ -38,7 +38,7 @@ extension Strings {
         public static var agentConnectionSteps: [Step] {
             [
                 Step(text: Onboarding.offlineOpenStep, link: nil, detail: updateStep),
-                Step(text: localized("native.desktopMigration.settingsStep", "Go to Settings\u{00A0}›\u{00A0}Mobile\u{00A0}Access."), link: nil),
+                Step(text: localized("native.desktopMigration.settingsStep", "Go to Settings\u{00A0}›\u{00A0}Mobile\u{00A0}access."), link: nil),
                 Step(text: serverStep, link: nil, detail: serverStepDetail),
             ]
         }

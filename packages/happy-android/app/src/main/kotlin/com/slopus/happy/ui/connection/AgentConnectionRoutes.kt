@@ -143,7 +143,10 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
     if (state is ServerSignInState.NeedsName) holder.named = true
     LaunchedEffect(state) {
         val done = state as? ServerSignInState.Done ?: return@LaunchedEffect
-        if (holder.named) done.account.server?.let(com.slopus.happy.ui.gates.CloudOnboardingProfiled::add)
+        val server = done.account.server
+        if (holder.named) server?.let(com.slopus.happy.ui.gates.CloudOnboardingProfiled::add)
+        // A Happy Cloud server new to the phone is a join: it ends in Your Joy.
+        if (server != null && flow?.replacing == null && HappyCloud.isServer(server)) com.slopus.happy.ui.gates.CloudOnboardingJoins.add(server)
         // The name is in and the server kept: a picture that didn't go up is said, and can be added later.
         if (done.photoFailed) android.widget.Toast.makeText(context, R.string.cloud_profile_photo_failed, android.widget.Toast.LENGTH_LONG).show()
         // Signed in again: back where the person was. A new server opens, as a new agent does, and so

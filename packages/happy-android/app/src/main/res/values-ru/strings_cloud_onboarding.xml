@@ -35,7 +35,6 @@
     <string name="cloud_onboarding_teammates_body">Все, кого вы пригласите, присоединятся к %1$s как участники.</string>
     <string name="cloud_onboarding_email_placeholder">name@company.com</string>
     <string name="cloud_onboarding_send_invite">Пригласить</string>
-    <string name="cloud_onboarding_invite_sent">Приглашение отправлено</string>
     <string name="cloud_onboarding_sent">Отправлено</string>
     <string name="cloud_onboarding_email_failed">Не отправлено</string>
     <string name="cloud_onboarding_share">Поделиться</string>

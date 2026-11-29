@@ -35,7 +35,6 @@
     <string name="cloud_onboarding_teammates_body">你邀请的每个人都将以成员身份加入 %1$s。</string>
     <string name="cloud_onboarding_email_placeholder">name@company.com</string>
     <string name="cloud_onboarding_send_invite">邀请</string>
-    <string name="cloud_onboarding_invite_sent">邀请已发送</string>
     <string name="cloud_onboarding_sent">已发送</string>
     <string name="cloud_onboarding_email_failed">未发送</string>
     <string name="cloud_onboarding_share">分享</string>

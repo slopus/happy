@@ -119,6 +119,26 @@ object CloudOnboardingProfiled {
     fun take(server: String?): Boolean = server != null && servers.remove(server)
 }
 
+/**
+ * Servers, by address, joined on this phone (new to it) and not yet landed
+ * in: every joiner, member or admin, ends in their Your Joy, whether there
+ * were steps to walk or not.
+ */
+object CloudOnboardingJoins {
+    private val servers = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun add(server: String) {
+        servers += server
+    }
+
+    operator fun contains(server: String?): Boolean = server != null && server in servers
+
+    /** Your Joy opened (or looked for): the join is over. */
+    fun landed(server: String?) {
+        server?.let(servers::remove)
+    }
+}
+
 fun NavGraphBuilder.cloudOnboardingRoutes(graph: AppGraph, nav: NavHostController) {
     page<CloudOnboardingRoute> { entry -> CloudOnboardingPage(graph, nav, entry.toRoute<CloudOnboardingRoute>()) }
 }
@@ -129,7 +149,9 @@ fun NavGraphBuilder.cloudOnboardingRoutes(graph: AppGraph, nav: NavHostControlle
  * screen: again whenever it stops being finished (nothing latches), and
  * after Save and exit only while a step blocks. With nothing a phone shows
  * left but onboarding not finished (only what is done on a computer),
- * it is completed once, quietly.
+ * it is completed once, quietly. A server just joined with nothing to walk
+ * ([CloudOnboardingJoins]) is completed the same way, and its Your Joy
+ * opens.
  */
 @Composable
 fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, connectionId: String?) {
@@ -141,12 +163,15 @@ fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, connectionId:
     val home = entry?.destination?.hasRoute<HomeRoute>() == true
     val profiled = remember(connectionId) { CloudOnboardingProfiled.take(session.server) }
     var completedQuietly by remember(connectionId) { mutableStateOf(false) }
+    var landing by remember(connectionId) { mutableStateOf(false) }
     LaunchedEffect(onboarding, later, home) {
         val now = onboarding ?: return@LaunchedEffect
         if (!home) return@LaunchedEffect
         val plan = OnboardingPlan.of(now, if (profiled) setOf("profile") else emptySet())
         if (plan.current == null) {
-            if (!now.finished && !now.legacy && !completedQuietly) {
+            if (session.server in CloudOnboardingJoins) {
+                landing = true
+            } else if (!now.finished && !now.legacy && !completedQuietly) {
                 completedQuietly = true
                 complete(session.client, source)
             }
@@ -154,6 +179,18 @@ fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, connectionId:
         }
         if (later && !plan.blocked) return@LaunchedEffect
         nav.navigate(CloudOnboardingRoute(connectionId!!, profiled)) { launchSingleTop = true }
+    }
+    // Apart from the effect above, which each read of the onboarding restarts: the wait for Your Joy outlives them.
+    LaunchedEffect(landing) {
+        if (!landing) return@LaunchedEffect
+        val now = source.current.value
+        if (now != null && !now.finished && !now.legacy && !completedQuietly) {
+            completedQuietly = true
+            complete(session.client, source)
+        }
+        val joy = findJoy(ConversationApi(session.conversationRequest()))
+        CloudOnboardingJoins.landed(session.server)
+        if (joy != null && nav.currentBackStackEntry?.destination?.hasRoute<HomeRoute>() == true) nav.navigate(ConversationRoute(connectionId!!, joy))
     }
 }
 
@@ -208,7 +245,8 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
         if (gate != null || finishing) return@LaunchedEffect
         finishing = true
         if (!onboarding.legacy) complete(client, source)
-        val joy = if (passed.isNotEmpty()) findJoy(ConversationApi(session.conversationRequest())) else null
+        val joy = if (session.server in CloudOnboardingJoins || passed.isNotEmpty()) findJoy(ConversationApi(session.conversationRequest())) else null
+        CloudOnboardingJoins.landed(session.server)
         if (joy != null) {
             nav.navigate(ConversationRoute(connectionId, joy)) { popUpTo<CloudOnboardingRoute> { inclusive = true } }
         } else {

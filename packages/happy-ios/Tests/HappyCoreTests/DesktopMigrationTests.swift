@@ -56,7 +56,7 @@ final class DesktopMigrationTests: XCTestCase {
             for (key, text) in words {
                 XCTAssertEqual(catalog(key), text, "\(language) \(key)")
                 XCTAssertFalse(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(language) \(key)")
-                for product in ["Happy Agent", "Happy Desktop", "Chief of Staff", "Settings\u{00A0}›\u{00A0}Mobile\u{00A0}Access"] {
+                for product in ["Happy Agent", "Happy Desktop", "Chief of Staff", "Settings\u{00A0}›\u{00A0}Mobile\u{00A0}access"] {
                     XCTAssertEqual(text.components(separatedBy: product).count, (english[key] ?? "").components(separatedBy: product).count, "\(language) \(key) says \(product) differently")
                 }
             }

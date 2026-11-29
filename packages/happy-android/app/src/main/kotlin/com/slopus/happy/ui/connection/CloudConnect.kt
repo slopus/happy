@@ -276,12 +276,15 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
         val server = picker.joining ?: return@LaunchedEffect
         when (signIn) {
             is ServerSignInState.Done -> {
+                val replacing = flow?.replacing
                 flow?.let(graph::endServerSignIn)
                 if (picker.opening == server) {
                     // Open: into the server, signed in again as this account.
                     picker.gaveUp(server)
                     if (graph.openAgentId.value == signIn.account.id) nav.popBackStack(HomeRoute, inclusive = false) else graph.open(signIn.account.id)
                 } else {
+                    // New to the phone: a join, which ends in Your Joy.
+                    if (replacing == null) signIn.account.server?.let(com.slopus.happy.ui.gates.CloudOnboardingJoins::add)
                     picker.joined(server)
                 }
             }

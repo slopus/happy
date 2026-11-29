@@ -305,6 +305,10 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(row.subtitle, CGRect(x: 74, y: 39, width: 141, height: 20))
         let wide = CloudServerRowLayout(width: 345, button: CGSize(width: 120, height: 32))
         XCTAssertEqual(wide.button.width, 120)
+        // No subtitle (an invite sent): the name alone, centred.
+        let alone = CloudServerRowLayout(width: 345, button: CGSize(width: 80, height: 32), usedLines: 0)
+        XCTAssertEqual(alone.title, CGRect(x: 74, y: 27, width: 141, height: 22))
+        XCTAssertEqual(alone.subtitle.height, 0)
     }
 
     /// Onboarding's lists: a two-line subtitle grows the row by a line,

@@ -35,7 +35,6 @@
     <string name="cloud_onboarding_teammates_body">Totes les persones que convidis s’uniran a %1$s com a membres.</string>
     <string name="cloud_onboarding_email_placeholder">nom@empresa.cat</string>
     <string name="cloud_onboarding_send_invite">Convida</string>
-    <string name="cloud_onboarding_invite_sent">Invitació enviada</string>
     <string name="cloud_onboarding_sent">Enviada</string>
     <string name="cloud_onboarding_email_failed">No enviat</string>
     <string name="cloud_onboarding_share">Comparteix</string>

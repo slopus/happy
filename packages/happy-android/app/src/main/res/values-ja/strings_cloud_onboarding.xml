@@ -35,7 +35,6 @@
     <string name="cloud_onboarding_teammates_body">招待した人は全員、メンバーとして %1$s に参加します。</string>
     <string name="cloud_onboarding_email_placeholder">name@company.com</string>
     <string name="cloud_onboarding_send_invite">招待</string>
-    <string name="cloud_onboarding_invite_sent">招待を送信しました</string>
     <string name="cloud_onboarding_sent">送信済み</string>
     <string name="cloud_onboarding_email_failed">未送信</string>
     <string name="cloud_onboarding_share">共有</string>
