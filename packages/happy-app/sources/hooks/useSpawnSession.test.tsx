@@ -283,7 +283,7 @@ describe('useSpawnSession', () => {
         mocks.navigateToSession.mockImplementationOnce(() => order.push('navigate'));
         const hook = renderHook();
         let spawning!: Promise<boolean>;
-        await act(async () => { spawning = hook.current().spawn(args, false, () => order.push('draft-transfer')); });
+        await act(async () => { spawning = hook.current().spawn(args, false, () => { order.push('draft-transfer'); }); });
         expect(order).toEqual(['receipt']);
         expect(mocks.awaitLocalMessageProjection).toHaveBeenCalledWith('session-1', ['local-1', 'local-2'], {
             type: 'queued', sessionId: 'session-1', localIds: ['local-1', 'local-2'],

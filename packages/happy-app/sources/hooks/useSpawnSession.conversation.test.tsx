@@ -184,6 +184,55 @@ describe('same-conversation handoff lifetimes', () => {
         expect(mocks.commit).toHaveBeenCalledWith(expect.objectContaining(record)); expect(cleanupDraft).toHaveBeenCalledOnce();
         expect(mocks.navigate).not.toHaveBeenCalled(); hook.unmount();
     });
+    it('records the confirmed receipt after a real composer unmount without publishing or resending', async () => {
+        const delivery = deferred(); mocks.confirmDelivery.mockReturnValueOnce(delivery.promise);
+        const recordAccepted = vi.fn(async () => {}); const hook = renderHook(); let operation!: Promise<boolean>;
+        await act(async () => { operation = hook.current().spawn(args, false, recordAccepted); });
+        expect(mocks.send).toHaveBeenCalledOnce();
+        expect(mocks.confirmDelivery).toHaveBeenCalledWith('target', 'source');
+        expect(recordAccepted).not.toHaveBeenCalled();
+        hook.unmount();
+        await act(async () => { delivery.resolve(); expect(await operation).toBe(false); });
+        expect(recordAccepted).toHaveBeenCalledOnce();
+        expect(mocks.send).toHaveBeenCalledOnce();
+        expect(mocks.commit).not.toHaveBeenCalled();
+        expect(mocks.release).not.toHaveBeenCalled();
+        expect(mocks.navigate).not.toHaveBeenCalled();
+    });
+    it('never retries delivered business or its rejected local callback when the active-pointer commit is retried', async () => {
+        mocks.commit.mockRejectedValueOnce(new Error('active-pointer-ack-unavailable'));
+        const recordAccepted = vi.fn(async () => { throw new Error('local-recovery-marker-unavailable'); });
+        const hook = renderHook();
+        await act(async () => { expect(await hook.current().spawn(args, false, recordAccepted)).toBe(false); });
+        expect(recordAccepted).toHaveBeenCalledOnce();
+        expect(mocks.send).toHaveBeenCalledOnce();
+        expect(hook.current().hydrationError).toEqual({ sessionId: 'target' });
+        await act(async () => { expect(await hook.current().retryHydration()).toBe(true); });
+        expect(recordAccepted).toHaveBeenCalledOnce();
+        expect(mocks.send).toHaveBeenCalledOnce();
+        expect(mocks.spawnConversation).toHaveBeenCalledOnce();
+        expect(mocks.commit).toHaveBeenCalledTimes(2);
+        expect(mocks.release).not.toHaveBeenCalled();
+        hook.unmount();
+    });
+    it('records a later ACK for the same retained receipt even when the retrying composer unmounts', async () => {
+        mocks.confirmDelivery.mockRejectedValueOnce(new Error('first-confirmation-unavailable'));
+        const recordAccepted = vi.fn(async () => {}); const hook = renderHook();
+        await act(async () => { expect(await hook.current().spawn(args, false, recordAccepted)).toBe(false); });
+        expect(recordAccepted).not.toHaveBeenCalled();
+        const delivery = deferred(); mocks.confirmDelivery.mockReturnValueOnce(delivery.promise);
+        let retry!: Promise<boolean>;
+        await act(async () => { retry = hook.current().retryHydration(); });
+        expect(mocks.confirmDelivery).toHaveBeenCalledTimes(2);
+        expect(mocks.send).toHaveBeenCalledOnce();
+        hook.unmount();
+        await act(async () => { delivery.resolve(); expect(await retry).toBe(false); });
+        expect(recordAccepted).toHaveBeenCalledOnce();
+        expect(mocks.send).toHaveBeenCalledOnce();
+        expect(mocks.spawnConversation).toHaveBeenCalledOnce();
+        expect(mocks.commit).not.toHaveBeenCalled();
+        expect(mocks.release).not.toHaveBeenCalled();
+    });
     it('rechecks delivery on the same accepted receipt after a confirmation failure', async () => {
         mocks.confirmDelivery.mockRejectedValueOnce(new Error('server-confirmation-unavailable'));
         const cleanupDraft = vi.fn(); const hook = renderHook();
@@ -215,7 +264,7 @@ describe('same-conversation handoff lifetimes', () => {
             sending.resolve({ type: 'queued', sessionId: 'target', localIds: ['prompt-1'] }); expect(await operation).toBe(false);
         });
         expect(mocks.release).not.toHaveBeenCalled(); expect(mocks.commit).not.toHaveBeenCalled();
-        expect(cleanupDraft).not.toHaveBeenCalled(); expect(mocks.navigate).not.toHaveBeenCalled();
+        expect(cleanupDraft).toHaveBeenCalledOnce(); expect(mocks.navigate).not.toHaveBeenCalled();
     });
     it('reserves before the daemon launch and snapshots after native restoration', async () => {
         const order: string[] = [];

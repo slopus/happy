@@ -6,6 +6,7 @@ import TestRenderer from 'react-test-renderer';
 import { useSessionAgentComposer } from './useSessionAgentComposer.web';
 vi.mock('./useMagpieModelCatalog', () => ({ useMagpieModelCatalog: () => ({ catalog: mocks.magpieCatalog, refresh: vi.fn() }) }));
 const mocks = vi.hoisted(() => ({ spawn: vi.fn(), retry: vi.fn(), sending: false, hydrationError: null as any, flush: vi.fn(), update: vi.fn(),
+    preserve: vi.fn(), recoveryAccepted: vi.fn(), recoveryFailed: vi.fn(), submissionContext: {} as any,
     images: [] as any[], sessions: [] as any[], bindings: [] as any[], magpieCatalog: null as any, alert: vi.fn(), queued: vi.fn(), prompt: 'keep this draft',
     settings: { codingAgentMachines: { m: ['codex', 'claude', 'opencode'] }, agentDefaultOverrides: {} } as any,
     machine: { id: 'm', active: true, activeAt: Date.now(), metadata: { homeDir: '/tmp', cliAvailability: { codex: true, claude: true, opencode: true, antigravity: true } } },
@@ -14,15 +15,108 @@ vi.mock('@/sync/storage', () => ({ useMachine: () => mocks.machine, useAllSessio
 vi.mock('@/hooks/useCodexAccounts', () => ({ useCodexAccounts: () => ({ loading: false, error: null, bindings: mocks.bindings }) }));
 vi.mock('@/hooks/useClaudeModelCatalog', () => ({ useClaudeModelCatalog: () => ({ catalog: { models: [{ code: 'sonnet-native', value: 'Sonnet Native' }], observedAt: 1 }, refresh: vi.fn() }) }));
 vi.mock('@/hooks/useSpawnSession', () => ({ useSpawnSession: () => ({ spawn: mocks.spawn, retryHydration: mocks.retry, sending: mocks.sending, hydrationError: mocks.hydrationError }) }));
+vi.mock('@/sync/messageStagingQueueRuntime', () => ({ preserveConversationSwitchDraft: (...args: any[]) => mocks.preserve(...args) }));
 vi.mock('@/modal', () => ({ Modal: { alert: mocks.alert, confirm: vi.fn().mockResolvedValue(true) } }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 const session: any = { id: 's', metadata: { machineId: 'm', path: '/tmp/project', flavor: 'codex' } };
 const base: any = { online: true, model: { key: 'gpt-live', name: 'GPT Live' }, modelOptions: [{ key: 'gpt-live', name: 'GPT Live' }], effort: { key: 'high', name: 'High' }, effortOptions: [], onModelChange: mocks.update, onEffortChange: vi.fn() };
 let value: any;let renderer: any;
 function mount(source = session) { act(() => { renderer = TestRenderer.create(<Harness source={source} />); }); }
-function Harness({ source }: any) { value = useSessionAgentComposer({ session: source, base, readSubmission: () => ({ prompt: mocks.prompt, images: mocks.images, onQueued: mocks.queued }), flushDraft: mocks.flush });return null; }
-beforeEach(() => { renderer?.unmount(); vi.clearAllMocks(); mocks.sending=false;mocks.hydrationError=null;mocks.images=[];mocks.sessions=[];mocks.bindings=[];mocks.magpieCatalog=null;mocks.prompt='keep this draft';mocks.settings.agentDefaultOverrides={};mocks.spawn.mockResolvedValue(true); });
+function Harness({ source }: any) { value = useSessionAgentComposer({ session: source, base, readSubmission: () => ({ ...mocks.submissionContext, prompt: mocks.prompt, images: mocks.images, onQueued: mocks.queued }), flushDraft: mocks.flush });return null; }
+beforeEach(() => { renderer?.unmount(); vi.clearAllMocks(); mocks.spawn.mockReset(); mocks.preserve.mockReset(); mocks.recoveryAccepted.mockReset(); mocks.recoveryFailed.mockReset(); mocks.sending=false;mocks.hydrationError=null;mocks.images=[];mocks.sessions=[];mocks.bindings=[];mocks.magpieCatalog=null;mocks.prompt='keep this draft';mocks.submissionContext={};mocks.settings.agentDefaultOverrides={};mocks.spawn.mockResolvedValue(true); mocks.recoveryAccepted.mockResolvedValue(true); mocks.preserve.mockResolvedValue({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); });
 describe('Web composer Agent staging', () => {
+ it('persists the full manual recovery snapshot and never starts a switch after its source remounts while storage is pending', async () => {
+  let release!: (receipt: any) => void;
+  mocks.preserve.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  mocks.images = [{ id: 'original-file', uri: 'blob:original', kind: 'file', name: 'original.txt', size: 98 }];
+  mocks.submissionContext = { draftText: 'Original input with @reference', displayText: 'Original visible input',
+   annotations: [{ id: 'annotation-original' }], annotationReview: { text: 'Original annotation context' },
+   fileReference: { path: '/tmp/project/original.txt', hash: 'original-sha' } };
+  mount(); act(() => value.modeSelector.agentSwitcher.onSelect('claude'));
+  let pending!: Promise<boolean>;
+  act(() => { pending = value.submitInChat(); });
+  expect(mocks.spawn).not.toHaveBeenCalled();
+  expect(mocks.preserve).toHaveBeenCalledWith('s', expect.objectContaining({ prompt: 'keep this draft', images: mocks.images, ...mocks.submissionContext }));
+  act(() => renderer.unmount());
+  mount({ ...session, id: 'winner-target' });
+  await act(async () => { release({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); expect(await pending).toBe(false); });
+  expect(mocks.spawn).not.toHaveBeenCalled();
+  expect(mocks.recoveryFailed).toHaveBeenCalledOnce();
+  expect(mocks.recoveryAccepted).not.toHaveBeenCalled();
+  expect(mocks.queued).not.toHaveBeenCalled();
+ });
+ it('fails closed before switch preparation if saving the original recovery copy fails', async () => {
+  mocks.preserve.mockRejectedValueOnce(new Error('Recovery storage failed'));
+  mount(); act(() => value.modeSelector.agentSwitcher.onSelect('claude'));
+  await act(async () => { expect(await value.submitInChat()).toBe(false); });
+  expect(mocks.spawn).not.toHaveBeenCalled();
+  expect(mocks.queued).not.toHaveBeenCalled();
+  expect(mocks.alert).toHaveBeenCalled();
+ });
+ it('removes only its own recovery after confirmed switch success and never converts cleanup failure into a new submission', async () => {
+  mocks.recoveryAccepted.mockRejectedValueOnce(new Error('Cleanup unavailable'));
+  mocks.spawn.mockImplementationOnce(async (_args, _approved, onQueued) => { await onQueued(); return true; });
+  mount(); act(() => value.modeSelector.agentSwitcher.onSelect('claude'));
+  await act(async () => { expect(await value.submitInChat()).toBe(true); });
+  expect(mocks.spawn).toHaveBeenCalledOnce();
+  expect(mocks.recoveryAccepted).toHaveBeenCalledOnce();
+  expect(mocks.recoveryFailed).not.toHaveBeenCalled();
+ });
+ it('locks duplicate submissions and destination changes synchronously while its backup is being saved', async () => {
+  let release!: (receipt: any) => void;
+  mocks.preserve.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  mount(); act(() => value.modeSelector.agentSwitcher.onSelect('claude'));
+  const submit = value.submitInChat;
+  const select = value.modeSelector.agentSwitcher.onSelect;
+  let pending!: Promise<boolean>;
+  await act(async () => {
+   pending = submit();
+   select('opencode');
+   expect(await submit()).toBe(false);
+  });
+  expect(value.sending).toBe(true);
+  expect(value.pendingAgent).toBe('claude');
+  expect(mocks.preserve).toHaveBeenCalledOnce();
+  await act(async () => { release({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); await pending; });
+  expect(mocks.spawn).toHaveBeenCalledOnce();
+  expect(mocks.spawn.mock.calls[0][0].agent).toBe('claude');
+ });
+ it('keeps the independent backup when a real losing source unmounts while its reservation is unresolved', async () => {
+  let release!: (accepted: boolean) => void;
+  mocks.spawn.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  mount(); act(() => value.modeSelector.agentSwitcher.onSelect('claude'));
+  let pending!: Promise<boolean>;
+  await act(async () => { pending = value.submitInChat(); });
+  expect(mocks.spawn).toHaveBeenCalledOnce();
+  act(() => renderer.unmount());
+  mount({ ...session, id: 'winner-target' });
+  await act(async () => { release(false); expect(await pending).toBe(false); });
+  expect(mocks.recoveryFailed).toHaveBeenCalledOnce();
+  expect(mocks.recoveryAccepted).not.toHaveBeenCalled();
+  expect(mocks.queued).not.toHaveBeenCalled();
+ });
+ it('settles the actual ACK even when remount makes the final spawn result false', async () => {
+  let release!: () => void;
+  mocks.spawn.mockImplementationOnce(async (_args, _approved, onQueued) => {
+   await new Promise<void>(resolve => { release = resolve; });
+   await onQueued();
+   return false;
+  });
+  mount(); act(() => value.modeSelector.agentSwitcher.onSelect('claude'));
+  let pending!: Promise<boolean>;
+  await act(async () => { pending = value.submitInChat(); });
+  act(() => renderer.unmount());
+  mount({ ...session, id: 'winner-target' });
+  await act(async () => { release(); expect(await pending).toBe(false); });
+  expect(mocks.recoveryAccepted).toHaveBeenCalledOnce();
+  expect(mocks.recoveryFailed).not.toHaveBeenCalled();
+ });
+ it('leaves a generic success without an ACK inert and never treats it as proof of delivery', async () => {
+  mount(); act(() => value.modeSelector.agentSwitcher.onSelect('claude'));
+  await act(async () => { expect(await value.submitInChat()).toBe(true); });
+  expect(mocks.recoveryAccepted).not.toHaveBeenCalled();
+  expect(mocks.recoveryFailed).toHaveBeenCalledOnce();
+ });
  it('retains but refuses an unavailable target permission default without spawning or touching the source draft', async () => {
   mocks.bindings = [{ machineId: 'm', profileId: 'qa-profile' }];
   mocks.settings.agentDefaultOverrides = { codex: { permissionMode: 'safe-yolo' } };
@@ -52,7 +146,7 @@ describe('Web composer Agent staging', () => {
   expect(mocks.spawn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
    agent: 'claude', modelMode: 'sonnet-native', prompt: 'keep this draft',
    continuationSourceSessionId: 's', continueInCurrentConversation: true,
-  }), false, mocks.queued);
+  }), false, expect.any(Function));
   expect(mocks.queued).not.toHaveBeenCalled();
  });
  it('keeps explicit new-session submission separate and preserves its source draft callback', async () => {

@@ -45,6 +45,11 @@ const mocks = vi.hoisted(() => ({
     setDesktopReadingWidth: vi.fn(),
     previewLocalSettings: vi.fn(),
     flushDraft: vi.fn(),
+    updateDraft: vi.fn(),
+    clearDraft: vi.fn(),
+    accountCurrent: true,
+    accountKey: 'synthetic-account-a',
+    credentials: { token: 'synthetic-test-credentials-a' },
     agentComposer: undefined as any,
     agentComposerArgs: undefined as any,
     isTablet: false,
@@ -79,10 +84,16 @@ const mocks = vi.hoisted(() => ({
     sessionAbort: vi.fn(),
     sendMessage: vi.fn(),
     stageSessionMessage: vi.fn(),
+    copyDraftRecovery: vi.fn(),
+    takeStagedMessage: vi.fn(),
     selectedImages: [] as any[],
+    addImages: vi.fn(),
     removeImage: vi.fn(),
+    annotations: [] as any[],
+    restoreAnnotations: vi.fn(),
+    commitAnnotations: vi.fn(),
     steerStagedMessage: vi.fn(),
-    stagingSnapshot: { messages: [], barriers: {} },
+    stagingSnapshot: { messages: [] as any[], barriers: {} },
     resumeSession: vi.fn(),
     hasPendingOutboxMessagesForSession: vi.fn(() => false),
     canResume: false,
@@ -257,12 +268,13 @@ vi.mock('@/components/SubmittedAttachmentPreview', () => ({ SubmittedAttachmentP
 vi.mock('@/components/MessageComposer', () => ({ MessageComposer: 'MessageComposer' }));
 vi.mock('@/sync/messageStagingQueueRuntime', () => ({
     stageSessionMessage: mocks.stageSessionMessage,
+    copyConversationSwitchDraftRecovery: mocks.copyDraftRecovery,
     messageStagingQueue: {
         getSnapshot: () => mocks.stagingSnapshot,
         subscribe: () => () => {},
         steer: mocks.steerStagedMessage,
         remove: vi.fn(),
-        take: vi.fn(),
+        take: mocks.takeStagedMessage,
     },
 }));
 vi.mock('@/components/layout', () => ({ layout: { maxWidth: 800, headerMaxWidth: 800 } }));
@@ -322,7 +334,26 @@ vi.mock('@/components/FileViewPanel', async () => {
     };
 });
 vi.mock('@/components/diff/PierreDiffView', () => ({ prefetchPierreDiff: vi.fn() }));
-vi.mock('@/hooks/useDraft', () => ({ useDraft: () => ({ clearDraft: vi.fn(), updateDraft: vi.fn(), flushDraft: mocks.flushDraft }) }));
+vi.mock('@/hooks/useDraft', () => ({ useDraft: () => ({ clearDraft: mocks.clearDraft, updateDraft: mocks.updateDraft, flushDraft: mocks.flushDraft }) }));
+vi.mock('@/auth/accountRuntime', () => ({
+    accountRuntimeCurrent: () => mocks.accountCurrent,
+    getActiveAccountKey: () => mocks.accountKey,
+}));
+vi.mock('@/components/annotations/MessageAnnotations', async importOriginal => {
+    const actual = await importOriginal<typeof import('@/components/annotations/MessageAnnotations')>();
+    return { ...actual,
+        useMessageAnnotations: () => mocks.annotations,
+        prepareAnnotatedMessage: (_sessionId: string, text: string) => {
+            const annotations = [...mocks.annotations];
+            return { text, displayText: text, annotations, annotationReview: undefined,
+                commit: () => mocks.commitAnnotations(annotations) };
+        },
+        restoreAnnotatedMessage: (sessionId: string, annotations: any[]) => {
+            mocks.restoreAnnotations(sessionId, annotations);
+            mocks.annotations = structuredClone(annotations);
+        },
+    };
+});
 vi.mock('@/hooks/useSessionAgentComposer', () => ({ useSessionAgentComposer: (args: any) => {
     mocks.agentComposerArgs = args;
     return mocks.agentComposer;
@@ -337,7 +368,7 @@ vi.mock('@/hooks/useImagePicker', () => ({
         pickImages: vi.fn(),
         removeImage: mocks.removeImage,
         clearImages: vi.fn(),
-        addImages: vi.fn(),
+        addImages: mocks.addImages,
     }),
 }));
 vi.mock('@/hooks/useGlobalKeyboard', () => ({
@@ -441,6 +472,7 @@ vi.mock('@/sync/storage', () => ({
 vi.mock('@/sync/gitStatusSync', () => ({ gitStatusSync: { getSync: vi.fn() } }));
 vi.mock('@/sync/ops', () => ({ sessionAbort: mocks.sessionAbort, sessionListDirectory: vi.fn() }));
 vi.mock('@/sync/sync', () => ({ sync: {
+    getCredentials: () => mocks.credentials,
     beginSessionRoute: (sessionId: string) => ({ sessionId, ownerEpoch: 1, phase: 'opening' as const }),
     isSessionRouteOwner: () => true,
     promoteSessionRoute: (owner: object) => ({ ...owner, phase: 'interactive' as const }),
@@ -453,7 +485,7 @@ vi.mock('@/sync/sync', () => ({ sync: {
     hasPendingOutboxMessagesForSession: mocks.hasPendingOutboxMessagesForSession,
     sessionRouteBecameInteractive: mocks.sessionRouteBecameInteractive,
 } }));
-vi.mock('@/modal', () => ({ Modal: { alert: vi.fn(), show: mocks.modalShow } }));
+vi.mock('@/modal', () => ({ Modal: { alert: vi.fn(), confirm: vi.fn(), show: mocks.modalShow } }));
 vi.mock('@/utils/platform', () => ({ isRunningOnMac: () => mocks.runningOnMac }));
 vi.mock('@/utils/responsive', () => ({
     useDeviceType: () => 'phone',
@@ -520,6 +552,17 @@ describe('SessionView Agent-space boundary', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.selectedImages = [];
+        mocks.annotations = [];
+        mocks.stagingSnapshot = { messages: [], barriers: {} };
+        mocks.accountCurrent = true;
+        mocks.accountKey = 'synthetic-account-a';
+        mocks.credentials = { token: 'synthetic-test-credentials-a' };
+        mocks.copyDraftRecovery.mockReset();
+        mocks.takeStagedMessage.mockReset();
+        mocks.addImages.mockReset();
+        mocks.addImages.mockImplementation((images: any[]) => { mocks.selectedImages = [...mocks.selectedImages, ...images]; });
+        vi.mocked(Modal.confirm).mockReset();
+        vi.mocked(Modal.confirm).mockResolvedValue(true);
         mocks.agentComposer = undefined;
         mocks.agentComposerArgs = undefined;
         mocks.pendingCloseCallback = null;
@@ -574,6 +617,178 @@ describe('SessionView Agent-space boundary', () => {
     });
 
     afterEach(() => consoleErrorSpy.mockRestore());
+
+    function syntheticEditor(text = '') {
+        const editor = { text, write: vi.fn(), focus: vi.fn() };
+        editor.write.mockImplementation((value: string) => { editor.text = value; });
+        return editor;
+    }
+
+    function syntheticWorkspace() {
+        const workspace = { enabled: false, root: '/synthetic', sessionId: 'session-1',
+            snapshot: { open: false, active: null, tabs: [], documents: {} }, maximized: false, chatWidth: 500,
+            reference: null as any, setReference: vi.fn() };
+        workspace.setReference.mockImplementation((update: any) => {
+            workspace.reference = typeof update === 'function' ? update(workspace.reference) : update;
+        });
+        return workspace;
+    }
+
+    async function mountRecoveryView(editor: ReturnType<typeof syntheticEditor>, workspace: ReturnType<typeof syntheticWorkspace>) {
+        let renderer: any;
+        await act(async () => {
+            renderer = TestRenderer.create(<FileWorkspaceContext.Provider value={workspace as any}>
+                <SessionView id="session-1" embedded />
+            </FileWorkspaceContext.Provider>, {
+                createNodeMock: (element: any) => element.type === 'MessageComposer' ? {
+                    getText: () => editor.text, setTextAndSelection: editor.write, focus: editor.focus,
+                } : null,
+            });
+        });
+        return renderer;
+    }
+
+    function syntheticManualRecovery() {
+        const message = {
+            id: 'synthetic-switch-draft', sessionId: 'session-1', text: 'Synthetic model-only prepared context',
+            draftText: '  原样 synthetic draft\nsecond line  \n', displayText: 'Synthetic visible draft', modeMeta: {},
+            status: 'failed' as const, deliveryUncertain: true,
+            manualRecovery: { kind: 'conversation-switch' as const, rootSessionId: 'session-1' },
+            annotations: [{ id: 'synthetic-annotation', revision: 1, messageId: 'synthetic-message', quote: 'synthetic quote',
+                anchorText: 'synthetic quote', start: 0, end: 15, comment: 'synthetic comment' }],
+            fileReference: { path: '/synthetic/reference.md', hash: 'synthetic-baseline', quote: 'synthetic selected passage' },
+            attachments: [{ id: 'synthetic-image', uri: 'file:///synthetic/recovery.png', width: 1, height: 1, size: 6,
+                mimeType: 'image/png', name: 'synthetic.png', stagingKey: 'synthetic-owned-blob-key',
+                canvasReview: { canvasId: 'synthetic-canvas', mark: { id: 'synthetic-mark', number: 1, pageId: 'synthetic-page',
+                    bounds: { x: 1, y: 2, w: 3, h: 4 }, ids: ['synthetic-shape'] }, assets: [] } }],
+        };
+        const accepted = vi.fn(async () => {
+            mocks.stagingSnapshot = { ...mocks.stagingSnapshot,
+                messages: mocks.stagingSnapshot.messages.filter(item => item.id !== message.id) };
+            return true;
+        });
+        const failed = vi.fn(async () => {});
+        mocks.stagingSnapshot = { messages: [message], barriers: {} };
+        mocks.copyDraftRecovery.mockImplementation((id: string) => id === message.id
+            ? { id, message: structuredClone(message), accepted, failed } : undefined);
+        return { message, accepted, failed };
+    }
+
+    it.each(['unmount-reopen', 'typing', 'account', 'credentials', 'account-runtime'] as const)(
+        'does not copy, take or overwrite a manual recovery after confirmation ownership changes: %s', async change => {
+        mocks.isDataReady = true; mocks.platformOS = 'web';
+        const { message, accepted } = syntheticManualRecovery();
+        const oldEditor = syntheticEditor(), workspace = syntheticWorkspace();
+        let renderer = await mountRecoveryView(oldEditor, workspace);
+        let confirm!: (value: boolean) => void;
+        vi.mocked(Modal.confirm).mockImplementationOnce(() => new Promise<boolean>(resolve => { confirm = resolve; }));
+        await act(async () => renderer.root.findByType(MessageStagingQueueView).props.onEdit(message));
+        expect(Modal.confirm).toHaveBeenCalledOnce();
+        let currentEditor = oldEditor;
+        if (change === 'unmount-reopen') {
+            act(() => renderer.unmount());
+            currentEditor = syntheticEditor('synthetic newly opened input');
+            renderer = await mountRecoveryView(currentEditor, workspace);
+        } else if (change === 'typing') {
+            oldEditor.text = 'synthetic text typed while confirming';
+            act(() => renderer.root.findByType('MessageComposer').props.onChangeText(oldEditor.text));
+        } else if (change === 'account') mocks.accountKey = 'synthetic-account-b';
+        else if (change === 'credentials') mocks.credentials = { token: 'synthetic-replacement-credentials' };
+        else mocks.accountCurrent = false;
+        await act(async () => { confirm(true); });
+        expect(mocks.copyDraftRecovery).not.toHaveBeenCalled();
+        expect(mocks.takeStagedMessage).not.toHaveBeenCalled();
+        expect(oldEditor.write).not.toHaveBeenCalled(); expect(currentEditor.write).not.toHaveBeenCalled();
+        expect(mocks.restoreAnnotations).not.toHaveBeenCalled(); expect(workspace.setReference).not.toHaveBeenCalled();
+        expect(mocks.addImages).not.toHaveBeenCalled(); expect(accepted).not.toHaveBeenCalled();
+        expect(mocks.stagingSnapshot.messages).toEqual([message]);
+        if (change === 'unmount-reopen') expect(currentEditor.text).toBe('synthetic newly opened input');
+        if (change === 'typing') expect(currentEditor.text).toBe('synthetic text typed while confirming');
+        act(() => renderer.unmount());
+    });
+
+    it('copies raw manual context synchronously, hides its row and retains the backup until the next normal submission is durable', async () => {
+        mocks.isDataReady = true; mocks.platformOS = 'web';
+        const { message, accepted } = syntheticManualRecovery();
+        const editor = syntheticEditor(), workspace = syntheticWorkspace();
+        const renderer = await mountRecoveryView(editor, workspace);
+        await act(async () => renderer.root.findByType(MessageStagingQueueView).props.onEdit(message));
+        expect(mocks.copyDraftRecovery).toHaveBeenCalledExactlyOnceWith(message.id);
+        expect(mocks.takeStagedMessage).not.toHaveBeenCalled(); expect(accepted).not.toHaveBeenCalled();
+        expect(editor.text).toBe(message.draftText);
+        expect(editor.write).toHaveBeenCalledExactlyOnceWith(message.draftText, { start: message.draftText.length, end: message.draftText.length });
+        expect(mocks.restoreAnnotations).toHaveBeenCalledExactlyOnceWith('session-1', message.annotations);
+        expect(workspace.reference).toEqual(message.fileReference);
+        expect(mocks.addImages).toHaveBeenCalledExactlyOnceWith(message.attachments);
+        expect(renderer.root.findByType(MessageStagingQueueView).props.messages).toEqual([]);
+        expect(mocks.stagingSnapshot.messages).toEqual([message]);
+
+        let stored!: () => void;
+        mocks.stageSessionMessage.mockImplementationOnce(() => new Promise<void>(resolve => { stored = resolve; }));
+        await act(async () => renderer.root.findByType('MessageComposer').props.onSend());
+        expect(mocks.stageSessionMessage).toHaveBeenCalledOnce();
+        const [sessionId, prompt, attachments, delivery, context] = mocks.stageSessionMessage.mock.calls[0];
+        expect(sessionId).toBe('session-1'); expect(prompt).toContain(message.draftText);
+        expect(prompt).toContain('[Workspace file context]'); expect(attachments).toEqual(message.attachments); expect(delivery).toBe('queue');
+        expect(context).toMatchObject({ draftText: message.draftText, annotations: message.annotations, fileReference: message.fileReference });
+        expect(accepted).not.toHaveBeenCalled(); expect(mocks.stagingSnapshot.messages).toEqual([message]);
+        expect(editor.text).toBe(message.draftText);
+        await act(async () => { stored(); });
+        expect(accepted).toHaveBeenCalledOnce();
+        expect(mocks.stagingSnapshot.messages).toEqual([]);
+        expect(editor.text).toBe('');
+        expect(mocks.takeStagedMessage).not.toHaveBeenCalled();
+        act(() => renderer.unmount());
+    });
+
+    it('does not retire a copied manual backup when the next normal staging attempt fails', async () => {
+        mocks.isDataReady = true; mocks.platformOS = 'web';
+        const { message, accepted } = syntheticManualRecovery();
+        const editor = syntheticEditor(), workspace = syntheticWorkspace();
+        const renderer = await mountRecoveryView(editor, workspace);
+        await act(async () => renderer.root.findByType(MessageStagingQueueView).props.onEdit(message));
+        mocks.stageSessionMessage.mockRejectedValueOnce(new StagedAttachmentSaveError('synthetic durable storage failure'));
+        await act(async () => renderer.root.findByType('MessageComposer').props.onSend());
+        expect(accepted).not.toHaveBeenCalled(); expect(mocks.takeStagedMessage).not.toHaveBeenCalled();
+        expect(mocks.stagingSnapshot.messages).toEqual([message]);
+        expect(editor.text).toBe(message.draftText); expect(workspace.reference).toEqual(message.fileReference);
+        expect(mocks.commitAnnotations).not.toHaveBeenCalled(); expect(mocks.removeImage).not.toHaveBeenCalled();
+        expect(Modal.alert).toHaveBeenCalledWith('common.error', 'messageQueue.attachmentsSaveFailed');
+        act(() => renderer.unmount());
+    });
+
+    it.each(['unmount-reopen', 'account', 'credentials'] as const)(
+        'keeps newer input, annotations and file reference when an old onQueued callback loses ownership: %s', async change => {
+        mocks.isDataReady = true; mocks.platformOS = 'web';
+        const editor = syntheticEditor('synthetic submitted input'), workspace = syntheticWorkspace();
+        workspace.reference = { path: '/synthetic/old.md', hash: 'synthetic-old' };
+        mocks.annotations = [{ id: 'synthetic-old-annotation', revision: 1 }];
+        mocks.selectedImages = [{ id: 'synthetic-old-image', uri: 'file:///synthetic/old.png' }];
+        let renderer = await mountRecoveryView(editor, workspace);
+        const submitted = mocks.agentComposerArgs.readSubmission();
+        const newerReference = { path: '/synthetic/new.md', hash: 'synthetic-new' };
+        workspace.reference = newerReference;
+        const newerAnnotations = [{ id: 'synthetic-new-annotation', revision: 2 }];
+        mocks.annotations = newerAnnotations;
+        mocks.selectedImages = [{ id: 'synthetic-new-image', uri: 'file:///synthetic/new.png' }];
+        let currentEditor = editor;
+        if (change === 'unmount-reopen') {
+            act(() => renderer.unmount());
+            currentEditor = syntheticEditor('synthetic newly opened draft');
+            renderer = await mountRecoveryView(currentEditor, workspace);
+        } else {
+            currentEditor.text = 'synthetic newer typed draft';
+            if (change === 'account') mocks.accountKey = 'synthetic-account-b';
+            else mocks.credentials = { token: 'synthetic-replacement-credentials' };
+        }
+        act(() => submitted.onQueued());
+        expect(currentEditor.text).toBe(change === 'unmount-reopen' ? 'synthetic newly opened draft' : 'synthetic newer typed draft');
+        expect(currentEditor.write).not.toHaveBeenCalled(); expect(editor.write).not.toHaveBeenCalled();
+        expect(mocks.clearDraft).not.toHaveBeenCalled(); expect(mocks.commitAnnotations).not.toHaveBeenCalled();
+        expect(mocks.annotations).toBe(newerAnnotations); expect(workspace.reference).toBe(newerReference);
+        expect(workspace.setReference).not.toHaveBeenCalled(); expect(mocks.removeImage).not.toHaveBeenCalled();
+        act(() => renderer.unmount());
+    });
 
     it('routes ordinary send and explicit new session to different staged Agent actions', async () => {
         mocks.isDataReady = true;

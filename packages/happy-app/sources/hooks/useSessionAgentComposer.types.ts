@@ -1,10 +1,10 @@
 import type { SessionComposerModeSelectorConfig } from '@/components/SessionComposerModeSelector';
 import type { Session } from '@/sync/storageTypes';
-import type { AttachmentPreview } from '@/sync/attachmentTypes';
+import type { ConversationSwitchDraft } from '@/sync/messageStagingQueueRuntime';
 export type SessionAgentComposerArgs = {
     session: Session;
     base: SessionComposerModeSelectorConfig;
-    readSubmission: () => { prompt: string; images?: AttachmentPreview[]; onQueued?: () => void };
+    readSubmission: () => ConversationSwitchDraft & { onPreserved?: () => void | Promise<void>; onQueued?: () => void | Promise<void> };
     flushDraft: () => void;
 };
 export type SessionAgentComposer = {

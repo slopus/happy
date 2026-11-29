@@ -18,6 +18,8 @@ export type StagedMessage = {
     preparedText?: string;
     /** Fixed encrypted bytes, IDs and routing epochs; never automatically replayed after restoration. */
     transportEnvelope?: string;
+    /** A durable switch-attempt backup, never an executable queued message. */
+    manualRecovery?: { kind: 'conversation-switch'; rootSessionId: string; accepted?: true };
     annotations?: readonly MessageAnnotation[];
     annotationReview?: AnnotationReview;
     fileReference?: import('@/components/fileWorkspace/context').FileReference;
@@ -38,8 +40,8 @@ export type StagingSession = {
 };
 
 /** Keep unavailable actions out of both the view and the dispatcher. */
-export function canSendStagedMessageNow(message: Pick<StagedMessage, 'text' | 'attachmentsExpired' | 'transportEnvelope'>, session?: StagingSession): boolean {
-    if (!session?.connected || message.attachmentsExpired || message.transportEnvelope) return false;
+export function canSendStagedMessageNow(message: Pick<StagedMessage, 'text' | 'attachmentsExpired' | 'transportEnvelope' | 'manualRecovery'>, session?: StagingSession): boolean {
+    if (!session?.connected || message.attachmentsExpired || message.transportEnvelope || message.manualRecovery) return false;
     const busy = session.state === 'running' || session.state === 'permission_required';
     return !busy || (session.supportsSteer === true && !!session.turnId && !message.text.trimStart().startsWith('/') && !message.text.startsWith(DISCUSSION_INSTRUCTIONS));
 }
@@ -63,7 +65,7 @@ function recoveredMessage(message: StagedMessage, availableBlobUris: ReadonlySet
         ...message,
         attachmentsExpired: attachmentsExpired || undefined,
         expiredAttachmentIds: attachmentsExpired ? expiredAttachmentIds : undefined,
-        status: message.status === 'sending' || attachmentsExpired || message.transportEnvelope ? 'failed' : message.status,
+        status: message.status === 'sending' || attachmentsExpired || message.transportEnvelope || message.manualRecovery ? 'failed' : message.status,
         ...(message.status === 'sending' ? { deliveryUncertain: true } : {}),
     };
 }
@@ -98,6 +100,7 @@ export function createMessageStagingQueue(deps: {
     };
     const listeners = new Set<() => void>();
     const locks = new Set<string>();
+    const acceptedRecoveries = new Set<string>();
     let generation = 0;
 
     let commitTail: Promise<void> | undefined;
@@ -106,10 +109,13 @@ export function createMessageStagingQueue(deps: {
         const owner = generation;
         const run = () => {
             if (owner !== generation) throw new Error('Queue owner changed');
-            const next = update(snapshot);
+            const applyAccepted = (value: StagingSnapshot): StagingSnapshot => ({ ...value, messages: value.messages.map(message =>
+                message.manualRecovery && acceptedRecoveries.has(message.id)
+                    ? { ...message, manualRecovery: { ...message.manualRecovery, accepted: true } } : message) });
+            const next = applyAccepted(update(snapshot));
             const publish = () => {
                 if (owner !== generation) throw new Error('Queue owner changed');
-                snapshot = next;
+                snapshot = applyAccepted(next);
                 for (const listener of listeners) listener();
             };
             const saved = deps.save(next);
@@ -128,6 +134,7 @@ export function createMessageStagingQueue(deps: {
     }
 
     async function dispatch(message: StagedMessage, guide: boolean) {
+        if (message.manualRecovery) return;
         const sid = message.sessionId;
         if (locks.has(sid) || !deps.session(sid)?.connected) return;
         if (guide && !canSendStagedMessageNow(message, deps.session(sid))) return;
@@ -189,7 +196,7 @@ export function createMessageStagingQueue(deps: {
     }
 
     function refresh() {
-        for (const sid of new Set([...snapshot.messages.map(m => m.sessionId), ...Object.keys(snapshot.barriers)])) {
+        for (const sid of new Set([...snapshot.messages.filter(m => !m.manualRecovery).map(m => m.sessionId), ...Object.keys(snapshot.barriers)])) {
             const session = deps.session(sid);
             if (!session?.connected) continue;
             const barrier = snapshot.barriers[sid];
@@ -216,7 +223,7 @@ export function createMessageStagingQueue(deps: {
             }
             if (session.state !== 'idle' && session.state !== 'completed') continue;
             if (locks.has(sid)) continue;
-            const first = snapshot.messages.find(m => m.sessionId === sid);
+            const first = snapshot.messages.find(m => m.sessionId === sid && !m.manualRecovery);
             if (first?.status === 'queued') void dispatch(first, false);
         }
     }
@@ -227,14 +234,41 @@ export function createMessageStagingQueue(deps: {
         refresh,
         restore(value: StagingSnapshot, availableBlobUris?: ReadonlySet<string>) {
             generation++;
+            acceptedRecoveries.clear();
             snapshot = { ...value, messages: value.messages.map(message => recoveredMessage(message, availableBlobUris)) };
             for (const listener of listeners) listener();
+        },
+        preserveManualRecovery(message: Omit<StagedMessage, 'status'> & { manualRecovery: NonNullable<StagedMessage['manualRecovery']> }) {
+            return commit(state => ({ ...state, messages: [...state.messages, { ...message, status: 'sending', deliveryUncertain: true }] }));
+        },
+        acknowledgeManualRecovery(id: string) {
+            if (!snapshot.messages.some(message => message.id === id && message.manualRecovery)) return;
+            // ACK is monotonic even when a subsequent disk write fails. Late
+            // false/unmount results cannot expose confirmed input for resending.
+            acceptedRecoveries.add(id);
+            snapshot = { ...snapshot, messages: snapshot.messages.map(message => message.id === id && message.manualRecovery
+                ? { ...message, manualRecovery: { ...message.manualRecovery, accepted: true } } : message) };
+            for (const listener of listeners) listener();
+            return commit(state => state);
+        },
+        copyManualRecovery(id: string): StagedMessage | undefined {
+            const message = snapshot.messages.find(message => message.id === id && message.manualRecovery
+                && !message.manualRecovery.accepted && !acceptedRecoveries.has(id) && message.status === 'failed');
+            // Editing gets its own values while the durable original stays
+            // owned until the next explicit submission has a durable copy.
+            return message ? JSON.parse(JSON.stringify(message)) : undefined;
+        },
+        settleManualRecovery(id: string, accepted: boolean) {
+            return commit(state => ({ ...state, messages: accepted
+                ? state.messages.filter(message => message.id !== id || !message.manualRecovery)
+                : state.messages.map(message => message.id === id && message.manualRecovery && !message.manualRecovery.accepted && !acceptedRecoveries.has(id)
+                    ? { ...message, status: 'failed', deliveryUncertain: true } : message) }));
         },
         enqueue(message: Omit<StagedMessage, 'status'>) {
             let retryFailedTurn = false;
             return afterCommit(commit(state => {
                 retryFailedTurn = deps.session(message.sessionId)?.state === 'failed'
-                    && !state.messages.some(m => m.sessionId === message.sessionId) && !state.barriers[message.sessionId];
+                    && !state.messages.some(m => m.sessionId === message.sessionId && !m.manualRecovery) && !state.barriers[message.sessionId];
                 return { ...state, messages: [...state.messages, { ...message, status: 'queued' }] };
             }), () => {
                 if (retryFailedTurn) { void dispatch({ ...message, status: 'queued' }, false); return; }
@@ -258,7 +292,7 @@ export function createMessageStagingQueue(deps: {
         take(id: string) {
             let taken: StagedMessage | undefined;
             return afterCommit(commit(state => {
-                taken = state.messages.find(m => m.id === id && m.status !== 'sending');
+                taken = state.messages.find(m => m.id === id && m.status !== 'sending' && !m.manualRecovery);
                 if (!taken) return state;
                 const barriers = { ...state.barriers };
                 if (taken.status === 'failed' && barriers[taken.sessionId]?.messageId === id && !barriers[taken.sessionId].sawRunning) delete barriers[taken.sessionId];
@@ -270,7 +304,7 @@ export function createMessageStagingQueue(deps: {
         },
         steer(id: string) {
             const message = snapshot.messages.find(m => m.id === id);
-            if (!message || message.status === 'sending' || message.attachmentsExpired || message.transportEnvelope) return Promise.resolve();
+            if (!message || message.status === 'sending' || message.attachmentsExpired || message.transportEnvelope || message.manualRecovery) return Promise.resolve();
             const session = deps.session(message.sessionId);
             // Commands execute between turns in the CLI. A queued command
             // must never be inserted into the current model turn as prose.
@@ -280,6 +314,7 @@ export function createMessageStagingQueue(deps: {
         },
         clear() {
             generation++;
+            acceptedRecoveries.clear();
             return commit(() => ({ messages: [], barriers: {} }));
         },
     };

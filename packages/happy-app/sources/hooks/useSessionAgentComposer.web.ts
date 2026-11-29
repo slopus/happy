@@ -17,6 +17,7 @@ import type { DraftModeSelection, NewSessionAgentType } from '@/sync/persistence
 import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import type { Metadata } from '@/sync/storageTypes';
 import type { SessionAgentComposerArgs, SessionAgentComposer } from './useSessionAgentComposer.types';
+import { preserveConversationSwitchDraft } from '@/sync/messageStagingQueueRuntime';
 
 const agents: { key: NewSessionAgentType; label: string }[] = [
     { key: 'codex', label: 'Codex' }, { key: 'claude', label: 'Claude Code' },
@@ -93,9 +94,18 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
     const modelUnavailable = explicitCodexModel !== null && !models.some(model => model.key === explicitCodexModel);
     const effortLevels = modelUnavailable ? [] : getEffortLevelsForModel(selected, selection.modelMode, modelMetadata);
     const spawn = useSpawnSession();
-    const busy = spawn.sending || Boolean(spawn.hydrationError);
+    const attemptRef = React.useRef<object | null>(null);
+    const [preparing, setPreparing] = React.useState(false);
+    const lifecycle = React.useRef({ scope, mounted: true });
+    if (lifecycle.current.scope !== scope) lifecycle.current = { scope, mounted: true };
+    React.useEffect(() => {
+        const owner = lifecycle.current;
+        owner.mounted = true;
+        return () => { owner.mounted = false; };
+    }, [scope]);
+    const busy = preparing || spawn.sending || Boolean(spawn.hydrationError);
     const update = (change: Choice) => {
-        if (busy) return;
+        if (busy || attemptRef.current) return;
         setDraft(previous => ({ scope, agent: selected, magpie: useMagpie, choices: { ...(previous.scope === scope ? previous.choices : {}),
             [selected]: { ...(previous.scope === scope ? previous.choices[selected] : undefined), ...change } } }));
     };
@@ -103,37 +113,70 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
     const disabled = !online || !targetAvailable || modelUnavailable
         || (selected === 'codex' && !useMagpie && accountProfile === undefined);
     const submitWithDestination = async (continueInCurrentConversation: boolean) => {
-        if (!pending || disabled || spawn.sending) return false;
-        if (!isTaskPermissionModeSelectable(selected, selection.permissionMode)) {
-            Modal.alert(t('common.error'), t('agentInput.taskPermission.chooseSupported')); return false;
+        if (!pending || disabled || spawn.sending || attemptRef.current) return false;
+        const attempt = {};
+        const owner = lifecycle.current;
+        attemptRef.current = attempt;
+        setPreparing(true);
+        let recovery: Awaited<ReturnType<typeof preserveConversationSwitchDraft>> | undefined;
+        let acknowledged = false;
+        try {
+            if (!isTaskPermissionModeSelectable(selected, selection.permissionMode)) {
+                Modal.alert(t('common.error'), t('agentInput.taskPermission.chooseSupported')); return false;
+            }
+            if (spawn.hydrationError) return await spawn.retryHydration();
+            // In-chat switches use their own durable, tab-owned snapshot. A shared
+            // source-draft write must not arbitrate two independent reservations.
+            if (!continueInCurrentConversation) args.flushDraft();
+            let submission: ReturnType<SessionAgentComposerArgs['readSubmission']>;
+            try { submission = args.readSubmission(); }
+            catch (error) { Modal.alert(t('common.error'), error instanceof Error ? error.message : String(error)); return false; }
+            const attachments = submission.images ?? [];
+            if (continueInCurrentConversation && !submission.prompt.trim() && !attachments.length) return false;
+            const supportsAttachments = selected === 'claude' || selected === 'codex'
+                || (selected === 'opencode' && attachments.every(a => !a.kind || a.kind === 'image'));
+            if (attachments.length && !supportsAttachments) {
+                Modal.alert(t('imageUpload.notSupportedTitle'), t('imageUpload.notSupportedMessage'));
+                return false;
+            }
+            try {
+                if (continueInCurrentConversation) {
+                    recovery = await preserveConversationSwitchDraft(session.id, submission);
+                    await submission.onPreserved?.();
+                }
+            } catch {
+                Modal.alert(t('common.error'), t('messageQueue.attachmentsSaveFailed'));
+                return false;
+            }
+            if (!owner.mounted || lifecycle.current !== owner) return false;
+            return await spawn.spawn({ machineId: machineId!, machine: machine!, path: directory, agent: selected,
+                worktreeKey: null, ...selection, fastMode: choice?.fastMode === true && supportsCodexFast(modelMetadata, selection.modelMode),
+                ...(useMagpie ? { magpieModel: selection.modelMode, expectedCodexAccountProfileId: null }
+                    : selected === 'codex' ? { expectedCodexAccountProfileId: accountProfile } : {}),
+                prompt: submission.prompt, images: submission.images, continuationSourceSessionId: session.id,
+                ...(continueInCurrentConversation ? { continueInCurrentConversation: true } : {}),
+            }, false, continueInCurrentConversation ? async () => {
+                // This is the actual first-prompt ACK, even if the view remounted
+                // or the later active-pointer commit returns false.
+                acknowledged = true;
+                let currentOwner = false;
+                try { currentOwner = await recovery!.accepted(); } catch { /* Leave uncertain storage inert. */ }
+                if (currentOwner) await submission.onQueued?.();
+            } : args.flushDraft);
+        } finally {
+            if (recovery && !acknowledged) {
+                try { await recovery.failed(); } catch { /* A restored pending copy stays manual. */ }
+            }
+            if (attemptRef.current === attempt) attemptRef.current = null;
+            if (owner.mounted && lifecycle.current === owner) setPreparing(false);
         }
-        if (spawn.hydrationError) return spawn.retryHydration();
-        args.flushDraft();
-        let submission: ReturnType<SessionAgentComposerArgs['readSubmission']>;
-        try { submission = args.readSubmission(); }
-        catch (error) { Modal.alert(t('common.error'), error instanceof Error ? error.message : String(error)); return false; }
-        const attachments = submission.images ?? [];
-        if (continueInCurrentConversation && !submission.prompt.trim() && !attachments.length) return false;
-        const supportsAttachments = selected === 'claude' || selected === 'codex'
-            || (selected === 'opencode' && attachments.every(a => !a.kind || a.kind === 'image'));
-        if (attachments.length && !supportsAttachments) {
-            Modal.alert(t('imageUpload.notSupportedTitle'), t('imageUpload.notSupportedMessage'));
-            return false;
-        }
-        return spawn.spawn({ machineId: machineId!, machine: machine!, path: directory, agent: selected,
-            worktreeKey: null, ...selection, fastMode: choice?.fastMode === true && supportsCodexFast(modelMetadata, selection.modelMode),
-            ...(useMagpie ? { magpieModel: selection.modelMode, expectedCodexAccountProfileId: null }
-                : selected === 'codex' ? { expectedCodexAccountProfileId: accountProfile } : {}),
-            prompt: submission.prompt, images: submission.images, continuationSourceSessionId: session.id,
-            ...(continueInCurrentConversation ? { continueInCurrentConversation: true } : {}),
-        }, false, continueInCurrentConversation ? submission.onQueued : args.flushDraft);
     };
     const submitInChat = () => submitWithDestination(true);
     const submitNewSession = () => submitWithDestination(false);
     if (!directory || !machineId || !agents.some(a => a.key === current) || session.metadata?.application) return undefined;
     const selectAgent = (key: string) => {
         const target = destinations.find(agent => agent.key === key);
-        if (busy || !target || (key === selected && !useMagpie)) return;
+        if (busy || attemptRef.current || !target || (key === selected && !useMagpie)) return;
         setDraft(previous => {
             const choices = previous.scope === scope ? { ...previous.choices } : {};
             if (previous.magpie) delete choices.codex;
@@ -160,7 +203,7 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
         : pending ? stagedModel : base.model;
     const refreshCurrent = pending ? (selected === 'claude' ? claude.refresh : undefined) : base.onRefreshModels;
     const onModelChange = (key: string) => {
-        if (busy || !options.some(model => model.key === key)) return;
+        if (busy || attemptRef.current || !options.some(model => model.key === key)) return;
         if (key.startsWith('magpie::')) {
             const modelId = key.slice('magpie::'.length);
             if (!magpieModels.some(model => model.key === modelId)) return;
@@ -187,7 +230,7 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
             base.onModelChange(key);
         }
     };
-    return { pendingAgent: pending ? selected : null, sending: spawn.sending, disabled,
+    return { pendingAgent: pending ? selected : null, sending: preparing || spawn.sending, disabled,
         submit: submitNewSession,
         submitInChat,
         submitNewSession,
@@ -197,7 +240,7 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
             level: getTaskPermissionLevelForAgentMode(selected, selection.permissionMode), unavailableReason: null,
             onLevelChange: async level => {
                 const mode = getAgentPermissionModeForTaskLevel(selected, level);
-                if (!mode || busy || !online) return false;
+                if (!mode || busy || attemptRef.current || !online) return false;
                 if (level === 'full-access' && getTaskPermissionLevelForAgentMode(selected, selection.permissionMode) !== 'full-access'
                     && !await Modal.confirm(t('agentInput.taskPermission.riskTitle'), t('agentInput.taskPermission.riskMessage'),
                         { cancelText: t('common.cancel'), confirmText: t('agentInput.taskPermission.riskConfirm'), destructive: true })) return false;

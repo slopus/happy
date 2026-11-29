@@ -97,9 +97,8 @@ describe('bounded canvas preview storage', () => {
 
     it('reopens a closed connection and ignores lifecycle events from its replacement', async () => {
         const opening = vi.spyOn(indexedDB, 'open');
-        const transactions = vi.spyOn(IDBDatabase.prototype, 'transaction');
         await writeProjectCanvasPreviewCache(identity(0), bytes, signal());
-        const old = transactions.mock.contexts[0] as IDBDatabase;
+        const old = opening.mock.results[0].value.result as IDBDatabase;
         old.close();
         expect(await readProjectCanvasPreviewCache(identity(0), bytes.length, signal())).toEqual(bytes);
         old.dispatchEvent(new IDBVersionChangeEvent('close'));
@@ -110,9 +109,10 @@ describe('bounded canvas preview storage', () => {
 
     it.each(['versionchange', 'close'])('invalidates the shared connection on %s', async event => {
         const opening = vi.spyOn(indexedDB, 'open');
-        const transactions = vi.spyOn(IDBDatabase.prototype, 'transaction');
         await writeProjectCanvasPreviewCache(identity(0), bytes, signal());
-        (transactions.mock.contexts[0] as IDBDatabase).dispatchEvent(new IDBVersionChangeEvent(event));
+        // A previous test's optional metadata touch can still call the shared
+        // transaction prototype. Only this factory's open owns this lifecycle.
+        (opening.mock.results[0].value.result as IDBDatabase).dispatchEvent(new IDBVersionChangeEvent(event));
         expect(await readProjectCanvasPreviewCache(identity(0), bytes.length, signal())).toEqual(bytes);
         expect(opening).toHaveBeenCalledTimes(2);
     });

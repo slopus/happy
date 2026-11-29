@@ -2,7 +2,7 @@ import { prepareRoleConfigurationSessionMessage } from './roleConfigurationHando
 import { discussionMessage, discussionModeMeta } from './discussionMode';
 import { parseComposerDraft, composerReferenceDisplay } from './composerReferences';
 import { v4 as uuid } from 'uuid';
-import { accountRuntimeCurrent } from '@/auth/accountRuntime';
+import { accountRuntimeCurrent, getActiveAccountKey } from '@/auth/accountRuntime';
 import { resolveSessionState } from '@/utils/sessionUtils';
 import { isArchivedLifecycleState } from '@/utils/sessionLifecycle';
 import { createMessageStagingQueue, StagedAttachmentSaveError } from './messageStagingQueue';
@@ -120,7 +120,7 @@ export const messageStagingQueue = createMessageStagingQueue({
 messageStagingQueue.subscribe(() => {
     const snapshot = messageStagingQueue.getSnapshot();
     storage.getState().applyPendingMessageSessions(new Set([
-        ...snapshot.messages.map(message => message.sessionId), ...Object.keys(snapshot.barriers),
+        ...snapshot.messages.filter(message => !message.manualRecovery).map(message => message.sessionId), ...Object.keys(snapshot.barriers),
     ]));
 });
 
@@ -141,6 +141,93 @@ export async function clearMessageStagingQueue() {
     await initializeMessageStagingQueue();
     await messageStagingQueue.clear();
     await clearMessageStagingStorage();
+}
+
+export type ConversationSwitchDraft = Pick<StagedMessage, 'draftText' | 'displayText' | 'annotations' | 'annotationReview' | 'fileReference'>
+    & { prompt: string; images?: AttachmentPreview[] };
+
+function manualRecoveryOwner() {
+    const credentials = sync.getCredentials();
+    const account = getActiveAccountKey();
+    const generation = stagingGeneration;
+    return () => {
+        if (generation !== stagingGeneration || !accountRuntimeCurrent() || getActiveAccountKey() !== account
+            || sync.getCredentials() !== credentials) throw new Error('Recovery owner changed');
+    };
+}
+
+function manualRecoveryReceipt(id: string, namespace: string, assertOwner: () => void) {
+    let acknowledged = false;
+    const accepted = async () => {
+        assertOwner();
+        if (getMessageStagingNamespace() !== namespace) throw new Error('Recovery namespace changed');
+        acknowledged = true;
+        try {
+            await messageStagingQueue.acknowledgeManualRecovery(id);
+            assertOwner();
+            // The existing persistence GC releases only this removed item's
+            // unique staging keys, after its accepted marker was saved.
+            await messageStagingQueue.settleManualRecovery(id, true);
+        } catch { /* Accepted stays inert in memory/on disk; never repeat business to clean a backup. */ }
+        try { assertOwner(); return true; } catch { return false; }
+    };
+    const failed = async () => {
+        assertOwner();
+        if (!acknowledged) await messageStagingQueue.settleManualRecovery(id, false);
+    };
+    return Object.freeze({ id, accepted, failed });
+}
+
+/** A synchronous, non-destructive copy. Its backup survives remount/reload until
+ * the editor explicitly submits another durable message or deletes the copy. */
+export function copyConversationSwitchDraftRecovery(id: string) {
+    const assertOwner = manualRecoveryOwner();
+    assertOwner();
+    const message = messageStagingQueue.copyManualRecovery(id);
+    if (!message) return undefined;
+    const namespace = getMessageStagingNamespace();
+    return Object.freeze({ message, ...manualRecoveryReceipt(id, namespace, assertOwner) });
+}
+
+/** Keep the original input before any asynchronous switch authority or native work.
+ * This per-account/tab item has no send path. A route remount cannot own its bytes. */
+export async function preserveConversationSwitchDraft(sessionId: string, submission: ConversationSwitchDraft) {
+    const state = storage.getState();
+    const session = state.sessions[sessionId];
+    const credentials = sync.getCredentials();
+    if (!session || !credentials || !accountRuntimeCurrent()) throw new Error('Session unavailable');
+    const rootSessionId = session.metadata?.conversationRootSessionId ?? sessionId;
+    const id = uuid();
+    // Copy only serializable draft data; callbacks and later edits are not this attempt.
+    const original = JSON.parse(JSON.stringify({ id, sessionId, text: submission.prompt,
+        draftText: submission.draftText ?? submission.prompt, displayText: submission.displayText,
+        annotations: submission.annotations, annotationReview: submission.annotationReview,
+        fileReference: submission.fileReference, attachments: submission.images,
+        modeMeta: resolveMessageModeMeta(session, state.settings),
+        manualRecovery: { kind: 'conversation-switch', rootSessionId },
+    })) as Omit<StagedMessage, 'status'> & { manualRecovery: NonNullable<StagedMessage['manualRecovery']> };
+    const assertOwner = manualRecoveryOwner();
+    await initializeMessageStagingQueue();
+    assertOwner();
+    const namespace = getMessageStagingNamespace();
+    let persisted: AttachmentPreview[] | undefined;
+    let queueWriteAttempted = false;
+    try {
+        if (original.attachments?.length) {
+            try { persisted = await persistStagedAttachments(namespace, original.attachments); }
+            catch { throw new StagedAttachmentSaveError('Attachment storage is unavailable'); }
+        }
+        assertOwner();
+        queueWriteAttempted = true;
+        await messageStagingQueue.preserveManualRecovery({ ...original, ...(persisted ? { attachments: persisted } : {}) });
+        assertOwner();
+    } catch (error) {
+        // A failed/owner-interrupted queue flush may already have saved its
+        // reference. Never delete bytes possibly owned by that durable snapshot.
+        if (!queueWriteAttempted) await deleteStagedAttachments(namespace, persisted ?? []).catch(() => {});
+        throw error;
+    }
+    return Object.freeze({ sessionId, rootSessionId, ...manualRecoveryReceipt(id, namespace, assertOwner) });
 }
 
 export async function stageSessionMessage(sessionId: string, text: string, attachments?: AttachmentPreview[], delivery: 'queue' | 'steer' = 'queue', context?: Pick<StagedMessage, 'draftText' | 'displayText' | 'annotations' | 'annotationReview' | 'fileReference'>) {

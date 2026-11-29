@@ -18,7 +18,8 @@ import { MessageComposer } from '@/components/MessageComposer';
 import { AnnotationComposer, useMessageAnnotations, prepareAnnotatedMessage, restoreAnnotatedMessage } from '@/components/annotations/MessageAnnotations';
 import { MessageStagingQueueView } from '@/components/MessageStagingQueueView';
 import { canSteerProjectedStagedMessage, projectConversationStagedMessages } from '@/sync/conversationStagingProjection';
-import { messageStagingQueue, stageSessionMessage } from '@/sync/messageStagingQueueRuntime';
+import { copyConversationSwitchDraftRecovery, messageStagingQueue, stageSessionMessage } from '@/sync/messageStagingQueueRuntime';
+import { accountRuntimeCurrent, getActiveAccountKey } from '@/auth/accountRuntime';
 import { prepareThinkingMessage } from '@/sync/thinkingModeMessage';
 import { thinkingDisplayText } from '@/thinking/submission';
 import { availableStagedAttachments, expiredStagedAttachments, StagedAttachmentSaveError } from '@/sync/messageStagingQueue';
@@ -2053,18 +2054,36 @@ function SessionViewLoaded({
     const selectedImagesRef = React.useRef(selectedImages);
     selectedImagesRef.current = selectedImages;
 
+    // The editor receives a copy; its durable recovery stays until a later
+    // explicit submission has persisted fresh attachment keys and message data.
+    const editingRecovery = React.useRef<ReturnType<typeof copyConversationSwitchDraftRecovery>>(undefined);
+    const [editingRecoveryId, setEditingRecoveryId] = React.useState<string | null>(null);
+    const retireEditedRecovery = async (recovery: ReturnType<typeof copyConversationSwitchDraftRecovery>) => {
+        if (!recovery) return;
+        try { await recovery.accepted(); } catch { /* Keep uncertain storage inert. */ }
+        if (editingRecovery.current === recovery) editingRecovery.current = undefined;
+    };
+
     const agentComposer = useSessionAgentComposer({
         session, base: modeSelector,
         flushDraft: () => composerHandleRef.current?.flushDraft(),
         readSubmission: () => {
             const composer = composerHandleRef.current;
+            const account = getActiveAccountKey();
+            const credentials = sync.getCredentials();
+            const submittedRecovery = editingRecovery.current;
             const liveMessage = composer?.getMessage() ?? '';
             const annotated = prepareAnnotatedMessage(sessionId, liveMessage);
             const submittedReference = fileWorkspace?.reference;
             const fileMessage = buildFileContextMessage(annotated.text, submittedReference ?? null);
             const submittedImages = selectedImagesRef.current;
-            return { prompt: fileMessage.text, images: submittedImages,
+            return { prompt: fileMessage.text, images: submittedImages, draftText: liveMessage,
+                ...(annotated.annotations.length ? { displayText: annotated.displayText, annotations: annotated.annotations, annotationReview: annotated.annotationReview } : {}),
+                ...(fileMessage.fileReference ? { fileReference: fileMessage.fileReference } : {}),
+                onPreserved: () => retireEditedRecovery(submittedRecovery),
                 onQueued: () => {
+                    if (!accountRuntimeCurrent() || getActiveAccountKey() !== account || sync.getCredentials() !== credentials
+                        || composerHandleRef.current !== composer) return;
                     let cleanupFailed = false;
                     try { annotated.commit(); } catch { cleanupFailed = true; }
                     if (fileMessage.fileReference) fileWorkspace?.setReference(current => current === submittedReference ? null : current);
@@ -2127,6 +2146,9 @@ function SessionViewLoaded({
     const submitComposer = React.useCallback((delivery: 'queue' | 'steer') => {
         if (sendInFlight.current) return;
         const composer = composerHandleRef.current;
+        const account = getActiveAccountKey();
+        const credentials = sync.getCredentials();
+        const submittedRecovery = editingRecovery.current;
         const liveMessage = composer?.getMessage() ?? '';
         const annotated = prepareAnnotatedMessage(sessionId, liveMessage);
         const submittedReference = fileWorkspace?.reference;
@@ -2148,11 +2170,14 @@ function SessionViewLoaded({
                             fileReference: fileMessage.fileReference,
                         });
                         else await stageSessionMessage(sessionId, submittedText, attachments, stageDelivery);
-                        if (fileMessage.fileReference) fileWorkspace?.setReference(current => current === submittedReference ? null : current);
+                        await retireEditedRecovery(submittedRecovery);
                     } catch (error) {
                         Modal.alert(t('common.error'), error instanceof StagedAttachmentSaveError ? t('messageQueue.attachmentsSaveFailed') : t('common.retry'));
                         return;
                     }
+                    if (!accountRuntimeCurrent() || getActiveAccountKey() !== account || sync.getCredentials() !== credentials
+                        || composerHandleRef.current !== composer) return;
+                    if (fileMessage.fileReference) fileWorkspace?.setReference(current => current === submittedReference ? null : current);
                     let cleanupFailed = false;
                     try { annotated.commit(); } catch { cleanupFailed = true; }
                     if (Platform.OS === 'web') setFollowLatestRequest(value => value + 1);
@@ -2412,7 +2437,7 @@ function SessionViewLoaded({
             </CenteredInputWidth>}
             <CenteredInputWidth horizontalPadding={sessionInputHorizontalPadding}>
                 <MessageStagingQueueView
-                    messages={projectConversationStagedMessages(stagedSnapshot.messages, sessionId, conversationSessionIds)}
+                    messages={projectConversationStagedMessages(stagedSnapshot.messages, sessionId, conversationSessionIds).filter(message => message.id !== editingRecoveryId)}
                     executionSessionId={sessionId}
                     session={{ connected: !isDisconnected && socketStatus === 'connected', state: sessionStatus.state,
                         supportsSteer: session.metadata?.capabilities?.codexSteer === true,
@@ -2428,6 +2453,10 @@ function SessionViewLoaded({
                             return;
                         }
                         const composer = composerHandleRef.current;
+                        const account = getActiveAccountKey();
+                        const credentials = sync.getCredentials();
+                        const currentEditor = () => accountRuntimeCurrent() && getActiveAccountKey() === account
+                            && sync.getCredentials() === credentials && composerHandleRef.current === composer;
                         if (!composer) return;
                         if (message.deliveryUncertain || message.attachmentsExpired) {
                             const names = expiredStagedAttachments(message).map(attachment => attachment.name).join('、');
@@ -2436,11 +2465,33 @@ function SessionViewLoaded({
                             ].filter(Boolean).join('\n');
                             if (!await Modal.confirm(t('messageQueue.title'), warning)) return;
                             // The user may have typed while the confirmation was open.
-                            if (composerHandleRef.current !== composer) return;
+                            if (!currentEditor()) return;
                             if (composer.getMessage().trim() || selectedImagesRef.current.length) {
                                 Modal.alert(t('messageQueue.title'), t('messageQueue.occupied'));
                                 return;
                             }
+                        }
+                        if (message.manualRecovery) {
+                            // No deletion or asynchronous persistence between the
+                            // final editor check and copying the original values.
+                            if (!currentEditor()) return;
+                            if (composer.getMessage().trim() || selectedImagesRef.current.length) {
+                                Modal.alert(t('messageQueue.title'), t('messageQueue.occupied'));
+                                return;
+                            }
+                            let recovery;
+                            try { recovery = copyConversationSwitchDraftRecovery(message.id); }
+                            catch { Modal.alert(t('common.error'), t('common.retry')); return; }
+                            if (!recovery) return;
+                            try { if (recovery.message.annotations) restoreAnnotatedMessage(sessionId, recovery.message.annotations); }
+                            catch { Modal.alert(t('common.error'), t('messageAnnotations.saveError')); return; }
+                            composer.setMessage(recovery.message.draftText ?? recovery.message.text);
+                            if (recovery.message.fileReference) fileWorkspace?.setReference(recovery.message.fileReference);
+                            const valid = availableStagedAttachments(recovery.message);
+                            if (valid.length) addImages(valid);
+                            editingRecovery.current = recovery;
+                            setEditingRecoveryId(recovery.id);
+                            return;
                         }
                         try { if (message.annotations) restoreAnnotatedMessage(sessionId, message.annotations); }
                         catch { Modal.alert(t('common.error'), t('messageAnnotations.saveError')); return; }

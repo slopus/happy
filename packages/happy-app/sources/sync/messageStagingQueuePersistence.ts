@@ -79,6 +79,9 @@ export const messageStagingPersistence = {
                 && value.messages.every((m: any) => m && typeof m.id === 'string' && typeof m.sessionId === 'string'
                     && (m.preparedText === undefined || typeof m.preparedText === 'string') && typeof m.text === 'string' && (m.draftText === undefined || typeof m.draftText === 'string')
                     && (m.transportEnvelope === undefined || typeof m.transportEnvelope === 'string')
+                    && (m.manualRecovery === undefined || (m.manualRecovery && m.manualRecovery.kind === 'conversation-switch'
+                        && typeof m.manualRecovery.rootSessionId === 'string' && m.manualRecovery.rootSessionId.length > 0
+                        && (m.manualRecovery.accepted === undefined || m.manualRecovery.accepted === true)))
                     && (m.displayText === undefined || typeof m.displayText === 'string')
                     && (m.expiredAttachmentIds === undefined || (Array.isArray(m.expiredAttachmentIds) && m.expiredAttachmentIds.every((id: unknown) => typeof id === 'string')))
                     && (m.annotations === undefined || (Array.isArray(m.annotations) && m.annotations.every(isAnnotation)))

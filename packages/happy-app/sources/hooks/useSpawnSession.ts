@@ -71,13 +71,13 @@ type PendingHydration = {
     receipt?: LocalMessageQueueReceipt;
     configured: boolean;
     handoff?: { sourceId: string; context?: PreparedSessionContinuationContext; coverage?: NonNullable<NativeResume>['coverage']; nativeResume?: NativeResume; attached: boolean };
-    onQueued?: () => void;
+    onQueued?: () => void | Promise<void>;
     conversation?: ConversationSwitch & { claimed?: boolean; committed?: boolean; sendingStarted?: boolean };
 };
 
 type PendingLaunch = {
     args: SpawnSessionArgs; approvedNewDirectoryCreation: boolean; trace: SessionStartupTraceContext;
-    conversation?: ConversationSwitchReservation; reserved?: boolean; retrying: boolean; onQueued?: () => void;
+    conversation?: ConversationSwitchReservation; reserved?: boolean; retrying: boolean; onQueued?: () => void | Promise<void>;
     handoff?: PendingHydration['handoff'];
     everOutcomeUnknown?: boolean;
 };
@@ -412,18 +412,24 @@ export function useSpawnSession() {
         if (pending.receipt && !await sync.awaitLocalMessageProjection(pending.sessionId, pending.receipt.localIds, pending.receipt)) {
             throw new Error('local-message-projection-unconfirmed');
         }
-        if (pending.conversation) await sync.awaitConversationHandoffDelivery(pending.sessionId, pending.conversation.sourceId);
+        if (pending.conversation) {
+            await sync.awaitConversationHandoffDelivery(pending.sessionId, pending.conversation.sourceId);
+            // Delivery may finish after the active pointer remounted the source.
+            // Record its ACK before a UI lifetime check, once for this receipt.
+            const onQueued = pending.onQueued;
+            pending.onQueued = undefined;
+            try { await onQueued?.(); } catch { /* Draft cleanup cannot undo delivered work. */ }
+        }
         if (!mountedRef.current || pendingHydration.current !== pending) return false;
         if (pending.conversation && !pending.conversation.committed) {
-            // Snapshot cleanup precedes the active-pointer write, which remounts the view.
-            pending.onQueued?.();
-            pending.onQueued = undefined;
             await commitConversationSwitch(pending.conversation);
             pending.conversation.committed = true;
         }
         // The route may synchronously dismiss/unmount the compose component.
         // Transfer or clear its accepted draft before invoking navigation.
-        pending.onQueued?.();
+        const onQueued = pending.onQueued;
+        pending.onQueued = undefined;
+        try { await onQueued?.(); } catch { /* Draft cleanup cannot undo queued work. */ }
         if (!pending.conversation) navigateToSession(pending.sessionId);
         traceWebStartupStage(pending.trace, 'web.session.navigated', pending.sessionId);
         pendingHydration.current = null;
@@ -474,7 +480,7 @@ export function useSpawnSession() {
     const spawn = React.useCallback(async (
         args: SpawnSessionArgs,
         approvedNewDirectoryCreation: boolean = false,
-        onQueued?: () => void,
+        onQueued?: () => void | Promise<void>,
     ): Promise<boolean> => {
         if (!mountedRef.current || pendingHydration.current || pendingLaunch.current || spawningRef.current) {
             return false;
