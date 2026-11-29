@@ -13,6 +13,11 @@ private struct NoNetwork: HTTPTransport {
     }
 }
 
+/// The invite the coordinator was asked to open.
+private final class Opened: @unchecked Sendable {
+    var invite: CloudInviteLink?
+}
+
 private struct NoSockets: WebSocketConnector {
     func connect(to url: URL) async throws -> WebSocketConnection {
         throw URLError(.notConnectedToInternet)
@@ -106,6 +111,29 @@ final class HappyScanTests: XCTestCase {
         XCTAssertEqual(garbage, "\(Strings.Scan.notHappyTitle) | \(Strings.Scan.notHappy)")
         let broken = try await shown("happy://terminal?xx", .addAccount, context: context)
         XCTAssertEqual(broken, "\(Strings.Common.error) | \(Strings.Modals.invalidAuthUrl)")
+        await controller.signOut()
+    }
+
+    /// A Happy Cloud invite read by the camera goes to its invite screen,
+    /// as the link opened from anywhere else does; none says "Not a Happy code".
+    func testACloudInviteGoesToItsInvite() async throws {
+        let controller = try await signedIn()
+        let context = AppContext(account: controller, variant: .development, version: "test")
+        let token = String(repeating: "a", count: 43)
+        for text in ["https://\(HappyCloud.web)/join#\(token)", "happy://cloud/join#\(token)"] {
+            let (window, navigation) = screens()
+            let opened = Opened()
+            let watch = NotificationCenter.default.addObserver(forName: AppCoordinator.openLinkRequested, object: window, queue: nil) { note in
+                opened.invite = note.userInfo?["invite"] as? CloudInviteLink
+            }
+            let host = try XCTUnwrap(navigation.topViewController)
+            let result = await HappyScan.open(text, intent: .connect, context: context, on: host, start: .scan)
+            NotificationCenter.default.removeObserver(watch)
+            XCTAssertEqual(result, .cloudInvite, text)
+            XCTAssertEqual(opened.invite, CloudInviteLink(text), text)
+            XCTAssertNil(navigation.presentedViewController, "\(text) said something")
+            window.isHidden = true
+        }
         await controller.signOut()
     }
 

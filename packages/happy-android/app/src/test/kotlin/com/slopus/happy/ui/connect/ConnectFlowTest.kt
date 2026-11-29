@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.auth.InvalidLinkException
+import com.slopus.happy.connection.CloudInvite
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.components.PromptTags
 import com.slopus.happy.ui.setHappyContent
@@ -327,6 +328,29 @@ class ConnectFlowTest {
         assertScanSays(ScanResult.Scanned(accountUrl), "This code asks for a Happy CLI account. Add one on this phone first.")
         assertScanSays(ScanResult.Scanned("happy://something?else"), "This QR code isn't a Happy code.")
         assertScanSays(ScanResult.Scanned("https://example.com"), "This QR code isn't a Happy code.")
+    }
+
+    /** A Happy Cloud invite, scanned or pasted, goes to its invite screen as the link from anywhere else does. */
+    @Test
+    fun aCloudInviteGoesToItsInvite() {
+        setStart()
+        val token = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde"
+        try {
+            scanner.results += ScanResult.Scanned("https://happybases.com/join#$token")
+            rule.runOnIdle { flow.scan() }
+            rule.waitUntil { DeepLinks.pending.value != null }
+            assertEquals(DeepLink.CloudServerInvite(CloudInvite(token)), DeepLinks.pending.value)
+            DeepLinks.consume(DeepLinks.pending.value!!)
+
+            rule.runOnIdle { flow.connectWithUrl(" happy://cloud/join#$token ") }
+            rule.waitUntil { DeepLinks.pending.value != null }
+            assertEquals(DeepLink.CloudServerInvite(CloudInvite(token)), DeepLinks.pending.value)
+            rule.onNodeWithText("This QR code isn't a Happy code.").assertDoesNotExist()
+            rule.onNodeWithText("Invalid authentication URL").assertDoesNotExist()
+            assertTrue(approved.isEmpty())
+        } finally {
+            DeepLinks.pending.value?.let(DeepLinks::consume)
+        }
     }
 
     /** "Enter link manually" routes a pasted link as Connect routes a scanned code. */
