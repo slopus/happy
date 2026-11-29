@@ -1,5 +1,7 @@
 import { userInteractionPriority } from './userInteractionPriority';
 import { assertConversationSendAllowed } from './conversationSwitch';
+import { enrollConversationWriteFence } from './conversationWriteFence';
+import { StagedOutboxTransportSchema } from './stagedOutboxTransport';
 import { resolveConversationRootSessionId } from './conversationSession';
 import { observeRoleConfigurationRealtimeMessage, observeRoleConfigurationSavedMessages } from './roleConfigurationSavedMessages';
 import { isAgyConfigPending } from './agyConfigPending';
@@ -19,7 +21,7 @@ import type { HistoryViewportReader, HistoryViewportRange } from './historyWindo
 import Constants from 'expo-constants';
 import { refreshNativeUpdateStatus } from './nativeUpdate';
 import type { PluginCatalogResponse } from '@slopus/happy-wire';
-import { SessionStreamEnvelopeSchema } from '@slopus/happy-wire';
+import { SessionStreamEnvelopeSchema, ConversationWriteGuardSchema, type ConversationWriteGuard } from '@slopus/happy-wire';
 import { sessionTextStream } from './sessionTextStream';
 import { apiSocket, getCurrentAppState, getHappyClientId } from '@/sync/apiSocket';
 import { notifyUnreadMessage } from '@/sync/webTabTitle';
@@ -344,9 +346,15 @@ type OutboxMessage = {
     localId: string;
     content: string;
     userSentAt?: number;
+    conversationGuard?: ConversationWriteGuard;
+    deferred?: boolean;
+    blocked?: string;
+    fallbackTitle?: string;
 };
 
 type SendMessageOptions = {
+    /** The staging queue must durably save the sealed receipt before releasing its POST. */
+    deferSending?: boolean;
     conversationSwitchRequestId?: string;
     /** Submission time survives recovery, locks and attachment upload. */
     userSentAt?: number;
@@ -372,6 +380,7 @@ export type LocalMessageQueueReceipt = {
     type: 'queued';
     sessionId: string;
     localIds: readonly string[];
+    transportEnvelope?: string;
 };
 
 type SessionMessageCacheGeneration = {
@@ -1762,7 +1771,7 @@ class Sync {
         }
         for (const [sessionId, messages] of this.pendingOutbox) {
             if (isRetiredSession(storage.getState().sessions[sessionId] ?? {})) continue;
-            if (messages.length > 0) {
+            if (messages.some(message => !message.deferred && !message.blocked)) {
                 return true;
             }
         }
@@ -1856,11 +1865,12 @@ class Sync {
         const sessionIds: string[] = [];
         for (const [sessionId, pending] of this.pendingOutbox) {
             if (isRetiredSession(storage.getState().sessions[sessionId] ?? {})) continue;
-            if (pending.length === 0) {
+            if (!pending.some(message => !message.deferred && !message.blocked)) {
                 continue;
             }
-            pending.length = 0;
-            this.pendingOutbox.delete(sessionId);
+            const protectedMessages = pending.filter(message => message.deferred || message.blocked);
+            pending.splice(0, pending.length, ...protectedMessages);
+            if (!pending.length) this.pendingOutbox.delete(sessionId);
             this.continuationDeliveries.delete(sessionId);
             sessionIds.push(sessionId);
         }
@@ -2141,6 +2151,11 @@ class Sync {
             && !await this.refreshConversationSession(rootId)) throw new Error(t('session.agentSwitchUnavailable'));
         assertSendOwner();
         assertConversationSendAllowed(sessionId, options?.conversationSwitchRequestId);
+        if (rootId !== sessionId || conversationState[rootId]?.metadata?.conversationActiveSessionId !== undefined) {
+            await enrollConversationWriteFence(rootId, options?.conversationSwitchRequestId ? sessionId : undefined);
+            assertSendOwner();
+            assertConversationSendAllowed(sessionId, options?.conversationSwitchRequestId);
+        }
         if (isAgyConfigPending(sessionId)) throw new Error('Wait for the model configuration to finish before sending');
         if (isRetiredSession(storage.getState().sessions[sessionId] ?? {})) throw new Error('personal-agent-retired');
         const permissionSession = storage.getState().sessions[sessionId];
@@ -2201,7 +2216,7 @@ class Sync {
         if (!encryption) throw new Error('local-message-session-unavailable');
         const delivery = this.continuationDeliveries.get(sessionId);
         if (delivery?.owner === owner && delivery.source === source && (delivery.confirmed
-            || (allowPending && this.pendingOutbox.get(sessionId)?.some(message => message.localId === delivery.localId)))) return true;
+            || (allowPending && this.pendingOutbox.get(sessionId)?.some(message => message.localId === delivery.localId && !message.blocked && !message.deferred)))) return true;
         // Read from the beginning independently of history windows. This also
         // recovers evidence after reload and across devices, without moving the
         // user's reading position. Never infer successful delivery from a local
@@ -2444,12 +2459,28 @@ class Sync {
         if (contextSource && savedContext && !includeContext) {
             const delivery = this.continuationDeliveries.get(sessionId);
             if (delivery?.owner !== encryptionOwner || delivery.source !== contextSource || (!delivery.confirmed
-                && !this.pendingOutbox.get(sessionId)?.some(message => message.localId === delivery.localId))) {
+                && !this.pendingOutbox.get(sessionId)?.some(message => message.localId === delivery.localId && !message.blocked && !message.deferred))) {
                 throw new Error('Continuation delivery was cancelled; retry the message');
             }
         }
         // Preserve the queue identity: an in-flight flush owns a prefix of this
         // array and removes only that prefix when its acknowledgement arrives.
+        const conversationGuard = Object.freeze(ConversationWriteGuardSchema.parse({ rootSessionId: finalRootId,
+            rootMetadataVersion: storage.getState().sessions[finalRootId]?.metadataVersion,
+            targetMetadataVersion: storage.getState().sessions[sessionId]?.metadataVersion }));
+        for (const message of stagedOutbox) message.conversationGuard = conversationGuard;
+        try { stagedOutbox.at(-1)!.fallbackTitle = deriveSessionFallbackTitle(displayText ?? text, effectiveAttachments) ?? undefined; } catch { /* ancillary title */ }
+        let transportEnvelope: string | undefined;
+        if (options?.deferSending) {
+            transportEnvelope = await encryption.encryptRaw(StagedOutboxTransportSchema.parse({ version: 1, sessionId,
+                messages: stagedOutbox.map(({ localId, content, userSentAt, fallbackTitle }) => ({ localId, content,
+                    conversationGuard, ...(userSentAt !== undefined ? { userSentAt } : {}), ...(fallbackTitle ? { fallbackTitle } : {}) })) }));
+            if (!isCurrent() || this.encryption !== encryptionOwner || encryptionOwner.getSessionEncryption(sessionId) !== encryption
+                || storage.getState().sessions[finalRootId]?.metadataVersion !== conversationGuard.rootMetadataVersion
+                || storage.getState().sessions[sessionId]?.metadataVersion !== conversationGuard.targetMetadataVersion) throw new Error('conversation-context-changed');
+            assertConversationSendAllowed(sessionId, options.conversationSwitchRequestId);
+            for (const message of stagedOutbox) message.deferred = true;
+        }
         const pending = this.pendingOutbox.get(sessionId) ?? [];
         pending.push(...stagedOutbox);
         this.pendingOutbox.set(sessionId, pending);
@@ -2467,7 +2498,8 @@ class Sync {
             generation.pendingLocalMessages.set(identity, message);
         }
         this.sessionMessageCacheGenerations.set(sessionId, generation);
-        const receipt: LocalMessageQueueReceipt = Object.freeze({ type: 'queued', sessionId, localIds: Object.freeze(stagedOutbox.map(item => item.localId)) });
+        const receipt: LocalMessageQueueReceipt = Object.freeze({ type: 'queued', sessionId, localIds: Object.freeze(stagedOutbox.map(item => item.localId)),
+            ...(transportEnvelope ? { transportEnvelope } : {}) });
         let receipts = this.acceptedLocalMessageReceipts.get(sessionId);
         if (!receipts) {
             receipts = new WeakMap();
@@ -2485,31 +2517,8 @@ class Sync {
                 } } }));
             } else this.enqueueMessages(sessionId, stagedMessages);
         } catch { /* accepted; recover from outbox */ }
-        try { this.getSendSync(sessionId).invalidate(); this.maybeStartBackgroundSendWatchdog(); } catch { /* reconnect retries */ }
+        if (!options?.deferSending) try { this.getSendSync(sessionId).invalidate(); this.maybeStartBackgroundSendWatchdog(); } catch { /* reconnect retries */ }
         try { trackMessageSent(source, session.metadata); } catch { /* best effort */ }
-
-        try {
-            const fallbackTitle = deriveSessionFallbackTitle(displayText ?? text, effectiveAttachments);
-            if (
-                fallbackTitle
-                && session.metadata
-                && !session.metadata.summary?.text.trim()
-                && !this.sessionFallbackTitleInFlight.has(sessionId)
-            ) {
-                this.sessionFallbackTitleInFlight.add(sessionId);
-                void ensureSessionFallbackTitle({
-                    sessionId,
-                    metadata: session.metadata,
-                    metadataVersion: session.metadataVersion,
-                    sessionEncryption: encryption,
-                    title: fallbackTitle,
-                }).catch(() => {
-                    // Title updates are ancillary to the confirmed local queue.
-                }).finally(() => {
-                    this.sessionFallbackTitleInFlight.delete(sessionId);
-                });
-            }
-        } catch { /* title derivation cannot invalidate a committed receipt */ }
 
         return receipt;
     }
@@ -3535,7 +3544,7 @@ class Sync {
     }
 
     public hasPendingOutboxMessagesForSession(sessionId: string): boolean {
-        return (this.pendingOutbox.get(sessionId)?.length ?? 0) > 0;
+        return this.pendingOutbox.get(sessionId)?.some(message => !message.deferred && !message.blocked) ?? false;
     }
 
     // Artifact methods
@@ -4330,6 +4339,83 @@ class Sync {
         this.userActivityWrites.set(sessionId, task);
     };
 
+    /** A failed persistence gate proves these exact deferred IDs never reached the network. */
+    public discardDeferredStagedOutbox = (receipt: LocalMessageQueueReceipt): void => {
+        if (!accountRuntimeCurrent()) return;
+        if (!this.acceptedLocalMessageReceipts.get(receipt.sessionId)?.has(receipt)) return;
+        const pending = this.pendingOutbox.get(receipt.sessionId);
+        if (!pending) return;
+        const ids = new Set(receipt.localIds);
+        const removed = pending.filter(message => ids.has(message.localId) && message.deferred);
+        pending.splice(0, pending.length, ...pending.filter(message => !removed.includes(message)));
+        if (!pending.length) this.pendingOutbox.delete(receipt.sessionId);
+        const delivery = this.continuationDeliveries.get(receipt.sessionId);
+        if (delivery && !delivery.confirmed && removed.some(message => message.localId === delivery.localId)) this.continuationDeliveries.delete(receipt.sessionId);
+        const generation = this.sessionMessageCacheGenerations.get(receipt.sessionId);
+        for (const message of removed) {
+            generation?.pendingLocalMessages?.delete(message.localId);
+            generation?.acceptedLocalMessages?.delete(message.localId);
+            generation?.localMessageIds?.delete(message.localId);
+        }
+    };
+
+    /** Explicit take/remove can retire proven blocked bytes, never an uncertain in-flight request. */
+    public discardBlockedStagedOutbox = async (sessionId: string, transportEnvelope: string): Promise<void> => {
+        const owner = this.encryption;
+        const encryption = owner.getSessionEncryption(sessionId);
+        if (!encryption || !accountRuntimeCurrent()) return;
+        const decoded = StagedOutboxTransportSchema.safeParse(await encryption.decryptRaw(transportEnvelope));
+        if (!decoded.success || decoded.data.sessionId !== sessionId || this.encryption !== owner || !accountRuntimeCurrent()) return;
+        const pending = this.pendingOutbox.get(sessionId);
+        if (!pending) return;
+        const removable = pending.filter(message => (message.deferred || message.blocked === 'conversation-write-fence-stale' || message.blocked === 'conversation-write-fence-required') && decoded.data.messages.some(original =>
+            original.localId === message.localId && original.content === message.content && JSON.stringify(original.conversationGuard) === JSON.stringify(message.conversationGuard)));
+        pending.splice(0, pending.length, ...pending.filter(message => !removable.includes(message)));
+        if (!pending.length) this.pendingOutbox.delete(sessionId);
+        const delivery = this.continuationDeliveries.get(sessionId);
+        if (delivery && !delivery.confirmed && removable.some(message => message.localId === delivery.localId)) this.continuationDeliveries.delete(sessionId);
+        const generation = this.sessionMessageCacheGenerations.get(sessionId);
+        for (const message of removable) generation?.pendingLocalMessages?.delete(message.localId);
+    };
+
+    /** Called only after the account-scoped staging queue has durably retained this sealed proof. */
+    public deliverStagedOutbox = async (sessionId: string, transportEnvelope: string): Promise<void> => {
+        const encryptionOwner = this.encryption;
+        const encryption = encryptionOwner.getSessionEncryption(sessionId);
+        if (!encryption || !accountRuntimeCurrent()) throw new Error('local-message-session-unavailable');
+        const decoded = StagedOutboxTransportSchema.parse(await encryption.decryptRaw(transportEnvelope));
+        if (decoded.sessionId !== sessionId || this.encryption !== encryptionOwner
+            || encryptionOwner.getSessionEncryption(sessionId) !== encryption || !accountRuntimeCurrent()
+            || !storage.getState().sessions[sessionId]) throw new Error('local-message-session-unavailable');
+        const pending = this.pendingOutbox.get(sessionId) ?? [];
+        for (const message of decoded.messages) {
+            const existing = pending.find(item => item.localId === message.localId);
+            if (existing) {
+                if (existing.content !== message.content || JSON.stringify(existing.conversationGuard) !== JSON.stringify(message.conversationGuard)) {
+                    throw new Error('local-message-transport-identity-changed');
+                }
+                if (existing.blocked) throw Object.assign(new Error(existing.blocked), { deliveryUncertain: true });
+                existing.deferred = false;
+            } else pending.push({ ...message });
+        }
+        this.pendingOutbox.set(sessionId, pending);
+        try {
+            await this.flushOutbox(sessionId);
+            if (this.pendingOutbox.get(sessionId)?.some(message => decoded.messages.some(original => original.localId === message.localId))) {
+                throw new Error('local-message-delivery-unconfirmed');
+            }
+        } catch (error) {
+            if (this.encryption === encryptionOwner && this.pendingOutbox.get(sessionId) === pending) {
+                for (const message of pending) if (decoded.messages.some(original => original.localId === message.localId) && !message.blocked) {
+                    message.blocked = 'local-message-delivery-unconfirmed';
+                }
+                if (!this.hasPendingOutboxMessages()) { this.clearBackgroundSendWatchdog(); await this.cancelBackgroundSendTimeoutNotification(); this.backgroundSendStartedAt = null; }
+            }
+            if (error && typeof error === 'object' && !('deliveryUncertain' in error)) Object.assign(error, { deliveryUncertain: true });
+            throw error;
+        }
+    };
+
     private flushOutbox = async (sessionId: string) => {
         // Retain pending bytes, but never deliver them to a retired runtime.
         if (isRetiredSession(storage.getState().sessions[sessionId] ?? {})) return;
@@ -4343,20 +4429,24 @@ class Sync {
             return;
         }
 
-        const batch = pending.slice();
+        const batch = pending.filter(message => !message.deferred && !message.blocked);
+        if (!batch.length) return;
         const owner = this.captureHistoryOwner(sessionId);
         const historyOwner = owner.history;
         const cacheGeneration = this.sessionMessageCacheGenerations.get(sessionId) ?? {};
         this.sessionMessageCacheGenerations.set(sessionId, cacheGeneration);
         const controller = new AbortController();
         this.sendAbortControllers.set(sessionId, controller);
+        let fenceFailure: string | undefined;
+        let existingAcknowledgementCount = 0;
         try {
             const response = await apiSocket.request(`/v3/sessions/${sessionId}/messages`, {
                 method: 'POST',
                 body: JSON.stringify({
                     messages: batch.map((message) => ({
                         localId: message.localId,
-                        content: message.content
+                        content: message.content,
+                        ...(message.conversationGuard ? { conversationGuard: message.conversationGuard } : {})
                     }))
                 }),
                 headers: {
@@ -4365,11 +4455,23 @@ class Sync {
                 signal: controller.signal
             });
             if (!owner.isCurrent()) return;
+            let data: V3PostSessionMessagesResponse;
             if (!response.ok) {
-                throw new Error(`Failed to send messages for ${sessionId}: ${response.status}`);
-            }
-
-            const data = await response.json() as V3PostSessionMessagesResponse;
+                const failure = await response.json().catch(() => null) as (V3PostSessionMessagesResponse & { error?: string }) | null;
+                if ([409, 428].includes(response.status) && failure && ['conversation-write-fence-stale', 'conversation-write-fence-required'].includes(failure.error ?? '')) {
+                    fenceFailure = failure.error;
+                    data = { messages: Array.isArray(failure.messages) ? failure.messages : [] };
+                } else throw new Error(`Failed to send messages for ${sessionId}: ${response.status}`);
+            } else data = await response.json() as V3PostSessionMessagesResponse;
+            if (!owner.isCurrent() || this.pendingOutbox.get(sessionId) !== pending) return;
+            const requestedIds = new Set(batch.map(message => message.localId));
+            if (!Array.isArray(data.messages)) throw new Error('local-message-delivery-unconfirmed');
+            data.messages = data.messages.filter(message => typeof message?.id === 'string' && typeof message.localId === 'string'
+                && requestedIds.has(message.localId) && Number.isSafeInteger(message.seq) && message.seq > 0
+                && Number.isFinite(message.createdAt) && Number.isFinite(message.updatedAt));
+            const acknowledgedIds = new Set(data.messages.map(message => message.localId));
+            existingAcknowledgementCount = acknowledgedIds.size;
+            if (!fenceFailure && batch.some(message => !acknowledgedIds.has(message.localId))) throw new Error('local-message-delivery-unconfirmed');
             // A deletion can remove this queue while the server acknowledgement
             // is in flight. It must not recreate message runtime afterwards.
             if (!owner.isCurrent() || this.pendingOutbox.get(sessionId) !== pending) return;
@@ -4397,10 +4499,22 @@ class Sync {
                 }
             }
             const delivery = this.continuationDeliveries.get(sessionId);
-            if (delivery?.owner === this.encryption && batch.some(message => message.localId === delivery.localId)) {
+            if (delivery?.owner === this.encryption && delivery.localId && acknowledgedIds.has(delivery.localId)) {
                 delivery.confirmed = true;
             }
-            pending.splice(0, batch.length);
+            const retained = pending.filter(message => !batch.includes(message) || !acknowledgedIds.has(message.localId));
+            if (fenceFailure) for (const message of retained) if (batch.includes(message)) message.blocked = fenceFailure;
+            pending.splice(0, pending.length, ...retained);
+            // Metadata conveniences must follow actual transport ACKs. Updating
+            // a title while the POST was held invalidated its own fixed guard.
+            const acknowledgedTitle = batch.find(message => message.fallbackTitle && acknowledgedIds.has(message.localId))?.fallbackTitle;
+            const current = storage.getState().sessions[sessionId];
+            const encryption = this.encryption.getSessionEncryption(sessionId);
+            if (acknowledgedTitle && current?.metadata && !current.metadata.summary?.text.trim() && encryption && !this.sessionFallbackTitleInFlight.has(sessionId)) {
+                this.sessionFallbackTitleInFlight.add(sessionId);
+                void ensureSessionFallbackTitle({ sessionId, metadata: current.metadata, metadataVersion: current.metadataVersion,
+                    sessionEncryption: encryption, title: acknowledgedTitle }).catch(() => {}).finally(() => this.sessionFallbackTitleInFlight.delete(sessionId));
+            }
             // The outbox survives eviction, but an old acknowledgement does not
             // own the released or subsequently remounted message cache.
             if (this.sessionMessageCacheGenerations.get(sessionId) === cacheGeneration
@@ -4423,6 +4537,10 @@ class Sync {
 
         if (pending.length === 0) {
             this.pendingOutbox.delete(sessionId);
+        }
+        if (fenceFailure) {
+            if (!this.hasPendingOutboxMessages()) { this.clearBackgroundSendWatchdog(); await this.cancelBackgroundSendTimeoutNotification(); this.backgroundSendStartedAt = null; }
+            throw Object.assign(new Error(fenceFailure), { deliveryUncertain: existingAcknowledgementCount > 0 });
         }
         if (!this.hasPendingOutboxMessages()) {
             this.clearBackgroundSendWatchdog();

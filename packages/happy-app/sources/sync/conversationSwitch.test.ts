@@ -1,23 +1,43 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MetadataSchema, type Session } from './storageTypes';
 import { projectConversationSessions } from './conversationSession';
-const mock = vi.hoisted(() => ({ sessions: {} as Record<string, Session>, refresh: vi.fn(), update: vi.fn(), delivery: vi.fn(), hydrate: vi.fn(), assert: vi.fn(), cancel: vi.fn() }));
+const mock = vi.hoisted(() => ({ sessions: {} as Record<string, Session>, refresh: vi.fn(), update: vi.fn(), delivery: vi.fn(), hydrate: vi.fn(), assert: vi.fn(), cancel: vi.fn(), enroll: vi.fn() }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('@/auth/accountRuntime', () => ({ assertAccountRuntime: mock.assert }));
 vi.mock('./storage', () => ({ storage: { getState: () => ({ sessions: mock.sessions, applySessions: (sessions: Session[]) => { for (const session of sessions) mock.sessions[session.id] = session; } }) } }));
 vi.mock('./sync', () => ({ sync: { refreshConversationSession: mock.refresh, hasConversationHandoffDelivery: mock.delivery, ensureSessionHydrated: mock.hydrate } }));
 vi.mock('./ops', () => ({ sessionUpdateMetadata: mock.update, machineCancelConversationLaunch: mock.cancel }));
-import { assertConversationSourceIdle, assertConversationSendAllowed, prepareConversationSwitch, claimConversationSwitch, commitConversationSwitch, releaseConversationSwitch, recoverConversationSwitch, repairCommittedConversationMembership } from './conversationSwitch';
-const session = (id: string, metadata: object = {}): Session => ({ id, metadata: { path: '/project', host: 'mac', machineId: 'm', ...metadata }, metadataVersion: 1, thinking: false, agentState: null } as Session);
+vi.mock('./conversationWriteFence', () => ({ enrollConversationWriteFence: mock.enroll }));
+import { assertConversationSourceIdle, assertConversationSendAllowed, prepareConversationSwitch, reserveConversationSwitch, claimConversationSwitch, commitConversationSwitch, releaseConversationSwitch, recoverConversationSwitch, repairCommittedConversationMembership } from './conversationSwitch';
+const session = (id: string, metadata: object = {}): Session => ({ id, seq: 0, metadata: { path: '/project', host: 'mac', machineId: 'm', ...metadata }, metadataVersion: 1, thinking: false, agentState: null } as Session);
 const record = { rootId: 'root', sourceId: 'root', targetId: 'target', requestId: 'switch-1' };
 beforeEach(() => {
     vi.resetAllMocks();
     mock.sessions = { root: session('root'), target: session('target', { continuationOfSessionId: 'root' }) };
     mock.cancel.mockResolvedValue({ success: false, error: '' });
+    mock.enroll.mockResolvedValue(undefined);
     mock.refresh.mockResolvedValue(true); mock.hydrate.mockResolvedValue(true); mock.delivery.mockResolvedValue(true);
     mock.update.mockImplementation(async (_id, metadata, version, apply) => ({ metadata: apply(metadata), version: version + 1 }));
 });
 describe('conversation handoff transaction', () => {
+    it('does not authorize a switch when persistent server enrollment is unavailable', async () => {
+        mock.enroll.mockRejectedValue(new Error('server-upgrade-required'));
+        await expect(prepareConversationSwitch('root')).rejects.toThrow('server-upgrade-required');
+        expect(mock.update).not.toHaveBeenCalled();
+    });
+    it('enrolls the candidate before any root claim and preserves the fresh source seq in reservation CAS', async () => {
+        const order: string[] = [];
+        mock.enroll.mockImplementation(async () => { order.push('enroll'); });
+        mock.update.mockImplementation(async (_id, metadata, version, apply) => { order.push('update'); return { metadata: apply(metadata), version: version + 1 }; });
+        await claimConversationSwitch(record);
+        expect(order[0]).toBe('enroll');
+        expect(mock.enroll).toHaveBeenCalledWith('root', 'target');
+        mock.sessions = { root: session('root') };
+        mock.sessions.root.seq = 12;
+        mock.update.mockClear();
+        await reserveConversationSwitch({ rootId: 'root', sourceId: 'root', requestId: 'next' });
+        expect(mock.update.mock.calls[0][6]).toEqual({ sessionId: 'root', seq: 12 });
+    });
     it.each([
         { thinking: true }, { hasPendingLocalMessages: true }, { agentState: { turnStatus: { status: 'running' } } },
         { agentState: { queuedMessages: 1 } }, { agentState: { requests: { approval: {} } } },

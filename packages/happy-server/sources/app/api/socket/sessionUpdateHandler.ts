@@ -3,7 +3,9 @@ import { activityCache } from "@/app/presence/sessionCache";
 import { buildNewMessageUpdate, buildSessionActivityEphemeral, buildUpdateSessionUpdate, ClientConnection, eventRouter } from "@/app/events/eventRouter";
 import { db } from "@/storage/db";
 import { allocateSessionSeqBatch, allocateUserSeq, allocateUserSeqBatch } from "@/storage/seq";
-import { inTx } from "@/storage/inTx";
+import { afterTx, inTx } from "@/storage/inTx";
+import { ConversationSourceGuardSchema, ConversationWriteGuardSchema } from '@slopus/happy-wire';
+import { checkConversationWrite, ConversationWriteError, lockConversationRows, sameEncryptedContent } from '@/app/session/conversationWriteFence';
 import { AsyncLock } from "@/utils/lock";
 import { log } from "@/utils/log";
 import { randomKeyNaked } from "@/utils/randomKeyNaked";
@@ -11,71 +13,47 @@ import { Socket } from "socket.io";
 
 export function sessionUpdateHandler(userId: string, socket: Socket, connection: ClientConnection) {
     const labels = getMetricsLabelsFromSocket(socket);
-    socket.on('update-metadata', async (data: any, callback: (response: any) => void) => {
+    socket.on('update-metadata', async (data: any, callback?: (response: any) => void) => {
         try {
-            const { sid, metadata, expectedVersion } = data;
-
-            // Validate input
-            if (!sid || typeof metadata !== 'string' || typeof expectedVersion !== 'number') {
-                if (callback) {
-                    callback({ result: 'error' });
-                }
+            const { sid, metadata, expectedVersion, fenceProtocolVersion } = data ?? {};
+            if (typeof sid !== 'string' || !sid || typeof metadata !== 'string' || !Number.isSafeInteger(expectedVersion) || expectedVersion < 0 ||
+                (connection.connectionType === 'session-scoped' && connection.sessionId !== sid)) {
+                callback?.({ result: 'error' });
                 return;
             }
-
-            // Resolve session
-            const session = await db.session.findUnique({
-                where: { id: sid, accountId: userId }
-            });
-            if (!session) {
-                return;
-            }
-
-            // Check version
-            if (session.metadataVersion !== expectedVersion) {
-                callback({ result: 'version-mismatch', version: session.metadataVersion, metadata: session.metadata });
-                return null;
-            }
-
-            // Update metadata
-            const { count } = await db.session.updateMany({
-                where: { id: sid, metadataVersion: expectedVersion },
-                data: {
-                    metadata: metadata,
-                    metadataVersion: expectedVersion + 1
+            const source = data.conversationSource === undefined ? undefined : ConversationSourceGuardSchema.safeParse(data.conversationSource);
+            if (source && !source.success) { callback?.({ result: 'error', message: 'invalid-conversation-source' }); return; }
+            const conversationSource = source?.data;
+            const result = await inTx(async tx => {
+                const rows = await lockConversationRows(tx, userId, [sid, ...(conversationSource ? [conversationSource.sessionId] : [])]);
+                const session = rows.get(sid)!;
+                if (connection.connectionType !== 'session-scoped' && session.conversationWriteRootSessionId === sid && fenceProtocolVersion !== 1) {
+                    return { result: 'error', message: 'conversation-fence-upgrade-required' };
                 }
+                if (conversationSource) {
+                    const currentSource = rows.get(conversationSource.sessionId)!;
+                    if ((conversationSource.sessionId !== sid && currentSource.conversationWriteRootSessionId !== sid) || currentSource.seq !== conversationSource.seq) {
+                        return { result: 'error', message: 'conversation-source-changed' };
+                    }
+                }
+                if (session.metadataVersion !== expectedVersion) return { result: 'version-mismatch', version: session.metadataVersion, metadata: session.metadata };
+                await tx.session.update({ where: { id: sid }, data: { metadata, metadataVersion: { increment: 1 } }, select: { id: true } });
+                const [updSeq] = await allocateUserSeqBatch(userId, 1, tx);
+                const updatePayload = buildUpdateSessionUpdate(sid, updSeq, randomKeyNaked(12), { value: metadata, version: expectedVersion + 1 });
+                afterTx(tx, () => eventRouter.emitUpdate({ userId, payload: updatePayload, recipientFilter: { type: 'all-interested-in-session', sessionId: sid } }));
+                return { result: 'success', version: expectedVersion + 1, metadata };
             });
-            if (count === 0) {
-                callback({ result: 'version-mismatch', version: session.metadataVersion, metadata: session.metadata });
-                return null;
-            }
-
-            // Generate session metadata update
-            const updSeq = await allocateUserSeq(userId);
-            const metadataUpdate = {
-                value: metadata,
-                version: expectedVersion + 1
-            };
-            const updatePayload = buildUpdateSessionUpdate(sid, updSeq, randomKeyNaked(12), metadataUpdate);
-            eventRouter.emitUpdate({
-                userId,
-                payload: updatePayload,
-                recipientFilter: { type: 'all-interested-in-session', sessionId: sid }
-            });
-
-            // Send success response with new version via callback
-            callback({ result: 'success', version: expectedVersion + 1, metadata: metadata });
+            callback?.(result);
         } catch (error) {
             log({ module: 'websocket', level: 'error' }, `Error in update-metadata: ${error}`);
-            if (callback) {
-                callback({ result: 'error' });
-            }
+            callback?.({ result: 'error', ...(error instanceof ConversationWriteError ? { message: error.message } : {}) });
         }
     });
 
     socket.on('update-state', async (data: any, callback: (response: any) => void) => {
         try {
             const { sid, agentState, expectedVersion } = data;
+            if (connection.connectionType === 'session-scoped' && connection.sessionId !== sid) { callback?.({ result: 'error' }); return; }
 
             // Validate input
             if (!sid || (typeof agentState !== 'string' && agentState !== null) || typeof expectedVersion !== 'number') {
@@ -162,6 +140,7 @@ export function sessionUpdateHandler(userId: string, socket: Socket, connection:
             }
 
             const { sid, thinking } = data;
+            if (connection.connectionType === 'session-scoped' && connection.sessionId !== sid) return;
 
             // Check session validity using cache
             const isValid = await activityCache.isSessionValid(sid, userId);
@@ -185,63 +164,41 @@ export function sessionUpdateHandler(userId: string, socket: Socket, connection:
     });
 
     const receiveMessageLock = new AsyncLock();
-    socket.on('message', async (data: any) => {
+    socket.on('message', async (data: any, callback?: (response: any) => void) => {
         await receiveMessageLock.inLock(async () => {
             try {
                 websocketEventsCounter.inc({ event_type: 'message', ...labels });
-                const { sid, message, localId } = data;
-
-                log({ module: 'websocket' }, `Received message from socket ${socket.id}: sessionId=${sid}, messageLength=${message.length} bytes, connectionType=${connection.connectionType}, connectionSessionId=${connection.connectionType === 'session-scoped' ? connection.sessionId : 'N/A'}`);
-
-                // Resolve session
-                const session = await db.session.findUnique({
-                    where: { id: sid, accountId: userId }
-                });
-                if (!session) {
-                    return;
-                }
-                let useLocalId = typeof localId === 'string' ? localId : null;
-
-                // Create encrypted message
-                const msgContent: PrismaJson.SessionMessageContent = {
-                    t: 'encrypted',
-                    c: message
-                };
-
-                const committed = await inTx(async (tx) => {
-                    // Share REST's per-session lock before deduplication and
-                    // allocation. No later sequence may commit before this body.
-                    await tx.session.update({
-                        where: { id: sid, accountId: userId },
-                        data: { seq: { increment: 0 } },
-                        select: { id: true }
-                    });
+                const { sid, message, localId } = data ?? {};
+                if (typeof sid !== 'string' || !sid || typeof message !== 'string') { callback?.({ result: 'error', status: 400 }); return; }
+                const nativeProducer = connection.connectionType === 'session-scoped';
+                if (nativeProducer && connection.sessionId !== sid) { callback?.({ result: 'error', status: 403 }); return; }
+                const parsedGuard = data.conversationGuard === undefined ? undefined : ConversationWriteGuardSchema.safeParse(data.conversationGuard);
+                if (parsedGuard && !parsedGuard.success) { callback?.({ result: 'error', status: 400 }); return; }
+                const guard = parsedGuard?.data;
+                const useLocalId = typeof localId === 'string' && localId.length > 0 ? localId : null;
+                const committed = await inTx(async tx => {
+                    const rows = await lockConversationRows(tx, userId, [sid]);
                     if (useLocalId) {
-                        const existing = await tx.sessionMessage.findFirst({
-                            where: { sessionId: sid, localId: useLocalId }
-                        });
-                        if (existing) return null;
+                        const existing = await tx.sessionMessage.findFirst({ where: { sessionId: sid, localId: useLocalId } });
+                        if (existing) {
+                            const exactContentRequired = nativeProducer || Boolean(rows.get(sid)!.conversationWriteRootSessionId) || guard !== undefined;
+                            if (exactContentRequired && !sameEncryptedContent(existing.content, message)) throw new ConversationWriteError(409, 'message-local-id-conflict');
+                            return { msg: existing, created: false };
+                        }
                     }
+                    // Native producers are authenticated to their own session;
+                    // their opaque output never inherits account outbox authority.
+                    if (!nativeProducer) checkConversationWrite(rows, sid, guard);
                     const [msgSeq] = await allocateSessionSeqBatch(sid, 1, tx);
-                    const msg = await tx.sessionMessage.create({
-                        data: { sessionId: sid, seq: msgSeq, content: msgContent, localId: useLocalId }
-                    });
+                    const msg = await tx.sessionMessage.create({ data: { sessionId: sid, seq: msgSeq, content: { t: 'encrypted', c: message }, localId: useLocalId } });
                     const [updSeq] = await allocateUserSeqBatch(userId, 1, tx);
-                    return { msg, updSeq };
+                    afterTx(tx, () => eventRouter.emitUpdate({ userId, payload: buildNewMessageUpdate(msg, sid, updSeq, randomKeyNaked(12)), recipientFilter: { type: 'all-interested-in-session', sessionId: sid }, skipSenderConnection: connection }));
+                    return { msg, created: true };
                 });
-                if (!committed) return;
-                const { msg, updSeq } = committed;
-
-                // Emit new message update to relevant clients
-                const updatePayload = buildNewMessageUpdate(msg, sid, updSeq, randomKeyNaked(12));
-                eventRouter.emitUpdate({
-                    userId,
-                    payload: updatePayload,
-                    recipientFilter: { type: 'all-interested-in-session', sessionId: sid },
-                    skipSenderConnection: connection
-                });
+                callback?.({ result: 'success', id: committed.msg.id, seq: committed.msg.seq, localId: committed.msg.localId });
             } catch (error) {
                 log({ module: 'websocket', level: 'error' }, `Error in message handler: ${error}`);
+                callback?.({ result: 'error', status: error instanceof ConversationWriteError ? error.status : 500, ...(error instanceof ConversationWriteError ? { message: error.message } : {}) });
             }
         });
     });
@@ -252,6 +209,7 @@ export function sessionUpdateHandler(userId: string, socket: Socket, connection:
     }) => {
         try {
             const { sid, time } = data;
+            if (connection.connectionType === 'session-scoped' && connection.sessionId !== sid) return;
             let t = time;
             if (typeof t !== 'number') {
                 return;

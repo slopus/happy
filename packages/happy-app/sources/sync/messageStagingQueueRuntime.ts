@@ -69,21 +69,30 @@ export const messageStagingQueue = createMessageStagingQueue({
             } } : {}),
         };
     },
-    async send(message) {
+    async send(message, rememberTransport) {
         const credentials = sync.getCredentials();
         const modelText = canvasReviewModelText(message);
         const withReview = modelText !== message.text;
         const { draftText, fileReference } = message;
         const draftDisplay = draftText === '' && fileReference ? '@ ' + fileReference.path.split('/').pop() : draftText;
         const displayText = message.displayText ?? draftDisplay ?? (withReview ? message.text : undefined);
-        return sync.sendMessage(message.sessionId, modelText, {
+        const receipt = await sync.sendMessage(message.sessionId, modelText, {
             source: 'chat', attachments: message.attachments, modeMeta: message.modeMeta,
+            deferSending: true,
             ...(message.annotationReview ? { annotationReview: message.annotationReview } : {}),
             // sendMessage omits empty display strings. Keep attachment-only
             // review instructions out of the visible conversation as well.
             ...(displayText !== undefined ? { displayText: withReview && !displayText ? ' ' : displayText } : {}),
             isCurrent: () => accountRuntimeCurrent() && sync.getCredentials() === credentials,
         });
+        if (!receipt.transportEnvelope) throw new Error('Prepared delivery proof is unavailable');
+        try { await rememberTransport(receipt.transportEnvelope); }
+        catch (error) { sync.discardDeferredStagedOutbox(receipt); throw error; }
+        if (!accountRuntimeCurrent() || sync.getCredentials() !== credentials) throw new Error('Account changed');
+        return sync.deliverStagedOutbox(message.sessionId, receipt.transportEnvelope);
+    },
+    async discard(message) {
+        if (message.transportEnvelope) await sync.discardBlockedStagedOutbox(message.sessionId, message.transportEnvelope);
     },
     async steer(message, expectedTurnId) {
         const credentials = sync.getCredentials();

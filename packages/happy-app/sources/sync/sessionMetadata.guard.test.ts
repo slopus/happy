@@ -12,6 +12,14 @@ const update = (value: Metadata) => (value.lastUserMessageAt ?? 0) >= 20 ? value
 
 describe('user activity metadata ownership', () => {
     beforeEach(() => vi.clearAllMocks());
+    it('advertises required-fence metadata support and preserves the original source seq across CAS retries', async () => {
+        mocks.emit.mockResolvedValueOnce({ result: 'version-mismatch', version: 5, metadata: encode(metadata) });
+        mocks.emit.mockImplementationOnce(async (_event, payload) => ({ result: 'success', version: 6, metadata: payload.metadata }));
+        await updateEncryptedSessionMetadata('session', metadata, 1, crypto(), update, 3, () => {}, { sessionId: 'source', seq: 7 });
+        expect(mocks.emit.mock.calls.map(call => ({ protocol: call[1].fenceProtocolVersion, source: call[1].conversationSource }))).toEqual([
+            { protocol: 1, source: { sessionId: 'source', seq: 7 } }, { protocol: 1, source: { sessionId: 'source', seq: 7 } },
+        ]);
+    });
     it('keeps newer worker fields through an older reader projection and a successful user-clock CAS without a conflict', async () => {
         const serverMetadata = { ...metadata,
             capabilities: { delegation: 1, regenerateTitle: true, futureWorkerProtocol: { version: 2 } },

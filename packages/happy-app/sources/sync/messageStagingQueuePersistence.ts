@@ -74,9 +74,11 @@ export const messageStagingPersistence = {
             const value = JSON.parse(mmkv?.getString('queue-v1') ?? 'null');
             if (value && Array.isArray(value.messages) && value.barriers && typeof value.barriers === 'object'
                 && !Array.isArray(value.barriers)
-                && Object.values(value.barriers).every((b: any) => b && typeof b.sawRunning === 'boolean' && (b.turnId === undefined || typeof b.turnId === 'string'))
+                && Object.values(value.barriers).every((b: any) => b && typeof b.sawRunning === 'boolean' && (b.turnId === undefined || typeof b.turnId === 'string')
+                    && (b.messageId === undefined || typeof b.messageId === 'string'))
                 && value.messages.every((m: any) => m && typeof m.id === 'string' && typeof m.sessionId === 'string'
                     && (m.preparedText === undefined || typeof m.preparedText === 'string') && typeof m.text === 'string' && (m.draftText === undefined || typeof m.draftText === 'string')
+                    && (m.transportEnvelope === undefined || typeof m.transportEnvelope === 'string')
                     && (m.displayText === undefined || typeof m.displayText === 'string')
                     && (m.expiredAttachmentIds === undefined || (Array.isArray(m.expiredAttachmentIds) && m.expiredAttachmentIds.every((id: unknown) => typeof id === 'string')))
                     && (m.annotations === undefined || (Array.isArray(m.annotations) && m.annotations.every(isAnnotation)))

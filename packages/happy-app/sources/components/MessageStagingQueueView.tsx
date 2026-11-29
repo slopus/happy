@@ -1,3 +1,4 @@
+import { canSteerProjectedStagedMessage } from '@/sync/conversationStagingProjection';
 import { parseComposerDraft, composerReferenceDisplay } from '@/sync/composerReferences';
 import * as React from 'react';
 import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native';
@@ -10,6 +11,7 @@ import { availableStagedAttachments, expiredStagedAttachments, canSendStagedMess
 export function MessageStagingQueueView(props: {
     messages: StagingSnapshot['messages'];
     session: StagingSession;
+    executionSessionId?: string;
     onSteer: (id: string) => void;
     onRemove: (id: string) => void;
     onEdit: (message: StagedMessage) => void;
@@ -20,6 +22,9 @@ export function MessageStagingQueueView(props: {
     const unavailableHint = busy && !props.session.supportsSteer ? t('messageQueue.steerUnavailable') : t('messageQueue.steerHint');
     const sendNowLabel = busy ? t('messageQueue.steerDuringTurn') : t('messageQueue.steer');
     const sending = props.messages.some(m => m.status === 'sending');
+    const canSteer = (message: StagedMessage) => !sending
+        && (props.executionSessionId === undefined || canSteerProjectedStagedMessage(message, props.executionSessionId))
+        && canSendStagedMessageNow(message, props.session);
     return <View style={styles.container} testID="message-staging-queue">
         <Text style={styles.heading}>{t('messageQueue.title')} · {props.messages.length}</Text>
         <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
@@ -32,8 +37,8 @@ export function MessageStagingQueueView(props: {
                 </View>
                 {message.status === 'sending' ? <ActivityIndicator accessibilityLabel={t('messageQueue.sending')} color={theme.colors.textSecondary} /> : <>
                     <Pressable accessibilityRole="button" accessibilityLabel={sendNowLabel} accessibilityHint={unavailableHint}
-                        disabled={sending || !canSendStagedMessageNow(message, props.session)} onPress={() => props.onSteer(message.id)}
-                        style={({ pressed }) => [styles.action, pressed && styles.pressed, (sending || !canSendStagedMessageNow(message, props.session)) && styles.disabled]}>
+                        disabled={!canSteer(message)} onPress={() => { if (canSteer(message)) props.onSteer(message.id); }}
+                        style={({ pressed }) => [styles.action, pressed && styles.pressed, !canSteer(message) && styles.disabled]}>
                         <Ionicons name="return-down-forward-outline" size={18} color={theme.colors.textSecondary} />
                         <Text style={styles.secondary}>{sendNowLabel}</Text>
                     </Pressable>

@@ -1413,6 +1413,8 @@ export const ja: TranslationStructure = {
     },
 
     session: {
+        agentSwitchUpgradeRequired: projectGoalsBase.session.agentSwitchUpgradeRequired,
+        agentSwitchScheduledBinding: projectGoalsBase.session.agentSwitchScheduledBinding,
         conversationActionUnavailable: "会話履歴を読み込めないか、変更されています。再読み込みして、もう一度お試しください。",
         conversationDeletePending: "この会話の削除を完了してから、他の操作を行ってください。",
         conversationDeletePlanInvalid: "保存された削除計画に不整合があります。これ以上のセッションは削除していません。",

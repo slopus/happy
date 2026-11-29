@@ -1,5 +1,6 @@
 vi.mock('@/components/delegation/RoleDetailPanel', () => ({ RoleDetailPanel: 'RoleDetailPanel' }));
 vi.mock('@/hooks/useRoleConfigurationReturn', () => ({ useRoleConfigurationReturn: () => null }));
+vi.mock('@/sync/conversationWriteFence', () => ({ enrollConversationWriteFence: vi.fn() }));
 import * as React from 'react';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -666,8 +667,10 @@ describe('SessionView Agent-space boundary', () => {
             expect(mocks.stageSessionMessage).toHaveBeenLastCalledWith('session-1', `queued-${index}`, undefined, 'queue');
             expect(draft).toBe('');
             if (index === 0) {
+                (mocks.stagingSnapshot.messages as any[]).push({ id: 'queued-0', sessionId: 'session-1', text: 'queued-0', modeMeta: {}, status: 'queued' });
                 act(() => renderer.root.findByType(MessageStagingQueueView).props.onSteer('queued-0'));
                 expect(mocks.steerStagedMessage).toHaveBeenCalledExactlyOnceWith('queued-0');
+                mocks.stagingSnapshot.messages.length = 0;
             }
         }
         expect(mocks.stageSessionMessage).toHaveBeenCalledTimes(3);

@@ -1411,6 +1411,8 @@ export const pt: TranslationStructure = {
     },
 
     session: {
+        agentSwitchUpgradeRequired: projectGoalsBase.session.agentSwitchUpgradeRequired,
+        agentSwitchScheduledBinding: projectGoalsBase.session.agentSwitchScheduledBinding,
         conversationActionUnavailable: "O histórico da conversa está indisponível ou foi alterado. Recarregue e tente novamente.",
         conversationDeletePending: "Conclua a exclusão desta conversa antes de fazer outras alterações.",
         conversationDeletePlanInvalid: "O plano de exclusão salvo é inconsistente. Nenhuma outra sessão foi excluída.",

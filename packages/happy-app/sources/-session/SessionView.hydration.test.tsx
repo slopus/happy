@@ -7,11 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error react-test-renderer does not publish declarations.
 import TestRenderer from 'react-test-renderer';
 import { SessionView } from './SessionView';
+import { messageStagingQueue } from '@/sync/messageStagingQueueRuntime';
+import { initializeMessageStagingPersistence } from '@/sync/messageStagingQueuePersistence';
+import { Modal } from '@/modal';
 vi.mock('@/components/goalBoard/SessionWorkspaceLink', () => ({ SessionWorkspaceLink: 'SessionWorkspaceLink' }));
 vi.mock('@/components/delegation/DelegationPanel', () => ({ DelegationAssistantBar: () => null, DelegationInspectorPanel: 'DelegationInspectorPanel' }));
 import { SessionRouteAbandonedError, SessionRouteCoordinationError, SessionRouteOwnership } from '@/sync/sessionRouteOwnership';
 
 const mocks = vi.hoisted(() => ({
+    discardBlockedStagedOutbox: vi.fn(async () => {}),
     abandonSessionRoute: vi.fn(),
     beginSessionRoute: vi.fn(),
     isSessionRouteOwner: vi.fn(),
@@ -111,7 +115,7 @@ vi.mock('@react-navigation/native', async () => {
 });
 
 vi.mock('@/sync/storage', () => ({
-    storage: { subscribe: (listener: () => void) => { mocks.sessionListeners.add(listener); return () => { mocks.sessionListeners.delete(listener); }; }, getState: () => ({ sessions: mocks.conversationSessions ?? (mocks.session ? { [mocks.session.id]: mocks.session } : {}), currentViewingSessionId: mocks.currentViewingSessionId, setCurrentViewingSession: mocks.setCurrentViewingSession }) },
+    storage: { subscribe: (listener: () => void) => { mocks.sessionListeners.add(listener); return () => { mocks.sessionListeners.delete(listener); }; }, getState: () => ({ applyPendingMessageSessions: vi.fn(), sessions: mocks.conversationSessions ?? (mocks.session ? { [mocks.session.id]: mocks.session } : {}), currentViewingSessionId: mocks.currentViewingSessionId, setCurrentViewingSession: mocks.setCurrentViewingSession }) },
     useIsDataReady: () => true,
     useSocketStatus: () => ({ status: 'connected' }),
     useLocalSetting: (key: string) => key === 'sidebarOrganization' ? { lists: [], tags: [], sessions: {} } : false,
@@ -134,6 +138,8 @@ vi.mock('@/sync/storage', () => ({
 vi.mock('@/sync/conversationSwitch', () => ({ repairCommittedConversationMembership: mocks.repairMembership, recoverConversationSwitch: vi.fn() }));
 vi.mock('@/sync/sync', () => ({
     sync: {
+        getCredentials: () => null,
+        discardBlockedStagedOutbox: mocks.discardBlockedStagedOutbox,
         abandonSessionRoute: mocks.abandonSessionRoute,
         beginSessionRoute: mocks.beginSessionRoute,
         isSessionRouteOwner: mocks.isSessionRouteOwner,
@@ -151,7 +157,7 @@ vi.mock('@/sync/sync', () => ({
 vi.mock('@/sync/gitStatusSync', () => ({ gitStatusSync: { getSync: vi.fn() } }));
 vi.mock('@/sync/ops', () => ({ sessionAbort: vi.fn() }));
 vi.mock('@/sync/imageViewer', () => ({ imageViewer: { open: vi.fn() } }));
-vi.mock('@/modal', () => ({ Modal: { alert: vi.fn(), show: vi.fn() } }));
+vi.mock('@/modal', () => ({ Modal: { alert: vi.fn(), show: vi.fn(), confirm: vi.fn(async () => true) } }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('@/utils/platform', () => ({ isRunningOnMac: () => false }));
 vi.mock('@/utils/responsive', () => ({
@@ -175,6 +181,7 @@ vi.mock('@/utils/sessionUtils', () => ({
     formatPathRelativeToHome: (path: string) => path,
     getResumeCommandBlock: () => null,
     getSessionName: () => 'Session',
+    resolveSessionState: () => ({ isConnected: false, state: 'idle' }),
     useSessionStatus: () => ({
         isConnected: false, state: 'disconnected', statusColor: '#aaa', statusDotColor: '#aaa',
         statusText: 'Offline', isPulsing: false,
@@ -1040,6 +1047,68 @@ describe('SessionView deep-link hydration', () => {
             delete (globalThis as { __happySessionCriticalPathProbe?: unknown }).__happySessionCriticalPathProbe;
         }
     });
+    it('keeps failed committed-source drafts visible and editable from the root after handoff, excluding foreign and cancelled candidates', async () => {
+        const base = { seq: 1, active: true, activeAt: 10, createdAt: 1, updatedAt: 10, metadataVersion: 1, agentState: null, agentStateVersion: 0, thinking: false, thinkingAt: 0 };
+        const identity = { path: '/test', machineId: 'machine', host: 'test' };
+        mocks.messagesLoaded = true;
+        mocks.conversationSessions = {
+            root: { ...base, id: 'root', metadata: { ...identity, conversationActiveSessionId: 'current' } },
+            history: { ...base, id: 'history', metadata: { ...identity, conversationRootSessionId: 'root', continuationOfSessionId: 'root' } },
+            current: { ...base, id: 'current', metadata: { ...identity, conversationRootSessionId: 'root', continuationOfSessionId: 'history' } },
+            cancelled: { ...base, id: 'cancelled', metadata: { ...identity, conversationRootSessionId: 'root', continuationOfSessionId: 'root' } },
+        };
+        const items = ['root', 'history', 'current', 'cancelled', 'foreign'].map(sessionId => ({ id: 'staged-' + sessionId, sessionId, text: 'prepared private body', draftText: 'original ' + sessionId, modeMeta: {}, status: 'failed' as const }));
+        await initializeMessageStagingPersistence();
+        messageStagingQueue.restore({ messages: items, barriers: {} });
+        const setText = vi.fn();
+        let renderer: any;
+        try {
+            await act(async () => { renderer = TestRenderer.create(<SessionView id="root" />, { createNodeMock: (node: any) => node.type === 'MessageComposer' ? { getText: () => '', setTextAndSelection: setText, focus: vi.fn() } : null }); });
+            await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+            expect(renderer.root.findByType('MessageComposer').props.sessionId).toBe('current');
+            for (const id of ['root', 'history', 'current']) expect(renderer.root.findAllByProps({ testID: 'queued-message-staged-' + id }).length).toBeGreaterThan(0);
+            for (const id of ['cancelled', 'foreign']) expect(renderer.root.findAllByProps({ testID: 'queued-message-staged-' + id })).toHaveLength(0);
+            const old = renderer.root.findByProps({ testID: 'queued-message-staged-history' });
+            const actions = old.findAllByType('Pressable');
+            expect(actions.find((node: any) => node.props.accessibilityLabel === 'messageQueue.steer').props.disabled).toBe(true);
+            expect(actions.some((node: any) => node.props.accessibilityLabel === 'common.delete')).toBe(true);
+            await act(async () => { await actions.find((node: any) => node.props.accessibilityLabel === 'messageQueue.edit').props.onPress(); });
+            expect(Modal.alert).not.toHaveBeenCalled();
+            expect(Modal.confirm).not.toHaveBeenCalled();
+            expect(messageStagingQueue.getSnapshot().messages.some(message => message.id === 'staged-history')).toBe(false);
+            expect(setText).toHaveBeenCalledWith('original history', { start: 16, end: 16 });
+            expect(messageStagingQueue.getSnapshot().messages.some(message => message.id === 'staged-foreign')).toBe(true);
+        } finally { act(() => renderer?.unmount()); await messageStagingQueue.clear(); }
+    });
+
+    it.each([false, true])('warns before taking back an unknown delivery and preserves it when cancelled (confirm=%s)', async confirmed => {
+        mocks.messagesLoaded = true;
+        mocks.session = { id: 'unknown-delivery', seq: 1, active: true, activeAt: 10, createdAt: 1, updatedAt: 10, metadataVersion: 1, agentState: null, agentStateVersion: 0, thinking: false, thinkingAt: 0, metadata: { path: '/test', host: 'test' } };
+        const original = { id: 'unknown-draft', sessionId: 'unknown-delivery', text: 'private prepared body', draftText: 'raw unknown draft', transportEnvelope: 'sealed-transport', deliveryUncertain: true, modeMeta: {}, status: 'failed' as const };
+        await initializeMessageStagingPersistence();
+        messageStagingQueue.restore({ messages: [original], barriers: {} });
+        vi.mocked(Modal.confirm).mockResolvedValue(confirmed);
+        const setText = vi.fn();
+        let renderer: any;
+        try {
+            await act(async () => { renderer = TestRenderer.create(<SessionView id="unknown-delivery" />, { createNodeMock: (node: any) => node.type === 'MessageComposer' ? { getText: () => '', setTextAndSelection: setText, focus: vi.fn() } : null }); });
+            await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+            const row = renderer.root.findByProps({ testID: 'queued-message-unknown-draft' });
+            await act(async () => { row.findAllByType('Pressable').find((node: any) => node.props.accessibilityLabel === 'messageQueue.edit').props.onPress(); });
+            expect(Modal.confirm).toHaveBeenCalledWith('messageQueue.title', 'messageQueue.failed');
+            if (confirmed) {
+                expect(Modal.alert).not.toHaveBeenCalled();
+                expect(messageStagingQueue.getSnapshot().messages).toEqual([]);
+                expect(mocks.discardBlockedStagedOutbox).toHaveBeenCalledWith('unknown-delivery', 'sealed-transport');
+                expect(setText).toHaveBeenCalledWith('raw unknown draft', { start: 17, end: 17 });
+            } else {
+                expect(setText).not.toHaveBeenCalled();
+                expect(mocks.discardBlockedStagedOutbox).not.toHaveBeenCalled();
+                expect(messageStagingQueue.getSnapshot().messages).toEqual([original]);
+            }
+        } finally { act(() => renderer?.unmount()); await messageStagingQueue.clear(); }
+    });
+
     it('routes a stable logical chat to its active execution session and remounts on handoff', async () => {
         const base = { seq: 1, active: true, activeAt: 10, createdAt: 1, updatedAt: 10, metadataVersion: 1, agentState: null, agentStateVersion: 0, thinking: false, thinkingAt: 0 };
         mocks.messagesLoaded = true;

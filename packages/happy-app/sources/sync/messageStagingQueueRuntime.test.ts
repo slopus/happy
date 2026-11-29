@@ -19,7 +19,10 @@ vi.mock('./messageStagingQueuePersistence', () => ({
     getMessageStagingNamespace: () => 'account-a-tab',
 }));
 vi.mock('./storage', () => ({ storage: { getState: () => mocks.state } }));
-vi.mock('./sync', () => ({ sync: { getCredentials: () => mocks.credentials, sendMessage: mocks.send, prepareComposerMessage: mocks.prepare } }));
+vi.mock('./sync', () => ({ sync: { getCredentials: () => mocks.credentials,
+    sendMessage: async (...args: any[]) => (await (mocks.send as any)(...args)) ?? { type: 'queued', sessionId: args[0], localIds: ['original'], transportEnvelope: 'sealed-proof' },
+    deliverStagedOutbox: async () => {}, discardBlockedStagedOutbox: async () => {}, discardDeferredStagedOutbox: () => {},
+    prepareComposerMessage: mocks.prepare } }));
 vi.mock('./ops', () => ({ sessionSteer: vi.fn() }));
 vi.mock('./messageMeta', () => ({ resolveMessageModeMeta: () => ({}) }));
 
@@ -108,7 +111,7 @@ describe('workspace context in the real staging runtime', () => {
         await stageSessionMessage('workspace', 'original\n[Workspace file context]', undefined, 'queue', { draftText: 'original', fileReference });
         const queued = messageStagingQueue.getSnapshot().messages.find(message => message.sessionId === 'workspace');
         expect(queued?.text).toContain('[Workspace file context]');
-        const recovered = messageStagingQueue.take(queued!.id);
+        const recovered = await messageStagingQueue.take(queued!.id);
         expect(recovered).toMatchObject({ draftText: 'original', fileReference });
     });
 });

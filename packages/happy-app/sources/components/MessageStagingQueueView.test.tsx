@@ -64,3 +64,20 @@ it('preserves healthy recovered image previews while identifying a different mis
     expect(renderer.root.findAllByType('Pressable')[0].props.disabled).toBe(true);
     act(() => renderer.unmount());
 });
+
+it('does not offer Send now for a historical source using the active target state, while retaining edit and delete', () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const original = { id: 'historical', sessionId: 'old-source', text: 'original body', draftText: 'editable draft', modeMeta: {}, status: 'failed' as const };
+    const onSteer = vi.fn(), onEdit = vi.fn(), onRemove = vi.fn();
+    let renderer: any;
+    act(() => { renderer = TestRenderer.create(<MessageStagingQueueView executionSessionId="active-target" messages={[original]} session={{ connected: true, state: 'idle' }} onEdit={onEdit} onSteer={onSteer} onRemove={onRemove} />); });
+    const actions = renderer.root.findAllByType('Pressable');
+    expect(actions[0].props.disabled).toBe(true);
+    act(() => actions[0].props.onPress());
+    expect(onSteer).not.toHaveBeenCalled();
+    act(() => actions.find((node: any) => node.props.accessibilityLabel === 'messageQueue.edit').props.onPress());
+    expect(onEdit).toHaveBeenCalledWith(original);
+    act(() => actions.find((node: any) => node.props.accessibilityLabel === 'common.delete').props.onPress());
+    expect(onRemove).toHaveBeenCalledWith('historical');
+    act(() => renderer.unmount());
+});

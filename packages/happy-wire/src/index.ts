@@ -34,3 +34,4 @@ export * from './delegation';
 export * from './motionWorkbench';
 
 export * from './antigravityModelCatalog';
+export * from './conversationWriteFence';

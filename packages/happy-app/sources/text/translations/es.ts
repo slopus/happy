@@ -1412,6 +1412,8 @@ export const es: TranslationStructure = {
     },
 
     session: {
+        agentSwitchUpgradeRequired: projectGoalsBase.session.agentSwitchUpgradeRequired,
+        agentSwitchScheduledBinding: projectGoalsBase.session.agentSwitchScheduledBinding,
         conversationActionUnavailable: "El historial de la conversación no está disponible o ha cambiado. Vuelve a cargar e inténtalo de nuevo.",
         conversationDeletePending: "Termina de eliminar esta conversación antes de realizar otros cambios.",
         conversationDeletePlanInvalid: "El plan de eliminación guardado es incoherente. No se han eliminado más sesiones.",

@@ -1637,6 +1637,8 @@ export const ru: TranslationStructure = {
     },
 
     session: {
+        agentSwitchUpgradeRequired: projectGoalsBase.session.agentSwitchUpgradeRequired,
+        agentSwitchScheduledBinding: projectGoalsBase.session.agentSwitchScheduledBinding,
         conversationActionUnavailable: "История чата недоступна или изменилась. Перезагрузите чат и повторите попытку.",
         conversationDeletePending: "Завершите удаление этого чата перед другими действиями.",
         conversationDeletePlanInvalid: "Сохранённый план удаления содержит несоответствия. Другие сеансы не удалены.",

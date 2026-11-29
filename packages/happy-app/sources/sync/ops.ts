@@ -843,6 +843,7 @@ export async function sessionUpdateMetadata(
     update: (metadata: Metadata) => Metadata,
     maxRetries: number = 3,
     assertCurrent: () => void = () => {},
+    conversationSource?: import('@slopus/happy-wire').ConversationSourceGuard,
 ): Promise<{ version: number; metadata: Metadata }> {
     const sessionEncryption = sync.encryption.getSessionEncryption(sessionId);
     if (!sessionEncryption) {
@@ -856,6 +857,7 @@ export async function sessionUpdateMetadata(
         update,
         maxRetries,
         assertCurrent,
+        conversationSource,
     );
 }
 

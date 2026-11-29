@@ -17,7 +17,8 @@ vi.hoisted(() => {
     };
 });
 
-const mocks = vi.hoisted(() => ({ apiRequest: vi.fn(), updateMetadata: vi.fn(), fetchActive: vi.fn(), fetchPage: vi.fn(), fetchSnapshot: vi.fn(), machineRPC: vi.fn() }));
+const mocks = vi.hoisted(() => ({ apiRequest: vi.fn(), updateMetadata: vi.fn(), fetchActive: vi.fn(), fetchPage: vi.fn(), fetchSnapshot: vi.fn(), machineRPC: vi.fn(), enroll: vi.fn() }));
+vi.mock('./conversationWriteFence', () => ({ enrollConversationWriteFence: mocks.enroll }));
 vi.mock('./apiSessions', async importOriginal => ({
     ...await importOriginal<typeof import('./apiSessions')>(),
     fetchActiveSessionSnapshots: mocks.fetchActive,
@@ -123,6 +124,7 @@ function encryption() {
 }
 beforeEach(() => {
     vi.clearAllMocks();
+    mocks.enroll.mockResolvedValue(undefined);
     Object.assign(Platform, { OS: 'web' });
     subject.credentials = { token: 'synthetic-auth' };
     subject.encryption = encryption();
@@ -163,6 +165,18 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('real session writer composition', () => {
+    it('enrolls an existing converted conversation before an ordinary active-member send and fails closed on migration refusal', async () => {
+        await sync.ensureSessionHydrated('writer-session');
+        const child = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([
+            { ...child, id: 'root', metadata: { ...child.metadata!, conversationActiveSessionId: child.id } },
+            { ...child, metadata: { ...child.metadata!, conversationRootSessionId: 'root', continuationOfSessionId: 'root' } },
+        ]);
+        mocks.enroll.mockRejectedValueOnce(new Error('upgrade-required'));
+        await expect(sync.sendMessage(child.id, 'must not bypass lane enrollment')).rejects.toThrow('upgrade-required');
+        expect(mocks.enroll).toHaveBeenCalledWith('root', undefined);
+        expect(subject.pendingOutbox.size).toBe(0);
+    });
     it.each([undefined, 'wrong-request', 'reserved-request'])(
         'admits a reserved candidate only with its matching handoff request (%s)', async requestId => {
             await sync.ensureSessionHydrated('writer-session');
@@ -876,7 +890,8 @@ describe('real session writer composition', () => {
 
     it('retains delivery evidence after acknowledgement and viewport eviction', async () => {
         const { encrypted } = await continuationWriter();
-        await sync.sendMessage('writer-session', 'First');
+        const first = await sync.sendMessage('writer-session', 'First');
+        mocks.apiRequest.mockResolvedValueOnce({ ok: true, json: async () => ({ messages: first.localIds.map((localId, index) => ({ id: 'ack-' + index, localId, seq: index + 1, createdAt: 1, updatedAt: 1 })) }) });
         await subject.flushOutbox('writer-session');
         expect(subject.pendingOutbox.size).toBe(0);
         storage.setState({ sessionMessages: {} });
@@ -951,12 +966,12 @@ describe('real session writer composition', () => {
     it('does not lose a second queued send when an already in-flight flush acknowledges the first', async () => {
         await sync.ensureSessionHydrated('writer-session');
         vi.spyOn(subject, 'getSendSync').mockReturnValue({ invalidate: () => undefined });
-        await sync.sendMessage('writer-session', 'synthetic-first');
+        const first = await sync.sendMessage('writer-session', 'synthetic-first');
         const response = deferred<any>();
         mocks.apiRequest.mockReturnValue(response.promise);
         const flush = subject.flushOutbox('writer-session');
         await sync.sendMessage('writer-session', 'synthetic-second');
-        response.resolve({ ok: true, json: async () => ({ messages: [{ seq: 3 }] }) });
+        response.resolve({ ok: true, json: async () => ({ messages: [{ id: 'ack', localId: first.localIds[0], seq: 3, createdAt: 1, updatedAt: 1 }] }) });
         await flush;
         expect(subject.pendingOutbox.get('writer-session')).toHaveLength(1);
     });
@@ -1189,6 +1204,111 @@ describe('real session writer composition', () => {
 
 
 describe('confirmed user-send navigation clock', () => {
+    it('consumes only same-batch existing ACKs on a stale mixed response and lets later fresh messages pass the blocked prefix', async () => {
+        await sync.ensureSessionHydrated('writer-session');
+        vi.spyOn(subject, 'getSendSync').mockReturnValue({ invalidate: () => undefined });
+        const first = await sync.sendMessage('writer-session', 'first');
+        const second = await sync.sendMessage('writer-session', 'second');
+        // This suite normally uses one UUID; give the second transport its own identity.
+        const pending = subject.pendingOutbox.get('writer-session');
+        pending[1].localId = 'second-local-id';
+        mocks.apiRequest.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: 'conversation-write-fence-stale', messages: [
+            { id: 'already-accepted', localId: first.localIds[0], seq: 3, createdAt: 1, updatedAt: 1 },
+        ] }) });
+        await expect(subject.flushOutbox('writer-session')).rejects.toMatchObject({ deliveryUncertain: true });
+        expect(subject.pendingOutbox.get('writer-session')).toMatchObject([{ localId: 'second-local-id', blocked: 'conversation-write-fence-stale' }]);
+        expect(sync.hasPendingOutboxMessagesForSession('writer-session')).toBe(false);
+        await sync.sendMessage('writer-session', 'new explicit message');
+        const fresh = subject.pendingOutbox.get('writer-session')[1];
+        mocks.apiRequest.mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [{ id: 'fresh', localId: fresh.localId, seq: 4, createdAt: 2, updatedAt: 2 }] }) });
+        await subject.flushOutbox('writer-session');
+        const posted = JSON.parse(mocks.apiRequest.mock.calls.at(-1)![1].body).messages;
+        expect(posted).toHaveLength(1);
+        expect(posted[0].localId).not.toBe('second-local-id');
+        expect(subject.pendingOutbox.get('writer-session')).toHaveLength(1);
+        void second;
+    });
+    it('drops only a proven deferred receipt after a persistence failure and does not suppress the next continuation context', async () => {
+        await sync.ensureSessionHydrated('writer-session');
+        const current = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([{ ...current, metadata: { ...current.metadata!, continuationOfSessionId: 'parent', continuationContext: 'Project ORCHID' } }]);
+        const encryption = subject.encryption.getSessionEncryption('writer-session');
+        const encrypted = vi.spyOn(encryption, 'encryptRawRecord');
+        vi.spyOn(subject, 'getSendSync').mockReturnValue({ invalidate: () => undefined });
+        vi.spyOn(encryption, 'encryptRaw').mockImplementation(async (value: unknown) => JSON.stringify(value));
+        const receipt = await sync.sendMessage('writer-session', 'held draft', { deferSending: true });
+        expect(subject.continuationDeliveries.has('writer-session')).toBe(true);
+        sync.discardDeferredStagedOutbox(receipt);
+        expect(subject.pendingOutbox.has('writer-session')).toBe(false);
+        expect(subject.continuationDeliveries.has('writer-session')).toBe(false);
+        await sync.sendMessage('writer-session', 'explicit retry');
+        expect((encrypted.mock.calls.at(-1)![0] as any).meta.continuationContextSourceId).toBe('parent');
+    });
+    it('parks a network-unknown staged delivery so reconnect cannot automatically replay it after manual draft handling', async () => {
+        await sync.ensureSessionHydrated('writer-session');
+        const encryption = subject.encryption.getSessionEncryption('writer-session');
+        vi.spyOn(encryption, 'encryptRaw').mockImplementation(async (value: unknown) => JSON.stringify(value));
+        vi.spyOn(encryption, 'decryptRaw').mockImplementation(async (value: unknown) => JSON.parse(String(value)));
+        const receipt = await sync.sendMessage('writer-session', 'unknown delivery', { deferSending: true });
+        mocks.apiRequest.mockRejectedValueOnce(new Error('network-unknown'));
+        await expect(sync.deliverStagedOutbox(receipt.sessionId, receipt.transportEnvelope!)).rejects.toMatchObject({ deliveryUncertain: true });
+        expect(sync.hasPendingOutboxMessagesForSession(receipt.sessionId)).toBe(false);
+        const calls = mocks.apiRequest.mock.calls.length;
+        await sync.discardBlockedStagedOutbox(receipt.sessionId, receipt.transportEnvelope!);
+        await subject.flushOutbox(receipt.sessionId);
+        expect(mocks.apiRequest).toHaveBeenCalledTimes(calls);
+        expect(subject.pendingOutbox.get(receipt.sessionId)[0].blocked).toBe('local-message-delivery-unconfirmed');
+    });
+    it('does not mistake an unknown blocked first context for actual historical-context delivery on an explicit new submission', async () => {
+        await sync.ensureSessionHydrated('writer-session');
+        const current = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([{ ...current, metadata: { ...current.metadata!, continuationOfSessionId: 'parent', continuationContext: 'Project ORCHID' } }]);
+        const encryption = subject.encryption.getSessionEncryption('writer-session');
+        const encrypted = vi.spyOn(encryption, 'encryptRawRecord');
+        vi.spyOn(encryption, 'encryptRaw').mockImplementation(async (value: unknown) => JSON.stringify(value));
+        vi.spyOn(encryption, 'decryptRaw').mockImplementation(async (value: unknown) => JSON.parse(String(value)));
+        vi.spyOn(subject, 'getSendSync').mockReturnValue({ invalidate: () => undefined });
+        const receipt = await sync.sendMessage('writer-session', 'unknown first context', { deferSending: true });
+        mocks.apiRequest.mockRejectedValueOnce(new Error('before-server-acceptance-unknown'));
+        await expect(sync.deliverStagedOutbox(receipt.sessionId, receipt.transportEnvelope!)).rejects.toThrow();
+        await sync.discardBlockedStagedOutbox(receipt.sessionId, receipt.transportEnvelope!);
+        await sync.sendMessage('writer-session', 'new explicit request after reviewing history');
+        expect((encrypted.mock.calls.at(-1)![0] as any).meta.continuationContextSourceId).toBe('parent');
+        expect((encrypted.mock.calls.at(-1)![0] as any).content.text).toContain('ORCHID');
+    });
+    it('persists a session-key-sealed staged transport before allowing its POST and waits to update a fallback title until ACK', async () => {
+        await sync.ensureSessionHydrated('writer-session');
+        storage.getState().sessions['writer-session'].metadata!.summary = undefined;
+        const encryption = subject.encryption.getSessionEncryption('writer-session');
+        vi.spyOn(encryption, 'encryptRaw').mockImplementation(async (value: unknown) => JSON.stringify(value));
+        vi.spyOn(encryption, 'decryptRaw').mockImplementation(async (value: unknown) => JSON.parse(String(value)));
+        const title = vi.spyOn(sessionFallbackTitle, 'ensureSessionFallbackTitle').mockResolvedValue({ version: 2, metadata: storage.getState().sessions['writer-session'].metadata! });
+        const invalidation = vi.fn();
+        vi.spyOn(subject, 'getSendSync').mockReturnValue({ invalidate: invalidation });
+        const receipt = await sync.sendMessage('writer-session', 'durable user draft', { deferSending: true });
+        expect(receipt.transportEnvelope).toEqual(expect.any(String));
+        expect(invalidation).not.toHaveBeenCalled();
+        expect(title).not.toHaveBeenCalled();
+        mocks.apiRequest.mockResolvedValueOnce({ ok: true, json: async () => ({ messages: receipt.localIds.map((localId, index) => ({ id: 'server-' + index, localId, seq: index + 1, createdAt: 1, updatedAt: 1 })) }) });
+        await sync.deliverStagedOutbox(receipt.sessionId, receipt.transportEnvelope!);
+        expect(title).toHaveBeenCalledOnce();
+        expect(subject.pendingOutbox.has('writer-session')).toBe(false);
+    });
+    it.each(['web', 'android'])('keeps the original guarded bytes and IDs on %s after a delayed POST gets a routing conflict', async platform => {
+        Object.assign(Platform, { OS: platform });
+        await sync.ensureSessionHydrated('writer-session');
+        vi.spyOn(subject, 'getSendSync').mockReturnValue({ invalidate: () => undefined });
+        storage.getState().sessions['writer-session'].metadataVersion = 6;
+        await sync.sendMessage('writer-session', 'held before switching');
+        const original = structuredClone(subject.pendingOutbox.get('writer-session'));
+        expect(original[0].conversationGuard).toEqual({ rootSessionId: 'writer-session', rootMetadataVersion: 6, targetMetadataVersion: 6 });
+        storage.getState().sessions['writer-session'].metadataVersion = 8;
+        mocks.apiRequest.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: 'conversation-write-fence-stale', messages: [] }) });
+        await expect(subject.flushOutbox('writer-session')).rejects.toThrow('conversation-write-fence-stale');
+        expect(JSON.parse(mocks.apiRequest.mock.calls.at(-1)![1].body).messages).toEqual(original.map(({ localId, content, conversationGuard }: any) => ({ localId, content, conversationGuard })));
+        expect(subject.pendingOutbox.get('writer-session')).toEqual(original.map((message: any) => ({ ...message, blocked: 'conversation-write-fence-stale' })));
+        expect(subject.hasPendingOutboxMessages()).toBe(false);
+    });
     it('blocks stale message metadata until the shared ACP configuration request finishes', async () => {
         await sync.ensureSessionHydrated('writer-session');
         beginAgyConfig('writer-session');

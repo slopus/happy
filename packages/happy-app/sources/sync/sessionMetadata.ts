@@ -1,6 +1,7 @@
 import { apiSocket } from './apiSocket';
 import type { SessionEncryption } from './encryption/sessionEncryption';
 import type { Metadata } from './storageTypes';
+import type { ConversationSourceGuard } from '@slopus/happy-wire';
 
 type SessionMetadataUpdateResponse = {
     result: 'success' | 'version-mismatch' | 'error';
@@ -25,6 +26,7 @@ export async function updateEncryptedSessionMetadata(
     update: (metadata: Metadata) => Metadata,
     maxRetries: number = 3,
     assertCurrent: () => void = () => {},
+    conversationSource?: ConversationSourceGuard,
 ): Promise<{ version: number; metadata: Metadata }> {
     let currentVersion = expectedVersion;
     let currentMetadata = metadata;
@@ -42,6 +44,8 @@ export async function updateEncryptedSessionMetadata(
             sid: sessionId,
             expectedVersion: currentVersion,
             metadata: encryptedMetadata,
+            fenceProtocolVersion: 1,
+            ...(conversationSource ? { conversationSource } : {}),
         });
         assertCurrent();
 

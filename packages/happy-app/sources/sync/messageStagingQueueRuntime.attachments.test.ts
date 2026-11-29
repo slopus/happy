@@ -7,6 +7,8 @@ import type { AttachmentPreview } from './attachmentTypes';
 const mocks = vi.hoisted(() => ({
     stores: new Map<string, Map<string, string>>(), held: new Set<string>(),
     active: true, failQueueSave: false, send: vi.fn(async (..._args: any[]) => {}), steer: vi.fn(async (..._args: any[]) => {}),
+    deliver: vi.fn(async (..._args: any[]) => {}),
+    discardDeferred: vi.fn(),
     state: {} as any,
 }));
 vi.mock('react-native-mmkv', () => ({ MMKV: class {
@@ -25,7 +27,11 @@ vi.mock('react-native-mmkv', () => ({ MMKV: class {
 vi.mock('@/auth/accountRuntime', () => ({ getRuntimeAccountSelection: () => null, accountRuntimeCurrent: () => mocks.active, accountStorageId: (id: string) => `account-a-${id}` }));
 vi.mock('@/utils/sessionUtils', () => ({ resolveSessionState: (session: any) => ({ state: session.state, isConnected: true }) }));
 vi.mock('./storage', () => ({ storage: { getState: () => mocks.state } }));
-vi.mock('./sync', () => ({ sync: { getCredentials: () => 'credentials', sendMessage: (...args: any[]) => mocks.send(...args) } }));
+vi.mock('./sync', () => ({ sync: { getCredentials: () => 'credentials',
+    sendMessage: async (...args: any[]) => (await mocks.send(...args)) ?? { type: 'queued', sessionId: args[0], localIds: ['original-local-id'], transportEnvelope: 'session-key-sealed-original-bytes-ids-guard' },
+    deliverStagedOutbox: (...args: any[]) => mocks.deliver(...args),
+    discardBlockedStagedOutbox: async () => {}, discardDeferredStagedOutbox: (...args: any[]) => mocks.discardDeferred(...args),
+} }));
 vi.mock('./ops', () => ({ sessionSteer: (...args: any[]) => mocks.steer(...args) }));
 vi.mock('./messageMeta', () => ({ resolveMessageModeMeta: () => ({ model: 'selected' }) }));
 vi.mock('./stagedAttachmentStorage', async () => import('./stagedAttachmentStorage.web'));
@@ -44,7 +50,8 @@ const reviewAttachment = (source: string): AttachmentPreview => ({
 
 beforeEach(() => {
     vi.resetModules();
-    mocks.stores.clear(); mocks.held.clear(); mocks.send.mockReset(); mocks.steer.mockReset();
+    mocks.stores.clear(); mocks.held.clear(); mocks.send.mockReset(); mocks.steer.mockReset(); mocks.deliver.mockReset();
+    mocks.discardDeferred.mockReset();
     mocks.active = true; mocks.failQueueSave = false;
     mocks.state = { sessions: { s: { state: 'running', metadata: {}, agentState: { turnStatus: { turnId: 'old' } } } },
         settings: {}, socketStatus: 'connected', applyPendingMessageSessions: () => {} };
@@ -75,6 +82,45 @@ async function storedFileCount() {
 }
 
 describe('real Web queue attachment persistence wiring', () => {
+    it('never POSTs when saving the prepared envelope fails and restores the original draft after reload', async () => {
+        const runtime = await import('./messageStagingQueueRuntime');
+        await runtime.stageSessionMessage('s', 'My original', [attachment()]);
+        mocks.send.mockImplementationOnce(async () => { mocks.failQueueSave = true; });
+        mocks.state.sessions.s.state = 'completed';
+        runtime.messageStagingQueue.refresh();
+        await vi.waitFor(() => expect(mocks.discardDeferred).toHaveBeenCalledOnce());
+        expect(mocks.deliver).not.toHaveBeenCalled();
+        mocks.failQueueSave = false; mocks.held.clear(); vi.resetModules();
+        const reloaded = await import('./messageStagingQueueRuntime');
+        await reloaded.initializeMessageStagingQueue();
+        expect(reloaded.messageStagingQueue.getSnapshot().messages[0]).toMatchObject({ text: 'My original', status: 'failed' });
+        expect((await reloaded.messageStagingQueue.take(reloaded.messageStagingQueue.getSnapshot().messages[0].id))?.text).toBe('My original');
+        expect(mocks.deliver).not.toHaveBeenCalled();
+    });
+    it('retains the real staged draft, attachments and sealed transport across a rejected POST and reload without auto replay', async () => {
+        const first = await import('./messageStagingQueueRuntime');
+        const image = attachment();
+        mocks.deliver.mockRejectedValueOnce(Object.assign(new Error('conversation-write-fence-stale'), { deliveryUncertain: false }));
+        await first.stageSessionMessage('s', 'Model-only prepared context', [image], 'queue', { draftText: 'My exact original draft', displayText: 'My exact original draft' });
+        mocks.state.sessions.s.state = 'completed';
+        first.messageStagingQueue.refresh();
+        await vi.waitFor(() => expect(first.messageStagingQueue.getSnapshot().messages[0]?.status).toBe('failed'));
+        const failed = first.messageStagingQueue.getSnapshot().messages[0];
+        expect(failed.transportEnvelope).toBe('session-key-sealed-original-bytes-ids-guard');
+        expect(first.messageStagingQueue.getSnapshot().barriers).toEqual({});
+        expect(mocks.deliver).toHaveBeenCalledOnce();
+        expect(await storedFileCount()).toBe(1);
+        mocks.held.clear(); vi.resetModules();
+        const reloaded = await import('./messageStagingQueueRuntime');
+        await reloaded.initializeMessageStagingQueue();
+        reloaded.messageStagingQueue.refresh();
+        const restored = reloaded.messageStagingQueue.getSnapshot().messages[0];
+        expect(restored).toMatchObject({ status: 'failed', draftText: 'My exact original draft', transportEnvelope: failed.transportEnvelope });
+        expect(await (await fetch(restored.attachments![0].uri)).text()).toBe('original image bytes');
+        expect(mocks.send).toHaveBeenCalledOnce();
+        expect(mocks.deliver).toHaveBeenCalledOnce();
+        expect((await reloaded.messageStagingQueue.take(restored.id))?.draftText).toBe('My exact original draft');
+    });
     it('reloads the actual persisted queue before dispatch and releases bytes after acceptance', async () => {
         const first = await import('./messageStagingQueueRuntime');
         const image = attachment();

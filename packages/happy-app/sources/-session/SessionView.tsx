@@ -17,6 +17,7 @@ import { AgentContentView } from '@/components/AgentContentView';
 import { MessageComposer } from '@/components/MessageComposer';
 import { AnnotationComposer, useMessageAnnotations, prepareAnnotatedMessage, restoreAnnotatedMessage } from '@/components/annotations/MessageAnnotations';
 import { MessageStagingQueueView } from '@/components/MessageStagingQueueView';
+import { canSteerProjectedStagedMessage, projectConversationStagedMessages } from '@/sync/conversationStagingProjection';
 import { messageStagingQueue, stageSessionMessage } from '@/sync/messageStagingQueueRuntime';
 import { prepareThinkingMessage } from '@/sync/thinkingModeMessage';
 import { thinkingDisplayText } from '@/thinking/submission';
@@ -713,7 +714,7 @@ export const SessionView = React.memo((props: SessionViewProps) => {
         </View>
     );
     const effectiveId = currentId ?? props.id;
-    const contentProps = { ...props, id: effectiveId };
+    const contentProps = { ...props, id: effectiveId, conversationSessionIds: chain ?? [effectiveId] };
     return <View testID={`session-route-${effectiveId}`} style={{ flex: 1 }}>
         {pending && <View testID="conversation-switch-pending" style={{ padding: 12, flexDirection: 'row', gap: 12, backgroundColor: theme.colors.surface }}>
             <Text style={{ color: theme.colors.textSecondary, flex: 1 }}>{t('session.agentSwitchPending')}</Text>
@@ -727,7 +728,9 @@ export const SessionView = React.memo((props: SessionViewProps) => {
     </View>;
 });
 
-const SessionViewContent = React.memo((props: SessionViewProps) => {
+type SessionViewContentProps = SessionViewProps & { conversationSessionIds: readonly string[] };
+
+const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const sessionId = props.id;
     const fileWorkspace = useFileWorkspace();
     const router = useRouter();
@@ -1503,6 +1506,7 @@ const SessionViewContent = React.memo((props: SessionViewProps) => {
                             onManageTags={() => setOrganizerOpen(true)}
                             onRemoveTag={removeSessionTag}
                             sessionId={sessionId}
+                            conversationSessionIds={props.conversationSessionIds}
                             routeOwner={routeOwner}
                             verifiedRouteOwnerEpoch={verifiedRouteOwnerEpoch}
                             session={session}
@@ -1906,6 +1910,7 @@ function VerifiedSessionMessageContent({
 
 function SessionViewLoaded({
     sessionId,
+    conversationSessionIds,
     routeOwner,
     verifiedRouteOwnerEpoch,
     session,
@@ -1918,6 +1923,7 @@ function SessionViewLoaded({
     projectTaskContext = false,
 }: {
     sessionId: string;
+    conversationSessionIds: readonly string[];
     routeOwner: SessionRouteOwner;
     verifiedRouteOwnerEpoch: number | null;
     session: Session;
@@ -2406,12 +2412,16 @@ function SessionViewLoaded({
             </CenteredInputWidth>}
             <CenteredInputWidth horizontalPadding={sessionInputHorizontalPadding}>
                 <MessageStagingQueueView
-                    messages={stagedSnapshot.messages.filter(m => m.sessionId === sessionId)}
+                    messages={projectConversationStagedMessages(stagedSnapshot.messages, sessionId, conversationSessionIds)}
+                    executionSessionId={sessionId}
                     session={{ connected: !isDisconnected && socketStatus === 'connected', state: sessionStatus.state,
                         supportsSteer: session.metadata?.capabilities?.codexSteer === true,
                         turnId: session.agentState?.turnStatus?.turnId }}
-                    onSteer={id => { void messageStagingQueue.steer(id); }}
-                    onRemove={id => { void Promise.resolve().then(() => messageStagingQueue.remove(id)).catch(() => Modal.alert(t('common.error'), t('common.retry'))); }}
+                    onSteer={id => {
+                        const message = messageStagingQueue.getSnapshot().messages.find(item => item.id === id);
+                        if (message && canSteerProjectedStagedMessage(message, sessionId)) void messageStagingQueue.steer(id);
+                    }}
+                    onRemove={id => { void Promise.resolve().then(async () => { await messageStagingQueue.remove(id); }).catch(() => Modal.alert(t('common.error'), t('common.retry'))); }}
                     onEdit={message => { void (async () => {
                         if (composerHandleRef.current?.getMessage().trim() || selectedImages.length) {
                             Modal.alert(t('messageQueue.title'), t('messageQueue.occupied'));
@@ -2419,9 +2429,11 @@ function SessionViewLoaded({
                         }
                         const composer = composerHandleRef.current;
                         if (!composer) return;
-                        if (message.attachmentsExpired) {
+                        if (message.deliveryUncertain || message.attachmentsExpired) {
                             const names = expiredStagedAttachments(message).map(attachment => attachment.name).join('、');
-                            const warning = [message.deliveryUncertain ? t('messageQueue.failed') : '', t('messageQueue.attachmentsExpired'), names].filter(Boolean).join('\n');
+                            const warning = [message.deliveryUncertain ? t('messageQueue.failed') : '',
+                                ...(message.attachmentsExpired ? [t('messageQueue.attachmentsExpired'), names] : []),
+                            ].filter(Boolean).join('\n');
                             if (!await Modal.confirm(t('messageQueue.title'), warning)) return;
                             // The user may have typed while the confirmation was open.
                             if (composerHandleRef.current !== composer) return;

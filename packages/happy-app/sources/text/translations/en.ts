@@ -1152,6 +1152,8 @@ export const en: TranslationStructure = {
     },
 
     session: {
+        agentSwitchUpgradeRequired: projectGoalsBase.session.agentSwitchUpgradeRequired,
+        agentSwitchScheduledBinding: projectGoalsBase.session.agentSwitchScheduledBinding,
         conversationActionUnavailable: "Conversation history is unavailable or changed. Reload and retry.",
         conversationDeletePending: "Finish deleting this conversation before changing it.",
         conversationDeletePlanInvalid: "The saved deletion plan is inconsistent. No further sessions were deleted.",

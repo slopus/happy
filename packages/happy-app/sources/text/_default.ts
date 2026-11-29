@@ -1961,6 +1961,8 @@ export const en = {
         agentSwitchBusy: "Finish the current task and handle pending approvals and queued messages before switching agents.",
         agentSwitchChanged: "This conversation was switched elsewhere. Reload the conversation and try again.",
         agentSwitchUnavailable: "Could not load the current agent session. Try again.",
+        agentSwitchUpgradeRequired: "This server cannot safely switch agents yet. Update Paws and the server, then try again. Your message was not sent.",
+        agentSwitchScheduledBinding: "This conversation is linked to a scheduled task. Remove that task's conversation binding before switching agents. Your message was not sent.",
         agentSwitchPending: "Switching agents. Wait a moment before sending another message.",
         contextHandoff: "Context handoff",
         crossAgentSourceLabel: 'Source conversation',

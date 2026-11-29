@@ -2961,7 +2961,7 @@ describe('message visibility synchronization', () => {
     it('does not let a send acknowledgement bridge an unseen message gap', async () => {
         const { page, lease } = await seedDisconnectedMessageRanges();
         syncForTest.pendingOutbox.set('range-session', [{ localId: 'sent-message', content: 'ciphertext' }]);
-        mocks.apiRequest.mockResolvedValueOnce(response({ messages: [{ seq: 350 }] }));
+        mocks.apiRequest.mockResolvedValueOnce(response({ messages: [{ id: 'server-sent-message', localId: 'sent-message', seq: 350, createdAt: 1, updatedAt: 1 }] }));
         await syncForTest.flushOutbox('range-session');
         await syncForTest.applyLatestMessagePage('range-session', { messages: page(301, 400), hasMore: true },
             syncForTest.sessionMessageLoadGate.begin(lease));
@@ -3020,7 +3020,7 @@ describe('message visibility synchronization', () => {
                     syncForTest.sessionMessageLoadGate.begin(lease));
             }
 
-            acknowledgement.resolve(response({ messages: [{ seq: 500 }] }));
+            acknowledgement.resolve(response({ messages: [{ id: 'server-deferred-send', localId: 'deferred-send', seq: 500, createdAt: 1, updatedAt: 1 }] }));
             await sending;
 
             expect(syncForTest.pendingOutbox.has('range-session')).toBe(false);
@@ -3049,7 +3049,7 @@ describe('message visibility synchronization', () => {
             '/v3/sessions/range-session/messages?before_seq=151&limit=100',
         ));
         syncForTest.pendingOutbox.set('range-session', [{ localId: 'during-older', content: 'ciphertext' }]);
-        mocks.apiRequest.mockResolvedValueOnce(response({ messages: [{ seq: 350 }] }));
+        mocks.apiRequest.mockResolvedValueOnce(response({ messages: [{ id: 'server-during-older', localId: 'during-older', seq: 350, createdAt: 1, updatedAt: 1 }] }));
         await syncForTest.flushOutbox('range-session');
 
         olderPage.resolve(response({ messages: page(50, 149), hasMore: false }));

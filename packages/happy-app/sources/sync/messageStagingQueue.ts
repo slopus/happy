@@ -16,6 +16,8 @@ export type StagedMessage = {
     displayText?: string;
     /** Frozen before the first transport attempt, including ACK-loss retries. */
     preparedText?: string;
+    /** Fixed encrypted bytes, IDs and routing epochs; never automatically replayed after restoration. */
+    transportEnvelope?: string;
     annotations?: readonly MessageAnnotation[];
     annotationReview?: AnnotationReview;
     fileReference?: import('@/components/fileWorkspace/context').FileReference;
@@ -36,13 +38,13 @@ export type StagingSession = {
 };
 
 /** Keep unavailable actions out of both the view and the dispatcher. */
-export function canSendStagedMessageNow(message: Pick<StagedMessage, 'text' | 'attachmentsExpired'>, session?: StagingSession): boolean {
-    if (!session?.connected || message.attachmentsExpired) return false;
+export function canSendStagedMessageNow(message: Pick<StagedMessage, 'text' | 'attachmentsExpired' | 'transportEnvelope'>, session?: StagingSession): boolean {
+    if (!session?.connected || message.attachmentsExpired || message.transportEnvelope) return false;
     const busy = session.state === 'running' || session.state === 'permission_required';
     return !busy || (session.supportsSteer === true && !!session.turnId && !message.text.trimStart().startsWith('/') && !message.text.startsWith(DISCUSSION_INSTRUCTIONS));
 }
 
-type TurnBarrier = { turnId?: string; sawRunning: boolean };
+type TurnBarrier = { turnId?: string; sawRunning: boolean; messageId?: string };
 export type StagingSnapshot = {
     messages: StagedMessage[];
     barriers: Record<string, TurnBarrier>;
@@ -61,7 +63,7 @@ function recoveredMessage(message: StagedMessage, availableBlobUris: ReadonlySet
         ...message,
         attachmentsExpired: attachmentsExpired || undefined,
         expiredAttachmentIds: attachmentsExpired ? expiredAttachmentIds : undefined,
-        status: message.status === 'sending' || attachmentsExpired ? 'failed' : message.status,
+        status: message.status === 'sending' || attachmentsExpired || message.transportEnvelope ? 'failed' : message.status,
         ...(message.status === 'sending' ? { deliveryUncertain: true } : {}),
     };
 }
@@ -83,8 +85,9 @@ export function createMessageStagingQueue(deps: {
     save: (snapshot: StagingSnapshot) => void | Promise<void>;
     session: (id: string) => StagingSession | undefined;
     prepare?: (message: StagedMessage) => Promise<{ text: string; displayText?: string; annotationReview?: AnnotationReview } | undefined>;
-    send: (message: StagedMessage) => Promise<unknown>;
+    send: (message: StagedMessage, rememberTransport: (envelope: string) => Promise<void>) => Promise<unknown>;
     steer: (message: StagedMessage, expectedTurnId: string) => Promise<unknown>;
+    discard?: (message: StagedMessage) => Promise<void>;
 }) {
     const restored = deps.load();
     let snapshot: StagingSnapshot = {
@@ -120,7 +123,7 @@ export function createMessageStagingQueue(deps: {
         void tail.then(() => { if (commitTail === tail) commitTail = undefined; });
         return result;
     }
-    function afterCommit<T>(result: void | Promise<void>, next: () => T): T | Promise<T> {
+    function afterCommit<T>(result: void | Promise<void>, next: () => T | Promise<T>): T | Promise<T> {
         return isPromise(result) ? result.then(next) : next();
     }
 
@@ -154,14 +157,18 @@ export function createMessageStagingQueue(deps: {
             if (guide && (message.text.startsWith(DISCUSSION_INSTRUCTIONS) || !active?.supportsSteer || !active.turnId)) throw new Error('Native steering unavailable');
             // Native steering joins the existing turn. Its completion releases
             // the barrier; it does not produce another turn/started event.
-            await commit(state => ({ ...state, barriers: { ...state.barriers, [sid]: { turnId: active?.turnId, sawRunning: guide } } }));
+            await commit(state => ({ ...state, barriers: { ...state.barriers, [sid]: { turnId: active?.turnId, sawRunning: guide, messageId: message.id } } }));
             barrierCreated = true;
             if (guide) await deps.steer(delivery, active!.turnId!);
-            else await deps.send(delivery);
+            else await deps.send(delivery, async transportEnvelope => {
+                if (owner !== generation) throw new Error('Queue owner changed');
+                await commit(state => ({ ...state, messages: state.messages.map(m => m.id === message.id ? { ...m, transportEnvelope } : m) }));
+                if (owner !== generation) throw new Error('Queue owner changed');
+            });
             submitted = true;
             if (owner !== generation) return;
             await commit(state => ({ ...state, messages: state.messages.filter(m => m.id !== message.id) }));
-        } catch {
+        } catch (error) {
             if (owner === generation) {
                 const barriers = { ...snapshot.barriers };
                 if (barrierCreated && !submitted) {
@@ -169,7 +176,7 @@ export function createMessageStagingQueue(deps: {
                     else delete barriers[sid];
                 }
                 try {
-                    await commit(state => ({ ...state, barriers, messages: state.messages.map(m => m.id === message.id ? { ...m, status: 'failed', ...(submitted ? { deliveryUncertain: true } : {}) } : m) }));
+                    await commit(state => ({ ...state, barriers, messages: state.messages.map(m => m.id === message.id ? { ...m, status: 'failed', ...(submitted || (error as { deliveryUncertain?: boolean })?.deliveryUncertain ? { deliveryUncertain: true } : {}) } : m) }));
                 } catch {
                     snapshot = { ...snapshot, messages: snapshot.messages.map(m => m.id === message.id ? { ...m, status: 'failed', deliveryUncertain: true } : m) };
                     for (const listener of listeners) listener();
@@ -235,18 +242,35 @@ export function createMessageStagingQueue(deps: {
             });
         },
         remove(id: string) {
-            return afterCommit(commit(state => ({ ...state, messages: state.messages.filter(m => m.id !== id || m.status === 'sending') })), refresh);
+            const message = snapshot.messages.find(m => m.id === id && m.status !== 'sending');
+            return afterCommit(commit(state => {
+                const barriers = { ...state.barriers };
+                const current = state.messages.find(m => m.id === id && m.status === 'failed');
+                if (current && barriers[current.sessionId]?.messageId === id && !barriers[current.sessionId].sawRunning) delete barriers[current.sessionId];
+                return { ...state, barriers, messages: state.messages.filter(m => m.id !== id || m.status === 'sending') };
+            }), async () => {
+                // This only retires already suspended local transport bytes.
+                // Cleanup failure must not turn a durable UI removal into a retry.
+                try { if (message) await deps.discard?.(message); } catch { /* suspended bytes remain inert */ }
+                refresh();
+            });
         },
         take(id: string) {
             let taken: StagedMessage | undefined;
             return afterCommit(commit(state => {
                 taken = state.messages.find(m => m.id === id && m.status !== 'sending');
-                return taken ? { ...state, messages: state.messages.filter(m => m.id !== id) } : state;
-            }), () => { refresh(); return taken; });
+                if (!taken) return state;
+                const barriers = { ...state.barriers };
+                if (taken.status === 'failed' && barriers[taken.sessionId]?.messageId === id && !barriers[taken.sessionId].sawRunning) delete barriers[taken.sessionId];
+                return { ...state, barriers, messages: state.messages.filter(m => m.id !== id) };
+            }), async () => {
+                try { if (taken) await deps.discard?.(taken); } catch { /* return the user's recovered draft even if inert-byte cleanup failed */ }
+                refresh(); return taken;
+            });
         },
         steer(id: string) {
             const message = snapshot.messages.find(m => m.id === id);
-            if (!message || message.status === 'sending' || message.attachmentsExpired) return Promise.resolve();
+            if (!message || message.status === 'sending' || message.attachmentsExpired || message.transportEnvelope) return Promise.resolve();
             const session = deps.session(message.sessionId);
             // Commands execute between turns in the CLI. A queued command
             // must never be inserted into the current model turn as prose.

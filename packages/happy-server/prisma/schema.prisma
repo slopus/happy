@@ -117,6 +117,7 @@ model Session {
     account           Account          @relation(fields: [accountId], references: [id])
     metadata          String
     metadataVersion   Int              @default(0)
+    conversationWriteRootSessionId String?
     agentState        String?
     agentStateVersion Int              @default(0)
     dataEncryptionKey Bytes?

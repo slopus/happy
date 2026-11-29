@@ -1828,6 +1828,8 @@ export const zhHans: TranslationStructure = {
     },
 
     session: {
+        agentSwitchUpgradeRequired: "当前服务器尚不支持安全切换 Agent。请更新 Paws 和服务器后重试，消息尚未发送。",
+        agentSwitchScheduledBinding: "此会话已绑定定时任务，请先解除该任务的会话绑定再切换 Agent。消息尚未发送。",
         conversationActionUnavailable: "会话历史不可用或已发生变化，请重新加载后重试。",
         conversationDeletePending: "请先完成此会话的删除，再进行其他操作。",
         conversationDeletePlanInvalid: "已保存的删除计划不一致，未继续删除其他会话。",

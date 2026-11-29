@@ -547,6 +547,26 @@ describe('durable scheduled tasks', () => {
         expect(stale).toMatchObject({ status: 'running', reportSequence: 3 });
         expect(changes).toBe(0);
     });
+    it.each([false, true])('blocks new scheduled input after sticky conversation enrollment while recovering a committed identical receipt (prior=%s)', async (prior) => {
+        await store.save(owner, input, -1); await store.runNow(owner, input.id, randomUUID());
+        const [run] = await store.claim(owner, machine);
+        const sessionId = 'fenced-schedule-' + owner;
+        await context.database.session.create({ data: { id: sessionId, accountId: owner, tag: sessionId, metadata: 'encrypted' } });
+        await store.report(owner, input.id, run.id, { claimId: run.claimId!, status: 'claimed', sessionId });
+        const frozen = { claimId: run.claimId!, content: 'frozen-scheduled-bytes', expectedSessionSeq: 0 };
+        if (prior) await store.deliver(owner, input.id, run.id, frozen);
+        await context.database.session.update({ where: { id: sessionId }, data: { conversationWriteRootSessionId: sessionId } });
+        if (prior) {
+            await store.deliver(owner, input.id, run.id, frozen);
+            await expect(store.deliver(owner, input.id, run.id, { ...frozen, content: 'different' })).rejects.toMatchObject({ code: 'delivery-unavailable' });
+        } else {
+            await expect(store.deliver(owner, input.id, run.id, frozen)).rejects.toMatchObject({ code: 'conversation-write-fence-required', status: 428 });
+        }
+        expect(await context.database.sessionMessage.count({ where: { sessionId } })).toBe(prior ? 1 : 0);
+        expect((await store.history(owner, input.id))[0]).toMatchObject({ status: 'claimed', id: run.id });
+        expect((await store.list(owner))[0].activeRunId).toBe(run.id);
+    });
+
     it('atomically refuses delivery after tracking ended, and never inserts the prompt twice', async () => {
         await store.save(owner, input, -1); await store.runNow(owner, input.id, randomUUID());
         const [run] = await store.claim(owner, machine);

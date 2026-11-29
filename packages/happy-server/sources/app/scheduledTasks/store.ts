@@ -2,6 +2,8 @@
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { allocateUserSeqBatch } from '@/storage/seq';
+import { isRetryableTransactionConflict } from '@/storage/transactionConflict';
+import { ConversationWriteError, lockConversationRows } from '@/app/session/conversationWriteFence';
 import { SCHEDULED_STARTUP_TIMEOUT_MS, SCHEDULED_EXECUTION_TIMEOUT_MS } from './deadlines';
 import { SCHEDULED_TASK_PREFIX, SCHEDULED_RUN_AUDIT_LIMIT, TaskWebhookInputSchema, ScheduledTaskInputSchema, ScheduledRunReportSchema, nextScheduledAt, isScheduledRunTerminal,
     type ScheduledTask, type ScheduledTaskInput, type ScheduledRun, type ScheduledRunReport, type ScheduledRunClaim } from '@slopus/happy-wire';
@@ -20,6 +22,23 @@ const runPrefix = (id: string) => `${SCHEDULED_TASK_PREFIX}run:${id}:`;
 const runKey = (taskId: string, id: string) => runPrefix(taskId) + id;
 const decode = <T>(row: Row | null): T | null => row?.value ? JSON.parse(new TextDecoder().decode(row.value)) as T : null;
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+
+/** Switch enrollment must not silently disable a previously bound schedule.
+ * Read the same durable task/run identities used by delivery, inside enrollment's
+ * serializable transaction. New bindings are gated by report() below. */
+export async function assertConversationFenceScheduleCompatible(tx: Tx, accountId: string, sessionIds: Set<string>) {
+    const tasks = await tx.userKVStore.findMany({ where: { accountId, key: { startsWith: SCHEDULED_TASK_PREFIX + 'task:' }, value: { not: null } } });
+    for (const row of tasks) {
+        const task = decode<StoredTask>(row);
+        if (!task || task.deleted) continue;
+        if (task.conversationSessionId && sessionIds.has(task.conversationSessionId)) throw new ConversationWriteError(409, 'conversation-write-fence-scheduled-task-bound');
+        if (!task.activeRunId) continue;
+        const run = decode<ScheduledRun>(await tx.userKVStore.findUnique({ where: { accountId_key: { accountId, key: runKey(task.id, task.activeRunId) } } }));
+        if (run && !isScheduledRunTerminal(run.status) && [run.sessionId, run.conversationSessionId].some(id => id && sessionIds.has(id))) {
+            throw new ConversationWriteError(409, 'conversation-write-fence-scheduled-task-bound');
+        }
+    }
+}
 
 // Keep arbitrary receipt messages out of the longer-lived audit trail.
 const auditReasons = new Set([
@@ -58,7 +77,7 @@ export function createScheduledTaskStore(database: PrismaClient, options: { now?
         for (let attempt = 0; ; attempt++) {
             try { return await database.$transaction(fn, { isolationLevel: 'Serializable', timeout: 10000, maxWait: 10000 }); }
             catch (error) {
-                if (attempt < 3 && error instanceof Prisma.PrismaClientKnownRequestError && ['P2034', 'P2002'].includes(error.code)) continue;
+                if (attempt < 3 && (isRetryableTransactionConflict(error) || error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) continue;
                 throw error;
             }
         }
@@ -332,7 +351,13 @@ export function createScheduledTaskStore(database: PrismaClient, options: { now?
                     }
                     return { accountId, task, run, changed: false };
                 }
-                if (report.sessionId && !await tx.session.findFirst({ where: { id: report.sessionId, accountId } })) throw new ScheduledTaskError('session-not-found', 404);
+                if (report.sessionId) {
+                    if (!await tx.session.findFirst({ where: { id: report.sessionId, accountId } })) throw new ScheduledTaskError('session-not-found', 404);
+                    if (report.sessionId !== run.sessionId) {
+                        const rows = await lockConversationRows(tx, accountId, [report.sessionId]);
+                        if (rows.get(report.sessionId)!.conversationWriteRootSessionId) throw new ScheduledTaskError('conversation-write-fence-required', 428);
+                    }
+                }
                 if (!run.newChatEachRun && report.sessionId && task.bindingVersion === run.bindingVersion) {
                     if (task.conversationSessionId && task.conversationSessionId !== report.sessionId) throw new ScheduledTaskError('run-binding-conflict');
                     if (!task.conversationSessionId) { task.conversationSessionId = report.sessionId; task.version = taskRow.version + 1; await write(tx, accountId, taskRow.key, task, taskRow); taskRow.version++; }
@@ -367,6 +392,7 @@ export function createScheduledTaskStore(database: PrismaClient, options: { now?
                 const { task } = await readTask(tx, accountId, taskId);
                 const { run } = await readRun(tx, accountId, taskId, runId);
                 if (run.claimId !== input.claimId || !run.sessionId || run.status !== 'claimed' || task.activeRunId !== runId) throw new ScheduledTaskError('delivery-unavailable');
+                const conversationRows = await lockConversationRows(tx, accountId, [run.sessionId]);
                 const localId = `scheduled:${runId}`;
                 const prior = await tx.sessionMessage.findFirst({ where: { sessionId: run.sessionId, localId } });
                 if (prior) {
@@ -374,6 +400,7 @@ export function createScheduledTaskStore(database: PrismaClient, options: { now?
                     if (previous?.t !== 'encrypted' || previous.c !== input.content) throw new ScheduledTaskError('delivery-unavailable');
                     return null;
                 }
+                if (conversationRows.get(run.sessionId)!.conversationWriteRootSessionId) throw new ScheduledTaskError('conversation-write-fence-required', 428);
                 const changed = await tx.session.updateMany({ where: { id: run.sessionId, accountId, seq: input.expectedSessionSeq }, data: { seq: { increment: 1 } } });
                 if (changed.count !== 1) throw new ScheduledTaskError('conversation-changed');
                 const content = { t: 'encrypted' as const, c: input.content };

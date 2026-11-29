@@ -7,6 +7,9 @@ type SessionRecord = {
     id: string;
     accountId: string;
     seq: number;
+    metadata: string;
+    metadataVersion: number;
+    conversationWriteRootSessionId: string | null;
 };
 
 type MessageRecord = {
@@ -47,7 +50,10 @@ const {
         state.sessions.push({
             id: input.id,
             accountId: input.accountId,
-            seq: input.seq ?? 0
+            seq: input.seq ?? 0,
+            metadata: input.metadata ?? 'encrypted-metadata',
+            metadataVersion: input.metadataVersion ?? 0,
+            conversationWriteRootSessionId: input.conversationWriteRootSessionId ?? null
         });
         if (!state.accountSeqById.has(input.accountId)) {
             state.accountSeqById.set(input.accountId, 0);
@@ -172,7 +178,9 @@ const {
     ));
 
     const txClient = {
+        $queryRaw: vi.fn(async (query: { values: unknown[] }) => state.sessions.filter(row => row.id === query.values[0] && row.accountId === query.values[1]).map(row => ({ ...row }))),
         session: {
+            findFirst: sessionFindFirst,
             update: sessionUpdate
         },
         sessionMessage: {
@@ -495,7 +503,7 @@ describe("v3SessionRoutes", () => {
             payload: {
                 messages: [
                     { localId: "new-1", content: "new-content" },
-                    { localId: "existing", content: "ignored" }
+                    { localId: "existing", content: "old" }
                 ]
             }
         });

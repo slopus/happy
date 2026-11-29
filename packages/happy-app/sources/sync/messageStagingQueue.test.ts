@@ -19,6 +19,31 @@ function setup(initial?: StagingSnapshot) {
 const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
 describe('message staging queue', () => {
+    it.each([false, true])('releases only the interrupted message barrier after explicit recovery (sealed=%s) so a new request is schedulable', async sealed => {
+        let saved: StagingSnapshot = { messages: [{ id: 'interrupted', sessionId: 's', text: 'Model context', draftText: 'Original draft',
+            ...(sealed ? { transportEnvelope: 'sealed-original-transport' } : {}), modeMeta: {}, status: 'sending' }],
+            barriers: { s: { turnId: 'previous', sawRunning: false, messageId: 'interrupted' }, other: { turnId: 'live', sawRunning: true, messageId: 'other-running' } } };
+        const sent: string[] = [];
+        const queue = createMessageStagingQueue({ load: () => saved, save: value => { saved = value; },
+            session: id => id === 's' ? { connected: true, state: 'completed', turnId: 'previous', terminal: true } : undefined,
+            send: async message => { sent.push(message.text); }, steer: async () => {} });
+        queue.refresh();
+        expect(queue.getSnapshot().messages[0]).toMatchObject({ status: 'failed', deliveryUncertain: true });
+        expect(sent).toEqual([]);
+        expect((await queue.take('interrupted'))?.draftText).toBe('Original draft');
+        expect(queue.getSnapshot().barriers).toEqual({ other: { turnId: 'live', sawRunning: true, messageId: 'other-running' } });
+        await queue.enqueue({ id: 'new-user-action', sessionId: 's', text: 'New explicit request', modeMeta: {} });
+        await tick();
+        expect(sent).toEqual(['New explicit request']);
+    });
+    it('returns the durable original draft when inert transport cleanup fails after an explicit take', async () => {
+        const original = { id: 'failed', sessionId: 'old', text: 'model context', draftText: 'User original', modeMeta: {}, status: 'failed' as const, transportEnvelope: 'sealed-proof' };
+        let saved: StagingSnapshot = { messages: [original], barriers: {} };
+        const queue = createMessageStagingQueue({ load: () => saved, save: snapshot => { saved = snapshot; },
+            session: () => undefined, send: async () => {}, steer: async () => {}, discard: async () => { throw new Error('cleanup failed'); } });
+        expect(await queue.take('failed')).toMatchObject({ draftText: 'User original', transportEnvelope: 'sealed-proof' });
+        expect(saved.messages).toEqual([]);
+    });
     it('keeps discussion in its own read-only turn instead of steering an executing turn', async () => {
         const t = setup();
         const text = discussionMessage('clarify the goal');
@@ -30,7 +55,7 @@ describe('message staging queue', () => {
         expect(t.send).not.toHaveBeenCalled();
         t.update({ state: 'completed', terminal: true });
         await tick();
-        expect(t.send).toHaveBeenCalledWith(expect.objectContaining({ modeMeta: { permissionMode: 'read-only', permissionModeExplicit: true } }));
+        expect(t.send).toHaveBeenCalledWith(expect.objectContaining({ modeMeta: { permissionMode: 'read-only', permissionModeExplicit: true } }), expect.any(Function));
     });
 
     it('does not automatically send or steer a restored browser blob attachment', async () => {

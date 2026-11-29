@@ -1410,6 +1410,8 @@ export const it: TranslationStructure = {
     },
 
     session: {
+        agentSwitchUpgradeRequired: projectGoalsBase.session.agentSwitchUpgradeRequired,
+        agentSwitchScheduledBinding: projectGoalsBase.session.agentSwitchScheduledBinding,
         conversationActionUnavailable: "La cronologia della conversazione non è disponibile o è cambiata. Ricarica e riprova.",
         conversationDeletePending: "Completa l’eliminazione di questa conversazione prima di apportare altre modifiche.",
         conversationDeletePlanInvalid: "Il piano di eliminazione salvato non è coerente. Non sono state eliminate altre sessioni.",

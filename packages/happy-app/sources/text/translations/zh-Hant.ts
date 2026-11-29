@@ -1603,6 +1603,8 @@ export const zhHant: TranslationStructure = {
     },
 
     session: {
+        agentSwitchUpgradeRequired: "目前伺服器尚不支援安全切換 Agent。請更新 Paws 與伺服器後重試，訊息尚未傳送。",
+        agentSwitchScheduledBinding: "此會話已綁定排程任務，請先解除該任務的會話綁定再切換 Agent。訊息尚未傳送。",
         conversationActionUnavailable: "會話歷史無法使用或已變更，請重新載入後重試。",
         conversationDeletePending: "請先完成此會話的刪除，再進行其他操作。",
         conversationDeletePlanInvalid: "已儲存的刪除計畫不一致，未繼續刪除其他會話。",

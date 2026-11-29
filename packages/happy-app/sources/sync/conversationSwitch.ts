@@ -6,6 +6,8 @@ import { sessionUpdateMetadata, machineCancelConversationLaunch } from './ops';
 import type { Metadata, Session } from './storageTypes';
 import { getConversationSessionChain, resolveConversationRootSessionId } from './conversationSession';
 import { assertPortableContextSourceScope } from './portableContextScope';
+import { enrollConversationWriteFence } from './conversationWriteFence';
+import type { ConversationSourceGuard } from '@slopus/happy-wire';
 
 export type ConversationSwitch = { rootId: string; sourceId: string; targetId: string; requestId: string };
 export type ConversationSwitchReservation = Omit<ConversationSwitch, 'targetId'>;
@@ -20,14 +22,14 @@ export function assertConversationSourceIdle(source: Session | undefined): asser
         || Object.keys(source.agentState?.requests ?? {}).length > 0) throw new Error(t('session.agentSwitchBusy'));
 }
 
-async function update(id: string, handler: (metadata: Metadata) => Metadata): Promise<void> {
+async function update(id: string, handler: (metadata: Metadata) => Metadata, conversationSource?: ConversationSourceGuard): Promise<void> {
     assertAccountRuntime();
     const source = storage.getState().sessions[id];
     if (!source?.metadata) throw unavailable();
     const result = await sessionUpdateMetadata(id, source.metadata, source.metadataVersion, metadata => {
         assertAccountRuntime();
         return handler(metadata);
-    });
+    }, 3, assertAccountRuntime, conversationSource);
     assertAccountRuntime();
     const live = storage.getState().sessions[id];
     if (!live) throw unavailable();
@@ -49,12 +51,18 @@ export async function prepareConversationSwitch(sourceId: string): Promise<strin
     if ((root.metadata.conversationActiveSessionId ?? rootId) !== sourceId) throw changed();
     if (resolveConversationRootSessionId(storage.getState().sessions, sourceId) !== rootId) throw changed();
     if (root.metadata.conversationSwitch) throw new Error(t('session.agentSwitchPending'));
+    await enrollConversationWriteFence(rootId);
+    assertConversationSourceIdle(storage.getState().sessions[sourceId]);
+    if ((storage.getState().sessions[rootId]?.metadata?.conversationActiveSessionId ?? rootId) !== sourceId) throw changed();
     return rootId;
 }
 
 /** Reserve before native restoration: two clients must never resume one thread concurrently. */
 export async function reserveConversationSwitch(record: ConversationSwitchReservation): Promise<void> {
     assertConversationSourceIdle(storage.getState().sessions[record.sourceId]);
+    const seq = storage.getState().sessions[record.sourceId]?.seq;
+    if (!Number.isSafeInteger(seq) || seq < 0) throw unavailable();
+    const conversationSource = Object.freeze({ sessionId: record.sourceId, seq });
     const matches = (metadata: Metadata | null | undefined) => metadata?.conversationSwitch?.id === record.requestId
         && metadata.conversationSwitch.sourceSessionId === record.sourceId
         && metadata.conversationSwitch.targetSessionId === undefined;
@@ -67,7 +75,7 @@ export async function reserveConversationSwitch(record: ConversationSwitchReserv
                 throw new Error(t('session.agentSwitchPending'));
             }
             return { ...metadata, conversationSwitch: { id: record.requestId, sourceSessionId: record.sourceId } };
-        });
+        }, conversationSource);
     } catch (error) {
         // Reconcile a lost CAS ACK, never create a second reservation blindly.
         if (await sync.refreshConversationSession(record.rootId)) {
@@ -184,6 +192,7 @@ async function reconcileFailedClaim(record: ConversationSwitch): Promise<'confir
 /** CAS-reserve the root before linking a candidate or sending any prompt. */
 export async function claimConversationSwitch(record: ConversationSwitch): Promise<void> {
     assertConversationSourceIdle(storage.getState().sessions[record.sourceId]);
+    await enrollConversationWriteFence(record.rootId, record.targetId);
     try {
         await update(record.rootId, metadata => {
             if (metadata.conversationDeletePlan || ['archived', 'archiveRequested'].includes(metadata.lifecycleState ?? '')) throw unavailable();

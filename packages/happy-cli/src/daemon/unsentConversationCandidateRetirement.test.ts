@@ -40,7 +40,7 @@ async function fixture(persisted = false) {
         path: join(directory, `${binding.requestId}.json`), deliver: () => { user = true; }, changeReservation: () => { reservation = false; } };
 }
 describe('proven unsent candidate retirement', () => {
-    it('closes a real private fixture through encrypted RPC and observes its separate-PGID sidecar exit without signalling it', async () => {
+    it.each([false, true])('closes a real encrypted private fixture with lost ACK=%s and recovers its exited lifetimes without another stop', async lostAck => {
         const f = await fixture(); const script = join(f.input.directory, 'fixture-worker.mjs');
         await writeFile(script, `import {spawn} from 'node:child_process';
 import {createCipheriv,createDecipheriv,randomBytes} from 'node:crypto';
@@ -65,15 +65,32 @@ process.send({result:encode(message.method==='delegation-context'?{agent:'codex'
             f.retained.pid = ready.pid; f.retained.childProcess = child;
             const methods: string[] = []; const probe = vi.spyOn(process, 'kill');
             try {
-                await retireUnsentConversationCandidate({ ...f.input, captureProcessTree: captureNativeProcessTree,
+                const retiring = retireUnsentConversationCandidate({ ...f.input, captureProcessTree: captureNativeProcessTree,
                     awaitProcessTreeExit: awaitNativeProcessTreeExit,
                     callSessionRpc: async (_id, encryption, method, body) => {
                         methods.push(method); const response = once(child, 'message') as Promise<[{ result: string }]>;
                         child.send({ method, params: encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, body)) });
-                        const [wire] = await response; return decrypt(encryption.encryptionKey, encryption.encryptionVariant, decodeBase64(wire.result));
+                        const [wire] = await response;
+                        const result = decrypt(encryption.encryptionKey, encryption.encryptionVariant, decodeBase64(wire.result));
+                        // The fixture really received and executed the encrypted stop.
+                        // Drop only its response at the transport boundary.
+                        if (lostAck && method === 'killSession') throw new Error('Fixture transport discarded the shutdown ACK');
+                        return result;
                     } });
+                if (lostAck) await expect(retiring).rejects.toThrow('Fixture transport discarded the shutdown ACK');
+                else await retiring;
                 await exited;
+                if (lostAck) {
+                    expect(JSON.parse(await readFile(f.path, 'utf8')).payload.phase).toBe('stop-requested');
+                    f.retained.startedBy = 'persisted'; f.retained.pid = 0; f.retained.childProcess = undefined;
+                    const recoveryEffects: string[] = [];
+                    await retireUnsentConversationCandidate({ ...f.input, awaitProcessTreeExit: awaitNativeProcessTreeExit,
+                        captureProcessTree: async () => { recoveryEffects.push('capture'); throw new Error('Recovery must not capture an empty dead-root tree'); },
+                        callSessionRpc: async () => { recoveryEffects.push('rpc'); throw new Error('Recovery must not send a second shutdown or identity request'); } });
+                    expect(recoveryEffects).toEqual([]);
+                }
                 const proof = JSON.parse(await readFile(f.path, 'utf8'));
+                expect(proof.payload.phase).toBe('exited');
                 expect(proof.payload.tree.processes).toContainEqual(expect.objectContaining({ pid: ready.sidecarPid, pgid: ready.sidecarPid }));
                 expect(methods).toEqual(['delegation-context', 'killSession']);
                 expect(probe.mock.calls.every(([, signal]) => signal === 0)).toBe(true);

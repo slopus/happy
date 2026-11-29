@@ -1412,6 +1412,8 @@ export const ca: TranslationStructure = {
     },
 
     session: {
+        agentSwitchUpgradeRequired: projectGoalsBase.session.agentSwitchUpgradeRequired,
+        agentSwitchScheduledBinding: projectGoalsBase.session.agentSwitchScheduledBinding,
         conversationActionUnavailable: "L’historial de la conversa no està disponible o ha canviat. Torna a carregar i prova-ho de nou.",
         conversationDeletePending: "Acaba d’eliminar aquesta conversa abans de fer altres canvis.",
         conversationDeletePlanInvalid: "El pla d’eliminació desat és inconsistent. No s’han eliminat més sessions.",

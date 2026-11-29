@@ -4,8 +4,11 @@ import { afterTx, inTx } from "@/storage/inTx";
 import { allocateSessionSeqBatch, allocateUserSeqBatch } from "@/storage/seq";
 import { randomKeyNaked } from "@/utils/randomKeyNaked";
 import { z } from "zod";
+import { ConversationWriteFenceRegistrationSchema, ConversationWriteGuardSchema } from '@slopus/happy-wire';
+import { checkConversationWrite, ConversationWriteError, lockConversationRows, sameEncryptedContent } from '@/app/session/conversationWriteFence';
 import { type Fastify } from "../types";
 import { sessionChangesRoutes } from './sessionChangesRoutes';
+import { assertConversationFenceScheduleCompatible } from '@/app/scheduledTasks/store';
 
 // Pagination contract:
 //   - after_seq=N  → forward sync: messages with seq > N, ordered ASC.
@@ -29,7 +32,8 @@ const getMessagesQuerySchema = z.object({
 const sendMessagesBodySchema = z.object({
     messages: z.array(z.object({
         content: z.string(),
-        localId: z.string().min(1)
+        localId: z.string().min(1),
+        conversationGuard: ConversationWriteGuardSchema.optional()
     })).min(1).max(100)
 });
 
@@ -123,6 +127,40 @@ export function v3SessionRoutes(app: Fastify) {
         });
     });
 
+    app.post('/v3/sessions/:rootSessionId/conversation-write-fence', {
+        preHandler: app.authenticate,
+        schema: { params: z.object({ rootSessionId: z.string() }), body: ConversationWriteFenceRegistrationSchema }
+    }, async (request, reply) => {
+        const { rootSessionId } = request.params;
+        const { members, expectedMetadataVersion } = request.body;
+        try {
+            const response = await inTx(async tx => {
+                const rows = await lockConversationRows(tx, request.userId, [rootSessionId, ...members.map(member => member.sessionId)]);
+                const root = rows.get(rootSessionId)!;
+                if (root.metadataVersion !== expectedMetadataVersion) throw new ConversationWriteError(409, 'conversation-write-fence-stale');
+                // An enrolled member can never become the root of a different
+                // conversation, including after its encrypted metadata detaches.
+                for (const id of [rootSessionId, ...members.map(member => member.sessionId)]) {
+                    const binding = rows.get(id)!.conversationWriteRootSessionId;
+                    if (binding && binding !== rootSessionId) throw new ConversationWriteError(409, 'conversation-write-fence-bound');
+                }
+                for (const member of members) {
+                    if (rows.get(member.sessionId)!.metadataVersion !== member.metadataVersion) throw new ConversationWriteError(409, 'conversation-write-fence-stale');
+                }
+                await assertConversationFenceScheduleCompatible(tx, request.userId, new Set([rootSessionId, ...members.map(member => member.sessionId)]));
+                for (const id of new Set([rootSessionId, ...members.map(member => member.sessionId)])) {
+                    if (rows.get(id)!.conversationWriteRootSessionId === rootSessionId) continue;
+                    await tx.session.update({ where: { id }, data: { conversationWriteRootSessionId: rootSessionId }, select: { id: true } });
+                }
+                return { rootSessionId, rootMetadataVersion: root.metadataVersion };
+            });
+            return reply.send(response);
+        } catch (error) {
+            if (error instanceof ConversationWriteError) return reply.code(error.status).send({ error: error.message });
+            throw error;
+        }
+    });
+
     app.post('/v3/sessions/:sessionId/messages', {
         preHandler: app.authenticate,
         schema: {
@@ -148,8 +186,13 @@ export function v3SessionRoutes(app: Fastify) {
             return reply.code(404).send({ error: 'Session not found' });
         }
 
-        const firstMessageByLocalId = new Map<string, { localId: string; content: string }>();
+        const firstMessageByLocalId = new Map<string, (typeof messages)[number]>();
+        let hasConflictingDuplicates = false;
         for (const message of messages) {
+            const previous = firstMessageByLocalId.get(message.localId);
+            if (previous && (previous.content !== message.content || JSON.stringify(previous.conversationGuard) !== JSON.stringify(message.conversationGuard))) {
+                hasConflictingDuplicates = true;
+            }
             if (!firstMessageByLocalId.has(message.localId)) {
                 firstMessageByLocalId.set(message.localId, message);
             }
@@ -159,14 +202,15 @@ export function v3SessionRoutes(app: Fastify) {
         const contentByLocalId = new Map(uniqueMessages.map((message) => [message.localId, message.content]));
 
         const responseMessages = await inTx(async (tx) => {
-            // Lock the per-session seq row before checking localIds. This makes
-            // concurrent retries for the same batch observe committed rows
-            // before allocating new seq values.
-            await tx.session.update({
-                where: { id: sessionId },
-                data: { seq: { increment: 0 } },
-                select: { id: true }
-            });
+            const rows = await lockConversationRows(tx, userId, [sessionId]);
+            // Older SDKs re-encrypt retries. Preserve their first-localId ACK
+            // contract only on unregistered lanes without any explicit guard.
+            // Membership must be read under the same lock as message admission.
+            const exactContentRequired = Boolean(rows.get(sessionId)!.conversationWriteRootSessionId)
+                || messages.some(message => message.conversationGuard !== undefined);
+            if (exactContentRequired && hasConflictingDuplicates) {
+                return { status: 409, error: 'message-local-id-conflict', messages: [] };
+            }
 
             const localIds = uniqueMessages.map((message) => message.localId);
             const existing = await tx.sessionMessage.findMany({
@@ -178,6 +222,7 @@ export function v3SessionRoutes(app: Fastify) {
                     id: true,
                     seq: true,
                     localId: true,
+                    content: true,
                     createdAt: true,
                     updatedAt: true
                 }
@@ -190,7 +235,20 @@ export function v3SessionRoutes(app: Fastify) {
                 }
             }
 
+            for (const message of existing) {
+                if (exactContentRequired && message.localId && !sameEncryptedContent(message.content, contentByLocalId.get(message.localId)!)) {
+                    return { status: 409, error: 'message-local-id-conflict', messages: [] };
+                }
+            }
             const newMessages = uniqueMessages.filter((message) => !existingByLocalId.has(message.localId));
+            // Identical committed receipts survive epoch changes. A mixed stale
+            // batch returns those receipts while admitting none of its new rows.
+            try {
+                for (const message of newMessages) checkConversationWrite(rows, sessionId, message.conversationGuard);
+            } catch (error) {
+                if (error instanceof ConversationWriteError) return { status: error.status, error: error.message, messages: existing };
+                throw error;
+            }
             const seqs = await allocateSessionSeqBatch(sessionId, newMessages.length, tx);
 
             const createdMessages = newMessages.length > 0
@@ -262,11 +320,15 @@ export function v3SessionRoutes(app: Fastify) {
                 }
             }
 
-            return acknowledgedMessages;
+            return { status: 200, messages: acknowledgedMessages };
+        }).catch(error => {
+            if (error instanceof ConversationWriteError) return { status: error.status, error: error.message, messages: [] };
+            throw error;
         });
 
-        return reply.send({
-            messages: responseMessages.map(toSendResponseMessage)
+        return reply.code(responseMessages.status).send({
+            ...('error' in responseMessages ? { error: responseMessages.error } : {}),
+            messages: responseMessages.messages.map(toSendResponseMessage)
         });
     });
 }

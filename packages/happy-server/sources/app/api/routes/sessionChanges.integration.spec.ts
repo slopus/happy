@@ -26,7 +26,7 @@ describe('durable session changes against migrated PostgreSQL (PGlite)', () => {
     // This helper also seeds a historical schema before later migrations run.
     // Do not ask the current Prisma client to return fields not introduced yet.
     const createAccount = (id: string) => state.database.account.create({ data: { id, publicKey: id }, select: { id: true } });
-    const createSession = (id: string, accountId: string) => state.database.session.create({ data: { id, accountId, tag: id, metadata: 'private metadata' } });
+    const createSession = (id: string, accountId: string) => state.database.session.create({ data: { id, accountId, tag: id, metadata: 'private metadata' }, select: { id: true } });
     const append = (sessionId: string, seq: number) => state.database.sessionMessage.create({ data: { sessionId, seq, localId: `local-${seq}`, content: { t: 'encrypted', c: 'private body' } } });
     const changes = async (account: string, cursor?: string, limit = 200) => app.inject({
         method: 'GET', url: '/v3/sessions/changes', headers: { 'x-account': account },
@@ -160,7 +160,7 @@ describe('durable session changes against migrated PostgreSQL (PGlite)', () => {
         const initial = await changes('socket');
         expect(initial.json().changes).toMatchObject([{ lastMessageSeq: 1 }]);
         await handlers.get('message')!({ sid: 'socket-session', message: 'duplicate', localId: 'accepted-message' });
-        const response = await app.inject({ method: 'POST', url: '/v3/sessions/socket-session/messages', headers: { 'x-account': 'socket' }, payload: { messages: [{ localId: 'accepted-message', content: 'duplicate' }, { localId: 'rest-message', content: 'rest ciphertext' }] } });
+        const response = await app.inject({ method: 'POST', url: '/v3/sessions/socket-session/messages', headers: { 'x-account': 'socket' }, payload: { messages: [{ localId: 'accepted-message', content: 'ciphertext' }, { localId: 'rest-message', content: 'rest ciphertext' }] } });
         expect(response.statusCode).toBe(200);
         expect(response.json().messages.map((message: any) => message.seq)).toEqual([1, 2]);
         expect((await changes('socket', initial.json().nextCursor)).json().changes).toMatchObject([{ lastMessageSeq: 2 }]);
