@@ -19,40 +19,35 @@ final class CloudProviderLayoutTests: XCTestCase {
         XCTAssertEqual(CloudSignInProvider.google.mark, CloudProviderMark(graphic: GoogleMark.graphic), "Google's, unaltered")
     }
 
-    /// Apple's, GitHub's and the envelope parse, in the words' colour, in
-    /// their 24 square; only the envelope is outlined.
+    /// GitHub's and the envelope parse, in the words' colour, in their 24
+    /// square; only the envelope is outlined. Apple's has none drawn here:
+    /// its logo is Apple's own.
     func testTheOtherMarksAreTheWordsColour() throws {
-        for provider in [CloudSignInProvider.apple, .github, .email] {
-            let mark = provider.mark
+        XCTAssertNil(CloudSignInProvider.apple.mark)
+        for provider in [CloudSignInProvider.github, .email] {
+            let mark = try XCTUnwrap(provider.mark)
             XCTAssertEqual(mark.graphic.viewBox, CGRect(x: 0, y: 0, width: 24, height: 24))
             XCTAssertFalse(mark.graphic.layers.isEmpty)
             for layer in mark.graphic.layers {
                 XCTAssertEqual(layer.color, Palette.startText)
                 XCTAssertFalse(layer.path.elements.isEmpty, "\(provider)")
-                // A control point of Apple's logo is 0.05 past the bottom.
-                XCTAssertTrue(mark.graphic.viewBox.insetBy(dx: -0.1, dy: -0.1).contains(layer.path.controlBounds), "\(provider)")
+                XCTAssertTrue(mark.graphic.viewBox.contains(layer.path.controlBounds), "\(provider)")
             }
             XCTAssertEqual(mark.stroke, provider == .email ? 2 : nil)
         }
-        XCTAssertEqual(try VectorPath(svg: CloudProviderMark.applePath), CloudSignInProvider.apple.mark.graphic.layers.first?.path)
-        XCTAssertEqual(try VectorPath(svg: CloudProviderMark.githubPath), CloudSignInProvider.github.mark.graphic.layers.first?.path)
-        XCTAssertEqual(CloudSignInProvider.email.mark.graphic.layers.map(\.path.controlBounds), [CGRect(x: 2.5, y: 4.5, width: 19, height: 15),
-                                                                                          CGRect(x: 3.5, y: 7, width: 17, height: 6.5)])
+        XCTAssertEqual(try VectorPath(svg: CloudProviderMark.githubPath), CloudSignInProvider.github.mark?.graphic.layers.first?.path)
+        XCTAssertEqual(CloudSignInProvider.email.mark?.graphic.layers.map(\.path.controlBounds), [CGRect(x: 2.5, y: 4.5, width: 19, height: 15),
+                                                                                               CGRect(x: 3.5, y: 7, width: 17, height: 6.5)])
     }
 
-    /// Apple's logo grows 1.06 and rises 1, GitHub's shrinks to 0.96, about
-    /// the square's centre, as the page has them.
+    /// GitHub's shrinks to 0.96 about the square's centre, as the page has it.
     func testTheMarksAreEvenedOut() {
         let square = CGRect(x: 38, y: 15, width: 20, height: 20)
-        let apple = CloudSignInProvider.apple.mark.rect(in: square)
-        XCTAssertEqual(apple.width, 21.2, accuracy: 0.0001)
-        XCTAssertEqual(apple.midX, 48, accuracy: 0.0001)
-        XCTAssertEqual(apple.midY, 24, accuracy: 0.0001)
-        let github = CloudSignInProvider.github.mark.rect(in: square)
+        let github = CloudProviderMark.github.rect(in: square)
         XCTAssertEqual(github.width, 19.2, accuracy: 0.0001)
         XCTAssertEqual(github.midY, 25, accuracy: 0.0001)
-        XCTAssertEqual(CloudSignInProvider.google.mark.rect(in: square), square)
-        XCTAssertEqual(CloudSignInProvider.email.mark.rect(in: square), square)
+        XCTAssertEqual(CloudProviderMark.google.rect(in: square), square)
+        XCTAssertEqual(CloudProviderMark.email.rect(in: square), square)
     }
 
     func testTheirColoursParse() {
@@ -91,6 +86,19 @@ final class CloudProviderLayoutTests: XCTestCase {
         let layout = CloudProviderButtonLayout(size: CGSize(width: wide, height: 50), label: CGSize(width: 179.4, height: 22))
         XCTAssertEqual(layout.label.width, 180)
         XCTAssertEqual(layout.label.maxX + 16, wide)
+    }
+
+    /// Apple's keeps 8% of the width clear after its words: the narrowest
+    /// grows to make room, and the mark still follows the column's rule.
+    func testApplesKeepsItsEndMargin() {
+        let label = CGSize(width: 190, height: 28)
+        let width = CloudProviderButtonLayout.width(label: label, endMargin: 0.08)
+        XCTAssertEqual(width, ceil((20 + 12 + 190 - 102) / 0.42))
+        let layout = CloudProviderButtonLayout(size: CGSize(width: width, height: 50), label: label, endMargin: 0.08)
+        XCTAssertEqual(layout.mark.minX, (width / 2 - 102).rounded())
+        XCTAssertEqual(layout.label.width, 190)
+        XCTAssertGreaterThanOrEqual(width - layout.label.maxX, width * 0.08)
+        XCTAssertEqual(CloudProviderButtonLayout.width(label: label), 2 * (20 + 12 + 190 + 16 - 102), "the others' rule alone is narrower")
     }
 
     /// Too narrow: the padding holds and the words are cut.

@@ -1187,16 +1187,35 @@ enum CloudGoogle {
 /// pill (`choose` in happy-accounts' pages.rs): `Palette.cloudPill` with a
 /// 1 border, the provider's mark, then its words in the gradient's ink,
 /// laid out by `CloudProviderButtonLayout` so the four marks stand in one
-/// column. Sign in with Apple's own: the Apple logo and Apple's words.
+/// column.
+///
+/// Sign in with Apple's keeps to Apple's rules for a custom button (Human
+/// Interface Guidelines, Sign in with Apple): white with black ink on the
+/// light sky and black with white ink on the dark (`Palette.cloudApple*`),
+/// Apple's own logo (the SF Symbol `apple.logo`) and its words at 43% of
+/// the height (`TextStyles.cloudAppleButton`), at least 8% clear at the end.
 final class CloudProviderButton: UIControl {
     let provider: CloudSignInProvider
-    let label = StyledLabel(style: TextStyles.cloudProviderButton, color: Palette.startText, lines: 1)
-    let mark: CloudProviderMarkView
+    let label: StyledLabel
+    /// The mark's square, in the four's column; Apple's logo is centred in it.
+    let mark: UIView
     var onTap: (() -> Void)?
+
+    private var fill: ColorToken { provider == .apple ? Palette.cloudApplePill : Palette.cloudPill }
 
     init(_ provider: CloudSignInProvider, title: String, identifier: String) {
         self.provider = provider
-        mark = CloudProviderMarkView(provider.mark)
+        if let drawn = provider.mark {
+            mark = CloudProviderMarkView(drawn)
+            label = StyledLabel(style: TextStyles.cloudProviderButton, color: Palette.startText, lines: 1)
+        } else {
+            let logo = UIImageView(image: UIImage(systemName: "apple.logo", withConfiguration: UIImage.SymbolConfiguration(
+                pointSize: TextStyles.cloudAppleButton.size, weight: .semibold)))
+            logo.contentMode = .center
+            logo.tintColor = UIColor(Palette.cloudAppleInk)
+            mark = logo
+            label = StyledLabel(style: TextStyles.cloudAppleButton, color: Palette.cloudAppleInk, lines: 1)
+        }
         super.init(frame: .zero)
         accessibilityIdentifier = identifier
         isAccessibilityElement = true
@@ -1221,7 +1240,8 @@ final class CloudProviderButton: UIControl {
 
     @objc func tapped() { onTap?() }
 
-    /// Pressed: the page's hover colours and its 0.99.
+    /// Pressed: the page's hover colours (Apple's keeps its black or white)
+    /// and its 0.99.
     override var isHighlighted: Bool {
         didSet {
             applyColors()
@@ -1230,20 +1250,20 @@ final class CloudProviderButton: UIControl {
     }
 
     private func applyColors() {
-        backgroundColor = UIColor(isHighlighted ? Palette.cloudPillPressed : Palette.cloudPill).resolvedColor(with: traitCollection)
+        backgroundColor = UIColor(isHighlighted && provider != .apple ? Palette.cloudPillPressed : fill).resolvedColor(with: traitCollection)
         layer.borderColor = UIColor(isHighlighted ? Palette.cloudPillLinePressed : Palette.cloudPillLine).resolvedColor(with: traitCollection).cgColor
     }
 
     private var labelSize: CGSize { label.measurable.size(fitting: .greatestFiniteMagnitude) }
 
     override func sizeThatFits(_ size: CGSize) -> CGSize {
-        CGSize(width: CloudProviderButtonLayout.width(label: labelSize), height: CloudProviderButtonLayout.Metrics.height)
+        CGSize(width: CloudProviderButtonLayout.width(label: labelSize, endMargin: provider.endMargin), height: CloudProviderButtonLayout.Metrics.height)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         layer.cornerRadius = bounds.height / 2
-        let layout = CloudProviderButtonLayout(size: bounds.size, label: labelSize)
+        let layout = CloudProviderButtonLayout(size: bounds.size, label: labelSize, endMargin: provider.endMargin)
         mark.setLayoutFrame(layout.mark)
         label.setLayoutFrame(layout.label)
     }
