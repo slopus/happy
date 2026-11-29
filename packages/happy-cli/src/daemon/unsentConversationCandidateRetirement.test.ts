@@ -9,7 +9,7 @@ import type { Metadata } from '@/api/types';
 import type { ConversationLaunchSnapshot } from './conversationSessionLaunch';
 import type { TrackedSession } from './types';
 import { retireUnsentConversationCandidate } from './unsentConversationCandidateRetirement';
-import { NativeProcessTreeIdentityError, captureNativeProcessTree, awaitNativeProcessTreeExit } from './nativeProcessTree';
+import { NativeProcessTreeIdentityError, captureNativeProcessTree, awaitNativeProcessTreeExit, nativeProcessTreeHasExited } from './nativeProcessTree';
 
 const directories: string[] = [];
 afterEach(async () => { for (const directory of directories.splice(0)) await rm(directory, { recursive: true, force: true }); });
@@ -29,7 +29,7 @@ async function fixture(persisted = false) {
     const tree = { rootPid: 4001, processes: [{ pid: 4001, ppid: 99, pgid: 4001, startedAt: 'Sun Nov 29 01:00:00 2026' },
         { pid: 4002, ppid: 4001, pgid: 4002, startedAt: 'Sun Nov 29 01:00:01 2026' }] };
     const captureProcessTree = vi.fn(async () => structuredClone(tree));
-    const awaitProcessTreeExit = vi.fn(async () => {});
+    const awaitProcessTreeExit = vi.fn(async (_tree: typeof tree) => {});
     const callSessionRpc = vi.fn(async (_id: string, _key: unknown, method: string) => method === 'delegation-context'
         ? { agent: 'codex', hostPid: 4001 } : { success: true });
     const binding = { rootSessionId: 'root', sourceSessionId: 'source', requestId: metadata.crossAgentRequestId!,
@@ -224,17 +224,70 @@ process.send({result:encode(message.method==='delegation-context'?{agent:'codex'
         await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow('User delivery');
         expect(JSON.parse(await readFile(f.path, 'utf8')).payload.phase).toBe('acknowledged');
     });
-    it('durably preserves a newly observed descendant and refuses to forget it after restart', async () => {
+    it('durably incorporates an observed descendant after restart and waits for its lifetime without another stop', async () => {
         const f = await fixture();
         const observed = [{ pid: 4003, ppid: 4002, pgid: 4003, startedAt: 'Sun Nov 29 01:00:03 2026' }];
         f.awaitProcessTreeExit.mockRejectedValueOnce(new NativeProcessTreeIdentityError('new-descendant', observed));
         await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow(/descendant/);
-        const proof = JSON.parse(await readFile(f.path, 'utf8'));
-        expect(proof.payload.phase).toBe('unconfirmed'); expect(proof.payload.unconfirmed.observed).toEqual(observed);
+        expect(JSON.parse(await readFile(f.path, 'utf8')).payload.unconfirmed.observed).toEqual(observed);
         f.retained.startedBy = 'persisted'; f.retained.pid = 0; f.retained.childProcess = undefined;
-        f.callSessionRpc.mockClear(); f.awaitProcessTreeExit.mockClear();
-        await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow(/remains unconfirmed/);
-        expect(f.callSessionRpc).not.toHaveBeenCalled(); expect(f.awaitProcessTreeExit).not.toHaveBeenCalled();
+        f.callSessionRpc.mockClear(); f.captureProcessTree.mockClear();
+        f.awaitProcessTreeExit.mockImplementationOnce(async tree => {
+            const proof = JSON.parse(await readFile(f.path, 'utf8')).payload;
+            expect(proof.phase).toBe('observing'); expect(proof.tree).toEqual(tree);
+            expect(tree.processes).toContainEqual(observed[0]);
+            expect(nativeProcessTreeHasExited(tree, '4003 1 4003 Sun Nov 29 01:00:03 2026')).toBe(false);
+            throw new Error('Observed reparented lifetime remains alive');
+        });
+        await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow('remains alive');
+        await retireUnsentConversationCandidate(f.input);
+        expect(f.callSessionRpc).not.toHaveBeenCalled(); expect(f.captureProcessTree).not.toHaveBeenCalled();
+        expect(JSON.parse(await readFile(f.path, 'utf8')).payload.phase).toBe('exited');
+    });
+    it('retains multiple batches of observed descendants across observation-only restarts', async () => {
+        const f = await fixture(true);
+        const first = { pid: 4003, ppid: 4002, pgid: 4003, startedAt: 'Sun Nov 29 01:00:03 2026' };
+        const second = { pid: 4004, ppid: 4003, pgid: 4004, startedAt: 'Sun Nov 29 01:00:04 2026' };
+        f.awaitProcessTreeExit.mockRejectedValueOnce(new NativeProcessTreeIdentityError('new-descendant', [first]));
+        await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow(/descendant/);
+        f.callSessionRpc.mockClear(); f.captureProcessTree.mockClear();
+        f.awaitProcessTreeExit.mockRejectedValueOnce(new NativeProcessTreeIdentityError('new-descendant', [second]));
+        await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow(/descendant/);
+        const intermediate = JSON.parse(await readFile(f.path, 'utf8')).payload;
+        expect(intermediate.tree.processes).toContainEqual(first);
+        expect(intermediate.unconfirmed.observed).toEqual([second]);
+        await retireUnsentConversationCandidate(f.input);
+        const proof = JSON.parse(await readFile(f.path, 'utf8')).payload;
+        expect(proof.phase).toBe('exited'); expect(proof.tree.processes).toEqual([...f.tree.processes, first, second]);
+        expect(f.callSessionRpc).not.toHaveBeenCalled(); expect(f.captureProcessTree).not.toHaveBeenCalled();
+    });
+    it.each(['root-reused', 'pid-conflict', 'broken-parent'] as const)('does not recover ambiguous %s observations or repeat stop', async kind => {
+        const f = await fixture(true);
+        const observed = [{ pid: kind === 'root-reused' ? 4001 : kind === 'pid-conflict' ? 4002 : 4003,
+            ppid: kind === 'broken-parent' ? 9999 : 4001, pgid: 4003, startedAt: 'Sun Nov 29 01:00:03 2026' }];
+        f.awaitProcessTreeExit.mockRejectedValueOnce(new NativeProcessTreeIdentityError(kind === 'root-reused' ? kind : 'new-descendant', observed));
+        await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow();
+        f.callSessionRpc.mockClear(); f.captureProcessTree.mockClear(); f.awaitProcessTreeExit.mockClear();
+        await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow();
+        expect(f.callSessionRpc).not.toHaveBeenCalled(); expect(f.captureProcessTree).not.toHaveBeenCalled();
+        expect(f.awaitProcessTreeExit).not.toHaveBeenCalled();
+        expect(JSON.parse(await readFile(f.path, 'utf8')).payload.phase).toBe('unconfirmed');
+    });
+    it.each(['input', 'key', 'reservation', 'owner'] as const)('does not confirm an observation-only cancellation after late %s change', async changed => {
+        const f = await fixture(true);
+        f.awaitProcessTreeExit.mockRejectedValueOnce(new NativeProcessTreeIdentityError('new-descendant', [
+            { pid: 4003, ppid: 4002, pgid: 4003, startedAt: 'Sun Nov 29 01:00:03 2026' }]));
+        await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow();
+        f.callSessionRpc.mockClear(); f.captureProcessTree.mockClear();
+        f.awaitProcessTreeExit.mockImplementationOnce(async () => {
+            if (changed === 'input') f.deliver();
+            if (changed === 'key') f.retained.encryption!.encryptionKey = new Uint8Array(32).fill(8);
+            if (changed === 'reservation') f.changeReservation();
+            if (changed === 'owner') f.owner.metadata.hostPid = 9001;
+        });
+        await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow();
+        expect(f.callSessionRpc).not.toHaveBeenCalled(); expect(f.captureProcessTree).not.toHaveBeenCalled();
+        expect(JSON.parse(await readFile(f.path, 'utf8')).payload.phase).toBe('observing');
     });
     it('does not infer sidecar exit from a missing host without a recorded proof', async () => {
         const f = await fixture(true); f.captureProcessTree.mockRejectedValueOnce(new Error('Host lifetime missing'));

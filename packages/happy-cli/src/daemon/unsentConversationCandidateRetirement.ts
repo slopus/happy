@@ -25,7 +25,7 @@ const processSchema = z.object({ pid, ppid: z.number().int().nonnegative(), pgid
 const treeSchema = z.object({ rootPid: pid, processes: z.array(processSchema).min(1).max(10000) }).strict().refine(tree => new Set(tree.processes.map(row => row.pid)).size === tree.processes.length
     && tree.processes.some(row => row.pid === tree.rootPid && row.pgid === tree.rootPid));
 const payloadSchema = z.object({ version: z.literal(1), scope: z.string(), keySha256: z.string().regex(/^[a-f0-9]{64}$/),
-    tree: treeSchema, phase: z.enum(['captured', 'stop-requested', 'acknowledged', 'exited', 'unconfirmed']),
+    tree: treeSchema, phase: z.enum(['captured', 'stop-requested', 'acknowledged', 'observing', 'exited', 'unconfirmed']),
     unconfirmed: z.object({ reason: z.enum(['root-reused', 'new-descendant']), observed: z.array(processSchema).min(1).max(10000) }).strict().optional(),
 }).strict();
 type Proof = z.infer<typeof payloadSchema>;
@@ -128,7 +128,37 @@ export async function retireUnsentConversationCandidate(input: UnsentConversatio
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('Candidate retirement proof is unreadable, unsafe or does not match the retained identity.');
     }
     await verifyCurrent();
-    if (proof?.phase === 'unconfirmed') throw new Error(`Recorded native process identity remains unconfirmed (${proof.unconfirmed?.reason ?? 'unknown'}); cancellation is pending.`);
+    if (proof?.phase === 'unconfirmed') {
+        if (proof.unconfirmed?.reason !== 'new-descendant') {
+            throw new Error(`Recorded native process identity remains unconfirmed (${proof.unconfirmed?.reason ?? 'unknown'}); cancellation is pending.`);
+        }
+        // These lifetimes were already discovered below a captured live parent
+        // and signed before the previous observation stopped. Retain every row
+        // before resuming observation; a reused PID must never replace a row.
+        const known = new Map(proof.tree.processes.map(row => [row.pid, row]));
+        let pending = [...proof.unconfirmed.observed];
+        for (const row of pending) {
+            const prior = known.get(row.pid);
+            if (prior && JSON.stringify(prior) !== JSON.stringify(row)) {
+                throw new Error('Recorded descendant lifetime conflicts with captured identity; cancellation is pending.');
+            }
+        }
+        while (pending.length) {
+            const linked = pending.filter(row => known.has(row.pid) || known.has(row.ppid));
+            if (!linked.length) throw new Error('Recorded descendants have no captured parent chain; cancellation is pending.');
+            for (const row of linked) {
+                const prior = known.get(row.pid);
+                if (prior && JSON.stringify(prior) !== JSON.stringify(row)) {
+                    throw new Error('Recorded descendant lifetime conflicts with captured identity; cancellation is pending.');
+                }
+                known.set(row.pid, row);
+            }
+            pending = pending.filter(row => !linked.includes(row));
+        }
+        proof.tree = treeSchema.parse({ rootPid: proof.tree.rootPid, processes: [...known.values()].sort((a, b) => a.pid - b.pid) });
+        proof.phase = 'observing'; delete proof.unconfirmed;
+        await save(proof); await verifyCurrent();
+    }
     if (!proof || proof.phase === 'captured') {
         const identity = z.object({ agent: z.enum(['codex', 'antigravity']), hostPid: pid }).safeParse(
             await input.callSessionRpc(owner.id, encryption, 'delegation-context', {}));
