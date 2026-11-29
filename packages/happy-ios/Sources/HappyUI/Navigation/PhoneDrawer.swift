@@ -6,17 +6,16 @@ import UIKit
 /// The phone's drawer (Steve, iPhone and Android alike): a panel from the
 /// leading edge over the dimmed screen. At its top the account's switcher
 /// (its picture and name; a tap opens the accounts' menu), then Home, the
-/// places (Activity, Artifacts, Documents, TODOs, a server's Plugins and
-/// Pipelines) and the other Surfaces the person is in, and Settings at its
-/// foot (`Drawer`).
+/// places (Activity, Artifacts, a server's Plugins and Pipelines) and the
+/// chats and vaults the person is in, and Settings at its foot (`Drawer`).
 ///
 /// It opens from home's own face in the bar (`AccountSwitcher.onTap`), a
-/// section's ☰, and a swipe in from the edge on either; only ever over a
-/// root, so a pushed screen keeps its back swipe. Picking a place makes
-/// its screen the stack's root in home's place (no push) and closes the
-/// drawer; what that screen opens is pushed over it, and back returns to
-/// it. Home is kept the while, so going back to it finds it as it was.
-/// Settings is pushed over whatever is the root.
+/// place's ☰, and a swipe in from the edge on either; only ever over a
+/// root, so a pushed screen keeps its back swipe. Picking a place,
+/// Settings among them, makes its screen the stack's root in home's place
+/// (no push) and closes the drawer; what that screen opens is pushed over
+/// it, and back returns to it. Home is kept the while, so going back to it
+/// finds it as it was.
 ///
 /// One per navigation stack (`attach`), holding the home it serves; a
 /// root that is neither (another account's home, Start) lets it go
@@ -193,6 +192,7 @@ final class PhoneDrawer: NSObject {
         container.isHidden = false
         layOut()
         list.selectedRowId = shownId
+        foot.selectedRowId = shownId
         set(progress: progress)
     }
 
@@ -271,15 +271,15 @@ final class PhoneDrawer: NSObject {
     // MARK: Picking
 
     func select(_ row: Row) {
-        guard let navigation else { return }
         switch row.id {
-        case Drawer.settingsId:
-            close()
-            navigation.pushViewController(SettingsViewController(context: context, computer: id), animated: true)
-        case Drawer.homeId:
-            show(home, rowId: row.id)
         case shownId:
             close()
+        case Drawer.homeId:
+            show(home, rowId: row.id)
+        case Drawer.settingsId:
+            let settings = SettingsViewController(context: context, computer: id)
+            settings.navigationItem.leftBarButtonItem = menuItem()
+            show(settings, rowId: row.id)
         default:
             guard let screen = home.place(row) else { return }
             screen.navigationItem.leftBarButtonItem = menuItem()
@@ -298,6 +298,7 @@ final class PhoneDrawer: NSObject {
         shownId = rowId
         shownRoot = root === home ? nil : root
         list.selectedRowId = rowId
+        foot.selectedRowId = rowId
         if navigation.viewControllers != [root] {
             UIView.performWithoutAnimation {
                 if let shell = navigation.parent as? ShellViewController {
@@ -327,6 +328,16 @@ extension PhoneDrawer: UIGestureRecognizerDelegate {
         let velocity = pan.velocity(in: view)
         let closing = rightToLeft ? velocity.x > 0 : velocity.x < 0
         return closing && abs(velocity.x) > abs(velocity.y)
+    }
+
+    /// The screen's own pans (a list's scroll, a row's swipe) wait for the
+    /// edge's, as they do for back: a swipe from the edge opens the drawer
+    /// instead of being taken by whatever list is under the finger. Where
+    /// the drawer can't open the edge fails at once and they go on.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        guard gesture === edge, other !== pan, other is UIPanGestureRecognizer,
+              let view = navigation?.view, let under = other.view else { return false }
+        return under.isDescendant(of: view)
     }
 }
 #endif
