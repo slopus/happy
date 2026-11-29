@@ -2954,6 +2954,36 @@ the wire and state, `ui/viewers/` the slot; words are
   runs two people's sessions against a real team-mode daemon when
   `HAPPY_VIEWERS_ENV` names the JSON happy-agent's live fixture writes.
 
+### Documents, todo lists and calendars are artifacts
+
+happy-agent API.md, "Collaborative artifacts" (desktop 52d4dab55): a
+`rich_document`, `todo` or `calendar` artifact (`CollaborativeType`;
+`document` stays the uploaded file, "File") opens in its live editor, not
+the viewer. `ArtifactEntry` decides by the route's type, else the
+catalog's, else one `GET /v0/artifacts/:id` (a link names no type); a
+file a link opened is always the viewer's. The editors are the ones the
+Surfaces had (`ui/artifacts/CollaborativeArtifacts.kt`, `DocumentScreen`,
+`TodoListContent`, `CalendarScreen`), their content read and written under
+`/v0/artifacts/:id/todos|document|calendar` with the same bodies. Their
+code and what the phone kept still call the ID `surfaceId`, as the wire
+repeats it equal to `artifactId` (desktop's stores do the same). The title
+is the catalog's (`ArtifactCatalogFeed`). The bar holds the viewers
+(`ViewerTarget.artifact`) and `ArtifactMenu`: the editor's own items
+(Deleted Todos, History), Rename (`PATCH /v0/artifacts/:id` `{title}`, a
+new minor version), Choose/Change picture and Remove picture where health
+says `capabilities.artifactImages` (`PUT`/`DELETE .../image`, the profile
+picker's square JPEG as base64), Copy link to artifact, and Delete. Every
+change names the version read (`If-Match`), once more over a `409`'s
+`currentVersion`, and the answer goes to the catalog at once
+(`ArtifactCatalogFeed.known`). Any other artifact's viewer has the
+picture items alone in its ⋮. The Artifacts page's + (where health says
+`capabilities.collaborativeArtifacts`) offers New document, New todo list
+and New calendar: a name, then `POST /v0/artifacts` with a client id, and
+the new one opens. A row shows the artifact's picture where it has no
+cover; kinds are desktop's names (Markdown, Document, Todo list,
+Calendar, File). The Feed's entries about them are `artifact` entries: a
+new todo's words are read from `/v0/artifacts/:id/todos/:todoId`.
+
 ### Documents and TODOs
 
 Desktop's two sections, the same on every client (Steve): home's places

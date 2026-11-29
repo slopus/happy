@@ -57,6 +57,22 @@ class ArtifactCatalogTest {
         assertEquals(items, ArtifactCatalog.fromKept(ArtifactCatalog.kept(items)))
     }
 
+    /** API.md "Artifact images": `image` is `{ thumbhash }` or `null`, kept, and an update carrying it sets or clears it. */
+    @Test fun anArtifactsPictureIsReadKeptAndFollowsItsChanges() {
+        val (items, _) = ArtifactCatalog.page(
+            obj("""{"artifacts":[{"id":"t","type":"todo","title":"Groceries","image":{"thumbhash":"abc"},"createdAt":1,"updatedAt":5},{"id":"d","type":"rich_document","title":"Notes","image":{},"createdAt":1,"updatedAt":4}]}"""),
+        )
+        assertEquals("abc", items[0].image)
+        assertEquals("/v0/artifacts/t/image", items[0].imagePath)
+        // A picture without a thumb hash still shows.
+        assertEquals("", items[1].image)
+        assertEquals(items, ArtifactCatalog.fromKept(ArtifactCatalog.kept(items)))
+        val cleared = ArtifactCatalog.apply("artifact.updated", obj("""{"artifactId":"t","changes":{"image":null,"updatedAt":6}}"""), items) as ArtifactCatalog.Change.Changed
+        assertNull(cleared.items.first { it.id == "t" }.imagePath)
+        val kept = ArtifactCatalog.apply("artifact.updated", obj("""{"artifactId":"d","changes":{"title":"Plans","updatedAt":7}}"""), items) as ArtifactCatalog.Change.Changed
+        assertEquals("", kept.items.first { it.id == "d" }.image)
+    }
+
     @Test fun theLatestVersionsCoverSummaryAndBackgroundAreKeptAndFollowTheirChanges() {
         val read = ArtifactSummary.parse(
             obj("""{"id":"a","type":"html","title":"Q3","latestVersion":2,"createdAt":1,"updatedAt":2,"background":"#0B1020","summary":"Up 18%.",

@@ -164,6 +164,34 @@ class ArtifactsTest {
         assertTrue(runCatching { refused.delete("a1") }.isFailure)
     }
 
+    /** API.md `PATCH /v0/artifacts/:id` and `PUT /v0/artifacts/:id/image`: If-Match names the version; a lost race retries with the `currentVersion` the refusal names. */
+    @Test fun aRenameAndAPictureNameTheVersionTheyChange() = runBlocking {
+        val asked = ArrayList<String>()
+        var refused = false
+        val transport = object : Transport {
+            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                if (method == "GET") return json(200, """{"artifact":{"id":"a1","version":"v1"}}""")
+                asked += "$method $path ${headers["If-Match"]}"
+                if (!refused) {
+                    refused = true
+                    return json(409, """{"error":"conflict","code":"version_conflict","currentVersion":"v2"}""")
+                }
+                val sent = Json.parseToJsonElement(body!!.decodeToString()).jsonObject
+                assertTrue("mutationId" in sent)
+                return json(200, """{"artifact":{"id":"a1","version":"v3","title":"${sent["title"]?.toString()?.trim('"') ?: "T"}"}}""")
+            }
+
+            override suspend fun close() {}
+        }
+        val client = ArtifactClient(AgentClient(transport, "t"))
+        assertEquals("\"Plans\"", client.rename("a1", "Plans")["title"].toString())
+        assertEquals(listOf("PATCH /v0/artifacts/a1 v1", "PATCH /v0/artifacts/a1 v2"), asked)
+        asked.clear()
+        client.setImage("a1", byteArrayOf(1, 2, 3))
+        client.removeImage("a1")
+        assertEquals(listOf("PUT /v0/artifacts/a1/image v1", "DELETE /v0/artifacts/a1/image v1"), asked)
+    }
+
     @Test fun aServerThatIgnoresRangesAndAnEmptyFile() = runBlocking {
         val whole = ArtifactClient(AgentClient(Routes { _, _ -> TransportResponse(200, body = byteArrayOf(1, 2, 3)) }, "t"))
         assertArrayEquals(byteArrayOf(1, 2, 3), whole.bytes("a1", 1, "a.bin"))

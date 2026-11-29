@@ -17,8 +17,6 @@
     <string name="document_markdown_only">Para editar este documento, é preciso uma versão mais recente do Happy Agent.</string>
     <string name="document_gone">Este documento não existe mais.</string>
     <string name="document_refused">O agente não aceitou uma alteração, então este documento foi lido de novo.</string>
-    <string name="document_rename_title">Renomear documento</string>
-    <string name="document_name">Nome</string>
     <string name="document_text_style">Estilo de texto</string>
     <string name="document_text">Texto</string>
     <string name="document_heading">Título %1$d</string>

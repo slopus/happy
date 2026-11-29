@@ -128,11 +128,6 @@ class DocumentHolder(private val session: AgentSession, val surfaceId: String) :
         sync.presence(DocumentPeer.state(name, peerColor(seed), editor.relativePosition(carets.first), editor.relativePosition(carets.second)))
     }
 
-    /** Kept and sent like any rename, shown at once. */
-    fun rename(name: String) {
-        viewModelScope.launch { session.rename("surface", surfaceId, name) }
-    }
-
     override fun onCleared() {
         controller?.detach()
         controller = null

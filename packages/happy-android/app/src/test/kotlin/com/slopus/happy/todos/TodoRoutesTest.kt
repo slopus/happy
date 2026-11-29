@@ -36,8 +36,8 @@ class TodoRoutesTest {
         routes.delete("s1", "t1", "v3", "i3")
         routes.reorder("s1", "t1", null, "v4", "i4")
         assertEquals(listOf(
-            "POST /v0/surfaces/todo/s1", "PATCH /v0/surfaces/todo/s1/t1",
-            "DELETE /v0/surfaces/todo/s1/t1", "POST /v0/surfaces/todo/s1/t1/reorder",
+            "POST /v0/artifacts/s1/todos", "PATCH /v0/artifacts/s1/todos/t1",
+            "DELETE /v0/artifacts/s1/todos/t1", "POST /v0/artifacts/s1/todos/t1/reorder",
         ), daemon.requests.map { "${it.method} ${it.path}" })
         assertEquals(listOf("i1", "i2", "i3", "i4"), daemon.requests.map { it.body?.get("mutationId").toString().trim('"') })
         assertEquals(listOf(null, "v2", "v3", "v4"), daemon.requests.map { it.headers["If-Match"] })
@@ -56,7 +56,7 @@ class TodoRoutesTest {
         }
         val revisions = AgentTodoRoutes(AgentClient(daemon, "test")).versions("s1", "t1")
         assertEquals(listOf("v1", "v2"), revisions.map { it.todo.version })
-        assertEquals(listOf("/v0/surfaces/todo/s1/t1/versions?limit=200", "/v0/surfaces/todo/s1/t1/versions?limit=200&afterVersion=v%201"), daemon.requests.map { it.path })
+        assertEquals(listOf("/v0/artifacts/s1/todos/t1/versions?limit=200", "/v0/artifacts/s1/todos/t1/versions?limit=200&afterVersion=v%201"), daemon.requests.map { it.path })
     }
 
     @Test

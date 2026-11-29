@@ -142,6 +142,8 @@ class ArtifactActions(
     val resolve: (text: String, references: References) -> String = { text, _ -> text },
     /** An app's own link in a document (a reference, a Happy URL, a share link), opened in the app; false for any other. */
     val openApp: (String) -> Boolean = { false },
+    /** The bar's More menu, before Delete ([ArtifactMenu]'s picture items); null for none. */
+    val more: (@Composable () -> Unit)? = null,
 )
 
 /**
@@ -193,6 +195,7 @@ fun ArtifactScreen(
             if (history?.hasVersions == true) {
                 BarIconButton(Ionicon.TimeOutline, stringResource(R.string.artifact_history), { versions = true }, Modifier.testTag(ArtifactHistoryTags.ACTION))
             }
+            if (ui !is ArtifactUi.Message && ui != ArtifactUi.Loading) actions.more?.invoke()
             // A deleted or unreadable one has nothing left to delete.
             if (actions.onDelete != null && ui !is ArtifactUi.Message && ui != ArtifactUi.Loading) {
                 BarIconButton(

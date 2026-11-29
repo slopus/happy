@@ -13,6 +13,8 @@ import com.slopus.happy.connection.TransportResponse
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** The artifact was deleted: its tombstone stays, but its versions and files no longer read (API.md). */
 class ArtifactGoneException : Exception("artifact deleted")
@@ -67,6 +69,68 @@ open class ArtifactClient(private val client: AgentClient) {
                 if (e.status != 409 || attempt == 1) throw e
             }
         }
+    }
+
+    /**
+     * Makes an empty todo list, document or calendar ([CollaborativeType])
+     * named [title] (`POST /v0/artifacts`, API.md "Collaborative
+     * artifacts"); [id] is the retry key, so a repeat answers the artifact
+     * made the first time. Answers the artifact object.
+     */
+    open suspend fun create(type: String, title: String, id: String = AgentClient.newId()): JsonObject =
+        client.decode<JsonObject>("POST", "/v0/artifacts", buildJsonObject {
+            put("id", id)
+            put("type", type)
+            put("title", title)
+            put("mutationId", AgentClient.newId())
+        })["artifact"].obj ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+
+    /** Renames the artifact, its next minor version (`PATCH /v0/artifacts/:id` with `title`); answers the artifact. */
+    open suspend fun rename(artifactId: String, title: String): JsonObject {
+        val mutationId = AgentClient.newId()
+        return matching(artifactId) { version ->
+            client.decode("PATCH", "/v0/artifacts/${AgentClient.escape(artifactId)}", buildJsonObject {
+                put("title", title)
+                put("mutationId", mutationId)
+            }, headers = mapOf("If-Match" to version))
+        }
+    }
+
+    /** Sets the artifact's picture from [image] (PNG, JPEG or WebP), making no version (`PUT .../image`); answers the artifact. */
+    open suspend fun setImage(artifactId: String, image: ByteArray): JsonObject {
+        val mutationId = AgentClient.newId()
+        val data = java.util.Base64.getEncoder().encodeToString(image)
+        return matching(artifactId) { version ->
+            client.decode("PUT", "/v0/artifacts/${AgentClient.escape(artifactId)}/image", buildJsonObject {
+                put("data", data)
+                put("mutationId", mutationId)
+            }, headers = mapOf("If-Match" to version))
+        }
+    }
+
+    /** Takes the artifact's picture away (`DELETE .../image`); answers the artifact. */
+    open suspend fun removeImage(artifactId: String): JsonObject {
+        val mutationId = AgentClient.newId()
+        return matching(artifactId) { version ->
+            client.decode("DELETE", "/v0/artifacts/${AgentClient.escape(artifactId)}/image", buildJsonObject { put("mutationId", mutationId) }, headers = mapOf("If-Match" to version))
+        }
+    }
+
+    /**
+     * [call] with the artifact's current `version`, read first; one that
+     * lost a race (`409`) goes once more with the version the refusal names.
+     */
+    private suspend fun matching(artifactId: String, call: suspend (version: String) -> JsonObject): JsonObject {
+        var version = artifact(artifactId)["version"].str ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+        repeat(2) { attempt ->
+            try {
+                return call(version)["artifact"].obj ?: throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
+            } catch (e: AgentApiException) {
+                if (e.status != 409 || attempt == 1) throw e
+                version = e.body.obj?.get("currentVersion").str ?: artifact(artifactId)["version"].str ?: throw e
+            }
+        }
+        throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)
     }
 
     /** One artifact's catalog entry (`GET /v0/artifacts/:id`). */

@@ -42,7 +42,7 @@ class CalendarRoutesTest {
         assertEquals(listOf("\"retry-id\"", "\"retry-id\""), daemon.requests.take(2).map { it.body?.get("id").toString() })
         assertEquals(listOf(null, null, "v2", "v2"), daemon.requests.map { it.headers["If-Match"] })
         assertNull(daemon.requests[2].body?.get("id"))
-        assertEquals("/v0/surfaces/calendar/team/one", daemon.requests[2].path)
+        assertEquals("/v0/artifacts/team/calendar/one", daemon.requests[2].path)
     }
 
     @Test fun concurrentChangeIsReturnedToTheEditorWithoutRetryingTheWrite() = runBlocking {

@@ -399,6 +399,14 @@ class AgentSession internal constructor(
     private val providerSignInAvailability = keptCapability(PROVIDER_SIGN_IN_AVAILABLE)
     val providerSignInAvailable: StateFlow<Boolean> get() = providerSignInAvailability.available
 
+    /** Whether the Artifacts page makes documents, todo lists and calendars: bootstrap health's `capabilities.collaborativeArtifacts`. */
+    private val collaborativeArtifactsAvailability = keptCapability(COLLABORATIVE_ARTIFACTS_AVAILABLE)
+    val collaborativeArtifactsAvailable: StateFlow<Boolean> get() = collaborativeArtifactsAvailability.available
+
+    /** Whether an artifact's page sets and removes its picture: bootstrap health's `capabilities.artifactImages`. */
+    private val artifactImagesAvailability = keptCapability(ARTIFACT_IMAGES_AVAILABLE)
+    val artifactImagesAvailable: StateFlow<Boolean> get() = artifactImagesAvailability.available
+
     /** The provider accounts' sign-ins (Settings › Inference), made when a page first asks. */
     val providerAccounts: ProviderAccounts by lazy { ProviderAccounts(AgentProviderSignIns(client), events, scope) }
 
@@ -1115,6 +1123,8 @@ class AgentSession internal constructor(
         pipelinesAvailability.noteHealth(info.pipelines)
         featuresAvailability.noteHealth(info.features)
         providerSignInAvailability.noteHealth(info.providerSignIn)
+        collaborativeArtifactsAvailability.noteHealth(info.collaborativeArtifacts)
+        artifactImagesAvailability.noteHealth(info.artifactImages)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
         if (known != null) {
             val hasNode = bootstrap.config?.get("node") is JsonObject
@@ -1475,6 +1485,8 @@ class AgentSession internal constructor(
         const val FEATURES_AVAILABLE = "features-available"
         /** Where the connection keeps whether its accounts sign in here. */
         const val PROVIDER_SIGN_IN_AVAILABLE = "provider-sign-in-available"
+        const val COLLABORATIVE_ARTIFACTS_AVAILABLE = "collaborative-artifacts-available"
+        const val ARTIFACT_IMAGES_AVAILABLE = "artifact-images-available"
 
         /** Surface events that come together read the snapshot once. */
         const val SNAPSHOT_COALESCE = 300L

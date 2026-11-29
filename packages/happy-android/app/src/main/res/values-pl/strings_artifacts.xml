@@ -51,7 +51,6 @@
     <string name="artifact_list_previous_7_days">Poprzednie 7 dni</string>
     <string name="artifact_list_previous_30_days">Poprzednie 30 dni</string>
     <string name="artifact_kind_live">Strona na żywo</string>
-    <string name="artifact_kind_markdown">Dokument</string>
     <string name="artifact_kind_html">Strona internetowa</string>
     <string name="artifact_kind_image">Obraz</string>
     <string name="artifact_kind_image_series">Obrazy</string>
@@ -155,4 +154,16 @@
         <item quantity="many">%1$d aktualizacji</item>
         <item quantity="other">%1$d aktualizacji</item>
     </plurals>
+
+    <string name="artifact_new">Nowy</string>
+    <string name="artifact_new_document">Nowy dokument</string>
+    <string name="artifact_new_todo">Nowa lista zadań</string>
+    <string name="artifact_new_calendar">Nowy kalendarz</string>
+    <string name="artifact_name">Nazwa</string>
+    <string name="artifact_create_failed">Nie udało się utworzyć.</string>
+    <string name="artifact_rename_failed">Nie udało się zmienić nazwy.</string>
+    <string name="artifact_picture_choose">Wybierz obraz…</string>
+    <string name="artifact_picture_change">Zmień obraz…</string>
+    <string name="artifact_picture_remove">Usuń obraz</string>
+    <string name="artifact_picture_failed">Nie udało się zmienić obrazu.</string>
 </resources>

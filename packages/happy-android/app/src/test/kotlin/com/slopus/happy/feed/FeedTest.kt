@@ -464,15 +464,19 @@ class FeedTest {
         val items = listOf(
             item("e1", "c6", subject = FeedSubject("bot", "b1"), actors = listOf(FeedActor(agentId = "ab1"), FeedActor(userId = "u2"), FeedActor(agentId = "zz"), FeedActor(userId = "u3")), actorCount = 5),
             item("e2", "c5", subject = FeedSubject("task", "t1")),
-            item("e3", "c4", subject = FeedSubject("surface", "s1")).copy(latest = FeedLatest("todo.created", todoId = "td1")),
+            item("e3", "c4", subject = FeedSubject("artifact", "l1")).copy(latest = FeedLatest("todo.created", todoId = "td1")),
             item("e4", "c3", subject = FeedSubject("artifact", "a1")),
             item("e5", "c2", subject = FeedSubject("artifact", "a2")),
             item("e6", "c1", subject = FeedSubject("surface", "gone")),
             item("e7", "c0", subject = FeedSubject("artifact", "dead")),
         )
         val found = FeedLookups.Found(
-            artifacts = mapOf("a1" to FeedLookups.Artifact("Plan", "markdown", 3, deleted = false), "dead" to FeedLookups.Artifact("Old", "html", 1, deleted = true)),
-            todos = mapOf(FeedLookups.todoKey("s1", "td1") to "Buy milk"),
+            artifacts = mapOf(
+                "a1" to FeedLookups.Artifact("Plan", "markdown", 3, deleted = false),
+                "dead" to FeedLookups.Artifact("Old", "html", 1, deleted = true),
+                "l1" to FeedLookups.Artifact("Groceries", "todo", 1, deleted = false),
+            ),
+            todos = mapOf(FeedLookups.todoKey("l1", "td1") to "Buy milk"),
         )
         val rows = FeedRows.make(items, { it.id != "e2" }, synced, found, personSeed = "conn")
         assertEquals(listOf("e1", "e2", "e3", "e4", "e7"), rows.map { it.id })
@@ -488,8 +492,9 @@ class FeedTest {
         assertEquals(FeedFace.Mark("zz", round = false), bot.actors[2])
         assertFalse(byId.getValue("e2").unread)
         assertEquals("Buy milk", byId.getValue("e3").detail)
-        assertEquals(FeedFace.Tile(FeedSubjectKind.TodoList), byId.getValue("e3").face)
-        assertEquals(FeedTarget.Surface("s1", "todo", "Groceries"), byId.getValue("e3").target)
+        // A todo list is an artifact: its new todo's words are its line, its tile a todo list's, and it opens as an artifact.
+        assertEquals(FeedFace.Tile(FeedSubjectKind.TodoList, "todo"), byId.getValue("e3").face)
+        assertEquals("Groceries", (byId.getValue("e3").target as FeedTarget.Artifact).ref.title)
         assertEquals(3, (byId.getValue("e4").target as FeedTarget.Artifact).ref.version)
         assertNull("a deleted artifact shows and opens nothing", byId.getValue("e7").target)
     }

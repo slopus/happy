@@ -45,7 +45,6 @@
     <string name="artifact_list_previous_7_days">前 7 天</string>
     <string name="artifact_list_previous_30_days">前 30 天</string>
     <string name="artifact_kind_live">实时页面</string>
-    <string name="artifact_kind_markdown">文档</string>
     <string name="artifact_kind_html">网页</string>
     <string name="artifact_kind_image">图片</string>
     <string name="artifact_kind_image_series">图片组</string>
@@ -131,4 +130,16 @@
     <plurals name="feed_updates">
         <item quantity="other">%1$d 次更新</item>
     </plurals>
+
+    <string name="artifact_new">新建</string>
+    <string name="artifact_new_document">新建文档</string>
+    <string name="artifact_new_todo">新建待办清单</string>
+    <string name="artifact_new_calendar">新建日历</string>
+    <string name="artifact_name">名称</string>
+    <string name="artifact_create_failed">无法创建。</string>
+    <string name="artifact_rename_failed">无法重命名。</string>
+    <string name="artifact_picture_choose">选择图片…</string>
+    <string name="artifact_picture_change">更换图片…</string>
+    <string name="artifact_picture_remove">移除图片</string>
+    <string name="artifact_picture_failed">无法更改图片。</string>
 </resources>

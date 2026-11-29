@@ -41,7 +41,7 @@ class CalendarTest {
 
     @Test fun rangesHonorTheServerLimitAndEscapeTheSurfaceAndZone() {
         val range = CalendarRange("team/calendar", 1, 2, "Europe/Berlin")
-        assertEquals("/v0/surfaces/calendar/team%2Fcalendar?from=1&to=2&timeZone=Europe%2FBerlin", range.path)
+        assertEquals("/v0/artifacts/team%2Fcalendar/calendar?from=1&to=2&timeZone=Europe%2FBerlin", range.path)
         assertThrows(IllegalArgumentException::class.java) { CalendarRange("team", 0, 100 * CalendarTiming.DAY_MS + 1, "UTC") }
         assertThrows(IllegalArgumentException::class.java) { CalendarRange("team", 10, 10, "UTC") }
         assertNotEquals(CalendarRange("team", 1, 2, "Etc/GMT+2").key.filter(Char::isLetterOrDigit),

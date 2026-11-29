@@ -49,7 +49,7 @@ import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.Prompt
 import com.slopus.happy.ui.components.PromptModal
 import com.slopus.happy.ui.layout.LocalWindowLayout
-import com.slopus.happy.ui.surfaces.SurfaceMenu
+import com.slopus.happy.ui.artifacts.ArtifactMenuSlot
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import com.slopus.happy.ui.viewers.ViewersEditor
@@ -81,19 +81,18 @@ object DocumentScreenTags {
 }
 
 /**
- * A document Surface, open for editing (iOS 10b57eff3's
+ * A document artifact (`rich_document`), open for editing (iOS 10b57eff3's
  * `DocumentViewController`, docs/DOCUMENT-EDITOR.md): drawn from what this
  * phone kept the moment it opens, kept in step with the computer by its
  * sync, and with whoever else has it open. The bar says where saving
  * stands (Saved, Saving…, Waiting to sync), or for 4 s that a change was
- * refused; its menu opens the document's shared chat, renames it, opens its history and leaves it. The formatting bar
+ * refused; its [menu] is the artifact's, opening the document's history first. The formatting bar
  * rides the keyboard while the text has focus. A computer without shared
  * documents shows the Markdown, read-only.
  */
 @Composable
-fun DocumentScreen(session: AgentSession, surfaceId: String, onBack: () -> Unit, onHistory: () -> Unit = {}, open: ((Any) -> Unit)? = null) {
+fun DocumentScreen(session: AgentSession, surfaceId: String, name: String, onBack: () -> Unit, onHistory: () -> Unit = {}, menu: ArtifactMenuSlot = {}) {
     val holder = viewModel(key = "document:${session.connectionId}:$surfaceId") { DocumentHolder(session, surfaceId) }
-    val surface by session.surface(surfaceId).collectAsStateWithLifecycle(null)
     val phase by holder.phase.collectAsStateWithLifecycle()
     val save by holder.save.collectAsStateWithLifecycle()
     val notice by holder.notice.collectAsStateWithLifecycle()
@@ -102,8 +101,6 @@ fun DocumentScreen(session: AgentSession, surfaceId: String, onBack: () -> Unit,
     // A role that reads but doesn't write sees the document as it is: no cursor, no keyboard, no renaming.
     val writes = session.permissions.collectAsStateWithLifecycle().value.canWrite
     LaunchedEffect(writes) { holder.controller?.editable = writes }
-    val name = surface?.name.orEmpty()
-    var renaming by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     var active by remember { mutableStateOf(emptySet<DocumentTool>()) }
     var linking by remember { mutableStateOf<Pair<String?, (String?) -> Unit>?>(null) }
@@ -131,10 +128,9 @@ fun DocumentScreen(session: AgentSession, surfaceId: String, onBack: () -> Unit,
         onBack = onBack,
         actions = {
             // One indicator: viewers' faces, editors listed with their cursor colour on a tap; the peers stand in where the computer serves no viewers.
-            ViewersSlot(session, ViewerTarget.surface(surfaceId), editors = remember(peers) { peers.map { ViewersEditor(it.name, Color(peerColorInt(it.color))) } })
+            ViewersSlot(session, ViewerTarget.artifact(surfaceId), editors = remember(peers) { peers.map { ViewersEditor(it.name, Color(peerColorInt(it.color))) } })
             if (viewersAvailability != ViewersAvailability.Served) DocumentPeers(peers)
-            SurfaceMenu(session, surfaceId, onBack, open) { close ->
-                if (writes) HappyMenuItem(stringResource(R.string.common_rename), onClick = { close(); renaming = true })
+            menu { close ->
                 HappyMenuItem(stringResource(R.string.document_history), onClick = { close(); onHistory() })
             }
         },
@@ -157,22 +153,6 @@ fun DocumentScreen(session: AgentSession, surfaceId: String, onBack: () -> Unit,
         )
     }
 
-    if (renaming) {
-        val title = stringResource(R.string.document_rename_title)
-        PromptModal(
-            Prompt(
-                title = title,
-                placeholder = stringResource(R.string.document_name),
-                defaultValue = name,
-                confirmText = stringResource(R.string.common_save),
-                onResult = { text ->
-                    val trimmed = text?.trim().orEmpty()
-                    if (trimmed.isNotEmpty() && trimmed != name) holder.rename(trimmed)
-                },
-            ),
-            onDismiss = { renaming = false },
-        )
-    }
     linking?.let { (current, done) ->
         PromptModal(
             Prompt(

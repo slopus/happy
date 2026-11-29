@@ -55,7 +55,6 @@
     <string name="artifact_list_previous_7_days">Previous 7 Days</string>
     <string name="artifact_list_previous_30_days">Previous 30 Days</string>
     <string name="artifact_kind_live">Live page</string>
-    <string name="artifact_kind_markdown">Document</string>
     <string name="artifact_kind_html">Web page</string>
     <string name="artifact_kind_image">Image</string>
     <string name="artifact_kind_image_series">Images</string>
@@ -158,4 +157,17 @@
         <item quantity="one">%1$d update</item>
         <item quantity="other">%1$d updates</item>
     </plurals>
+
+    <!-- Documents, todo lists and calendars are artifacts (happy-agent API.md "Collaborative artifacts"; desktop 52d4dab55): their kinds, the Artifacts page's New menu, and an artifact's menu. -->
+    <string name="artifact_new">New</string>
+    <string name="artifact_new_document">New document</string>
+    <string name="artifact_new_todo">New todo list</string>
+    <string name="artifact_new_calendar">New calendar</string>
+    <string name="artifact_name">Name</string>
+    <string name="artifact_create_failed">It couldn’t be made.</string>
+    <string name="artifact_rename_failed">It couldn’t be renamed.</string>
+    <string name="artifact_picture_choose">Choose picture…</string>
+    <string name="artifact_picture_change">Change picture…</string>
+    <string name="artifact_picture_remove">Remove picture</string>
+    <string name="artifact_picture_failed">The picture couldn’t be changed.</string>
 </resources>

@@ -8,6 +8,10 @@ import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import com.slopus.happy.artifacts.CollaborativeType
+import com.slopus.happy.chat.str
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -130,7 +134,8 @@ private fun AgentArtifacts(graph: AppGraph, nav: NavHostController, route: Agent
     val status = session?.status?.collectAsStateWithLifecycle()?.value
     val syncing = session?.isSyncing?.collectAsStateWithLifecycle()?.value ?: false
     val link = rememberShownLinkState(if (session == null) LinkState.Online else status.linkState(syncing, rememberNetworkPath()))
-    ArtifactsScreen(
+    val makes = session?.collaborativeArtifactsAvailable?.collectAsStateWithLifecycle()?.value == true
+    com.slopus.happy.ui.feed.WithPictures(graph, route.connectionId) { ArtifactsScreen(
         state = state,
         onBack = { nav.popBackStack() },
         onOpen = { nav.openArtifact(route.connectionId, it.ref) },
@@ -138,7 +143,12 @@ private fun AgentArtifacts(graph: AppGraph, nav: NavHostController, route: Agent
         link = link,
         covers = session?.feedCovers,
         shareLink = { HappyShareLinks.format(HappyLink.Reference(HappyReferenceKind.Artifact, it.id), instanceId(graph, route.connectionId)) },
-    )
+        onNew = if (session == null || !makes) null else { type, title ->
+            val artifact = ArtifactClient(session.client).create(type, title)
+            session.artifacts.known(artifact)
+            artifact["id"].str?.let { nav.navigate(ArtifactRoute(route.connectionId, it, type = type, title = title)) }
+        },
+    ) }
 }
 
 private class ArtifactHolder(session: AgentSession?, route: ArtifactRoute, resources: Resources) : ViewModel() {
@@ -166,8 +176,47 @@ private class ArtifactHolder(session: AgentSession?, route: ArtifactRoute, resou
     }
 }
 
+/**
+ * One artifact, by what it is: a todo list, document or calendar
+ * ([CollaborativeType]) in its editor, anything else in the viewer. A
+ * route that doesn't say its type (a link) takes the catalog's, or reads
+ * the artifact first.
+ */
 @Composable
 private fun ArtifactEntry(graph: AppGraph, nav: NavHostController, route: ArtifactRoute) {
+    val session = remember(route.connectionId) { graph.agentSessions.session(route.connectionId) }
+    // Opened: its Feed entry is seen (iOS `ArtifactViewController`).
+    LaunchedEffect(session, route.artifactId) { session?.feedLibrary?.seen(FeedSubject.artifact(route.artifactId)) }
+    val catalog = session?.artifacts?.state?.collectAsStateWithLifecycle()?.value
+    val listed = route.type.ifEmpty { catalog?.items?.firstOrNull { it.id == route.artifactId }?.type.orEmpty() }
+    // A file a link opened is always the viewer's.
+    val asked = session != null && route.path == null && listed.isEmpty()
+    val type by produceState(if (asked) null else listed, listed, asked) {
+        value = if (!asked) listed else try {
+            ArtifactClient(session.client).artifact(route.artifactId)["type"].str.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            ""
+        }
+    }
+    when {
+        type == null -> ArtifactScreen(route.title, ArtifactUi.Loading, null, computerName(graph, route.connectionId), ArtifactActions(onBack = { nav.popBackStack() }))
+        session != null && route.path == null && CollaborativeType.of(type) -> CollaborativeArtifactScreen(
+            session,
+            route.artifactId,
+            type.orEmpty(),
+            route.title,
+            shareLink = HappyShareLinks.format(HappyLink.Reference(HappyReferenceKind.Artifact, route.artifactId), instanceId(graph, route.connectionId)),
+            onBack = { nav.popBackStack() },
+            open = { nav.navigate(it) },
+        )
+        else -> ArtifactViewerEntry(graph, nav, route)
+    }
+}
+
+@Composable
+private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: ArtifactRoute) {
     val session = remember(route.connectionId) { graph.agentSessions.session(route.connectionId) }
     val resources = LocalResources.current
     val holder = viewModel { ArtifactHolder(session, route, resources) }
@@ -175,8 +224,6 @@ private fun ArtifactEntry(graph: AppGraph, nav: NavHostController, route: Artifa
     val computer = computerName(graph, route.connectionId)
     val happyLinks = LocalHappyLinks.current
     val loader = holder.loader
-    // Opened: its Feed entry is seen (iOS `ArtifactViewController`).
-    LaunchedEffect(session, route.artifactId) { session?.feedLibrary?.seen(FeedSubject.artifact(route.artifactId)) }
     if (loader == null) {
         ArtifactScreen(route.title, ArtifactUi.Message(deleted = false), null, computer, ArtifactActions(onBack = { nav.popBackStack() }))
         return
@@ -221,6 +268,10 @@ private fun ArtifactEntry(graph: AppGraph, nav: NavHostController, route: Artifa
                 onDelete = if (route.path == null) ({ ArtifactClient(session!!.client).delete(route.artifactId) }) else null,
                 genUiSecrets = session?.client?.let { GenUiSecretApi(it) },
                 onOpenPlugin = if (plugins) ({ id -> nav.openPlugin(route.connectionId, id) }) else null,
+                more = if (route.path != null) null else ({
+                    val catalog by session.artifacts.state.collectAsStateWithLifecycle()
+                    ArtifactMenu(session, route.artifactId, title, catalog.items.any { it.id == route.artifactId && it.image != null }, null, { nav.popBackStack() }, renames = false, deletes = false)
+                }),
             )
         },
         history = rememberArtifactHistory(loader, session, nav, route, title),

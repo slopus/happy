@@ -45,7 +45,6 @@
     <string name="artifact_list_previous_7_days">過去7日間</string>
     <string name="artifact_list_previous_30_days">過去30日間</string>
     <string name="artifact_kind_live">ライブページ</string>
-    <string name="artifact_kind_markdown">ドキュメント</string>
     <string name="artifact_kind_html">ウェブページ</string>
     <string name="artifact_kind_image">画像</string>
     <string name="artifact_kind_image_series">画像セット</string>
@@ -131,4 +130,16 @@
     <plurals name="feed_updates">
         <item quantity="other">%1$d 件の更新</item>
     </plurals>
+
+    <string name="artifact_new">新規</string>
+    <string name="artifact_new_document">新しいドキュメント</string>
+    <string name="artifact_new_todo">新しいToDoリスト</string>
+    <string name="artifact_new_calendar">新しいカレンダー</string>
+    <string name="artifact_name">名前</string>
+    <string name="artifact_create_failed">作成できませんでした。</string>
+    <string name="artifact_rename_failed">名前を変更できませんでした。</string>
+    <string name="artifact_picture_choose">画像を選択…</string>
+    <string name="artifact_picture_change">画像を変更…</string>
+    <string name="artifact_picture_remove">画像を削除</string>
+    <string name="artifact_picture_failed">画像を変更できませんでした。</string>
 </resources>

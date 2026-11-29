@@ -24,9 +24,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** What a person can be viewing (API.md, "Viewers"): a conversation or a Surface. */
+/** What a person can be viewing (API.md, "Viewers"): a conversation, a Surface or an artifact. */
 @Serializable
-enum class ViewerKind { @SerialName("agent") Agent, @SerialName("surface") Surface }
+enum class ViewerKind { @SerialName("agent") Agent, @SerialName("surface") Surface, @SerialName("artifact") Artifact }
 
 @Immutable
 @Serializable
@@ -34,6 +34,7 @@ data class ViewerTarget(val type: ViewerKind, val id: String) {
     companion object {
         fun agent(id: String) = ViewerTarget(ViewerKind.Agent, id)
         fun surface(id: String) = ViewerTarget(ViewerKind.Surface, id)
+        fun artifact(id: String) = ViewerTarget(ViewerKind.Artifact, id)
     }
 }
 

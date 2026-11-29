@@ -51,7 +51,6 @@
     <string name="artifact_list_previous_7_days">Предыдущие 7 дней</string>
     <string name="artifact_list_previous_30_days">Предыдущие 30 дней</string>
     <string name="artifact_kind_live">Живая страница</string>
-    <string name="artifact_kind_markdown">Документ</string>
     <string name="artifact_kind_html">Веб-страница</string>
     <string name="artifact_kind_image">Изображение</string>
     <string name="artifact_kind_image_series">Изображения</string>
@@ -155,4 +154,16 @@
         <item quantity="many">%1$d обновлений</item>
         <item quantity="other">%1$d обновлений</item>
     </plurals>
+
+    <string name="artifact_new">Создать</string>
+    <string name="artifact_new_document">Новый документ</string>
+    <string name="artifact_new_todo">Новый список дел</string>
+    <string name="artifact_new_calendar">Новый календарь</string>
+    <string name="artifact_name">Название</string>
+    <string name="artifact_create_failed">Не удалось создать.</string>
+    <string name="artifact_rename_failed">Не удалось переименовать.</string>
+    <string name="artifact_picture_choose">Выбрать картинку…</string>
+    <string name="artifact_picture_change">Сменить картинку…</string>
+    <string name="artifact_picture_remove">Убрать картинку</string>
+    <string name="artifact_picture_failed">Не удалось изменить картинку.</string>
 </resources>

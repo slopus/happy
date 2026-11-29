@@ -17,8 +17,6 @@
     <string name="document_markdown_only">编辑此文档需要更新版本的 Happy Agent。</string>
     <string name="document_gone">此文档已不存在。</string>
     <string name="document_refused">代理没有接受一项更改，因此已重新读取此文档。</string>
-    <string name="document_rename_title">重命名文档</string>
-    <string name="document_name">名称</string>
     <string name="document_text_style">文本样式</string>
     <string name="document_text">正文</string>
     <string name="document_heading">标题 %1$d</string>

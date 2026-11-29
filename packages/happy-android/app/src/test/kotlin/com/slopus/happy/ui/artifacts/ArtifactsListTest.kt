@@ -116,7 +116,7 @@ class ArtifactsListTest {
             rule.onNodeWithText(heading).assertExists()
         }
         // Kind under the title; a series counts its files; the untitled are named so.
-        rule.onAllNodesWithText("Document").assertCountEquals(2)
+        rule.onAllNodesWithText("Markdown").assertCountEquals(2)
         rule.onNodeWithText("Images · 6").assertExists()
         rule.onNodeWithText("Live page").assertExists()
         rule.onNodeWithText("Untitled artifact").assertExists()

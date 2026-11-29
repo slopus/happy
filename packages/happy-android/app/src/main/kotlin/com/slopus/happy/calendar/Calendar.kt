@@ -113,7 +113,7 @@ data class CalendarRange(val surfaceId: String, val from: Long, val to: Long, va
     // IANA names such as Etc/GMT+2 and Etc/GMT-2 cannot share one kept page.
     val key: String = "calendar:" + MessageDigest.getInstance("SHA-256")
         .digest("$surfaceId\n$from\n$to\n$timeZone".toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-    val path: String get() = "/v0/surfaces/calendar/${AgentClient.escape(surfaceId)}?from=$from&to=$to&timeZone=${AgentClient.escape(timeZone)}"
+    val path: String get() = "/v0/artifacts/${AgentClient.escape(surfaceId)}/calendar?from=$from&to=$to&timeZone=${AgentClient.escape(timeZone)}"
 }
 
 @Immutable

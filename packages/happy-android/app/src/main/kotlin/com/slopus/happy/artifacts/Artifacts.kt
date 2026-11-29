@@ -231,3 +231,20 @@ sealed interface ArtifactShow {
         }
     }
 }
+
+/**
+ * The collaborative artifact types (API.md "Collaborative artifacts"): a
+ * todo list, a rich document and a calendar, whose content lives beside the
+ * catalog under their own routes and opens in its editor, never as a
+ * version's files. `document` stays the uploaded file's type.
+ */
+object CollaborativeType {
+    const val TODO = "todo"
+    const val DOCUMENT = "rich_document"
+    const val CALENDAR = "calendar"
+
+    /** What the Artifacts page's New menu makes, in its order. */
+    val all: List<String> = listOf(DOCUMENT, TODO, CALENDAR)
+
+    fun of(type: String?): Boolean = type in all
+}

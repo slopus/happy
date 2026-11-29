@@ -39,7 +39,16 @@ data class ArtifactSummary(
     val cover: ArtifactCover? = null,
     val summary: String? = null,
     val background: String? = null,
+    /**
+     * The artifact's own picture's ThumbHash (API.md "Pictures"), `""` for
+     * one without; null when it has none. Its bytes are
+     * `GET /v0/artifacts/:id/image` ([imagePath]).
+     */
+    val image: String? = null,
 ) {
+    /** Where its picture is read; null without one. */
+    val imagePath: String? get() = image?.let { artifactImagePath(id) }
+
     /** The entry is a picture or a recording: the row shows it small. */
     val showsPicture: Boolean get() = !live && entry?.isVisual == true
 
@@ -75,6 +84,7 @@ data class ArtifactSummary(
         }
         summary?.let { put("summary", it) }
         background?.let { put("background", it) }
+        image?.let { put("image", buildJsonObject { put("thumbhash", it) }) }
     }
 
     companion object {
@@ -97,8 +107,12 @@ data class ArtifactSummary(
                 cover = ArtifactCover.parse(o["cover"]),
                 summary = ArtifactCover.summary(o["summary"]),
                 background = ArtifactCover.background(o["background"]),
+                image = image(o["image"]),
             )
         }
+
+        /** The wire's `image`: `{ thumbhash }` or `null`. */
+        internal fun image(value: JsonElement?): String? = value.obj?.let { it["thumbhash"].str.orEmpty() }
 
         /** The wire's `entry`, a file object; its type may be missing. */
         internal fun entry(value: JsonElement?): ArtifactFile? {
@@ -111,6 +125,9 @@ data class ArtifactSummary(
         private fun isLive(value: JsonElement?): Boolean = value.obj != null || value.bool == true
     }
 }
+
+/** An artifact's own picture (`GET /v0/artifacts/:id/image`). */
+fun artifactImagePath(id: String): String = "/v0/artifacts/${com.slopus.happy.agent.AgentClient.escape(id)}/image"
 
 /**
  * The catalog's rules, pure (iOS's `ArtifactCatalog`): reading pages,
@@ -159,6 +176,7 @@ object ArtifactCatalog {
                     cover = if ("cover" in changes) ArtifactCover.parse(changes["cover"]) else before.cover,
                     summary = if ("summary" in changes) ArtifactCover.summary(changes["summary"]) else before.summary,
                     background = if ("background" in changes) ArtifactCover.background(changes["background"]) else before.background,
+                    image = if ("image" in changes) ArtifactSummary.image(changes["image"]) else before.image,
                 )
                 if (after == before) return Change.None
                 return Change.Changed(sorted(list.toMutableList().also { it[index] = after }))

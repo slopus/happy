@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.slopus.happy.chat.str
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -133,6 +134,19 @@ class ArtifactCatalogFeed(
                 } ?: return
                 set(ArtifactCatalog.sorted(stateFlow.value.items.filter { it.id != change.id } + artifact))
             }
+        }
+    }
+
+    /**
+     * An artifact object this phone's own request was answered with (made,
+     * renamed, its picture changed): shown at once, before its event.
+     * A tombstone leaves the list.
+     */
+    fun known(artifact: JsonObject) {
+        val id = artifact["id"].str ?: return
+        scope.launch {
+            val others = stateFlow.value.items.filter { it.id != id }
+            set(ArtifactCatalog.sorted(others + listOfNotNull(ArtifactSummary.parse(artifact))))
         }
     }
 

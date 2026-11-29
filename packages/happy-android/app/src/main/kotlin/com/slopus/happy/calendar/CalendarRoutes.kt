@@ -22,5 +22,5 @@ internal class CalendarRoutes(private val client: AgentClient) {
             JsonObject(mapOf("mutationId" to JsonPrimitive(AgentClient.newId()))), mapOf("If-Match" to event.version))
     }
 
-    private fun path(surfaceId: String) = "/v0/surfaces/calendar/${AgentClient.escape(surfaceId)}"
+    private fun path(surfaceId: String) = "/v0/artifacts/${AgentClient.escape(surfaceId)}/calendar"
 }

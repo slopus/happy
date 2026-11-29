@@ -450,8 +450,8 @@ class AgentSessionTest {
                 if (path == "/v0/bootstrap/desktop") { homeStarted.complete(Unit); releaseHome.await() }
                 if (path == "/outbox-probe") { outboxStarted.complete(Unit); releaseOutbox.await(); return answer("{}") }
                 // Open documents link at hello independently of the automatic stages.
-                if (path == "/v0/surfaces/document/d1/state") return answer("""{"seq":0,"update":"AAA=","stateVector":"AA=="}""")
-                if (path == "/v0/surfaces/document/d1/subscribe") return answer("""{"seq":0}""")
+                if (path == "/v0/artifacts/d1/document/state") return answer("""{"seq":0,"update":"AAA=","stateVector":"AA=="}""")
+                if (path == "/v0/artifacts/d1/document/subscribe") return answer("""{"seq":0}""")
                 if (path.startsWith("/v0/agents/read")) {
                     val index = path.substringAfter("/v0/agents/read").substringBefore('/').toInt()
                     activeChats.incrementAndGet()

@@ -60,13 +60,14 @@ data class DocumentPresenceFrame(
 )
 
 /**
- * The collaborative document routes (happy-agent-client `HappyAgentClient`,
- * `getSurfaceDocumentState` … `sendSurfaceDocumentPresence`; iOS's
- * `DocumentRoutes`).
+ * The collaborative document routes (happy-agent API.md, "Rich documents"):
+ * a document is a `rich_document` artifact, under
+ * `/v0/artifacts/:artifactId/document`. Its ID is still called `surfaceId`
+ * here and in the live frames, which repeat it equal to `artifactId`.
  */
 object DocumentRoutes {
     private fun path(surfaceId: String, route: String? = null) =
-        "/v0/surfaces/document/${AgentClient.escape(surfaceId)}" + (route?.let { "/$it" } ?: "")
+        "/v0/artifacts/${AgentClient.escape(surfaceId)}/document" + (route?.let { "/$it" } ?: "")
 
     private fun base64(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
 
@@ -144,14 +145,6 @@ object DocumentRoutes {
             put("awarenessClientId", awarenessClientId)
             put("update", base64(update))
         }, category = RequestCategory.Realtime)
-    }
-
-    /** Renames a Surface for everyone in it (`capabilities.surfaceEditing`); the latest name wins. */
-    suspend fun rename(client: AgentClient, surfaceId: String, name: String, mutationId: String = AgentClient.newId()) {
-        client.send("PATCH", "/v0/surfaces/${AgentClient.escape(surfaceId)}", buildJsonObject {
-            put("name", name)
-            put("mutationId", mutationId)
-        })
     }
 
     internal fun decodeUpdate(frame: String): DocumentUpdateFrame? =

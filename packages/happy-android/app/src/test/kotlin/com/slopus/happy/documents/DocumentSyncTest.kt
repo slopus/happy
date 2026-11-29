@@ -80,7 +80,7 @@ class DocumentSyncTest {
 
         override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse = lock.withLock {
             if (!online) throw AgentConnectionException(AgentConnectionException.Reason.Unavailable)
-            val base = "/v0/surfaces/document/$surfaceId"
+            val base = "/v0/artifacts/$surfaceId/document"
             val json = body?.let { AgentClient.json.parseToJsonElement(it.decodeToString()).jsonObject }
             fun answer(value: JsonObject) = TransportResponse(200, body = value.toString().toByteArray())
             val route = path.substringBefore('?')

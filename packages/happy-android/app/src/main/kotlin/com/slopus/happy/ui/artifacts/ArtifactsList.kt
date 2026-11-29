@@ -44,6 +44,15 @@ import com.slopus.happy.R
 import com.slopus.happy.artifacts.ArtifactCatalog
 import com.slopus.happy.artifacts.ArtifactCatalogFeed
 import com.slopus.happy.artifacts.ArtifactSummary
+import com.slopus.happy.artifacts.CollaborativeType
+import com.slopus.happy.ui.components.Alert
+import com.slopus.happy.ui.components.AlertButton
+import com.slopus.happy.ui.components.HappyAlert
+import com.slopus.happy.ui.components.Prompt
+import com.slopus.happy.ui.components.PromptModal
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import com.slopus.happy.artifacts.DateBucket
 import com.slopus.happy.connection.LinkState
 import com.slopus.happy.ui.cards.CardHeading
@@ -64,6 +73,7 @@ import com.slopus.happy.ui.components.StateAnimation
 import com.slopus.happy.ui.components.StateArt
 import com.slopus.happy.ui.connection.AgentSearchField
 import com.slopus.happy.ui.connection.AgentSearchTags
+import com.slopus.happy.ui.connection.AgentPicture
 import com.slopus.happy.ui.connection.AgentTopBar
 import com.slopus.happy.ui.connection.BarIconButton
 import com.slopus.happy.ui.connection.RowTile
@@ -85,11 +95,14 @@ object ArtifactsTags {
     const val THUMBNAIL = "artifacts.thumbnail"
     const val COVER = "artifacts.cover"
     const val GLYPH = "artifacts.glyph"
+    const val IMAGE = "artifacts.image"
     const val PREVIEW = "artifacts.preview"
     const val MENU_OPEN = "artifacts.menu.open"
     const val MENU_COPY = "artifacts.menu.copy"
     const val MENU_LINK = "artifacts.menu.link"
     const val NOTE = "artifacts.note"
+    const val NEW = "artifacts.new"
+    fun newItem(type: String) = "artifacts.new.$type"
 }
 
 object ArtifactListSpec {
@@ -190,7 +203,11 @@ fun rememberArtifactListWords(): ArtifactListWords {
     val previous30 = stringResource(R.string.artifact_list_previous_30_days)
     val untitled = stringResource(R.string.artifact_untitled)
     val kinds = mapOf(
-        "markdown" to stringResource(R.string.artifact_kind_markdown),
+        // Desktop's names (`happyAgentArtifactTypeLabel`): a document people write together is a Document, a Markdown file Markdown.
+        "markdown" to stringResource(R.string.artifact_card_kind_markdown),
+        "rich_document" to stringResource(R.string.agent_search_kind_document),
+        "todo" to stringResource(R.string.agent_search_kind_todo),
+        "calendar" to stringResource(R.string.agent_search_kind_calendar),
         "html" to stringResource(R.string.artifact_kind_html),
         "image" to stringResource(R.string.artifact_kind_image),
         "image_series" to stringResource(R.string.artifact_kind_image_series),
@@ -263,14 +280,20 @@ fun artifactListItems(state: ArtifactCatalogFeed.State, query: String, words: Ar
 }
 
 /** The glyph and tint a kind's tile shows when the row has no picture (iOS's `ArtifactListItems.tile`). */
-internal fun artifactTile(artifact: ArtifactSummary): Pair<Ionicon, RowTile> = when {
-    artifact.live -> Ionicon.GlobeOutline to RowTile.Teal
-    artifact.type == "markdown" -> Ionicon.DocumentTextOutline to RowTile.Purple
-    artifact.type == "html" -> Ionicon.CodeSlashOutline to RowTile.Blue
-    artifact.type == "image" -> Ionicon.ImageOutline to RowTile.Orange
-    artifact.type == "image_series" -> Ionicon.AlbumsOutline to RowTile.Orange
-    artifact.type == "video" -> Ionicon.FilmOutline to RowTile.Red
-    artifact.type == "gen_ui" -> Ionicon.CodeWorkingOutline to RowTile.Teal
+internal fun artifactTile(artifact: ArtifactSummary): Pair<Ionicon, RowTile> =
+    if (artifact.live) Ionicon.GlobeOutline to RowTile.Teal else artifactTile(artifact.type)
+
+/** A type's glyph and tint: the rows' tiles and the New menu's. */
+internal fun artifactTile(type: String): Pair<Ionicon, RowTile> = when (type) {
+    "markdown" -> Ionicon.DocumentTextOutline to RowTile.Purple
+    "html" -> Ionicon.CodeSlashOutline to RowTile.Blue
+    "image" -> Ionicon.ImageOutline to RowTile.Orange
+    "image_series" -> Ionicon.AlbumsOutline to RowTile.Orange
+    "video" -> Ionicon.FilmOutline to RowTile.Red
+    "gen_ui" -> Ionicon.CodeWorkingOutline to RowTile.Teal
+    CollaborativeType.DOCUMENT -> Ionicon.DocumentTextOutline to RowTile.Blue
+    CollaborativeType.TODO -> Ionicon.CheckboxOutline to RowTile.Green
+    CollaborativeType.CALENDAR -> Ionicon.CalendarOutline to RowTile.Red
     else -> Ionicon.DocumentOutline to RowTile.Indigo
 }
 
@@ -284,7 +307,10 @@ internal fun artifactTile(artifact: ArtifactSummary): Pair<Ionicon, RowTile> = w
  * title on up to two lines, the kind under it and when it changed beside
  * it. A tap opens the artifact on its latest version; a hold offers Open,
  * Copy Title and, where the server has an instance id, Copy link to artifact. The bar's search filters by every word of the title or
- * kind. There is no pull to refresh: the catalog keeps itself current
+ * kind. Where the Happy Agent keeps todo lists, documents and calendars
+ * as artifacts, the bar's + ([onNew]) offers New document, New todo list
+ * and New calendar (desktop 52d4dab55): a name, then the new one opens; a
+ * refusal is said in an alert. There is no pull to refresh: the catalog keeps itself current
  * ([ArtifactCatalogFeed]). A note in place of the rows stands in the
  * middle of the screen rather than of the room under the bar: centred in
  * the list's room inside its padding, then lifted by half the bar's height
@@ -307,6 +333,8 @@ fun ArtifactsScreen(
     link: LinkState = LinkState.Online,
     /** An artifact's share link, for its held row's Copy link to artifact; null where the server has no instance id, and then it isn't offered. */
     shareLink: (ArtifactSummary) -> String? = { null },
+    /** Makes a [CollaborativeType] artifact of that title and opens it; null where this Happy Agent makes none, and then there is no +. */
+    onNew: (suspend (type: String, title: String) -> Unit)? = null,
 ) {
     val words = rememberArtifactListWords()
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -334,7 +362,10 @@ fun ArtifactsScreen(
         title = linkStatusWords(link)?.replaceFirstChar { it.titlecase(locale) } ?: stringResource(R.string.artifacts_title),
         onBack = onBack,
         tag = ArtifactsTags.LIST,
-        actions = { BarIconButton(Ionicon.SearchOutline, searchLabel, { searching = true }, Modifier.testTag(ArtifactsTags.SEARCH)) },
+        actions = {
+            BarIconButton(Ionicon.SearchOutline, searchLabel, { searching = true }, Modifier.testTag(ArtifactsTags.SEARCH))
+            if (onNew != null) ArtifactNewMenu(onNew)
+        },
         bar = if (!searching) null else {
             {
                 AgentTopBar(
@@ -367,6 +398,72 @@ fun ArtifactsScreen(
             }
         }
     }
+}
+
+/**
+ * The bar's +: a menu of what a person makes here ([CollaborativeType.all]),
+ * then its name; it opens once the computer has made it, and a refusal is
+ * said until dismissed. The + waits while one is being made.
+ */
+@Composable
+private fun ArtifactNewMenu(onNew: suspend (type: String, title: String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var naming by rememberSaveable { mutableStateOf<String?>(null) }
+    var making by remember { mutableStateOf(false) }
+    var refused by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val colors = HappyTheme.colors
+    Box {
+        BarIconButton(Ionicon.Add, stringResource(R.string.artifact_new), { if (!making) open = true }, Modifier.testTag(ArtifactsTags.NEW))
+        HappyDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (type in CollaborativeType.all) {
+                val (glyph, _) = artifactTile(type)
+                HappyMenuItem(
+                    stringResource(newLabel(type)),
+                    onClick = { open = false; naming = type },
+                    leading = { Icon(glyph, MenuSpec.icon, colors.text) },
+                    modifier = Modifier.testTag(ArtifactsTags.newItem(type)),
+                )
+            }
+        }
+    }
+    naming?.let { type ->
+        PromptModal(
+            Prompt(
+                title = stringResource(newLabel(type)),
+                placeholder = stringResource(R.string.artifact_name),
+                confirmText = stringResource(R.string.common_create),
+                allowBlank = false,
+                onResult = { text ->
+                    val title = text?.trim().orEmpty()
+                    if (title.isNotEmpty()) {
+                        making = true
+                        scope.launch {
+                            try {
+                                onNew(type, title)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                refused = true
+                            } finally {
+                                making = false
+                            }
+                        }
+                    }
+                },
+            ),
+            onDismiss = { naming = null },
+        )
+    }
+    if (refused) {
+        HappyAlert(Alert(stringResource(R.string.artifact_create_failed), null, listOf(AlertButton(stringResource(R.string.common_ok)))), onDismiss = { refused = false })
+    }
+}
+
+private fun newLabel(type: String): Int = when (type) {
+    CollaborativeType.TODO -> R.string.artifact_new_todo
+    CollaborativeType.CALENDAR -> R.string.artifact_new_calendar
+    else -> R.string.artifact_new_document
 }
 
 /** [item] in its [modifier]'s room, centred and then lifted by half of [bar], never above the room's top. */
@@ -468,6 +565,14 @@ private fun ArtifactSlot(artifact: ArtifactSummary, thumbnails: ArtifactThumbnai
                 scale = if (cover.aspect == ArtifactCover.Aspect.Wide) ContentScale.Crop else ContentScale.Fit,
                 use = "thumbnail",
             ) { if (previewed) it.preview(artifact.id, artifact.latestVersion, cover.path) else it.read(cover) }
+        }
+        return
+    }
+    // Its own picture names it where it has no cover (desktop 52d4dab55), on the slot's ground.
+    val picture = artifact.imagePath
+    if (picture != null) {
+        Box(Modifier.fillMaxSize().clip(shape).background(colors.surfaceHighest).testTag(ArtifactsTags.IMAGE), contentAlignment = Alignment.Center) {
+            AgentPicture(picture, artifact.image?.ifEmpty { null }, CardListSpec.tile, CardListSpec.tileRadius)
         }
         return
     }
