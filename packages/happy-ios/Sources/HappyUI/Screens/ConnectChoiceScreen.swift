@@ -3,13 +3,13 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// What every add starts with on a phone (the account menu's Connect,
-/// Settings' Connect): desktop's chooser, in its words. Happy Cloud, filled,
+/// What every add starts with on a phone (the first screen's Start, the
+/// account menu's Connect, Settings' Connect): desktop's chooser, in its
+/// words. Happy Cloud, filled,
 /// goes on to its sign-in or the account's servers (`CloudScreens.first`),
 /// pushed here; Local Happy, outlined under it, to "Open Happy on your
-/// computer" and its scanner (`InstallDesktopViewController`). The first
-/// screen asks the same with its own Start and Use Happy Cloud, so it never
-/// shows this.
+/// computer" and its scanner (`InstallDesktopViewController`). Pushed on
+/// the first screen, it has Back rather than Close.
 ///
 /// It is the flow's start, not one of its steps: a step done for good
 /// (`CloudScreens.replace`) takes the place of the steps over it and

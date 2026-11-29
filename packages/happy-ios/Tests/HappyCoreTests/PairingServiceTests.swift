@@ -41,6 +41,21 @@ private struct PairingOffTransport: AgentTransport {
     func close() async {}
 }
 
+/// A daemon that knows none of the credentials: `401` to every request,
+/// or only to those after the code's own (`afterStart`).
+private struct UnknownTokenTransport: AgentTransport {
+    var afterStart = false
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        if afterStart, path.hasSuffix("/handshake"), method == "POST" {
+            let object: [String: Any] = ["handshakeId": CanonicalBase64URL.encode(Data(repeating: 6, count: 32)), "publicKey": CanonicalBase64URL.encode(vectorBytes("ce8d3ad1ccb633ec7b70c17814a5c76ecd029685050d344745ba05870e587d59")),
+                                         "nonce": CanonicalBase64URL.encode(Data(repeating: 5, count: 32)), "expiresAt": Date().addingTimeInterval(60).timeIntervalSince1970 * 1000]
+            return HTTP1Response(status: 200, body: try JSONSerialization.data(withJSONObject: object))
+        }
+        return HTTP1Response(status: 401, headers: ["content-type": "application/json"], body: Data(#"{"error":"Unauthorized","code":"unauthorized"}"#.utf8))
+    }
+    func close() async {}
+}
+
 final class PairingServiceTests: XCTestCase {
     private func service(_ transport: PairingVectorTransport, publicUrl: String? = nil) throws -> PairingService {
         var payload: [String: Any] = ["v": 1, "a": "tcFixedVectorAddress", "p": 24781, "t": CanonicalBase64URL.encode(Data(repeating: 3, count: 32)), "n": "Unverified Mac", "e": Date().addingTimeInterval(60).timeIntervalSince1970 * 1000]
@@ -90,6 +105,16 @@ final class PairingServiceTests: XCTestCase {
         let service = PairingService(link: link, transport: PairingOffTransport())
         do { _ = try await service.start(deviceName: "Phone"); XCTFail("pairing started") }
         catch { XCTAssertEqual(error as? PairingError, .turnedOff) }
+    }
+    /// The code's own token refused before it runs out: it was used. A
+    /// handshake refused later is one the daemon no longer knows: expired.
+    func testARefusedCodeWasUsedAndARefusedHandshakeExpired() async throws {
+        let link = try PairingLink(PairingLink.prefix + CanonicalBase64URL.encode(JSONSerialization.data(withJSONObject: ["v": 1, "a": "tcAddress", "p": 24781, "t": CanonicalBase64URL.encode(Data(repeating: 3, count: 32)), "n": "Mac", "e": Date().addingTimeInterval(60).timeIntervalSince1970 * 1000])))
+        do { _ = try await PairingService(link: link, transport: UnknownTokenTransport()).start(deviceName: "Phone"); XCTFail("pairing started") }
+        catch { XCTAssertEqual(error as? PairingError, .used) }
+        do { _ = try await PairingService(link: link, transport: UnknownTokenTransport(afterStart: true)).start(deviceName: "Phone"); XCTFail("pairing started") }
+        catch { XCTAssertEqual(error as? PairingError, .expired) }
+        XCTAssertEqual(PairingError.used.localizedDescription, "This pairing code was already used. Show a new code in Happy on your computer.")
     }
     func testRejectedExpiredAndCancellationAreFinal() async throws {
         for ending in ["rejected", "expired"] {

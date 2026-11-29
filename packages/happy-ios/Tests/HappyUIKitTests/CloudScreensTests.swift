@@ -770,8 +770,11 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertFalse(screen.create.isEnabled, "a phone doesn't set up a server")
         XCTAssertEqual(screen.createNote.string, "New server setup currently only works on desktop.")
         XCTAssertNil(Self.find("cloud-join", in: screen.view), "invites are links")
+        XCTAssertEqual(screen.invite.title, "Scan or paste an invite")
+        XCTAssertTrue(screen.invite.isEnabled)
         screen.view.layoutIfNeeded()
-        XCTAssertGreaterThan(screen.create.frame.minY, join.convert(join.bounds, to: screen.content).maxY)
+        XCTAssertGreaterThan(screen.invite.frame.minY, join.convert(join.bounds, to: screen.content).maxY)
+        XCTAssertGreaterThan(screen.create.frame.minY, screen.invite.frame.maxY)
         XCTAssertGreaterThan(screen.createNote.frame.minY, screen.create.frame.maxY)
         XCTAssertEqual(screen.create.frame.width, screen.content.bounds.width)
     }
@@ -893,14 +896,14 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(screen.primary.title, "Sign in to join")
         await settle { screen.phase != .loading }
         screen.view.layoutIfNeeded()
-        XCTAssertEqual(screen.titleLabel.string, "Join a server")
-        XCTAssertEqual(screen.bodyLabel.string, "You’ve been invited to a server on Happy Cloud.")
-        XCTAssertEqual(screen.name.string, "Acme")
-        XCTAssertEqual(screen.handle.string, "@acme")
+        XCTAssertEqual(screen.titleLabel.string, "Join Acme", "desktop's words")
+        XCTAssertEqual(screen.bodyLabel.string, "@acme · You’ll join as Viewer.")
         XCTAssertEqual(screen.inviter.string, "Steve Korshakov invited you")
         XCTAssertEqual(screen.inviterPicture.alpha, 1)
         let expires = try XCTUnwrap(CloudInvitePreview.date("2026-11-19T09:28:08.851234Z"))
-        XCTAssertEqual(screen.status.string, "You’ll join as Viewer. This invite expires \(expires.formatted(date: .abbreviated, time: .shortened)).")
+        XCTAssertEqual(screen.status.string, "Expires \(expires.formatted(date: .abbreviated, time: .shortened)).")
+        XCTAssertEqual(screen.secondary?.title, "Not now")
+        XCTAssertEqual(screen.secondary?.isHidden, false)
         XCTAssertEqual(screen.primary.title, "Sign in to join")
         XCTAssertTrue(screen.primary.isEnabled)
         XCTAssertFalse(screen.primary.isLoading)
@@ -946,9 +949,10 @@ final class CloudScreensTests: XCTestCase {
         await settle { await http.requests.contains { $0.url.path == "/v1/invites/accept" } }
         joining.view.layoutIfNeeded()
         guard case .joining = joining.phase else { return XCTFail("signed in, it joins without a tap: \(joining.phase)") }
-        XCTAssertEqual(joining.name.string, "Acme", "what was offered is shown while it joins")
+        XCTAssertEqual(joining.titleLabel.string, "Join Acme", "what was offered is shown while it joins")
         XCTAssertEqual(joining.primary.title, "Join")
         XCTAssertTrue(joining.primary.isLoading, "the button shows it working")
+        XCTAssertEqual(joining.secondary?.isEnabled, false, "no Not now while it joins")
         let sent = await http.requests
         let accepted = try XCTUnwrap(sent.first { $0.url.path == "/v1/invites/accept" })
         XCTAssertEqual(accepted.headers["Authorization"], "Bearer account")
@@ -1000,7 +1004,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(screen.primary.title, "Join")
         await settle { screen.phase != .loading }
         screen.view.layoutIfNeeded()
-        XCTAssertEqual(screen.name.string, "Acme")
+        XCTAssertEqual(screen.titleLabel.string, "Join Acme")
         XCTAssertEqual(screen.primary.title, "Join")
         XCTAssertTrue(screen.primary.isEnabled)
         XCTAssertEqual(frames(screen), loading, "nothing moved once the invite loaded")
@@ -1037,9 +1041,9 @@ final class CloudScreensTests: XCTestCase {
             XCTAssertEqual(screen.status.string, "This invitation has expired.", "in the API's own sentence")
             XCTAssertEqual(screen.status.color, Palette.startTextSecondary, "what the screen now is, in the role's colour: not red")
             XCTAssertFalse(screen.toast.isShowing, "a refusal is the screen's content, not a toast")
-            XCTAssertEqual(screen.name.string, "")
             XCTAssertIdentical(screen.picture.image, CloudInviteViewController.linkGlyph, "a link, not an empty disc")
             XCTAssertEqual(screen.primary.title, account == nil ? "Close" : "Show My Servers", "one way out, and no Join")
+            XCTAssertEqual(screen.secondary?.isHidden, true, "and no Not now")
             XCTAssertFalse(screen.primary.isHidden)
             XCTAssertTrue(screen.primary.isEnabled)
             XCTAssertEqual(frames(screen), loading, "nothing moved for the refusal")
@@ -1095,8 +1099,8 @@ final class CloudScreensTests: XCTestCase {
         await settle { if case .failed = screen.phase { true } else { false } }
         screen.view.layoutIfNeeded()
         XCTAssertEqual(screen.phase, .failed("Try again in a moment."))
-        XCTAssertEqual(screen.name.string, "Acme", "the server stays")
-        XCTAssertTrue(screen.status.string.hasPrefix("You’ll join as Viewer."), "and what it offers: \(screen.status.string)")
+        XCTAssertEqual(screen.titleLabel.string, "Join Acme", "the server stays")
+        XCTAssertEqual(screen.bodyLabel.string, "@acme · You’ll join as Viewer.", "and what it offers")
         XCTAssertEqual(screen.toast.message, "Try again in a moment.")
         XCTAssertEqual(screen.primary.title, "Try Again")
         XCTAssertFalse(screen.primary.isLoading)
@@ -1130,8 +1134,8 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(screen.primary.title, "Sign in to join")
         XCTAssertFalse(screen.primary.isLoading)
         XCTAssertEqual(screen.toast.message, "Your Happy Cloud sign-in has ended. Sign in again.")
-        XCTAssertTrue(screen.status.string.hasPrefix("You’ll join as Viewer."), "the offer as it was under it: \(screen.status.string)")
-        XCTAssertEqual(screen.name.string, "Acme")
+        XCTAssertEqual(screen.bodyLabel.string, "@acme · You’ll join as Viewer.", "the offer as it was under it")
+        XCTAssertEqual(screen.titleLabel.string, "Join Acme")
         XCTAssertEqual(frames(screen), offered)
         screen.primary.tapped()
         XCTAssertFalse(screen.toast.isShowing)
@@ -1140,9 +1144,25 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(CloudScreens.pendingJoin?.invite, Self.invite)
     }
 
+    /// Not now over the list it was opened from goes back to it; as the
+    /// flow's first screen, it ends the flow.
+    func testNotNowLeavesTheInvite() async throws {
+        let http = CloudHTTP()
+        await http.answer("POST /v1/invites/preview", 200, Self.offer)
+        let (screen, navigation) = inviteScreen(http, account: nil)
+        let list = UIViewController()
+        navigation.setViewControllers([list, screen], animated: false)
+        await settle { screen.phase != .loading }
+        screen.secondary?.tapped()
+        await settle { navigation.topViewController === list && navigation.transitionCoordinator == nil }
+        XCTAssertTrue(navigation.topViewController === list, "back to where it was opened")
+        let asked = await paths(http)
+        XCTAssertEqual(asked, ["/v1/invites/preview"], "nothing taken")
+    }
+
     /// Where the title, line, picture, status and button sit.
     private func frames(_ screen: CloudInviteViewController) -> [CGRect] {
-        [screen.titleLabel, screen.bodyLabel, screen.picture, screen.name, screen.status, screen.primary].map { $0.convert($0.bounds, to: screen.view) }
+        [screen.titleLabel, screen.bodyLabel, screen.picture, screen.status, screen.primary].map { $0.convert($0.bounds, to: screen.view) }
     }
 
     /// An invite for another email: Sign in with another email signs the
@@ -1165,15 +1185,15 @@ final class CloudScreensTests: XCTestCase {
         await settle { screen.primary.isEnabled }
         screen.view.layoutIfNeeded()
         let offered = frames(screen)
-        XCTAssertEqual(screen.status.string, "You’ll join as Member.", "no time it ends: none said")
+        XCTAssertEqual(screen.status.string, "", "no time it ends: none said")
+        XCTAssertEqual(screen.bodyLabel.string, "@acme · You’ll join as Member.")
         screen.primary.tapped()
         let mismatch = CloudInviteRefusal(.emailMismatch(hint: "s…@…"), message: "This invitation is for another email address.")
         await settle { screen.phase == .refused(mismatch) }
         XCTAssertEqual(screen.phase, .refused(mismatch))
         screen.view.layoutIfNeeded()
         XCTAssertEqual(frames(screen), offered, "nothing moved for the mismatch")
-        XCTAssertEqual(screen.handle.string, "@acme", "the server stays")
-        XCTAssertEqual(screen.name.string, "acme", "no display name: its name")
+        XCTAssertEqual(screen.bodyLabel.string, "@acme · You’ll join as Member.", "the server stays")
         XCTAssertEqual(screen.inviter.string, "", "an inviter without a name isn't shown")
         XCTAssertEqual(screen.inviterPicture.alpha, 0)
         XCTAssertEqual(screen.titleLabel.string, "Use your invited email")
@@ -1581,7 +1601,8 @@ final class CloudScreensTests: XCTestCase {
         await settle { screen.bodyLabel.string != "Open a server or join one your account is on." }
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertTrue(navigation.topViewController === screen, "no jump to Create")
-        XCTAssertEqual(screen.bodyLabel.string, "Your account isn’t on a server yet. Open an invite link from your team to join one.")
+        XCTAssertEqual(screen.bodyLabel.string, "Your account isn’t on a server yet. Scan or paste an invite from your team to join one.")
+        XCTAssertTrue(screen.invite.isEnabled, "the way to an invite is here")
         XCTAssertTrue(screen.primary.isHidden)
         XCTAssertTrue(screen.inAppHeader.isHidden)
         XCTAssertTrue(screen.joinHeader.isHidden)
@@ -1590,6 +1611,27 @@ final class CloudScreensTests: XCTestCase {
         navigation.popViewController(animated: false)
         await settle { CloudScreens.account == nil }
         XCTAssertNil(CloudScreens.account, "Back signed the account out")
+    }
+
+    /// Scan or paste an invite: an invite read opens over the list, so Back
+    /// comes back to it; anything else says it isn't one and stays.
+    func testAnInviteReadOnTheListOpensOverIt() async throws {
+        let account = CloudAccount.preview(token: "account", http: CloudHTTP())
+        CloudScreens.account = account
+        defer { CloudScreens.account = nil }
+        let navigation = UINavigationController(rootViewController: CloudWelcomeViewController(context: context()))
+        let screen = CloudServersViewController(context: context(), account: account, load: { [] })
+        navigation.pushViewController(screen, animated: false)
+        show(navigation)
+        await settle { screen.bodyLabel.string != "Open a server or join one your account is on." }
+        screen.openInvite("https://example.com/not-an-invite")
+        XCTAssertTrue(navigation.topViewController === screen)
+        XCTAssertEqual(screen.status.string, "That isn’t a Happy Cloud invite. Scan or paste the invite your team sent you.")
+        screen.openInvite("  https://\(HappyCloud.web)/join#\(String(repeating: "a", count: 43))\n")
+        await settle { navigation.topViewController is CloudInviteViewController }
+        XCTAssertTrue(navigation.topViewController is CloudInviteViewController)
+        XCTAssertEqual(screen.status.string, "")
+        XCTAssertTrue(navigation.viewControllers.contains { $0 === screen }, "the list stays under it")
     }
 
     /// Use another account signs this one out and goes back to the

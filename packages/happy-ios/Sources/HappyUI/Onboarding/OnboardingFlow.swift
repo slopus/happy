@@ -45,7 +45,9 @@ final class OnboardingFlow {
 
     /// Servers, by address, whose profile was made as they were joined
     /// (Create your profile before the server is kept, `CloudScreens.join`):
-    /// their walk starts past it, so the profile is never asked twice.
+    /// their walk starts past it, so the profile is never asked twice. Kept
+    /// until the walk finishes, so a home built again meanwhile (its own
+    /// flow) passes it too.
     static var profiled: Set<String> = []
 
     /// Servers, by address, joined on this phone (new to it) and not yet
@@ -64,9 +66,6 @@ final class OnboardingFlow {
         self.context = context
         self.id = id
         self.home = home
-        if let server = context.account.agentConnections.accounts.first(where: { $0.id == id })?.server, Self.profiled.remove(server) != nil {
-            passed.insert("profile")
-        }
         watch = session.watchOnboarding { [weak self] in self?.follow($0) }
     }
 
@@ -74,7 +73,7 @@ final class OnboardingFlow {
     func homeAppeared() { follow(session.onboarding) }
 
     private func plan(_ onboarding: Onboarding) -> OnboardingPlan {
-        OnboardingPlan(onboarding, passed: passed, pinned: pinned)
+        OnboardingPlan(onboarding, passed: profiledHere ? passed.union(["profile"]) : passed, pinned: pinned)
     }
 
     private func follow(_ onboarding: Onboarding?) {
@@ -153,7 +152,9 @@ final class OnboardingFlow {
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
         self.navigation = navigation
         self.shown = shown
-        home.present(navigation, animated: true)
+        // Over the whole of home at once: slid up or faded in, home's header
+        // shows with it on the way.
+        home.present(navigation, animated: false)
     }
 
     /// `screen` in the place of the one on top, coming in as a push; a
@@ -314,6 +315,7 @@ final class OnboardingFlow {
         // A join stays in `joined` until Your Joy opens (`openJoy`), so a
         // home rebuilt meanwhile (the servers' Continue opens it) lands there.
         let walked = !passed.isEmpty || joinedHere
+        if let server { Self.profiled.remove(server) }
         let session = session
         Task { @MainActor [weak self] in
             await Self.complete(session, legacy: plan.legacy)
@@ -333,6 +335,11 @@ final class OnboardingFlow {
     /// Joined on this phone and not landed in yet.
     private var joinedHere: Bool {
         server.map(Self.joined.contains) ?? false
+    }
+
+    /// Its profile was made as it was joined, this walk (`profiled`).
+    private var profiledHere: Bool {
+        server.map(Self.profiled.contains) ?? false
     }
 
     /// Nothing to show and nothing finished: what is left is what a phone

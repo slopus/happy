@@ -311,7 +311,7 @@ private enum LiquidMetalField {
 
 extension LiquidMetalView {
     /// Compiles the shader and loads `mark`'s field off the main thread,
-    /// ahead of a screen that may show it (Start, before Use Happy Cloud):
+    /// ahead of a screen that may show it (Start, before Connect's choice):
     /// left to the first view, the compile runs on the main thread in the
     /// push.
     nonisolated static func prepare(_ mark: Mark = .cloud) {

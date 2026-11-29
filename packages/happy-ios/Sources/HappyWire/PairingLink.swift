@@ -63,14 +63,18 @@ public struct PairingLink: Equatable, Sendable {
 
 public enum PairingError: Error, Equatable, Sendable, LocalizedError {
     case invalidCode, updateRequired, expired, rejected, invalidProof, invalidResponse, unavailable, revoked
+    /// The code's one pairing has been started already: refused while it
+    /// had yet to run out, so used (or replaced by a newer code).
+    case used
     /// The server's `happy.toml` turned phone pairing off.
     case turnedOff
 
     public var errorDescription: String? {
         switch self {
-        case .invalidCode: "This pairing code is invalid. Show a new code in Happy Agent and scan it."
+        case .invalidCode: "This pairing code is invalid. Show a new code in Happy on your computer and scan it."
         case .updateRequired: "Update Happy to use this pairing code."
-        case .expired: "This pairing has expired. Show a new code in Happy Agent."
+        case .expired: "This pairing code has expired. Show a new code in Happy on your computer."
+        case .used: "This pairing code was already used. Show a new code in Happy on your computer."
         case .rejected: "Pairing was rejected. Generate a new code and compare the emoji again."
         case .invalidProof: "The agent could not be verified. Show a new pairing code."
         case .invalidResponse: "The agent returned an invalid response."

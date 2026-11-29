@@ -41,15 +41,20 @@ final class HappyCloudUITests: XCTestCase {
         XCTFail(message)
     }
 
-    /// Happy Cloud's first screen: Start's own Use Happy Cloud, or home's
-    /// switcher, its Connect and the choice's Happy Cloud.
+    /// Happy Cloud's first screen: Start's choice, or home's switcher, its
+    /// Connect and the choice's; Happy Cloud on it either way.
     private func openCloud(capturing name: String) {
         let switcher = element("account-switcher")
-        let start = app.buttons["start-cloud"]
+        let start = app.buttons["start-button"]
         guard let entry = first([switcher, start], timeout: 30) else { return require(false, "neither home nor Start") }
         capture(name)
+        guard entry === switcher else {
+            entry.tap()
+            let cloud = element("connect-cloud")
+            require(cloud.waitForExistence(timeout: 5), "no Happy Cloud on Start's choice")
+            return cloud.tap()
+        }
         entry.tap()
-        guard entry === switcher else { return }
         chooseCloudFromConnect()
     }
 
@@ -700,7 +705,7 @@ final class HappyCloudUITests: XCTestCase {
         app.launchArguments = ["-HappyCloudAccounts", accounts, "-HappyCloudAPI", env["CLOUD_API"] ?? "https://api.\(base)", "-HappyCloudBase", base,
                                "-HappyCloudWeb", web, "-happy-cloud", "YES"]
         app.launch()
-        require(first([element("account-switcher"), app.buttons["start-cloud"]], timeout: 30) != nil, "the app didn't start")
+        require(first([element("account-switcher"), app.buttons["start-button"]], timeout: 30) != nil, "the app didn't start")
         app.terminate()
 
         openFromNotes(link)

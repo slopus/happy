@@ -30,8 +30,8 @@ enum AccountAdding {
 
     /// Entering a link, restoring an account, and the relay server: the
     /// self-hosted ways in. Any other team server is added by scanning the
-    /// code Happy Desktop shows. Happy Cloud isn't here: its ways in are
-    /// Start's Use Happy Cloud and the Connect choice.
+    /// code Happy Desktop shows. Happy Cloud isn't here: its way in is the
+    /// Connect choice (the first screen's Start, the account menu's Connect).
     static func otherWays(context: AppContext, from controller: UIViewController, intent: ScanIntent = .addAccount, busy: @escaping (Bool) -> Void = { _ in }) -> [ScannerWay] {
         [
             ScannerWay(title: Strings.Start.enterLink, symbol: "link") { [weak controller] in

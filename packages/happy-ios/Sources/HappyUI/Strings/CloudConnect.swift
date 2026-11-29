@@ -55,7 +55,15 @@ extension Strings {
         /// account can join; creating one is desktop's alone for now.
         static let serversTitle = "Your servers"
         static let serversMessage = "Open a server or join one your account is on."
-        static let serversEmpty = "Your account isn’t on a server yet. Open an invite link from your team to join one."
+        static let serversEmpty = "Your account isn’t on a server yet. Scan or paste an invite from your team to join one."
+        /// The list's way to an invite on the phone: its code scanned, or
+        /// its link pasted.
+        static let scanOrPasteInvite = "Scan or paste an invite"
+        static let pasteInvite = "Paste invite link"
+        static let pasteInviteTitle = "Paste an invite"
+        static let pasteInviteMessage = "Paste the invite link your team sent you."
+        static let openInvite = "Open"
+        static let notAnInvite = "That isn’t a Happy Cloud invite. Scan or paste the invite your team sent you."
         static let inThisApp = "In this app"
         static let youCanJoin = "You can join"
         static func signedInAs(_ email: String) -> String { "Signed in as \(email)" }
@@ -90,9 +98,14 @@ extension Strings {
 
         static let failedTitle = "Couldn’t connect"
 
-        /// An invite link opened in the app.
-        static let inviteTitle = "Join a server"
-        static let inviteBody = "You’ve been invited to a server on Happy Cloud."
+        /// An invite link opened in the app, in desktop's words
+        /// (CloudInviteScreen.tsx): while it is asked for, then what it is.
+        static let inviteLoadingTitle = "Opening your invitation"
+        static let inviteLoading = "Asking Happy Cloud…"
+        static func inviteTitle(_ server: String) -> String { "Join \(server)" }
+        static func inviteOffer(_ name: String, role: String?) -> String {
+            role.map { "\(HappyCore.HappyCloud.handle(name)) · You’ll join as \($0)." } ?? HappyCore.HappyCloud.handle(name)
+        }
         /// An invite that can't be taken, by why, in the words every
         /// Happy client and the web's join page use; and one for another
         /// email.
@@ -107,12 +120,13 @@ extension Strings {
             }
         }
         static let inviteOtherEmail = "Use your invited email"
-        static func inviteRole(_ role: String) -> String { "You’ll join as \(role)." }
         static func invitedBy(_ name: String) -> String { "\(name) invited you" }
-        /// With the invite's role, when it says when it ends.
+        /// When it says when it ends.
         static func inviteExpires(_ date: Date) -> String {
-            "This invite expires \(date.formatted(date: .abbreviated, time: .shortened))."
+            "Expires \(date.formatted(date: .abbreviated, time: .shortened))."
         }
+        /// Leaves the invite as it is, as desktop's does.
+        static let inviteNotNow = "Not now"
         static let inviteJoin = "Join"
         /// Join's words while the account is signed out: the tap signs in
         /// and then joins, without a second one.

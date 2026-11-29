@@ -65,7 +65,7 @@ public enum HappyCloud {
     }
 
     /// Settings' Happy Cloud switch: whether the app shows Happy Cloud's
-    /// ways in (Start's Use Happy Cloud, the account menu's Connect). It
+    /// ways in (the Connect choice, from Start or the account menu). It
     /// only hides them: a Cloud flow reached anyway (a server's Sign In, an
     /// invite link, a settings link) opens and works, and signing out stays.
     /// This phone's own, never an account's or a server's. An
