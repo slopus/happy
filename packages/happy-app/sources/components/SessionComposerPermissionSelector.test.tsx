@@ -36,6 +36,8 @@ vi.mock('react-native', async () => {
     return {
         Modal,
         KeyboardAvoidingView: 'KeyboardAvoidingView',
+        Keyboard: { addListener: () => ({ remove() {} }) },
+        LayoutAnimation: { configureNext() {}, Presets: { easeInEaseOut: {} } },
         ScrollView: 'ScrollView',
         Platform: { OS: 'web' },
         Pressable,

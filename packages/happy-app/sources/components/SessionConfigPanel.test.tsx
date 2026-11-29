@@ -79,6 +79,7 @@ vi.mock('react-native', async () => {
         ActivityIndicator: 'ActivityIndicator',
         Image: 'Image',
         KeyboardAvoidingView: 'KeyboardAvoidingView',
+        Keyboard: { addListener: () => ({ remove() {} }) },
         LayoutAnimation: { configureNext: vi.fn(), Presets: { easeInEaseOut: {} } },
         Modal,
         Platform: { OS: 'web', select: (options: any) => options.web ?? options.default },

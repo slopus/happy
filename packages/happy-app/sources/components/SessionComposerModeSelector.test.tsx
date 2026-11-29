@@ -17,6 +17,8 @@ vi.mock('react-native', () => ({
     Platform: { OS: 'web' },
     Modal: ({ visible, children }: any) => (visible ? children : null),
     KeyboardAvoidingView: 'KeyboardAvoidingView',
+    Keyboard: { addListener: () => ({ remove() {} }) },
+    LayoutAnimation: { configureNext() {}, Presets: { easeInEaseOut: {} } },
     ScrollView: 'ScrollView',
     TextInput: 'TextInput',
     Pressable: 'Pressable',
