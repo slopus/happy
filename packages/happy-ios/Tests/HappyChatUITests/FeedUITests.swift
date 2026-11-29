@@ -50,7 +50,13 @@ final class FeedUITests: XCTestCase {
         XCTAssertTrue(todo.label.contains("Groceries"))
         XCTAssertTrue(value(todo).hasPrefix("Unread"), "an open entry isn't unread: \(value(todo))")
         XCTAssertTrue(value(todo).contains("Oat milk"))
-        XCTAssertFalse(value(app.descendants(matching: .any)["item-3"]).hasPrefix("Unread"), "a seen entry is unread")
+        // Covers can push the seen entry below the fold: it is scrolled to, then the list goes back up.
+        let seen = app.descendants(matching: .any)["item-3"]
+        var scrolled = 0
+        while !seen.exists, scrolled < 4 { list.swipeUp(); scrolled += 1; sleep(1) }
+        XCTAssertTrue(seen.exists, "the seen entry isn't listed")
+        XCTAssertFalse(value(seen).hasPrefix("Unread"), "a seen entry is unread")
+        for _ in 0..<scrolled { list.swipeDown(); sleep(1) }
         sleep(1)
         keep("feed-activity")
 
