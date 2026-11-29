@@ -174,6 +174,10 @@ async function runVerifier({
             response.setHeader('Cache-Control', canvasFailure === 'cache' ? 'no-cache' : 'public,max-age=31536000,immutable');
             response.setHeader('X-Content-Type-Options', 'nosniff');
             if (canvasFailure !== 'frame-header') response.setHeader('X-Frame-Options', 'SAMEORIGIN');
+            if (file === 'canvas.js' && canvasFailure === 'body-timeout') {
+                response.flushHeaders();
+                return;
+            }
             response.end(file === 'canvas.css' && canvasFailure === 'bytes' ? 'different css' : `canvas fixture ${file}`);
             return;
         }
@@ -472,6 +476,23 @@ test('bounds a canonical Web entry request that never responds', async () => {
     assert.notEqual(result.status, 0);
     assert.ok(Date.now() - startedAt < 3_000, 'entry verifier exceeded its hard deadline');
     assert.match(result.stderr, /timeout|aborted/i);
+});
+
+test('identifies the resource and body phase when a canvas response times out after headers', async () => {
+    for (const mode of ['immutable', 'live', 'secondary-canvas']) {
+        const startedAt = Date.now();
+        const result = await runVerifier({ mode, includeCanvas: true, canvasFailure: 'body-timeout', requestTimeoutMs: 200 });
+        const prefix = mode === 'immutable' ? `/web/releases/${revision}/dsh-image-canvas/` : `/dsh-image-canvas/${revision}/`;
+
+        assert.notEqual(result.status, 0, mode);
+        assert.ok(Date.now() - startedAt < 3_000, `${mode} canvas body verifier exceeded its hard deadline`);
+        assert.match(result.stdout, /OK 200 Project Canvas canvas\.js/);
+        assert.doesNotMatch(result.stdout, /OK Project Canvas assets are pinned/);
+        assert.match(result.stderr, /Project Canvas canvas\.js failed during response body: https?:\/\/[^/\s]+\//);
+        assert.ok(result.stderr.includes(`${prefix}canvas.js`), result.stderr);
+        if (mode === 'secondary-canvas') assert.ok(result.stderr.includes(`${secondaryOrigin}${prefix}canvas.js`), result.stderr);
+        assert.match(result.stderr, /\[cause\]: .*TimeoutError/);
+    }
 });
 
 test('rejects an HTML SPA fallback at the backend health endpoint', async () => {

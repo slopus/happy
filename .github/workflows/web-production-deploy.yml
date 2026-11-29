@@ -25,6 +25,7 @@ jobs:
     environment: production-web
     env:
       PAWS_WEB_ORIGIN: https://47.115.228.20:8443
+      PAWS_WEB_REQUEST_TIMEOUT_MS: '90000'
       PAWS_SECONDARY_WEB_ORIGIN: https://121.43.32.242:8443
       PAWS_SECONDARY_DEPLOY_HOST: root@121.43.32.242
       PAWS_SECONDARY_DEPLOY_PORT: '22'

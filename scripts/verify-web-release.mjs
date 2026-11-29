@@ -83,6 +83,14 @@ async function fetchRequired(label, url, init) {
     return response;
 }
 
+async function readRequiredBody(label, url, response, method) {
+    try {
+        return await response[method]();
+    } catch (error) {
+        throw new Error(`${label} failed during response body: ${url}: ${error.message}`, { cause: error });
+    }
+}
+
 function projectCanvasEntry(body) {
     const entries = [...body.matchAll(/<meta\s+name=["']paws-project-canvas-entry["']\s+content=["']([^"']+)["'][^>]*>/gi)];
     if (entries.length === 0) return undefined;
@@ -119,7 +127,7 @@ async function verifyProjectCanvas() {
         ]);
         assertMime(label, path, response);
         assertCachePolicy(label, path, response);
-        if (!expected.equals(Buffer.from(await response.arrayBuffer()))) throw new Error(`${label} content mismatch`);
+        if (!expected.equals(Buffer.from(await readRequiredBody(label, normalizedOrigin + path, response, 'arrayBuffer')))) throw new Error(`${label} content mismatch`);
         if (!immutableMode) {
             if (response.headers.get('x-content-type-options')?.toLowerCase() !== 'nosniff'
                 || response.headers.get('x-frame-options')?.toUpperCase() !== 'SAMEORIGIN'
@@ -362,7 +370,7 @@ if (!secondaryCanvasMode) {
         const response = await fetchRequired('desktop skin background', `${normalizedOrigin}${pathname}`);
         assertMime('desktop skin background', pathname, response);
         assertCachePolicy('desktop skin background', pathname, response);
-        const remoteHash = createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex');
+        const remoteHash = createHash('sha256').update(Buffer.from(await readRequiredBody('desktop skin background', `${normalizedOrigin}${pathname}`, response, 'arrayBuffer'))).digest('hex');
         if (remoteHash !== expectedHash) throw new Error(`desktop skin background SHA-256 mismatch: ${pathname}`);
     }
     if (foundSkinIds.size !== requiredSkins.size) throw new Error('desktop skin background missing for a required skin');
@@ -376,7 +384,7 @@ if (!secondaryCanvasMode) {
         const response = await fetchRequired(`audio asset ${soundPath}`, url);
         assertMime(`audio asset ${soundPath}`, soundPath, response);
         assertCachePolicy(`audio asset ${soundPath}`, `/${soundPath}`, response);
-        const [expectedBytes, remoteBytes] = await Promise.all([readFile(filePath), response.arrayBuffer()]);
+        const [expectedBytes, remoteBytes] = await Promise.all([readFile(filePath), readRequiredBody(`audio asset ${soundPath}`, url, response, 'arrayBuffer')]);
         if (!expectedBytes.equals(Buffer.from(remoteBytes))) {
             throw new Error(`audio asset ${soundPath} content mismatch`);
         }
@@ -388,11 +396,11 @@ if (immutableMode) {
     const entryResponse = await fetchRequired('immutable release entry', `${normalizedOrigin}${releasePrefix}/index.html`);
     assertMime('immutable release entry', '/index.html', entryResponse);
     assertCachePolicy('immutable release entry', `${releasePrefix}/index.html`, entryResponse);
-    assertHtmlRevision('immutable release entry', await entryResponse.text());
+    assertHtmlRevision('immutable release entry', await readRequiredBody('immutable release entry', `${normalizedOrigin}${releasePrefix}/index.html`, entryResponse, 'text'));
 
     const markerResponse = await fetchRequired('immutable release marker', `${normalizedOrigin}${releasePrefix}/.paws-release-revision`);
     assertCachePolicy('immutable release marker', `${releasePrefix}/.paws-release-revision`, markerResponse);
-    const remoteMarker = (await markerResponse.text()).trim();
+    const remoteMarker = (await readRequiredBody('immutable release marker', `${normalizedOrigin}${releasePrefix}/.paws-release-revision`, markerResponse, 'text')).trim();
     if (remoteMarker !== expectedRevision) throw new Error(`immutable release marker mismatch: expected ${expectedRevision}, got ${remoteMarker}`);
     await verifyProjectCanvas();
 
@@ -412,7 +420,7 @@ if (immutableMode) {
         const response = await fetchRequired(label, url);
         if (secondaryCanvasMode) assertMime(label, '/index.html', response);
         assertMutableHtmlCachePolicy(label, response);
-        assertHtmlRevision(label, await response.text());
+        assertHtmlRevision(label, await readRequiredBody(label, url, response, 'text'));
     }
     await verifyProjectCanvas();
     for (const reference of references) {
@@ -447,7 +455,7 @@ if (immutableMode) {
                 throw new Error(`public share header ${header} missing ${JSON.stringify(expected)}: ${JSON.stringify(actual)}`);
             }
         }
-        assertHtmlRevision('public share SPA route', await publicShareResponse.text());
+        assertHtmlRevision('public share SPA route', await readRequiredBody('public share SPA route', publicShareUrl, publicShareResponse, 'text'));
         console.log('OK public share SPA route security headers');
     }
 }
