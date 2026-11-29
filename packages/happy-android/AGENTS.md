@@ -1411,12 +1411,20 @@ change its wire behaviour on Android alone.
   tall, fully round, 12 apart, up to 320 wide; light rgba(255,255,255,.8)
   under a 1 rgba(20,17,46,.18) line, dark rgba(24,21,44,.82) under
   rgba(255,255,255,.2); 17/22 semibold in the gradient's ink. Each has a 20
-  mark 12 before its words (Apple's and GitHub's and an envelope in the
-  ink, Google's G in its own four colours, never recoloured), laid from
+  mark 12 before its words (GitHub's and an envelope in the ink, Google's G
+  in its own four colours, never recoloured), laid from
   the start so the marks make one column and the words start at one x.
   The page pads them by max(16, 50% − 102), its English words' width; the
   app measures the widest label instead, so every language and text size
-  stays whole and lined up. Change these with the page, not apart. Apple and
+  stays whole and lined up. Change these with the page, not apart. **Sign
+  in with Apple keeps that layout but follows Apple's button rules**: white
+  with black logo and title in the light, black with white in the dark
+  (both keeping the hairline), the title 21 (about 43% of 50; shrunk only
+  as far as a long language needs, never under 17), and the logo Apple's
+  own file (`cloud_mark_apple.xml`: the left-aligned Medium logo from
+  Apple Design Resources' Logo-Sign-in-with-Apple.dmg, unaltered, drawn as
+  tall as the button and centred on the marks' column). Never redraw it.
+  Apple and
   GitHub open the **account** sign-in in an Auth Tab (androidx.browser,
   ephemeral; a Custom Tab where there is none): PKCE against the accounts
   origin's `/authorize` and `/token`, `client_id` `happy`, `scope=openid`

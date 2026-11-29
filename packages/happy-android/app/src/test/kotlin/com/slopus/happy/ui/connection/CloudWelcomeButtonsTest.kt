@@ -89,7 +89,9 @@ class CloudWelcomeButtonsTest {
     /**
      * Catalan's words are the longest ("Inicia la sessió amb GitHub"),
      * longer than the page's 102 a side allows for: measured, they stay
-     * whole and on one line, and still line up.
+     * whole and on one line, and still line up. Apple's title, too long
+     * for its button at 21, is as large as fits, and no smaller than the
+     * others'.
      */
     @Test
     @Config(qualifiers = "+ca")
@@ -97,9 +99,42 @@ class CloudWelcomeButtonsTest {
         assertEquals("Inicia la sessió amb GitHub", buttons[2].second)
         screen()
         checkTheColumn(tall = 50.dp)
+        val apple = title(buttons[0].second).fontSize.value
+        assertEquals("apple's title shrunk to fit: $apple", true, apple in 17f..21f)
     }
 
-    /** [tall]: every pill's height; null, only that they are as tall as each other and at least 50. */
+    /**
+     * Sign in with Apple by Apple's rules, in the shared layout: a title of
+     * 21 (43% of 50), semibold, in pure black on white in the light and
+     * pure white on black in the dark; the other three keep the page's.
+     */
+    @Test
+    fun appleByApplesRulesLight() = checkApple(dark = false)
+
+    @Test
+    fun appleByApplesRulesDark() = checkApple(dark = true)
+
+    private fun checkApple(dark: Boolean) {
+        screen(dark = dark)
+        val apple = title("Sign in with Apple")
+        assertEquals(21f, apple.fontSize.value)
+        assertEquals(26f, apple.lineHeight.value)
+        assertEquals(if (dark) Color.White else Color.Black, apple.color)
+        for ((_, label) in buttons.drop(1)) {
+            val other = title(label)
+            assertEquals(17f, other.fontSize.value)
+            assertEquals(if (dark) StartSpec.darkText else StartSpec.lightText, other.color)
+        }
+        checkTheColumn(tall = 50.dp)
+    }
+
+    private fun title(label: String): androidx.compose.ui.text.TextStyle {
+        val results = ArrayList<TextLayoutResult>()
+        rule.onNode(hasText(label), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(results)
+        return results.single().layoutInput.style
+    }
+
+    /** [tall]: every pill's height; null, only that each is at least 50. */
     private fun checkTheColumn(tall: androidx.compose.ui.unit.Dp?) {
         val pills = buttons.map { rule.node(it.first).bounds }
         val marks = rule.onAllNodes(hasTestTag(CloudTags.MARK), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
@@ -115,7 +150,7 @@ class CloudWelcomeButtonsTest {
         val density = 3f
         for ((i, pill) in pills.withIndex()) {
             if (tall != null) assertDp("${buttons[i].second} $tall tall", tall, pill.height)
-            assertDp("${buttons[i].second} as tall as the first", pills[0].height, pill.height)
+            if (tall != null) assertDp("${buttons[i].second} as tall as the first", pills[0].height, pill.height)
             assertEquals("${buttons[i].second} at least 50", true, pill.height >= 50.dp - TOLERANCE)
             assertDp("${buttons[i].second} as wide as the form", 320.dp, pill.width)
             assertDp("${buttons[i].second} centred", (PHONE_WIDTH / 2f).dp, (pill.left + pill.right) / 2)
@@ -133,7 +168,11 @@ class CloudWelcomeButtonsTest {
         assertEquals("at least 16 before the marks", true, before >= 16.dp - TOLERANCE)
     }
 
-    /** The pill's own fill, beside its mark: the gradient through the page's see-through surface, the same kind in all four; none white or black. */
+    /**
+     * The pill's own fill, beside its mark: Apple's pure white in the light
+     * and pure black in the dark; the other three the gradient through the
+     * page's see-through surface, none white or black.
+     */
     @Test
     fun theSamePillLight() = checkFill(dark = false)
 
@@ -149,7 +188,8 @@ class CloudWelcomeButtonsTest {
             Color(image.getPixel(((pill.left + 10.dp).value * 3).toInt(), (((pill.top + pill.bottom) / 2).value * 3).toInt()))
         }
         val ink = if (dark) StartSpec.darkText else StartSpec.lightText
-        for ((i, fill) in fills.withIndex()) {
+        assertEquals("apple's own fill", (if (dark) Color.Black else Color.White).toArgb(), fills[0].toArgb())
+        for ((i, fill) in fills.withIndex().drop(1)) {
             assertEquals("${buttons[i].second}: see-through, not the ink", false, fill.toArgb() == ink.toArgb())
             assertEquals("${buttons[i].second}: see-through, not solid white", false, fill.toArgb() == Color.White.toArgb())
             assertEquals("${buttons[i].second}: light in the light, dark in the dark", !dark, fill.red + fill.green + fill.blue > 1.5f)
