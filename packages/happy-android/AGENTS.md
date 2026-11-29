@@ -1039,6 +1039,31 @@ dark on a light phone and light on a dark one. `tools/flashscan` records a
 device and reports its brightest frames (`journey.sh`: a cold start and a
 chat).
 
+## Event sync and its proofs
+
+An agent connection's sync follows happy-agent's API.md (events, bootstrap) and is modelled in
+Lean in `proofs/` (see its README for the theorems). Change the model with the code.
+
+- **Messages** (`conversation/MessageStream.kt`): happy-agent-client's `reduceMessageStream`
+  and `messageStreamRereadDue`, ported exactly. Deltas are accepted by `seq` (`firstSeq..seq`),
+  never by text: a hole keeps the copy, holds the delta and waits for a whole copy
+  (`message.partial`, `message.updated`); `message.deleted` holds until the message's own
+  `message.created`; a finished run's messages take nothing more. `Conversation` keeps one stream
+  per message beside the copy shown, takes history as whole copies without `seq` (a finished
+  run's settled), and reads history whole when a dirty copy is due: at once where health lacks
+  `capabilities.messagePartials` (Happy Cloud sends partials without saying so), else after 7 s
+  or when its run ends first.
+- **Cursors** (`AgentCatalog.withHello`, `withBootstrap`, `apply`): ordered only within one
+  unbroken stream. A fresh stream or a gap takes the hello's cursor, then the snapshot's, even
+  when lower (after the cluster's cutover a quiet tenant's head is `00000000-0000-7000-8000-…`);
+  an empty snapshot cursor keeps the stream's; within the stream events only move it forward.
+  The Feed's unread cursor forgets itself on such a hello too.
+- **A snapshot read mid-stream** (`withBootstrap(bootstrap, since)`) replays the events applied
+  while it was read whose cursor is past its own, so it never undoes a newer change.
+- `lake exe vectors` (in `proofs/`) writes `app/src/test/resources/sync/*.json`;
+  `MessageStreamVectorsTest` and `CatalogCursorTest` replay them against the code, and
+  `proofs/reference/replay.ts` against happy-agent-client itself.
+
 ## Build and test
 
 Run agent Android builds, unit tests and device checks on Kirill's Mac Mini
