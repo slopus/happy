@@ -513,8 +513,9 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         }
     }
 
-    /// Join a server's Bootstrap a new one comes in with its keyboard.
-    func testBootstrapComesInWithItsKeyboard() async throws {
+    /// Create your server comes in with its keyboard (not offered on a
+    /// phone's Your servers, where Create your own is off; pushed here).
+    func testCreateComesInWithItsKeyboard() async throws {
         let http = SignInHTTP()
         await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}]}"#)
         let account = CloudAccount.preview(token: "account", http: http)
@@ -524,10 +525,10 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         try await settle(navigation)
         let names = ["step", "title", "primary"]
         let create = CloudFrames(window: window, navigation: navigation, views: stepViews { navigation.topViewController as? CloudCreateViewController })
-        await create.sample(seconds: 1.4) { servers.bootstrap.tapped() }
+        await create.sample(seconds: 1.4) { CloudScreens.pushTyping(CloudCreateViewController(context: self.context(), account: account), on: navigation) }
         try requireKeyboard(create)
-        create.attachStrip("bootstrap-push", to: self)
-        print(create.summary("bootstrap-push", moving: "step", ["title", "primary"]))
+        create.attachStrip("create-push", to: self)
+        print(create.summary("create-push", moving: "step", ["title", "primary"]))
         XCTAssertTrue(create.keyboardStartsWith("step"), "the keyboard starts with the push, not after it\n" + create.log(names))
         for name in ["title", "primary"] {
             XCTAssertLessThanOrEqual(create.offKeyboard(name), 2, "\(name) rides the keyboard's curve\n" + create.log(names))
@@ -536,9 +537,10 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         }
     }
 
-    /// Turned to landscape and back with the keyboard up: Send code stays
-    /// over the keyboard, and back in portrait everything is where it was.
-    func testTurningThePhoneKeepsTheStepOverTheKeyboard() async throws {
+    /// Asked to turn to landscape with the keyboard up, the sign-in step
+    /// stays upright on a phone: Send code stays over the keyboard and
+    /// nothing moves.
+    func testTurningThePhoneKeepsTheStepUpright() async throws {
         let welcome = CloudWelcomeViewController(context: context())
         welcome.http = SignInHTTP()
         let (window, navigation) = try await present(welcome)
@@ -553,23 +555,19 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         frames.stop()
         try requireKeyboard(frames)
         let before = try XCTUnwrap(frames.frames.last)
-        for orientation in [UIInterfaceOrientationMask.landscapeRight, .portrait] {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation))
-            navigation.setNeedsUpdateOfSupportedInterfaceOrientations()
-            try await Task.sleep(for: .milliseconds(1500))
-            XCTAssertEqual(window.bounds.width > window.bounds.height, orientation == .landscapeRight, "the host turned")
-            frames.start()
-            try await Task.sleep(for: .milliseconds(100))
-            frames.stop()
-            let now = try XCTUnwrap(frames.frames.last)
-            frames.attachStrip("rotated-\(orientation == .portrait ? "portrait" : "landscape")", to: self, count: 1)
-            let primary = try XCTUnwrap(now.rects["primary"])
-            XCTAssertLessThanOrEqual(primary.maxY, now.keyboard - 15, "Send code over the keyboard (\(orientation.rawValue))")
-            XCTAssertTrue(address.field.text.isFirstResponder)
-        }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+        navigation.setNeedsUpdateOfSupportedInterfaceOrientations()
+        try await Task.sleep(for: .milliseconds(1500))
+        XCTAssertLessThan(window.bounds.width, window.bounds.height, "the step stays upright")
+        frames.start()
+        try await Task.sleep(for: .milliseconds(100))
+        frames.stop()
         let after = try XCTUnwrap(frames.frames.last)
+        let primary = try XCTUnwrap(after.rects["primary"])
+        XCTAssertLessThanOrEqual(primary.maxY, after.keyboard - 15, "Send code over the keyboard")
+        XCTAssertTrue(address.field.text.isFirstResponder)
         for name in ["title", "content", "primary"] {
-            XCTAssertEqual(after.rects[name]?.minY ?? 0, before.rects[name]?.minY ?? -1, accuracy: 0.5, "\(name) back where it was")
+            XCTAssertEqual(after.rects[name]?.minY ?? 0, before.rects[name]?.minY ?? -1, accuracy: 0.5, "\(name) stays where it was")
         }
     }
 
@@ -728,7 +726,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         let (window, navigation) = try await present(servers)
         try await settle(navigation)
         var views = stepViews { servers }
-        views["bootstrap"] = { servers.bootstrap }
+        views["create"] = { servers.create }
         let frames = CloudFrames(window: window, navigation: navigation, views: views)
         await frames.sample(seconds: 0.6) {
             await gate.open()
@@ -743,9 +741,9 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         frames.attachStrip("servers-list", to: self)
         print(frames.summary("servers-list", ["title", "content", "primary"]))
         for name in ["title", "body", "content"] {
-            XCTAssertLessThanOrEqual(frames.topDrift(name), 0.5, "\(name)'s top stays put\n" + frames.log(["title", "content", "bootstrap", "primary"]))
+            XCTAssertLessThanOrEqual(frames.topDrift(name), 0.5, "\(name)'s top stays put\n" + frames.log(["title", "content", "create", "primary"]))
         }
-        XCTAssertLessThanOrEqual(frames.drift("primary"), 0.5, "Continue comes where its room was\n" + frames.log(["title", "content", "bootstrap", "primary"]))
+        XCTAssertLessThanOrEqual(frames.drift("primary"), 0.5, "Continue comes where its room was\n" + frames.log(["title", "content", "create", "primary"]))
     }
 
     // MARK: The stack
