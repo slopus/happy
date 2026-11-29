@@ -158,4 +158,7 @@
     <string name="artifact_picture_change">Alterar imagem…</string>
     <string name="artifact_picture_remove">Remover imagem</string>
     <string name="artifact_picture_failed">Não foi possível alterar a imagem.</string>
+    <string name="feed_team_view">Equipa</string>
+    <string name="feed_team_empty_title">Ainda nada da equipa</string>
+    <string name="feed_team_empty">Aqui aparecem as tarefas que outras pessoas iniciam neste servidor.</string>
 </resources>

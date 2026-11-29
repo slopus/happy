@@ -142,4 +142,7 @@
     <string name="artifact_picture_change">画像を変更…</string>
     <string name="artifact_picture_remove">画像を削除</string>
     <string name="artifact_picture_failed">画像を変更できませんでした。</string>
+    <string name="feed_team_view">チーム</string>
+    <string name="feed_team_empty_title">チームからはまだ何もありません</string>
+    <string name="feed_team_empty">このサーバーでほかの人が始めたタスクがここに表示されます。</string>
 </resources>

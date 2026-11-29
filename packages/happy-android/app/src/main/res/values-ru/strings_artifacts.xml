@@ -166,4 +166,7 @@
     <string name="artifact_picture_change">Сменить картинку…</string>
     <string name="artifact_picture_remove">Убрать картинку</string>
     <string name="artifact_picture_failed">Не удалось изменить картинку.</string>
+    <string name="feed_team_view">Команда</string>
+    <string name="feed_team_empty_title">От команды пока ничего</string>
+    <string name="feed_team_empty">Здесь появляются задачи, которые начинают другие люди на этом сервере.</string>
 </resources>

@@ -142,4 +142,7 @@
     <string name="artifact_picture_change">更换图片…</string>
     <string name="artifact_picture_remove">移除图片</string>
     <string name="artifact_picture_failed">无法更改图片。</string>
+    <string name="feed_team_view">团队</string>
+    <string name="feed_team_empty_title">团队暂无动态</string>
+    <string name="feed_team_empty">此服务器上其他人发起的任务会显示在这里。</string>
 </resources>

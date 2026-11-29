@@ -3012,6 +3012,21 @@ document, todo or calendar event opens its artifact. A
 `ArtifactRoute(id)` (`SurfaceScreens`, `openSurface`): they kept their
 IDs.
 
+### Activity's Team view
+
+happy-agent API.md, "Feed", Views (desktop 1c41f9af4): where health says
+`capabilities.feedViews`, other people's tasks are kept out of the
+person's own feed. `FeedLibrary` reads Main with `view=main`, and
+`State.unread`, which home's Activity row, the drawer and the badge show,
+counts only it (`unreadByView.main`; the bootstrap's `feedUnread` counts
+both, so it isn't shown there). Team (`FeedView.Team`) is read with
+`view=team` while it shows, has its own count (`State.teamUnread`, null
+where the daemon keeps one feed) and its own Mark All Read (`view` on
+read-all); it is never narrowed to Highlights. Live entries, seen answers
+and `feed.unread.updated` go by their `view`. The Feed's bar is Activity
+| Team | Following, Team with its unread count beside its name; older
+daemons show Activity | Following and one feed.
+
 ### Phone drawer
 
 Steve, on both phones: below the tablet split an agent connection has a

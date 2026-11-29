@@ -45,7 +45,13 @@ class FeedTest {
     private class Routes : FeedRoutes {
         @Volatile var capable = true
         @Volatile var filters = false
+        @Volatile var views = false
         @Volatile var page = FeedPage(emptyList(), 0, hasMore = false)
+        /** Team's page, where [views]. */
+        @Volatile var teamPage = FeedPage(emptyList(), 0, hasMore = false)
+        val askedViews = CopyOnWriteArrayList<FeedView?>()
+        val readAllViews = CopyOnWriteArrayList<FeedView?>()
+        @Volatile var counts: (Int) -> FeedUnread = { FeedUnread(it) }
         /** Pages by subjects and `before`, where a test gives them; else [page]. */
         val pages = java.util.concurrent.ConcurrentHashMap<Pair<Set<String>?, String?>, FeedPage>()
         val asked = CopyOnWriteArrayList<Pair<Set<String>?, String?>>()
@@ -55,20 +61,23 @@ class FeedTest {
         @Volatile var seenAnswer: (FeedSubject) -> Pair<List<FeedItem>, Int> = { emptyList<FeedItem>() to 0 }
         @Volatile var refuse: Int? = null
 
-        override suspend fun capabilities() = FeedCapabilities(capable, filters)
-        override suspend fun page(before: String?, limit: Int, subjects: Set<String>?): FeedPage {
+        override suspend fun capabilities() = FeedCapabilities(capable, filters, views)
+        override suspend fun page(before: String?, limit: Int, subjects: Set<String>?, view: FeedView?): FeedPage {
             asked += subjects to before
+            askedViews += view
+            if (view == FeedView.Team) return teamPage
             return pages[subjects to before] ?: page
         }
-        override suspend fun seen(subject: FeedSubject, through: String?, mutationId: String): Pair<List<FeedItem>, Int> {
+        override suspend fun seen(subject: FeedSubject, through: String?, mutationId: String): Pair<List<FeedItem>, FeedUnread> {
             refuse?.let { throw AgentApiException(it, "invalid_request", "No such subject") }
             seen += subject to through
-            return seenAnswer(subject)
+            return seenAnswer(subject).let { (items, unread) -> items to counts(unread) }
         }
-        override suspend fun readAll(through: String?, mutationId: String, subjects: Set<String>?): Int {
+        override suspend fun readAll(through: String?, mutationId: String, subjects: Set<String>?, view: FeedView?): FeedUnread {
             readAll += through
             readAllSubjects += subjects
-            return 0
+            readAllViews += view
+            return counts(0)
         }
         override suspend fun clusters() = emptyList<FeedCluster>()
         override suspend fun follow(cluster: String, follow: Boolean, mutationId: String) = FeedCluster(cluster, FeedCluster.kindOf(cluster), if (follow) "subscribed" else "muted")
@@ -218,6 +227,90 @@ class FeedTest {
         // A daemon without the route has none to refuse: done.
         routes.refuse = 404
         feed.deliver(com.slopus.happy.agent.Intent("i2", FeedLibrary.FEED_SEEN, "artifact:x", buildJsonObject { put("type", "artifact"); put("id", "x") }, 1))
+    }
+
+    /**
+     * API.md "Feed", Views (desktop 1c41f9af4): where health says
+     * `feedViews`, the person's own feed is read with `view=main` and the
+     * badge counts only it; Team is read apart while it shows, with its own
+     * count, live entries go where their `view` says, and Mark All Read
+     * closes only the view shown. The bootstrap's count, both views
+     * together, isn't shown.
+     */
+    @Test
+    fun otherPeoplesTasksAreTeamsAndTheBadgeCountsTheirOwnFeed(): Unit = runBlocking {
+        val mine = item("a", "c3")
+        val theirs = item("t", "c2", subject = FeedSubject("task", "t1")).copy(view = FeedView.Team)
+        val routes = Routes().apply {
+            views = true
+            page = FeedPage(listOf(mine.copy(view = FeedView.Main)), unread = 3, hasMore = false, byView = FeedByView(1, 2))
+            teamPage = FeedPage(listOf(theirs), unread = 3, hasMore = false, byView = FeedByView(1, 2))
+            // Mark All Read in Team leaves the person's own entry open.
+            counts = { FeedUnread(1, FeedByView(1, 0)) }
+        }
+        val outbox = IntentOutbox(scope, MemoryIntentStorage())
+        val feed = library(routes, outbox)
+        feed.start()
+        feed.bootstrap(3, "e1", FeedCapabilities(true, views = true))
+        delay(50)
+        assertEquals("the bootstrap counts both views", 0, feed.state.value.unread)
+        feed.connected()
+        eventually { feed.state.value.items.isNotEmpty() && !feed.state.value.refreshing }
+        assertEquals(listOf("a"), feed.state.value.items.map { it.id })
+        assertEquals(1, feed.state.value.unread)
+        assertEquals(2, feed.state.value.teamUnread)
+        assertEquals(listOf<FeedView?>(FeedView.Main), routes.askedViews.toList())
+
+        feed.show(FeedView.Team)
+        eventually { feed.state.value.view == FeedView.Team && feed.state.value.items.map { it.id } == listOf("t") }
+        assertEquals(FeedView.Team, routes.askedViews.last())
+        assertEquals("Team's own count isn't the badge", 1, feed.state.value.unread)
+
+        // A live entry goes to the feed it names.
+        val more = item("t2", "c5", subject = FeedSubject("task", "t2")).copy(view = FeedView.Team)
+        feed.receive(AgentEvent("e2", "feed.item.created", buildJsonObject { put("item", more.json()) }))
+        feed.receive(AgentEvent("e3", "feed.unread.updated", buildJsonObject {
+            put("unread", 3)
+            put("unreadByView", buildJsonObject { put("main", 1); put("team", 2) })
+        }))
+        assertEquals(listOf("t2", "t"), feed.state.value.items.map { it.id })
+        assertEquals(2, feed.state.value.teamUnread)
+        assertEquals(1, feed.state.value.unread)
+
+        // Mark All Read in Team closes Team's alone.
+        feed.readAll()
+        eventually { feed.state.value.teamUnread == 0 }
+        assertEquals(1, feed.state.value.unread)
+        outbox.setOnline(true)
+        eventually { routes.readAllViews.isNotEmpty() && outbox.pending.value.isEmpty() }
+        assertEquals(listOf<FeedView?>(FeedView.Team), routes.readAllViews.toList())
+
+        feed.show(FeedView.Main)
+        eventually { feed.state.value.view == FeedView.Main }
+        assertEquals(listOf("a"), feed.state.value.items.map { it.id })
+        assertTrue(feed.state.value.items.single().open)
+    }
+
+    /** A daemon without `feedViews` keeps one feed: no Team, the whole count, and no `view` asked or sent. */
+    @Test
+    fun aComputerThatKeepsOneFeedOffersNoTeam(): Unit = runBlocking {
+        val routes = Routes().apply { page = FeedPage(listOf(item("a", "c3"), item("t", "c2", subject = FeedSubject("task", "t1"))), unread = 2, hasMore = false) }
+        val outbox = IntentOutbox(scope, MemoryIntentStorage())
+        val feed = library(routes, outbox)
+        feed.start()
+        feed.bootstrap(2, "e1", FeedCapabilities(true))
+        feed.connected()
+        eventually { feed.state.value.items.size == 2 && !feed.state.value.refreshing }
+        assertEquals(2, feed.state.value.unread)
+        assertNull(feed.state.value.teamUnread)
+        feed.show(FeedView.Team)
+        delay(100)
+        assertEquals(FeedView.Main, feed.state.value.view)
+        feed.readAll()
+        outbox.setOnline(true)
+        eventually { routes.readAllViews.isNotEmpty() && outbox.pending.value.isEmpty() }
+        assertEquals(listOf<FeedView?>(null), routes.readAllViews.toList())
+        assertTrue(routes.askedViews.all { it == null })
     }
 
     @Test

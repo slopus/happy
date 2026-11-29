@@ -170,4 +170,7 @@
     <string name="artifact_picture_change">Change picture…</string>
     <string name="artifact_picture_remove">Remove picture</string>
     <string name="artifact_picture_failed">The picture couldn’t be changed.</string>
+    <string name="feed_team_view">Team</string>
+    <string name="feed_team_empty_title">Nothing from the team yet</string>
+    <string name="feed_team_empty">Tasks other people on this server start appear here.</string>
 </resources>

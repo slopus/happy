@@ -166,4 +166,7 @@
     <string name="artifact_picture_change">Zmień obraz…</string>
     <string name="artifact_picture_remove">Usuń obraz</string>
     <string name="artifact_picture_failed">Nie udało się zmienić obrazu.</string>
+    <string name="feed_team_view">Zespół</string>
+    <string name="feed_team_empty_title">Nic jeszcze od zespołu</string>
+    <string name="feed_team_empty">Tu pojawiają się zadania, które rozpoczynają inne osoby na tym serwerze.</string>
 </resources>

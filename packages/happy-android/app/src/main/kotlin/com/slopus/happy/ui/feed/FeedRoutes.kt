@@ -173,6 +173,7 @@ private fun AgentFeed(graph: AppGraph, nav: NavHostController, route: AgentFeedR
                 onLoadMore = library::loadMore,
                 onReadAll = { scope.launch { library.readAll() } },
                 onFilter = library::show,
+                onView = library::show,
                 onReadFollowing = following::read,
                 onFollow = following::follow,
                 onPeek = { cluster -> nav.navigate(AgentFeedPeekRoute(route.connectionId, cluster.cluster, cluster.kind)) },
