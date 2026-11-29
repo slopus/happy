@@ -65,7 +65,7 @@ extension TailcatHTTPTransport {
                         var bytes = rest
                         while true {
                             var decoded = try decoder.append(bytes)
-                            if let content { decoded = try content.append(decoded, limit: ContentCoding.limit) }
+                            if let content { decoded = try content.append(decoded) }
                             if !decoded.isEmpty { continuation.yield(decoded) }
                             if decoder.finished { break }
                             try Task.checkCancellation()
@@ -160,7 +160,7 @@ struct HTTP1BodyDecoder {
             guard let text = String(data: pending[pending.startIndex..<lineEnd.lowerBound], encoding: .utf8),
                   let countText = text.split(separator: ";", maxSplits: 1).first,
                   let count = Int(countText.trimmingCharacters(in: .whitespaces), radix: 16),
-                  count >= 0, count <= 8 * 1024 * 1024 else { throw PairingError.invalidResponse }
+                  count >= 0 else { throw PairingError.invalidResponse }
             pending = Data(pending[lineEnd.upperBound...])
             if count == 0 { finished = true } else { remaining = count }
         }

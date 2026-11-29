@@ -667,9 +667,22 @@ final class MeterSlot: @unchecked Sendable {
 
 /// Incremental HTTP/1.1 decoding with strict framing and bounded metadata.
 /// Handles arbitrary TCP boundaries, length, chunked and close-delimited bodies.
+/// A body may be any size: a page of history with generated pictures in it
+/// runs past 8 MiB, and a cap there left that chat unable to load, forever.
+/// The head is read once and a chunked body decoded as it comes, so a large
+/// body costs its bytes once, not once per read.
 struct HTTP1Parser {
+    private struct Head {
+        let status: Int
+        let headers: [String: String]
+        let persistent: Bool
+    }
+
+    private var head: Head?
+    /// The head until it is read, then the body's bytes not yet decoded.
     private var data = Data()
-    private let limit = 8 * 1024 * 1024
+    /// The chunks decoded so far.
+    private var decoded = Data()
     /// Whether the connection may carry another request, once the response
     /// is whole: HTTP/1.1, not `Connection: close`, and framed by its length
     /// or chunks to exactly the last byte read. A body that ends with the
@@ -677,66 +690,70 @@ struct HTTP1Parser {
     private(set) var reusable = false
 
     mutating func append(_ bytes: Data, eof: Bool) throws -> HTTP1Response? {
-        guard data.count + bytes.count <= limit + 65536 else { throw PairingError.invalidResponse }
         data.append(bytes)
-        guard let divider = data.range(of: Data("\r\n\r\n".utf8)) else {
-            guard data.count <= 32768, !eof else { throw PairingError.invalidResponse }; return nil
+        if head == nil {
+            guard let divider = data.range(of: Data("\r\n\r\n".utf8)) else {
+                guard data.count <= 32768, !eof else { throw PairingError.invalidResponse }; return nil
+            }
+            guard divider.lowerBound <= 32768,
+                  let text = String(data: data[..<divider.lowerBound], encoding: .utf8) else { throw PairingError.invalidResponse }
+            let lines = text.components(separatedBy: "\r\n")
+            let statusParts = (lines.first ?? "").split(separator: " ")
+            guard statusParts.count >= 2, ["HTTP/1.1", "HTTP/1.0"].contains(String(statusParts[0])), let status = Int(statusParts[1]), (200...599).contains(status) else { throw PairingError.invalidResponse }
+            var headers: [String: String] = [:]
+            for line in lines.dropFirst() {
+                guard let colon = line.firstIndex(of: ":") else { throw PairingError.invalidResponse }
+                let name = line[..<colon].lowercased()
+                guard !name.isEmpty, headers[name] == nil else { throw PairingError.invalidResponse }
+                headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            }
+            let closes = headers["connection"]?.lowercased().split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces) == "close" } ?? false
+            head = Head(status: status, headers: headers, persistent: statusParts[0] == "HTTP/1.1" && !closes)
+            data = Data(data[divider.upperBound...])
         }
-        guard divider.lowerBound <= 32768,
-              let head = String(data: data[..<divider.lowerBound], encoding: .utf8) else { throw PairingError.invalidResponse }
-        let lines = head.components(separatedBy: "\r\n")
-        let statusParts = (lines.first ?? "").split(separator: " ")
-        guard statusParts.count >= 2, ["HTTP/1.1", "HTTP/1.0"].contains(String(statusParts[0])), let status = Int(statusParts[1]), (200...599).contains(status) else { throw PairingError.invalidResponse }
-        var headers: [String: String] = [:]
-        for line in lines.dropFirst() {
-            guard let colon = line.firstIndex(of: ":") else { throw PairingError.invalidResponse }
-            let name = line[..<colon].lowercased()
-            guard !name.isEmpty, headers[name] == nil else { throw PairingError.invalidResponse }
-            headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-        }
-        let body = Data(data[divider.upperBound...])
-        let closes = headers["connection"]?.lowercased().split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces) == "close" } ?? false
-        let persistent = statusParts[0] == "HTTP/1.1" && !closes
-        if status == 204 || status == 304 { reusable = persistent && body.isEmpty; return HTTP1Response(status: status, headers: headers) }
+        guard let head else { return nil }
+        let (status, headers, persistent) = (head.status, head.headers, head.persistent)
+        if status == 204 || status == 304 { reusable = persistent && data.isEmpty; return HTTP1Response(status: status, headers: headers) }
         if let transfer = headers["transfer-encoding"] {
             guard transfer.lowercased() == "chunked", headers["content-length"] == nil else { throw PairingError.invalidResponse }
-            var cursor = 0; var decoded = Data(); var chunks = 0
+            var cursor = 0
+            // What is left after the whole chunks: their bytes are in `decoded`.
+            defer { if cursor > 0 { data = Data(data[cursor...]) } }
             while true {
-                guard let lineEnd = body.range(of: Data("\r\n".utf8), in: cursor..<body.count) else {
-                    guard body.count - cursor < 8192, !eof else { throw PairingError.invalidResponse }; return nil
+                guard let lineEnd = data.range(of: Data("\r\n".utf8), in: cursor..<data.count) else {
+                    guard data.count - cursor < 8192, !eof else { throw PairingError.invalidResponse }; return nil
                 }
                 guard lineEnd.lowerBound - cursor < 8192,
-                      let text = String(data: body[cursor..<lineEnd.lowerBound], encoding: .utf8),
+                      let text = String(data: data[cursor..<lineEnd.lowerBound], encoding: .utf8),
                       let countText = text.split(separator: ";", maxSplits: 1).first,
-                      let count = Int(countText, radix: 16), count >= 0, count <= limit - decoded.count else { throw PairingError.invalidResponse }
-                cursor = lineEnd.upperBound; chunks += 1
-                guard chunks <= 65536 else { throw PairingError.invalidResponse }
+                      let count = Int(countText, radix: 16), count >= 0 else { throw PairingError.invalidResponse }
+                let start = lineEnd.upperBound
                 if count == 0 {
                     // No trailers, or bounded trailers terminated by a blank line.
-                    if body.count >= cursor + 2, body[cursor..<cursor + 2] == Data("\r\n".utf8) {
-                        reusable = persistent && body.count == cursor + 2
+                    if data.count >= start + 2, data[start..<start + 2] == Data("\r\n".utf8) {
+                        reusable = persistent && data.count == start + 2
                         return HTTP1Response(status: status, headers: headers, body: decoded)
                     }
-                    if let end = body.range(of: Data("\r\n\r\n".utf8), in: cursor..<body.count), end.upperBound - cursor <= 32768 {
-                        reusable = persistent && body.count == end.upperBound
+                    if let end = data.range(of: Data("\r\n\r\n".utf8), in: start..<data.count), end.upperBound - start <= 32768 {
+                        reusable = persistent && data.count == end.upperBound
                         return HTTP1Response(status: status, headers: headers, body: decoded)
                     }
-                    guard body.count - cursor <= 32768, !eof else { throw PairingError.invalidResponse }; return nil
+                    guard data.count - start <= 32768, !eof else { throw PairingError.invalidResponse }; return nil
                 }
-                guard body.count >= cursor + count + 2 else { if eof { throw PairingError.invalidResponse }; return nil }
-                guard body[cursor + count..<cursor + count + 2] == Data("\r\n".utf8) else { throw PairingError.invalidResponse }
-                decoded.append(body[cursor..<cursor + count]); cursor += count + 2
+                // Compared without adding to `count`, which may be as large as an Int goes.
+                guard data.count - start >= 2, count <= data.count - start - 2 else { if eof { throw PairingError.invalidResponse }; return nil }
+                guard data[start + count..<start + count + 2] == Data("\r\n".utf8) else { throw PairingError.invalidResponse }
+                decoded.append(data[start..<start + count]); cursor = start + count + 2
             }
         }
         if let length = headers["content-length"] {
-            guard let count = Int(length), count >= 0, count <= limit else { throw PairingError.invalidResponse }
-            if body.count >= count {
-                reusable = persistent && body.count == count
-                return HTTP1Response(status: status, headers: headers, body: Data(body.prefix(count)))
+            guard let count = Int(length), count >= 0 else { throw PairingError.invalidResponse }
+            if data.count >= count {
+                reusable = persistent && data.count == count
+                return HTTP1Response(status: status, headers: headers, body: data.count == count ? data : Data(data.prefix(count)))
             }
             if eof { throw PairingError.invalidResponse }; return nil
         }
-        guard body.count <= limit else { throw PairingError.invalidResponse }
-        return eof ? HTTP1Response(status: status, headers: headers, body: body) : nil
+        return eof ? HTTP1Response(status: status, headers: headers, body: data) : nil
     }
 }

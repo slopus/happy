@@ -53,14 +53,14 @@ final class ContentCodingTests: XCTestCase {
         }
     }
 
-    func testOversizeBodiesStopAtTheLimit() throws {
-        XCTAssertThrowsError(try ContentCoding.decoded(response(gzip, encoding: "gzip"), limit: plain.count - 1))
-        XCTAssertThrowsError(try ContentCoding.decoded(response(brotli, encoding: "br"), limit: plain.count - 1))
-        XCTAssertEqual(try ContentCoding.decoded(response(gzip, encoding: "gzip"), limit: plain.count).body, plain)
-        // 27 bytes of Brotli for 9 MiB of zeros, past the 8 MiB a body may be.
-        let bomb = Data(base64Encoded: "y///P/gnAOKxQCD3/q/+/x//BEAcFgHo3j8A")!
-        XCTAssertThrowsError(try ContentCoding.decoded(response(bomb, encoding: "br")))
-        XCTAssertEqual(try ContentDecoder("br").append(bomb, limit: 9 * 1024 * 1024).count, 9 * 1024 * 1024)
+    /// A body has no cap once decoded: a page of history with generated
+    /// pictures in it runs past 8 MiB.
+    func testABodyPastEightMiBDecodesWhole() throws {
+        // 27 bytes of Brotli for 9 MiB of zeros.
+        let large = Data(base64Encoded: "y///P/gnAOKxQCD3/q/+/x//BEAcFgHo3j8A")!
+        let decoded = try ContentCoding.decoded(response(large, encoding: "br"))
+        XCTAssertEqual(decoded.body, Data(count: 9 * 1024 * 1024))
+        XCTAssertEqual(decoded.headers["content-length"], String(9 * 1024 * 1024))
     }
 
     /// Three events, the stream flushed after each (Node's Z_SYNC_FLUSH and
@@ -78,13 +78,13 @@ final class ContentCodingTests: XCTestCase {
             for (index, end) in ends.enumerated() {
                 // Split inside the event too: reads land anywhere.
                 let middle = (start + end) / 2
-                text += try decoder.append(bytes[start..<middle], limit: ContentCoding.limit)
-                text += try decoder.append(bytes[middle..<end], limit: ContentCoding.limit)
+                text += try decoder.append(bytes[start..<middle])
+                text += try decoder.append(bytes[middle..<end])
                 XCTAssertEqual(String(decoding: text, as: UTF8.self), events[...index].joined(), coding)
                 start = end
             }
             XCTAssertFalse(decoder.finished)
-            XCTAssertEqual(try decoder.append(bytes[start...], limit: ContentCoding.limit), Data())
+            XCTAssertEqual(try decoder.append(bytes[start...]), Data())
             XCTAssertTrue(decoder.finished, coding)
         }
     }
@@ -92,7 +92,7 @@ final class ContentCodingTests: XCTestCase {
     func testAGzipHeaderSplitAcrossReads() throws {
         let decoder = try ContentDecoder("gzip")
         var text = Data()
-        for byte in gzip { text += try decoder.append(Data([byte]), limit: ContentCoding.limit) }
+        for byte in gzip { text += try decoder.append(Data([byte])) }
         XCTAssertEqual(text, plain)
         XCTAssertTrue(decoder.finished)
     }

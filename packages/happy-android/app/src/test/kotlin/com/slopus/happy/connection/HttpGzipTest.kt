@@ -70,12 +70,31 @@ class HttpGzipTest {
         assertEquals(invalid, reason { HttpResponseParser().append(sized("deflate", json.toByteArray()), eof = false) })
     }
 
-    @Test fun theDecodedBodyIsBounded() {
-        val bomb = gzip(ByteArray(8 * 1024 * 1024 + 1))
-        assertTrue(bomb.size < 65536)
-        assertEquals(AgentConnectionException.Reason.InvalidResponse, reason { HttpResponseParser().append(sized("gzip", bomb), eof = false) })
-        val limit = ByteArray(8 * 1024 * 1024) { 'a'.code.toByte() }
-        assertEquals(limit.size, HttpResponseParser().append(sized("gzip", gzip(limit)), eof = false)!!.body.size)
+    /** A body has no cap, decoded or not: a page of history with generated pictures in it runs past 8 MiB. */
+    @Test fun aBodyPastEightMiBArrivesWhole() {
+        val body = ByteArray(12 * 1024 * 1024) { it.toByte() }
+        // One chunk past 8 MiB on its own, as a single write of the page is sent.
+        val chunks = listOf(0 until 9 * 1024 * 1024 + 7, 9 * 1024 * 1024 + 7 until body.size)
+        val chunked = ByteArrayOutputStream().apply {
+            write("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".toByteArray())
+            for (range in chunks) {
+                write("${(range.last - range.first + 1).toString(16)}\r\n".toByteArray())
+                write(body, range.first, range.last - range.first + 1)
+                write("\r\n".toByteArray())
+            }
+            write("0\r\n\r\n".toByteArray())
+        }.toByteArray()
+        // Read as the transport reads it, 64 KiB at a time.
+        for (whole in listOf(sized(null, body), chunked, sized("gzip", gzip(body)))) {
+            val parser = HttpResponseParser()
+            var response: TransportResponse? = null
+            for (start in whole.indices step 65536) {
+                assertEquals(null, response)
+                response = parser.append(whole.copyOfRange(start, minOf(whole.size, start + 65536)), eof = false)
+            }
+            assertTrue(body.contentEquals(response!!.body))
+            assertTrue(parser.reusable)
+        }
     }
 
     @Test fun requestsAskForGzipUnlessTheCallerChose() {
