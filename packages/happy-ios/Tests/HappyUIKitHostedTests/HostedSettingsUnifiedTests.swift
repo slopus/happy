@@ -185,7 +185,7 @@ final class HostedSettingsUnifiedTests: XCTestCase {
             ["account:\(computer)", "account:\(happy)", SettingsIndex.connectAgent.id],
             ["appearance", "profile", "agent-voice", "data-storage"],
             ["support-boba"],
-            ["agents", "usage"],
+            ["agents", "usage", "system-monitor"],
             [SettingsIndex.privacySettings.id],
             SettingsIndex.aboutRows.map(\.id),
             ["disconnect"],

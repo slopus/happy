@@ -204,7 +204,7 @@ final class HostedProfileSettingsTests: XCTestCase {
         // Desktop's first group: General (Appearance), Account (Profile), Voice, and Data and Storage.
         XCTAssertEqual(cards[1], ["appearance", "profile", "agent-voice", "data-storage"], "Profile is not in the first group: \(cards)")
         XCTAssertEqual(cards[2], ["support-boba"], "Support Happy is not right under the first group: \(cards)")
-        XCTAssertEqual(cards[3], ["agents", "usage"], "Agents is not after Support Happy: \(cards)")
+        XCTAssertEqual(cards[3], ["agents", "usage", "system-monitor"], "Agents is not after Support Happy: \(cards)")
         XCTAssertEqual(settings.shownRow("profile")?.title, "Profile")
         XCTAssertTrue(settings.agentButton.isDescendant(of: settings.view) && !settings.agentButton.isHidden, "the agent's picture isn't on the page")
         XCTAssertTrue(settings.navigationItem.rightBarButtonItems?.isEmpty ?? true, "the bar still has a button left of search")

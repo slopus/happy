@@ -4,7 +4,7 @@ import HappyLayout
 import UIKit
 import UltraView
 
-/// A System Monitor Surface: the computer's machine overview, live, as the
+/// The System Monitor, opened from Settings: the computer's machine overview, live, as the
 /// desktop shows it, in home's inset grouped cards. The machine, then CPU,
 /// graphics, memory and disk, each its reading over its history, then the
 /// busiest processes, filtered and sorted. A snapshot a second while the
@@ -17,7 +17,7 @@ import UltraView
 /// live view joins the window as the list scrolls.
 final class MonitorViewController: UIViewController, UISearchResultsUpdating, UISearchControllerDelegate {
     private let session: Session
-    let surfaceId: String
+    let source: SystemMonitorFeed.Source
     private let name: String
     private let feed: SystemMonitorFeed
     let list = CardListView()
@@ -44,11 +44,11 @@ final class MonitorViewController: UIViewController, UISearchResultsUpdating, UI
         var replan: @Sendable (CGFloat) -> [CardItem]
     }
 
-    init(session: Session, surface: AgentWire.Surface) {
+    init(session: Session, source: SystemMonitorFeed.Source, name: String = "") {
         self.session = session
-        surfaceId = surface.id
-        name = surface.name.isEmpty ? Strings.Monitor.title : surface.name
-        feed = SystemMonitorFeed(engine: session.engine, surfaceId: surface.id)
+        self.source = source
+        self.name = name.isEmpty ? Strings.Monitor.title : name
+        feed = SystemMonitorFeed(engine: session.engine, source: source)
         super.init(nibName: nil, bundle: nil)
         title = name
         navigationItem.largeTitleDisplayMode = .never
@@ -119,7 +119,12 @@ final class MonitorViewController: UIViewController, UISearchResultsUpdating, UI
         navigationItem.preferredSearchBarPlacement = .integratedButton
         if #available(iOS 26.0, *) { navigationItem.searchBarPlacementAllowsToolbarIntegration = false }
         sortItem.accessibilityIdentifier = "system-monitor-sort"
-        navigationItem.rightBarButtonItems = [sortItem] + [ViewersBarItem(session: session, target: .surface(surfaceId), ground: UIColor(Palette.groupedGround))]
+        // Who else looks on is a Surface's; the computer's own has none.
+        let viewers: [UIBarButtonItem] = switch source {
+        case .host: []
+        case .surface(let surfaceId): [ViewersBarItem(session: session, target: .surface(surfaceId), ground: UIColor(Palette.groupedGround))]
+        }
+        navigationItem.rightBarButtonItems = [sortItem] + viewers
         updateSortItem()
     }
 

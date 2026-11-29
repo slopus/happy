@@ -1,7 +1,7 @@
 import Foundation
 import HappyWire
 
-/// A System Monitor Surface read while its screen is on: one snapshot
+/// A System Monitor read while its screen is on: one snapshot
 /// every `intervalMs` (a second), each read given ten seconds, five
 /// seconds between tries while the computer can't be reached, as the
 /// desktop polls. Off the main thread; paused whenever the screen is
@@ -65,12 +65,28 @@ public actor SystemMonitorFeed {
         self.kept = kept
     }
 
+    /// Where the snapshots are read: the computer's own (`hostSystemMonitor`),
+    /// or a `system_monitor` Surface an older computer keeps.
+    public enum Source: Equatable, Sendable {
+        case host
+        case surface(String)
+    }
+
     /// The account's own: its client, and its database for the last snapshot.
-    public init(engine: SyncEngine, surfaceId: String) {
+    public init(engine: SyncEngine, source: Source) {
         let client = engine.client
-        let key = "system-monitor:\(surfaceId)"
+        let key: String
+        let fetch: Fetch
+        switch source {
+        case .host:
+            key = "system-monitor:host"
+            fetch = { try await client.hostSystemMonitor() }
+        case .surface(let surfaceId):
+            key = "system-monitor:\(surfaceId)"
+            fetch = { try await client.systemMonitor(surfaceId) }
+        }
         self.init(
-            fetch: { try await client.systemMonitor(surfaceId) },
+            fetch: fetch,
             keep: { try? await engine.keepResource(key, value: $0) },
             kept: { try? await engine.cachedResource(key) }
         )

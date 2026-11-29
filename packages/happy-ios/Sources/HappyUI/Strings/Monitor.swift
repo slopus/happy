@@ -7,6 +7,10 @@ import HappyCore
 extension Strings {
     enum Monitor {
         static let title = "System Monitor"
+        /// Settings' System Monitor, on a computer with none to read.
+        static let none = "No system monitor to read yet."
+        /// Settings' System Monitor, the computer not reached to ask.
+        static let unreadable = "The computer couldn’t be reached. Try again when it’s online."
         static let overview = "Machine overview"
         static let waitingHost = "CPU, graphics, memory, and storage at a glance"
         static let unreachable = "The machine could not be reached. Connection retries automatically."

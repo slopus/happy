@@ -543,6 +543,14 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                     self?.navigationController?.pushViewController(UsageViewController(session: session), animated: true)
                 })]
             } ?? []
+            // The System Monitor, after Usage: the computer's own, else a
+            // System Monitor Surface it keeps (`MonitorScreens`).
+            let monitorRows: [SettingsRow] = session.map { session in
+                [Row(Index.systemMonitor, action: { [weak self] in
+                    guard let self else { return }
+                    MonitorScreens.open(session: session, from: self)
+                })]
+            } ?? []
             // Plugins ends the group, as desktop's Settings has it, where the
             // server serves them.
             let pluginRows: [SettingsRow] = pluginsServed ? Session.session(for: id, context: context).map { session in
@@ -564,7 +572,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                     Row(Index.dataStorage, action: { [weak self] in self?.open(.dataStorage) }),
                 ],
                 [supportRow()],
-                ([Row(Index.agents, action: { [weak self] in self?.open(.agents) })] + providersRows(id) + providerAccountRows(id) + computeRows + metadataRows + usageRows + pluginRows).withHeader(Strings.SettingsGroups.agents),
+                ([Row(Index.agents, action: { [weak self] in self?.open(.agents) })] + providersRows(id) + providerAccountRows(id) + computeRows + metadataRows + usageRows + monitorRows + pluginRows).withHeader(Strings.SettingsGroups.agents),
             ]
             return ([
                 accountRows(),

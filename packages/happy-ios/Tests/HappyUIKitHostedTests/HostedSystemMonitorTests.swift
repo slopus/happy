@@ -9,18 +9,33 @@ import XCTest
 /// A daemon whose System Monitor reads a busy machine: two minutes of
 /// history, eight cores, two volumes, a GPU and a dozen processes, a new
 /// sample every read. It can be told to go away, or that the Surface is gone.
+/// With `host` it is a computer with its own (`hostSystemMonitor`); else
+/// it keeps its monitor as a Surface, listed with `listed`.
 actor MonitorDaemon: AgentTransport {
     enum Mode { case live, away, missing }
     let surfaceId: String
+    let host: Bool
+    let listed: Bool
     var mode = Mode.live
     private(set) var reads = 0
 
-    init(surfaceId: String) { self.surfaceId = surfaceId }
+    init(surfaceId: String, host: Bool = false, listed: Bool = true) {
+        self.surfaceId = surfaceId
+        self.host = host
+        self.listed = listed
+    }
 
     func set(_ mode: Mode) { self.mode = mode }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
-        guard path == "/v0/surfaces/system-monitor/\(surfaceId)" else { return HTTP1Response(status: 200, body: Data("{}".utf8)) }
+        if path == "/v0/health" {
+            return HTTP1Response(status: 200, body: Data(#"{"ok":true,"capabilities":{"hostSystemMonitor":\#(host)}}"#.utf8))
+        }
+        if path == "/v0/surfaces" {
+            let monitor = #"{"id":"\#(surfaceId)","type":"system_monitor","name":"Studio Mac","members":[]}"#
+            return HTTP1Response(status: 200, body: Data(#"{"surfaces":[\#(listed ? monitor : "")]}"#.utf8))
+        }
+        guard path == (host ? "/v0/system-monitor" : "/v0/surfaces/system-monitor/\(surfaceId)") else { return HTTP1Response(status: 200, body: Data("{}".utf8)) }
         switch mode {
         case .away: throw URLError(.cannotConnectToHost)
         case .missing: return HTTP1Response(status: 404, body: Data(#"{"error":"not_found"}"#.utf8))
@@ -138,7 +153,7 @@ final class HostedSystemMonitorTests: XCTestCase {
             from: Data(#"{"address":"monitor-test","port":1,"deviceID":"\#(UUID().uuidString)","deviceToken":"native-secret"}"#.utf8)), name: "Studio Mac")
         let context = AppContext(account: account, variant: .preview, version: "test")
         let session = try XCTUnwrap(Session.session(for: connection.id, context: context))
-        let screen = try XCTUnwrap(SurfaceScreens.make(session: session, surface: AgentWire.Surface(id: surfaceId, type: "system_monitor", name: "Studio Mac")) as? MonitorViewController)
+        let screen = MonitorViewController(session: session, source: .surface(surfaceId), name: "Studio Mac")
         let navigation = UINavigationController(rootViewController: UIViewController())
         HeaderBar.apply(to: navigation.navigationBar)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: navigation)
@@ -158,6 +173,35 @@ final class HostedSystemMonitorTests: XCTestCase {
 
     private func processes(_ screen: MonitorViewController) -> [String] {
         screen.list.items.filter { $0.id.hasPrefix("monitor:process:") }.map(\.accessibilityLabel)
+    }
+
+    /// Settings' System Monitor: the computer's own where its health says
+    /// so, else the first System Monitor Surface it keeps, else a note
+    /// that there is none. It never makes one.
+    func testSettingsOpensTheComputersOwnElseASurfaceElseNone() async throws {
+        func screen(_ daemon: MonitorDaemon) async throws -> UIViewController {
+            let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "monitor-test", credentialStore: InMemoryCredentialStore(), storeDirectory: nil, agentTransport: { _ in daemon })
+            await account.agentConnections.setForeground(false)
+            let connection = try await account.agentConnections.add(JSONDecoder().decode(AgentConnectionCredentials.self,
+                from: Data(#"{"address":"monitor-test","port":1,"deviceID":"\#(UUID().uuidString)","deviceToken":"native-secret"}"#.utf8)), name: "Studio Mac")
+            teardown.append {
+                Session.forget(connection.id)
+                Task { try? await account.agentConnections.remove(connection.id) }
+            }
+            let session = try XCTUnwrap(Session.session(for: connection.id, context: AppContext(account: account, variant: .preview, version: "test")))
+            return await MonitorScreens.make(session: session)
+        }
+        let host = try await screen(MonitorDaemon(surfaceId: surfaceId, host: true))
+        let own = try XCTUnwrap(host as? MonitorViewController)
+        XCTAssertEqual(own.source, .host)
+        let listed = try await screen(MonitorDaemon(surfaceId: surfaceId))
+        let kept = try XCTUnwrap(listed as? MonitorViewController)
+        XCTAssertEqual(kept.source, .surface(surfaceId))
+        XCTAssertEqual(kept.title, "Studio Mac")
+        let none = try await screen(MonitorDaemon(surfaceId: surfaceId, listed: false))
+        XCTAssertTrue(none is SurfaceElsewhereViewController)
+        none.loadViewIfNeeded()
+        XCTAssertNotNil(Self.find("system-monitor-none", in: none.view))
     }
 
     func testTheMachineLiveInCardsLightAndDark() async throws {
