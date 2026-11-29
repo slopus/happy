@@ -38,7 +38,10 @@ describe('conversation write fences against migrated PostgreSQL (PGlite)', () =>
         for (const id of [root, source, candidate]) await state.database.session.create({ data: { id, accountId, tag: id, metadata: 'opaque-metadata' } });
         return { accountId, root, source, candidate };
     };
-    const post = (accountId: string, sessionId: string, messages: object[]) => app.inject({ method: 'POST', url: `/v3/sessions/${sessionId}/messages`, headers: { 'x-account': accountId }, payload: { messages } });
+    const post = (accountId: string, sessionId: string, messages: object[], headers: Record<string, string | string[]> = {}) => app.inject({ method: 'POST', url: `/v3/sessions/${sessionId}/messages`, headers: { ...headers, 'x-account': accountId }, payload: { messages } });
+    // Existing ApiSessionClient.authHeaders/postOutboxBatch shape, including the
+    // version used by the retained native worker that exposed HTTP428.
+    const nativeHeaders = { 'Content-Type': 'application/json', 'X-Happy-Client': 'cli-coding-session/1.3.19' };
     const enroll = (accountId: string, root: string, members: string[], expectedMetadataVersion = 0, memberVersion = 0) => app.inject({
         method: 'POST', url: `/v3/sessions/${root}/conversation-write-fence`, headers: { 'x-account': accountId },
         payload: { expectedMetadataVersion, members: members.map(sessionId => ({ sessionId, metadataVersion: memberVersion })) },
@@ -94,6 +97,91 @@ describe('conversation write fences against migrated PostgreSQL (PGlite)', () =>
         expect((await enroll(accountId, root, [root, source, candidate])).statusCode).toBe(200);
         const rows = await state.database.session.findMany({ where: { accountId } });
         expect(rows.map(row => row.updatedAt)).toEqual([before, before, before]);
+    });
+
+    it('accepts the existing owned coding-session HTTP output shape after enrollment without weakening ordinary input fences', async () => {
+        const { accountId, root, source } = await setup();
+        await enroll(accountId, root, [root, source]);
+        await socket(accountId)('update-metadata', { sid: root, metadata: 'switch-complete', expectedVersion: 0, fenceProtocolVersion: 1 });
+        const batch = ['ready', 'turn-start', 'reply', 'turn-end'].map(event => ({ localId: `session-envelope:${event}`, content: `sealed-native-${event}` }));
+        vi.mocked(eventRouter.emitUpdate).mockClear();
+        const accepted = await post(accountId, source, batch, nativeHeaders);
+        expect(accepted.statusCode).toBe(200);
+        expect(accepted.json().messages.map((message: any) => [message.localId, message.seq])).toEqual(batch.map((message, index) => [message.localId, index + 1]));
+        expect(eventRouter.emitUpdate).toHaveBeenCalledTimes(1);
+        const before = await state.database.session.findUniqueOrThrow({ where: { id: source } });
+        const stored = await state.database.sessionMessage.findMany({ where: { sessionId: source }, orderBy: { seq: 'asc' } });
+        vi.mocked(eventRouter.emitUpdate).mockClear();
+        expect((await post(accountId, source, batch, nativeHeaders)).json()).toEqual(accepted.json());
+        expect((await post(accountId, source, [{ localId: 'ordinary-new', content: 'sealed-input' }])).statusCode).toBe(428);
+        expect((await post(accountId, source, [{ localId: 'ordinary-stale', content: 'sealed-input', conversationGuard: { rootSessionId: root, rootMetadataVersion: 0, targetMetadataVersion: 0 } }])).statusCode).toBe(409);
+        expect((await post(accountId, source, [{ ...batch[0], content: 'different-native-ciphertext' }], nativeHeaders)).statusCode).toBe(409);
+        expect(await state.database.sessionMessage.findMany({ where: { sessionId: source }, orderBy: { seq: 'asc' } })).toEqual(stored);
+        expect(await state.database.session.findUniqueOrThrow({ where: { id: source } })).toEqual(before);
+        expect(eventRouter.emitUpdate).not.toHaveBeenCalled();
+    });
+
+    it('validates explicit producer guards and returns only existing ACKs when any new producer row is stale', async () => {
+        const { accountId, root, source } = await setup();
+        await enroll(accountId, root, [root, source]);
+        const guard = { rootSessionId: root, rootMetadataVersion: 0, targetMetadataVersion: 0 };
+        const committed = { localId: 'producer-existing', content: 'same-native-ciphertext', conversationGuard: guard };
+        const accepted = await post(accountId, source, [committed], nativeHeaders);
+        expect(accepted.statusCode).toBe(200);
+        await socket(accountId)('update-metadata', { sid: root, metadata: 'new-epoch', expectedVersion: 0, fenceProtocolVersion: 1 });
+        const before = await state.database.session.findUniqueOrThrow({ where: { id: source } });
+        vi.mocked(eventRouter.emitUpdate).mockClear();
+        const mixed = await post(accountId, source, [committed, { localId: 'producer-unguarded-new', content: 'native' }, { localId: 'producer-stale-new', content: 'native', conversationGuard: guard }], nativeHeaders);
+        expect(mixed.statusCode).toBe(409);
+        expect(mixed.json().messages).toEqual(accepted.json().messages);
+        for (const conversationGuard of [{ ...guard, rootSessionId: source, rootMetadataVersion: 1 }, { ...guard, rootMetadataVersion: 1, targetMetadataVersion: 1 }]) {
+            expect((await post(accountId, source, [{ localId: 'invalid-explicit-guard', content: 'native', conversationGuard }], nativeHeaders)).statusCode).toBe(409);
+        }
+        expect((await post(accountId, source, [committed], nativeHeaders)).json()).toEqual(accepted.json());
+        expect(await state.database.sessionMessage.count({ where: { sessionId: source } })).toBe(1);
+        expect(await state.database.session.findUniqueOrThrow({ where: { id: source } })).toEqual(before);
+        expect(eventRouter.emitUpdate).not.toHaveBeenCalled();
+        expect((await post(accountId, source, [{ localId: 'fresh-explicit-guard', content: 'native', conversationGuard: { ...guard, rootMetadataVersion: 1 } }], nativeHeaders)).statusCode).toBe(200);
+    });
+
+    it('keeps producer authentication and account ownership ahead of any HTTP role exemption', async () => {
+        const { accountId, root, source } = await setup();
+        await enroll(accountId, root, [root, source]);
+        const messages = [{ localId: 'native-output', content: 'sealed-native-output' }];
+        expect((await app.inject({ method: 'POST', url: `/v3/sessions/${source}/messages`, headers: nativeHeaders, payload: { messages } })).statusCode).toBe(401);
+        const foreign = await setup();
+        expect((await post(foreign.accountId, source, messages, nativeHeaders)).statusCode).toBe(404);
+        expect((await post(accountId, foreign.source, messages, nativeHeaders)).statusCode).toBe(404);
+        expect(await state.database.sessionMessage.count({ where: { sessionId: { in: [source, foreign.source] } } })).toBe(0);
+    });
+
+    it.each(['cli/1.3.19', 'cli-daemon/1.3.19', 'web/1.3.19', 'cli-coding-session', 'cli-coding-session/', 'cli-coding-session/v1.3.19', 'cli-coding-session/01.3.19', 'cli-coding-session/1.3', 'cli-coding-session/1.3.19/extra', 'CLI-coding-session/1.3.19', 'cli-coding-session/1.3.19, web/1.3.19', ['cli-coding-session/1.3.19', 'cli-coding-session/1.3.19']].map(header => ({ header })))('does not exempt a malformed or different producer role header: $header', async ({ header }) => {
+        const { accountId, root, source } = await setup();
+        await enroll(accountId, root, [root, source]);
+        expect((await post(accountId, source, [{ localId: 'not-native', content: 'input' }], { 'x-happy-client': header })).statusCode).toBe(428);
+        expect(await state.database.sessionMessage.count({ where: { sessionId: source } })).toBe(0);
+        expect((await state.database.session.findUniqueOrThrow({ where: { id: source } })).seq).toBe(0);
+    });
+
+    it.each(['1.3.20-beta.1', '1.3.20+build.7'])('recognizes a valid semver producer release: %s', async (version) => {
+        const { accountId, root, source } = await setup();
+        await enroll(accountId, root, [root, source]);
+        expect((await post(accountId, source, [{ localId: 'native-semver', content: 'native-output' }], { 'x-happy-client': `cli-coding-session/${version}` })).statusCode).toBe(200);
+    });
+
+    it('requires exact producer ciphertext even on unregistered lanes and within the same batch', async () => {
+        const { accountId, source } = await setup();
+        const committed = { localId: 'native-standalone', content: 'first-ciphertext' };
+        const accepted = await post(accountId, source, [committed], nativeHeaders);
+        expect(accepted.statusCode).toBe(200);
+        const before = await state.database.session.findUniqueOrThrow({ where: { id: source } });
+        vi.mocked(eventRouter.emitUpdate).mockClear();
+        expect((await post(accountId, source, [{ ...committed, content: 'different-ciphertext' }], nativeHeaders)).statusCode).toBe(409);
+        expect((await post(accountId, source, [{ localId: 'new-native-collision', content: 'a' }, { localId: 'new-native-collision', content: 'b' }], nativeHeaders)).statusCode).toBe(409);
+        expect((await post(accountId, source, [committed], nativeHeaders)).json()).toEqual(accepted.json());
+        expect(await state.database.sessionMessage.count({ where: { sessionId: source } })).toBe(1);
+        expect(await state.database.session.findUniqueOrThrow({ where: { id: source } })).toEqual(before);
+        expect(eventRouter.emitUpdate).not.toHaveBeenCalled();
     });
 
     it.each([false, true])('refuses enrollment before changing a scheduled conversation binding and rejects new schedule bindings to enrolled targets (independent=%s)', async (independent) => {

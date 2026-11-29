@@ -9,6 +9,7 @@ import { checkConversationWrite, ConversationWriteError, lockConversationRows, s
 import { type Fastify } from "../types";
 import { sessionChangesRoutes } from './sessionChangesRoutes';
 import { assertConversationFenceScheduleCompatible } from '@/app/scheduledTasks/store';
+import * as semver from 'semver';
 
 // Pagination contract:
 //   - after_seq=N  → forward sync: messages with seq > N, ordered ASC.
@@ -186,6 +187,13 @@ export function v3SessionRoutes(app: Fastify) {
             return reply.code(404).send({ error: 'Session not found' });
         }
 
+        // The existing coding-session HTTP writer publishes opaque native
+        // output with the same owner-declared producer role as its socket.
+        // This role is not stronger authentication; ownership above still applies.
+        const client = request.headers['x-happy-client'];
+        const producerVersion = typeof client === 'string' ? /^cli-coding-session\/([0-9][^\s/]*)$/.exec(client)?.[1] : undefined;
+        const nativeProducer = producerVersion !== undefined && semver.valid(producerVersion) !== null;
+
         const firstMessageByLocalId = new Map<string, (typeof messages)[number]>();
         let hasConflictingDuplicates = false;
         for (const message of messages) {
@@ -206,7 +214,7 @@ export function v3SessionRoutes(app: Fastify) {
             // Older SDKs re-encrypt retries. Preserve their first-localId ACK
             // contract only on unregistered lanes without any explicit guard.
             // Membership must be read under the same lock as message admission.
-            const exactContentRequired = Boolean(rows.get(sessionId)!.conversationWriteRootSessionId)
+            const exactContentRequired = nativeProducer || Boolean(rows.get(sessionId)!.conversationWriteRootSessionId)
                 || messages.some(message => message.conversationGuard !== undefined);
             if (exactContentRequired && hasConflictingDuplicates) {
                 return { status: 409, error: 'message-local-id-conflict', messages: [] };
@@ -244,7 +252,9 @@ export function v3SessionRoutes(app: Fastify) {
             // Identical committed receipts survive epoch changes. A mixed stale
             // batch returns those receipts while admitting none of its new rows.
             try {
-                for (const message of newMessages) checkConversationWrite(rows, sessionId, message.conversationGuard);
+                for (const message of newMessages) {
+                    if (!nativeProducer || message.conversationGuard !== undefined) checkConversationWrite(rows, sessionId, message.conversationGuard);
+                }
             } catch (error) {
                 if (error instanceof ConversationWriteError) return { status: error.status, error: error.message, messages: existing };
                 throw error;
