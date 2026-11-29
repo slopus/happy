@@ -26,8 +26,17 @@ export function isProjectSessionDeleted(sessionId: string) {
 export const getProjectSessionDeletionRevision = () => revision;
 export function subscribeProjectSessionDeletions(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
 export function markProjectSessionDeleted(sessionId: string) {
-    deletedSessions.add(sessionKey(sessionId));
-    try { persistence?.mark(durableKey(sessionId)); } catch { /* Keep the in-memory fence if storage is disabled. */ }
+    markProjectSessionsDeleted([sessionId]);
+}
+export function markProjectSessionsDeleted(sessionIds: readonly string[]) {
+    let changed = false;
+    for (const id of sessionIds) {
+        if (isProjectSessionDeleted(id)) continue;
+        deletedSessions.add(sessionKey(id));
+        try { persistence?.mark(durableKey(id)); } catch { /* Keep the memory fence. */ }
+        changed = true;
+    }
+    if (!changed) return;
     revision++;
     for (const listener of listeners) listener();
 }

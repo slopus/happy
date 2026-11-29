@@ -627,18 +627,12 @@ describe('ComposeHome session hydration recovery', () => {
         mocks.ensureSessionHydrated.mockResolvedValue(true);
         mocks.sendMessage.mockResolvedValue({ type: 'queued', sessionId: 'session-1', localIds: ['local-1'] });
         mocks.onDismiss = () => renderer.unmount();
-        // Web navigates atomically; native dismisses the compose screen first.
-        if (platform === 'web') {
-            mocks.navigateToSession.mockImplementationOnce(() => renderer.unmount());
-        }
+        // Both platforms commit a single target navigation before unmounting.
+        mocks.navigateToSession.mockImplementationOnce(() => renderer.unmount());
         await act(async () => {
             await renderer.root.findByProps({ testID: 'compose-home-session-hydration-retry' }).props.onPress();
         });
-        if (platform === 'web') {
-            expect(mocks.dismissTo).not.toHaveBeenCalled();
-        } else {
-            expect(mocks.dismissTo).toHaveBeenCalledWith('/');
-        }
+        expect(mocks.dismissTo).not.toHaveBeenCalled();
         expect(mocks.navigateToSession).toHaveBeenCalledExactlyOnceWith('session-1');
         expect(renderer.toJSON()).toBeNull();
         mocks.onDismiss = null;

@@ -1,3 +1,4 @@
+import { userInteractionPriority } from './userInteractionPriority';
 import { assertConversationSendAllowed } from './conversationSwitch';
 import { resolveConversationRootSessionId } from './conversationSession';
 import { observeRoleConfigurationRealtimeMessage, observeRoleConfigurationSavedMessages } from './roleConfigurationSavedMessages';
@@ -12,7 +13,7 @@ import { getUserMessageTime } from './sessionUserActivity';
 import { updateEncryptedSessionMetadata } from './sessionMetadata';
 import { withMessageOptionResponse, type MessageOptionResponse } from './messageOptionResponses';
 import { mergeLastMessageAt } from '@/utils/sessionActivity';
-import { removeProjectSessionFromCache } from './projectWorkspaceCache';
+import { removeProjectSessionsFromCache } from './projectWorkspaceCache';
 import { accountRuntimeCurrent } from '@/auth/accountRuntime';
 import type { HistoryViewportReader, HistoryViewportRange } from './historyWindowPolicy';
 import Constants from 'expo-constants';
@@ -159,6 +160,7 @@ import {
     createSessionWarmCacheAccountKey,
     loadSessionWarmCache,
     removeSessionFromWarmCache,
+    removeSessionsFromWarmCache,
     saveSessionWarmLatestPage,
     saveSessionWarmSnapshots,
     touchSessionWarmLatestPage,
@@ -489,6 +491,7 @@ class Sync {
     // the lightweight identity feed on cold start instead of persisting a cursor
     // that could outlive a failed cache write and permanently hide a deletion.
     private nativeHistoryCursor: string | undefined;
+    private releaseRoutePriority?: () => void;
     private pendingHistoryTargets = new Map<string, number>();
     anonID!: string;
     private credentials!: AuthCredentials;
@@ -736,7 +739,8 @@ class Sync {
     };
 
     private shouldPrioritizeInitialSessionRoute = (): boolean => {
-        if (Platform.OS !== 'web' || typeof window === 'undefined') return false;
+        if (Platform.OS !== 'web') return this.sessionRouteOwnership.current()?.phase === 'opening';
+        if (typeof window === 'undefined') return false;
         if (!window.location.pathname.match(/^\/session\/[^/]+\/?$/)) return false;
         const owner = this.sessionRouteOwnership.current();
         return owner === null || owner.phase === 'opening';
@@ -785,11 +789,12 @@ class Sync {
         } else {
             bootstrap = this.sessionBootstrapInFlight ?? this.sessionBootstrapSync.awaitQueue();
         }
-        if (reconcileAfterBootstrap && this.localHistory) {
+        if (reconcileAfterBootstrap && (this.localHistory || Platform.OS !== 'web')) {
             void bootstrap.then(() => {
-                if (this.credentials === credentials && this.localHistory) {
-                    return this.reconcileHistory();
-                }
+                if (this.credentials !== credentials) return;
+                // A newer opening route inherits the deferred work. Native
+                // reconciliation does not require a Web local-history store.
+                this.requestHistoryReconciliation();
             }).catch(() => undefined);
         }
     };
@@ -1203,6 +1208,8 @@ class Sync {
         let supported = true;
         const changes = new Map<string, import('./apiSessionChanges').SessionChange>();
         while (current()) {
+            await userInteractionPriority.wait();
+            if (!current()) return;
             const page = await fetchSessionChanges(credentials, cursor);
             if (!current()) return;
             if (page.kind === 'unsupported') { supported = false; break; }
@@ -1219,8 +1226,18 @@ class Sync {
             if (!page.hasMore) break;
         }
         if (!current()) return;
-        for (const change of changes.values()) {
-            if (change.deleted) this.removeSessionLocally(change.sessionId);
+        const deletedIds = [...changes.values()].filter(change => change.deleted).map(change => change.sessionId);
+        // Fence the entire server-confirmed set before the first scheduler yield.
+        if (deletedIds.length) {
+            const deletionGeneration = ++this.sessionMutationGeneration;
+            for (const id of deletedIds) this.sessionDeletionMutationGenerations.set(id, deletionGeneration);
+            // Bound all per-session invalidation/runtime cleanup as well as IO.
+            for (let offset = 0; offset < deletedIds.length; offset += 64) {
+                await new Promise<void>(resolve => setTimeout(resolve, 0));
+                await userInteractionPriority.wait();
+                if (!current()) return;
+                this.removeSessionsLocally(deletedIds.slice(offset, offset + 64));
+            }
         }
         const verifyUnknown = this.nativeHistoryCursor === undefined || reset || !supported;
         const ids = Object.keys(storage.getState().sessions).filter(id => {
@@ -1239,6 +1256,7 @@ class Sync {
         let failure: PromiseRejectedResult | undefined;
         for (let offset = 0; offset < ids.length; offset += batchSize) {
             if (offset > 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+            await userInteractionPriority.wait();
             if (!current()) return;
             const expected = new Map<string, { metadataVersion: number; agentStateVersion: number }>();
             let requestFailure: PromiseRejectedResult | undefined;
@@ -3162,6 +3180,7 @@ class Sync {
         const previous = this.sessionRouteOwnership.current();
         if (previous) this.leaveSessionRoute(previous);
         const owner = this.sessionRouteOwnership.enter(sessionId);
+        if (Platform.OS !== 'web') this.releaseRoutePriority = userInteractionPriority.hold();
         sessionTextStream.activate(sessionId);
         this.retainSessionMessageCache(sessionId);
         return owner;
@@ -3169,7 +3188,7 @@ class Sync {
 
     public promoteSessionRoute = (owner: SessionRouteOwner): SessionRouteOwner | null => {
         const promoted = this.sessionRouteOwnership.promote(owner);
-        if (promoted) void this.startHistoryPrefetch();
+        if (promoted) { this.releaseRoutePriority?.(); this.releaseRoutePriority = undefined; void this.startHistoryPrefetch(); }
         return promoted;
     }
 
@@ -3217,6 +3236,7 @@ class Sync {
 
     public leaveSessionRoute = (owner: SessionRouteOwner): boolean => {
         if (!this.sessionRouteOwnership.leave(owner)) return false;
+        this.releaseRoutePriority?.(); this.releaseRoutePriority = undefined;
         sessionTextStream.activate(null);
         this.historyPrefetch.stop();
         const operation = this.activeOpenSession;
@@ -3394,6 +3414,7 @@ class Sync {
                 // is no longer held behind a route that can never paint.
                 if (this.credentials !== routeCredentials || this.activeOpenSession !== operation
                     || !this.sessionRouteOwnership.terminalize(owner)) return;
+                this.releaseRoutePriority?.(); this.releaseRoutePriority = undefined;
                 operation.cancelled = true;
                 this.sessionMessageLoadGate.leave(operation.messageLease);
                 this.messagesSync.get(owner.sessionId)?.stop();
@@ -4563,10 +4584,8 @@ class Sync {
             }
         }
         this.observeSessionMessageTime(sessionId, decryptedMessages.map(message => ({ createdAt: getConversationMessageTime(message) ?? 0 })).filter(message => message.createdAt > 0));
-        for (const message of decryptedMessages) {
-            const at = getUserMessageTime(message);
-            if (at) this.observeSessionUserTime(sessionId, at);
-        }
+        const latestUserTime = decryptedMessages.reduce((latest, message) => Math.max(latest, getUserMessageTime(message) ?? 0), 0);
+        if (latestUserTime) this.observeSessionUserTime(sessionId, latestUserTime);
         this.retireObservedLocalMessages(sessionId, normalizedMessages);
         // Warm snapshots may contain disconnected realtime islands. Display
         // them immediately, but only a network page certifies latest progress.
@@ -4748,10 +4767,8 @@ class Sync {
             }
         }
         this.observeSessionMessageTime(sessionId, decryptedMessages.map(message => ({ createdAt: getConversationMessageTime(message) ?? 0 })).filter(message => message.createdAt > 0));
-        for (const message of decryptedMessages) {
-            const at = getUserMessageTime(message);
-            if (at) this.observeSessionUserTime(sessionId, at);
-        }
+        const latestUserTime = decryptedMessages.reduce((latest, message) => Math.max(latest, getUserMessageTime(message) ?? 0), 0);
+        if (latestUserTime) this.observeSessionUserTime(sessionId, latestUserTime);
         this.retireObservedLocalMessages(sessionId, normalizedMessages);
         // Older pages may belong to a disconnected island below an ACK. Only
         // forward catch-up from the applied cursor certifies latest progress.
@@ -5769,12 +5786,16 @@ class Sync {
         this.applySessionDiff(active, newActive);
     }
 
-    private pruneSessionDeletionTombstones() {
-        for (const [sessionId, deletionMutationGeneration] of this.sessionDeletionMutationGenerations) {
-            const hasOlderRefreshInFlight = [...this.inFlightSessionRefreshes].some(
-                (refresh) => refresh.mutationGeneration < deletionMutationGeneration,
-            );
-            if (!hasOlderRefreshInFlight) {
+    private pruneSessionDeletionTombstones(sessionIds?: readonly string[]) {
+        let oldestRefresh = Infinity;
+        for (const refresh of this.inFlightSessionRefreshes) {
+            oldestRefresh = Math.min(oldestRefresh, refresh.mutationGeneration);
+        }
+        // A replay slice only visits its own IDs. Writer completion performs
+        // the full sweep once, rather than once per ID in every replay slice.
+        for (const sessionId of sessionIds ?? this.sessionDeletionMutationGenerations.keys()) {
+            const generation = this.sessionDeletionMutationGenerations.get(sessionId);
+            if (generation !== undefined && oldestRefresh >= generation) {
                 this.sessionDeletionMutationGenerations.delete(sessionId);
             }
         }
@@ -5803,19 +5824,26 @@ class Sync {
         this.pendingOutbox.delete(sessionId);
     }
 
-    public removeSessionLocally = (sessionId: string): void => {
-        removeProjectSessionFromCache(sessionId);
-        void this.localHistory?.deleteSession(sessionId);
-        if (!this.localHistory && this.sessionWarmCacheAccountKey) invalidateLocalHistorySession(this.sessionWarmCacheAccountKey, sessionId);
-        const deletionMutationGeneration = ++this.sessionMutationGeneration;
-        this.sessionDeletionMutationGenerations.set(sessionId, deletionMutationGeneration);
-        const organization = storage.getState().settings.sidebarOrganization;
-        const nextOrganization = removeSidebarSession(organization, sessionId);
-        if (nextOrganization !== organization) this.applySettings({ sidebarOrganization: nextOrganization });
-        storage.getState().deleteSession(sessionId);
-        if (this.sessionWarmCacheAccountKey) removeSessionFromWarmCache(this.sessionWarmCacheAccountKey, sessionId);
-        this.clearSessionRuntimeState(sessionId);
-        this.pruneSessionDeletionTombstones();
+    public removeSessionLocally = (sessionId: string): void => this.removeSessionsLocally([sessionId]);
+
+    private removeSessionsLocally = (sessionIds: readonly string[]): void => {
+        const ids = [...new Set(sessionIds)];
+        if (!ids.length) return;
+        const generation = ++this.sessionMutationGeneration;
+        for (const id of ids) this.sessionDeletionMutationGenerations.set(id, generation);
+        removeProjectSessionsFromCache(ids);
+        let organization = storage.getState().settings.sidebarOrganization;
+        const previousOrganization = organization;
+        for (const id of ids) {
+            void this.localHistory?.deleteSession(id);
+            if (!this.localHistory && this.sessionWarmCacheAccountKey) invalidateLocalHistorySession(this.sessionWarmCacheAccountKey, id);
+            organization = removeSidebarSession(organization, id);
+        }
+        if (organization !== previousOrganization) this.applySettings({ sidebarOrganization: organization });
+        storage.getState().deleteSessions(ids);
+        if (this.sessionWarmCacheAccountKey) removeSessionsFromWarmCache(this.sessionWarmCacheAccountKey, ids);
+        for (const id of ids) this.clearSessionRuntimeState(id);
+        this.pruneSessionDeletionTombstones(ids);
     };
 
     private applySessionDiff = (active: Session[], newActive: Session[]) => {

@@ -241,6 +241,7 @@ interface StorageState {
     updateArtifact: (artifact: DecryptedArtifact) => void;
     deleteArtifact: (artifactId: string) => void;
     deleteSession: (sessionId: string) => void;
+    deleteSessions: (sessionIds: readonly string[]) => void;
     // Friend management methods
     applyFriends: (friends: UserProfile[]) => void;
     applyRelationshipUpdate: (event: RelationshipUpdatedEvent) => void;
@@ -1375,48 +1376,33 @@ export const storage = create<StorageState>()((set, get) => {
                 artifacts: remainingArtifacts
             };
         }),
-        deleteSession: (sessionId: string) => set((state) => {
-            // Remove session from sessions
-            const { [sessionId]: deletedSession, ...remainingSessions } = state.sessions;
-            
-            // Remove session messages if they exist
-            const { [sessionId]: deletedMessages, ...remainingSessionMessages } = state.sessionMessages;
-            
-            const { [sessionId]: _fileCache, ...remainingFileCache } = state.sessionFileCache;
-
-            // Clear drafts, permission modes, model modes, effort levels from persistent storage
-            const drafts = loadSessionDrafts();
-            delete drafts[sessionId];
-            saveSessionDrafts(drafts);
-
-            const modes = loadSessionPermissionModes();
-            delete modes[sessionId];
-            saveSessionPermissionModes(modes);
-
-            const modelModes = loadSessionModelModes();
-            delete modelModes[sessionId];
-            saveSessionModelModes(modelModes);
-
-            const effortLevels = loadSessionEffortLevels();
-            delete effortLevels[sessionId];
-            saveSessionEffortLevels(effortLevels);
-            const fastModes = loadSessionFastModes();
-            delete fastModes[sessionId];
-            saveSessionFastModes(fastModes);
-            
-            // Rebuild sessionListViewData without the deleted session
-            const sessionListViewData = buildSessionListViewData(remainingSessions);
-            const unreadSessionIds = new Set(state.unreadSessionIds);
-            unreadSessionIds.delete(sessionId);
-            
-            return {
-                ...state,
-                sessions: remainingSessions,
-                sessionMessages: remainingSessionMessages,
-                sessionFileCache: remainingFileCache,
-                sessionListViewData,
-                unreadSessionIds
+        deleteSession: (sessionId: string) => get().deleteSessions([sessionId]),
+        deleteSessions: (sessionIds: readonly string[]) => set((state) => {
+            const ids = new Set(sessionIds);
+            if (!ids.size) return state;
+            const omit = <T,>(value: Record<string, T>): Record<string, T> => {
+                if (!Object.keys(value).some(id => ids.has(id))) return value;
+                return Object.fromEntries(Object.entries(value).filter(([id]) => !ids.has(id)));
             };
+            const clean = <T,>(load: () => Record<string, T>, save: (value: Record<string, T>) => void) => {
+                const previous = load(); const next = omit(previous);
+                if (next !== previous) save(next);
+            };
+            clean(loadSessionDrafts, saveSessionDrafts);
+            clean(loadSessionPermissionModes, saveSessionPermissionModes);
+            clean(loadSessionModelModes, saveSessionModelModes);
+            clean(loadSessionEffortLevels, saveSessionEffortLevels);
+            clean(loadSessionFastModes, saveSessionFastModes);
+            const sessions = omit(state.sessions);
+            const sessionMessages = omit(state.sessionMessages);
+            const sessionFileCache = omit(state.sessionFileCache);
+            const unreadChanged = [...state.unreadSessionIds].some(id => ids.has(id));
+            if (sessions === state.sessions && sessionMessages === state.sessionMessages
+                && sessionFileCache === state.sessionFileCache && !unreadChanged) return state;
+            const unreadSessionIds = unreadChanged ? new Set([...state.unreadSessionIds].filter(id => !ids.has(id))) : state.unreadSessionIds;
+            return { ...state, sessions, sessionMessages, sessionFileCache, unreadSessionIds,
+                sessionsData: state.sessionsData?.filter(item => typeof item === 'string' || !ids.has(item.id)) ?? null,
+                sessionListViewData: buildSessionListViewData(sessions, unreadSessionIds) };
         }),
         // Friend management methods
         applyFriends: (friends: UserProfile[]) => set((state) => {

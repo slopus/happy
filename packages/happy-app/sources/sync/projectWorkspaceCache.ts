@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { GoalProjectSchema, GoalBoardSnapshotSchema, GoalTaskSessionSchema } from '@slopus/happy-wire';
 import { accountRuntimeCurrent, getRuntimeAccountSelection } from '@/auth/accountRuntime';
-import { configureProjectSessionDeletionPersistence, isProjectSessionDeleted, markProjectSessionDeleted } from './projectSessionLinks';
+import { configureProjectSessionDeletionPersistence, isProjectSessionDeleted, markProjectSessionsDeleted } from './projectSessionLinks';
 export { isProjectSessionDeleted, subscribeProjectSessionDeletions, getProjectSessionDeletionRevision } from './projectSessionLinks';
 import { loadProjectWorkspaceCache, saveProjectWorkspaceCache, loadProjectSessionDeleted, saveProjectSessionDeleted } from './persistence';
 
@@ -18,15 +18,24 @@ const maxAge = 7 * 24 * 60 * 60 * 1000;
 const maxCharacters = 1024 * 1024;
 /** Called only by the existing authoritative deletion/404 path, never by list absence. */
 export function removeProjectSessionFromCache(sessionId: string) {
-    if (!accountRuntimeCurrent()) return;
+    removeProjectSessionsFromCache([sessionId]);
+}
+export function removeProjectSessionsFromCache(sessionIds: readonly string[]) {
+    if (!accountRuntimeCurrent() || !sessionIds.length) return;
+    const ids = new Set(sessionIds);
     try {
+        let changed = false;
         const next = entries().map(entry => {
             const history = projectHistorySchema.safeParse(entry.value);
-            return history.success ? { ...entry, value: { ...history.data, sessions: history.data.sessions.filter(session => session.sessionId !== sessionId) } } : entry;
+            if (!history.success) return entry;
+            const sessions = history.data.sessions.filter(session => !ids.has(session.sessionId));
+            if (sessions.length === history.data.sessions.length) return entry;
+            changed = true;
+            return { ...entry, value: { ...history.data, sessions } };
         });
-        saveProjectWorkspaceCache(JSON.stringify(next));
-    } catch { /* Cache eviction cannot interrupt authoritative session deletion. */ }
-    markProjectSessionDeleted(sessionId);
+        if (changed) saveProjectWorkspaceCache(JSON.stringify(next));
+    } catch { /* Optional cache. */ }
+    markProjectSessionsDeleted(sessionIds);
 }
 
 export function projectCacheKey(kind: 'catalog' | 'board' | 'history' | 'overview', machineId: string, featurePath?: string, taskId?: string) {

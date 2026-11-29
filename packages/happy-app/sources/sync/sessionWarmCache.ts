@@ -44,15 +44,19 @@ const emptyCache = (accountId: string): WarmCache => ({
     latestOrder: [],
 });
 
+let decoded: { encoded: string; cache: WarmCache } | undefined;
+
 function read(accountId: string): WarmCache {
     try {
         const encoded = cacheStorage.getString(CACHE_KEY);
-        if (!encoded) return emptyCache(accountId);
+        if (!encoded) { decoded = undefined; return emptyCache(accountId); }
+        if (decoded?.encoded === encoded && decoded.cache.accountId === accountId) return decoded.cache;
         const parsed = warmCacheSchema.safeParse(JSON.parse(encoded));
         if (!parsed.success || parsed.data.accountId !== accountId) {
             clearSessionWarmCache();
             return emptyCache(accountId);
         }
+        decoded = { encoded, cache: parsed.data };
         return parsed.data;
     } catch {
         return emptyCache(accountId);
@@ -61,7 +65,11 @@ function read(accountId: string): WarmCache {
 
 function write(cache: WarmCache): void {
     // Disk quota/private browsing failures must never interrupt live sync.
-    try { cacheStorage.set(CACHE_KEY, JSON.stringify(cache)); } catch { /* optional cache */ }
+    try {
+        const encoded = JSON.stringify(cache);
+        cacheStorage.set(CACHE_KEY, encoded);
+        decoded = { encoded, cache };
+    } catch { /* optional cache */ }
 }
 
 export function loadSessionWarmCache(accountId: string): {
@@ -87,21 +95,22 @@ export function saveSessionWarmSnapshots(accountId: string, snapshots: ApiSessio
                 lastUserMessageAt: mergeLastMessageAt(existing.lastUserMessageAt, snapshot.lastUserMessageAt) });
         }
     }
-    cache.snapshots = [...byId.values()]
+    const nextSnapshots = [...byId.values()]
         .sort((a, b) => b.activeAt - a.activeAt)
         .slice(0, MAX_SNAPSHOTS);
-    write(cache);
+    write({ ...cache, snapshots: nextSnapshots });
 }
 
-function advanceSnapshotMessageTime(cache: WarmCache, sessionId: string, messages: readonly ApiMessage[]): void {
+function advanceSnapshotMessageTime(cache: WarmCache, sessionId: string, messages: readonly ApiMessage[]): WarmCache {
     const snapshot = cache.snapshots.find(item => item.id === sessionId);
-    if (!snapshot) return;
+    if (!snapshot) return cache;
+    let next = snapshot;
     for (const message of messages) {
-        if (message.seq > (snapshot.lastMessage?.seq ?? -1)) {
-            snapshot.lastMessage = message;
-            snapshot.seq = Math.max(snapshot.seq, message.seq);
+        if (message.seq > (next.lastMessage?.seq ?? -1)) {
+            next = { ...next, lastMessage: message, seq: Math.max(next.seq, message.seq) };
         }
     }
+    return next === snapshot ? cache : { ...cache, snapshots: cache.snapshots.map(item => item === snapshot ? next : item) };
 }
 
 export function saveSessionWarmMessageTime(accountId: string, sessionId: string, timestamp: number, field: 'lastMessageAt' | 'lastUserMessageAt' = 'lastMessageAt'): void {
@@ -110,8 +119,7 @@ export function saveSessionWarmMessageTime(accountId: string, sessionId: string,
     if (!snapshot) return;
     const latest = mergeLastMessageAt(snapshot[field], timestamp);
     if (latest === snapshot[field]) return;
-    snapshot[field] = latest;
-    write(cache);
+    write({ ...cache, snapshots: cache.snapshots.map(item => item === snapshot ? { ...snapshot, [field]: latest } : item) });
 }
 
 export function saveSessionWarmLatestPage(
@@ -119,55 +127,64 @@ export function saveSessionWarmLatestPage(
     sessionId: string,
     page: LatestPage,
 ): void {
-    const cache = read(accountId);
-    advanceSnapshotMessageTime(cache, sessionId, page.messages);
-    cache.latestPages[sessionId] = {
+    const cache = advanceSnapshotMessageTime(read(accountId), sessionId, page.messages);
+    const latestPages = { ...cache.latestPages, [sessionId]: {
         messages: [...page.messages].sort((a, b) => a.seq - b.seq).slice(-100),
         hasMore: page.hasMore || page.messages.length > 100,
-    };
-    cache.latestOrder = cache.latestOrder.filter((id) => id !== sessionId);
-    cache.latestOrder.push(sessionId);
-    while (cache.latestOrder.length > MAX_LATEST_PAGES) {
-        const evicted = cache.latestOrder.shift();
-        if (evicted) delete cache.latestPages[evicted];
+    } };
+    const latestOrder = [...cache.latestOrder.filter((id) => id !== sessionId), sessionId];
+    while (latestOrder.length > MAX_LATEST_PAGES) {
+        const evicted = latestOrder.shift();
+        if (evicted) delete latestPages[evicted];
     }
-    write(cache);
+    write({ ...cache, latestPages, latestOrder });
 }
 
 export function appendSessionWarmMessages(accountId: string, sessionId: string, messages: ApiMessage[]): void {
-    const cache = read(accountId);
-    advanceSnapshotMessageTime(cache, sessionId, messages);
+    const previous = read(accountId);
+    const cache = advanceSnapshotMessageTime(previous, sessionId, messages);
     const existing = cache.latestPages[sessionId];
-    if (!existing) { write(cache); return; }
+    if (!existing) { if (cache !== previous) write(cache); return; }
     const bySeq = new Map(existing.messages.map((message) => [message.seq, message]));
     for (const message of messages) bySeq.set(message.seq, message);
-    cache.latestPages[sessionId] = {
+    const page = {
         messages: [...bySeq.values()].sort((a, b) => a.seq - b.seq).slice(-100),
         hasMore: existing.hasMore || bySeq.size > 100,
     };
-    cache.latestOrder = cache.latestOrder.filter((id) => id !== sessionId);
-    cache.latestOrder.push(sessionId);
-    write(cache);
+    write({ ...cache, latestPages: { ...cache.latestPages, [sessionId]: page },
+        latestOrder: [...cache.latestOrder.filter((id) => id !== sessionId), sessionId] });
 }
 
 export function touchSessionWarmLatestPage(accountId: string, sessionId: string): void {
     const cache = read(accountId);
     if (!cache.latestPages[sessionId]) return;
-    cache.latestOrder = cache.latestOrder.filter((id) => id !== sessionId);
-    cache.latestOrder.push(sessionId);
-    write(cache);
+    if (cache.latestOrder.at(-1) === sessionId) return;
+    write({ ...cache, latestOrder: [...cache.latestOrder.filter((id) => id !== sessionId), sessionId] });
 }
 
 export function removeSessionFromWarmCache(accountId: string, sessionId: string): void {
-    sessionHistoryPageCache.remove(accountId, sessionId);
+    removeSessionsFromWarmCache(accountId, [sessionId]);
+}
+
+/** One read/filter/write for an entire authoritative tombstone batch. */
+export function removeSessionsFromWarmCache(accountId: string, sessionIds: readonly string[]): void {
+    if (!sessionIds.length) return;
+    const ids = new Set(sessionIds);
+    for (const id of ids) sessionHistoryPageCache.remove(accountId, id);
     const cache = read(accountId);
-    cache.snapshots = cache.snapshots.filter((snapshot) => snapshot.id !== sessionId);
-    delete cache.latestPages[sessionId];
-    cache.latestOrder = cache.latestOrder.filter((id) => id !== sessionId);
-    write(cache);
+    const snapshots = cache.snapshots.filter(snapshot => !ids.has(snapshot.id));
+    const latestOrder = cache.latestOrder.filter(id => !ids.has(id));
+    const pagesRemoved = Object.keys(cache.latestPages).filter(id => ids.has(id));
+    if (snapshots.length === cache.snapshots.length && latestOrder.length === cache.latestOrder.length && !pagesRemoved.length) return;
+    const latestPages = { ...cache.latestPages };
+    for (const id of pagesRemoved) delete latestPages[id];
+    // Keep the committed decode and previously returned readers untouched if
+    // persistence fails; a repeated tombstone must still retry its disk write.
+    write({ ...cache, snapshots, latestOrder, latestPages });
 }
 
 export function clearSessionWarmCache(): void {
+    decoded = undefined;
     sessionHistoryPageCache.clear();
     try { cacheStorage.delete(CACHE_KEY); } catch { /* optional cache */ }
 }

@@ -335,3 +335,13 @@ describe('transport presence freshness', () => {
         storage.getState().setSocketStatus('connected'); expect(storage.getState().sessions.cold.presence).toBe(123);
     });
 });
+
+
+it('bulk deletion preserves unrelated drafts and emits no change for absent IDs', () => {
+    persistence.saveSessionDrafts({ keep: 'draft', gone: 'remove' });
+    storage.setState({ sessions: {}, sessionMessages: {}, sessionFileCache: {}, unreadSessionIds: new Set() });
+    let changes = 0; const off = storage.subscribe(() => { changes++; });
+    (storage.getState() as any).deleteSessions(['gone', ...Array.from({ length: 500 }, (_, i) => `absent-${i}`)]);
+    expect(persistence.loadSessionDrafts()).toEqual({ keep: 'draft' });
+    expect(changes).toBe(0); off();
+});

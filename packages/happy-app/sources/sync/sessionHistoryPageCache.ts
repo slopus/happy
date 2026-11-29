@@ -104,6 +104,7 @@ export class SessionHistoryPageCache {
         try {
             const key = this.key(account, session);
             let entries: z.infer<typeof indexSchema> = [];
+            if (this.disk.getString(key) === undefined) return;
             try { entries = this.index(key); } catch { /* remove corrupt index too */ }
             this.disk.delete(key);
             for (const entry of entries) this.disk.delete(entry.ref);

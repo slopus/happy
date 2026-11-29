@@ -27,6 +27,7 @@ const { apiSocket, fetchSessionSnapshot, hydrateSessionSnapshots, reconcileSessi
                 storageState.sessions[session.id] = session;
             }
         },
+        deleteSessions: (ids: readonly string[]) => { for (const id of ids) delete storageState.sessions[id]; },
         deleteSession: (sessionId: string) => {
             delete storageState.sessions[sessionId];
         },

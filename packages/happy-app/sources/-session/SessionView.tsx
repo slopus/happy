@@ -62,6 +62,7 @@ import {
     SIDEBAR_TAG_MAX_COUNT,
     type SidebarTag,
 } from '@/sync/sidebarOrganization';
+import { userInteractionPriority } from '@/sync/userInteractionPriority';
 import { sync } from '@/sync/sync';
 import { t } from '@/text';
 import { isRunningOnMac } from '@/utils/platform';
@@ -711,7 +712,7 @@ export const SessionView = React.memo((props: SessionViewProps) => {
     );
     const effectiveId = currentId ?? props.id;
     const contentProps = { ...props, id: effectiveId };
-    return <View style={{ flex: 1 }}>
+    return <View testID={`session-route-${effectiveId}`} style={{ flex: 1 }}>
         {pending && <View testID="conversation-switch-pending" style={{ padding: 12, flexDirection: 'row', gap: 12, backgroundColor: theme.colors.surface }}>
             <Text style={{ color: theme.colors.textSecondary, flex: 1 }}>{t('session.agentSwitchPending')}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={t('common.retry')} disabled={recovering} onPress={() => { void retrySwitch(); }}>
@@ -1061,6 +1062,7 @@ const SessionViewContent = React.memo((props: SessionViewProps) => {
 
     // Opens the phone session-list drawer (same root Drawer the compose home opens).
     const openSessionList = React.useCallback(() => {
+        if (Platform.OS !== 'web') userInteractionPriority.afterPaint();
         navigation.dispatch(DrawerActions.openDrawer());
     }, [navigation]);
 
@@ -1433,7 +1435,7 @@ const SessionViewContent = React.memo((props: SessionViewProps) => {
             )}
 
             {/* Content based on state */}
-            <View testID="session-content" style={{ flex: 1, minHeight: 0, paddingTop: showSessionHeader ? safeArea.top + headerHeight + fileHeaderTopInset : 0 }}>
+            <View nativeID={`session-route-${sessionId}`} testID="session-content" style={{ flex: 1, minHeight: 0, paddingTop: showSessionHeader ? safeArea.top + headerHeight + fileHeaderTopInset : 0 }}>
                 {!hideEmbeddedHeader && !taskConversation && !showSessionHeader && (goalParentAction || workspaceLink) && <View testID="goal-board-parent-floating-action" pointerEvents="box-none"
                     style={{ position: 'absolute', top: safeArea.top + 8, right: safeArea.right + 8, zIndex: 2, flexDirection: 'row', gap: 4 }}>
                     {goalParentAction}{workspaceLink}

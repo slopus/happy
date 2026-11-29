@@ -1596,3 +1596,107 @@ it('does not resume a cancelled candidate after its Codex grant finishes prepari
     expect(mocks.machineRPC).not.toHaveBeenCalled();
     expect(subject.pendingOutbox.size).toBe(0);
 });
+
+
+it('yields during native tombstone replay and batches cache/store work even for absent sessions', async () => {
+    Object.assign(Platform, { OS: 'android' });
+    subject.sessionWarmCacheAccountKey = 'tombstone-review';
+    const rows = Array.from({ length: 150 }, (_, i) => snapshot({ id: `live-${i}` }));
+    await subject.writeSessionSnapshots(async () => rows, { replace: false });
+    subject.nativeHistoryCursor = 'before-deletions';
+    const changes = Array.from({ length: 500 }, (_, i) => ({ sessionId: `absent-${i}`, revision: String(i + 1),
+        deleted: true, lastMessageSeq: 0, metadataVersion: 0, agentStateVersion: 0 }));
+    vi.mocked(fetchSessionChanges).mockResolvedValue({ kind: 'page', changes, nextCursor: 'after-deletions', hasMore: false });
+    let inputHandled = false;
+    const timer = setTimeout(() => { inputHandled = true; }, 0);
+    const stringify = vi.spyOn(JSON, 'stringify');
+    let notifications = 0;
+    const unsubscribe = storage.subscribe(() => { notifications++; });
+    try {
+        await subject.reconcileNativeHistory(subject.credentials);
+        expect(inputHandled).toBe(true);
+        expect(stringify.mock.calls.filter(([value]) => (value as any)?.accountId === 'tombstone-review').length).toBeLessThanOrEqual(1);
+        expect(notifications).toBeLessThanOrEqual(2);
+        expect(Object.keys(storage.getState().sessions)).toHaveLength(150);
+    } finally { clearTimeout(timer); unsubscribe(); stringify.mockRestore(); }
+});
+
+
+it('never blocks foreground opening behind a background hydration waiting for that same route', async () => {
+    Object.assign(Platform, { OS: 'android' });
+    const response = deferred<any>();
+    mocks.fetchSnapshot.mockReturnValueOnce(response.promise);
+    const background = sync.ensureSessionHydrated('writer-session');
+    const owner = sync.beginSessionRoute('writer-session');
+    mocks.apiRequest.mockResolvedValue({ ok: true, status: 200, json: async () => ({ messages: [], hasMore: false }) });
+    response.resolve(snapshot());
+    const opening = sync.openSession('writer-session', owner);
+    void opening.catch(() => undefined);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        const result = await Promise.race([opening, new Promise(resolve => { timer = setTimeout(() => resolve('blocked'), 200); })]);
+        expect(result).toBe('ready');
+    } finally {
+        if (timer) clearTimeout(timer);
+        sync.leaveSessionRoute(owner); await background; await opening.catch(() => undefined);
+    }
+});
+
+it.each(['back', 'replacement', 'account-switch'])(
+    'preserves deferred native reconnect reconciliation after opening ends (%s)', async mode => {
+        Object.assign(Platform, { OS: 'android' });
+        subject.initialSessionBootstrapDeferred = false;
+        subject.boundedSessionBootstrapDeferred = false;
+        subject.historyReconciliationDeferred = false;
+        const bootstrap = deferred<void>();
+        subject.sessionBootstrapInFlight = bootstrap.promise;
+        vi.spyOn(subject, 'requestBoundedSessionBootstrap').mockImplementation(() => undefined);
+        const reconcile = vi.spyOn(subject, 'reconcileHistory').mockResolvedValue(undefined);
+        const owner = sync.beginSessionRoute('opening-session');
+        let replacement: ReturnType<typeof sync.beginSessionRoute> | undefined;
+        try {
+            await subject.refreshSessionsAfterReconnect();
+            expect(subject.historyReconciliationDeferred).toBe(true);
+            sync.leaveSessionRoute(owner);
+            await Promise.resolve();
+            if (mode === 'replacement') replacement = sync.beginSessionRoute('next-session');
+            if (mode === 'account-switch') subject.credentials = { token: 'new-account' };
+            bootstrap.resolve();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            if (mode === 'replacement') {
+                expect(reconcile).not.toHaveBeenCalled();
+                expect(subject.historyReconciliationDeferred).toBe(true);
+                sync.leaveSessionRoute(replacement!);
+                await new Promise(resolve => setTimeout(resolve, 0));
+            }
+            expect(reconcile).toHaveBeenCalledTimes(mode === 'account-switch' ? 0 : 1);
+        } finally {
+            bootstrap.resolve();
+            sync.leaveSessionRoute(replacement ?? owner);
+            subject.sessionBootstrapInFlight = null;
+        }
+    },
+);
+
+it('bounds tombstone pruning while an older writer overlaps an entire native replay', async () => {
+    Object.assign(Platform, { OS: 'android' });
+    subject.nativeHistoryCursor = 'before';
+    const response = deferred<ApiSessionSnapshot[]>();
+    const older = subject.writeSessionSnapshots(() => response.promise);
+    const changes = Array.from({ length: 500 }, (_, i) => ({ sessionId: `prune-${i}`, revision: String(i + 1),
+        deleted: true, lastMessageSeq: 0, metadataVersion: 0, agentStateVersion: 0 }));
+    vi.mocked(fetchSessionChanges).mockResolvedValue({ kind: 'page', changes, nextCursor: 'after', hasMore: false });
+    const refreshes = subject.inFlightSessionRefreshes as Set<{ mutationGeneration: number }>;
+    const iterations = vi.spyOn(refreshes, Symbol.iterator);
+    try {
+        await subject.reconcileNativeHistory(subject.credentials);
+        expect(iterations.mock.calls.length).toBeLessThanOrEqual(Math.ceil(changes.length / 64) + 2);
+    } finally {
+        response.resolve([snapshot({ id: 'prune-0' }), snapshot({ id: 'prune-499' })]);
+        await older;
+        iterations.mockRestore();
+    }
+    expect(storage.getState().sessions['prune-0']).toBeUndefined();
+    expect(storage.getState().sessions['prune-499']).toBeUndefined();
+    expect(subject.sessionDeletionMutationGenerations.size).toBe(0);
+});

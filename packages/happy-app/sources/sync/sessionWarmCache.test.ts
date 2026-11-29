@@ -1,11 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiMessage, ApiSessionSnapshot } from './apiTypes';
+import { MMKV } from '@/persistence/deviceStorage';
 import {
     appendSessionWarmMessages,
     clearSessionWarmCache,
     createSessionWarmCacheAccountKey,
     loadSessionWarmCache,
     removeSessionFromWarmCache,
+    removeSessionsFromWarmCache,
     saveSessionWarmLatestPage,
     saveSessionWarmSnapshots,
     saveSessionWarmMessageTime,
@@ -156,4 +158,54 @@ describe('session warm cache', () => {
 
         expect(loadSessionWarmCache('a')).toEqual({ snapshots: [], latestPages: {} });
     });
+});
+
+
+it('removes a tombstone batch in one cache pass and never rewrites absent IDs', () => {
+    clearSessionWarmCache();
+    saveSessionWarmSnapshots('batch', [snapshot('keep', 1), snapshot('remove', 2)]);
+    saveSessionWarmLatestPage('batch', 'keep', { messages: [message(1)], hasMore: false });
+    const stringify = vi.spyOn(JSON, 'stringify');
+    const parse = vi.spyOn(JSON, 'parse');
+    removeSessionsFromWarmCache('batch', ['remove', ...Array.from({ length: 500 }, (_, i) => `absent-${i}`)]);
+    expect(stringify.mock.calls.filter(([value]) => (value as any)?.accountId === 'batch')).toHaveLength(1);
+    stringify.mockClear(); parse.mockClear();
+    for (let i = 0; i < 10; i++) removeSessionsFromWarmCache('batch', ['remove', 'never-present']);
+    expect(stringify.mock.calls.filter(([value]) => (value as any)?.accountId === 'batch')).toHaveLength(0);
+    expect(parse).not.toHaveBeenCalled();
+    stringify.mockRestore(); parse.mockRestore();
+    expect(loadSessionWarmCache('batch').snapshots.map(row => row.id)).toEqual(['keep']);
+    expect(loadSessionWarmCache('batch').latestPages.keep.messages).toHaveLength(1);
+});
+
+it('retries a deletion after a failed disk write without poisoning the committed decode', () => {
+    clearSessionWarmCache();
+    saveSessionWarmSnapshots('disk-failure', [snapshot('remove', 1)]);
+    const original = MMKV.prototype.set;
+    let failed = false;
+    const writes = vi.spyOn(MMKV.prototype, 'set').mockImplementation(function (this: MMKV, key, value) {
+        if (key === 'encrypted-wire-v1' && !failed) { failed = true; throw new Error('disk unavailable'); }
+        return original.call(this, key, value);
+    });
+    try {
+        removeSessionFromWarmCache('disk-failure', 'remove');
+        expect(loadSessionWarmCache('disk-failure').snapshots.map(row => row.id)).toEqual(['remove']);
+        removeSessionFromWarmCache('disk-failure', 'remove');
+        expect(loadSessionWarmCache('disk-failure').snapshots).toEqual([]);
+        expect(writes.mock.calls.filter(([key]) => key === 'encrypted-wire-v1')).toHaveLength(2);
+    } finally { writes.mockRestore(); }
+});
+
+it('keeps an already loaded snapshot stable across later cache commits', () => {
+    clearSessionWarmCache();
+    saveSessionWarmSnapshots('stable-reader', [snapshot('one', 1)]);
+    saveSessionWarmLatestPage('stable-reader', 'one', { messages: [message(1)], hasMore: false });
+    const previous = loadSessionWarmCache('stable-reader');
+    saveSessionWarmMessageTime('stable-reader', 'one', 50);
+    appendSessionWarmMessages('stable-reader', 'one', [message(2)]);
+    removeSessionFromWarmCache('stable-reader', 'one');
+    expect(previous.snapshots[0]).toMatchObject({ seq: 1, lastMessage: { seq: 1 } });
+    expect(previous.snapshots[0].lastMessageAt).toBeUndefined();
+    expect(previous.latestPages.one.messages.map(row => row.seq)).toEqual([1]);
+    expect(loadSessionWarmCache('stable-reader')).toEqual({ snapshots: [], latestPages: {} });
 });

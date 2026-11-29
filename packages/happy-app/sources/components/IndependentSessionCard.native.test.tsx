@@ -41,10 +41,10 @@ describe('Android independent session cards', () => {
         await act(async () => { renderer = TestRenderer.create(<>{blocks.map((block, index) => block.type === 'session-link' ? <IndependentSessionCard link={block.link} key={index} /> : null)}</>); });
         const cards = renderer!.root.findAllByType('Pressable'); expect(cards).toHaveLength(2);
         act(() => cards[0].props.onPress());
-        expect(fixture.router.dismissTo).toHaveBeenLastCalledWith('/');
+        expect(fixture.router.dismissTo).not.toHaveBeenCalled();
         expect(fixture.router.navigate).toHaveBeenLastCalledWith('/session/alpha');
         act(() => cards[1].props.onPress()); expect(fixture.router.navigate).toHaveBeenLastCalledWith('/session/beta');
-        expect(fixture.router.dismissTo.mock.invocationCallOrder[0]).toBeLessThan(fixture.router.navigate.mock.invocationCallOrder[0]);
+        expect(fixture.router.navigate).toHaveBeenCalledTimes(2);
     });
     it('updates syncing, running, permission and completion states without browser APIs', async () => {
         await act(async () => { renderer = TestRenderer.create(<IndependentSessionCard link={{ sessionId: 'alpha', title: 'Task alpha' }} />); });
