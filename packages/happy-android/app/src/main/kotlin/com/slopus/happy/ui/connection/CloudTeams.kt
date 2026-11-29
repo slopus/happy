@@ -24,6 +24,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
@@ -109,7 +111,7 @@ internal fun teamRefusalText(refusal: TeamRefusal): String = when (refusal) {
  * made; anyone else is told only they can change them.
  */
 @Composable
-internal fun CloudTeams(graph: AppGraph, nav: NavHostController, connectionId: String) {
+internal fun CloudTeams(graph: AppGraph, nav: NavHostController, connectionId: String, entry: NavBackStackEntry) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
     val scope = rememberCoroutineScope()
     val source = remember(session, scope) { TeamSource({ TeamMembers.read(session.client) }, session.events, scope) }
@@ -118,15 +120,17 @@ internal fun CloudTeams(graph: AppGraph, nav: NavHostController, connectionId: S
     var naming by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var refused by remember { mutableStateOf<TeamRefusal?>(null) }
-    CloudTeamsScreen(
-        team = team,
-        manages = permissions.allows(Permission.TEAMS_MANAGE),
-        creating = creating,
-        onRetry = source::retry,
-        onBack = { nav.popBackStack() },
-        onOpen = { nav.navigate(CloudTeamRoute(connectionId, it)) },
-        onNew = { naming = true },
-    )
+    CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
+        CloudTeamsScreen(
+            team = team,
+            manages = permissions.allows(Permission.TEAMS_MANAGE),
+            creating = creating,
+            onRetry = source::retry,
+            onBack = { nav.popBackStack() },
+            onOpen = { nav.navigate(CloudTeamRoute(connectionId, it)) },
+            onNew = { naming = true },
+        )
+    }
     if (naming) {
         PromptModal(
             Prompt(
@@ -142,7 +146,8 @@ internal fun CloudTeams(graph: AppGraph, nav: NavHostController, connectionId: S
                     try {
                         val made = ServerTeams.create(session.client, trimmed.take(TEAM_NAME_MAX))
                         source.retry()
-                        nav.navigate(CloudTeamRoute(connectionId, made.id))
+                        // Only from where it was asked: a page opened meanwhile stays.
+                        if (nav.currentBackStackEntry?.id == entry.id) nav.navigate(CloudTeamRoute(connectionId, made.id))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -280,24 +285,27 @@ private fun RefusalAlert(refusal: TeamRefusal, onDismiss: () -> Unit) {
  * A team's page (`GET /v0/teams/:id`): who is in it, each with how
  * ("Directly", or through a team inside it), opening their profile. On a
  * custom team someone with `teams.manage` has ⋮ Rename and Delete team
- * (confirmed; both `If-Match` the version read, and a stale one reads the
- * team again and says so), Add people (a sheet of everyone not in it
+ * (confirmed; both `If-Match` the version shown when they were asked, and
+ * a stale one reads the team again and says so), Add people (a sheet of everyone not in it
  * directly) and, on each direct member, Remove (confirmed). Owners and
  * Members say they follow the server's people. A team deleted elsewhere
  * says so.
  */
 @Composable
-internal fun CloudTeam(graph: AppGraph, nav: NavHostController, connectionId: String, teamId: String) {
+internal fun CloudTeam(graph: AppGraph, nav: NavHostController, connectionId: String, teamId: String, entry: NavBackStackEntry) {
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
     val scope = rememberCoroutineScope()
     val source = remember(session, scope) { TeamPageSource({ ServerTeams.page(session.client, teamId) }, session.events, scope) }
     val members = remember(session, scope) { TeamSource({ TeamMembers.read(session.client) }, session.events, scope) }
     val page by source.page.collectAsStateWithLifecycle()
-    val team by members.team.collectAsStateWithLifecycle()
+    val read by members.team.collectAsStateWithLifecycle()
+    val photos = rememberMemberPhotos(session, (read as? TeamSource.State.Loaded)?.team?.members)
+    val team = read.withPhotos(photos)
     val permissions by session.permissions.collectAsStateWithLifecycle()
     val server = (team as? TeamSource.State.Loaded)?.team
-    var renaming by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
+    // The team as it was when Rename or Delete was asked: its version goes in If-Match, so a change meanwhile is refused, not overwritten.
+    var renaming by remember { mutableStateOf<ServerTeam?>(null) }
+    var deleting by remember { mutableStateOf<ServerTeam?>(null) }
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<TeamPageMember?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
@@ -321,55 +329,58 @@ internal fun CloudTeam(graph: AppGraph, nav: NavHostController, connectionId: St
     }
 
     val loaded = (page as? TeamPageSource.State.Loaded)?.page
-    CloudTeamScreen(
-        teamId = teamId,
-        page = page,
-        server = server,
-        manages = permissions.allows(Permission.TEAMS_MANAGE),
-        busy = busy,
-        onRetry = source::retry,
-        onBack = { nav.popBackStack() },
-        onOpenMember = { nav.navigate(MemberProfileRoute(connectionId, it)) },
-        onRename = { renaming = true },
-        onDelete = { deleting = true },
-        onAdd = { adding = true },
-        onRemove = { removing = it },
-    )
-    if (renaming && loaded != null) {
+    CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
+        CloudTeamScreen(
+            teamId = teamId,
+            page = page,
+            server = server,
+            manages = permissions.allows(Permission.TEAMS_MANAGE),
+            busy = busy,
+            onRetry = source::retry,
+            onBack = { nav.popBackStack() },
+            onOpenMember = { nav.navigate(MemberProfileRoute(connectionId, it)) },
+            onRename = { renaming = loaded?.team },
+            onDelete = { deleting = loaded?.team },
+            onAdd = { adding = true },
+            onRemove = { removing = it },
+        )
+    }
+    renaming?.let { asked ->
         PromptModal(
             Prompt(
                 title = stringResource(R.string.cloud_team_rename_title),
                 placeholder = stringResource(R.string.cloud_teams_name),
-                defaultValue = loaded.team.name,
+                defaultValue = asked.name,
                 confirmText = stringResource(R.string.common_save),
                 allowBlank = false,
             ) { name ->
                 val trimmed = name?.trim().orEmpty()
-                if (trimmed.isEmpty() || trimmed == loaded.team.name) return@Prompt
+                if (trimmed.isEmpty() || trimmed == asked.name) return@Prompt
                 change(RENAME) {
-                    ServerTeams.rename(session.client, loaded.team, trimmed.take(TEAM_NAME_MAX))
+                    ServerTeams.rename(session.client, asked, trimmed.take(TEAM_NAME_MAX))
                     source.retry()
                 }
             },
-            onDismiss = { renaming = false },
+            onDismiss = { renaming = null },
         )
     }
-    if (deleting && loaded != null) {
+    deleting?.let { asked ->
         HappyAlert(
             Alert(
-                title = stringResource(R.string.cloud_team_delete_title, loaded.team.name),
+                title = stringResource(R.string.cloud_team_delete_title, asked.name),
                 message = stringResource(R.string.cloud_team_delete_message),
                 buttons = listOf(
                     AlertButton(stringResource(R.string.common_cancel)),
                     AlertButton(stringResource(R.string.cloud_team_delete), destructive = true) {
                         change(DELETE) {
-                            ServerTeams.delete(session.client, loaded.team)
-                            nav.popBackStack()
+                            ServerTeams.delete(session.client, asked)
+                            // Back only from the team's own page: anything opened over it meanwhile stays.
+                            if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack()
                         }
                     },
                 ),
             ),
-            onDismiss = { deleting = false },
+            onDismiss = { deleting = null },
         )
     }
     removing?.let { person ->

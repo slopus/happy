@@ -87,6 +87,22 @@ class ServerTeamsTest {
         assertEquals(listOf("PUT /v0/teams/design/people/a9", "DELETE /v0/teams/design/people/a2"), routes.asked.map { "${it.method} ${it.path}" })
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun aReadStartedBeforeAChangeNeverPutsTheOldTeamBack() = kotlinx.coroutines.test.runTest {
+        val first = kotlinx.coroutines.CompletableDeferred<TeamPage>()
+        val decoded = Json { ignoreUnknownKeys = true }.decodeFromString<TeamPage>(page)
+        val events = kotlinx.coroutines.flow.MutableSharedFlow<AgentEvent>()
+        val source = TeamPageSource({ first.await() }, events, backgroundScope)
+        testScheduler.runCurrent()
+        // An add lands while the first read is still out; then the read answers with the team as it was.
+        val changed = decoded.copy(members = decoded.members + TeamPageMember("a9", "u9", "Cy", listOf("design")))
+        source.show(changed)
+        first.complete(decoded)
+        testScheduler.runCurrent()
+        assertEquals(TeamPageSource.State.Loaded(changed), source.page.value)
+    }
+
     private suspend fun refusal(status: Int, body: String): TeamRefusal = try {
         ServerTeams.create(AgentClient(Routes(mapOf("POST /v0/teams" to (status to body))), "t"), "X")
         fail("made")

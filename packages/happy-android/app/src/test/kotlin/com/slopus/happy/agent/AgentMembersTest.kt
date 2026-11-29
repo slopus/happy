@@ -57,6 +57,25 @@ class AgentMembersTest {
         assertEquals(emptyList<ServerTeam>(), bare.teams)
     }
 
+    @Test
+    fun picturesAreReadApartAHundredUsersARead() = runBlocking {
+        val ids = (1..150).map { "u$it" }
+        val routes = object : Transport {
+            val asked = mutableListOf<String>()
+            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                asked += path
+                val text = if (path.contains("u1%2C") || path.contains("u1,")) """{"users":[{"id":"u1","name":"Ada","photo":{"thumbhash":"h1"}},{"id":"u2","name":"Bo","photo":null}]}""" else """{"users":[]}"""
+                return TransportResponse(200, mapOf("content-type" to "application/json"), text.toByteArray())
+            }
+
+            override suspend fun close() {}
+        }
+        val photos = TeamMembers.photos(AgentClient(routes, "t"), ids)
+        assertEquals(mapOf("u1" to "h1"), photos)
+        assertEquals(2, routes.asked.size)
+        assertTrue(routes.asked.all { it.startsWith("/v0/users?ids=") })
+    }
+
     private val members = """{"members":[
         {"accountId":"a1","userId":"u1","name":"QA android","role":"owner","joinedAt":"2026-11-07T14:07:45.077367Z"},
         {"accountId":"a2","userId":null,"name":null,"role":"reviewer","joinedAt":"2026-11-07T14:07:47Z"}]}"""

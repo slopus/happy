@@ -73,4 +73,6 @@
     <plurals name="cloud_invites_pending_count">
         <item quantity="other">保留中の招待%1$d件</item>
     </plurals>
+    <string name="cloud_invites_email_failed_short">メール送信失敗</string>
+    <string name="cloud_invites_link_note">リンクを持つ人は誰でも参加できます。リンクは一度しか表示されないので、閉じる前にコピーしてください。</string>
 </resources>

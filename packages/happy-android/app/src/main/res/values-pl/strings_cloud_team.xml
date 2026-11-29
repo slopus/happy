@@ -85,4 +85,6 @@
         <item quantity="many">%1$d oczekujących zaproszeń</item>
         <item quantity="other">%1$d oczekującego zaproszenia</item>
     </plurals>
+    <string name="cloud_invites_email_failed_short">E-mail nie wyszedł</string>
+    <string name="cloud_invites_link_note">Każdy, kto ma link, może z niego dołączyć. Link jest pokazywany raz, więc skopiuj go przed zamknięciem.</string>
 </resources>

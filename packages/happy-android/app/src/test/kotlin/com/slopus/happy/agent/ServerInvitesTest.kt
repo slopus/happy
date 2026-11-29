@@ -69,7 +69,8 @@ class ServerInvitesTest {
             mapOf(
                 "POST /v0/invites" to (201 to """{"invite":{"id":"i9","link":"https://acme.happy-clusters.com/join#t","teams":["design"],"owner":false}}"""),
                 "DELETE /v0/invites/i1" to (204 to ""),
-                "POST /v0/invites/i1/resend" to (200 to """{"invite":{"id":"i1"}}"""),
+                "POST /v0/invites/i1/resend" to (200 to """{"invite":{"id":"i1","deliveryStatus":"sent"}}"""),
+                "POST /v0/invites/i5/resend" to (200 to """{"invite":{"id":"i5","deliveryStatus":"failed"}}"""),
             ),
         )
         val client = AgentClient(routes, "t")
@@ -81,8 +82,10 @@ class ServerInvitesTest {
         TeamInvites.invite(client, "olga@acme.com")
         assertFalse("teams" in Json.parseToJsonElement(routes.asked[1].second!!).jsonObject)
         ServerInvites.revoke(client, "i1")
-        ServerInvites.resend(client, "i1")
-        assertEquals(listOf("POST /v0/invites", "POST /v0/invites", "DELETE /v0/invites/i1", "POST /v0/invites/i1/resend"), routes.asked.map { it.first })
+        assertTrue(ServerInvites.resend(client, "i1"))
+        // The server answers a resend whose email failed all the same.
+        assertFalse(ServerInvites.resend(client, "i5"))
+        assertEquals(listOf("POST /v0/invites", "POST /v0/invites", "DELETE /v0/invites/i1", "POST /v0/invites/i1/resend", "POST /v0/invites/i5/resend"), routes.asked.map { it.first })
     }
 
     @Test
@@ -91,6 +94,8 @@ class ServerInvitesTest {
         assertTrue(ServerInvites.changes(AgentEvent(null, "invite.created", JsonObject(emptyMap()))))
         assertTrue(ServerInvites.changes(AgentEvent(null, "invite.removed", JsonObject(emptyMap()))))
         assertTrue(ServerInvites.changes(AgentEvent(null, "member.updated", JsonObject(emptyMap()))))
+        // A team removed leaves the invites into it.
+        assertTrue(ServerInvites.changes(AgentEvent(null, "team.removed", JsonObject(emptyMap()))))
         assertFalse(ServerInvites.changes(AgentEvent(null, "team.updated", JsonObject(emptyMap()))))
     }
 }

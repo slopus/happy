@@ -83,4 +83,6 @@
         <item quantity="one">%1$d pending invite</item>
         <item quantity="other">%1$d pending invites</item>
     </plurals>
+    <string name="cloud_invites_email_failed_short">Email failed</string>
+    <string name="cloud_invites_link_note">Anyone holding a link can join with it. A link is shown once, so copy it before you close it.</string>
 </resources>

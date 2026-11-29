@@ -81,4 +81,6 @@
         <item quantity="many">%1$d invitaciones pendientes</item>
         <item quantity="other">%1$d invitaciones pendientes</item>
     </plurals>
+    <string name="cloud_invites_email_failed_short">Falló el correo</string>
+    <string name="cloud_invites_link_note">Cualquiera que tenga un enlace puede unirse con él. Un enlace se muestra una vez, así que cópialo antes de cerrarlo.</string>
 </resources>

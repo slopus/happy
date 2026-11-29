@@ -85,4 +85,6 @@
         <item quantity="many">%1$d ожидающих приглашений</item>
         <item quantity="other">%1$d ожидающего приглашения</item>
     </plurals>
+    <string name="cloud_invites_email_failed_short">Письмо не ушло</string>
+    <string name="cloud_invites_link_note">Присоединиться может любой, у кого есть ссылка. Ссылка показывается один раз, поэтому скопируйте её, прежде чем закрыть.</string>
 </resources>

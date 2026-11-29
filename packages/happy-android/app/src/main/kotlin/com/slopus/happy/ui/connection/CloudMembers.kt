@@ -6,6 +6,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +25,7 @@ import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentApiException
+import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.InviteSource
 import com.slopus.happy.agent.Permission
 import com.slopus.happy.agent.ServerInvite
@@ -68,7 +71,9 @@ internal fun CloudMembers(graph: AppGraph, nav: NavHostController, connectionId:
     val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
     val scope = rememberCoroutineScope()
     val source = remember(session, scope) { TeamSource({ TeamMembers.read(session.client) }, session.events, scope) }
-    val team by source.team.collectAsStateWithLifecycle()
+    val read by source.team.collectAsStateWithLifecycle()
+    val photos = rememberMemberPhotos(session, (read as? TeamSource.State.Loaded)?.team?.members)
+    val team = read.withPhotos(photos)
     val permissions by session.permissions.collectAsStateWithLifecycle()
     val manages = permissions.allows(Permission.MEMBERS_MANAGE)
     val invites = if (manages) remember(session, scope) { InviteSource({ ServerInvites.list(session.client) }, session.events, scope) } else null
@@ -78,23 +83,25 @@ internal fun CloudMembers(graph: AppGraph, nav: NavHostController, connectionId:
     var leaveFailed by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
-    CloudMembersScreen(
-        handle = handle,
-        team = team,
-        footer = when {
-            lastOwner -> stringResource(R.string.cloud_leave_last_owner)
-            leaveFailed -> stringResource(R.string.cloud_failed)
-            else -> null
-        },
-        leaving = leaving,
-        onRetry = source::retry,
-        onLeave = { confirming = true },
-        onBack = { nav.popBackStack() },
-        onOpenMember = { userId -> nav.navigate(MemberProfileRoute(connectionId, userId)) },
-        selfUserId = connection.userId,
-        pendingInvites = (inviteState as? InviteSource.State.Loaded)?.invites?.count { it.status == ServerInvite.Status.Pending } ?: 0,
-        onInvites = if (invites != null) ({ invitesOpen = true }) else null,
-    )
+    CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
+        CloudMembersScreen(
+            handle = handle,
+            team = team,
+            footer = when {
+                lastOwner -> stringResource(R.string.cloud_leave_last_owner)
+                leaveFailed -> stringResource(R.string.cloud_failed)
+                else -> null
+            },
+            leaving = leaving,
+            onRetry = source::retry,
+            onLeave = { confirming = true },
+            onBack = { nav.popBackStack() },
+            onOpenMember = { userId -> nav.navigate(MemberProfileRoute(connectionId, userId)) },
+            selfUserId = connection.userId,
+            pendingInvites = (inviteState as? InviteSource.State.Loaded)?.invites?.count { it.status == ServerInvite.Status.Pending } ?: 0,
+            onInvites = if (invites != null) ({ invitesOpen = true }) else null,
+        )
+    }
     if (invites != null && invitesOpen) {
         CloudInvitesSheet(
             client = session.client,
@@ -136,6 +143,25 @@ internal fun CloudMembers(graph: AppGraph, nav: NavHostController, connectionId:
         )
     }
 }
+
+/**
+ * The pictures of [members]' users, by user ID: the team directory's at
+ * once (`bootstrap` teammates), then `GET /v0/users?ids=`'s, read apart so
+ * they never hold the list back, and again only when who is listed changes.
+ */
+@Composable
+internal fun rememberMemberPhotos(session: AgentSession, members: List<TeamMember>?): Map<String, String> {
+    val ids = remember(members) { members.orEmpty().mapNotNull { it.userId }.toSet() }
+    val known by session.team.users.collectAsStateWithLifecycle()
+    val read by produceState(emptyMap<String, String>(), session, ids) {
+        if (ids.isNotEmpty()) value = TeamMembers.photos(session.client, ids)
+    }
+    return remember(known, read) { known.mapNotNull { (id, user) -> user.photo?.let { id to it } }.toMap() + read }
+}
+
+/** This state with [photos] on its team, once it has one. */
+internal fun TeamSource.State.withPhotos(photos: Map<String, String>): TeamSource.State =
+    if (this is TeamSource.State.Loaded && photos.isNotEmpty()) TeamSource.State.Loaded(team.copy(photos = photos)) else this
 
 /**
  * Members' order, desktop's: by name, case aside; people who haven't

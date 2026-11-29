@@ -73,4 +73,6 @@
     <plurals name="cloud_invites_pending_count">
         <item quantity="other">%1$d 個待處理邀請</item>
     </plurals>
+    <string name="cloud_invites_email_failed_short">郵件寄送失敗</string>
+    <string name="cloud_invites_link_note">任何持有連結的人都能用它加入。連結只會顯示一次，請在關閉前複製。</string>
 </resources>

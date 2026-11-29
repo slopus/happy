@@ -119,7 +119,8 @@ object ServerTeams {
 
 /**
  * A team's page as a screen shows it: read at once and again on every
- * event that may change it; what a change answers replaces it at once.
+ * event that may change it; what a change answers replaces it at once,
+ * and an answer to a read overtaken by a newer read or change is dropped.
  * [State.Gone] once the server has no such team (deleted elsewhere).
  */
 class TeamPageSource(
@@ -137,6 +138,9 @@ class TeamPageSource(
     private val state = MutableStateFlow<State>(State.Loading)
     val page: StateFlow<State> = state.asStateFlow()
 
+    /** Bumped by every read started and every change shown: an answer to an older read, overtaken, is dropped. Touched on the scope's one thread. */
+    private var generation = 0
+
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             events.collect { if (ServerTeams.changes(it)) reload() }
@@ -148,13 +152,15 @@ class TeamPageSource(
         scope.launch { reload() }
     }
 
-    /** What a change answered, shown at once. */
+    /** What a change answered, shown at once; a read started before it no longer lands. */
     fun show(page: TeamPage) {
+        generation++
         state.value = State.Loaded(page)
     }
 
     private suspend fun reload() {
-        state.value = try {
+        val mine = ++generation
+        val next = try {
             State.Loaded(read())
         } catch (e: CancellationException) {
             throw e
@@ -163,5 +169,6 @@ class TeamPageSource(
         } catch (_: Exception) {
             state.value.takeIf { it is State.Loaded } ?: State.Failed
         }
+        if (mine == generation) state.value = next
     }
 }

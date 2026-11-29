@@ -33,6 +33,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,13 +50,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
+import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.InviteSource
 import com.slopus.happy.agent.ServerInvite
@@ -76,6 +83,7 @@ import com.slopus.happy.ui.layout.ContentTokens
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What the invite sheet says about the last thing it did, under its buttons: shown until the next. */
@@ -84,8 +92,8 @@ internal sealed interface InviteNotice {
     /** A link just made, shown this once: the server keeps none. */
     data class Link(val link: String) : InviteNotice
     data class Sent(val email: String) : InviteNotice
-    /** The invite was made, but its email didn't go out; [inviteId] can be resent. */
-    data class EmailFailed(val email: String, val inviteId: String) : InviteNotice
+    /** The invite was made, but its email didn't go out (at [at]); [inviteId] can be resent a minute after. */
+    data class EmailFailed(val email: String, val inviteId: String, val at: Long) : InviteNotice
     /** Why a make, resend or revoke was refused: our words ([words]), else the server's ([said]). */
     data class Refused(val words: Int, val said: String? = null) : InviteNotice
 }
@@ -105,9 +113,11 @@ internal fun inviteRefusal(e: Exception): InviteNotice.Refused = when {
     e is TeamInviteRefusal.Refused && e.code == "not_owner" -> InviteNotice.Refused(R.string.cloud_team_refused_not_owner)
     e is TeamInviteRefusal.Refused && e.code == "forbidden" -> InviteNotice.Refused(R.string.problem_forbidden)
     e is TeamInviteRefusal.Refused -> InviteNotice.Refused(R.string.cloud_failed, e.message?.takeIf(String::isNotBlank))
-    e is com.slopus.happy.agent.AgentApiException && e.status == 429 -> InviteNotice.Refused(R.string.cloud_invites_rate_limited)
-    e is com.slopus.happy.agent.AgentApiException && (e.status == 409 || e.status == 404) -> InviteNotice.Refused(R.string.cloud_invites_not_pending)
-    e is com.slopus.happy.agent.AgentApiException && e.code == "forbidden" -> InviteNotice.Refused(R.string.problem_forbidden)
+    e is AgentApiException && e.status == 429 -> InviteNotice.Refused(R.string.cloud_invites_rate_limited)
+    e is AgentApiException && e.code == "email_not_configured" -> InviteNotice.Refused(R.string.cloud_invites_no_email)
+    e is AgentApiException && e.code == "not_owner" -> InviteNotice.Refused(R.string.cloud_team_refused_not_owner)
+    e is AgentApiException && (e.status == 409 || e.status == 404) -> InviteNotice.Refused(R.string.cloud_invites_not_pending)
+    e is AgentApiException && e.code == "forbidden" -> InviteNotice.Refused(R.string.problem_forbidden)
     else -> InviteNotice.Refused(R.string.cloud_failed)
 }
 
@@ -126,7 +136,9 @@ internal fun invitableTeams(teams: List<ServerTeam>, permissions: ServerPermissi
  * invite, the custom teams new people join as (chips, none for Members),
  * Create link, one notice, then the pending invites with Resend and
  * Revoke (confirmed), and the past ones. Changes go to the server at once
- * and the list is read again after each.
+ * and the list is read again after each, on opening and every
+ * [InviteSource.POLL_MS] while open (no event says an invite was accepted
+ * or ran out).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -147,6 +159,25 @@ internal fun CloudInvitesSheet(
     var notice by remember { mutableStateOf<InviteNotice?>(null) }
     var revoking by remember { mutableStateOf<ServerInvite?>(null) }
     val teams = remember(team, permissions) { invitableTeams(team?.teams.orEmpty(), permissions) }
+    // The clock, for expiries and Resend's minute; and a read now and every so often, for what no event says.
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(CLOCK_MS)
+            value = System.currentTimeMillis()
+        }
+    }
+    LaunchedEffect(invites) {
+        while (true) {
+            invites.retry()
+            delay(InviteSource.POLL_MS)
+        }
+    }
+    // A revoke asked of an invite that has since stopped being pending goes back to the list.
+    LaunchedEffect(state, revoking) {
+        val asked = revoking ?: return@LaunchedEffect
+        val listed = (state as? InviteSource.State.Loaded)?.invites ?: return@LaunchedEffect
+        if (listed.none { it.id == asked.id && it.status == ServerInvite.Status.Pending }) revoking = null
+    }
 
     fun act(what: InviteBusy, work: suspend () -> InviteNotice?) {
         if (busy != null) return
@@ -191,7 +222,7 @@ internal fun CloudInvitesSheet(
                 act(InviteBusy.Email) {
                     val made = TeamInvites.invite(client, address, chosen)
                     email = ""
-                    if (made.emailFailed) InviteNotice.EmailFailed(address, made.id) else InviteNotice.Sent(address)
+                    if (made.emailFailed) InviteNotice.EmailFailed(address, made.id, System.currentTimeMillis()) else InviteNotice.Sent(address)
                 }
             },
             onLink = {
@@ -201,9 +232,16 @@ internal fun CloudInvitesSheet(
             },
             onCopy = { link -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(link, link))) } },
             onShare = { link -> shareInviteLink(context, link) },
-            onResend = { id -> act(InviteBusy.Invite(id)) { ServerInvites.resend(client, id); null } },
+            onResend = { id ->
+                val to = (state as? InviteSource.State.Loaded)?.invites?.firstOrNull { it.id == id }?.email ?: (notice as? InviteNotice.EmailFailed)?.email
+                act(InviteBusy.Invite(id)) {
+                    val went = ServerInvites.resend(client, id)
+                    to?.let { if (went) InviteNotice.Sent(it) else InviteNotice.EmailFailed(it, id, System.currentTimeMillis()) }
+                }
+            },
             onRevoke = { revoking = it },
             onRetry = invites::retry,
+            now = now,
         )
     }
     revoking?.let { invite ->
@@ -314,13 +352,14 @@ internal fun CloudInvitesPanel(
                 if (busy == InviteBusy.Link) PageProgressIndicator(Modifier.size(18.dp), color = LocalContentColor.current, strokeWidth = 2.dp) else Text(stringResource(R.string.cloud_invites_create_link), maxLines = 1)
             }
         }
-        notice?.let { InviteNoticeView(it, busy, onCopy, onShare, onResend) }
+        if (notice != null) InviteNoticeView(notice, busy, now, onCopy, onShare, onResend)
+        else Text(stringResource(R.string.cloud_invites_link_note), style = InvitesSpec.detail, color = colors.textSecondary, modifier = Modifier.testTag(CloudTags.INVITE_NOTICE))
         InviteLists(invites, teamName, busy, onResend, onRevoke, onRetry, now)
     }
 }
 
 @Composable
-private fun InviteNoticeView(notice: InviteNotice, busy: InviteBusy?, onCopy: (String) -> Unit, onShare: (String) -> Unit, onResend: (String) -> Unit) {
+private fun InviteNoticeView(notice: InviteNotice, busy: InviteBusy?, now: Long, onCopy: (String) -> Unit, onShare: (String) -> Unit, onResend: (String) -> Unit) {
     val colors = HappyTheme.colors
     Column(Modifier.fillMaxWidth().testTag(CloudTags.INVITE_NOTICE)) {
         when (notice) {
@@ -341,7 +380,7 @@ private fun InviteNoticeView(notice: InviteNotice, busy: InviteBusy?, onCopy: (S
             is InviteNotice.Sent -> Text(stringResource(R.string.cloud_invites_sent, notice.email), style = InvitesSpec.detail, color = colors.text)
             is InviteNotice.EmailFailed -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.cloud_invites_email_failed, notice.email), style = InvitesSpec.detail, color = colors.textDestructive, modifier = Modifier.weight(1f))
-                TextButton({ onResend(notice.inviteId) }, enabled = busy == null) { Text(stringResource(R.string.cloud_invites_resend)) }
+                TextButton({ onResend(notice.inviteId) }, enabled = busy == null && now - notice.at >= ServerInvite.RESEND_AFTER_MS) { Text(stringResource(R.string.cloud_invites_resend)) }
             }
             is InviteNotice.Refused -> Text(notice.said ?: stringResource(notice.words), style = InvitesSpec.detail, color = colors.textDestructive)
         }
@@ -404,10 +443,17 @@ private fun Section(title: String, tag: String) {
 @Composable
 private fun InviteRow(invite: ServerInvite, detail: String, actions: @Composable () -> Unit) {
     val colors = HappyTheme.colors
+    // A pending invite whose email didn't go out says so first, in red (desktop's).
+    val failed = invite.status == ServerInvite.Status.Pending && invite.delivery == "failed"
+    val line = if (!failed) AnnotatedString(detail) else buildAnnotatedString {
+        withStyle(SpanStyle(color = colors.textDestructive)) { append(stringResource(R.string.cloud_invites_email_failed_short)) }
+        append(" · ")
+        append(detail)
+    }
     Row(Modifier.fillMaxWidth().heightIn(min = InvitesSpec.row).testTag(CloudTags.invite(invite.id)), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(invite.email ?: stringResource(R.string.cloud_invites_link), style = InvitesSpec.name, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = InvitesSpec.detail, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(line, style = InvitesSpec.detail, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         actions()
     }
@@ -442,6 +488,8 @@ private fun expiresText(expiresAt: Long, now: Long): String? {
 }
 
 private const val HOUR = 3_600_000L
+/** How often the open sheet reads the clock: Resend's minute and expiries move with it. */
+private const val CLOCK_MS = 5_000L
 private const val DAY = 24 * HOUR
 
 object InvitesSpec {

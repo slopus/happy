@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.R
+import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.InviteSource
 import com.slopus.happy.agent.ServerInvite
 import com.slopus.happy.agent.ServerPermissions
@@ -50,6 +51,8 @@ class CloudInvitesTest {
     private var links = 0
     private val revoked = mutableListOf<String>()
 
+    private var clock by mutableStateOf(now)
+
     private fun show(state: InviteSource.State = InviteSource.State.Loaded(invites), notice: InviteNotice? = null) = rule.setHappyContent {
         var email by remember { mutableStateOf("") }
         var picked by remember { mutableStateOf(emptyList<String>()) }
@@ -57,7 +60,7 @@ class CloudInvitesTest {
             invites = state, teams = listOf(design), teamName = { if (it == "design") "Design" else it },
             email = email, onEmail = { email = it }, picked = picked, onPick = { id -> picked = if (id in picked) picked - id else picked + id },
             busy = null, notice = notice, onSend = { sent++ }, onLink = { links++ }, onCopy = {}, onShare = {}, onResend = {},
-            onRevoke = { revoked += it.id }, onRetry = {}, now = now,
+            onRevoke = { revoked += it.id }, onRetry = {}, now = clock,
         )
     }
 
@@ -101,6 +104,26 @@ class CloudInvitesTest {
     }
 
     @Test
+    fun resendComesBackAMinuteAfterTheEmailLastWentWithNoTouch() {
+        show()
+        rule.onNodeWithText("Resend").assertIsNotEnabled()
+        clock = now + 50_000
+        rule.onNodeWithText("Resend").assertIsEnabled()
+    }
+
+    @Test
+    fun aPendingInviteWhoseEmailFailedSaysSoFirst() {
+        show(InviteSource.State.Loaded(listOf(invites[0].copy(delivery = "failed"))))
+        rule.onNodeWithText("Email failed · Design · Expires in 6 days").assertIsDisplayed()
+    }
+
+    @Test
+    fun withNothingDoneTheNoticeSaysHowLinksWork() {
+        show()
+        rule.onNodeWithText("Anyone holding a link can join with it. A link is shown once, so copy it before you close it.").assertIsDisplayed()
+    }
+
+    @Test
     fun withNoneThePendingSectionSaysSo() {
         show(InviteSource.State.Loaded(emptyList()))
         rule.onNodeWithTag(CloudInvitesTags.NONE).assertIsDisplayed()
@@ -121,6 +144,10 @@ class CloudInvitesTest {
         assertEquals(R.string.cloud_invites_rate_limited, inviteRefusal(TeamInviteRefusal.Refused("Slow down", 429, "rate_limited")).words)
         assertEquals(R.string.cloud_team_refused_not_held, inviteRefusal(TeamInviteRefusal.Refused("…", 403, "not_held")).words)
         assertEquals("That address can't get invites.", inviteRefusal(TeamInviteRefusal.Refused("That address can't get invites.", 400, "invalid")).said)
+        // Resend and revoke refusals come straight from the server.
+        assertEquals(R.string.cloud_invites_no_email, inviteRefusal(AgentApiException(503, "email_not_configured", "…")).words)
+        assertEquals(R.string.cloud_team_refused_not_owner, inviteRefusal(AgentApiException(403, "not_owner", "…")).words)
+        assertEquals(R.string.cloud_invites_not_pending, inviteRefusal(AgentApiException(409, "not_pending", "…")).words)
     }
 
     @Test

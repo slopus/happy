@@ -78,7 +78,7 @@ data class TeamRole(val id: String, val name: String, val builtIn: Boolean = fal
 /**
  * Who is on the server, and what its teams (or, before teams, its roles)
  * are called; [photos] the ThumbHash of each user's picture that has one
- * (`GET /v0/users?ids=`), by user ID.
+ * ([TeamMembers.photos]), by user ID, once read.
  */
 data class Team(
     val members: List<TeamMember>,
@@ -103,10 +103,10 @@ object TeamMembers {
     @Serializable private class Roles(val roles: List<TeamRole>)
 
     /**
-     * The members, their teams' names and their pictures; the names and
-     * pictures are a nicety, so a server that can't give them still lists
-     * its members. A server from before teams has no `/v0/teams`, and its
-     * roles' names stand in.
+     * The members and their teams' names; the names are a nicety, so a
+     * server that can't list them still lists its members. A server from
+     * before teams has no `/v0/teams`, and its roles' names stand in. Their
+     * pictures are read apart ([photos]), so they never hold the list back.
      */
     suspend fun read(client: AgentClient): Team = coroutineScope {
         val names = async {
@@ -114,15 +114,18 @@ object TeamMembers {
             teams to if (teams == null) quietly { roles(client) } else null
         }
         val members = client.decode<Members>("GET", "/v0/members").members
-        val photos = quietly { photos(client, members.mapNotNull { it.userId }.distinct()) }
         val (teams, roles) = names.await()
-        Team(members, teams.orEmpty(), roles.orEmpty(), photos.orEmpty())
+        Team(members, teams.orEmpty(), roles.orEmpty())
     }
 
-    /** Each of [userIds]' picture's ThumbHash, for those with one, a hundred users a read (`/v0/members` carries none). */
-    private suspend fun photos(client: AgentClient, userIds: List<String>): Map<String, String> = buildMap {
-        for (chunk in userIds.chunked(100)) {
-            val answer = client.decode<JsonObject>("GET", "/v0/users?ids=" + chunk.joinToString(",") { AgentClient.escape(it) })
+    /**
+     * Each of [userIds]' picture's ThumbHash, for those with one, a hundred
+     * users a read (`GET /v0/users?ids=`; `/v0/members` carries none). A
+     * read that fails leaves its users without one.
+     */
+    suspend fun photos(client: AgentClient, userIds: Collection<String>): Map<String, String> = buildMap {
+        for (chunk in userIds.distinct().sorted().chunked(100)) {
+            val answer = quietly { client.decode<JsonObject>("GET", "/v0/users?ids=" + chunk.joinToString(",") { AgentClient.escape(it) }) } ?: continue
             TeamUser.parse(answer["users"] as? JsonArray).forEach { user -> user.photo?.let { put(user.id, it) } }
         }
     }
@@ -180,6 +183,9 @@ class TeamSource(
     private val state = MutableStateFlow<State>(State.Loading)
     val team: StateFlow<State> = state.asStateFlow()
 
+    /** Bumped by every read started: an answer to an older read, overtaken, is dropped. Touched on the scope's one thread. */
+    private var generation = 0
+
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             events.collect { if (TeamMembers.changes(it)) reload() }
@@ -193,12 +199,14 @@ class TeamSource(
     }
 
     private suspend fun reload() {
-        state.value = try {
+        val mine = ++generation
+        val next = try {
             State.Loaded(read())
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             state.value.takeIf { it is State.Loaded } ?: State.Failed
         }
+        if (mine == generation) state.value = next
     }
 }

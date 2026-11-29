@@ -1699,7 +1699,8 @@ change its wire behaviour on Android alone.
   `ServerInvites.kt`), desktop's design in Material. Roles
   are gone for teams (happy-cluster docs/teams.md): `GET /v0/members` gives
   each person's direct custom teams and owner flag, named from `GET
-  /v0/teams`, their faces from `GET /v0/users?ids=` (members carry none).
+  /v0/teams`, their faces from the team directory and then `GET /v0/users?ids=`
+  (members carry none), read apart so they never hold the list back.
   Members is one minimal card by name (case aside, those not signed in yet
   last): a 32 face, the name ("(you)" after the reader's) and, under it,
   their teams ("Design, Ops"), "Owner · …" for an owner, or "Owner" /
@@ -1717,13 +1718,16 @@ change its wire behaviour on Android alone.
   (`POST /v0/invites` with `teams`; a link is shown once, to copy or share),
   one notice, then Pending (Resend for email a minute after it last went,
   `POST /v0/invites/:id/resend`; Revoke, confirmed, `DELETE
-  /v0/invites/:id`) and Past, read again on `invite.*` and `member.*`.
+  /v0/invites/:id`, confirmed against the invite as asked) and Past, read
+  again on `invite.*`, `member.*`, `team.removed` and, since nothing says
+  an invite was accepted or ran out, every 10 s while the sheet is open.
+  A read overtaken by a newer read or change never lands.
   Owner invites and the member sheet (a person's teams, owner flag,
   removal) are desktop's alone. Teams lists Owners, Members (both "Built
   in"), then the custom teams; a team's page (`GET /v0/teams/:id`) lists
   who is in it, "Directly" or "Through …". With `teams.manage` a custom
   team has ⋮ Rename and Delete team (`PATCH` / `DELETE` with `If-Match` the
-  version read; a stale one is read again and said), Add people (a sheet,
+  version shown when asked; a stale one is read again and said), Add people (a sheet,
   `PUT /v0/teams/:id/people/:accountId` each) and Remove on a direct
   member, and Teams has New team (named in a prompt); Owners and Members
   are read-only for everyone. Refusals read in desktop's words by `code`

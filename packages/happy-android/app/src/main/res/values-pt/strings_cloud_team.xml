@@ -81,4 +81,6 @@
         <item quantity="many">%1$d convites pendentes</item>
         <item quantity="other">%1$d convites pendentes</item>
     </plurals>
+    <string name="cloud_invites_email_failed_short">Falha no email</string>
+    <string name="cloud_invites_link_note">Qualquer pessoa com um link pode entrar com ele. Um link é mostrado uma vez, por isso copie-o antes de fechar.</string>
 </resources>

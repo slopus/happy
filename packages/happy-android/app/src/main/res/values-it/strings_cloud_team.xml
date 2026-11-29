@@ -81,4 +81,6 @@
         <item quantity="many">%1$d inviti in attesa</item>
         <item quantity="other">%1$d inviti in attesa</item>
     </plurals>
+    <string name="cloud_invites_email_failed_short">Email non inviata</string>
+    <string name="cloud_invites_link_note">Chiunque abbia un link può entrare con esso. Un link viene mostrato una volta sola, quindi copialo prima di chiudere.</string>
 </resources>

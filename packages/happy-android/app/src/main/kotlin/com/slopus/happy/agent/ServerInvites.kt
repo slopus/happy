@@ -102,14 +102,25 @@ object ServerInvites {
         client.send("DELETE", "/v0/invites/${AgentClient.escape(id)}")
     }
 
-    /** Emails pending email invite [id] again, under a fresh link. */
-    suspend fun resend(client: AgentClient, id: String) {
-        client.send("POST", "/v0/invites/${AgentClient.escape(id)}/resend", JsonObject(emptyMap()))
+    /**
+     * Emails pending email invite [id] again, under a fresh link; whether the
+     * email went out this time (`deliveryStatus` other than `failed`).
+     */
+    suspend fun resend(client: AgentClient, id: String): Boolean {
+        val answer = client.decode<JsonObject>("POST", "/v0/invites/${AgentClient.escape(id)}/resend", JsonObject(emptyMap()))
+        val invite = answer["invite"] as? JsonObject
+        return (invite?.get("deliveryStatus") as? JsonPrimitive)?.contentOrNull != "failed"
     }
 
-    /** Whether [event] may change the invites: one made or revoked, someone joining with one, or a reconnect. */
+    /**
+     * Whether [event] may change the invites: one made or revoked, someone
+     * joining with one, a team removed from their grants, or a reconnect.
+     * Nothing is sent when one is accepted or runs out, or its email's
+     * delivery changes, so the sheet also reads them again while open
+     * ([InviteSource.POLL_MS]).
+     */
     fun changes(event: AgentEvent): Boolean =
-        event.type == AgentEvent.HELLO || event.type.startsWith("invite.") || event.type.startsWith("member.")
+        event.type == AgentEvent.HELLO || event.type.startsWith("invite.") || event.type.startsWith("member.") || event.type == "team.removed"
 }
 
 /**
@@ -131,6 +142,9 @@ class InviteSource(
     private val state = MutableStateFlow<State>(State.Loading)
     val invites: StateFlow<State> = state.asStateFlow()
 
+    /** Bumped by every read started: an answer to an older read, overtaken, is dropped. Touched on the scope's one thread. */
+    private var generation = 0
+
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             events.collect { if (ServerInvites.changes(it)) reload() }
@@ -143,12 +157,19 @@ class InviteSource(
     }
 
     private suspend fun reload() {
-        state.value = try {
+        val mine = ++generation
+        val next = try {
             State.Loaded(read())
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             state.value.takeIf { it is State.Loaded } ?: State.Failed
         }
+        if (mine == generation) state.value = next
+    }
+
+    companion object {
+        /** How often an open invite sheet reads them again, for what no event says (accepted, expired, delivery). */
+        const val POLL_MS = 10_000L
     }
 }
