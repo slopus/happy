@@ -90,7 +90,7 @@
     <string name="cloud_invite_used_up">Aquesta invitació ja s\'ha fet servir. Demana un enllaç nou a qui te la va enviar.</string>
     <string name="cloud_invite_accepted">Aquesta invitació ja s\'ha acceptat. Si vas ser tu, el servidor és a la teva llista.</string>
     <string name="cloud_invite_unknown">Aquest enllaç d\'invitació no és vàlid. Comprova que has obert l\'enllaç sencer.</string>
-    <string name="cloud_invite_email_mismatch">Aquesta invitació es va enviar a %1$s Inicia la sessió amb aquest correu per unir-te.</string>
+    <string name="cloud_invite_email_mismatch">Aquesta invitació es va enviar a %1$s. Inicia la sessió amb aquest correu per unir-te.</string>
     <string name="cloud_invite_email_mismatch_unknown">Aquesta invitació es va enviar a un altre correu. Inicia la sessió amb aquest correu per unir-te.</string>
     <string name="cloud_invite_other_email">Inicia la sessió amb un altre correu</string>
     <string name="cloud_invite_not_now">Ara no</string>

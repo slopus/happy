@@ -97,7 +97,7 @@ extension Strings {
         static let inviteExhausted = "This invite has been used up. Ask for a new link."
         static let inviteAccepted = "This invite has already been accepted. If it was you, the server is in your list."
         static func inviteEmailMismatch(_ hint: String?) -> String {
-            "This invite was sent to \(hint ?? "another email address.") Sign in with that email to join."
+            "This invite was sent to \(hint ?? "another email address"). Sign in with that email to join."
         }
         /// Every refusal, for the room its line keeps whatever it says.
         static var inviteRefusals: [String] {

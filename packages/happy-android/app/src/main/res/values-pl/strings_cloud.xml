@@ -90,7 +90,7 @@
     <string name="cloud_invite_used_up">To zaproszenie zostało już wykorzystane. Poproś nadawcę o nowy link.</string>
     <string name="cloud_invite_accepted">To zaproszenie zostało już przyjęte. Jeśli to Ty, serwer jest na Twojej liście.</string>
     <string name="cloud_invite_unknown">Ten link z zaproszeniem jest nieprawidłowy. Sprawdź, czy otwarto cały link.</string>
-    <string name="cloud_invite_email_mismatch">To zaproszenie wysłano na %1$s Zaloguj się tym adresem, aby dołączyć.</string>
+    <string name="cloud_invite_email_mismatch">To zaproszenie wysłano na %1$s. Zaloguj się tym adresem, aby dołączyć.</string>
     <string name="cloud_invite_email_mismatch_unknown">To zaproszenie wysłano na inny adres e-mail. Zaloguj się nim, aby dołączyć.</string>
     <string name="cloud_invite_other_email">Zaloguj się innym adresem e-mail</string>
     <string name="cloud_invite_not_now">Nie teraz</string>

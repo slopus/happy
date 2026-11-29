@@ -1039,7 +1039,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(screen.inviterPicture.alpha, 0)
         XCTAssertEqual(screen.titleLabel.string, "Use your invited email")
         XCTAssertEqual(screen.bodyLabel.alpha, 1)
-        XCTAssertEqual(screen.status.string, "This invite was sent to s…@… Sign in with that email to join.")
+        XCTAssertEqual(screen.status.string, "This invite was sent to s…@…. Sign in with that email to join.")
         XCTAssertEqual(screen.primary.title, "Sign in with another email")
         XCTAssertFalse(screen.primary.isLoading)
         screen.primary.tapped()

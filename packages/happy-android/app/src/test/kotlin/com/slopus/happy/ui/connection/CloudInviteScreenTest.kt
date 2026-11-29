@@ -160,7 +160,7 @@ class CloudInviteScreenTest {
 
         step = CloudInviteStep.Refused(CloudInviteRefusal.EmailMismatch("s…@…"), preview, sentence = "Wrong email.")
         rule.waitForIdle()
-        rule.onNodeWithText("This invite was sent to ${CloudEmail.unbroken("s…@…")} Sign in with that email to join.").assertExists()
+        rule.onNodeWithText("This invite was sent to ${CloudEmail.unbroken("s…@…")}. Sign in with that email to join.").assertExists()
         rule.onNodeWithText("Wrong email.").assertDoesNotExist()
     }
 
@@ -271,7 +271,7 @@ class CloudInviteScreenTest {
     fun anotherAddressesInviteOffersAnotherAccount() {
         screen(CloudInviteStep.Refused(CloudInviteRefusal.EmailMismatch("s…@…"), preview))
         rule.onNodeWithText("Use your invited email").assertExists()
-        rule.onNodeWithText("This invite was sent to ${CloudEmail.unbroken("s…@…")} Sign in with that email to join.").assertExists()
+        rule.onNodeWithText("This invite was sent to ${CloudEmail.unbroken("s…@…")}. Sign in with that email to join.").assertExists()
         rule.onNodeWithText("Sign in with another email").performClick()
         assertEquals(listOf("other"), taps)
     }

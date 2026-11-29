@@ -90,7 +90,7 @@
     <string name="cloud_invite_used_up">Приглашение уже использовано. Попросите отправителя прислать новую ссылку.</string>
     <string name="cloud_invite_accepted">Это приглашение уже принято. Если это были вы, сервер уже в вашем списке.</string>
     <string name="cloud_invite_unknown">Ссылка-приглашение недействительна. Проверьте, что вы открыли её целиком.</string>
-    <string name="cloud_invite_email_mismatch">Приглашение отправлено на %1$s Войдите с этой почтой, чтобы присоединиться.</string>
+    <string name="cloud_invite_email_mismatch">Приглашение отправлено на %1$s. Войдите с этой почтой, чтобы присоединиться.</string>
     <string name="cloud_invite_email_mismatch_unknown">Приглашение отправлено на другую почту. Войдите с ней, чтобы присоединиться.</string>
     <string name="cloud_invite_other_email">Войти с другой почтой</string>
     <string name="cloud_invite_not_now">Не сейчас</string>

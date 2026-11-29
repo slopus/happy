@@ -90,7 +90,7 @@
     <string name="cloud_invite_used_up">Esta invitación ya se ha usado. Pide a quien te la envió un enlace nuevo.</string>
     <string name="cloud_invite_accepted">Esta invitación ya se ha aceptado. Si fuiste tú, el servidor está en tu lista.</string>
     <string name="cloud_invite_unknown">Este enlace de invitación no es válido. Comprueba que abriste el enlace completo.</string>
-    <string name="cloud_invite_email_mismatch">Esta invitación se envió a %1$s Inicia sesión con ese correo para unirte.</string>
+    <string name="cloud_invite_email_mismatch">Esta invitación se envió a %1$s. Inicia sesión con ese correo para unirte.</string>
     <string name="cloud_invite_email_mismatch_unknown">Esta invitación se envió a otro correo. Inicia sesión con ese correo para unirte.</string>
     <string name="cloud_invite_other_email">Iniciar sesión con otro correo</string>
     <string name="cloud_invite_not_now">Ahora no</string>
