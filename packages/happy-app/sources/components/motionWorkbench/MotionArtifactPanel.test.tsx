@@ -39,6 +39,15 @@ it.each(['summary', 'library'] as const)('does not scan or associate an ordinary
 it('opens a verified candidate without selecting or associating it', async () => {
  await library(); await act(async () => button('motion-candidate-open:' + movie.projectId).props.onPress()); expect(state.open).toHaveBeenCalledExactlyOnceWith(movie.projectPath); expect(state.link).not.toHaveBeenCalled(); expect(state.setReference).not.toHaveBeenCalled();
 });
+it('labels the open action as the direct film workspace entry', async () => {
+ await library(); expect(button('motion-candidate-open:' + movie.projectId).props.label).toBe('打开影片工程机');
+});
+it('keeps the project picker open when the current film workspace blocks switching', async () => {
+ await library(); state.open.mockResolvedValueOnce(false);
+ await act(async () => button('motion-candidate-open:' + movie.projectId).props.onPress());
+ expect(button('motion-artifacts-open').props.expanded).toBe(true);
+ expect(JSON.stringify(renderer.toJSON())).toContain('当前影片工作台有未保存内容');
+});
 it('associates only on explicit action and does not make it the AI target', async () => {
  await library(); await act(async () => button('motion-artifact-link:' + movie.projectId).props.onPress()); expect(state.link).toHaveBeenCalledExactlyOnceWith('session', movie); expect(state.setReference).not.toHaveBeenCalled(); expect(state.open).not.toHaveBeenCalled(); expect(JSON.stringify(renderer.toJSON())).toContain('还未选择为本次修改对象');
 });

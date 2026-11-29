@@ -76,6 +76,15 @@ function FileWorkspaceOwner({ sessionId, root, enabled, scope, binding, children
     const [openRequestId, setOpenRequestId] = React.useState(0);
     const [locationRequest, setLocationRequest] = React.useState<FileWorkspaceContextValue['locationRequest']>();
     const [motionRequest, setMotionRequest] = React.useState<FileWorkspaceContextValue['motionRequest']>();
+    const [motionProjectRequest, setMotionProjectRequest] = React.useState<FileWorkspaceContextValue['motionProjectRequest']>();
+    const motionProjectSequence = React.useRef(0);
+    const motionRequestSession = React.useRef(sessionId);
+    React.useEffect(() => {
+        if (motionRequestSession.current === sessionId) return;
+        motionRequestSession.current = sessionId;
+        setMotionRequest(undefined);
+        setMotionProjectRequest(undefined);
+    }, [sessionId]);
     const leaveGuard = React.useRef<(() => Promise<boolean>) | null>(null);
     const registerMotionLeaveGuard = React.useCallback((guard: () => Promise<boolean>) => {
         leaveGuard.current = guard;
@@ -188,12 +197,15 @@ function FileWorkspaceOwner({ sessionId, root, enabled, scope, binding, children
         try { await controller.open(resolved.absolutePath); } catch (error) { Modal.alert(t('fileWorkspace.title'), error instanceof Error && error.message === 'FILE_WORKSPACE_TAB_LIMIT' ? t('fileWorkspace.tooManyTabs') : String(error)); }
     }, [controller, enabled, root, sessionId, restoration, binding]);
     const openMotionProject = React.useCallback(async (projectPath: string) => {
-        if (!sessionId || binding?.readOnly) return;
+        if (!sessionId || binding?.readOnly) return false;
         const resolved = resolveSessionFilePath(projectPath.replace(/\/$/, '') + '/mh.json', root);
         if (!resolved?.withinSessionRoot) throw new Error(t('fileWorkspace.rootUnavailable'));
-        await openReference(resolved.absolutePath);
-        if (!lifetime.current || transportSession.current !== sessionId || !accountRuntimeCurrent() || controller.getSnapshot().active !== resolved.absolutePath) return;
-        setMotionRequest(value => ({ id: (value?.id ?? 0) + 1, sessionId, path: resolved.absolutePath }));
-    }, [sessionId, binding?.readOnly, root, openReference, controller]);
-    return <FileWorkspaceContext.Provider value={{ sessionId, readOnly: binding?.readOnly, readBytes: binding?.readBytes, openRequestId, locationRequest, motionRequest, openMotionProject, registerMotionLeaveGuard, prepareLeave, versions, versionSnapshot, restoreVersion, draftCacheError: draftCacheError || referenceCacheError, enabled, root, controller, snapshot, reference, setReference, openReference, chatWidth, chatWidthCustomized, setChatWidth, maximized, setMaximized }}>{children}</FileWorkspaceContext.Provider>;
+        if (!await prepareLeave()) return false;
+        const normalizedProjectPath = resolved.absolutePath.replace(/\/mh\.json$/, '');
+        controller.setOpen(false);
+        setMotionProjectRequest({ id: ++motionProjectSequence.current, sessionId, projectPath: normalizedProjectPath });
+        return true;
+    }, [sessionId, binding?.readOnly, root, controller, prepareLeave]);
+    const closeMotionProject = React.useCallback(() => setMotionProjectRequest(undefined), []);
+    return <FileWorkspaceContext.Provider value={{ sessionId, readOnly: binding?.readOnly, readBytes: binding?.readBytes, openRequestId, locationRequest, motionRequest, openMotionProject, motionProjectRequest, closeMotionProject, registerMotionLeaveGuard, prepareLeave, versions, versionSnapshot, restoreVersion, draftCacheError: draftCacheError || referenceCacheError, enabled, root, controller, snapshot, reference, setReference, openReference, chatWidth, chatWidthCustomized, setChatWidth, maximized, setMaximized }}>{children}</FileWorkspaceContext.Provider>;
 }

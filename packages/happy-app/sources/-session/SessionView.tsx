@@ -82,6 +82,8 @@ import { FilesSidebar, SidebarMode } from '@/components/FilesSidebar';
 import { AllFilesDiffView } from '@/components/AllFilesDiffView';
 import { FileViewPanel } from '@/components/FileViewPanel';
 import { SessionRightPanelContent } from '@/components/agents/SessionAgentSpaceBoundary';
+import { MotionWorkbench } from '@/components/motionWorkbench/MotionWorkbench';
+import type { MotionWorkbenchHandle } from '@/components/motionWorkbench/types';
 import { prefetchPierreDiff } from '@/components/diff/PierreDiffView';
 import { GitFileStatus } from '@/sync/gitStatusFiles';
 import { useOverlayNav } from '@/-session/sessionOverlayNav';
@@ -901,18 +903,27 @@ const SessionViewContent = React.memo((props: SessionViewProps) => {
         return () => { cancelled = true; cancelAnimationFrame(frame); };
     }, [sessionId, paintOwnerEpoch, routeOwner]);
     const canShowFilePanel = desktopRightPanelAvailable && (fileDiffsSidebarEnabled || !!fileWorkspace?.enabled);
+    const directMotionProject = Platform.OS === 'web' && !props.embedded ? fileWorkspace?.motionProjectRequest : undefined;
+    const directMotionRef = React.useRef<MotionWorkbenchHandle | null>(null);
+    React.useEffect(() => {
+        if (!directMotionProject) return;
+        return fileWorkspace?.registerMotionLeaveGuard?.(() => directMotionRef.current?.prepareClose() ?? Promise.resolve(true));
+    }, [directMotionProject?.projectPath, fileWorkspace?.registerMotionLeaveGuard]);
     const desktopRightPanelPresentation = getDesktopRightPanelPresentation({
         available: desktopRightPanelAvailable,
         collapsed: roleDetailOpen ? false : desktopRightPanelCollapsed,
         zenMode: roleDetailOpen ? false : zenMode,
     });
-    const showDesktopRightPanel = !props.embedded && desktopRightPanelPresentation === 'expanded';
+    const showDesktopRightPanel = !props.embedded && (!!directMotionProject || desktopRightPanelPresentation === 'expanded');
 
     React.useEffect(() => {
         if (responsiveRightPanelMode === 'persistent' || !isDataReady || !session) {
             setRightDrawerOpen(false);
         }
     }, [isDataReady, responsiveRightPanelMode, session]);
+    React.useEffect(() => {
+        if (directMotionProject && !desktopRightPanelAvailable) setRightDrawerOpen(true);
+    }, [directMotionProject, desktopRightPanelAvailable]);
 
     const rightPanelWidth = desktopRightPanelAvailable
         ? Math.max(layoutRightPanelWidth, layoutRightPanelExpandedWidth)
@@ -1274,7 +1285,18 @@ const SessionViewContent = React.memo((props: SessionViewProps) => {
             onPress={() => {
                 if (roleDetailOpen) { if (!closeTemporaryConversationPanel()) closeRoleDetail(); return; }
                 if (desktopRightPanelAvailable) {
-                    if (showDesktopRightPanel) subagentInspector?.close();
+                    if (showDesktopRightPanel) {
+                        if (directMotionProject) {
+                            void (fileWorkspace?.prepareLeave?.() ?? Promise.resolve(true)).then(ready => {
+                                if (!ready) return;
+                                fileWorkspace?.closeMotionProject?.();
+                                subagentInspector?.close();
+                                setDesktopRightPanelCollapsed(true);
+                            });
+                            return;
+                        }
+                        subagentInspector?.close();
+                    }
                     setDesktopRightPanelCollapsed(showDesktopRightPanel);
                     return;
                 }
@@ -1546,7 +1568,13 @@ const SessionViewContent = React.memo((props: SessionViewProps) => {
     }
 
     if (!desktopRightPanelAvailable) {
-        const rightPanel = subagentSelection ? inspectorPanel : (
+        const rightPanel = directMotionProject ? <MotionWorkbench
+            ref={directMotionRef}
+            sessionId={sessionId}
+            projectPath={directMotionProject.projectPath}
+            visible
+            onClose={() => { fileWorkspace?.closeMotionProject?.(); setRightDrawerOpen(false); }}
+        /> : subagentSelection ? inspectorPanel : (
             <SessionRightPanelContent
                 composerHandleRef={sessionComposerHandleRef}
                 sessionId={sessionId}
@@ -1562,10 +1590,19 @@ const SessionViewContent = React.memo((props: SessionViewProps) => {
                 mode={responsiveRightPanelMode === 'edge-handle' ? 'edge-handle' : 'drawer-toggle'}
                 onOpenChange={(nextOpen) => {
                     if (nextOpen) setInfoPanelOpen(false);
+                    if (!nextOpen && directMotionProject) {
+                        void (fileWorkspace?.prepareLeave?.() ?? Promise.resolve(true)).then(ready => {
+                            if (!ready) return;
+                            fileWorkspace?.closeMotionProject?.();
+                            subagentInspector?.close();
+                            setRightDrawerOpen(false);
+                        });
+                        return;
+                    }
                     if (!nextOpen) subagentInspector?.close();
                     setRightDrawerOpen(nextOpen);
                 }}
-                open={rightDrawerOpen}
+                open={!!directMotionProject || rightDrawerOpen}
                 openAccessibilityLabel={t('desktopWorkspace.showPanel', { panel: compactPanelLabel })}
                 panelAccessibilityLabel={compactPanelLabel}
                 panelContent={rightPanel}
@@ -1700,7 +1737,15 @@ const SessionViewContent = React.memo((props: SessionViewProps) => {
                     ]}
                     testID="desktop-right-panel-motion"
                 >
-                    {subagentSelection ? <DesktopRightPanelFrame surfaceColor={desktopPaneSurface} panelLabel={compactPanelLabel}>{inspectorPanel}</DesktopRightPanelFrame> : <DesktopRightPanel
+                    {directMotionProject ? <DesktopRightPanelFrame surfaceColor={desktopPaneSurface} panelLabel={t('motionWorkbench.title')} testID="desktop-motion-workbench-panel">
+                        <MotionWorkbench
+                            ref={directMotionRef}
+                            sessionId={sessionId}
+                            projectPath={directMotionProject.projectPath}
+                            visible
+                            onClose={() => { fileWorkspace?.closeMotionProject?.(); setRightDrawerOpen(false); }}
+                        />
+                    </DesktopRightPanelFrame> : subagentSelection ? <DesktopRightPanelFrame surfaceColor={desktopPaneSurface} panelLabel={compactPanelLabel}>{inspectorPanel}</DesktopRightPanelFrame> : <DesktopRightPanel
                         activeTab={desktopPanelMode}
                         collapseAccessibilityLabel={t('desktopWorkspace.hidePanel', {
                             panel: desktopPanelLabel,

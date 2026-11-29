@@ -74,8 +74,13 @@ export function MotionArtifactPanel({ sessionId, mode = 'summary' }: MotionArtif
         const verified = await motionWorkbenchRequest(sessionId, 'motionWorkbenchRegister', { projectPath: project.projectPath });
         if (!current(id, owner) || !connectedRef.current) return;
         if (verified.projectId !== project.projectId) throw new Error(copy('工程身份已变化，请刷新列表。', 'The project identity changed. Refresh the list.'));
-        await workspaceRef.current?.openMotionProject?.(verified.projectPath);
-        if (current(id, owner)) { setOpen(false); }
+        const opened = await workspaceRef.current?.openMotionProject?.(verified.projectPath);
+        if (!current(id, owner)) return;
+        if (opened === false) {
+            setNotice(copy('当前影片工作台有未保存内容，已取消切换。', 'The current film workspace has unsaved changes, so the switch was cancelled.'));
+            return;
+        }
+        setOpen(false);
     });
     const link = (project: MotionProject) => perform(async (id, owner) => {
         const verified = await motionWorkbenchRequest(sessionId, 'motionWorkbenchRegister', { projectPath: project.projectPath });
@@ -127,7 +132,7 @@ export function MotionArtifactPanel({ sessionId, mode = 'summary' }: MotionArtif
                     <Text numberOfLines={2} style={{ color: theme.colors.text, fontSize: 14, ...Typography.default('semiBold') }}>{project.title}</Text>
                     <Text style={{ color: theme.colors.textSecondary, fontSize: 11 }}>{copy('影片工程', 'Editable film project')}{project.modifiedAt > 0 ? ` · ${new Date(project.modifiedAt).toLocaleString()}` : ''}</Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                        <Button label={copy('打开工程', 'Open project')} icon="film-outline" testID={`motion-candidate-open:${project.projectId}`} disabled={busy || !connected} onPress={() => { void openProject(project); }} />
+                        <Button label={copy('打开影片工程机', 'Open film workspace')} icon="film-outline" testID={`motion-candidate-open:${project.projectId}`} disabled={busy || !connected} onPress={() => { void openProject(project); }} />
                         <Button label={associated ? copy('已关联本会话', 'Associated') : copy('关联到本会话', 'Associate with conversation')} icon="link-outline" selected={associated} testID={`motion-artifact-link:${project.projectId}`} disabled={busy || !connected || associated} onPress={() => { void link(project); }} />
                     </View>
                 </View>;
@@ -146,7 +151,7 @@ export function MotionArtifactPanel({ sessionId, mode = 'summary' }: MotionArtif
             <Text numberOfLines={2} style={{ color: theme.colors.text, fontSize: 13, ...Typography.default('semiBold') }}>{project.title}</Text>
             <Text style={{ color: theme.colors.textSecondary, fontSize: 11 }}>{copy('影片工程 · 保存在项目中', 'Editable film project · Saved in workspace')}</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 3 }}>
-                <Button label={copy('打开工程', 'Open project')} icon="film-outline" testID={`motion-artifact-open:${project.projectId}`} disabled={busy || !connected} onPress={() => { void openProject(project); }} />
+                <Button label={copy('打开影片工程机', 'Open film workspace')} icon="film-outline" testID={`motion-artifact-open:${project.projectId}`} disabled={busy || !connected} onPress={() => { void openProject(project); }} />
                 <Button label={copy('设为本次修改对象', 'Use as current edit target')} selected={workspace.reference?.motion?.projectId === project.projectId} testID={`motion-artifact-target:${project.projectId}`} disabled={busy || !connected} onPress={() => { void setTarget(project); }} />
                 <Button label={copy('移除会话关联', 'Remove conversation reference')} icon="unlink-outline" compact testID={`motion-artifact-unlink:${project.projectId}`} disabled={busy || !connected} onPress={() => { void unlink(project); }} />
             </View>
