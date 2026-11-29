@@ -1120,10 +1120,15 @@ class AgentSession internal constructor(
         }
     }
 
+    /** For each snapshot read under way, the events applied since it was asked for. Under [catalogLock]. */
+    private val snapshotWindows = ArrayList<MutableList<AgentEvent>>()
+
     private suspend fun readSnapshot() {
         reads.update { it + 1 }
         val span = Timing.begin("link.snapshot")
         val response = com.slopus.happy.connection.ResponseTiming()
+        val window = ArrayList<AgentEvent>()
+        catalogLock.withLock { snapshotWindows += window }
         try {
             val bootstrap = withContext(response) { client.decode<WireDesktopBootstrap>("GET", "/v0/bootstrap/desktop") }
             val decoded = Timing.now()
@@ -1133,10 +1138,14 @@ class AgentSession internal constructor(
             }
             bootstrapIdentity(bootstrap)
             team.bootstrap(bootstrap.teammates, bootstrap.profile)
-            catalogLock.withLock { catalogState.update { it.withBootstrap(bootstrap) } }
+            catalogLock.withLock {
+                snapshotWindows.removeAll { it === window }
+                catalogState.update { it.withBootstrap(bootstrap, window) }
+            }
             feedLibrary.bootstrap(bootstrap.feedUnread, bootstrap.cursor, bootstrap.health?.let(com.slopus.happy.feed.FeedCapabilities::of))
             span.end("send=${response.sent - span.startedAt} ${response.describe()} decode=${decoded - response.lastByte} apply=${Timing.now() - decoded}")
         } finally {
+            withContext(kotlinx.coroutines.NonCancellable) { catalogLock.withLock { snapshotWindows.removeAll { it === window } } }
             reads.update { it - 1 }
         }
     }
@@ -1165,9 +1174,11 @@ class AgentSession internal constructor(
                     if (event.type == AgentEvent.HELLO) {
                         Timing.mark("link.hello")
                         documents.streams.opened(event.data)
-                        feedLibrary.hello()
-                        val wasVerified = phaseState.value == SyncPhase.Verified
                         val hello = AgentHello.of(event)
+                        feedLibrary.hello(continues = hello.resumed && !hello.gap)
+                        val wasVerified = phaseState.value == SyncPhase.Verified
+                        // A fresh stream or a gap lives from the hello's cursor, lower or not.
+                        catalogLock.withLock { catalogState.update { it.withHello(hello) } }
                         helloDaemon = hello.daemonId
                         drainingState.value = hello.draining
                         statusState.value = AgentLinkStatus.Connected
@@ -1310,6 +1321,7 @@ class AgentSession internal constructor(
 
     private suspend fun apply(event: AgentEvent) {
         val stale = catalogLock.withLock {
+            snapshotWindows.forEach { it += event }
             val applied = catalogState.value.apply(event)
             catalogState.value = applied.catalog
             applied.stale

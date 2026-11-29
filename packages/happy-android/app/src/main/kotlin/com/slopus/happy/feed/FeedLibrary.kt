@@ -198,8 +198,14 @@ class FeedLibrary(
         }
 
     /** The stream's hello allows screen reads; later connects' automatic refresh stays in [connected]. */
-    fun hello(): Job = scope.launch {
+    /**
+     * The stream's hello. Cursors compare only within one unbroken stream: a fresh one or a gap
+     * ([continues] false) forgets the cursor the count was as of, so the snapshot read next is
+     * taken even when its cursor sorts lower (after the cluster's cutover, below every earlier one).
+     */
+    fun hello(continues: Boolean = true): Job = scope.launch {
         lock.withLock {
+            if (!continues) unreadCursor = null
             live = true
             readInitialLocked()
         }

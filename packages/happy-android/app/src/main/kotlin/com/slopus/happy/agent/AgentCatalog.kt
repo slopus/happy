@@ -117,10 +117,26 @@ data class AgentCatalog(
             // that way, as a cleared setting stays a setting with a null value.
             settings = bootstrap.userSettings?.let { mergeSettings(settings, it) } ?: settings,
             pendingSettings = pendingSettings,
-            cursor = bootstrap.cursor ?: cursor,
+            // The snapshot's cursor is taken whatever it sorts against the one held ([withHello]);
+            // an empty one (the cluster's event Redis unreachable) names no place, so the stream's stays.
+            cursor = bootstrap.cursor?.takeIf { it.isNotEmpty() } ?: cursor,
             loaded = true,
             userSettingsSupported = bootstrap.userSettings != null,
         )
+    }
+
+    /**
+     * The snapshot, and then again every event in [since] (those applied while it was read) past
+     * its cursor: the snapshot already holds those at or below it, and replaces the copies the
+     * newer ones left, so without them a newer change would be undone until its resource changed
+     * again. Replaying is free for the rest, which versions decide. An empty cursor covers nothing.
+     */
+    fun withBootstrap(bootstrap: WireDesktopBootstrap, since: List<AgentEvent>): AgentCatalog {
+        val covered = bootstrap.cursor?.takeIf { it.isNotEmpty() }
+        return since.fold(withBootstrap(bootstrap)) { catalog, event ->
+            val at = event.cursor
+            if (covered != null && at != null && at.isNotEmpty() && at <= covered) catalog else catalog.apply(event).catalog
+        }
     }
 
     /** A task as `POST /v0/tasks` or `GET /v0/tasks/:id` answered it, with the caller's membership. */
@@ -198,10 +214,23 @@ data class AgentCatalog(
         } ?: this
     }
 
+    /**
+     * A stream's `hello`. Cursors are ordered only within one unbroken stream: one that didn't
+     * resume the cursor sent (a fresh stream, or a gap) is live from its own cursor, which is
+     * taken even when it sorts below the one held. After the cluster's cutover a quiet tenant's
+     * head sorts below every cursor from before, and holding on to the greater one would meet a
+     * gap on every connect (`proofs/`, `Cursor.no_gap_loop`).
+     */
+    fun withHello(hello: AgentHello): AgentCatalog {
+        val start = hello.cursor?.takeIf { it.isNotEmpty() } ?: return this
+        return if (hello.resumed && !hello.gap) this else copy(cursor = start)
+    }
+
     /** [event] applied, for the kinds home shows; anything else leaves the catalog as it is. */
     fun apply(event: AgentEvent): Applied {
         val data = event.data
-        val moved = event.cursor?.let { copy(cursor = it) } ?: this
+        // Within the stream the cursor only moves forward: what is at or below it is already here.
+        val moved = event.cursor?.takeIf { it.isNotEmpty() && (cursor == null || it > cursor) }?.let { copy(cursor = it) } ?: this
         return when (event.type) {
             "project.created" -> moved.created(data["project"], "project")
             "workspace.created" -> moved.created(data["workspace"], "workspace")

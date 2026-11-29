@@ -92,6 +92,22 @@ class FeedTest {
         FeedLibrary(scope, routes, outbox, kept = { kept }, keep = { written += it }, now = { 77 })
 
     @Test
+    fun aNewStreamTakesTheSnapshotsCountWhateverItsCursorSortsAgainst(): Unit = runBlocking {
+        val feed = library(Routes(), IntentOutbox(scope, MemoryIntentStorage()))
+        feed.start()
+        feed.bootstrap(3, "0199aaaa-0000-7000-8000-000000000000", FeedCapabilities(true)).join()
+        eventually { feed.state.value.unread == 3 }
+        // Within one stream an older count is ignored.
+        feed.bootstrap(1, "0199a000-0000-7000-8000-000000000000", FeedCapabilities(true)).join()
+        assertEquals(3, feed.state.value.unread)
+        // After the cluster's cutover a quiet tenant's head sorts below every earlier cursor: a gap's
+        // new stream takes it, or the count would never move again.
+        feed.hello(continues = false).join()
+        feed.bootstrap(5, "00000000-0000-7000-8000-000000000000", FeedCapabilities(true)).join()
+        eventually { feed.state.value.unread == 5 }
+    }
+
+    @Test
     fun firstPageWaitsForHelloAndAvailabilityInEitherOrder(): Unit = runBlocking {
         val beforeHello = Routes()
         val first = library(beforeHello, IntentOutbox(scope, MemoryIntentStorage()))
