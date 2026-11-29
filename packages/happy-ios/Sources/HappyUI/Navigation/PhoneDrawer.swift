@@ -46,6 +46,9 @@ final class PhoneDrawer: NSObject {
     private(set) var shownId = Drawer.homeId
     private weak var shownRoot: UIViewController?
 
+    /// Over the floating toolbar, whose glass is drawn above the stack's views.
+    private static let depth: CGFloat = 10_000
+
     /// Where a stack keeps its drawer: it goes with the stack.
     private static var key: UInt8 = 0
 
@@ -175,14 +178,17 @@ final class PhoneDrawer: NSObject {
         settle(open: false, animated: animated, velocity: 0)
     }
 
-    /// Shown and laid out for the screen as it is now, still shut. Over
-    /// the window, so iOS 26's floating toolbar, drawn above the stack's
-    /// own views, stays under it too.
+    /// Shown and laid out for the screen as it is now, still shut. In the
+    /// stack's own view, so what it holds can present (the switcher's menu
+    /// finds no view controller to present from over the bare window), and
+    /// above everything there: iOS 26's floating toolbar is drawn over the
+    /// stack's other views, so it sits under the drawer only by depth.
     private func prepare() {
         guard let navigation, container.isHidden else { return }
-        let host: UIView = navigation.view.window ?? navigation.view
+        let host: UIView = navigation.view
         if container.superview !== host { host.addSubview(container) }
         container.frame = host.bounds
+        container.layer.zPosition = Self.depth
         host.bringSubviewToFront(container)
         container.isHidden = false
         layOut()
