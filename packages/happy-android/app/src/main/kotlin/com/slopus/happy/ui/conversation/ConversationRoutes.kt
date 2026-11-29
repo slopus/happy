@@ -307,6 +307,7 @@ internal fun AgentSession.makeConversation(
     onStarted = ::recordStart,
     address = { ChatAddress.of(catalog.value, agentId) },
     grouped = toolCallsGrouped,
+    partials = { client.messagePartials },
 )
 
 /** Which settings pages this connection has ([com.slopus.happy.ui.connection.SettingsLinks]): a link to any other reads as its words. */

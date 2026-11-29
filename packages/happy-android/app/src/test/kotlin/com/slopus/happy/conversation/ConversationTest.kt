@@ -193,6 +193,8 @@ class ConversationTest {
         kept: MutableMap<String, java.io.File> = HashMap(),
         grouped: MutableStateFlow<Boolean>? = null,
         makesBots: Boolean = true,
+        partials: Boolean = false,
+        clock: (() -> Long)? = null,
         created: (JsonObject) -> Unit = {},
     ) = Conversation(
         api = ConversationApi(null, agent.request, fileRequest = agent.fileRequest),
@@ -206,7 +208,7 @@ class ConversationTest {
         onTaskCreated = created,
         lane = StandardTestDispatcher(testScheduler),
         io = StandardTestDispatcher(testScheduler),
-        now = { 1000 },
+        now = clock ?: { 1000L },
         retryDelayMillis = 1,
         keeper = keeper,
         disk = StandardTestDispatcher(testScheduler),
@@ -219,6 +221,7 @@ class ConversationTest {
         attachmentRoute = route,
         keepAttachment = { id, file -> kept[id] = file },
         grouped = grouped,
+        partials = { partials },
     ).also { it.start() }
 
     private fun event(type: String, payload: String) = ConversationSignal.Event(type, Json.parseToJsonElement(payload).jsonObject)
@@ -465,6 +468,128 @@ class ConversationTest {
         assertEquals(reads + 1, agent.paths("GET").count { it.endsWith("/bootstrap") })
     }
 
+    private val thinkingRun = """{"agentId":"a1","run":{"id":"r1","status":"running","startedAt":5},"acceptedMessageIds":[]}"""
+
+    /** Thinking, then answering: reasoning in block 0, the answer in block 1. */
+    private fun thinking(reasoning: String = "", answer: String = "") =
+        """{"id":"m","role":"agent","createdAt":5,"content":[{"type":"reasoning","text":"$reasoning"},{"type":"text","text":"$answer"}],"metadata":{}}"""
+
+    private fun delta(block: Int, offset: Int, append: String, seq: Int, firstSeq: Int? = null) = event("message.delta",
+        """{"agentId":"a1","runId":"r1","messageId":"m","blockIndex":$block,"offset":$offset,"append":"$append","seq":$seq${firstSeq?.let { ",\"firstSeq\":$it" } ?: ""}}""")
+
+    private fun ConversationState.answer(): String? = rows.filterIsInstance<ConversationRow.Text>().firstOrNull()?.current
+
+    @Test fun `a lost delta its offset can't show is held, and a partial mends it without reading history`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent, partials = true, clock = { testScheduler.currentTime })
+        advanceUntilIdle()
+        signals.emit(event("run.started", thinkingRun))
+        signals.emit(event("message.created", """{"agentId":"a1","runId":"r1","message":${thinking()}}"""))
+        signals.emit(delta(0, 0, "Thinking", 1))
+        // Delta 2, " more", is lost. The answer starts its own block at offset 0, which fits any copy.
+        signals.emit(delta(1, 0, "Answer", 3))
+        runCurrent()
+        val reads = agent.paths("GET").count { it.endsWith("/bootstrap") }
+        // Never "Thinking" beside "Answer": the copy waits, as it was.
+        assertNull(chat.state.value.answer())
+        signals.emit(event("message.partial", """{"agentId":"a1","runId":"r1","message":${thinking("Thinking more")},"seq":2}"""))
+        runCurrent()
+        assertEquals("Answer", chat.state.value.answer())
+        assertTrue(chat.state.value.rows.filterIsInstance<ConversationRow.Reasoning>().isNotEmpty())
+        advanceUntilIdle()
+        assertEquals(reads, agent.paths("GET").count { it.endsWith("/bootstrap") })
+    }
+
+    @Test fun `a copy no partial mends is read from history once its grace has run out`() = runTest {
+        val agent = FakeAgent()
+        conversation(agent, partials = true, clock = { testScheduler.currentTime })
+        advanceUntilIdle()
+        signals.emit(event("run.started", thinkingRun))
+        signals.emit(event("message.created", """{"agentId":"a1","runId":"r1","message":${thinking()}}"""))
+        signals.emit(delta(0, 0, "Thinking", 1))
+        signals.emit(delta(1, 0, "Answer", 3))
+        runCurrent()
+        val reads = agent.paths("GET").count { it.endsWith("/bootstrap") }
+        testScheduler.advanceTimeBy(MessageStream.PARTIAL_GRACE_MS - 1)
+        runCurrent()
+        assertEquals(reads, agent.paths("GET").count { it.endsWith("/bootstrap") })
+        testScheduler.advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(reads + 1, agent.paths("GET").count { it.endsWith("/bootstrap") })
+    }
+
+    @Test fun `a run that ends on a dirty copy reads it again at once`() = runTest {
+        val agent = FakeAgent()
+        conversation(agent, partials = true, clock = { testScheduler.currentTime })
+        advanceUntilIdle()
+        signals.emit(event("run.started", thinkingRun))
+        signals.emit(event("message.created", """{"agentId":"a1","runId":"r1","message":${thinking()}}"""))
+        signals.emit(delta(0, 0, "Thinking", 1))
+        signals.emit(delta(1, 0, "Answer", 3))
+        runCurrent()
+        val reads = agent.paths("GET").count { it.endsWith("/bootstrap") }
+        signals.emit(event("run.finished", """{"agentId":"a1","run":{"id":"r1","status":"completed","startedAt":5,"endedAt":9}}"""))
+        testScheduler.advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(reads + 1, agent.paths("GET").count { it.endsWith("/bootstrap") })
+    }
+
+    @Test fun `replayed events never undo what streamed, and a deleted message stays gone`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent, partials = true)
+        advanceUntilIdle()
+        signals.emit(event("run.started", thinkingRun))
+        signals.emit(event("message.created", """{"agentId":"a1","runId":"r1","message":${thinking()}}"""))
+        signals.emit(delta(1, 0, "Hel", 1))
+        signals.emit(delta(1, 3, "lo", 2))
+        // A creation replayed after a reconnect, a merged range already held, a stale partial.
+        signals.emit(event("message.created", """{"agentId":"a1","runId":"r1","message":${thinking()}}"""))
+        signals.emit(delta(1, 0, "Hello", 2, firstSeq = 1))
+        signals.emit(event("message.partial", """{"agentId":"a1","runId":"r1","message":${thinking(answer = "Hel")},"seq":1}"""))
+        advanceUntilIdle()
+        assertEquals("Hello", chat.state.value.answer())
+        // A crashed inference is rerun: the old message goes, and nothing stale brings it back.
+        signals.emit(event("message.deleted", """{"agentId":"a1","runId":"r1","messageId":"m"}"""))
+        signals.emit(delta(1, 5, " there", 3))
+        signals.emit(event("message.partial", """{"agentId":"a1","runId":"r1","message":${thinking(answer = "Hello there")},"seq":3}"""))
+        signals.emit(event("message.updated", """{"agentId":"a1","runId":"r1","message":${thinking(answer = "Hello there")},"seq":3}"""))
+        advanceUntilIdle()
+        assertNull(chat.state.value.answer())
+        // Its own creation does, counting from 1 again.
+        signals.emit(event("message.created", """{"agentId":"a1","runId":"r1","message":${thinking()}}"""))
+        signals.emit(delta(1, 0, "Again", 1))
+        advanceUntilIdle()
+        assertEquals("Again", chat.state.value.answer())
+    }
+
+    @Test fun `the final copy wins over the partials and deltas that come after it`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent, partials = true)
+        advanceUntilIdle()
+        signals.emit(event("run.started", thinkingRun))
+        signals.emit(event("message.created", """{"agentId":"a1","runId":"r1","message":${thinking()}}"""))
+        signals.emit(delta(1, 0, "Hel", 1))
+        signals.emit(event("message.updated", """{"agentId":"a1","runId":"r1","message":${thinking(answer = "Hello.")},"seq":2}"""))
+        signals.emit(event("message.partial", """{"agentId":"a1","runId":"r1","message":${thinking(answer = "Hel")},"seq":1}"""))
+        signals.emit(delta(1, 3, "lo", 2))
+        signals.emit(event("run.finished", """{"agentId":"a1","run":{"id":"r1","status":"completed","startedAt":5,"endedAt":9}}"""))
+        signals.emit(event("message.partial", """{"agentId":"a1","runId":"r1","message":${thinking(answer = "Hel")},"seq":2}"""))
+        advanceUntilIdle()
+        assertEquals("Hello.", chat.state.value.rows.filterIsInstance<ConversationRow.Text>().single().text)
+    }
+
+    @Test fun `a partial is how a reconnect brings back what streamed meanwhile, even for a message never seen`() = runTest {
+        val agent = FakeAgent()
+        val chat = conversation(agent, partials = true)
+        advanceUntilIdle()
+        signals.emit(event("run.started", thinkingRun))
+        // The cluster keeps no deltas: after a reconnect the stream sends each streaming message's partial.
+        signals.emit(event("message.partial", """{"agentId":"a1","runId":"r1","message":${thinking("Hmm", "Half")},"seq":7}"""))
+        signals.emit(delta(1, 4, " way", 8))
+        advanceUntilIdle()
+        assertEquals("Half way", chat.state.value.answer())
+    }
+
     /** The cluster's cancelled question card (`messages/fixtures.json`): `answers: null` and a `status` the protocol has no place for. */
     private val cancelledCard: String = Json.parseToJsonElement(javaClass.classLoader!!.getResource("messages/fixtures.json")!!.readText())
         .jsonObject["invalid"]!!.jsonArray.first { it.jsonObject["name"]!!.jsonPrimitive.content == "cancelled question card from the cluster" }
@@ -532,8 +657,10 @@ class ConversationTest {
         val row = streaming.rows.single() as ConversationRow.Text
         val live = checkNotNull(row.live) { "a streaming block has its live words" }
         val before = live.content.value
-        for (word in listOf(" two", " **three**", "\n\n- four")) {
-            signals.emit(event("message.delta", """{"agentId":"a1","runId":"r1","messageId":"m","blockIndex":0,"append":${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive(word))}}"""))
+        var offset = "One".length
+        for ((index, word) in listOf(" two", " **three**", "\n\n- four").withIndex()) {
+            signals.emit(event("message.delta", """{"agentId":"a1","runId":"r1","messageId":"m","blockIndex":0,"offset":$offset,"seq":${index + 1},"append":${Json.encodeToString(kotlinx.serialization.json.JsonPrimitive(word))}}"""))
+            offset += word.length
         }
         advanceUntilIdle()
         // No new state: the bar, the composer and the list are given exactly what they had.
@@ -582,14 +709,16 @@ class ConversationTest {
         assertEquals(listOf("m:user", "o:user"), chat.state.value.rows.map { it.key })
     }
 
-    @Test fun `grow follows the API's delta rules`() {
+    @Test fun `a delta is laid on by the API's offset rules`() {
         val message = Message("m", "agent", 0, listOf(Block.Text("abc")))
-        assertEquals("abcd", (Conversation.grow(message, 0, 3, "d")!!.content[0] as Block.Text).text)
-        assertEquals("abc", (Conversation.grow(message, 0, 1, "bc")!!.content[0] as Block.Text).text)
-        assertEquals("abcde", (Conversation.grow(message, 0, 2, "cde")!!.content[0] as Block.Text).text)
-        assertNull(Conversation.grow(message, 0, 2, "x"))
-        assertNull(Conversation.grow(message, 0, 4, "x"))
-        assertNull(Conversation.grow(message, 1, 0, "x"))
+        fun grown(offset: Int, append: String, index: Int = 0) = MessageDelta("m", index, offset, append).applyTo(message)
+        assertEquals("abcd", (grown(3, "d")!!.content[0] as Block.Text).text)
+        assertEquals("abc", (grown(1, "bc")!!.content[0] as Block.Text).text)
+        assertEquals("abcde", (grown(2, "cde")!!.content[0] as Block.Text).text)
+        assertNull(grown(2, "x"))
+        assertNull(grown(4, "x"))
+        assertNull(grown(0, "x", index = 1))
+        assertNull(MessageDelta("other", 0, 3, "d").applyTo(message))
     }
 
     @Test fun `a send shows at once, is delivered under its id and leaves when echoed`() = runTest {

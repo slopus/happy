@@ -215,6 +215,12 @@ class Conversation(
     private val initialRead: suspend () -> Pair<Bootstrap, MessagesPage>? = { null },
     /** Group tool calls ([ToolSections]), as the phone's Appearance says; null keeps every call a row of its own. */
     private val grouped: StateFlow<Boolean>? = null,
+    /**
+     * Whether the computer sends `message.partial` (health's `capabilities.messagePartials`): a
+     * message that missed a delta then waits [MessageStream.PARTIAL_GRACE_MS] for one before
+     * history is read; without, history is read at once.
+     */
+    private val partials: () -> Boolean = { false },
 ) {
     /**
      * A send on its way: the person's [text], its pictures and its [files].
@@ -300,6 +306,12 @@ class Conversation(
     /** A person's long messages opened past their first lines ([toggleMessage]), by row key. */
     private val opened = HashSet<String>()
     private val messages = HashMap<String, Message>()
+    /**
+     * Each message against its stream ([MessageStream]): the `seq` its copy holds, the deltas held
+     * past a gap, a finished run, a deletion. The copy shown is [messages]'; a message with no entry
+     * is one read from history or kept, a copy without `seq`.
+     */
+    private val streams = HashMap<String, MessageStream>()
     private val pending = ArrayList<String>()
     private val outgoing = ArrayList<Outgoing>()
     private var agent: AgentInfo? = null
@@ -521,7 +533,7 @@ class Conversation(
      * with none, the last one before it; with none at all, a whole read.
      */
     private fun anchor(): String? {
-        if (unchecked) return null
+        if (unchecked || rereadWhole) return null
         val going = lastTurn()?.takeIf { running || runInfo[it]?.status == "running" }
         val finished = if (going != null) runs.subList(0, runs.indexOfFirst { it.first == going }) else runs
         return finished.asReversed().firstNotNullOfOrNull { run -> run.second.asReversed().firstNotNullOfOrNull { messages[it]?.serverId } }
@@ -576,6 +588,78 @@ class Conversation(
         publish { it.copy(loaded = true, hasMore = kept.hasMore, commands = kept.slashCommands ?: it.commands, syncedAt = kept.syncedAt ?: it.syncedAt) }
     }
 
+    /**
+     * Messages read from history, as `MessageStream` takes them: a whole copy without `seq`, and a
+     * finished run's settled. One deleted since stays deleted: its `message.created` comes after.
+     */
+    private fun followHistory(read: List<Run>) {
+        for (run in read) {
+            val finished = run.status != "running"
+            for (message in run.messages) {
+                if (message.localId) continue
+                val after = follow(message.id, MessageStream.Event.Updated(message, seq = null))
+                if (after is MessageStream.Deleted) forget(message.id)
+                else if (finished) follow(message.id, MessageStream.Event.RunFinished)
+            }
+        }
+    }
+
+    /**
+     * [event] for [id]'s stream; the copy it leaves is the one shown. A message with no stream yet
+     * starts from the copy shown, which came without `seq`.
+     */
+    private fun follow(id: String, event: MessageStream.Event): MessageStream {
+        val shown = messages[id]
+        val before = when (val stream = streams[id]) {
+            null -> shown?.let { MessageStream.Live(it, applied = null) }
+            is MessageStream.Live -> stream.copy(message = shown ?: stream.message)
+            is MessageStream.Settled -> stream.copy(message = shown ?: stream.message)
+            MessageStream.Deleted -> stream
+        }
+        val after = MessageStream.reduce(before, event, now())
+        streams[id] = after
+        after.message?.let { messages[id] = it }
+        return after
+    }
+
+    /** [id] leaves the conversation. */
+    private fun forget(id: String) {
+        messages.remove(id)
+        pending.remove(id)
+        runs.forEach { it.second.remove(id) }
+    }
+
+    private var rereading: Job? = null
+
+    /** A dirty message is being read again: the read is whole, so it holds that message whatever run it is in. */
+    private var rereadWhole = false
+
+    /**
+     * A message whose copy stopped fitting is read from history once that is due
+     * ([MessageStream.rereadDue]): its run finished first, or no partial mended it within the
+     * grace, or at once where the computer sends none.
+     */
+    private fun rereadWhenDue() {
+        val dirty = streams.values.mapNotNull { stream ->
+            when (stream) {
+                is MessageStream.Settled -> if (stream.dirty) 0L else null
+                is MessageStream.Live -> stream.dirtySince
+                MessageStream.Deleted -> null
+            }
+        }
+        if (dirty.isEmpty()) return
+        if (!partials() || streams.values.any { MessageStream.rereadDue(it, now()) }) {
+            rereadWhole = true
+            return reconcileSoon()
+        }
+        if (rereading?.isActive == true) return
+        val wait = dirty.min() + MessageStream.PARTIAL_GRACE_MS - now()
+        rereading = scope.launch(lane) {
+            delay(wait.coerceAtLeast(0))
+            rereadWhenDue()
+        }
+    }
+
     private fun putRun(run: Run) {
         runs += run.id to run.messages.mapTo(ArrayList()) { it.id }
         runInfo[run.id] = RunInfo.of(run)
@@ -583,7 +667,10 @@ class Conversation(
     }
 
     private fun adopt(start: Bootstrap, read: HistoryRead) {
-        if (read.anchor == null) unchecked = false
+        if (read.anchor == null) {
+            unchecked = false
+            rereadWhole = false
+        }
         agent = start.agent
         mode = picked ?: start.draft?.mode ?: start.mode ?: mode
         start.draft?.let { adoptDraft(it) }
@@ -610,7 +697,10 @@ class Conversation(
             runInfo.clear()
             messages.clear()
             read.runs.forEach(::putRun)
+            // Gone from history: forgotten, except what was deleted, which stays deleted.
+            streams.entries.removeAll { (id, stream) -> stream !is MessageStream.Deleted && id !in messages }
         }
+        followHistory(read.runs)
         pending.clear()
         for (message in start.pending) {
             messages[message.id] = message
@@ -683,6 +773,7 @@ class Conversation(
                     runs.addAll(0, older.map { run -> run.id to run.messages.mapTo(ArrayList()) { it.id } })
                     older.forEach { run -> runInfo[run.id] = RunInfo.of(run) }
                     older.forEach { run -> run.messages.forEach { messages[it.id] = it } }
+                    followHistory(older)
                 }
                 publish { it.copy(loadingOlder = false, hasMore = page.hasMore) }
                 keepSoon()
@@ -715,41 +806,51 @@ class Conversation(
     private fun receive(event: ConversationSignal.Event) {
         val payload = event.payload
         when (event.type) {
-            "message.created", "message.updated" -> {
+            "message.created", "message.updated", "message.partial" -> {
                 // One that fails the protocol's check is its placeholder; one with no ID to place it by comes with history.
                 val message = Message.decode(payload["message"], "").takeIf { it.id.isNotEmpty() } ?: return reconcileSoon()
-                messages[message.id] = message
+                val seq = payload["seq"].num?.toInt()
+                val after = follow(message.id, when (event.type) {
+                    "message.created" -> MessageStream.Event.Created(message)
+                    "message.updated" -> MessageStream.Event.Updated(message, seq)
+                    else -> MessageStream.Event.Partial(message, seq ?: return)
+                })
+                // Deleted: it stays gone until its own `message.created`.
+                if (after is MessageStream.Deleted) return
                 outgoing.removeAll { it.id == message.id }
                 uploads.clear(message.id)
                 val runId = payload["runId"].str
                 if (runId != null) place(message.id, runId)
                 else if (message.id !in pending && runs.none { message.id in it.second }) pending += message.id
+                rereadWhenDue()
             }
             "message.delta" -> {
                 val id = payload["messageId"].str ?: return
                 val index = payload["blockIndex"].num?.toInt() ?: return
                 val append = payload["append"].str ?: return
-                val message = messages[id]
+                val offset = payload["offset"].num?.toInt() ?: return
                 // A placeholder has no blocks to grow: the message's update is checked again.
-                if (message?.undisplayable != null) return
-                val grown = message?.let { grow(it, index, payload["offset"].num?.toInt(), append) }
-                if (grown == null) {
-                    reconcileSoon()
+                if (messages[id]?.undisplayable != null) return
+                val before = streams[id]
+                val shown = messages[id]
+                val after = follow(id, MessageStream.Event.Delta(MessageDelta(id, index, offset, append, payload["seq"].num?.toInt(), payload["firstSeq"].num?.toInt())))
+                val grown = after.message
+                if (after !is MessageStream.Live || grown == null || grown === shown) {
+                    rereadWhenDue()
                     return
                 }
-                messages[id] = grown
                 val placed = payload["runId"].str?.let { place(id, it) } == true
-                // Words for a block that already streams in its row go to that row alone: no new state.
-                if (!placed && builder.grow(grown, index)) {
+                // This delta alone, on its block: words for a block that already streams in its row go to that row alone, no new state.
+                val alone = (before as? MessageStream.Live)?.buffered.isNullOrEmpty()
+                if (!placed && alone && builder.grow(grown, index)) {
                     keepSoon()
                     return
                 }
             }
             "message.deleted" -> {
                 val id = payload["messageId"].str ?: return
-                messages.remove(id)
-                pending.remove(id)
-                runs.forEach { it.second.remove(id) }
+                follow(id, MessageStream.Event.Deleted)
+                forget(id)
             }
             "run.started" -> {
                 val run = payload["run"].obj ?: return
@@ -762,7 +863,7 @@ class Conversation(
             "run.boundary" -> {
                 val run = payload["startedRun"].obj ?: return
                 // The steered run ended: when, and why.
-                finish(payload["finishedRun"].obj)
+                finish(payload["finishedRun"].obj)?.let(::settle)
                 accept(payload["acceptedMessageIds"].strings(), run["id"].str ?: return)
                 activeRunStartedAt = run["startedAt"].long
                 running = true
@@ -770,7 +871,7 @@ class Conversation(
             }
             "run.finished" -> {
                 val run = payload["run"].obj
-                finish(run)
+                finish(run)?.let(::settle)
                 // A standalone run was stored finished, beside any turn going on, which goes on.
                 if (run?.let(Run::standalone) != true) {
                     activeRunStartedAt = null
@@ -831,10 +932,17 @@ class Conversation(
 
     private fun kotlinx.serialization.json.JsonElement?.strings(): List<String> = arr.orEmpty().mapNotNull { it.str }
 
-    /** A run ended, as [run] says, else the newest one: no longer running. */
-    private fun finish(run: JsonObject?) {
-        val id = run?.get("id").str ?: lastTurn() ?: return
+    /** A run ended, as [run] says, else the newest one: no longer running. Its ID. */
+    private fun finish(run: JsonObject?): String? {
+        val id = run?.get("id").str ?: lastTurn() ?: return null
         runInfo[id] = run?.let { RunInfo.of(it, "completed") } ?: runInfo[id]?.copy(status = "completed") ?: RunInfo("completed", null)
+        return id
+    }
+
+    /** [runId] finished: its messages take no more deltas or partials, and one left dirty is read again. */
+    private fun settle(runId: String) {
+        runs.firstOrNull { it.first == runId }?.second?.toList()?.forEach { follow(it, MessageStream.Event.RunFinished) }
+        rereadWhenDue()
     }
 
     /** Opens a finished turn on its work, or folds it again. */
@@ -1932,32 +2040,6 @@ class Conversation(
             is AgentConnectionException -> Problem.Link(e.reason)
             is ConversationApiException -> e.message?.takeIf { it.isNotBlank() }?.let(Problem::Said) ?: Problem.Refused(e.status)
             else -> e.message?.takeIf { it.isNotBlank() }?.let(Problem::Said) ?: Problem.Unknown
-        }
-
-        /**
-         * `message.delta` applied exactly as the API says (offsets in UTF-16
-         * units, which Kotlin strings are), or null where the message must
-         * be read again.
-         */
-        fun grow(message: Message, index: Int, offset: Int?, append: String): Message? {
-            val block = message.content.getOrNull(index) ?: return null
-            val current = when (block) {
-                is Block.Text -> block.text
-                is Block.Reasoning -> block.text
-                else -> return null
-            }
-            val at = offset ?: current.length
-            if (current.length < at) return null
-            val after = current.substring(at)
-            val grown = when {
-                after.isEmpty() -> current + append
-                after.length >= append.length -> return if (after.startsWith(append)) message else null
-                append.startsWith(after) -> current + append.substring(after.length)
-                else -> return null
-            }
-            val content = message.content.toMutableList()
-            content[index] = if (block is Block.Reasoning) Block.Reasoning(grown) else Block.Text(grown)
-            return message.copy(content = content)
         }
     }
 }
