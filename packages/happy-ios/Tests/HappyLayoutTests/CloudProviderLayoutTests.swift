@@ -101,6 +101,23 @@ final class CloudProviderLayoutTests: XCTestCase {
         XCTAssertEqual(CloudProviderButtonLayout.width(label: label), 2 * (20 + 12 + 190 + 16 - 102), "the others' rule alone is narrower")
     }
 
+    /// Apple's logo file is as tall as the button, in its own proportions
+    /// (31 by 44), centred on the mark's square: the logo stands in the
+    /// marks' column and its padding ends before the words.
+    func testApplesLogoFileIsAsTallAsTheButtonOnTheMarksColumn() {
+        for width: CGFloat in [280, 200] {
+            let layout = CloudProviderButtonLayout(size: CGSize(width: width, height: 50), label: CGSize(width: 150, height: 22), endMargin: 0.08)
+            XCTAssertEqual(layout.logo.height, 50)
+            XCTAssertEqual(layout.logo.minY, 0)
+            XCTAssertEqual(layout.logo.width, 31 * 50 / 44, accuracy: 0.0001)
+            XCTAssertEqual(layout.logo.midX, layout.mark.midX, accuracy: 0.0001)
+            XCTAssertGreaterThanOrEqual(layout.logo.minX, 0, "uncropped at \(width)")
+            XCTAssertLessThanOrEqual(layout.logo.maxX, layout.label.minX, "clear of the words at \(width)")
+        }
+        XCTAssertEqual(CloudProviderButtonLayout(size: CGSize(width: 280, height: 50), label: CGSize(width: 150, height: 22)).logo.minX,
+                       48 - 31 * 50 / 44 / 2, accuracy: 0.0001)
+    }
+
     /// Too narrow: the padding holds and the words are cut.
     func testANarrowButtonKeepsItsPadding() {
         let layout = CloudProviderButtonLayout(size: CGSize(width: 200, height: 50), label: CGSize(width: 180, height: 22))

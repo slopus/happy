@@ -7,8 +7,8 @@ import CoreGraphics
 public enum CloudSignInProvider: CaseIterable, Sendable {
     case apple, google, github, email
 
-    /// Nil for Apple's, whose logo is Apple's own artwork (the SF Symbol
-    /// `apple.logo`), never a redrawn one.
+    /// Nil for Apple's, whose logo is Apple's own file
+    /// (`CloudProviderButtonLayout.logo`), never a redrawn one.
     public var mark: CloudProviderMark? {
         switch self {
         case .apple: nil
@@ -98,10 +98,18 @@ public struct CloudProviderButtonLayout: Equatable, Sendable {
         public static let padding: CGFloat = 16
         /// How far left of the middle the mark starts.
         public static let lead: CGFloat = 102
+        /// Sign in with Apple's logo file, "Logo - SIWA - Left-aligned -
+        /// Black - Medium" (Apple Design Resources), as Apple draws it for
+        /// a 44 tall button: the logo in the middle of its own padding.
+        public static let appleLogoFile = CGSize(width: 31, height: 44)
     }
 
     public var mark: CGRect
     public var label: CGRect
+    /// Where Apple's logo file goes, by Apple's rules for a custom button:
+    /// as tall as the button, uncropped, with no padding added, centred on
+    /// the mark's square so it stands in the marks' column.
+    public var logo: CGRect
 
     /// The narrowest the button can be with `label` on one line: wide
     /// enough for each of the start's two rules with each of the end's.
@@ -122,5 +130,8 @@ public struct CloudProviderButtonLayout: Equatable, Sendable {
         let end = max(Metrics.padding, size.width * endMargin)
         let labelWidth = min(ceil(label.width), max(0, size.width - end - labelX))
         self.label = CGRect(x: labelX, y: ((size.height - ceil(label.height)) / 2).rounded(), width: labelWidth, height: ceil(label.height))
+        let file = Metrics.appleLogoFile
+        let logoWidth = file.width * size.height / file.height
+        logo = CGRect(x: mark.midX - logoWidth / 2, y: 0, width: logoWidth, height: size.height)
     }
 }

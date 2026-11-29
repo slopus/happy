@@ -359,7 +359,11 @@ private func dressCloudScreen(_ controller: UIViewController, gradient: GrainGra
 /// Use Happy Cloud is (`CloudWelcomeLayout`).
 ///
 /// The four are one set of pills (`CloudProviderButton`), the accounts
-/// service's sign-in page's, their marks in one column.
+/// service's sign-in page's, their marks in one column. From a tap on
+/// Apple's, Google's or GitHub's until that sign-in ends, its pill spins
+/// and all four are off (`signingIn`): through the provider's sheet and
+/// the accounts service, and on success until the next screen has taken
+/// the welcome's place. Cancelled or failed, they are back as they were.
 ///
 /// - Sign in with Apple: Sign in with Apple, then `POST /v1/auth/native`.
 /// - Continue with Google: Google's own sign-in, then `POST /v1/auth/native`
@@ -398,8 +402,19 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
     private var taps = CloudLogoTaps()
     private var browser: ASWebAuthenticationSession?
     private var apple: CloudApple?
-    private var signingInWithGoogle = false
-    private var signingInWithGitHub = false
+    /// The sign-in running, its pill spinning and all four off; nil when
+    /// none is.
+    private(set) var signingIn: CloudSignInProvider? {
+        didSet {
+            for button in [appleButton, google, github, email] {
+                button.isBusy = button.provider == signingIn
+                button.isEnabled = signingIn == nil
+            }
+        }
+    }
+    /// Signed in, the pill spinning until the welcome goes; should the
+    /// welcome come back instead, that sign-in is over.
+    private var signedIn = false
     /// Where the test account's and email's sign-ins go; the tests' fake
     /// accounts.
     var http: any HTTPTransport = NoRedirectURLSessionTransport()
@@ -429,7 +444,7 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
         google.onTap = { [weak self] in Task { await self?.signInWithGoogle() } }
         github.onTap = { [weak self] in Task { await self?.signInWithGitHub() } }
         email.onTap = { [weak self] in
-            guard let self else { return }
+            guard let self, signingIn == nil else { return }
             say(nil)
             CloudScreens.pushTyping(CloudEmailViewController(context: context, http: http), on: navigationController)
         }
@@ -442,6 +457,10 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         if !isMovingToParent { view.window?.endEditing(true) }
+        if signedIn {
+            signedIn = false
+            signingIn = nil
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -508,38 +527,24 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
     }
 
     private func signInWithApple() async {
-        guard apple == nil else { return }
-        say(nil)
-        let apple = CloudApple(anchor: view)
-        self.apple = apple
-        defer { self.apple = nil }
-        do {
+        await signIn(with: .apple) {
+            let apple = CloudApple(anchor: view)
+            self.apple = apple
+            defer { self.apple = nil }
             let identity = try await apple.signIn()
             CloudScreens.appleName = identity.name ?? CloudScreens.appleName
-            let account = try await CloudAccount.signIn(provider: "apple", idToken: identity.idToken, nonce: identity.nonce,
-                                                        authorizationCode: identity.authorizationCode, name: identity.name)
-            CloudScreens.signedIn(account, context: context, from: self)
-        } catch OAuthError.cancelled {
-        } catch {
-            say(Strings.HappyCloud.failure(error))
+            return try await CloudAccount.signIn(provider: "apple", idToken: identity.idToken, nonce: identity.nonce,
+                                                 authorizationCode: identity.authorizationCode, name: identity.name)
         }
     }
 
     /// Google's own sign-in, then the accounts service with the nonce its ID
-    /// token was bound to, as Apple's; cancelling it says nothing.
+    /// token was bound to, as Apple's.
     private func signInWithGoogle() async {
-        guard !signingInWithGoogle else { return }
-        signingInWithGoogle = true
-        defer { signingInWithGoogle = false }
-        say(nil)
-        do {
+        await signIn(with: .google) {
             let identity = try await CloudGoogle.signIn(presenting: self)
-            let account = try await CloudAccount.signIn(provider: "google", idToken: identity.idToken, nonce: identity.nonce,
-                                                        authorizationCode: nil, name: nil)
-            CloudScreens.signedIn(account, context: context, from: self)
-        } catch OAuthError.cancelled {
-        } catch {
-            say(Strings.HappyCloud.failure(error))
+            return try await CloudAccount.signIn(provider: "google", idToken: identity.idToken, nonce: identity.nonce,
+                                                 authorizationCode: nil, name: nil)
         }
     }
 
@@ -548,19 +553,29 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
     /// account can be picked, and iOS asks no "wants to use … to sign in"
     /// first. Passwords and passkeys still fill.
     private func signInWithGitHub() async {
-        guard !signingInWithGitHub else { return }
-        signingInWithGitHub = true
-        defer { signingInWithGitHub = false }
-        say(nil)
-        do {
+        await signIn(with: .github) {
             let request = try CloudAccount.request(provider: "github")
             let callback = try await CloudBrowser.authenticate(request.url, anchor: self, ephemeral: true) { self.browser = $0 }
-            let account = try await CloudAccount.signIn(request, callback: callback)
+            return try await CloudAccount.signIn(request, callback: callback)
+        }
+    }
+
+    /// One sign-in with `provider`, its pill spinning and the others off
+    /// throughout; none while another runs. Cancelling it says nothing.
+    func signIn(with provider: CloudSignInProvider, _ attempt: @MainActor () async throws -> CloudAccount) async {
+        guard signingIn == nil else { return }
+        signingIn = provider
+        say(nil)
+        do {
+            let account = try await attempt()
+            signedIn = true
             CloudScreens.signedIn(account, context: context, from: self)
+            return
         } catch OAuthError.cancelled {
         } catch {
             say(Strings.HappyCloud.failure(error))
         }
+        signingIn = nil
     }
 
     /// A failure in the note's place, over the buttons; nil clears it.
@@ -1190,32 +1205,36 @@ enum CloudGoogle {
 /// column.
 ///
 /// Sign in with Apple's keeps to Apple's rules for a custom button (Human
-/// Interface Guidelines, Sign in with Apple): white with black ink on the
-/// light sky and black with white ink on the dark (`Palette.cloudApple*`),
-/// Apple's own logo (the SF Symbol `apple.logo`) and its words at 43% of
-/// the height (`TextStyles.cloudAppleButton`), at least 8% clear at the end.
+/// Interface Guidelines, Sign in with Apple): white with black ink on
+/// both skies (`Palette.cloudApple*`), Apple's own logo file, as tall as
+/// the button and centred on the marks' column, its words the others',
+/// at least 8% clear at the end.
+///
+/// While its sign-in runs (`isBusy`) a spinner in the ink takes the
+/// mark's place; nothing else moves.
 final class CloudProviderButton: UIControl {
     let provider: CloudSignInProvider
     let label: StyledLabel
-    /// The mark's square, in the four's column; Apple's logo is centred in it.
+    /// The provider's mark in its square, or Apple's logo file
+    /// (`CloudProviderButtonLayout.logo`).
     let mark: UIView
+    let spinner = UIActivityIndicatorView(style: .medium)
     var onTap: (() -> Void)?
 
     private var fill: ColorToken { provider == .apple ? Palette.cloudApplePill : Palette.cloudPill }
+    private var ink: ColorToken { provider == .apple ? Palette.cloudAppleInk : Palette.startText }
 
     init(_ provider: CloudSignInProvider, title: String, identifier: String) {
         self.provider = provider
         if let drawn = provider.mark {
             mark = CloudProviderMarkView(drawn)
-            label = StyledLabel(style: TextStyles.cloudProviderButton, color: Palette.startText, lines: 1)
         } else {
-            let logo = UIImageView(image: UIImage(systemName: "apple.logo", withConfiguration: UIImage.SymbolConfiguration(
-                pointSize: TextStyles.cloudAppleButton.size, weight: .semibold)))
-            logo.contentMode = .center
-            logo.tintColor = UIColor(Palette.cloudAppleInk)
-            mark = logo
-            label = StyledLabel(style: TextStyles.cloudAppleButton, color: Palette.cloudAppleInk, lines: 1)
+            // "Logo - SIWA - Left-aligned - Black - Medium.pdf", unaltered,
+            // from Apple Design Resources:
+            // https://devimages-cdn.apple.com/design/resources/download/Logo-Sign-in-with-Apple.dmg
+            mark = UIImageView(image: .happy("SignInWithAppleLogo"))
         }
+        label = StyledLabel(style: TextStyles.cloudProviderButton, color: provider == .apple ? Palette.cloudAppleInk : Palette.startText, lines: 1)
         super.init(frame: .zero)
         accessibilityIdentifier = identifier
         isAccessibilityElement = true
@@ -1223,8 +1242,11 @@ final class CloudProviderButton: UIControl {
         accessibilityTraits = .button
         layer.borderWidth = 1
         layer.cornerCurve = .continuous
+        // The logo file's own white padding stays inside the round ends.
+        clipsToBounds = provider == .apple
         label.string = title
-        for view in [mark, label] as [UIView] {
+        spinner.hidesWhenStopped = true
+        for view in [mark, label, spinner] as [UIView] {
             view.isUserInteractionEnabled = false
             addSubview(view)
         }
@@ -1240,8 +1262,26 @@ final class CloudProviderButton: UIControl {
 
     @objc func tapped() { onTap?() }
 
-    /// Pressed: the page's hover colours (Apple's keeps its black or white)
-    /// and its 0.99.
+    /// Its sign-in running: the spinner where the mark was.
+    var isBusy = false {
+        didSet {
+            mark.isHidden = isBusy
+            if isBusy { spinner.startAnimating() } else { spinner.stopAnimating() }
+            applyEnabled()
+        }
+    }
+
+    /// Off while any sign-in runs: its mark and words half seen, but for
+    /// the one running; the pill itself stays as it is (Apple's white).
+    override var isEnabled: Bool { didSet { applyEnabled() } }
+
+    private func applyEnabled() {
+        for view in [mark, label] { view.alpha = isEnabled || isBusy ? 1 : 0.5 }
+        accessibilityTraits = isEnabled ? .button : [.button, .notEnabled]
+    }
+
+    /// Pressed: the page's hover colours (Apple's keeps its white) and its
+    /// 0.99.
     override var isHighlighted: Bool {
         didSet {
             applyColors()
@@ -1252,6 +1292,7 @@ final class CloudProviderButton: UIControl {
     private func applyColors() {
         backgroundColor = UIColor(isHighlighted && provider != .apple ? Palette.cloudPillPressed : fill).resolvedColor(with: traitCollection)
         layer.borderColor = UIColor(isHighlighted ? Palette.cloudPillLinePressed : Palette.cloudPillLine).resolvedColor(with: traitCollection).cgColor
+        spinner.color = UIColor(ink).resolvedColor(with: traitCollection)
     }
 
     private var labelSize: CGSize { label.measurable.size(fitting: .greatestFiniteMagnitude) }
@@ -1264,7 +1305,8 @@ final class CloudProviderButton: UIControl {
         super.layoutSubviews()
         layer.cornerRadius = bounds.height / 2
         let layout = CloudProviderButtonLayout(size: bounds.size, label: labelSize, endMargin: provider.endMargin)
-        mark.setLayoutFrame(layout.mark)
+        mark.setLayoutFrame(provider.mark == nil ? layout.logo : layout.mark)
+        spinner.setLayoutFrame(layout.mark)
         label.setLayoutFrame(layout.label)
     }
 }
