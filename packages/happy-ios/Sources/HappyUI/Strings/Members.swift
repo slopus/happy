@@ -21,7 +21,7 @@ extension Strings {
         static let remove = "Remove from Server"
         static let actionFailed = "Not changed"
         static let lastOwner = "The server needs another owner first."
-        static let changed = "Someone changed this meanwhile. It now shows what is there."
+        static let changed = "Someone else changed this meanwhile. Check it and try again."
 
         /// "Owner · Design, Finance", or "Member" for someone in no team
         /// of the server's own.
@@ -57,6 +57,9 @@ extension Strings {
         static let missing = "This team was deleted"
         static let builtIn = "Built in"
         static let notHeld = "It gives what you don’t hold."
+        static let notHeldNote = "It gives what you don’t hold, so you can’t change who is in it or delete it."
+        /// A row a tap chooses, as VoiceOver says it.
+        static func choice(_ name: String, picked: Bool) -> String { picked ? "\(name), selected" : name }
         static let everyone = "Everyone on the server"
         static let none = "No teams of the server’s own yet"
         static let newTeam = "New Team"

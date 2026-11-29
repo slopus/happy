@@ -66,7 +66,10 @@ class DirectoryPageViewController: SettingsPageViewController {
     }
 
     /// What the reader may do changed (their permissions were read).
-    func accessChanged() { changed() }
+    func accessChanged() {
+        directory.retry()
+        changed()
+    }
 
     /// The page's bar buttons, as what it shows and allows says.
     func updateBar() {}
@@ -130,6 +133,30 @@ class DirectoryPageViewController: SettingsPageViewController {
         navigationController?.pushViewController(UserProfileViewController(session: session, user: user), animated: true)
     }
 
+    /// Whether the page is on screen: what a write answers after the
+    /// reader left is said nowhere, and nothing is pushed or popped.
+    var onScreen: Bool { viewIfLoaded?.window != nil }
+
+    /// A refusal, said where the page is still on screen.
+    func refused(_ title: String, _ error: any Error, missing: String = Strings.Members.gone) {
+        guard onScreen else { return }
+        Alerts.show(title, Self.words(error, missing: missing), on: self)
+    }
+
+    /// Off the stack, what was before it showing, as when what it shows
+    /// was deleted; nothing where the reader already left it.
+    func leave() {
+        guard let navigation = navigationController, let index = navigation.viewControllers.firstIndex(of: self), index > 0 else { return }
+        navigation.popToViewController(navigation.viewControllers[index - 1], animated: true)
+    }
+
+    /// An action sheet pointing at row `id`, as on iPad it must.
+    func present(sheet: UIAlertController, at id: String) {
+        sheet.popoverPresentationController?.sourceView = scroll
+        sheet.popoverPresentationController?.sourceRect = titleFrame(id) ?? CGRect(x: scroll.bounds.midX, y: scroll.bounds.midY, width: 0, height: 0)
+        present(sheet, animated: true)
+    }
+
     static func spinner() -> UIView {
         let spinner = UIActivityIndicatorView(style: .medium)
         spinner.startAnimating()
@@ -144,14 +171,14 @@ class DirectoryPageViewController: SettingsPageViewController {
     }
 
     /// The server's words for a refusal, or ours where it gave none.
-    static func words(_ error: any Error) -> String {
+    static func words(_ error: any Error, missing: String = Strings.Members.gone) -> String {
         switch error {
         case TeamChangeRefusal.changed: return Strings.Members.changed
         case TeamChangeRefusal.builtIn: return Strings.Teams.builtInNote
         case TeamChangeRefusal.lastOwner: return Strings.Members.lastOwner
         case TeamChangeRefusal.notAllowed(let message): return message ?? Strings.Members.notAllowedChange
         case TeamChangeRefusal.refused(let message?): return message
-        case TeamChangeRefusal.notFound: return Strings.Members.gone
+        case TeamChangeRefusal.notFound: return missing
         case TeamInviteRefusal.emailNotConfigured: return Strings.Invites.noEmail
         case TeamInviteRefusal.refused(let message?): return message
         case TeamInviteRefusal.unsupported: return Strings.CloudOnboarding.invitesOnWeb

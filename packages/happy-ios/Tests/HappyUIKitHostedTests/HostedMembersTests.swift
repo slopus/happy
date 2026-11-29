@@ -9,23 +9,31 @@ import XCTest
 /// A Happy Cloud server with three people (Me, an owner; Ada, in Design;
 /// Bo, invited, not here yet), Design among its teams and one pending
 /// invite. `manager` says whether the reader may manage members and
-/// teams. Every write is kept, `METHOD /path`.
+/// teams; `owner` whether they are an owner too, holding everything, or
+/// hold only `content.write`, which Design gives more than. Every write is
+/// kept, `METHOD /path`, with the version it sent.
 private actor MembersTransport: AgentTransport {
     let manager: Bool
+    let owner: Bool
     private(set) var writes: [String] = []
+    private(set) var versions: [String?] = []
     private var adaTeams = ["design"]
 
-    init(manager: Bool) { self.manager = manager }
+    init(manager: Bool, owner: Bool) {
+        self.manager = manager
+        self.owner = owner
+    }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         func ok(_ text: String) -> HTTP1Response { HTTP1Response(status: 200, body: Data(text.utf8)) }
-        if method != "GET" { writes.append("\(method) \(path)") }
+        if method != "GET" { writes.append("\(method) \(path)"); versions.append(headers["If-Match"]) }
         switch (method, path) {
         case ("GET", "/v0/bootstrap/desktop"):
             return ok(#"{"cursor":"c","profile":{"userId":"me","name":"Me"},"projects":[],"workspaces":[],"health":{"ok":true}}"#)
         case ("GET", "/v0/permissions"):
-            return ok(manager ? #"{"owner":true,"teams":["owners","members"],"granted":["teams.manage","members.manage"]}"#
-                              : #"{"owner":false,"teams":["members"],"granted":["content.write"]}"#)
+            return ok(!manager ? #"{"owner":false,"teams":["members"],"granted":["content.write"]}"#
+                      : owner ? #"{"owner":true,"teams":["owners","members"],"granted":["teams.manage","members.manage"]}"#
+                      : #"{"owner":false,"teams":["members","admins"],"granted":["teams.manage","members.manage","content.write"]}"#)
         case ("GET", "/v0/members"):
             let teams = adaTeams.map { "\"\($0)\"" }.joined(separator: ",")
             return ok(#"""
@@ -48,10 +56,15 @@ private actor MembersTransport: AgentTransport {
             {"team":{"id":"design","kind":"custom","name":"Design","people":["acc-ada"],"teams":[],"memberCount":1,"version":"4"},
              "members":[{"accountId":"acc-ada","userId":"ada","name":"Ada Lovelace","via":["design"]}]}
             """#)
-        case ("PUT", "/v0/members/acc-ada/teams"):
-            let sent = (try? JSONValue.decode(body ?? Data()))?["teams"]?.arrayValue?.compactMap(\.stringValue) ?? []
-            adaTeams = sent
-            return ok(#"{"member":{"accountId":"acc-ada","teams":[\#(sent.map { "\"\($0)\"" }.joined(separator: ","))],"owner":false}}"#)
+        case ("PUT", "/v0/teams/research/people/acc-ada"):
+            adaTeams.append("research")
+            return ok(#"""
+            {"team":{"id":"research","kind":"custom","name":"Research","people":["acc-ada"],"teams":[],"memberCount":1,"version":"3"},
+             "members":[{"accountId":"acc-ada","userId":"ada","name":"Ada Lovelace","via":["research"]}]}
+            """#)
+        case ("DELETE", "/v0/teams/design"):
+            // Version 4 is current: anything older lost a race.
+            return headers["If-Match"] == "4" ? ok("{}") : HTTP1Response(status: 409, body: Data(#"{"code":"conflict","error":"Changed."}"#.utf8))
         default:
             if path.hasPrefix("/v0/users?ids=") { return ok(#"{"users":[{"id":"ada","name":"Ada Lovelace","photo":null},{"id":"me","name":"Me","photo":null}]}"#) }
             return HTTP1Response(status: 404, body: Data(#"{"error":"Not here.","code":"not_found"}"#.utf8))
@@ -64,8 +77,8 @@ private actor MembersTransport: AgentTransport {
 
 @MainActor
 final class HostedMembersTests: XCTestCase {
-    private func rig(manager: Bool) async throws -> (Session, MembersTransport) {
-        let transport = MembersTransport(manager: manager)
+    private func rig(manager: Bool, owner: Bool = true) async throws -> (Session, MembersTransport) {
+        let transport = MembersTransport(manager: manager, owner: owner)
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "members-test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
             agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in transport })
@@ -130,8 +143,9 @@ final class HostedMembersTests: XCTestCase {
         XCTAssertTrue(navigation.topViewController is UserProfileViewController)
     }
 
-    /// A tap on a team puts them in it or takes them out, at once, with
-    /// the whole set of their teams.
+    /// A tap on a team puts them in it or takes them out, at once, that
+    /// team alone: their other teams, as someone else may have changed
+    /// them, are left as they are.
     func testAMemberPageChangesTheirTeams() async throws {
         let (session, transport) = try await rig(manager: true)
         let page = MemberViewController(session: session, accountId: "acc-ada", name: "Ada Lovelace")
@@ -143,7 +157,7 @@ final class HostedMembersTests: XCTestCase {
         page.tapRow("member-team-research")
         try await until { page.saving.isEmpty && page.shownRow("member-team-research")?.valueView is UIImageView }
         let writes = await transport.writes
-        XCTAssertEqual(writes, ["PUT /v0/members/acc-ada/teams"])
+        XCTAssertEqual(writes, ["PUT /v0/teams/research/people/acc-ada"])
         XCTAssertEqual(page.shownRow("member-head")?.subtitle?.hasPrefix("Design, Research"), true)
     }
 
@@ -165,6 +179,44 @@ final class HostedMembersTests: XCTestCase {
         XCTAssertNotNil(page.shownRow("team-rename"))
         XCTAssertNotNil(page.shownRow("team-add-people"))
         XCTAssertNotNil(page.shownRow("team-delete"))
+    }
+
+    /// Someone who manages teams but isn't an owner gives only what they
+    /// hold: Design, giving `zones.manage`, is locked, Research isn't; they
+    /// may still rename Design, as renaming gives nothing.
+    func testADelegatedManagerGivesOnlyWhatTheyHold() async throws {
+        let (session, _) = try await rig(manager: true, owner: false)
+        let member = MemberViewController(session: session, accountId: "acc-ada", name: "Ada Lovelace")
+        let navigation = try await host(member)
+        try await until { member.shownRow("member-team-research") != nil && session.permissions != nil }
+        XCTAssertNil(member.shownRow("member-team-design")?.action)
+        XCTAssertEqual(member.shownRow("member-team-design")?.subtitle, "It gives what you don’t hold.")
+        XCTAssertNotNil(member.shownRow("member-team-research")?.action)
+        XCTAssertNil(member.shownRow("member-owner")?.toggled, "only an owner")
+        XCTAssertNotNil(member.shownRow("member-remove"), "Ada isn't an owner")
+
+        let team = TeamViewController(session: session, team: Team(id: "design", name: "Design"))
+        navigation.pushViewController(team, animated: false)
+        try await until { team.shownRow("team-person-acc-ada") != nil && team.shownRow("team-rename") != nil }
+        XCTAssertNil(team.shownRow("team-add-people"))
+        XCTAssertNil(team.shownRow("team-delete"))
+        XCTAssertEqual(team.shownRow("team-person-acc-ada")?.footer, "It gives what you don’t hold, so you can’t change who is in it or delete it.")
+    }
+
+    /// Delete sends the version the reader confirmed, and a newer one
+    /// read meanwhile is refused, not retried, nor the page left.
+    func testDeleteSendsTheVersionConfirmed() async throws {
+        let (session, transport) = try await rig(manager: true)
+        let page = TeamViewController(session: session, team: Team(id: "design", name: "Design"))
+        let navigation = try await host(UIViewController())
+        navigation.pushViewController(page, animated: false)
+        try await until { page.shownRow("team-delete")?.action != nil }
+        page.delete(Team(id: "design", name: "Design", version: "3"))
+        try await until { page.saving.isEmpty }
+        let writes = await transport.writes, versions = await transport.versions
+        XCTAssertEqual(writes, ["DELETE /v0/teams/design"])
+        XCTAssertEqual(versions, ["3"])
+        XCTAssertTrue(navigation.topViewController === page)
     }
 
     /// Owners and Members only read, even for a manager.

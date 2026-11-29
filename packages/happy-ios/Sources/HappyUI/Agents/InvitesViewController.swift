@@ -14,6 +14,14 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
         case emailFailed(String, TeamInvite)
         case link(TeamInvite)
         case refused(String)
+
+        /// The invite whose link it shows.
+        var invite: String? {
+            switch self {
+            case .emailFailed(_, let invite), .link(let invite): invite.id
+            case .sent, .refused: nil
+            }
+        }
     }
 
     let emailField = UITextField()
@@ -216,6 +224,8 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
         sending = email != nil
         notice = nil
         emailField.isEnabled = false
+        // A link is answered only to this call: the sheet stays until it is.
+        holdOpen(true)
         reload()
         let client = session.client, grant = grant
         Task { @MainActor [weak self] in
@@ -227,7 +237,7 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
                     emailField.text = ""
                 } else {
                     notice = .link(invite)
-                    if let url = invite.link { share(url) }
+                    if let url = invite.link, onScreen { share(url) }
                 }
             } catch {
                 self?.notice = .refused(Self.words(error))
@@ -235,9 +245,15 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
             guard let self else { return }
             sending = nil
             emailField.isEnabled = true
-            directory.refresh()
+            holdOpen(false)
+            directory.reread()
             reload()
         }
+    }
+
+    private func holdOpen(_ held: Bool) {
+        navigationController?.isModalInPresentation = held
+        navigationItem.rightBarButtonItem?.isEnabled = !held
     }
 
     private func share(_ url: String) {
@@ -262,14 +278,16 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
     private func offer(_ invite: ServerInvite) {
         typealias Text = Strings.Invites
         let sheet = UIAlertController(title: invite.email ?? Text.inviteLink, message: Self.detail(invite, teams: []), preferredStyle: .actionSheet)
-        if !invite.isLink {
-            sheet.addAction(UIAlertAction(title: Text.resend, style: .default) { [weak self] _ in self?.resend(invite) })
+        // The server refuses an owner invite's email from a non-owner, and
+        // any within a minute of the last.
+        if !invite.isLink, !invite.owner || isOwner {
+            let resend = UIAlertAction(title: Text.resend, style: .default) { [weak self] _ in self?.resend(invite) }
+            resend.isEnabled = invite.resendable()
+            sheet.addAction(resend)
         }
         sheet.addAction(UIAlertAction(title: Text.revoke, style: .destructive) { [weak self] _ in self?.confirmRevoke(invite) })
         sheet.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
-        sheet.popoverPresentationController?.sourceView = view
-        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
-        present(sheet, animated: true)
+        present(sheet: sheet, at: "invite-\(invite.id)")
     }
 
     private func confirmRevoke(_ invite: ServerInvite) {
@@ -285,7 +303,8 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
     func revoke(_ invite: ServerInvite) {
         act(invite, failure: Strings.Invites.notRevoked) { client in
             try await client.revokeInvite(invite.id)
-            return { _ in }
+            // Its link, if shown, no longer works.
+            return { controller in if controller.notice?.invite == invite.id { controller.notice = nil } }
         }
     }
 
@@ -305,10 +324,10 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
                 let apply = try await change(client)
                 if let self { apply(self) }
             } catch {
-                if let self { Alerts.show(failure, Self.words(error), on: self) }
+                self?.refused(failure, error)
             }
             self?.busy.remove(invite.id)
-            self?.directory.refresh()
+            self?.directory.reread()
             self?.reload()
         }
     }
@@ -360,6 +379,7 @@ final class InviteGrantViewController: SettingsPageViewController {
                 row.subtitle = Strings.Teams.notHeld
             }
             if grant.teams.contains(team.id) { row.valueView = DirectoryPageViewController.checkmark() }
+            row.spoken = Strings.Teams.choice(team.name, picked: grant.teams.contains(team.id))
             return row
         }
         if rows.isEmpty {

@@ -73,18 +73,19 @@ public struct Team: Decodable, Equatable, Sendable {
         teams.filter { $0.kind == .custom && $0.teams.contains(teamId) }
     }
 
-    /// What being in `teamId` gives (docs/teams.md 3.5): its own
-    /// permissions and those of every team holding it, transitively; nil
-    /// where that reaches `owners`, which gives everything.
+    /// What being in `teamId` gives (docs/teams.md 3.5, hc-core `gives`):
+    /// its own permissions and those of every custom team holding it,
+    /// transitively; nil for `owners`, which gives everything. Only custom
+    /// teams hold others.
     public static func gives(_ teamId: String, in teams: [Team]) -> Set<String>? {
+        if teamId == owners { return nil }
         var gives: Set<String> = []
         var seen: Set<String> = []
         var queue = [teamId]
         while let id = queue.popLast() {
             guard seen.insert(id).inserted, let team = teams.first(where: { $0.id == id }) else { continue }
-            if team.kind == .owners { return nil }
             gives.formUnion(team.permissions)
-            queue += teams.filter { $0.teams.contains(id) }.map(\.id)
+            queue += teams.filter { $0.kind == .custom && $0.teams.contains(id) }.map(\.id)
         }
         return gives
     }
@@ -96,7 +97,9 @@ extension Permissions {
     /// to an owner.
     public func mayGive(_ teamId: String, in teams: [Team]) -> Bool {
         if owner { return true }
-        guard let gives = Team.gives(teamId, in: teams) else { return false }
+        guard var gives = Team.gives(teamId, in: teams) else { return false }
+        // The server reads only the permissions its catalog has.
+        if !known.isEmpty { gives.formIntersection(known) }
         return gives.isSubset(of: granted)
     }
 }

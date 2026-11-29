@@ -81,13 +81,16 @@ final class TeamsViewController: DirectoryPageViewController {
             do {
                 let team = try await session.client.createTeam(name: name)
                 creating = false
-                directory.refresh()
+                directory.reread()
                 reload()
-                navigationController?.pushViewController(TeamViewController(session: session, team: team), animated: true)
+                // Opened only where the reader is still on the list.
+                if navigationController?.topViewController === self {
+                    navigationController?.pushViewController(TeamViewController(session: session, team: team), animated: true)
+                }
             } catch {
                 creating = false
                 reload()
-                Alerts.show(Strings.Teams.notSaved, Self.words(error), on: self)
+                refused(Strings.Teams.notSaved, error, missing: Strings.Teams.missing)
             }
         }
     }
@@ -118,7 +121,14 @@ final class TeamViewController: DirectoryPageViewController {
     }
 
     private var team: Team { directory.team?.team ?? known }
+    /// Renaming: a custom team, for those who may manage teams.
     private var changeable: Bool { managesTeams && !team.builtIn }
+    /// Who is in it, and deleting it, also need the reader to hold what it
+    /// gives (docs/teams.md 3.5): unknown until the teams are read.
+    private var peopleChangeable: Bool {
+        guard changeable, let teams = directory.teams else { return false }
+        return mayGive(team, among: teams)
+    }
 
     override func makeRows() -> [[SettingsRow]] {
         typealias Text = Strings.Teams
@@ -159,7 +169,7 @@ final class TeamViewController: DirectoryPageViewController {
             row.subtitle = [direct ? Text.directly : nil, through.isEmpty ? nil : Text.through(through)].compactMap { $0 }.joined(separator: " · ")
             if saving.contains("person-\(person.accountId)") {
                 row.valueView = Self.spinner()
-            } else if person.userId != nil || (changeable && direct) {
+            } else if person.userId != nil || (peopleChangeable && direct) {
                 row.accessory = .chevron
                 row.action = { [weak self] in self?.offer(person, direct: direct) }
             }
@@ -170,11 +180,11 @@ final class TeamViewController: DirectoryPageViewController {
             none.dimmed = true
             rows = [none]
         }
-        if changeable, directory.members != nil {
+        if peopleChangeable, directory.members != nil {
             rows.append(SettingsRow(id: "team-add-people", title: Text.addPeople, icon: ("person-add-outline", .action), accessory: .none, action: { [weak self] in self?.addPeople() }))
         }
         rows[0].header = Text.people
-        rows[rows.count - 1].footer = Text.peopleNote(team.kind)
+        rows[rows.count - 1].footer = changeable && directory.teams != nil && !peopleChangeable ? Text.notHeldNote : Text.peopleNote(team.kind)
         cards.append(rows)
 
         if !page.team.teams.isEmpty {
@@ -189,7 +199,7 @@ final class TeamViewController: DirectoryPageViewController {
             cards.append(inside)
         }
 
-        if changeable {
+        if peopleChangeable {
             var delete = SettingsRow(id: "team-delete", title: Text.delete, accessory: .none, destructive: true)
             if saving.contains("delete") { delete.valueView = Self.spinner() }
             else { delete.action = { [weak self] in self?.confirmDelete() } }
@@ -205,7 +215,7 @@ final class TeamViewController: DirectoryPageViewController {
     /// where they are in it themselves.
     private func offer(_ person: TeamPage.Member, direct: Bool) {
         typealias Text = Strings.Teams
-        let canTakeOut = changeable && direct
+        let canTakeOut = peopleChangeable && direct
         if !canTakeOut, let userId = person.userId { return openProfile(userId: userId, name: person.name) }
         let name = person.userId.flatMap { directory.users[$0]?.name } ?? person.name ?? Strings.Members.noName
         let sheet = UIAlertController(title: name, message: nil, preferredStyle: .actionSheet)
@@ -214,40 +224,44 @@ final class TeamViewController: DirectoryPageViewController {
         }
         sheet.addAction(UIAlertAction(title: Text.takeOut(of: team.name), style: .destructive) { [weak self] _ in self?.takeOut(person.accountId) })
         sheet.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
-        sheet.popoverPresentationController?.sourceView = view
-        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
-        present(sheet, animated: true)
+        present(sheet: sheet, at: "team-person-\(person.accountId)")
     }
 
     func takeOut(_ accountId: String) {
-        guard changeable else { return }
+        guard peopleChangeable else { return }
         write("person-\(accountId)", failure: Strings.Teams.notSaved) { client, teamId in
             try await client.setPerson(accountId, in: teamId, false)
         }
     }
 
     private func addPeople() {
-        guard changeable, let members = directory.members, let page = directory.team else { return }
-        let inside = Set(page.members.map(\.accountId))
+        guard peopleChangeable, let members = directory.members, let page = directory.team else { return }
+        // Someone in it only through a team inside it may be put in it
+        // directly, to stay if they leave that team.
+        let inside = Set(page.members.filter { $0.direct(in: teamId) }.map(\.accountId))
         let candidates = MemberRow.rows(members.filter { !inside.contains($0.accountId) }, teams: directory.teams ?? [], users: directory.users, me: me)
         let picker = TeamAddPeopleViewController(page: self, team: team, candidates: candidates, users: directory.users, images: session.images)
         navigationController?.pushViewController(picker, animated: true)
     }
 
-    /// Puts each of `accountIds` in the team, one after another; stops at
-    /// the first refusal, which it says.
-    func add(_ accountIds: [String]) async -> Bool {
+    /// Puts each of `accountIds` in the team, one after another, while
+    /// `going` says the picker is still open; stops at the first refusal,
+    /// which it says. What was sent before the picker closed is read back.
+    func add(_ accountIds: [String], while going: () -> Bool) async -> Bool {
         let client = session.client, teamId = teamId
         for accountId in accountIds {
+            guard going() else { break }
             do {
                 directory.settle(try await client.setPerson(accountId, in: teamId, true))
             } catch {
-                directory.refresh()
-                Alerts.show(Strings.Teams.notAdded, Self.words(error), on: navigationController?.topViewController ?? self)
+                directory.reread()
+                if let top = navigationController?.topViewController, top.viewIfLoaded?.window != nil {
+                    Alerts.show(Strings.Teams.notAdded, Self.words(error, missing: Strings.Teams.missing), on: top)
+                }
                 return false
             }
         }
-        directory.refresh()
+        directory.reread()
         return true
     }
 
@@ -273,37 +287,39 @@ final class TeamViewController: DirectoryPageViewController {
             do {
                 _ = try await self?.session.client.renameTeam(team, to: name)
             } catch {
-                if let self { Alerts.show(Strings.Teams.notSaved, Self.words(error), on: self) }
+                self?.refused(Strings.Teams.notSaved, error, missing: Strings.Teams.missing)
             }
             self?.saving.remove("rename")
-            self?.directory.refresh()
+            self?.directory.reread()
             self?.reload()
         }
     }
 
+    /// The team as the reader confirmed deleting it: a version read while
+    /// the alert was open isn't deleted, as the server then refuses.
     private func confirmDelete() {
         typealias Text = Strings.Teams
+        let confirmed = team
         Task { @MainActor [weak self] in
-            guard let self, await Alerts.confirm(Text.deleteTitle(team.name), Text.deleteMessage, confirmTitle: Text.delete, destructive: true, on: self) else { return }
-            delete()
+            guard let self, await Alerts.confirm(Text.deleteTitle(confirmed.name), Text.deleteMessage, confirmTitle: Text.delete, destructive: true, on: self) else { return }
+            delete(confirmed)
         }
     }
 
-    func delete() {
-        guard changeable, saving.isEmpty else { return }
-        let team = team
+    func delete(_ team: Team) {
+        guard peopleChangeable, saving.isEmpty else { return }
         saving.insert("delete")
         reload()
         Task { @MainActor [weak self] in
             do {
                 try await self?.session.client.deleteTeam(team)
-                self?.navigationController?.popViewController(animated: true)
+                self?.leave()
             } catch {
                 guard let self else { return }
                 saving.remove("delete")
-                directory.refresh()
+                directory.reread()
                 reload()
-                Alerts.show(Strings.Teams.notDeleted, Self.words(error), on: self)
+                refused(Strings.Teams.notDeleted, error, missing: Strings.Teams.missing)
             }
         }
     }
@@ -317,10 +333,10 @@ final class TeamViewController: DirectoryPageViewController {
                 let page = try await change(client, teamId)
                 self?.directory.settle(page)
             } catch {
-                if let self { Alerts.show(failure, Self.words(error), on: self) }
+                self?.refused(failure, error, missing: Strings.Teams.missing)
+                self?.directory.reread()
             }
             self?.saving.remove(key)
-            self?.directory.refresh()
             self?.reload()
         }
     }
@@ -367,7 +383,9 @@ final class TeamAddPeopleViewController: SettingsPageViewController {
             var row = DirectoryPageViewController.personRow(id: "candidate-\(member.accountId)", userId: member.userId, seed: member.accountId, name: member.name,
                                                             me: member.isMe, users: users, faces: faces)
             row.subtitle = Strings.Members.standing(owner: member.owner, teams: member.teams)
-            if chosen.contains(member.accountId) { row.valueView = DirectoryPageViewController.checkmark() }
+            let picked = chosen.contains(member.accountId)
+            if picked { row.valueView = DirectoryPageViewController.checkmark() }
+            row.spoken = Strings.Teams.choice(member.name ?? Strings.Members.noName, picked: picked)
             if !adding { row.action = { [weak self] in self?.choose(member.accountId) } }
             return row
         }
@@ -382,6 +400,7 @@ final class TeamAddPeopleViewController: SettingsPageViewController {
     func choose(_ accountId: String) {
         if let index = chosen.firstIndex(of: accountId) { chosen.remove(at: index) } else { chosen.append(accountId) }
         updateBar()
+        reload()
     }
 
     @objc func add() {
@@ -391,9 +410,10 @@ final class TeamAddPeopleViewController: SettingsPageViewController {
         reload()
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let done = await page.add(chosen)
+            // Backing out stops what wasn't sent yet.
+            let done = await page.add(chosen) { [weak self] in self?.navigationController != nil }
             adding = false
-            if done { navigationController?.popViewController(animated: true) }
+            if done, navigationController?.topViewController === self { navigationController?.popViewController(animated: true) }
             else { updateBar(); reload() }
         }
     }

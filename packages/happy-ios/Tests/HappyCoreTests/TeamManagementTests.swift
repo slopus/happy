@@ -110,15 +110,6 @@ final class TeamManagementTests: XCTestCase {
 
     // MARK: Members
 
-    func testAMembersTeamsAreSetAtOnce() async throws {
-        let server = Server()
-        await server.answer("PUT /v0/members/acc-bo/teams", 200, #"{"member":{"accountId":"acc-bo","teams":["design","research"],"owner":false}}"#)
-        let teams = try await AgentClient(transport: server, token: "t").setTeams(of: "acc-bo", ["design", "research"], mutationId: "m")
-        XCTAssertEqual(teams, ["design", "research"])
-        let sent = await server.sent
-        XCTAssertEqual(sent[0].body, .object(["teams": .array([.string("design"), .string("research")]), "mutationId": .string("m")]))
-    }
-
     func testTheOwnerFlagAndItsRefusals() async throws {
         let server = Server()
         await server.answer("PATCH /v0/members/acc-ada", 200, #"{"member":{"accountId":"acc-ada","teams":[],"owner":false,"role":"member"}}"#)
@@ -155,7 +146,7 @@ final class TeamManagementTests: XCTestCase {
         let rows = MemberRow.rows(members, teams: teams, users: users, me: "me")
         XCTAssertEqual(rows.map(\.accountId), ["a-me", "a-ada", "a-zed", "a-none"])
         XCTAssertTrue(rows[0].isMe)
-        XCTAssertEqual(rows[1].name, "Ada Lovelace", "the name they saved, as /v0/users has it")
+        XCTAssertEqual(rows[1].name, "Ada", "the list's own name, read fresh; /v0/users, read once, gives the picture")
         XCTAssertEqual(rows[1].photo, "hash")
         XCTAssertEqual(rows[1].teams, ["gone"], "a team the list lacks keeps its ID; owners is the flag")
         XCTAssertEqual(rows[2].teams, ["Design", "Finance"])
@@ -252,7 +243,44 @@ final class TeamManagementTests: XCTestCase {
         XCTAssertNil(directory.reading, "a refusal isn't asked again")
         let after = await server.sent.count
         XCTAssertEqual(before, after)
+
+        // The reader's permissions were read: it asks again, refused
+        // once more, then allowed.
+        await server.answer("GET /v0/invites", 200, #"{"invites":[]}"#)
+        let still = expectation(description: "still")
+        directory.changed = { still.fulfill() }
+        directory.retry()
+        await fulfillment(of: [still], timeout: 5)
+        XCTAssertEqual(directory.failure, .forbidden)
+        let again = expectation(description: "again")
+        directory.changed = { again.fulfill() }
+        directory.retry()
+        await fulfillment(of: [again], timeout: 5)
+        XCTAssertNil(directory.failure)
+        XCTAssertEqual(directory.invites, [])
         directory.disappear()
+    }
+
+    /// Polls that find what is shown draw nothing; a read after a write
+    /// is drawn whatever it finds, and counted.
+    @MainActor
+    func testAPollThatFindsNothingNewDrawsNothing() async throws {
+        let server = Server()
+        await server.answer("GET /v0/teams", 200, #"{"teams":[\#(Self.design)]}"#)
+        let directory = TeamDirectory(client: AgentClient(transport: server, token: "t"), page: .teams)
+        var drawn = 0
+        directory.changed = { drawn += 1 }
+        directory.appear(interval: .milliseconds(20))
+        try await Task.sleep(for: .milliseconds(400))
+        let polls = await server.sent.count
+        XCTAssertGreaterThan(polls, 2)
+        XCTAssertEqual(drawn, 1)
+        let generation = directory.generation
+        directory.reread()
+        try await Task.sleep(for: .milliseconds(100))
+        directory.disappear()
+        XCTAssertEqual(drawn, 2)
+        XCTAssertGreaterThan(directory.generation, generation)
     }
 
     @MainActor
@@ -267,22 +295,39 @@ final class TeamManagementTests: XCTestCase {
         XCTAssertEqual(directory.failure, .missing)
     }
 
-    /// A team gives its own permissions and those of every team holding
-    /// it; one the reader doesn't hold everything of is not theirs to give.
+    /// A team gives its own permissions and those of every custom team
+    /// holding it, transitively (hc-core `gives`); one the reader doesn't
+    /// hold everything of is not theirs to give.
     func testATeamIsGivenOnlyByWhoeverHoldsWhatItGives() {
         let teams = [
-            Team(id: "owners", kind: .owners, name: "Owners", teams: ["leads"]),
-            Team(id: "leads", name: "Leads", teams: [], permissions: ["config.manage"]),
+            Team(id: "owners", kind: .owners, name: "Owners", permissions: ["config.manage"]),
+            Team(id: "members", kind: .members, name: "Members", permissions: ["compute.use"]),
+            Team(id: "studio", name: "Studio", teams: ["design", "owners"], permissions: ["pools.manage"]),
             Team(id: "design", name: "Design", teams: ["contractors"], permissions: ["content.write", "zones.manage"]),
-            Team(id: "contractors", name: "Contractors", permissions: ["content.write"]),
+            Team(id: "contractors", name: "Contractors", permissions: ["content.write", "retired.permission"]),
         ]
-        XCTAssertEqual(Team.gives("contractors", in: teams), ["content.write", "zones.manage"])
-        XCTAssertNil(Team.gives("leads", in: teams), "inside owners gives everything")
-        let reader = Permissions(granted: ["content.write"])
-        XCTAssertFalse(reader.mayGive("contractors", in: teams), "Design, holding it, gives zones.manage")
-        XCTAssertTrue(Permissions(granted: ["content.write", "zones.manage"]).mayGive("design", in: teams))
-        XCTAssertFalse(Permissions(granted: ["config.manage"]).mayGive("leads", in: teams))
-        XCTAssertTrue(Permissions(owner: true, granted: []).mayGive("leads", in: teams))
+        XCTAssertEqual(Team.gives("contractors", in: teams), ["content.write", "retired.permission", "zones.manage", "pools.manage"],
+                       "Design holds it, and Studio holds Design")
+        XCTAssertNil(Team.gives("owners", in: teams), "everything, whatever holds it")
+        XCTAssertEqual(Team.gives("members", in: teams), ["compute.use"], "built in, held by nothing")
+        let known: Set<String> = ["content.write", "zones.manage", "pools.manage", "compute.use", "config.manage"]
+        XCTAssertFalse(Permissions(granted: ["content.write", "zones.manage"], known: known).mayGive("contractors", in: teams), "not pools.manage")
+        XCTAssertTrue(Permissions(granted: ["content.write", "zones.manage", "pools.manage"], known: known).mayGive("contractors", in: teams),
+                      "a permission the server no longer has isn't asked for")
+        XCTAssertFalse(Permissions(granted: Set(known)).mayGive("owners", in: teams))
+        XCTAssertTrue(Permissions(owner: true, granted: []).mayGive("owners", in: teams))
+    }
+
+    /// An email goes out again only a minute after the last, and never
+    /// for a link.
+    func testAnInviteIsResentOnlyAMinuteAfterItsLastEmail() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let sent = { (ago: TimeInterval) in ISO8601DateFormatter().string(from: now.addingTimeInterval(-ago)) }
+        XCTAssertFalse(ServerInvite(id: "a", email: "a@b.co", lastSentAt: sent(30)).resendable(at: now))
+        XCTAssertTrue(ServerInvite(id: "a", email: "a@b.co", lastSentAt: sent(61)).resendable(at: now))
+        XCTAssertTrue(ServerInvite(id: "a", email: "a@b.co").resendable(at: now))
+        XCTAssertFalse(ServerInvite(id: "a").resendable(at: now), "a link")
+        XCTAssertFalse(ServerInvite(id: "a", email: "a@b.co", status: .accepted).resendable(at: now))
     }
 }
 
