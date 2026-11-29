@@ -49,7 +49,7 @@ class GenUiPluginActionTest {
     fun itOpensThePluginPageOnlyWhereTheComputerHasPlugins() {
         val opened = ArrayList<String>()
         val plugins = MutableStateFlow(false)
-        val inline = GenUiInline(computer, null, "a1", onMessage = {}, onOpenWeb = {}, plugins = plugins, onOpenPlugin = { opened += it })
+        val inline = GenUiInline(computer, null, "a1", onMessage = {}, onOpenWeb = {}, plugins = plugins, onOpenPlugin = { id, _ -> opened += id })
         rule.setHappyContent { GenUiInlineBlock("p1", 1, inline, label = { it }) }
         rule.waitUntil(5_000) { inline.block("p1", 1) != null }
         rule.onNodeWithText("Get the Linear plugin").assertIsNotEnabled()

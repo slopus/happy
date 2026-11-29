@@ -2567,7 +2567,9 @@ stored name opens change mode, blank keeps, removed is `null`, `ifMatch` the
 version) and saves only through `POST
 /v0/artifacts/:id/versions/:n/actions` with a retry id; values stay in the
 sheet's memory. `plugin` opens `NavHostController.openPlugin` where the
-session's `pluginsAvailable` is true. `cluster_secret` (Happy Cloud
+session's `pluginsAvailable` is true. An in-chat tool-call card may open
+the page where the server also offers `artifactActionResults`; it never
+submits an action. `cluster_secret` (Happy Cloud
 connections, `AgentClient.cloud`) is `GenUiClusterSecretSheet` over
 `ClusterSecretDraft`: owners from `GET /v0/permissions`, the type's fields,
 prefilled public metadata it doesn't show (ports, methods) sent as it came.
@@ -2575,6 +2577,28 @@ With `secret.id` it changes that secret: words and values only, its public
 metadata (where values go, their names) read-only, so a blank value is a
 kept `null` and `version` stands for `If-Match`. Same route, `grant: true`;
 a 400 or 403 shows the server's `error`.
+
+Action results are enabled by health's `capabilities.artifactActionResults`.
+The artifact version supplies no results. The card joins the origin agent's
+loaded chat messages (`metadata.genUiAction`, including its pending message)
+on artifact ID, version and element; the greatest `at` wins. An unknown
+outcome clears an older mark and leaves the message's ordinary text alone.
+Only a local refusal or an in-flight submission without a loaded chat can
+mark an element without a message. The standalone page observes that same
+chat while it is held; it doesn't open the chat or fetch its messages.
+
+A plugin tap opens its page; an active installation there triggers the
+submission, never a mark by itself. Cluster-secret Save submits the same
+way, with `messageId`; on capable servers it does not write `GenUiState`'s
+saved-secret mark. The optimistic outgoing row isn't sent by the chat:
+the server delivers it under the supplied ID. A 200/201 answer's `action`
+may update the pending row under that ID, but isn't mirrored elsewhere.
+Without that ID the row goes. A refusal removes the row and marks the
+element failed; `409 not_set_up` removes the row and leaves the plugin tap
+armed. An unreachable server or a 5xx is retried under the same IDs.
+Successful buttons show a check (the plugin's default glyph is a link),
+failures an x; a done button still opens its action. Known outcomes in
+chat are rendered as a compact result line.
 
 Cost: `bench/GenUiBenchmark` (androidTest, a `-Phappy.debuggable=false`
 chatbench build as research/telegram-chat.md runs it) flings the chat gym

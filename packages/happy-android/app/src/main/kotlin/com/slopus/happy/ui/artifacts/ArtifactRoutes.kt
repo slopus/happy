@@ -48,6 +48,7 @@ import com.slopus.happy.ui.browser.BrowserComputeWatch
 import com.slopus.happy.ui.browser.BrowserPage
 import com.slopus.happy.ui.browser.BrowserScreen
 import com.slopus.happy.ui.browser.openOutside
+import com.slopus.happy.ui.genui.GenUiActionApi
 import com.slopus.happy.ui.genui.GenUiSecretApi
 import com.slopus.happy.ui.plugins.openPlugin
 import com.slopus.happy.ui.connect.DeepLinks
@@ -267,7 +268,8 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
                 // The artifact itself, not one file of it a link opened.
                 onDelete = if (route.path == null) ({ ArtifactClient(session.client).delete(route.artifactId) }) else null,
                 genUiSecrets = GenUiSecretApi(session.client),
-                onOpenPlugin = if (plugins) ({ id -> nav.openPlugin(route.connectionId, id) }) else null,
+                onOpenPlugin = if (plugins) ({ id, submit -> nav.openPlugin(route.connectionId, id, submit) }) else null,
+                genUiActions = GenUiActionApi(session.client, session.conversations),
                 more = if (route.path != null) null else ({
                     val catalog by session.artifacts.state.collectAsStateWithLifecycle()
                     ArtifactMenu(session, route.artifactId, title, catalog.items.any { it.id == route.artifactId && it.image != null }, null, { nav.popBackStack() }, renames = false, deletes = false)

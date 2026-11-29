@@ -27,6 +27,7 @@ import com.slopus.happy.artifacts.ArtifactVersion
 import com.slopus.happy.artifacts.Extent
 import com.slopus.happy.browser.BrowserFetcher
 import com.slopus.happy.browser.browserNetwork
+import com.slopus.happy.conversation.HeldConversations
 import com.slopus.happy.genui.Element
 import com.slopus.happy.genui.GenUi
 import com.slopus.happy.media.MediaLibrary
@@ -86,8 +87,10 @@ class GenUiInline(
     val onOpenWeb: (String) -> Unit,
     /** Whether the computer reports `capabilities.plugins`, so a `plugin` button runs. */
     val plugins: StateFlow<Boolean> = MutableStateFlow(false),
-    /** Opens a plugin's page. */
-    val onOpenPlugin: (String) -> Unit = {},
+    /** Opens a plugin's page, with the token its page submits the element with (null: none). */
+    val onOpenPlugin: (pluginId: String, submit: String?) -> Unit = { _, _ -> },
+    /** The connection's loaded conversations: an action's result shows at once in its origin agent's. */
+    conversations: HeldConversations? = null,
 ) {
     /** One version as read, with what was done to it. */
     class Block(val ui: ArtifactUi.GenUi, val media: ArtifactMedia, val state: GenUiState)
@@ -99,6 +102,9 @@ class GenUiInline(
 
     /** Where a block's secret form saves. */
     val secrets = GenUiSecretApi(client)
+
+    /** Where a block's action results are read and submitted. */
+    val actions = GenUiActionApi(client, conversations)
     private val blocks = mutableStateMapOf<String, Block>()
     private val failed = mutableStateMapOf<String, Boolean>()
 
@@ -162,7 +168,8 @@ object GenUiInlineTags {
  * read. A failed read leaves only the card. A picture opens the viewer on
  * its group; `message` goes to this conversation when its agent made the
  * version; `secret` opens the secret form, saved for whichever agent made it;
- * `plugin` opens its page where the computer has plugins.
+ * `plugin` opens its page where the computer has plugins, and reports the
+ * plugin's setup to the version's origin agent once it is.
  */
 @Composable
 fun GenUiInlineBlock(artifactId: String, version: Int, inline: GenUiInline, label: (String) -> String, modifier: Modifier = Modifier) {
@@ -182,7 +189,8 @@ fun GenUiInlineBlock(artifactId: String, version: Int, inline: GenUiInline, labe
     }
     var viewing by remember { mutableStateOf<Pair<List<ArtifactMediaItem>, Int>?>(null) }
     val sends = block.ui.origin != null && block.ui.origin == inline.agentId
-    val secrets = rememberGenUiSecretForm(inline.secrets, artifactId, version, block.state)
+    val results = rememberGenUiResults(inline.actions, artifactId, version, block.ui.origin)
+    val secrets = rememberGenUiSecretForm(inline.secrets, artifactId, version, block.state, results)
     val plugins by inline.plugins.collectAsState()
     val host = rememberGenUiArtifactHost(
         block.ui, block.media, inline.onOpenWeb,
@@ -190,6 +198,7 @@ fun GenUiInlineBlock(artifactId: String, version: Int, inline: GenUiInline, labe
         onMessage = if (sends) inline.onMessage else null,
         secrets = secrets,
         onPlugin = if (plugins) inline.onOpenPlugin else null,
+        results = results,
     )
     val density = LocalDensity.current
     GenUiView(

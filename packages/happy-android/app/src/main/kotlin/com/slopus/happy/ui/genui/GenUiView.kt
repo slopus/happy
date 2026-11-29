@@ -93,6 +93,7 @@ import com.slopus.happy.genui.Direction
 import com.slopus.happy.genui.Divide
 import com.slopus.happy.genui.Element
 import com.slopus.happy.genui.Gap
+import com.slopus.happy.genui.GenUiMark
 import com.slopus.happy.genui.IconName
 import com.slopus.happy.genui.IconRole
 import com.slopus.happy.genui.Justify
@@ -220,6 +221,12 @@ class GenUiHost(
     val load: suspend (path: String) -> Any? = { it },
     /** The memory cache's name for [path]'s picture, when the model alone doesn't name it (bytes). */
     val key: (path: String) -> String? = { null },
+    /** A secret or plugin element's result by its key, where the computer keeps them; read in composition. Null: none, or not kept. */
+    val mark: (key: String) -> GenUiMark? = { null },
+    /** Whether this action still uses the older form's device-local saved state. */
+    val usesLocalSave: (Action) -> Boolean = { it is Action.Secret || it is Action.ClusterSecret },
+    /** A chosen action that can open again without changing the group's choice. */
+    val repeatChoice: (Action) -> Boolean = { false },
 )
 
 /**
@@ -236,7 +243,11 @@ class GenUiState {
         if (group !in chosen) chosen[group] = key
     }
 
-    /** Secrets saved from a button or press, by its key: the name its form opens on when tapped again. */
+    /**
+     * Secrets saved from a button or press, by its key: the name its form
+     * opens on when tapped again. Only where the computer keeps no action
+     * results; where it does, the element's result is its mark ([GenUiHost.mark]).
+     */
     internal val saved: SnapshotStateMap<String, String> = mutableStateMapOf()
 
     fun saved(key: String): String? = saved[key]
@@ -740,17 +751,18 @@ private fun PillView(e: Element.Pill, modifier: Modifier) {
 private data class ChoiceState(val enabled: Boolean, val chosen: Boolean)
 
 @Composable
-private fun choiceState(key: String, group: String?): ChoiceState {
+private fun choiceState(key: String, group: String?, action: Action? = null): ChoiceState {
     val scope = LocalGenUi.current ?: return ChoiceState(true, false)
     if (group == null) return ChoiceState(true, false)
     val pick = scope.chosen[group] ?: return ChoiceState(true, false)
-    return ChoiceState(false, pick == key)
+    return ChoiceState(pick == key && action?.let(scope.host.repeatChoice) == true, pick == key)
 }
 
 private fun GenUiScope.activate(key: String, group: String?, action: Action) {
     if (group != null) {
-        if (group in chosen) return
-        chosen[group] = key
+        val pick = chosen[group]
+        if (pick != null && (pick != key || !host.repeatChoice(action))) return
+        if (pick == null) chosen[group] = key
     }
     host.onAction(key, action)
 }
@@ -763,14 +775,19 @@ private fun GenUiScope.activate(key: String, group: String?, action: Action) {
  * if it has one) and the rest fade and stop responding. A secret button
  * always leads with a glyph, a lock where it names none; once its form
  * saved that glyph is a check, and nothing else changes: label, colours,
- * border and size stay, and TalkBack hears "Saved" (iOS 4f36d0b23).
+ * border and size stay, and TalkBack hears "Saved" (iOS 4f36d0b23). A
+ * `plugin` button leads with a link where it names no glyph and is marked
+ * the same way once set up, TalkBack hearing "Set up". Where the computer
+ * keeps action results the mark is the element's result ([GenUiHost.mark]):
+ * a failed one leads with an x in the danger tone, TalkBack hearing
+ * "Failed". A marked button still runs its action.
  */
 @Composable
 private fun ButtonView(key: String, e: Element.Button, modifier: Modifier) {
     val colors = HappyTheme.colors
     val scope = LocalGenUi.current ?: return
     val runs = scope.host.supports(e.action)
-    val state = choiceState(key, e.group).let { if (runs) it else it.copy(enabled = false) }
+    val state = choiceState(key, e.group, e.action).let { if (runs) it else it.copy(enabled = false) }
     // A neutral button is the app's own text colour; a toned one takes the tone's ink for its fill
     // and glyph, and the tone's text colour for its word.
     val shared = LocalGenUiColors.current
@@ -784,19 +801,29 @@ private fun ButtonView(key: String, e: Element.Button, modifier: Modifier) {
     // A secret button's lock holds the place its check takes once saved. The check stands in for a glyph
     // and is never added beside the word, so neither choosing nor saving changes a button's width (M2).
     val secret = e.action is Action.Secret || e.action is Action.ClusterSecret
-    val glyph = e.icon ?: if (secret) IconName.Lock else null
-    val saved = secret && key in scope.state.saved
+    val plugin = e.action is Action.Plugin
+    val glyph = e.icon ?: if (secret) IconName.Lock else if (plugin) IconName.Link else null
+    val result = if (secret || plugin) scope.host.mark(key) ?: GenUiMark.Done.takeIf { scope.host.usesLocalSave(e.action) && key in scope.state.saved } else null
+    val saved = result == GenUiMark.Done
+    val failed = result == GenUiMark.Failed
     val marked = state.chosen
-    val icon = if ((marked || saved) && glyph != null) IconName.Check else glyph
-    val said = stringResource(R.string.genui_saved)
+    // A plugin's check means set up alone: choosing one only opened its page, which its outline shows.
+    val icon = when {
+        glyph == null -> null
+        failed -> IconName.X
+        saved || marked && !plugin -> IconName.Check
+        else -> glyph
+    }
+    val said = stringResource(if (failed) R.string.genui_failed else if (plugin) R.string.genui_plugin_set_up else R.string.genui_saved)
+    val glyphColor = if (failed) shared.ink(Tone.Danger) else fg
     val content: @Composable RowScope.() -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            icon?.let { GenUiIcon(it, 16.dp, fg, Modifier.testTag(GenUiTags.GLYPH + it.name)) }
+            icon?.let { GenUiIcon(it, 16.dp, glyphColor, Modifier.testTag(GenUiTags.GLYPH + it.name)) }
             Text(e.label, style = GenUiSpec.button, color = word, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     val faded = (if (!state.enabled && !state.chosen) modifier.alpha(0.4f) else modifier)
-        .then(if (saved) Modifier.semantics { stateDescription = said } else Modifier)
+        .then(if (saved || failed) Modifier.semantics { stateDescription = said } else Modifier)
     val outline = BorderStroke(if (marked) 1.5.dp else 1.dp, if (marked) colors.text else colors.text.copy(alpha = if (colors.dark) 0.2f else 0.14f))
     val padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
     val disabledColors = ButtonDefaults.outlinedButtonColors(disabledContentColor = toneColor)
@@ -826,7 +853,7 @@ private fun ButtonView(key: String, e: Element.Button, modifier: Modifier) {
 private fun PressView(key: String, e: Element.Press, modifier: Modifier) {
     val colors = HappyTheme.colors
     val scope = LocalGenUi.current ?: return
-    val state = choiceState(key, e.group)
+    val state = choiceState(key, e.group, e.action)
     val action = e.action?.takeIf(scope.host.supports)
     val (reach, radius) = when (e.role) {
         PressRole.Plain -> 0.dp to 8.dp
@@ -834,10 +861,12 @@ private fun PressView(key: String, e: Element.Press, modifier: Modifier) {
         PressRole.Tile -> 6.dp to 16.dp
     }
     var m = modifier
-    val said = stringResource(R.string.genui_saved)
-    // A row whose secret form saved takes the accent's soft ground, and TalkBack hears "Saved".
-    if (key in scope.state.saved) m = m.semantics { stateDescription = said }
-    if (state.chosen || key in scope.state.saved) {
+    val acts = e.action.let { it is Action.Plugin || it is Action.Secret || it is Action.ClusterSecret }
+    val result = if (acts) scope.host.mark(key) ?: GenUiMark.Done.takeIf { e.action?.let(scope.host.usesLocalSave) == true && key in scope.state.saved } else null
+    val said = stringResource(if (result == GenUiMark.Failed) R.string.genui_failed else if (e.action is Action.Plugin) R.string.genui_plugin_set_up else R.string.genui_saved)
+    // A row whose secret saved or plugin is set up takes the accent's soft ground; TalkBack hears "Saved", "Set up" or "Failed".
+    if (result != null) m = m.semantics { stateDescription = said }
+    if ((state.chosen || result == GenUiMark.Done) && result != GenUiMark.Failed) {
         val tint = LocalGenUiColors.current.fill(Tone.Accent)
         m = m.drawBehind {
             val r = reach.toPx()
@@ -850,7 +879,14 @@ private fun PressView(key: String, e: Element.Press, modifier: Modifier) {
     }
     if (!state.enabled && !state.chosen) m = m.alpha(0.4f)
     CompositionLocalProvider(LocalTappable provides (action != null)) {
-        Column(m) { e.children.forEach { Draw(it, Modifier.fillMaxWidth()) } }
+        if (result == GenUiMark.Failed) {
+            Box(m) {
+                Column(Modifier.padding(end = 20.dp)) { e.children.forEach { Draw(it, Modifier.fillMaxWidth()) } }
+                GenUiIcon(IconName.X, 16.dp, LocalGenUiColors.current.ink(Tone.Danger), Modifier.align(Alignment.CenterEnd).testTag(GenUiTags.GLYPH + IconName.X.name))
+            }
+        } else {
+            Column(m) { e.children.forEach { Draw(it, Modifier.fillMaxWidth()) } }
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 package com.slopus.happy.conversation
 
 import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.genui.GenUiActionResult
 import com.slopus.happy.analytics.AnalyticsEvent
 import com.slopus.happy.analytics.AnalyticsReasons
 import com.slopus.happy.analytics.ChatAddress
@@ -127,6 +128,11 @@ data class ConversationState(
     val newWork: NewWork? = null,
     /** A send the agent hasn't taken yet: on its way (its files going up first) or failed. */
     val unsettledSends: Boolean = false,
+    /**
+     * The Gen UI action results the loaded messages carry (`metadata.genUiAction`)
+     * and those shown here before the computer's copy came ([Conversation.showActionResult]).
+     */
+    val actionResults: List<GenUiActionResult> = emptyList(),
 ) {
     val title: String? get() = agent?.title?.takeIf { it.isNotBlank() } ?: knownTitle?.takeIf { it.isNotBlank() }
     /** As the agent says ([AgentInfo.sendable]): an internal subagent, driven by its parent, or an archived chat takes no messages. */
@@ -243,6 +249,8 @@ class Conversation(
          * them; null once it has.
          */
         waiting: List<PendingPicture>? = null,
+        /** A Gen UI action's result the computer tells the agent itself: drawn until its copy comes, never sent from here. */
+        val action: GenUiActionResult? = null,
     ) {
         var waiting: List<PendingPicture>? = waiting
             set(value) {
@@ -1114,6 +1122,29 @@ class Conversation(
         }
     }
 
+    /**
+     * A Gen UI action's [result] as this person's message to this agent,
+     * drawn at once under the ID the computer will tell the agent with
+     * ([GenUiActionResult.messageId]), so its copy takes this one's place
+     * as an ordinary send's echo does. Nothing is sent from here.
+     */
+    fun showActionResult(result: GenUiActionResult) {
+        val id = result.messageId ?: return
+        scope.launch(lane) {
+            if (id in messages) return@launch
+            outgoing.removeAll { it.id == id && it.action != null }
+            outgoing += Outgoing(id, "", emptyList(), sentAt = now(), action = result)
+            publish()
+        }
+    }
+
+    /** Takes back [showActionResult]'s message [messageId]: the computer told the agent otherwise, or not at all. */
+    fun dropActionResult(messageId: String) {
+        scope.launch(lane) {
+            if (outgoing.removeAll { it.id == messageId && it.action != null }) publish()
+        }
+    }
+
     /** A failed send, queued again under the same id. */
     fun retrySend(id: String) {
         scope.launch(lane) {
@@ -1143,7 +1174,7 @@ class Conversation(
         if (pumping?.isActive == true) return
         pumping = scope.launch(lane) {
             while (true) {
-                val next = outgoing.firstOrNull { !it.accepted && it.failure == null } ?: break
+                val next = outgoing.firstOrNull { !it.accepted && it.failure == null && it.action == null } ?: break
                 // Its photos still being read: it and everything after it wait ([prepared]).
                 if (next.waiting != null) break
                 writing = next.id
@@ -1405,7 +1436,7 @@ class Conversation(
      */
     private fun queue(send: Outgoing) {
         val newWork = starting && outgoing.isEmpty()
-        val steering = !newWork && (running || agent?.isWorking == true || outgoing.any { it.failure == null })
+        val steering = !newWork && (running || agent?.isWorking == true || outgoing.any { it.failure == null && it.action == null })
         outgoing += send
         recordSent(send, mode ?: catalog?.let(::defaultMode), newWork, steering)
     }
@@ -1823,6 +1854,11 @@ class Conversation(
         }
         for (id in pending) messages[id]?.let { rows += sentAt(builder.rows(it, agentId, parentAgentId, false)) }
         for (send in outgoing) {
+            val action = send.action
+            if (action != null) {
+                if (action.mark != null) rows += ConversationRow.SelfNote("${send.id}:action", send.id, null, "", null, action)
+                continue
+            }
             val delivery = send.failure?.let(Delivery::Failed) ?: if (send.accepted) Delivery.Pending else Delivery.Sending
             val time = shownAt.getOrPut(send.id) { send.sentAt }
             val text = shown(send)
@@ -1853,7 +1889,8 @@ class Conversation(
             working = working,
             activity = activity,
             draft = draft,
-            unsettledSends = outgoing.any { !it.accepted },
+            unsettledSends = outgoing.any { !it.accepted && it.action == null },
+            actionResults = messages.values.mapNotNull { m -> m.genUiAction?.let(GenUiActionResult::parse) } + outgoing.mapNotNull { it.action },
         )
     }
 

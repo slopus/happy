@@ -43,7 +43,12 @@ import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.connection.AgentConnectionException
+import com.slopus.happy.conversation.ConversationApi
 import com.slopus.happy.genui.ClusterSecretKind
+import com.slopus.happy.genui.GenUiActionResult
+import com.slopus.happy.genui.GenUiActionSubmit
+import com.slopus.happy.genui.SubmitAnswer
 import com.slopus.happy.ui.components.HappySwitch
 import com.slopus.happy.ui.components.HappyTextField
 import com.slopus.happy.ui.components.Icon
@@ -53,10 +58,12 @@ import com.slopus.happy.ui.components.SegmentedTabs
 import com.slopus.happy.ui.components.TrackOverlay
 import com.slopus.happy.ui.theme.HappyTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.io.IOException
 
 object GenUiClusterTags {
     const val SHEET = "genui.cluster"
@@ -89,6 +96,24 @@ private sealed interface ClusterTrouble {
     data object Failed : ClusterTrouble
 }
 
+/** The same body and IDs stay in the sheet while a capable server hasn't answered. */
+private suspend fun saveClusterAction(retry: Boolean, save: suspend () -> ClusterSaved): ClusterSaved {
+    var pause = 2_000L
+    while (true) {
+        try {
+            return save()
+        } catch (e: AgentApiException) {
+            if (!retry || e.status < 500) throw e
+        } catch (e: AgentConnectionException) {
+            if (!retry || e.actionAnswer() != SubmitAnswer.Retry) throw e
+        } catch (e: IOException) {
+            if (!retry) throw e
+        }
+        delay(pause)
+        pause = (pause * 2).coerceAtMost(60_000L)
+    }
+}
+
 /**
  * The Happy Cloud secret form a Gen UI `cluster_secret` button opens
  * (cluster API.md "Gen UI actions"), as a sheet: the action's type, its
@@ -102,7 +127,14 @@ private sealed interface ClusterTrouble {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GenUiClusterSecretSheet(ask: ClusterAsk, api: GenUiSecretApi, onSaved: (ClusterSaved) -> Unit, onDismiss: () -> Unit) {
+fun GenUiClusterSecretSheet(
+    ask: ClusterAsk,
+    api: GenUiSecretApi,
+    onSaved: (ClusterSaved) -> Unit,
+    onDismiss: () -> Unit,
+    /** Where the computer keeps action results: Save shows the result at once, as the agent will be told it, then as answered. */
+    results: GenUiResults? = null,
+) {
     val colors = HappyTheme.colors
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -116,6 +148,10 @@ fun GenUiClusterSecretSheet(ask: ClusterAsk, api: GenUiSecretApi, onSaved: (Clus
     var trouble by remember(ask) { mutableStateOf<ClusterTrouble?>(null) }
     var saved by remember(ask) { mutableStateOf<ClusterSaved?>(null) }
     var retry by remember(ask) { mutableStateOf<String?>(null) }
+    // The optimistic message's ID, made with each retry key and sent with it.
+    var messageId by remember(ask) { mutableStateOf<String?>(null) }
+    // The result shown for an attempt not answered yet (unreachable): taken back once the form changes and a new attempt begins.
+    var shown by remember(ask) { mutableStateOf<GenUiActionResult?>(null) }
 
     // A new secret needs whom it may be for; a named one, the stored secret it changes.
     LaunchedEffect(draft) {
@@ -143,6 +179,9 @@ fun GenUiClusterSecretSheet(ask: ClusterAsk, api: GenUiSecretApi, onSaved: (Clus
 
     fun close() {
         draft.forget()
+        // Left with an attempt nobody answered: its result is taken back; the server's own copy comes if it took it.
+        shown?.let { results?.settle(it, SubmitAnswer.NotSetUp) }
+        shown = null
         onDismiss()
     }
 
@@ -150,10 +189,22 @@ fun GenUiClusterSecretSheet(ask: ClusterAsk, api: GenUiSecretApi, onSaved: (Clus
         if (draft.problems.isNotEmpty() || loading || unopened != null || saving) return
         saving = true
         trouble = null
-        val id = retry ?: AgentClient.newId().also { retry = it }
+        val id = retry ?: AgentClient.newId().also {
+            retry = it
+            messageId = ConversationApi.clientId()
+            // The form changed after an attempt nobody answered: its message will never come.
+            shown?.let { old -> results?.settle(old, SubmitAnswer.NotSetUp) }
+            shown = null
+        }
+        val told = messageId?.takeIf { results?.on == true }
+        val optimistic = told?.let { results?.showSecret(ask.element, draft.name.trim(), named, it) }
+        shown = optimistic
         scope.launch {
             try {
-                val done = api.saveCluster(ask.artifactId, ask.version, ask.element, id, draft.form())
+                val form = draft.form()
+                val done = saveClusterAction(told != null) { api.saveCluster(ask.artifactId, ask.version, ask.element, id, form, told) }
+                optimistic?.let { results?.settle(it, SubmitAnswer.Taken(done.action)) }
+                shown = null
                 draft.forget()
                 retry = null
                 saved = done
@@ -161,6 +212,9 @@ fun GenUiClusterSecretSheet(ask: ClusterAsk, api: GenUiSecretApi, onSaved: (Clus
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AgentApiException) {
+                val answer = GenUiActionSubmit.answer(e.status, e.code, e.body)
+                optimistic?.let { results?.settle(it, answer) }
+                if (answer != SubmitAnswer.Retry) shown = null
                 val current = ClusterStored.parse((e.body as? JsonObject)?.get("secret"))
                 trouble = when {
                     e.status == 404 -> ClusterTrouble.Gone
@@ -178,6 +232,11 @@ fun GenUiClusterSecretSheet(ask: ClusterAsk, api: GenUiSecretApi, onSaved: (Clus
                     (e.status == 400 || e.status == 403) && !e.message.isNullOrBlank() -> ClusterTrouble.Said(e.message!!)
                     else -> ClusterTrouble.Failed
                 }
+            } catch (e: AgentConnectionException) {
+                val answer = e.actionAnswer()
+                optimistic?.let { results?.settle(it, answer) }
+                if (answer != SubmitAnswer.Retry) shown = null
+                trouble = ClusterTrouble.Failed
             } catch (_: Exception) {
                 trouble = ClusterTrouble.Failed
             } finally {

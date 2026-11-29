@@ -410,6 +410,8 @@ data class Message(
     val senderAgentExplanation: String? = null,
     /** A pipeline run's result told to the agent that started it (`metadata.pipelineRun`), kept as sent; [com.slopus.happy.pipelines.PipelineRunNotice] reads it. */
     val pipelineRun: JsonObject? = null,
+    /** A Gen UI action's result the computer told the origin agent with (`metadata.genUiAction`), kept as sent; [com.slopus.happy.genui.GenUiActionResult] reads it. */
+    val genUiAction: JsonObject? = null,
     /** On a team's computer, the member who wrote a person's message (`metadata.userId`, named by `GET /v0/users`). */
     val userId: String? = null,
     /** An error service message's typed failure, kept as sent. */
@@ -470,6 +472,7 @@ data class Message(
                 senderAgentId = o["metadata"].obj?.get("senderAgentId").str,
                 senderAgentExplanation = o["metadata"].obj?.get("senderAgentExplanation").str,
                 pipelineRun = o["metadata"].obj?.get("pipelineRun").obj,
+                genUiAction = o["metadata"].obj?.get("genUiAction").obj,
                 userId = o["metadata"].obj?.get("userId").str,
                 failure = o["failure"].obj,
                 error = o["error"].obj,
