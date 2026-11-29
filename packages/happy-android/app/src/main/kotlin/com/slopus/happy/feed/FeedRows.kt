@@ -3,6 +3,7 @@ package com.slopus.happy.feed
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentCatalog
+import com.slopus.happy.agent.SurfaceType
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.decode
@@ -342,6 +343,8 @@ object FeedRows {
                 val name = surface.string("name")
                 if (name.isNullOrEmpty()) return null
                 val type = surface.string("type").orEmpty()
+                // A chat, vault or system monitor isn't shown on the phone (desktop ce24ec454).
+                if (!SurfaceType.shown(type)) return null
                 title = name
                 kind = FeedSubjectKind.Surface
                 face = FeedFace.Tile(kind)

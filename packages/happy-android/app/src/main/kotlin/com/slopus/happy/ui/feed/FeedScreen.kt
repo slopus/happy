@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentCatalog
+import com.slopus.happy.agent.SurfaceType
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.ConversationKind
 import com.slopus.happy.agent.FolderMark
@@ -361,7 +362,7 @@ data class FeedPlace(val cluster: FeedCluster, val name: String, val face: FeedP
                 }
                 "workspace" -> catalog.workspaces[id]?.string("name")?.takeIf { it.isNotEmpty() }
                     ?.let { FeedPlace(cluster, it, FeedPlaceFace.Tile(Ionicon.GitBranchOutline, RowTile.Blue)) }
-                "surface" -> catalog.surfaces[id]?.string("name")?.takeIf { it.isNotEmpty() }
+                "surface" -> catalog.surfaces[id]?.takeIf { SurfaceType.shown(it.string("type").orEmpty()) }?.string("name")?.takeIf { it.isNotEmpty() }
                     ?.let { FeedPlace(cluster, it, FeedPlaceFace.Tile(Ionicon.DocumentTextOutline, RowTile.Blue)) }
                 else -> null
             }

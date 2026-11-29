@@ -27,7 +27,10 @@ import com.slopus.happy.viewers.ViewerTarget
  * a kind the phone doesn't open says to open it on the computer. [open]
  * pushes a route of the kind's own onto the app's stack. An id the loaded
  * catalog has no Surface by is a document, todo list or calendar that
- * became an artifact under the same id: it opens as [artifact].
+ * became an artifact under the same id: it opens as [artifact]. A kind the
+ * phone doesn't show ([SurfaceType.shown]: chats, vaults, a system monitor)
+ * says only that it isn't available and isn't joined, unless [fromSettings]
+ * opens it: Settings' own Surface, Cloud's Policy vault under Instructions.
  */
 @Composable
 fun SurfaceScreens(
@@ -36,6 +39,7 @@ fun SurfaceScreens(
     onBack: () -> Unit,
     open: (Any) -> Unit = {},
     artifact: @Composable (ArtifactRoute) -> Unit = {},
+    fromSettings: Boolean = false,
 ) {
     val session = remember(route.connectionId) { graph.agentSessions.session(route.connectionId) }
     if (session == null) {
@@ -44,10 +48,15 @@ fun SurfaceScreens(
     }
     val catalog by session.surfaces.collectAsStateWithLifecycle()
     val surface = catalog[route.surfaceId]
+    val shown = fromSettings || surface == null || SurfaceType.shown(surface.type)
     // Opened: its Feed entry is seen (iOS 2916385ad `SurfaceScreens.make`).
     LaunchedEffect(session, route.surfaceId) { session.feedLibrary.seen(FeedSubject.surface(route.surfaceId)) }
     LaunchedEffect(session, route.surfaceId, catalog.loaded, surface == null) {
-        if (catalog.loaded && surface != null) session.joinSurface(route.surfaceId)
+        if (catalog.loaded && surface != null && shown) session.joinSurface(route.surfaceId)
+    }
+    if (!shown) {
+        SurfaceNotAvailable(onBack)
+        return
     }
     val name = surface?.name ?: route.name
     when (surface?.type) {

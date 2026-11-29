@@ -64,4 +64,6 @@
     <string name="surface_gone_archived">Foi arquivado ou você não pode vê-lo. Fica aqui caso volte.</string>
     <string name="surface_chat">Conversa</string>
     <string name="surface_chat_failed">Não foi possível abrir a conversa</string>
+    <string name="surface_not_available_title">Indisponível</string>
+    <string name="surface_not_available">Isto não está disponível no Happy por agora.</string>
 </resources>

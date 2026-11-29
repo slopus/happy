@@ -296,7 +296,10 @@ data class AgentSearchSources(
     companion object {
         val None = AgentSearchSources()
 
-        /** Kinds with a page of their own; one that only points at an artifact, a bot or a task is found under its own name. */
+        /**
+         * Kinds with a page of their own; one that only points at an artifact, a bot or a task is found under its own name.
+         * Only those the phone shows are found ([SurfaceType.shown]).
+         */
         val KINDS = setOf("system_monitor", "vault", "chat")
 
         /**
@@ -422,7 +425,7 @@ private fun localSearch(feed: AgentFeed, query: String, label: (AgentFeedRow) ->
     val candidates = ArrayList<Local>()
     for (surface in sources.surfaces) {
         val row = surface.row
-        if (row.type !in AgentSearchSources.KINDS) continue
+        if (row.type !in AgentSearchSources.KINDS || !SurfaceType.shown(row.type)) continue
         val kind = words.surfaceType(row.type)
         val detail = listOfNotNull(kind, if (surface.joined) null else words.notJoined).joinToString(" · ")
         candidates += Local(
@@ -513,10 +516,13 @@ private fun conversationFolders(feed: AgentFeed): Map<String, String> {
  * leaves out what it has nowhere to open): not a project or a worktree,
  * which open nothing on the phone, nothing archived, and no conversation,
  * or message of one, in no workspace. People stand apart, under their own
- * heading; skills never parse.
+ * heading; skills never parse. Nothing the phone doesn't show: no vault
+ * item, no hidden Surface ([SurfaceType.shown], desktop's `resultShown`).
  */
 internal fun searchHitOpens(hit: SearchHit): Boolean = when (hit) {
     is SearchHit.Project, is SearchHit.Workspace, is SearchHit.User -> false
+    is SearchHit.VaultFile, is SearchHit.VaultFolder -> SurfaceType.CHATS_AND_VAULTS_ENABLED
+    is SearchHit.Surface -> SurfaceType.shown(hit.surfaceType)
     is SearchHit.Agent -> !hit.archived && hit.workspaceId != null
     is SearchHit.Message -> hit.workspaceId != null
     else -> true

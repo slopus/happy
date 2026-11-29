@@ -41,7 +41,7 @@ internal fun CloudInstructions(graph: AppGraph, nav: NavHostController, connecti
     val permissions by session.permissions.collectAsStateWithLifecycle()
     when (val place = instructionsPlace(permissions, catalog)) {
         InstructionsPlace.Document -> PolicyDocumentPage(graph, nav, connectionId, PolicyDocument.Instructions)
-        is InstructionsPlace.Vault -> SurfaceScreens(graph, SurfaceRoute(connectionId, place.surface.id, place.surface.name), back) { nav.navigate(it) }
+        is InstructionsPlace.Vault -> SurfaceScreens(graph, SurfaceRoute(connectionId, place.surface.id, place.surface.name), back, { nav.navigate(it) }, fromSettings = true)
         is InstructionsPlace.Missing -> SurfaceMissing(title, loading = place.loading, back)
     }
 }

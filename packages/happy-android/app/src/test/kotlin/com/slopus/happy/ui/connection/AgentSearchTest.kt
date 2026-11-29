@@ -15,6 +15,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.slopus.happy.agent.SurfaceType
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 
 /**
  * Home's search: what an empty search shows (happy-ios SearchTests), the
@@ -164,6 +167,8 @@ class AgentSearchTest {
 
     @Test
     fun aQueryFindsArtifactsAndSurfacesRankedAsDesktopRanksThem() {
+        // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
+        assumeTrue(SurfaceType.CHATS_AND_VAULTS_ENABLED)
         assertEquals(
             listOf(
                 // Names that start with it: the person's own, the latest changed first; then a Surface they aren't in.
@@ -186,8 +191,41 @@ class AgentSearchTest {
         assertTrue(agentSearchResults(feed, "", label, words, emptyList(), emptyList(), sources).all { it is AgentSearchResult.Home })
     }
 
+    /**
+     * Chats and vaults are hidden for now, and a system monitor is in
+     * Settings (desktop ce24ec454): none is found, nor any vault's files
+     * and folders the daemon finds.
+     */
+    @Test
+    fun chatsVaultsAndSystemMonitorsAreNotFound() {
+        assumeFalse(SurfaceType.CHATS_AND_VAULTS_ENABLED)
+        val hidden = AgentSearchSources(
+            surfaces = listOf(
+                AgentSearchSources.Surface(AgentFeedRow.Surface("v1", "Plan vault", "vault"), joined = true),
+                AgentSearchSources.Surface(AgentFeedRow.Surface("c1", "Plan chat", "chat"), joined = true),
+                AgentSearchSources.Surface(AgentFeedRow.Surface("m1", "Plan monitor", "system_monitor"), joined = true),
+            ),
+        )
+        val remote = SearchAnswer(
+            "plan",
+            listOf(
+                SearchHit.VaultFile("vault_file:f1", 1, "v1", "f1", "Launch plan.md", "/Docs/Launch plan.md"),
+                SearchHit.VaultFolder("vault_folder:p1", 2, "v1", "p1", "Plans", "/Plans"),
+                SearchHit.Surface("surface:c1", 3, "c1", "chat", "Plan chat"),
+                SearchHit.Surface("surface:m1", 4, "m1", "system_monitor", "Plan monitor"),
+                SearchHit.Agent("agent:at3", 5, "at3", "Plan the launch", "task", workspaceId = "wt3"),
+            ),
+        )
+        assertEquals(listOf("agent:at3"), found("plan", hidden, remote))
+        assertEquals(emptyList<String>(), found("vault", hidden))
+        assertFalse(SurfaceType.shown("system_monitor"))
+        assertTrue(SurfaceType.shown("artifact"))
+    }
+
     @Test
     fun theDaemonsResultsFuseWithThePhonesByKey() {
+        // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
+        assumeTrue(SurfaceType.CHATS_AND_VAULTS_ENABLED)
         val remote = SearchAnswer(
             "plan",
             listOf(
@@ -241,6 +279,8 @@ class AgentSearchTest {
 
     @Test
     fun theDaemonsResultsSayWhatAndWhereTheyAreAsOnDesktop() {
+        // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
+        assumeTrue(SurfaceType.CHATS_AND_VAULTS_ENABLED)
         val remote = SearchAnswer(
             "launch",
             listOf(
@@ -356,6 +396,8 @@ class AgentSearchTest {
      */
     @Test
     fun launchListsAsDesktopListsIt() {
+        // Searches chats and vaults, hidden for now (desktop ce24ec454 skips its own).
+        assumeTrue(SurfaceType.CHATS_AND_VAULTS_ENABLED)
         val launch = AgentSearchSources(
             surfaces = listOf(
                 AgentSearchSources.Surface(AgentFeedRow.Surface("drive", "Company Drive", "vault"), joined = true, updatedAt = 1_794_160_538_338),

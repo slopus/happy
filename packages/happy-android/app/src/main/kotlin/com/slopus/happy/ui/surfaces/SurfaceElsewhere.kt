@@ -34,6 +34,7 @@ import com.slopus.happy.ui.theme.happyTextStyle
 object SurfaceTags {
     const val ELSEWHERE = "surface.elsewhere"
     const val MISSING = "surface.missing"
+    const val NOT_AVAILABLE = "surface.notAvailable"
     const val EMPTY = "surface.empty"
     const val EMPTY_MARK = "surface.empty.mark"
     const val EMPTY_TEXT = "surface.empty.text"
@@ -55,6 +56,18 @@ object SurfaceSpec {
 fun SurfaceElsewhere(name: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
     PlaceScaffold(name, onBack, SurfaceTags.ELSEWHERE, actions = actions) {
         SeedlingEmpty(stringResource(R.string.agent_surface_open_on_computer))
+    }
+}
+
+/**
+ * A kind of Surface Happy doesn't offer for now (desktop ce24ec454's "Not
+ * available" page): a link to a chat, a vault or a system monitor says only
+ * that, without its name.
+ */
+@Composable
+internal fun SurfaceNotAvailable(onBack: () -> Unit) {
+    PlaceScaffold(stringResource(R.string.surface_not_available_title), onBack, SurfaceTags.NOT_AVAILABLE) {
+        SeedlingEmpty(stringResource(R.string.surface_not_available))
     }
 }
 

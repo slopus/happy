@@ -98,4 +98,6 @@
     <!-- A Surface's one shared chat, from its menu (desktop b3204bde). -->
     <string name="surface_chat">Chat</string>
     <string name="surface_chat_failed">The chat couldn’t be opened</string>
+    <string name="surface_not_available_title">Not available</string>
+    <string name="surface_not_available">This isn’t available in Happy right now.</string>
 </resources>

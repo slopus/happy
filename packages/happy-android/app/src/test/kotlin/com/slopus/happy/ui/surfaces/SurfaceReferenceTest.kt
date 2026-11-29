@@ -60,6 +60,19 @@ class SurfaceReferenceTest {
         assertEquals(route, opened)
     }
 
+    /** A chat, vault or system monitor is hidden for now (desktop ce24ec454): a link to one says only that, without its name. */
+    @Test
+    fun aHiddenKindSaysOnlyThatItIsNotAvailable() {
+        rule.setHappyContent { SurfaceNotAvailable(onBack = {}) }
+        rule.node(SurfaceTags.NOT_AVAILABLE).assertExists()
+        rule.onNodeWithText("Not available").assertExists()
+        rule.onNodeWithText("This isn’t available in Happy right now.").assertExists()
+        assertEquals(false, SurfaceType.shown(SurfaceType.VAULT))
+        assertEquals(false, SurfaceType.shown(SurfaceType.CHAT))
+        assertEquals(false, SurfaceType.shown(SurfaceType.SYSTEM_MONITOR))
+        assertEquals(true, SurfaceType.shown(SurfaceType.ARTIFACT))
+    }
+
     @Test
     fun aGoneTargetIsSaidQuietly() {
         rule.setHappyContent { SurfaceReference("Spec", SurfaceType.ARTIFACT, null, null, onBack = {}, open = {}) }

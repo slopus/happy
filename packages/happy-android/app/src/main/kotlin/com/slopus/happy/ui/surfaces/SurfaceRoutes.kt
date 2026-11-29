@@ -31,7 +31,7 @@ import kotlinx.serialization.json.JsonObject
 fun NavGraphBuilder.surfaceRoutes(graph: AppGraph, nav: NavHostController) {
     page<SurfaceRoute> { entry ->
         val route = entry.toRoute<SurfaceRoute>()
-        SurfaceScreens(graph, route, onBack = { nav.popBackStack() }, open = { nav.navigate(it) }) { ArtifactEntry(graph, nav, it) }
+        SurfaceScreens(graph, route, onBack = { nav.popBackStack() }, open = { nav.navigate(it) }, artifact = { ArtifactEntry(graph, nav, it) })
     }
     page<DocumentHistoryRoute> { entry ->
         val route = entry.toRoute<DocumentHistoryRoute>()

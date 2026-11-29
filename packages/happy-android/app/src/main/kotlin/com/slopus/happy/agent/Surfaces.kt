@@ -27,6 +27,26 @@ object SurfaceType {
     const val ARTIFACT = "artifact"
     const val BOT = "bot"
     const val TASK = "task"
+
+    /**
+     * Whether chat and vault Surfaces are offered on the phone at all
+     * (desktop's `HAPPY_AGENT_SURFACE_CHATS_AND_VAULTS_ENABLED`): found,
+     * listed in Activity, or opened. Off for now; their screens and tests
+     * stay so they can come back by turning this on.
+     */
+    const val CHATS_AND_VAULTS_ENABLED = false
+
+    /**
+     * Whether the phone shows a Surface of [type] anywhere (desktop's
+     * `happyAgentSurfaceShown`). A system monitor is no Surface here: the
+     * machine's monitor is in Settings. Chats and vaults wait on
+     * [CHATS_AND_VAULTS_ENABLED].
+     */
+    fun shown(type: String): Boolean = when (type) {
+        SYSTEM_MONITOR -> false
+        CHAT, VAULT -> CHATS_AND_VAULTS_ENABLED
+        else -> true
+    }
 }
 
 /** What the person may do in a vault (a vault Surface's `access`); a server that doesn't say allows writing. */

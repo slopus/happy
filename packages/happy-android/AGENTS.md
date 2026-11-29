@@ -2851,6 +2851,17 @@ vaults-design.md; iOS's port is `packages/happy-ios`. `vaults/` is the wire
 and state, `ui/vaults/` the screens. Strings are `strings_vaults.xml` in
 every locale, not happy-i18n.
 
+**Hidden for now.** Chat and vault Surfaces are switched off behind
+`SurfaceType.CHATS_AND_VAULTS_ENABLED` (false; desktop ce24ec454's
+`HAPPY_AGENT_SURFACE_CHATS_AND_VAULTS_ENABLED`), and a system monitor is in
+Settings, not a Surface: `SurfaceType.shown` is false for all three. Search
+finds none of them, nor the daemon's vault files and folders
+(`searchHitOpens`); Activity lists no entry or place about one; a link to
+one opens "Not available" (`SurfaceNotAvailable`) and joins nothing.
+Cloud's Policy vault under Settings › Instructions still opens
+(`SurfaceScreens(fromSettings = true)`). The screens, stores and tests stay;
+the search tests that need chats or vaults skip while the flag is off.
+
 - **Items** (`VaultItem`): the wire's folders (`/folders`,
   `vault.folder.*`) and files (`/files`, `vault.file.*`, plain or
   artifact) are one shape here, told apart by `kind`. `VaultClient` picks

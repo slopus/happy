@@ -62,4 +62,6 @@
     <string name="surface_gone_archived">アーカイブされたか、表示する権限がありません。戻ってきたときのためにここに残ります。</string>
     <string name="surface_chat">チャット</string>
     <string name="surface_chat_failed">チャットを開けませんでした</string>
+    <string name="surface_not_available_title">利用できません</string>
+    <string name="surface_not_available">現在、Happy ではこれを利用できません。</string>
 </resources>
