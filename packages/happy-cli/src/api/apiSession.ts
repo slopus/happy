@@ -46,6 +46,7 @@ import type { PendingAttachment } from '@/utils/MessageQueue2';
 import axios from 'axios';
 import { resolveMediaArtifact } from './mediaArtifact';
 import { applyPersistedTurnStatus, clearStaleRunningTurnStatus } from './sessionTurnStatus';
+import { compactAgentState } from './agentStateBudget';
 import type { WorkerSessionStartupLifecycle } from './sessionStartupTrace';
 import { publishPreviewWorkspace } from '@/previews/previewApi';
 import type { ResolvedPreviewWorkspace } from '@/previews/previewWorkspace';
@@ -1329,19 +1330,27 @@ export class ApiSessionClient extends EventEmitter {
      * @param handler - Handler function that returns the updated agent state
      */
     updateAgentState(handler: (metadata: AgentState) => AgentState): Promise<void> {
-        logger.debugLargeJson('Updating agent state', this.agentState);
-        return this.agentStateLock.inLock(async () => {
-            await backoff(async () => {
+        const update = this.agentStateLock.inLock(async () => {
+            const failure = await backoff(async (): Promise<Error | undefined> => {
                 const current = this.agentState || {};
-                let updated = handler(current);
-                if (updated === current) {
-                    return;
+                // Compact even no-op updates: resumed workers can inherit an old unbounded cache.
+                const updated = compactAgentState(handler(current));
+                if (updated === current) return;
+                const payload = { sid: this.sessionId, expectedVersion: this.agentStateVersion,
+                    agentState: encodeBase64(encrypt(this.encryptionKey, this.encryptionVariant, updated)) };
+                // Socket.IO defaults to 1 MB. Include encryption/base64 and packet overhead,
+                // retaining headroom for its framing. Never truncate an active approval.
+                const wireBytes = Buffer.byteLength(JSON.stringify(['update-state', payload]), 'utf8');
+                if (wireBytes > 900_000) {
+                    // A deterministic size failure cannot recover by reconnecting/retrying.
+                    // Return it out of backoff, release the lock, then reject for the caller.
+                    return new Error(`Agent state is too large to sync (${wireBytes} bytes)`);
                 }
-                const answer = await this.socket.emitWithAck('update-state', { sid: this.sessionId, expectedVersion: this.agentStateVersion, agentState: updated ? encodeBase64(encrypt(this.encryptionKey, this.encryptionVariant, updated)) : null });
+                const answer = await this.socket.emitWithAck('update-state', payload);
                 if (answer.result === 'success') {
                     this.agentState = answer.agentState ? decrypt(this.encryptionKey, this.encryptionVariant, decodeBase64(answer.agentState)) : null;
                     this.agentStateVersion = answer.version;
-                    logger.debug('Agent state updated', this.agentState);
+                    logger.debug('Agent state updated', { version: answer.version, wireBytes });
                     this.scheduledRunTracker.waitingForInput(Object.keys(this.agentState?.requests ?? {}).length > 0, this.agentState?.turnStatus?.turnId);
                     this.delegationReporter?.waitingForInput(Object.keys(this.agentState?.requests ?? {}).length > 0, this.activeRootTurnId);
                 } else if (answer.result === 'version-mismatch') {
@@ -1350,12 +1359,15 @@ export class ApiSessionClient extends EventEmitter {
                         this.agentState = answer.agentState ? decrypt(this.encryptionKey, this.encryptionVariant, decodeBase64(answer.agentState)) : null;
                     }
                     throw new Error('Agent state version mismatch');
-                } else if (answer.result === 'error') {
-                    // console.error('Agent state update error', answer);
-                    // Hard error - ignore
                 }
+                return undefined;
             });
+            if (failure) throw failure;
         });
+        // Many protocol/permission producers intentionally fire-and-forget. Mark failures
+        // handled while preserving rejection for callers that await the acknowledgement.
+        void update.catch(error => logger.debug('[API] Agent state update failed:', error.message));
+        return update;
     }
 
     /** The processor stopped before ready; no scheduled input reached a root turn. */

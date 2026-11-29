@@ -7,7 +7,7 @@ import { applyCodexReconnectUpdate } from '@/codex/reconnectMetadata';
 import { ApiClient } from './api';
 import { createWorkerSessionStartupLifecycleFromEnvironment, WorkerSessionStartupLifecycle } from './sessionStartupTrace';
 import { decodeBase64, decrypt, decryptBlob, encodeBase64, encrypt } from './encryption';
-import type { Metadata, Session, Update } from './types';
+import type { AgentState, Metadata, Session, Update } from './types';
 import { immediateCodexCommandEnvelopes } from '@/codex/codexImmediateCommand';
 import { z } from 'zod';
 import { DelegationRoleV1Schema, DelegatedTaskSummaryV1Schema, DelegationSnapshotV2Schema } from '@slopus/happy-wire';
@@ -1169,6 +1169,54 @@ describe('ApiSessionClient v3 messages API migration', () => {
                     type: 'ready'
                 }
             }
+        });
+    });
+
+    it.each(['legacy', 'dataKey'] as const)('bounds inherited approval history before syncing a completed turn (%s encryption)', async (variant) => {
+        session.encryptionVariant = variant;
+        const pending = { tool: 'execute', arguments: { command: 'requires explicit approval' }, createdAt: 1 };
+        const completedRequests = Object.fromEntries(Array.from({ length: 400 }, (_, index) => [`approval-${index}`, {
+            tool: 'edit', arguments: { content: '中文🧪'.repeat(400) }, createdAt: index,
+            completedAt: index + 1, status: 'approved' as const,
+        }]));
+        session.agentState = { requests: { pending }, completedRequests,
+            turnStatus: { status: 'running', updatedAt: 1, turnId: 'root' } };
+        const client = new ApiSessionClient('fake-token', session);
+        mockSocket.emitWithAck.mockImplementation(async (_event: string, payload: any) => {
+            expect(Buffer.byteLength(JSON.stringify(['update-state', payload]), 'utf8')).toBeLessThan(1_000_000);
+            return { result: 'success', version: payload.expectedVersion + 1, agentState: payload.agentState };
+        });
+        await client.updateAgentState(state => state);
+        await client.updateAgentState(state => ({ ...state, turnStatus: { status: 'completed', updatedAt: 2, turnId: 'root' } }));
+        const last = mockSocket.emitWithAck.mock.calls.at(-1)![1];
+        const saved = decrypt(session.encryptionKey, variant, decodeBase64(last.agentState)) as AgentState;
+        expect(saved.turnStatus).toEqual({ status: 'completed', updatedAt: 2, turnId: 'root' });
+        expect(saved.requests).toEqual({ pending });
+        expect(Buffer.byteLength(JSON.stringify(saved.completedRequests), 'utf8')).toBeLessThanOrEqual(128 * 1024);
+        expect(Object.keys(saved.completedRequests!).length).toBeLessThanOrEqual(100);
+        expect(saved.completedRequests!['approval-399']).toEqual(completedRequests['approval-399']);
+        expect(Object.keys(completedRequests)).toHaveLength(400);
+    });
+
+    it('rejects an oversized active approval locally without truncating it or blocking the next terminal update', async () => {
+        const client = new ApiSessionClient('fake-token', session);
+        const pending = { tool: 'execute', arguments: { command: 'dangerous-command '.repeat(100_000) }, createdAt: 1 };
+        const original = JSON.stringify(pending);
+        mockSocket.emitWithAck.mockImplementation(async (_event: string, payload: any) => {
+            expect(Buffer.byteLength(JSON.stringify(['update-state', payload]), 'utf8')).toBeLessThan(1_000_000);
+            return { result: 'success', version: payload.expectedVersion + 1, agentState: payload.agentState };
+        });
+        const oversized = client.updateAgentState(state => ({ ...state, requests: { pending } }));
+        const rejected = expect(oversized).rejects.toThrow(/agent state.*too large/i);
+        const terminal = client.updateAgentState(state => ({ ...state, requests: {},
+            turnStatus: { status: 'completed', updatedAt: 2, turnId: 'root' } }));
+        await rejected;
+        await terminal;
+        expect(JSON.stringify(pending)).toBe(original);
+        expect(mockSocket.emitWithAck).toHaveBeenCalledTimes(1);
+        const last = mockSocket.emitWithAck.mock.calls[0][1];
+        expect(decrypt(session.encryptionKey, session.encryptionVariant, decodeBase64(last.agentState))).toMatchObject({
+            requests: {}, turnStatus: { status: 'completed', turnId: 'root' },
         });
     });
 
