@@ -16,8 +16,9 @@ private struct FeedNoSocket: WebSocketConnector {
 }
 
 /// A team computer that keeps a Feed, as API.md's Feed chapter has it:
-/// Steve signed in, Ada and Bo beside him, a bot, two tasks (Ada's
-/// archived), three Surfaces, artifacts (one deleted) and a week and more
+/// Steve signed in, Ada and Bo beside him, a bot, three tasks (Ada's two
+/// in Team, one archived), two todo lists and a document, artifacts as
+/// desktop makes them, more artifacts (one deleted) and a week and more
 /// of entries on them. The entries are references only: no title, no
 /// picture, no text; the app finds each in what it syncs. Steve's task
 /// is still "New Task", as it was when the entry was made, until
@@ -43,11 +44,10 @@ private actor FeedComputer: AgentTransport {
      "bots":[{"id":"research","name":"Research","status":"active","avatar":{"thumbhash":"HwgKPJxwd3dweHiHiHdwgAf3iA"},"agent":{"id":"research-agent","workspaceId":"r","status":"idle"}}],
      "tasks":[
        {"id":"mine","name":"New Task","ownerUserId":"steve","status":"active","agent":{"id":"mine-agent","workspaceId":"w1","status":"idle"}},
-       {"id":"adas","name":"Fix the login redirect","ownerUserId":"ada","status":"archived","agent":{"id":"adas-agent","workspaceId":"w2","status":"idle"}}],
-     "taskMemberships":[{"taskId":"mine"},{"taskId":"adas"}],
-     "surfaces":[{"id":"groceries","name":"Groceries","type":"todo","members":[]},
-                 {"id":"launch","name":"Launch notes","type":"document","members":[]},
-                 {"id":"errands","name":"Errands","type":"todo","members":[]}]}
+       {"id":"adas","name":"Fix the login redirect","ownerUserId":"ada","status":"archived","agent":{"id":"adas-agent","workspaceId":"w2","status":"idle"}},
+       {"id":"billing","name":"Move billing to the v2 API","ownerUserId":"ada","status":"active","agent":{"id":"billing-agent","workspaceId":"w3","status":"idle"}}],
+     "taskMemberships":[{"taskId":"mine"},{"taskId":"adas"},{"taskId":"billing"}],
+     "surfaces":[]}
     """#
     static let renamed = "Ship the iOS feed"
     static let users = #"""
@@ -62,6 +62,10 @@ private actor FeedComputer: AgentTransport {
         func ago(_ minutes: Double) -> Int { Int(now - minutes * 60_000) }
         return #"""
         {"artifacts":[
+          {"id":"groceries","type":"todo","title":"Groceries","latestVersion":1,"version":"0199a000-0000-7000-8000-000000000001","createdAt":1,"updatedAt":\#(ago(38)),
+           "image":{"thumbhash":\#(Self.quoted(Self.media.groceriesHash))}},
+          {"id":"errands","type":"todo","title":"Errands","latestVersion":1,"version":"0199a000-0000-7000-8000-000000000002","createdAt":1,"updatedAt":\#(ago(60 * 2))},
+          {"id":"launch","type":"rich_document","title":"Launch notes","latestVersion":1,"version":"0199a000-0000-7000-8000-000000000003","createdAt":1,"updatedAt":\#(ago(60 * 24 * 3))},
           {"id":"roadmap","type":"html","title":"Q4 roadmap","latestVersion":3,"createdAt":1,"updatedAt":\#(ago(190)),
            "summary":"What ships this quarter: the Feed, covers in every artifact list, and the new onboarding."},
           {"id":"mockups","type":"image_series","title":"Onboarding mockups","latestVersion":1,"createdAt":1,"updatedAt":1,"deleted":true},
@@ -88,9 +92,19 @@ private actor FeedComputer: AgentTransport {
         """#
     }
     static let todos: [String: String] = [
-        "groceries/oat": #"{"todo":{"id":"oat","surfaceId":"groceries","text":"Oat milk","status":"active","version":"1"}}"#,
-        "errands/keys": #"{"todo":{"id":"keys","surfaceId":"errands","text":"Pick up the keys","status":"active","version":"1"}}"#,
+        "groceries/oat": #"{"todo":{"id":"oat","artifactId":"groceries","text":"Oat milk","status":"active","version":"1"}}"#,
+        "errands/keys": #"{"todo":{"id":"keys","artifactId":"errands","text":"Pick up the keys","status":"active","version":"1"}}"#,
     ]
+    /// Groceries' todos, as the list reads them.
+    static let groceries = #"""
+    {"todos":[
+      {"id":"produce","artifactId":"groceries","text":"# Produce","status":"active","orderKey":"a0","authorUserId":"steve","createdAt":1,"updatedAt":1,"version":"1"},
+      {"id":"oat","artifactId":"groceries","text":"Oat milk","status":"active","orderKey":"a1","authorUserId":"ada","createdAt":1,"updatedAt":1,"version":"1"},
+      {"id":"apples","artifactId":"groceries","text":"Apples, the green ones","status":"active","orderKey":"a2","authorUserId":"steve","createdAt":1,"updatedAt":1,"version":"1"},
+      {"id":"basil","artifactId":"groceries","text":"Basil","status":"active","orderKey":"a3","authorUserId":"bo","createdAt":1,"updatedAt":1,"version":"1"},
+      {"id":"bakery","artifactId":"groceries","text":"# Bakery","status":"active","orderKey":"a4","authorUserId":"steve","createdAt":1,"updatedAt":1,"version":"1"},
+      {"id":"sourdough","artifactId":"groceries","text":"Sourdough loaf","status":"active","orderKey":"a5","authorUserId":"steve","createdAt":1,"updatedAt":1,"version":"1"}]}
+    """#
 
     private var desktop = FeedComputer.bootstrap
     private var items: [JSONValue]
@@ -109,7 +123,7 @@ private actor FeedComputer: AgentTransport {
         let now = Date().timeIntervalSince1970 * 1000
         func ago(_ minutes: Double) -> Double { (now - minutes * 60_000).rounded() }
         func item(_ n: Int, _ type: String, _ id: String, cluster: String, latest: String, todo: String? = nil, minutes: Double, created: Bool = false,
-                  updates: Int = 0, actors: [JSONValue], count: Int? = nil, seen: Bool = false) -> JSONValue {
+                  updates: Int = 0, actors: [JSONValue], count: Int? = nil, seen: Bool = false, view: String = "main") -> JSONValue {
             var newest: [String: JSONValue] = ["type": .string(latest)]
             if let todo { newest["todoId"] = .string(todo) }
             let last = ago(minutes)
@@ -118,22 +132,24 @@ private actor FeedComputer: AgentTransport {
                 "subject": .object(["type": .string(type), "id": .string(id)]), "cluster": .string(cluster),
                 "created": .bool(created), "updates": .number(Double(updates)), "actors": .array(actors), "actorCount": .number(Double(count ?? actors.count)),
                 "latest": .object(newest), "firstAt": .number(last - 600_000), "lastAt": .number(last),
-                "seenAt": seen ? .number(last + 1000) : .null,
+                "seenAt": seen ? .number(last + 1000) : .null, "view": .string(view),
             ])
         }
         func person(_ id: String) -> JSONValue { .object(["userId": .string(id), "agentId": .null]) }
         func agent(_ id: String) -> JSONValue { .object(["userId": .null, "agentId": .string(id)]) }
         items = [
             item(1, "task", "mine", cluster: "task:mine", latest: "task.created", minutes: 4, updates: 3, actors: [agent("mine-agent"), person("steve")]),
-            item(2, "surface", "groceries", cluster: "team", latest: "todo.created", todo: "oat", minutes: 38, updates: 4,
+            item(2, "artifact", "groceries", cluster: "team", latest: "todo.created", todo: "oat", minutes: 38, updates: 4,
                  actors: [person("ada"), person("bo"), person("steve"), agent("research-agent")], count: 5),
             item(3, "artifact", "roadmap", cluster: "bot:research", latest: "artifact.updated", minutes: 190, created: true, updates: 2,
                  actors: [agent("research-agent")], seen: true),
             item(4, "bot", "research", cluster: "bot:research", latest: "bot.created", minutes: 60 * 26, updates: 1, actors: [agent("research-agent")]),
-            item(5, "surface", "launch", cluster: "team", latest: "document.edited", minutes: 60 * 24 * 3, updates: 4,
+            item(5, "artifact", "launch", cluster: "team", latest: "document.edited", minutes: 60 * 24 * 3, updates: 4,
                  actors: [person("ada"), person("bo")], seen: true),
             item(6, "task", "adas", cluster: "task:adas", latest: "task.created", minutes: 60 * 24 * 10, created: true,
-                 actors: [person("ada"), agent("adas-agent")], seen: true),
+                 actors: [person("ada"), agent("adas-agent")], seen: true, view: "team"),
+            item(11, "task", "billing", cluster: "task:billing", latest: "task.created", minutes: 50, created: true, updates: 2,
+                 actors: [person("ada"), agent("billing-agent")], view: "team"),
             item(7, "artifact", "mockups", cluster: "team", latest: "artifact.created", minutes: 60 * 24 * 45, created: true,
                  actors: [person("bo")], seen: true),
             item(8, "artifact", "revenue", cluster: "bot:research", latest: "artifact.updated", minutes: 12, created: true, updates: 1,
@@ -163,6 +179,15 @@ private actor FeedComputer: AgentTransport {
     }
 
     private var unread: Int { items.filter { $0["seenAt"] == .null }.count }
+    private var teamUnread: Int { items.filter { $0["seenAt"] == .null && $0["view"]?.stringValue == "team" }.count }
+    private var unreadByView: JSONValue { .object(["main": .number(Double(unread - teamUnread)), "team": .number(Double(teamUnread))]) }
+
+    private var health: JSONValue {
+        .object(["ok": .bool(true), "capabilities": .object([
+            "feed": .bool(true), "feedSubjectFilter": .bool(filtering), "artifactCovers": .bool(true), "feedViews": .bool(true),
+            "collaborativeArtifacts": .bool(true), "artifactImages": .bool(true), "hostSystemMonitor": .bool(true),
+        ])])
+    }
 
     private func json(_ value: JSONValue, status: Int = 200) throws -> HTTP1Response {
         HTTP1Response(status: status, body: try JSONEncoder().encode(value))
@@ -186,25 +211,48 @@ private actor FeedComputer: AgentTransport {
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         requested.append("\(method) \(path)")
         let sent = body.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) } ?? .null
-        if path == "/v0/bootstrap/desktop" { return HTTP1Response(status: 200, body: Data(desktop.utf8)) }
-        if path == "/v0/health" {
-            return try json(.object(["ok": .bool(true), "capabilities": .object([
-                "feed": .bool(true), "feedSubjectFilter": .bool(filtering), "artifactCovers": .bool(true),
-            ])]))
+        // The bootstrap carries health, as `GET /v0/health` answers it.
+        if path == "/v0/bootstrap/desktop" {
+            guard case .object(var bootstrap) = try JSONDecoder().decode(JSONValue.self, from: Data(desktop.utf8)) else { return try json(.null) }
+            bootstrap["health"] = health
+            return try json(.object(bootstrap))
         }
+        if path == "/v0/health" { return try json(health) }
         if path.hasPrefix("/v0/users?ids=") { return HTTP1Response(status: 200, body: Data(Self.users.utf8)) }
         if path.hasPrefix("/v0/artifacts?") { return HTTP1Response(status: 200, body: Data(Self.artifacts().utf8)) }
-        if path.hasPrefix("/v0/surfaces/todo/"), let todo = Self.todos[String(path.dropFirst("/v0/surfaces/todo/".count))] {
+        if path.hasPrefix("/v0/artifacts/"), path.contains("/todos/"),
+           let todo = Self.todos[String(path.dropFirst("/v0/artifacts/".count)).replacingOccurrences(of: "/todos/", with: "/")] {
             return HTTP1Response(status: 200, body: Data(todo.utf8))
+        }
+        if path.hasPrefix("/v0/artifacts/groceries/todos") {
+            return HTTP1Response(status: 200, body: Data((path.contains("scope=") && !path.contains("scope=active") ? #"{"todos":[]}"# : Self.groceries).utf8))
+        }
+        if path.hasPrefix("/v0/artifacts/"), path.hasSuffix("/todos") || path.contains("/todos?") {
+            return HTTP1Response(status: 200, body: Data(#"{"todos":[]}"#.utf8))
+        }
+        if path == "/v0/artifacts/groceries/image" { return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: Self.media.groceries) }
+        if path == "/v0/artifacts", method == "POST" {
+            let artifact: JSONValue = .object([
+                "id": sent["id"] ?? .string(UUID().uuidString), "type": sent["type"] ?? .string("todo"), "title": sent["title"] ?? .string(""),
+                "latestVersion": .number(1), "version": .string(Self.uuid(Date().timeIntervalSince1970 * 1000, 300)),
+                "createdAt": .number(Date().timeIntervalSince1970 * 1000), "updatedAt": .number(Date().timeIntervalSince1970 * 1000),
+            ])
+            return try json(.object(["artifact": artifact]), status: 201)
+        }
+        if path == "/v0/system-monitor" {
+            return HTTP1Response(status: 200, body: Data(Self.monitor().utf8))
         }
         if path.hasPrefix("/v0/feed?") {
             let query = URLComponents(string: path)?.queryItems ?? []
             let before = query.first { $0.name == "before" }?.value
             // An older daemon reads past `subjects`.
             let subjects = filtering ? query.first { $0.name == "subjects" }?.value.map { $0.split(separator: ",").map(String.init) } : nil
-            let about = items.filter { item in subjects.map { $0.contains(item["subject"]?["type"]?.stringValue ?? "") } ?? true }
+            let view = query.first { $0.name == "view" }?.value
+            let about = items.filter { item in
+                (subjects.map { $0.contains(item["subject"]?["type"]?.stringValue ?? "") } ?? true) && (view.map { item["view"]?.stringValue == $0 } ?? true)
+            }
             let page = about.filter { before == nil || ($0["cursor"]?.stringValue ?? "") < before! }
-            var answer: [String: JSONValue] = ["items": .array(page), "unread": .number(Double(unread)), "hasMore": .bool(false)]
+            var answer: [String: JSONValue] = ["items": .array(page), "unread": .number(Double(unread)), "unreadByView": unreadByView, "hasMore": .bool(false)]
             if subjects != nil { answer["filteredUnread"] = .number(Double(about.filter { $0["seenAt"] == .null }.count)) }
             return try json(.object(answer))
         }
@@ -218,16 +266,18 @@ private actor FeedComputer: AgentTransport {
                         && through.map { (item["cursor"]?.stringValue ?? "") <= $0 } ?? true
                 }
             }
-            return try json(.object(["items": .array(closed), "unread": .number(Double(unread))]))
+            return try json(.object(["items": .array(closed), "unread": .number(Double(unread)), "unreadByView": unreadByView]))
         }
         if path == "/v0/feed/read-all", method == "POST" {
             let through = sent["through"]?.stringValue
             let subjects = filtering ? sent["subjects"]?.arrayValue?.compactMap(\.stringValue) : nil
+            let view = sent["view"]?.stringValue
             _ = close { item in
                 (through.map { (item["cursor"]?.stringValue ?? "") <= $0 } ?? true)
                     && (subjects.map { $0.contains(item["subject"]?["type"]?.stringValue ?? "") } ?? true)
+                    && (view.map { item["view"]?.stringValue == $0 } ?? true)
             }
-            return try json(.object(["unread": .number(Double(unread))]))
+            return try json(.object(["unread": .number(Double(unread)), "unreadByView": unreadByView]))
         }
         if path == "/v0/feed/clusters" { return try json(.object(["clusters": .array(clusters)])) }
         if path.hasPrefix("/v0/feed/subscriptions/") {
@@ -274,6 +324,30 @@ private actor FeedComputer: AgentTransport {
         }
     }
 
+    /// The computer's own System Monitor snapshot (`GET /v0/system-monitor`).
+    static func monitor() -> String {
+        let now = Date().timeIntervalSince1970 * 1000
+        let history = (0..<60).map { i -> String in
+            let t = Double(i)
+            return #"{"sampledAt":\#(now - Double(59 - i) * 1000),"cpuPercent":\#((34 + 18 * sin(t / 5)).rounded()),"memoryUsedBytes":\#(Int(21e9 + 2e9 * sin(t / 12))),"gpuPercent":\#((14 + 9 * sin(t / 7)).rounded()),"diskReadBytesPerSecond":\#(Int(3e6 + 2e6 * sin(t / 4))),"diskWriteBytesPerSecond":\#(Int(1e6 + 8e5 * cos(t / 5)))}"#
+        }
+        let names: [(String, Double, Double)] = [("WindowServer", 12.4, 1.1e9), ("node", 9.1, 6.4e8), ("Xcode", 6.3, 4.6e9), ("happy-agent", 3.2, 3.8e8), ("Safari", 2.8, 2.2e9), ("kernel_task", 2.1, 3.1e9)]
+        let processes = names.enumerated().map { index, item in
+            #"{"pid":\#(200 + index * 41),"parentPid":1,"name":"\#(item.0)","user":"steve","state":"running","cpuPercent":\#(item.1),"memoryBytes":\#(Int(item.2)),"threads":\#(6 + index * 4),"startedAt":null}"#
+        }
+        return #"""
+        {"sampledAt":\#(now),"intervalMs":1000,
+         "host":{"hostname":"Studio-Mac","platform":"darwin","arch":"arm64","osName":"macOS 27.0","uptimeSeconds":302400},
+         "cpu":{"model":"Apple M3 Max","logicalCores":8,"usagePercent":41,"perCoreUsagePercent":[52,38,61,29,44,35,57,31],"loadAverage":[3.1,2.8,2.4],"speedMhz":4050,"temperatureCelsius":null},
+         "memory":{"totalBytes":38654705664,"usedBytes":22000000000,"availableBytes":14000000000,"cachedBytes":5600000000,"swapTotalBytes":2147483648,"swapUsedBytes":402653184},
+         "gpus":[{"name":"Apple M3 Max","vendor":"apple","usagePercent":17,"memoryTotalBytes":null,"memoryUsedBytes":null,"temperatureCelsius":null,"powerWatts":7.4}],
+         "disks":[{"mountPoint":"/","device":"/dev/disk3s1","fileSystem":"apfs","totalBytes":994662584320,"usedBytes":612000000000,"availableBytes":382662584320}],
+         "diskIo":{"readBytesPerSecond":3400000,"writeBytesPerSecond":1250000},
+         "processes":{"total":612,"threads":2841,"items":[\#(processes.joined(separator: ","))]},
+         "history":[\#(history.joined(separator: ","))]}
+        """#
+    }
+
     static func quoted(_ value: String?) -> String { value.map { "\"\($0)\"" } ?? "null" }
 
     /// The teaser's animated WebP (`teaser-cover.webp`), the photo, the
@@ -287,6 +361,9 @@ private actor FeedComputer: AgentTransport {
         let teaserHash: String?
         let sketchHash: String?
         let revenueHash: String?
+        /// Groceries' picture, as a person set it.
+        let groceries: Data
+        let groceriesHash: String?
 
         init() {
             teaser = Bundle.main.url(forResource: "teaser-cover", withExtension: "webp").flatMap { try? Data(contentsOf: $0) } ?? Data()
@@ -311,6 +388,13 @@ private actor FeedComputer: AgentTransport {
             teaserHash = Self.hash(teaser)
             sketchHash = Self.hash(sketch)
             revenueHash = Self.hash(revenue)
+            groceries = UIGraphicsImageRenderer(size: CGSize(width: 240, height: 240), format: format).pngData { context in
+                let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [UIColor.systemGreen.cgColor, UIColor.systemYellow.cgColor] as CFArray, locations: [0, 1])!
+                context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 240, y: 240), options: [])
+                UIColor(white: 1, alpha: 0.85).setFill()
+                UIBezierPath(ovalIn: CGRect(x: 70, y: 70, width: 100, height: 100)).fill()
+            }
+            groceriesHash = Self.hash(groceries)
         }
 
         /// The first frame as a PNG, as a daemon's preview is a still.
@@ -413,15 +497,15 @@ private actor FeedComputer: AgentTransport {
         let cursor = Self.uuid(now, 50)
         let item: JSONValue = .object([
             "id": .string("item-50"), "version": .string(cursor), "cursor": .string(cursor),
-            "subject": .object(["type": .string("surface"), "id": .string("errands")]), "cluster": .string("team"),
+            "subject": .object(["type": .string("artifact"), "id": .string("errands")]), "cluster": .string("team"),
             "created": .bool(false), "updates": .number(1), "actors": .array([.object(["userId": .string("bo"), "agentId": .null])]), "actorCount": .number(1),
             "latest": .object(["type": .string("todo.created"), "todoId": .string("keys")]),
-            "firstAt": .number(now), "lastAt": .number(now), "seenAt": .null,
+            "firstAt": .number(now), "lastAt": .number(now), "seenAt": .null, "view": .string("main"),
         ])
         items.insert(item, at: 0)
         for continuation in continuations {
             continuation.yield(frame("feed.item.created", .object(["item": item]), cursor: cursor, at: now))
-            continuation.yield(frame("feed.unread.updated", .object(["unread": .number(Double(unread))]), cursor: cursor, at: now))
+            continuation.yield(frame("feed.unread.updated", .object(["unread": .number(Double(unread)), "unreadByView": unreadByView]), cursor: cursor, at: now))
         }
     }
 
@@ -442,8 +526,11 @@ private actor FeedComputer: AgentTransport {
 
 /// The Feed on a team computer that keeps one (`-screen agentFeed`): home,
 /// with the Feed row and its count; `-open feed` pushes the Feed over it,
-/// `-tab following` turns it to Following, `-live` brings a new entry in
-/// over the stream a few seconds after it opens.
+/// `-tab following` or `-tab team` turns it there, `-live` brings a new
+/// entry in over the stream a few seconds after it opens. `-open drawer`
+/// opens the phone's drawer, `-open artifacts` the Artifacts list,
+/// `-open todo` Groceries, `-open settings` Settings at System Monitor,
+/// and `-open monitor` the System Monitor.
 @MainActor
 final class AgentFeedHarness {
     private var account: AccountController?
@@ -475,12 +562,37 @@ final class AgentFeedHarness {
                 await FeedScript(window: window, navigation: navigation, session: session, computer: computer, style: arguments.contains("-dark") ? "dark" : "light").run()
                 return
             }
-            guard let index = arguments.firstIndex(of: "-open"), arguments.indices.contains(index + 1), arguments[index + 1] == "feed" else { return }
+            guard let index = arguments.firstIndex(of: "-open"), arguments.indices.contains(index + 1) else { return }
+            switch arguments[index + 1] {
+            case "feed": break
+            case "drawer":
+                for _ in 0..<100 where PhoneDrawer.of(navigation) == nil { try? await Task.sleep(for: .milliseconds(100)) }
+                PhoneDrawer.of(navigation)?.open(animated: false)
+                return
+            case "artifacts":
+                navigation.pushViewController(ArtifactsViewController(session: session), animated: false)
+                return
+            case "todo":
+                let groceries = Artifact(id: "groceries", version: 1, type: "todo", title: "Groceries", followsLatest: true)
+                navigation.pushViewController(ArtifactScreens.make(session: session, artifact: groceries), animated: false)
+                return
+            case "settings":
+                SettingsViewController.open(context: context, computer: connection.id, reveal: SettingsIndex.systemMonitor.id, from: home)
+                return
+            case "monitor":
+                navigation.pushViewController(await MonitorScreens.make(session: session), animated: false)
+                return
+            default: return
+            }
             let feed = FeedViewController(session: session)
             navigation.pushViewController(feed, animated: false)
-            if let tab = arguments.firstIndex(of: "-tab"), arguments.indices.contains(tab + 1), arguments[tab + 1] == "following" {
+            if let tab = arguments.firstIndex(of: "-tab"), arguments.indices.contains(tab + 1) {
                 feed.loadViewIfNeeded()
-                feed.showFollowing()
+                if arguments[tab + 1] == "following" { feed.showFollowing() }
+                if arguments[tab + 1] == "team" {
+                    for _ in 0..<100 where !feed.tabList.contains(.team) { try? await Task.sleep(for: .milliseconds(100)) }
+                    feed.showTeam()
+                }
             }
             if let index = arguments.firstIndex(of: "-filter"), arguments.indices.contains(index + 1), let filter = FeedFilter(rawValue: arguments[index + 1]) {
                 feed.loadViewIfNeeded()
@@ -568,7 +680,7 @@ private final class FeedScript {
         check("the entries are under their dates", list.items.filter { $0.kind == .heading }.count >= 4, list.items.filter { $0.kind == .heading }.map(\.accessibilityLabel).joined(separator: ", "))
         check("each row is named from what the app syncs", ["item-1": "New Task", "item-2": "Groceries", "item-3": "Q4 roadmap", "item-4": "Research", "item-5": "Launch notes"]
             .allSatisfy { title($0.key, in: list) == $0.value }, (1...7).map { title("item-\($0)", in: list) }.joined(separator: ", "))
-        check("an archived task is named as it was", title("item-6", in: list) == "Fix the login redirect")
+        check("other people's tasks are Team's, not here", entry("item-6", in: list) == nil && entry("item-11", in: list) == nil)
         check("a deleted artifact is named and opens nothing", title("item-7", in: list) == "Onboarding mockups" && entry("item-7", in: list)?.opens == false)
         check("a todo list says its newest todo", entry("item-2", in: list)?.accessibilityValue?.contains("Oat milk") == true, entry("item-2", in: list)?.accessibilityValue ?? "")
         await shoot("feed-activity")
@@ -643,7 +755,8 @@ private final class FeedScript {
 
         // Highlights: artifacts and tasks only, as the bar's filter picks it.
         feed.choose(.highlights)
-        let highlighted: Set<String> = ["item-1", "item-3", "item-6", "item-7", "item-8", "item-9", "item-10"]
+        // Todo lists and documents are artifacts, so they are highlights too.
+        let highlighted: Set<String> = ["item-1", "item-2", "item-3", "item-5", "item-7", "item-8", "item-9", "item-10"]
         check("Highlights shows artifacts and tasks only", await until {
             let rows = Set(list.items.filter { $0.kind == .row }.map(\.id))
             return rows == highlighted
@@ -658,7 +771,7 @@ private final class FeedScript {
         await shoot("feed-highlights-square")
         list.scrollToTop(animated: false)
         feed.choose(.all)
-        check("All shows everything again", await until { entry("item-2", in: list) != nil && entry("item-5", in: list) != nil })
+        check("All shows everything again", await until { entry("item-2", in: list) != nil && entry("item-4", in: list) != nil })
 
         // Steve names his task on desktop: that row follows, no other is touched.
         let others = Dictionary(uniqueKeysWithValues: list.items.filter { $0.kind == .row && $0.id != "item-1" }.map { ($0.id, $0.revision) })
@@ -669,7 +782,7 @@ private final class FeedScript {
         await shoot("feed-renamed")
 
         check("a new entry arrives over the stream", await until(15) { unread("item-50", in: list) })
-        check("it is named from its Surface", title("item-50", in: list) == "Errands", title("item-50", in: list))
+        check("it is named from its artifact", title("item-50", in: list) == "Errands", title("item-50", in: list))
         check("and says the todo added", await until { entry("item-50", in: list)?.accessibilityValue?.contains("Pick up the keys") == true }, entry("item-50", in: list)?.accessibilityValue ?? "")
         check("its count follows on home", await until { feedRow()?.count == 5 }, "count \(String(describing: feedRow()?.count))")
         list.scrollToTop(animated: false)
@@ -713,7 +826,7 @@ private final class FeedScript {
         let artifacts = ArtifactsViewController(session: session)
         navigation.pushViewController(artifacts, animated: true)
         let catalog = artifacts.list
-        check("the artifacts list loads", await until { catalog.items.filter { $0.kind == .row }.count == 7 },
+        check("the artifacts list loads", await until { catalog.items.filter { $0.kind == .row }.count == 10 },
               catalog.items.filter { $0.kind == .row }.map(\.id).joined(separator: ", "))
         let rows = catalog.items.filter { $0.kind == .row }
         check("every artifact row is one height", Set(rows.map(\.size.height)).count == 1, rows.map { "\($0.size.height)" }.joined(separator: ", "))
@@ -721,7 +834,7 @@ private final class FeedScript {
         check("a wide cover fills its slot", wideSlot?.size == ArtifactListMetrics.slot, "\(wideSlot.map { "\($0)" } ?? "none")")
         let squareSlot = rows.first { $0.id == "latency" }?.overlays.first?.frame
         check("a square stands whole in the middle", squareSlot?.size == CGSize(width: 40, height: 40), "\(squareSlot.map { "\($0)" } ?? "none")")
-        let pictured: Set<String> = ["revenue", "latency", "teaser", "whiteboard"]
+        let pictured: Set<String> = ["revenue", "latency", "teaser", "whiteboard", "groceries"]
         check("the rest show their glyph", rows.filter { !pictured.contains($0.id) }.allSatisfy { $0.overlays.isEmpty })
         // The photo's still is the daemon's preview, late: its ThumbHash first.
         func slot(_ id: String) -> FeedCoverView? {

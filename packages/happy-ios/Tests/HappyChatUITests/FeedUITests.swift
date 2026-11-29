@@ -1,9 +1,9 @@
 import XCTest
 
-/// The Feed on a team computer that keeps one (`-screen agentFeed`): home's
-/// row and its count, the entries by date, a new one arriving over the
-/// stream, opening one, Mark All Read, Following with its switches, and a
-/// peek. With `HAPPY_PREVIEW_DIR` set, it writes the screens, named by
+/// The Feed on a team computer that keeps one (`-screen agentFeed`): the
+/// drawer's row and its count, the entries by date, a new one arriving over
+/// the stream, opening one, Mark All Read, Team, Following with its
+/// switches, and a peek; and Artifacts' New. With `HAPPY_PREVIEW_DIR` set, it writes the screens, named by
 /// `HAPPY_STYLE`.
 @MainActor
 final class FeedUITests: XCTestCase {
@@ -32,12 +32,12 @@ final class FeedUITests: XCTestCase {
 
     func testTheFeed() {
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "agentFeed", "-live"]
+        app.launchArguments = ["-screen", "agentFeed", "-live", "-open", "drawer"]
         app.launch()
 
-        // Home: the Feed row under Artifacts, with what is unread beside it.
+        // The drawer: the Feed's row over Artifacts, with what is unread beside it.
         let row = app.descendants(matching: .any)["row:space:Activity"]
-        XCTAssertTrue(row.waitForExistence(timeout: 20), "home has no Activity row")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "the drawer has no Activity row")
         until("the Activity row counts 4 unread") { value(row).contains("4") }
         sleep(1)
         keep("feed-home")
@@ -62,11 +62,18 @@ final class FeedUITests: XCTestCase {
         keep("feed-live")
 
         // Opening an entry opens its subject and counts it seen.
+        // Covers arriving move the rows: it is tapped once it stays put.
+        for _ in 0..<4 where !todo.isHittable { list.swipeUp(); sleep(1) }
+        var frame = CGRect.null
+        for _ in 0..<10 where todo.frame != frame { frame = todo.frame; sleep(1) }
         todo.tap()
         sleep(2)
+        keep("feed-opened")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(list.waitForExistence(timeout: 5))
         until("the opened entry is still unread") { !value(todo).hasPrefix("Unread") }
+
+        for _ in 0..<4 where !arrived.exists { list.swipeDown(); sleep(1) }
 
         // Mark All Read: no dot is left, and the button rests.
         let readAll = app.buttons["feed-read-all"]
@@ -77,9 +84,19 @@ final class FeedUITests: XCTestCase {
         sleep(1)
         keep("feed-read")
 
+        // Team: other people's tasks, apart from Main, with their own count.
+        let tabs = app.segmentedControls["feed-tabs"]
+        XCTAssertEqual(tabs.buttons.element(boundBy: 1).label, "Team · 1")
+        tabs.buttons.element(boundBy: 1).tap()
+        let billing = app.descendants(matching: .any)["item-11"]
+        XCTAssertTrue(billing.waitForExistence(timeout: 10), "Team didn't load")
+        XCTAssertFalse(app.descendants(matching: .any)["item-1"].exists, "Main's entry is in Team")
+        sleep(1)
+        keep("feed-team")
+
         // Following: a switch on each place; a muted one is off. The row is
         // one element, its value the switch's.
-        app.segmentedControls["feed-tabs"].buttons.element(boundBy: 1).tap()
+        tabs.buttons.element(boundBy: 2).tap()
         let muted = app.descendants(matching: .any)["task:adas"]
         XCTAssertTrue(muted.waitForExistence(timeout: 10), "Following didn't load")
         XCTAssertEqual(value(muted), "Muted")
@@ -96,5 +113,30 @@ final class FeedUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["artifact:roadmap"].waitForExistence(timeout: 10), "the peek is empty")
         sleep(1)
         keep("feed-peek")
+    }
+
+    /// Artifacts' New menu makes a todo list, named in an alert, and opens it.
+    func testArtifactsNewMakesATodoList() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-screen", "agentFeed", "-open", "artifacts"]
+        app.launch()
+
+        let new = app.buttons["artifacts-new"]
+        XCTAssertTrue(new.waitForExistence(timeout: 20), "Artifacts has no New")
+        new.tap()
+        let todoList = app.buttons["New todo list"]
+        XCTAssertTrue(todoList.waitForExistence(timeout: 5), "New offers no todo list")
+        XCTAssertTrue(app.buttons["New document"].exists, "New offers no document")
+        sleep(1)
+        keep("artifacts-new-menu")
+
+        todoList.tap()
+        let name = app.textFields["artifact-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5), "no name is asked")
+        name.typeText("Packing")
+        app.alerts.buttons["Create"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == 'Packing'")).firstMatch.waitForExistence(timeout: 10), "the new todo list didn't open")
+        sleep(1)
+        keep("artifacts-new-todo")
     }
 }

@@ -48,8 +48,7 @@ private actor ViewersServer: AgentTransport {
          "projects":[],"workspaces":[],"bots":[],
          "tasks":[{"id":"launch","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"launch-agent","workspaceId":"w1","status":"idle"}}],
          "taskMemberships":[{"taskId":"launch"}],
-         "surfaces":[{"id":"todos","name":"Launch checklist","type":"todo","members":[]},
-                     {"id":"notes","name":"Launch notes","type":"document","members":[]}],
+         "surfaces":[],
          "teammates":[\#(teammates.joined(separator: ","))]}
         """#
     }
@@ -109,8 +108,8 @@ private actor ViewersServer: AgentTransport {
         if path.hasSuffix("/agents/launch-agent/bootstrap") {
             return ok(#"{"agent":{"id":"launch-agent","workspaceId":"w1","status":"idle"},"pending":[],"slashCommands":[]}"#)
         }
-        if path.hasPrefix("/v0/surfaces/todo/todos?") { return ok(Self.todos) }
-        if path == "/v0/surfaces/document/notes" {
+        if path.hasPrefix("/v0/artifacts/todos/todos?") { return ok(Self.todos) }
+        if path == "/v0/artifacts/notes/document" {
             return ok(##"{"document":{"text":"# Launch notes\n\nShip the Feed to every team on Monday.\n\n- Covers in every artifact list\n- New onboarding\n- Viewers in every header","seq":1}}"##)
         }
         return HTTP1Response(status: 404, body: Data(#"{"error":"Not here.","code":"not_found"}"#.utf8))
@@ -173,7 +172,7 @@ private actor ViewersServer: AgentTransport {
     static let todos: String = {
         let texts = ["Freeze the release branch", "Write the changelog", "Screenshots for the store", "Tell support what changed", "Ship it"]
         let todos = texts.enumerated().map { index, text in
-            #"{"id":"t\#(index)","surfaceId":"todos","text":"\#(text)","status":"active","orderKey":"a\#(index)","version":"1"}"#
+            #"{"id":"t\#(index)","artifactId":"todos","text":"\#(text)","status":"active","orderKey":"a\#(index)","version":"1"}"#
         }
         return #"{"todos":[\#(todos.joined(separator: ","))]}"#
     }()
@@ -232,7 +231,7 @@ private actor ViewersServer: AgentTransport {
 /// `-real http://HOST:PORT -token JWT -target ID` opens the same screen
 /// on a real team-mode daemon instead (happy-agent's viewers fixture),
 /// over plain HTTP: `-open chat` takes `-target` as an agent's ID, `todo`
-/// and `document` as a Surface's.
+/// and `document` as an artifact's.
 @MainActor
 final class ViewersHarness {
     private var account: AccountController?
@@ -276,8 +275,8 @@ final class ViewersHarness {
             try? await Task.sleep(for: .seconds(1))
             let screen: UIViewController
             switch value("-open") ?? "chat" {
-            case "todo": screen = SurfaceScreens.make(session: session, surface: AgentWire.Surface(id: "todos", type: "todo", name: "Launch checklist"))
-            case "document": screen = SurfaceScreens.make(session: session, surface: AgentWire.Surface(id: "notes", type: "document", name: "Launch notes"))
+            case "todo": screen = ArtifactScreens.make(session: session, artifact: Artifact(id: "todos", version: 1, type: "todo", title: "Launch checklist", followsLatest: true))
+            case "document": screen = ArtifactScreens.make(session: session, artifact: Artifact(id: "notes", version: 1, type: "rich_document", title: "Launch notes", followsLatest: true))
             default: screen = ChatViewController(session: session, agentId: "launch-agent", title: "Plan the launch", spaceId: "launch", intro: nil)
             }
             navigation.pushViewController(screen, animated: false)
@@ -331,8 +330,8 @@ final class ViewersHarness {
             }
             defer { watch.invalidate() }
             let screen: UIViewController = switch open {
-            case "todo": SurfaceScreens.make(session: session, surface: AgentWire.Surface(id: target, type: "todo", name: "Todos"))
-            case "document": SurfaceScreens.make(session: session, surface: AgentWire.Surface(id: target, type: "document", name: "Notes"))
+            case "todo": ArtifactScreens.make(session: session, artifact: Artifact(id: target, version: 1, type: "todo", title: "Todos", followsLatest: true))
+            case "document": ArtifactScreens.make(session: session, artifact: Artifact(id: target, version: 1, type: "rich_document", title: "Notes", followsLatest: true))
             default: ChatViewController(session: session, agentId: target, title: "Team agent", spaceId: nil, intro: nil)
             }
             navigation.pushViewController(screen, animated: false)
@@ -406,7 +405,7 @@ final class ViewersHarness {
         }
         let title = find(bar) { $0.accessibilityIdentifier == "chat-capsule" }
             ?? find(bar) { ($0 as? UILabel)?.text == navigation.topViewController?.navigationItem.title }
-        // A Surface's slot is in the bar; a conversation's floats under it.
+        // An artifact's slot is in the bar; a conversation's floats under it.
         let slot = find(bar.window ?? bar) { $0 is ViewersSlotView }
         func frame(_ view: UIView?) -> String {
             guard let view, let window = view.window else { return "none" }
