@@ -21,4 +21,14 @@ final class ViewersSlotLayoutTests: XCTestCase {
         XCTAssertEqual(mixed.faces, [CGRect(x: 53, y: 6, width: 24, height: 24), CGRect(x: 68, y: 8, width: 20, height: 20)])
         XCTAssertEqual(ViewersSlotLayout(large: [], total: 0).faces, [])
     }
+
+    func testCentredFacesGatherInTheSlotsMiddle() {
+        let one = ViewersSlotLayout(large: [true], total: 1, alignment: .center)
+        XCTAssertEqual(one.faces, [CGRect(x: 32, y: 6, width: 24, height: 24)])
+        let mixed = ViewersSlotLayout(large: [true, false], total: 2, alignment: .center)
+        XCTAssertEqual(mixed.faces, [CGRect(x: 27, y: 6, width: 24, height: 24), CGRect(x: 42, y: 8, width: 20, height: 20)])
+        let full = ViewersSlotLayout(large: [true, true, true, true, true], total: 9, alignment: .center)
+        XCTAssertEqual(full.faces.map(\.minX), [2, 17, 32, 47])
+        XCTAssertEqual(full.more, CGRect(x: 62, y: 6, width: 24, height: 24))
+    }
 }

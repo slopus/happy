@@ -232,9 +232,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// on a glass capsule between the bar's own glass buttons.
     private let header = ChatHeaderView()
     private var titleView: ChatTitleView { header.titleView }
-    /// Who else has this conversation open, left of Compose; a new task
-    /// gets it once the computer has made it.
-    private var viewersItem: ViewersBarItem?
+    /// Who else has this conversation open, floating under the title so
+    /// the title keeps the bar's middle; a new task gets it once the
+    /// computer has made it.
+    private var viewers: ViewersFloat?
 
     init(session: Session, agentId: String, title: String, spaceId: String?, intro: Intro?, newTask: NewTask? = nil, prefill: ChatPrefill? = nil, saying: String? = nil, previewing: Bool = false) {
         self.session = session
@@ -274,7 +275,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         navigationItem.titleView = header
         navigationItem.largeTitleDisplayMode = .never
         if newTask == nil, !previewing {
-            viewersItem = ViewersBarItem(session: session, target: .agent(agentId), ground: UIColor(Palette.surface))
+            followViewers(agentId)
         }
         // A new task's media is under the ID the computer gives it, once
         // its first message has made it; from then on its row on home
@@ -286,7 +287,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 self?.media.agentId = id
                 self?.creating = false
                 if let self {
-                    viewersItem = ViewersBarItem(session: session, target: .agent(id), ground: UIColor(Palette.surface))
+                    followViewers(id)
                     showHeader(animated: true)
                 }
                 self?.skillsFollow?.cancel()
@@ -316,6 +317,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             // through the bar's foot (`HeaderScrim`).
             transcriptHeaderScrim.presence = 0
             view.addSubview(transcriptHeaderScrim)
+            if let viewers { view.addSubview(viewers.slot) }
         }
         // Back, the title, and Compose alone, a glass circle as Back is:
         // the permission mode is on the detail the title opens. New work
@@ -885,8 +887,34 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// (`ConversationHeader`); every other conversation's has its name and
     /// Compose.
     private func showHeader(animated: Bool) {
-        let items = (mayWrite == true ? composeItems : []) + (viewersItem.map { [$0] } ?? [])
-        ConversationHeader.show(newTask == nil || newWorkPanelGone, title: header, items: items, on: navigationItem, animated: animated)
+        ConversationHeader.show(headerShown, title: header, items: mayWrite == true ? composeItems : [], on: navigationItem, animated: animated)
+        updateViewers(animated: animated)
+    }
+
+    private var headerShown: Bool { newTask == nil || newWorkPanelGone }
+
+    /// The viewers of `agentId`, over the header's edge, under the
+    /// screen's other floating parts.
+    private func followViewers(_ agentId: String) {
+        let viewers = ViewersFloat(session: session, target: .agent(agentId), ground: UIColor(Palette.surface))
+        viewers.changed = { [weak self] in self?.updateViewers(animated: true) }
+        self.viewers = viewers
+        guard isViewLoaded else { return }
+        view.insertSubview(viewers.slot, aboveSubview: transcriptHeaderScrim)
+        view.setNeedsLayout()
+    }
+
+    /// The faces fade in under the title while someone is here or was
+    /// lately, and out with the header.
+    private func updateViewers(animated: Bool) {
+        guard let viewers else { return }
+        let shown = viewers.shown && headerShown && navigationController?.isNavigationBarHidden != true
+        viewers.slot.accessibilityElementsHidden = !shown
+        let alpha: CGFloat = shown ? 1 : 0
+        guard viewers.slot.alpha != alpha else { return }
+        let slot = viewers.slot
+        UIView.animate(withDuration: animated && slot.window != nil ? ConversationHeader.fadeDuration : 0, delay: 0,
+                       options: [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction]) { slot.alpha = alpha }
     }
 
     /// Nothing typed or picked.
@@ -1573,6 +1601,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             maxContentWidth: ContentWidth.maxWidth
         ) { [card] width in card.height(fitting: width) }
         transcriptHeaderScrim.setLayoutFrame(screen.headerScrim)
+        if let viewers {
+            let frame = ChatHeaderLayout.viewers(width: view.bounds.width, barFoot: view.safeAreaInsets.top)
+            if viewers.slot.frame != frame { viewers.slot.frame = frame }
+            updateViewers(animated: true)
+        }
         card.setLayoutFrame(screen.card)
         if !readOnlyNote.isHidden {
             let inset = screen.card.insetBy(dx: 24, dy: 0)

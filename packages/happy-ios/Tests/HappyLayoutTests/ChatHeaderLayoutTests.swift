@@ -112,4 +112,15 @@ final class ChatHeaderLayoutTests: XCTestCase {
         XCTAssertEqual(tall.capsule, CGRect(x: 126, y: 3, width: 178, height: 44))
         XCTAssertEqual(tall.title, CGRect(x: 202, y: 6, width: 26, height: 22))
     }
+
+    /// The viewers float under the capsule, on the bar's middle, their
+    /// faces 4 past its foot, so the title never moves aside for them.
+    func testViewersFloatCentredUnderTheBar() {
+        let slot = ChatHeaderLayout.viewers(width: 430, barFoot: 106)
+        XCTAssertEqual(slot, CGRect(x: 171, y: 104, width: 88, height: 36))
+        XCTAssertEqual(slot.midX, 215)
+        let face = ViewersSlotLayout(large: [true], total: 1, alignment: .center).faces[0].offsetBy(dx: slot.minX, dy: slot.minY)
+        XCTAssertEqual(face, CGRect(x: 203, y: 110, width: 24, height: 24))
+        XCTAssertEqual(face.midX, 215)
+    }
 }

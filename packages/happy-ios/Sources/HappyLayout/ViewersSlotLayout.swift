@@ -4,7 +4,8 @@ import Foundation
 /// lays out the same for nobody and for fifty. Faces overlap left to
 /// right in the list's order (here, then the newest), the first on top;
 /// past four, a "+N" disc takes a fifth face's place. Content sits at the
-/// slot's trailing edge, beside the bar's other buttons.
+/// slot's trailing edge, beside the bar's other buttons, or in its middle
+/// where the slot floats alone under a conversation's title.
 public struct ViewersSlotLayout: Equatable, Sendable {
     public enum Metrics {
         public static let height: CGFloat = 36
@@ -25,6 +26,12 @@ public struct ViewersSlotLayout: Equatable, Sendable {
         public static let width: CGFloat = (ringOutset + CGFloat(most) * (face - overlap) + face).rounded(.up)
     }
 
+    /// Where the faces gather in the slot.
+    public enum Alignment: Equatable, Sendable {
+        case trailing
+        case center
+    }
+
     /// Each shown face's disc, in the list's order.
     public var faces: [CGRect]
     /// The "+N" disc.
@@ -32,7 +39,7 @@ public struct ViewersSlotLayout: Equatable, Sendable {
 
     /// `large` says, for each person in order, whether they are here or
     /// recent (full size) rather than seen; `total` counts everyone.
-    public init(large: [Bool], total: Int) {
+    public init(large: [Bool], total: Int, alignment: Alignment = .trailing) {
         typealias M = Metrics
         let shown = Array(large.prefix(M.most))
         let extra = total > M.most
@@ -45,7 +52,12 @@ public struct ViewersSlotLayout: Equatable, Sendable {
         }
         var chip = extra ? CGRect(x: x, y: (M.height - M.face) / 2, width: M.face, height: M.face) : nil
         let end = chip?.maxX ?? discs.last?.maxX ?? 0
-        let shift = M.width - end
+        // The first ring's outset is before the first face; centred, the
+        // last's is kept after the last too.
+        let shift = switch alignment {
+        case .trailing: M.width - end
+        case .center: ((M.width - end - M.ringOutset) / 2).rounded()
+        }
         faces = discs.map { $0.offsetBy(dx: shift, dy: 0) }
         chip = chip?.offsetBy(dx: shift, dy: 0)
         more = chip

@@ -22,6 +22,7 @@ final class ViewersSlotView: UIButton {
     private let session: Session
     private let target: ViewerTarget
     private let ground: UIColor
+    private let alignment: ViewersSlotLayout.Alignment
     private var watching: Task<Void, Never>?
     private var ticking: Task<Void, Never>?
     private var viewers: [Viewer] = []
@@ -36,10 +37,18 @@ final class ViewersSlotView: UIButton {
         didSet { if editors != oldValue { describe() } }
     }
 
-    init(session: Session, target: ViewerTarget, ground: UIColor) {
+    /// Someone is here or was within ten minutes: a face in full size.
+    private(set) var hasRecent = false
+    /// Hears `hasRecent` change.
+    var recentChanged: (() -> Void)?
+
+    /// `alignment` gathers the faces at the slot's trailing edge, beside a
+    /// bar's buttons, or in its middle, floating alone.
+    init(session: Session, target: ViewerTarget, ground: UIColor, alignment: ViewersSlotLayout.Alignment = .trailing) {
         self.session = session
         self.target = target
         self.ground = ground
+        self.alignment = alignment
         super.init(frame: CGRect(x: 0, y: 0, width: ViewersSlotLayout.Metrics.width, height: ViewersSlotLayout.Metrics.height))
         translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
@@ -132,7 +141,7 @@ final class ViewersSlotView: UIButton {
         let now = Date().timeIntervalSince1970 * 1000
         let shown = Array(viewers.prefix(ViewersSlotLayout.Metrics.most))
         let tiers = shown.map { ViewerTiers.tier($0, now: now) }
-        let layout = ViewersSlotLayout(large: tiers.map { $0 != .seen }, total: viewers.count)
+        let layout = ViewersSlotLayout(large: tiers.map { $0 != .seen }, total: viewers.count, alignment: alignment)
         let ids = Set(shown.map(\.userId))
         let badged = tiers.firstIndex { if case .recent = $0 { true } else { false } }
         for (id, face) in faces where !ids.contains(id) {
@@ -169,6 +178,12 @@ final class ViewersSlotView: UIButton {
         }
         describe()
         scheduleTick(now: now)
+        // Here and recent come first in the list, so the shown say it.
+        let recent = tiers.contains { $0 != .seen }
+        if recent != hasRecent {
+            hasRecent = recent
+            recentChanged?()
+        }
     }
 
     /// What VoiceOver says, and whether there is a list to open: only

@@ -406,7 +406,8 @@ final class ViewersHarness {
         }
         let title = find(bar) { $0.accessibilityIdentifier == "chat-capsule" }
             ?? find(bar) { ($0 as? UILabel)?.text == navigation.topViewController?.navigationItem.title }
-        let slot = find(bar) { $0 is ViewersSlotView }
+        // A Surface's slot is in the bar; a conversation's floats under it.
+        let slot = find(bar.window ?? bar) { $0 is ViewersSlotView }
         func frame(_ view: UIView?) -> String {
             guard let view, let window = view.window else { return "none" }
             let rect = view.convert(view.bounds, to: window)
