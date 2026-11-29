@@ -13,17 +13,23 @@ import CoreGraphics
 /// account's sign-in has ended, or why a sign-in failed) sits 12 over
 /// Apple's. A note coming or going moves nothing: where the slides leave
 /// room for `noteRoom` over the buttons it floats there, else that room is
-/// kept under the slides whether or not there is a note.
+/// kept under the slides whether or not there is a note. The last sign-in's
+/// email and Forget (`remembered`) sit 8 under the last button, in the
+/// lower block, so the buttons rise to make room for them.
 public struct CloudWelcomeLayout: Equatable, Sendable {
     public enum Metrics {
         /// Between the note and the button under it.
         public static let noteGap: CGFloat = 12
         /// Between Apple's button and Google's.
         public static let googleGap: CGFloat = StartLayout.Metrics.buttonGap
+        /// Between the last button and the remembered email's row.
+        public static let rememberedGap: CGFloat = 8
+        /// The "Last used" badge's end this far in from the button's.
+        public static let badgeInset: CGFloat = 20
     }
 
     /// The first screen's layout with Apple's and Google's buttons as Start
-    /// and GitHub's as Use Happy Cloud: the gallery, its pages and dots,
+    /// and GitHub's as the action under it: the gallery, its pages and dots,
     /// and the scrolled content's height.
     public var start: StartLayout
     /// Continue with Apple.
@@ -36,6 +42,16 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
     public var tertiary: CGRect = .zero
     /// The note over the buttons; zero without one.
     public var note: CGRect
+    /// The last sign-in's email and Forget, under the buttons, as wide as
+    /// they are; zero without one.
+    public var remembered: CGRect = .zero
+
+    /// The "Last used" badge on `button`: astride its top edge, its end
+    /// `badgeInset` in from the button's, so the button's words never move.
+    public static func badge(_ size: CGSize, on button: CGRect) -> CGRect {
+        CGRect(x: button.maxX - Metrics.badgeInset - size.width, y: (button.minY - size.height / 2).rounded(),
+               width: size.width, height: size.height)
+    }
 
     /// `safeArea` is the first screen's (without this one's bar, which
     /// sits over the first screen's top row). `button`, `google`,
@@ -44,32 +60,35 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
     /// note takes (its longest, two lines), kept for one whether or not
     /// there is one.
     public init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, google googleSize: CGSize = .zero, secondary: CGSize,
-                tertiary: CGSize = .zero, note: Measurable? = nil, noteRoom reserved: CGFloat = 0, slides: [StartLayout.Slide], dots: CGSize) {
+                tertiary: CGSize = .zero, remembered: CGFloat = 0, note: Measurable? = nil, noteRoom reserved: CGFloat = 0, slides: [StartLayout.Slide], dots: CGSize) {
         let width = max(0, size.width - safeArea.horizontal)
         let column = min(StartLayout.Metrics.columnMaxWidth, max(0, width - StartLayout.Metrics.sidePadding * 2))
         let noteSize = note?.size(fitting: column) ?? .zero
         // Where the slides, laid out with no note, leave the room over the
         // buttons the note floats there; else the room is always kept.
         let floating = Self(size: size, safeArea: safeArea, button: buttonSize, google: googleSize, secondary: secondary, tertiary: tertiary,
-                            keptRoom: 0, slides: slides, dots: dots)
+                            remembered: remembered, keptRoom: 0, slides: slides, dots: dots)
         let dotsBottom = floating.start.gallery.minY + floating.start.dots.maxY
         let fits = floating.start.button.minY - dotsBottom >= max(reserved, noteSize.height) + Metrics.noteGap * 2
         let keptRoom = fits ? 0 : max(reserved, noteSize.height) + Metrics.noteGap
         self.init(size: size, safeArea: safeArea, button: buttonSize, google: googleSize, secondary: secondary, tertiary: tertiary,
-                  keptRoom: keptRoom, slides: slides, dots: dots)
+                  remembered: remembered, keptRoom: keptRoom, slides: slides, dots: dots)
         let x = safeArea.left + (width - column) / 2
         self.note = noteSize.height > 0 ? CGRect(x: x, y: button.minY - Metrics.noteGap - noteSize.height, width: column, height: noteSize.height) : .zero
     }
 
     /// The welcome with `keptRoom` over Apple's button for a note.
     private init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, google googleSize: CGSize, secondary: CGSize,
-                 tertiary: CGSize, keptRoom noteRoom: CGFloat, slides: [StartLayout.Slide], dots: CGSize) {
+                 tertiary: CGSize, remembered: CGFloat, keptRoom noteRoom: CGFloat, slides: [StartLayout.Slide], dots: CGSize) {
         let googleRoom = googleSize.height > 0 ? Metrics.googleGap + googleSize.height : 0
+        let rememberedRoom = remembered > 0 ? Metrics.rememberedGap + remembered : 0
         // The note, Apple's button and Google's are one block where Start is;
-        // GitHub's and email's are one block where Use Happy Cloud is.
-        let lower = tertiary.height > 0
+        // GitHub's and email's, and the remembered email, are one block
+        // under it, as `StartLayout`'s second action.
+        var lower = tertiary.height > 0
             ? CGSize(width: max(secondary.width, tertiary.width), height: secondary.height + StartLayout.Metrics.buttonGap + tertiary.height)
             : secondary
+        lower.height += rememberedRoom
         start = StartLayout(size: size, safeArea: safeArea,
                             button: CGSize(width: max(buttonSize.width, googleSize.width), height: noteRoom + buttonSize.height + googleRoom),
                             cloud: lower, slides: slides, dots: dots)
@@ -81,9 +100,70 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
         let cloud = start.cloud
         self.secondary = CGRect(x: cloud.minX, y: cloud.minY, width: cloud.width, height: secondary.height)
         if tertiary.height > 0 {
-            self.tertiary = CGRect(x: cloud.minX, y: cloud.maxY - tertiary.height, width: cloud.width, height: tertiary.height)
+            self.tertiary = CGRect(x: cloud.minX, y: cloud.maxY - rememberedRoom - tertiary.height, width: cloud.width, height: tertiary.height)
+        }
+        if remembered > 0 {
+            self.remembered = CGRect(x: cloud.minX, y: cloud.maxY - remembered, width: cloud.width, height: remembered)
         }
         note = .zero
+    }
+}
+
+/// The last sign-in's row under the welcome's buttons: the email, 8, then
+/// Forget, the pair centred; an email too long for the row is cut short,
+/// never Forget.
+public struct CloudRememberedLayout: Equatable, Sendable {
+    public enum Metrics {
+        public static let gap: CGFloat = 8
+    }
+
+    public var email: CGRect
+    public var forget: CGRect
+
+    public init(size: CGSize, email: CGSize, forget: CGSize) {
+        let forgetWidth = min(ceil(forget.width), size.width)
+        let emailWidth = min(ceil(email.width), max(0, size.width - forgetWidth - Metrics.gap))
+        let x = ((size.width - emailWidth - Metrics.gap - forgetWidth) / 2).rounded()
+        self.email = CGRect(x: x, y: ((size.height - ceil(email.height)) / 2).rounded(), width: emailWidth, height: ceil(email.height))
+        self.forget = CGRect(x: x + emailWidth + Metrics.gap, y: ((size.height - ceil(forget.height)) / 2).rounded(), width: forgetWidth, height: ceil(forget.height))
+    }
+}
+
+/// One of the phone's two ways to connect (ConnectChoiceViewController),
+/// desktop's chooser card as a large button as wide as the column: the
+/// way's name with its tag after it (Happy Cloud's Beta), and its line
+/// under it, wrapping. The name is cut short before the tag ever is.
+public struct ConnectChoiceLayout: Equatable, Sendable {
+    public enum Metrics {
+        public static let paddingHorizontal: CGFloat = 20
+        public static let paddingVertical: CGFloat = 16
+        public static let tagGap: CGFloat = 8
+        public static let lineGap: CGFloat = 2
+        public static let cornerRadius: CGFloat = 20
+        /// Between Happy Cloud's and Local Happy's.
+        public static let gap: CGFloat = 12
+    }
+
+    public var height: CGFloat
+    public var title: CGRect
+    /// Zero without a tag.
+    public var tag: CGRect
+    public var subtitle: CGRect
+
+    /// `title` and `tag` are their own one-line sizes; `subtitle` is
+    /// measured at the words' width.
+    public init(width: CGFloat, title titleSize: CGSize, tag tagSize: CGSize = .zero, subtitle: Measurable) {
+        typealias M = Metrics
+        let inner = max(0, width - M.paddingHorizontal * 2)
+        let tagRoom = tagSize.width > 0 ? M.tagGap + ceil(tagSize.width) : 0
+        let titleHeight = ceil(titleSize.height)
+        title = CGRect(x: M.paddingHorizontal, y: M.paddingVertical, width: min(ceil(titleSize.width), max(0, inner - tagRoom)), height: titleHeight)
+        tag = tagSize.width > 0
+            ? CGRect(x: title.maxX + M.tagGap, y: (title.midY - ceil(tagSize.height) / 2).rounded(), width: ceil(tagSize.width), height: ceil(tagSize.height))
+            : .zero
+        let lines = subtitle.size(fitting: inner)
+        self.subtitle = CGRect(x: M.paddingHorizontal, y: title.maxY + M.lineGap, width: inner, height: ceil(lines.height))
+        height = self.subtitle.maxY + M.paddingVertical
     }
 }
 
@@ -327,11 +407,12 @@ public struct CloudServerRowLayout: Equatable, Sendable {
     /// `button` is Join's (or Joined's) own size; `minButton` the least
     /// width it takes (Join's 104; a row of a list of its own, its own
     /// width). The row has room for `subtitleLines` subtitle lines; the
-    /// name and the `usedLines` its subtitle fills are centred down it.
+    /// name and the `usedLines` its subtitle fills are centred down it
+    /// (none: the name alone, centred).
     public init(width: CGFloat, button buttonSize: CGSize, minButton: CGFloat = Metrics.buttonWidth, subtitleLines: Int = 1, usedLines: Int? = nil,
                 titleHeight: CGFloat = Metrics.titleHeight, subtitleHeight: CGFloat = Metrics.subtitleHeight) {
         typealias M = Metrics
-        let lines = CGFloat(min(max(1, usedLines ?? subtitleLines), max(1, subtitleLines)))
+        let lines = usedLines == 0 ? 0 : CGFloat(min(max(1, usedLines ?? subtitleLines), max(1, subtitleLines)))
         let height = Self.height(subtitleLines: subtitleLines, titleHeight: titleHeight, subtitleHeight: subtitleHeight)
         picture = CGRect(x: M.padding, y: (height - M.picture) / 2, width: M.picture, height: M.picture)
         let buttonWidth = max(minButton, buttonSize.width)
@@ -374,25 +455,20 @@ public enum CloudProfileLayout {
 
 /// An invite's own part (CloudInviteViewController), the same in every
 /// state so nothing moves as it loads, fails or joins: the server's picture
-/// centred, its name and `@name` under it, who invited them (a small
-/// picture beside "<name> invited you", the pair centred), and a line for
-/// what the invite says, as tall as `status` whatever it holds.
+/// centred (its name and `@name` are the title's and the line's, as on
+/// desktop), who invited them under it (a small picture beside "<name>
+/// invited you", the pair centred), and a line for what the invite says, as
+/// tall as `status` whatever it holds.
 public struct CloudInviteLayout: Equatable, Sendable {
     public enum Metrics {
         public static let picture: CGFloat = 88
-        public static let nameHeight: CGFloat = 28
-        public static let handleHeight: CGFloat = 20
         public static let inviter: CGFloat = 24
         public static let inviterGap: CGFloat = 8
-        public static let nameGap: CGFloat = 14
-        public static let handleGap: CGFloat = 2
         public static let inviterTopGap: CGFloat = 18
         public static let statusGap: CGFloat = 18
     }
 
     public var picture: CGRect
-    public var name: CGRect
-    public var handle: CGRect
     public var inviterPicture: CGRect
     public var inviterLabel: CGRect
     public var status: CGRect
@@ -403,11 +479,9 @@ public struct CloudInviteLayout: Equatable, Sendable {
     public init(width: CGFloat, inviterLabel labelWidth: CGFloat, status statusHeight: CGFloat) {
         typealias M = Metrics
         picture = CGRect(x: (width - M.picture) / 2, y: 0, width: M.picture, height: M.picture)
-        name = CGRect(x: 0, y: picture.maxY + M.nameGap, width: width, height: M.nameHeight)
-        handle = CGRect(x: 0, y: name.maxY + M.handleGap, width: width, height: M.handleHeight)
         let label = min(labelWidth, max(0, width - M.inviter - M.inviterGap))
         let pair = M.inviter + M.inviterGap + label
-        let top = handle.maxY + M.inviterTopGap
+        let top = picture.maxY + M.inviterTopGap
         inviterPicture = CGRect(x: (width - pair) / 2, y: top, width: M.inviter, height: M.inviter)
         inviterLabel = CGRect(x: inviterPicture.maxX + M.inviterGap, y: top, width: label, height: M.inviter)
         status = CGRect(x: 0, y: inviterPicture.maxY + M.statusGap, width: width, height: statusHeight)
@@ -415,7 +489,7 @@ public struct CloudInviteLayout: Equatable, Sendable {
     }
 
     /// The size the screen's title is drawn at so that it stays on one
-    /// line, as "Join a server" is: `full` when that `fits`, else the
+    /// line, as "Join <server>" is: `full` when that `fits`, else the
     /// largest whole point under it that does, down to `least`. A refusal
     /// with more to say (Invitation already accepted, on a phone) is drawn
     /// a little smaller instead of running to a second line, which would

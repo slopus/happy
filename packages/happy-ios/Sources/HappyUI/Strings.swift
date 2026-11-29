@@ -357,6 +357,8 @@ public enum Strings {
     // happy-app uses the system scanner, so this copy is new.
     public enum Scanner {
         public static let hint = "Scan the QR code"
+        /// At the top while adding: where Happy on a computer shows its code.
+        public static let explanation = "Pair this phone while you set up Local Happy on your computer, or later in Settings › Mobile access."
         public static let openSettings = "Open Settings"
         public static let unavailable = "This device has no camera that can scan QR codes."
         public static let close = "Close"

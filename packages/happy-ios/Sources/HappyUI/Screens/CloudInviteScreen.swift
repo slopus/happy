@@ -3,10 +3,12 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// An invite link opened in the app. The invite is shown before anyone
-/// signs in: the server it is for (`POST /v1/invites/preview`, which needs
-/// no session), its picture, who invited the person, the role it gives and
-/// when it ends. Then one tap takes it:
+/// An invite link opened in the app, in desktop's words
+/// (CloudInviteScreen.tsx): "Join <server>", its `@name` and the role it
+/// gives, who invited the person and when it ends, then Join or Sign in to
+/// join, with Not now under it. The invite is shown before anyone signs in
+/// (`POST /v1/invites/preview`, which needs no session). Then one tap takes
+/// it:
 ///
 ///     link ─ no token that could be one ──────────▶ refused(.invalid)   no request
 ///      ▼
@@ -54,14 +56,18 @@ import UIKit
 /// (`warn`), over Try Again or the offer as it was: it takes no room, and
 /// goes at the next tap.
 ///
+/// Not now leaves the invite as it is: back to the screen under it (Your
+/// servers, where it was scanned or pasted), or the flow's end where it is
+/// the first.
+///
 /// Every state keeps one layout (`CloudInviteLayout`): the title only
 /// changes its words (why, for a refusal; Use your invited email for
 /// another email's) and the line under it fades out for a
 /// refusal but keeps its room, the server's and the inviter's places are
 /// kept while there is nothing to show in them (a link glyph in the
 /// server's when the invite can't say which), the status line keeps the room of the
-/// longest it can say, and the one full-width button only changes its
-/// words. A change cross-fades in place.
+/// longest it can say, and the full-width button only changes its words,
+/// Not now's place kept while it is hidden. A change cross-fades in place.
 final class CloudInviteViewController: CloudStageViewController {
     enum Phase: Equatable {
         case loading
@@ -77,8 +83,6 @@ final class CloudInviteViewController: CloudStageViewController {
     /// tests' fake accounts.
     var http: any HTTPTransport = CloudScreens.inviteHTTP
     let picture = UIImageView()
-    let name = StyledLabel(style: TextStyle(.semiBold, size: 22, lineHeight: 28), color: Palette.startText, lines: 1, alignment: .center)
-    let handle = StyledLabel(style: TextStyle(.regular, size: 15, lineHeight: 20), color: Palette.startTextSecondary, lines: 1, alignment: .center)
     let inviterPicture = UIImageView()
     let inviter = StyledLabel(style: TextStyle(.regular, size: 15, lineHeight: 20), color: Palette.startTextSecondary, lines: 1)
     let status = CloudStageViewController.bodyLabel("")
@@ -88,6 +92,12 @@ final class CloudInviteViewController: CloudStageViewController {
     private var statusRoom: (width: CGFloat, text: String, height: CGFloat)?
     /// The Connecting step after Join; a test's stand-in.
     var connecting: (CloudAccount, CloudServer) -> UIViewController
+    /// Refused for good (not for another email): the button is the one way out.
+    private var isOver: Bool {
+        guard case .refused(let refusal) = phase else { return false }
+        if case .emailMismatch = refusal.reason { return false }
+        return true
+    }
     /// What the invite offered, kept when Join is then refused or fails.
     private var offer: CloudInvitePreview?
     private(set) var phase: Phase {
@@ -108,8 +118,8 @@ final class CloudInviteViewController: CloudStageViewController {
             phase = .refused(CloudInviteRefusal(.invalid))
         }
         connecting = { CloudConnectingViewController(context: context, account: $0, server: $1) }
-        super.init(context: context, scene: nil, title: Strings.CloudConnect.inviteTitle, body: Strings.CloudConnect.inviteBody,
-                   primary: Strings.CloudConnect.inviteJoin)
+        super.init(context: context, scene: nil, title: Strings.CloudConnect.inviteLoadingTitle, body: Strings.CloudConnect.inviteLoading,
+                   primary: Strings.CloudConnect.inviteJoin, secondary: Strings.CloudConnect.inviteNotNow)
     }
 
     /// The account, while its session lasts.
@@ -122,13 +132,15 @@ final class CloudInviteViewController: CloudStageViewController {
         primary.accessibilityIdentifier = "cloud-invite-join"
         status.accessibilityIdentifier = "cloud-invite-status"
         primary.onTap = { [weak self] in self?.primaryTapped() }
+        secondary?.accessibilityIdentifier = "cloud-invite-not-now"
+        secondary?.onTap = { [weak self] in self?.notNow() }
         for (view, side) in [(picture, CloudInviteLayout.Metrics.picture), (inviterPicture, CloudInviteLayout.Metrics.inviter)] {
             view.contentMode = .scaleAspectFill
             view.clipsToBounds = true
             view.layer.cornerRadius = side / 2
         }
         spinner.color = StartViewController.Colors.text
-        for subview in [picture, spinner, name, handle, inviterPicture, inviter, status] as [UIView] { content.addSubview(subview) }
+        for subview in [picture, spinner, inviterPicture, inviter, status] as [UIView] { content.addSubview(subview) }
         apply()
         switch phase {
         case .loading: load()
@@ -200,6 +212,17 @@ final class CloudInviteViewController: CloudStageViewController {
         case .loading, .joining:
             break
         }
+    }
+
+    /// The screen under it, or the flow's end where it is the first.
+    private func notNow() {
+        guard let navigation = navigationController else { return }
+        if navigation.viewControllers.first !== self {
+            navigation.popViewController(animated: true)
+            return
+        }
+        context.account.cancelAddingAccount()
+        CloudScreens.finish(from: self, opened: false)
     }
 
     private func joinOrSignIn() {
@@ -278,16 +301,18 @@ final class CloudInviteViewController: CloudStageViewController {
         let side = CloudInviteLayout.Metrics.picture
         picture.image = offer.map { serverPicture($0.server) } ?? (phase == .loading ? AvatarPlaceholderImages.pending(side: side) : Self.linkGlyph)
         // A refusal's line would say the opposite; its room is kept.
+        bodyLabel.string = offer.map { Strings.CloudConnect.inviteOffer($0.server.name, role: $0.roleName) } ?? Strings.CloudConnect.inviteLoading
         switch phase {
         case .refused(let refusal):
             titleLabel.string = Strings.CloudConnect.inviteRefused(refusal.reason)
             if case .emailMismatch = refusal.reason { bodyLabel.alpha = 1 } else { bodyLabel.alpha = 0 }
+        case .failed where offer == nil:
+            titleLabel.string = Strings.CloudConnect.failedTitle
+            bodyLabel.alpha = 0
         default:
-            titleLabel.string = Strings.CloudConnect.inviteTitle
+            titleLabel.string = offer.map { Strings.CloudConnect.inviteTitle($0.server.title) } ?? Strings.CloudConnect.inviteLoadingTitle
             bodyLabel.alpha = 1
         }
-        name.string = offer?.server.title ?? ""
-        handle.string = offer.map { HappyCloud.handle($0.server.name) } ?? ""
         // Nobody to name, nobody shown; their place is kept.
         let from = offer?.inviter.flatMap { inviter in inviter.name.flatMap { $0.isEmpty ? nil : (inviter, $0) } }
         inviterPicture.image = from.map { inviterPicture($0.0, name: $0.1) }
@@ -295,6 +320,8 @@ final class CloudInviteViewController: CloudStageViewController {
         inviter.string = from.map { Strings.CloudConnect.invitedBy($0.1) } ?? ""
         let joins = account == nil ? Strings.CloudConnect.inviteSignIn : Strings.CloudConnect.inviteJoin
         var joining = false
+        // Not now, but where the invite is over and its one way out is the button.
+        secondary?.isHidden = isOver
         switch phase {
         case .loading, .offered, .joining:
             status.string = Self.terms(offer)
@@ -314,14 +341,13 @@ final class CloudInviteViewController: CloudStageViewController {
         }
         // Whether a tap began the join or a sign-in did, the button shows it.
         primary.isLoading = joining
+        secondary?.isEnabled = !joining
         relayout()
     }
 
-    /// What the invite gives and until when, as one line.
+    /// Until when the invite stands, where it says.
     static func terms(_ offer: CloudInvitePreview?) -> String {
-        guard let offer else { return "" }
-        return [offer.roleName.map(Strings.CloudConnect.inviteRole), offer.expiresAt.map(Strings.CloudConnect.inviteExpires)]
-            .compactMap { $0 }.joined(separator: " ")
+        offer?.expiresAt.map(Strings.CloudConnect.inviteExpires) ?? ""
     }
 
     /// Its picture from the preview's `data:` URL, else the placeholder
@@ -366,11 +392,11 @@ final class CloudInviteViewController: CloudStageViewController {
         }
     }
 
-    /// The room of the longest line the status could say at `width`: the
-    /// role, every refusal, and what it says now.
+    /// The room of the longest line the status could say at `width`: when
+    /// it ends, every refusal, and what it says now.
     private func statusHeight(width: CGFloat) -> CGFloat {
         if let room = statusRoom, room.width == width, room.text == status.string { return room.height }
-        let lines = Strings.CloudConnect.inviteRefusals + [Strings.CloudConnect.inviteRole("Viewer"), status.string]
+        let lines = Strings.CloudConnect.inviteRefusals + [Strings.CloudConnect.inviteExpires(Date()), status.string]
         let height = lines.map { text -> CGFloat in
             measure.string = text
             return ceil(measure.measurable.height(fitting: width))
@@ -395,8 +421,8 @@ final class CloudInviteViewController: CloudStageViewController {
     }
 
     /// Draws the title at the size that keeps it on one line in the
-    /// column (`CloudInviteLayout.titleSize`): a refusal with more to say
-    /// than "Join a server" is a little smaller, and nothing under it
+    /// column (`CloudInviteLayout.titleSize`): a long server's name, or a
+    /// refusal with more to say, is a little smaller, and nothing under it
     /// moves. Fitted again only when the words, the column or the
     /// person's text size change.
     private func fitTitle() {
@@ -423,8 +449,6 @@ final class CloudInviteViewController: CloudStageViewController {
         let layout = layout(width: content.bounds.width)
         picture.setLayoutFrame(layout.picture)
         spinner.setLayoutFrame(layout.picture)
-        name.setLayoutFrame(layout.name)
-        handle.setLayoutFrame(layout.handle)
         inviterPicture.setLayoutFrame(layout.inviterPicture)
         inviter.setLayoutFrame(layout.inviterLabel)
         status.setLayoutFrame(layout.status)

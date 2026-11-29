@@ -9,7 +9,7 @@ import UIKit
 /// can't send email (`email_not_configured`) makes a link instead, shared
 /// from the share sheet. The first invite completes the gate, but the step
 /// stays (`holds`) for more until Continue. A server without the route
-/// sends the person to the web. Skip for Now while optional and nothing
+/// sends the person to the web. Skip for now while optional and nothing
 /// is sent. The invites sent scroll under the title while the actions
 /// stay put (`pinsActions`).
 final class OnboardingTeammatesViewController: CloudStageViewController, UITextFieldDelegate, OnboardingStepScreen {
@@ -19,7 +19,6 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
     let status = CloudStageViewController.bodyLabel("")
     /// Lets the flow go on to the next step (Continue).
     var released: (() -> Void)?
-    private var letGo = false
 
     struct Sent {
         var email: String?
@@ -43,7 +42,16 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
         pinsActions = true
     }
 
-    var holds: Bool { !sent.isEmpty && !letGo }
+    /// The gate was done when the step came, or turned done on it.
+    private var gateDone = false
+
+    /// Continue once the field is empty, as after a send; more can still
+    /// be sent.
+    func showDone(_ leave: @escaping @MainActor () -> Void) {
+        gateDone = true
+        if released == nil { released = leave }
+        update()
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -90,16 +98,16 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
             primary.title = Text.openWeb
             primary.isEnabled = web != nil
         } else if linksOnly {
-            primary.title = sent.isEmpty ? Text.shareInviteLink : Strings.CloudConnect.continueAction
+            primary.title = sent.isEmpty && !gateDone ? Text.shareInviteLink : Strings.CloudConnect.continueAction
             primary.isEnabled = true
-        } else if email.isEmpty, !sent.isEmpty {
+        } else if email.isEmpty, !sent.isEmpty || gateDone {
             primary.title = Strings.CloudConnect.continueAction
             primary.isEnabled = true
         } else {
             primary.title = Text.sendInvite
             primary.isEnabled = EmailAddress.looksValid(email)
         }
-        secondary?.isHidden = !sent.isEmpty
+        if !sent.isEmpty || gateDone { secondary?.isHidden = true }
         relayout()
     }
 
@@ -107,8 +115,8 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
         if unsupported {
             if let web { await UIApplication.shared.open(web) }
         } else if linksOnly {
-            if sent.isEmpty { await invite(email: nil) } else { release() }
-        } else if email.isEmpty, !sent.isEmpty {
+            if sent.isEmpty && !gateDone { await invite(email: nil) } else { release() }
+        } else if email.isEmpty, !sent.isEmpty || gateDone {
             release()
         } else {
             await invite(email: email)
@@ -116,7 +124,6 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
     }
 
     private func release() {
-        letGo = true
         released?()
     }
 
@@ -160,7 +167,8 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
                 }
             }
             row.title.string = email
-            row.subtitle.string = sent.invite.emailFailed ? Text.emailFailed : Text.inviteSent
+            // As desktop's: the address alone, Invited at the end; one not mailed says so under it.
+            row.subtitle.string = sent.invite.emailFailed ? Text.emailFailed : ""
             row.state = sent.invite.emailFailed && sent.invite.link != nil ? .join : .joined
             row.picture.image = AvatarPlaceholderImages.cached(seed: email, side: side) ?? AvatarPlaceholderImages.pending(side: side)
             Task { [weak row] in

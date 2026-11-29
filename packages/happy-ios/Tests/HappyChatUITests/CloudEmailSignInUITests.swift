@@ -168,10 +168,10 @@ final class CloudEmailSignInUITests: XCTestCase {
 
         let join = app.buttons["cloud-invite-join"]
         XCTAssertTrue(join.waitForExistence(timeout: 20), "no invite")
-        XCTAssertTrue(until { self.element("cloud-invite-status").label.hasPrefix("You’ll join as Member. This invite expires ") },
+        XCTAssertTrue(until { self.element("cloud-invite-status").label.hasPrefix("Expires ") },
                       "the invite isn't shown before signing in: \(element("cloud-invite-status").label)")
         XCTAssertEqual(join.label, "Sign in to join")
-        XCTAssertTrue(app.staticTexts["Acme"].exists)
+        XCTAssertTrue(app.staticTexts["Join Acme"].exists)
         XCTAssertTrue(app.staticTexts["Steve Korshakov invited you"].exists)
         sleep(1)
         keep("10-invite-offered-signed-out")

@@ -28,7 +28,7 @@ final class AccountMenuUITests: XCTestCase {
         sleep(2)
         keep("home-accounts-\(style)")
         switcher.tap()
-        XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Connect"].waitForExistence(timeout: 5))
         sleep(1)
         keep("account-menu-mix-\(style)")
     }

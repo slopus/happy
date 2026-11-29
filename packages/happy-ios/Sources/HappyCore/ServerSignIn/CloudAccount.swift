@@ -248,6 +248,13 @@ public actor CloudAccount {
         backend.delete(KeychainItemQuery(service: "happy-ios:cloud-account", account: Data("account".utf8), generic: Data("account".utf8)))
     }
 
+    /// Who is signed in: `GET /v1/me`'s account, whose email the sign-in's
+    /// label keeps (`CloudLastSignIn`) and Your servers names.
+    public func me() async throws -> CloudMe {
+        struct Response: Decodable { let account: CloudMe }
+        return try await call("GET", "/v1/me", as: Response.self).account
+    }
+
     public func servers() async throws -> [CloudServer] {
         struct Response: Decodable { let servers: [CloudServer] }
         return try await call("GET", "/v1/servers", as: Response.self).servers

@@ -6,9 +6,10 @@ import CoreGraphics
 /// The first screen, as Android's (ui/start/StartScreen.kt): the gradient
 /// fills the window; ? (Get help) is at the top right and the logotype,
 /// small, is centred on the same row; Start is centred across, as wide as its label
-/// (at least 200), 48 above the bottom inset, with Use Happy Cloud, where it
-/// is offered, a text action under it (Start rises when the two don't fit
-/// in its 48); the slides and their dots are centred in the space between.
+/// (at least 200), 48 above the bottom inset, with a second action under it
+/// on a screen built on it that has one (Happy Cloud's welcome: Start rises
+/// when the two don't fit in its 48); the slides and their dots are centred
+/// in the space between.
 ///
 /// The slides are happy-desktop's welcome deck (WelcomeDeck.tsx): the art
 /// in a fixed square, then the title and its line. Every slide's title gets

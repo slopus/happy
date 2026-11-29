@@ -16,6 +16,9 @@ public final class QRScannerViewController: UIViewController {
     /// The other ways in, under ⋯ at the top right (entering a link,
     /// restoring, the server): each closes the scanner, then runs.
     var otherWays: [ScannerWay] = []
+    /// Where the code comes from, at the top while scanning; nil says
+    /// nothing there.
+    var explanation: String?
 
     private enum Mode {
         case scanning
@@ -33,6 +36,7 @@ public final class QRScannerViewController: UIViewController {
     private var observation: CameraObservation?
     private let overlay = ScannerOverlayView()
     private let hintLabel = StyledLabel(style: TextStyles.scannerHint, color: ColorToken(light: .white, dark: .white), alignment: .center)
+    private let explanationLabel = StyledLabel(style: TextStyles.scannerHint, color: ColorToken(light: .white, dark: .white), alignment: .center)
     private let messageLabel = StyledLabel(style: TextStyles.scannerMessage, color: Palette.text, alignment: .center)
     private let settingsButton = RoundButton(title: Strings.Scanner.openSettings)
     private let closeButton = UIButton(type: .system)
@@ -68,6 +72,9 @@ public final class QRScannerViewController: UIViewController {
         view.addSubview(overlay)
         hintLabel.string = Strings.Scanner.hint
         view.addSubview(hintLabel)
+        explanationLabel.string = explanation ?? ""
+        explanationLabel.accessibilityIdentifier = "scanner-explanation"
+        view.addSubview(explanationLabel)
         view.addSubview(messageLabel)
         settingsButton.onTap = {
             guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
@@ -108,7 +115,7 @@ public final class QRScannerViewController: UIViewController {
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let mode: QRScannerLayout.Mode = switch self.mode {
-        case .scanning: .scanning(hint: hintLabel.measurable)
+        case .scanning: .scanning(hint: hintLabel.measurable, explanation: explanationLabel.string.isEmpty ? nil : explanationLabel.measurable)
         case .denied, .restricted, .unavailable: .message(text: messageLabel.measurable, button: settingsButton.measurable)
         }
         let layout = QRScannerLayout(.init(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets), mode: mode))
@@ -116,6 +123,7 @@ public final class QRScannerViewController: UIViewController {
         overlay.frame = layout.preview
         overlay.viewfinder = layout.viewfinder
         if let frame = layout.hint { hintLabel.setLayoutFrame(frame) }
+        if let frame = layout.explanation { explanationLabel.setLayoutFrame(frame) }
         if let frame = layout.message { messageLabel.setLayoutFrame(frame) }
         if let frame = layout.button { settingsButton.setLayoutFrame(frame) }
         closeButton.setLayoutFrame(layout.close)
@@ -143,6 +151,8 @@ public final class QRScannerViewController: UIViewController {
         super.viewDidDisappear(animated)
         camera.stop()
     }
+
+    public override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
 
     public override var preferredStatusBarStyle: UIStatusBarStyle {
         mode == .scanning ? .lightContent : .default
@@ -174,6 +184,7 @@ public final class QRScannerViewController: UIViewController {
         camera.preview.isHidden = !scanning
         overlay.isHidden = !scanning
         hintLabel.isHidden = !scanning
+        explanationLabel.isHidden = !scanning || explanationLabel.string.isEmpty
         messageLabel.isHidden = scanning
         settingsButton.isHidden = mode != .denied
         closeButton.tintColor = scanning ? .white : UIColor(Palette.text)

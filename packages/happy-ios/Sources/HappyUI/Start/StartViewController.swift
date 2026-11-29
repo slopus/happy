@@ -8,11 +8,12 @@ import UIKit
 /// the window behind the status bar. ? at the top right is Get help, with
 /// the logotype, small, on its row; desktop's welcome slides
 /// (`StartGalleryView`) are in the middle; Start (48 above the bottom, as
-/// wide as its label) opens `InstallDesktopViewController`, which says to
+/// wide as its label) opens Connect's choice where Happy Cloud is offered
+/// (`ConnectChoiceViewController`: Happy Cloud filled, Local Happy outlined
+/// under it), else `InstallDesktopViewController` at once, which says to
 /// get Happy for the computer and scans its code, and whose ⋯ has the other
-/// self-hosted ways in; Use Happy Cloud, a text action under Start where
-/// Happy Cloud is offered, opens Happy Cloud's welcome. There is no Create
-/// account: a computer's code makes one. `StartLayout` places it all.
+/// self-hosted ways in. There is no Create account: a computer's code or
+/// Happy Cloud makes one. `StartLayout` places it all.
 ///
 /// The palette is Android's: deep blue and violet over near-black in dark
 /// mode, their pale tints over lavender white in light; every colour behind
@@ -40,9 +41,6 @@ final class StartViewController: UIViewController {
     private let logo = UIImageView()
     private let gallery = StartGalleryView()
     private let start = RoundButton(title: Strings.Start.button)
-    /// Happy Cloud, a text action under Start rather than in ⋯, where it is
-    /// offered: a phone needs no computer for it.
-    private let cloud = StartViewController.cloudButton()
     /// ?, Get help, where ⋯ was: the other ways in are on the next screens.
     private let help = UIButton(type: .system)
     private var offersCloud: Bool { HappyCloud.isOffered(in: context.variant) }
@@ -79,13 +77,6 @@ final class StartViewController: UIViewController {
         start.onTap = { [weak self] in self?.next() }
         scroll.addSubview(gallery)
         scroll.addSubview(start)
-        cloud.accessibilityIdentifier = "start-cloud"
-        cloud.onTap = { [weak self] in
-            guard let self else { return }
-            AccountAdding.connectToCloud(context: context, from: self)
-        }
-        cloud.isHidden = !offersCloud
-        scroll.addSubview(cloud)
         help.setImage(UIImage(systemName: "questionmark.circle", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)), for: .normal)
         help.tintColor = Colors.text
         help.accessibilityLabel = Strings.Onboarding.getHelp
@@ -99,8 +90,11 @@ final class StartViewController: UIViewController {
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateLogo() }
     }
 
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        turnsUprightOnPhone()
         hidingBar = navigationController
         hidingBar?.setNavigationBarHidden(true, animated: animated)
     }
@@ -108,7 +102,7 @@ final class StartViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         gallery.isRunning = true
-        // Use Happy Cloud's welcome opens on the liquid metal cloud.
+        // Happy Cloud's welcome, a choice away, opens on the liquid metal cloud.
         if offersCloud { LiquidMetalView.prepare() }
     }
 
@@ -129,7 +123,6 @@ final class StartViewController: UIViewController {
             size: bounds.size,
             safeArea: LayoutInsets(view.safeAreaInsets),
             button: start.layout(width: StartLayout.Metrics.buttonMinWidth).size,
-            cloud: offersCloud ? cloud.layout(width: StartLayout.Metrics.buttonMinWidth).size : .zero,
             slides: gallery.slides,
             dots: gallery.dotsSize
         )
@@ -139,18 +132,7 @@ final class StartViewController: UIViewController {
         gallery.setLayoutFrame(layout.gallery)
         gallery.apply(layout)
         start.frame = layout.button
-        cloud.frame = layout.cloud
         help.frame = layout.help
-    }
-
-    /// Use Happy Cloud: a text action in the slides' secondary colour, so
-    /// Start stays the one filled button. The screen after Start measures
-    /// one too, so its button rises as Start does.
-    static func cloudButton() -> RoundButton {
-        let button = RoundButton(title: Strings.Start.cloud, size: .normal, display: .inverted)
-        button.label.color = Palette.startTextSecondary
-        button.spinner.color = UIColor(Palette.startTextSecondary)
-        return button
     }
 
     /// The light logotype on the dark gradient, the dark one on the light.
@@ -158,9 +140,11 @@ final class StartViewController: UIViewController {
         logo.image = UIImage.happy(traitCollection.userInterfaceStyle == .dark ? "logotype-light" : "logotype-dark")
     }
 
-    /// Getting Happy for the computer, then its code.
+    /// Happy Cloud or Local Happy, as Connect asks; with no Happy Cloud,
+    /// getting Happy for the computer, then its code.
     private func next() {
-        navigationController?.pushViewController(InstallDesktopViewController(context: context), animated: true)
+        let next: UIViewController = offersCloud ? ConnectChoiceViewController(context: context) : InstallDesktopViewController(context: context)
+        navigationController?.pushViewController(next, animated: true)
     }
 }
 

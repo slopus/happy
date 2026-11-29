@@ -4,16 +4,21 @@ import HappyLayout
 import UIKit
 
 /// A Happy Cloud server's onboarding over its home: full screen, on Happy
-/// Cloud's gradient, one screen per gate in the server's order
-/// (`OnboardingPlan`). Each screen takes the place of the last once the
-/// server says its gate is seen to, with no Back into a finished step; a
-/// progress bar under the status bar fills as gates are done.
+/// Cloud's gradient, one screen per step, desktop's steps in the server's
+/// order (`OnboardingPlan`, happy-desktop AppCloudOnboarding.tsx), its words
+/// and its moves: Back to the step before, Continue once a step is done,
+/// Skip for now on an optional one still open, and Save and exit while
+/// nothing holds the person. A progress bar under the status bar fills as
+/// steps are done. A phone passes over what is done on a computer (adding a
+/// computer, payment).
 ///
-/// It shows while onboarding isn't complete, and again whenever it stops
-/// being so (a gate made required later). Not Now puts it away while
-/// nothing blocks the person; it comes back on the next home. Finishing
-/// completes onboarding (`completeOnboarding`) and opens the Chief of
-/// Staff's conversation for those who may talk to it.
+/// It shows while a step is left, and again whenever one is (a gate made
+/// required later). Save and exit puts it away while nothing blocks the
+/// person; it comes back on the next home. Once nothing is left onboarding
+/// is completed (`completeOnboarding`) and, for someone who walked the
+/// steps here or just joined the server on this phone, their own Joy's
+/// conversation opens: a phone only joins servers, so the Chief of Staff,
+/// which opens for whoever created one, is never opened from here.
 @MainActor
 final class OnboardingFlow {
     private let session: Session
@@ -25,12 +30,36 @@ final class OnboardingFlow {
     private weak var navigation: OnboardingNavigationController?
     /// What the screen on top shows.
     private var shown: Shown?
-    /// Not Now: not shown again on this home while nothing blocks.
+    /// Steps the person has left behind on this walk.
+    private var passed: Set<String> = []
+    /// The step on screen, kept there until the person leaves it.
+    private var pinned: String?
+    /// Save and exit: not shown again on this home while nothing blocks.
     private var later = false
-    /// Finishing: the flow ends over the Chief of Staff, whatever arrives meanwhile.
+    /// The finish is under way: nothing new shows meanwhile.
     private var finishing = false
+    /// Completed once with nothing to show (the steps a phone passes over).
+    private var completedQuietly = false
+    /// Waiting to open Your Joy (`openJoy`).
+    private var landing = false
 
-    enum Shown: Equatable { case gate(String), update, waiting, finish }
+    /// Servers, by address, whose profile was made as they were joined
+    /// (Create your profile before the server is kept, `CloudScreens.join`):
+    /// their walk starts past it, so the profile is never asked twice. Kept
+    /// until the walk finishes, so a home built again meanwhile (its own
+    /// flow) passes it too.
+    static var profiled: Set<String> = []
+
+    /// Servers, by address, joined on this phone (new to it) and not yet
+    /// landed in: every joiner, member or admin, ends in their Your Joy,
+    /// whether there were steps to walk or not.
+    static var joined: Set<String> = []
+
+    struct Shown: Equatable {
+        var gate: String
+        var stance: OnboardingPlan.Stance
+        var done: Bool
+    }
 
     init(session: Session, context: AppContext, id: String, home: UIViewController) {
         self.session = session
@@ -43,53 +72,76 @@ final class OnboardingFlow {
     /// Home came back on screen: a flow it couldn't show then shows now.
     func homeAppeared() { follow(session.onboarding) }
 
-    private func follow(_ onboarding: Onboarding?) {
-        guard let onboarding, !finishing else { return }
-        let plan = OnboardingPlan(onboarding)
-        // The finish completes onboarding, where the Chief of Staff's first
-        // conversation starts (`OnboardingPlan.step(showing:)`).
-        guard let step = plan.step(showing: navigation != nil) else { return close() }
-        // Legacy: the name could always wait.
-        let blocks = !onboarding.legacy && onboarding.gates.contains(where: \.blocking)
-        if navigation == nil {
-            guard !later || blocks, let home, home.view.window != nil, home.presentedViewController == nil else { return }
-            present(first: dressed(screen(for: step, onboarding: onboarding), blocks: blocks), shown: Self.shown(step), over: home)
-        } else if Self.shown(step) != shown {
-            // A step still in use (more invites to send) moves on at its Continue.
-            if (navigation?.viewControllers.first as? any OnboardingStepScreen)?.holds != true {
-                replace(with: dressed(screen(for: step, onboarding: onboarding), blocks: blocks), shown: Self.shown(step))
-            }
-        } else {
-            if case .waiting(let gates) = step, let notice = navigation?.topViewController as? OnboardingNoticeViewController { notice.show(Self.waiting(gates, owners: onboarding.owners)) }
-            if let top = navigation?.topViewController { dressed(top, blocks: blocks) }
-        }
-        navigation?.progress.set(plan.count > 1 ? plan.progress : nil, animated: true)
+    private func plan(_ onboarding: Onboarding) -> OnboardingPlan {
+        OnboardingPlan(onboarding, passed: profiledHere ? passed.union(["profile"]) : passed, pinned: pinned)
     }
 
-    /// Not Now while nothing blocks the person.
+    private func follow(_ onboarding: Onboarding?) {
+        guard let onboarding, !finishing else { return }
+        let plan = plan(onboarding)
+        guard let gate = plan.current, let stance = plan.stance else {
+            if navigation != nil || joinedHere && !landing { return finish(plan) }
+            return completeQuietly(onboarding, plan: plan)
+        }
+        let next = Shown(gate: gate.id, stance: stance, done: plan.currentDone)
+        if navigation == nil {
+            guard !later || plan.blocked, let home, home.view.window != nil, home.presentedViewController == nil else { return }
+            pinned = gate.id
+            present(first: dressed(screen(for: plan, onboarding: onboarding), plan: plan), shown: next, over: home)
+        } else if next.gate != shown?.gate || next.stance != shown?.stance {
+            pinned = gate.id
+            replace(with: dressed(screen(for: plan, onboarding: onboarding), plan: plan), shown: next)
+        } else if let top = navigation?.viewControllers.first {
+            if let screen = top as? OnboardingNoticeViewController, stance != .act { screen.show(notice(for: gate, plan: plan)) }
+            if next.done != shown?.done, next.done, let step = top as? any OnboardingStepScreen { step.showDone { [weak self] in self?.leave(gate.id) } }
+            shown = next
+            dressed(top, plan: plan)
+        }
+        navigation?.progress.set(plan.sequence.count > 1 ? plan.progress : nil, animated: true)
+    }
+
+    /// Back to the step before (desktop's Back) on all but the first; Save
+    /// and exit while nothing blocks the person.
     @discardableResult
-    private func dressed(_ screen: UIViewController, blocks: Bool) -> UIViewController {
-        if blocks { screen.navigationItem.leftBarButtonItem = nil }
-        else if screen.navigationItem.leftBarButtonItem == nil { screen.navigationItem.leftBarButtonItem = notNow }
+    private func dressed(_ screen: UIViewController, plan: OnboardingPlan) -> UIViewController {
         screen.navigationItem.hidesBackButton = true
+        if let previous = plan.previous {
+            if screen.navigationItem.leftBarButtonItem?.accessibilityIdentifier != "onboarding-back" {
+                let back = UIBarButtonItem(image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in self?.back(to: previous) })
+                back.accessibilityLabel = Strings.CloudOnboarding.back
+                back.accessibilityIdentifier = "onboarding-back"
+                screen.navigationItem.leftBarButtonItem = back
+            } else {
+                screen.navigationItem.leftBarButtonItem?.primaryAction = UIAction(image: UIImage(systemName: "chevron.backward")) { [weak self] _ in self?.back(to: previous) }
+            }
+        } else {
+            screen.navigationItem.leftBarButtonItem = nil
+        }
+        if plan.blocked {
+            screen.navigationItem.rightBarButtonItem = nil
+        } else if screen.navigationItem.rightBarButtonItem == nil {
+            let exit = UIBarButtonItem(title: Strings.CloudOnboarding.exit, primaryAction: UIAction { [weak self] _ in
+                guard let self else { return }
+                later = true
+                close()
+            })
+            exit.accessibilityIdentifier = "onboarding-exit"
+            screen.navigationItem.rightBarButtonItem = exit
+        }
         return screen
     }
 
-    private static func shown(_ step: OnboardingPlan.Step) -> Shown {
-        switch step {
-        case .gate(let gate): .gate(gate.id)
-        case .update: .update
-        case .waiting: .waiting
-        case .finish: .finish
-        }
+    /// Leaves the step on screen for the next one; what the server says
+    /// decides which.
+    private func leave(_ gate: String) {
+        passed.insert(gate)
+        if pinned == gate { pinned = nil }
+        follow(session.onboarding)
     }
 
-    private var notNow: UIBarButtonItem {
-        UIBarButtonItem(title: Strings.CloudOnboarding.notNow, primaryAction: UIAction { [weak self] _ in
-            guard let self else { return }
-            later = true
-            close()
-        })
+    private func back(to gate: String) {
+        pinned = gate
+        follow(session.onboarding)
     }
 
     // MARK: Moving between screens
@@ -100,7 +152,9 @@ final class OnboardingFlow {
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
         self.navigation = navigation
         self.shown = shown
-        home.present(navigation, animated: true)
+        // Over the whole of home at once: slid up or faded in, home's header
+        // shows with it on the way.
+        home.present(navigation, animated: false)
     }
 
     /// `screen` in the place of the one on top, coming in as a push; a
@@ -125,59 +179,56 @@ final class OnboardingFlow {
         guard let navigation else { then?(); return }
         self.navigation = nil
         shown = nil
+        pinned = nil
         navigation.dismiss(animated: true, completion: then)
     }
 
     // MARK: Screens
 
-    private func screen(for step: OnboardingPlan.Step, onboarding: Onboarding) -> UIViewController {
-        switch step {
-        case .gate(let gate): screen(for: gate, onboarding: onboarding)
-        case .update: notice(Self.update) { _ in UIApplication.shared.open(Self.appStore(onboarding)) }
-        case .waiting(let gates): notice(Self.waiting(gates, owners: onboarding.owners)) { [weak self] notice in await self?.checkAgain(notice) }
-        case .finish: finishScreen(onboarding)
+    private func screen(for plan: OnboardingPlan, onboarding: Onboarding) -> UIViewController {
+        guard let gate = plan.current else { return UIViewController() }
+        let screen: UIViewController
+        if plan.stance != .act {
+            screen = notice(notice(for: gate, plan: plan)) { [weak self] notice in
+                guard let self else { return }
+                if plan.stance == .update { await UIApplication.shared.open(Self.appStore(onboarding)) }
+                else { await checkAgain(notice) }
+            }
+        } else {
+            screen = self.screen(for: gate, onboarding: onboarding)
         }
+        if let step = screen as? any OnboardingStepScreen {
+            skips(gate, plan: plan, on: step)
+            if plan.currentDone, plan.stance == .act { step.showDone { [weak self] in self?.leave(gate.id) } }
+        }
+        return screen
     }
 
     private func screen(for gate: OnboardingGate, onboarding: Onboarding) -> UIViewController {
+        let optional = gate.requirement == .optional
         switch gate.kind {
         case .profile:
             return profileScreen()
-        case .avatar:
-            return photoScreen(gate)
-        case .adminBot(let bot):
-            return adminBotScreen(gate, bot: bot)
         case .inference(let inference):
             let session = session
-            let screen = OnboardingInferenceViewController(context: context, session: session, inference: inference,
-                                                           optional: gate.requirement == .optional) { _ = try? await session.readOnboarding() }
-            skips(gate, on: screen)
-            return screen
+            return OnboardingInferenceViewController(context: context, session: session, inference: inference,
+                                                     optional: optional) { _ = try? await session.readOnboarding() }
         case .plugins(let plugins):
-            let screen = OnboardingPluginsViewController(context: context, session: session, plugins: plugins, optional: gate.requirement == .optional)
-            screen.released = { [weak self] in self?.homeAppeared() }
-            skips(gate, on: screen)
+            let screen = OnboardingPluginsViewController(context: context, session: session, plugins: plugins, optional: optional)
+            screen.released = { [weak self] in self?.leave(gate.id) }
             return screen
         case .mobileApp:
-            let screen = OnboardingNotificationsViewController(context: context, session: session, appStore: Self.appStore(onboarding), optional: gate.requirement == .optional)
-            skips(gate, on: screen)
-            return screen
+            return OnboardingNotificationsViewController(context: context, session: session, appStore: Self.appStore(onboarding), optional: optional)
         case .teammates:
-            let screen = OnboardingTeammatesViewController(context: context, session: session, handle: HappyCloud.handle(server: session.server) ?? session.computerName,
-                                                           optional: gate.requirement == .optional, web: web)
-            screen.released = { [weak self] in self?.homeAppeared() }
-            skips(gate, on: screen)
+            let screen = OnboardingTeammatesViewController(context: context, session: session, handle: serverName,
+                                                           optional: optional, web: web)
+            screen.released = { [weak self] in self?.leave(gate.id) }
             return screen
-        default:
-            // A payment method and paying, done in Happy on a computer:
-            // the app links to no payment, and Check Again reads the gate.
-            let step = Strings.CloudOnboarding.step(gate)
-            let notice = notice(.init(scene: .tv, title: Strings.CloudOnboarding.elsewhereTitle, body: Strings.CloudOnboarding.elsewhereBody(step),
-                                      primary: Strings.CloudOnboarding.checkAgain, secondary: gate.requirement == .optional ? Strings.CloudOnboarding.skip : nil)) { [weak self] notice in
-                await self?.checkAgain(notice)
-            }
-            skips(gate, on: notice)
-            return notice
+        case .computer, .paymentMethod, .payment, .unknown:
+            // Passed over on a phone, or one this app can't show: never the
+            // gate on screen while the person can act on it.
+            return notice(.init(scene: .magicWand, title: Strings.CloudOnboarding.updateTitle, body: Strings.CloudOnboarding.updateBody,
+                                primary: Strings.CloudOnboarding.updateAction)) { _ in await UIApplication.shared.open(Self.appStore(onboarding)) }
         }
     }
 
@@ -190,46 +241,31 @@ final class OnboardingFlow {
         return screen
     }
 
-    /// The screen's quieter action skips an optional gate; the server's
-    /// answer moves the flow on.
-    private func skips(_ gate: OnboardingGate, on screen: some OnboardingStepScreen) {
+    /// What holds the person, in desktop's words.
+    private func notice(for gate: OnboardingGate, plan: OnboardingPlan) -> OnboardingNoticeViewController.Notice {
+        typealias Text = Strings.CloudOnboarding
+        let step = Text.step(gate)
+        return switch plan.stance {
+        case .update?: .init(scene: .magicWand, title: Text.updateTitle, body: Text.updateBody, primary: Text.updateAction)
+        case .unavailable?: .init(scene: .snail, title: Text.notReadyTitle, body: Text.notReadyBody(step), primary: Text.checkAgain)
+        default: .init(scene: .owl, title: Text.waitingTitle, body: Text.waitingBody(step, owners: plan.owners), primary: Text.checkAgain)
+        }
+    }
+
+    /// Skip for now on an optional step still open: skipped for the person
+    /// (or the team), then the next. A step done meanwhile just goes.
+    private func skips(_ gate: OnboardingGate, plan: OnboardingPlan, on screen: some OnboardingStepScreen) {
+        screen.secondary?.isHidden = !plan.skippable
         screen.secondary?.action = { [weak self, weak screen] in
             guard let self, let screen else { return }
-            do { session.took(try await session.client.skipOnboardingGate(gate.id)) }
-            catch { screen.say(Strings.CloudOnboarding.couldntSkip) }
-        }
-    }
-
-    /// The adminBot gate: the Chief of Staff's name, kept as typed or as it was.
-    private func adminBotScreen(_ gate: OnboardingGate, bot: OnboardingGate.AdminBot) -> UIViewController {
-        let session = session
-        let load: ((UIImageView) -> Void)? = bot.avatar.map { avatar in
-            { view in
-                let path = "/v0/bots/\(bot.botId)/avatar"
-                view.image = ThumbHashImages.image(avatar.thumbhash)
-                Task { @MainActor [weak view] in
-                    if let image = await session.images.picture(path, thumbhash: avatar.thumbhash, pixels: 480) { view?.image = image }
-                }
+            if let current = session.onboarding?.gate(gate.id), current.status == .done || current.status == .skipped { return leave(gate.id) }
+            do {
+                session.took(try await session.client.skipOnboardingGate(gate.id))
+                leave(gate.id)
+            } catch {
+                screen.say(Strings.CloudOnboarding.couldntSkip)
             }
         }
-        let screen = OnboardingAdminBotViewController(context: context, bot: bot, optional: gate.requirement == .optional, picture: load) { name in
-            try await session.client.renameBot(bot.botId, name: name)
-            _ = try? await session.readOnboarding()
-        }
-        skips(gate, on: screen)
-        return screen
-    }
-
-    /// The avatar gate: a picture, saved as the profile's.
-    private func photoScreen(_ gate: OnboardingGate) -> UIViewController {
-        let session = session
-        let screen = OnboardingPhotoViewController(context: context, seed: context.account.agentConnections.placeholderSeed(for: id) ?? id,
-                                                   optional: gate.requirement == .optional) { jpeg in
-            _ = try await session.client.setProfilePhoto(jpeg, contentType: "image/jpeg")
-            _ = try? await session.readOnboarding()
-        }
-        skips(gate, on: screen)
-        return screen
     }
 
     private func checkAgain(_ notice: OnboardingNoticeViewController) async {
@@ -238,27 +274,28 @@ final class OnboardingFlow {
         catch { notice.say(Strings.CloudOnboarding.couldntCheck) }
     }
 
-    /// Create your profile: the name, then any picture, as before home
-    /// opens (`CloudProfileViewController`).
+    /// Create your profile: the name and any picture in one step, prefilled
+    /// with what the server has (another device may have saved it).
     private func profileScreen() -> UIViewController {
         let session = session
         let client = session.client
         let screen = CloudProfileViewController(
-            context: context, handle: HappyCloud.handle(server: session.server) ?? session.computerName,
-            prefill: CloudScreens.appleName, seed: context.account.agentConnections.placeholderSeed(for: id) ?? id
+            context: context, handle: serverName, prefill: CloudScreens.appleName,
+            seed: context.account.agentConnections.placeholderSeed(for: id) ?? id
         ) { name, photo in
             let profile = try await client.profile()
-            _ = try await client.renameProfile(name, email: profile.email, version: profile.version)
+            if profile.name != name { _ = try await client.renameProfile(name, email: profile.email, version: profile.version) }
             CloudScreens.appleName = nil
             guard let photo else { return true }
             return (try? await client.setProfilePhoto(photo, contentType: "image/jpeg")) != nil
         }
-        screen.finished = { photoSaved in
+        screen.finished = { [weak self] photoSaved in
             guard let photoSaved else { return }
             if !photoSaved { CloudScreens.photoNotePending = true }
             _ = try? await session.readOnboarding()
+            self?.leave("profile")
         }
-        // Apple's name from this sign-in, else the server's suggestion.
+        // Apple's name from this sign-in, else the profile's or the server's suggestion.
         if CloudScreens.appleName == nil {
             Task { [weak screen] in
                 guard let suggested = (try? await client.profile())?.name, let screen, screen.nameField.text.text?.isEmpty != false else { return }
@@ -269,51 +306,94 @@ final class OnboardingFlow {
         return screen
     }
 
-    /// You're all set: completes onboarding, then the Chief of Staff's
-    /// conversation for those who may talk to it, else home.
-    private func finishScreen(_ onboarding: Onboarding) -> UIViewController {
-        let row = session.snapshot.allRows.first(where: \.isHappy) ?? session.home.allRows.first(where: \.isHappy)
-        let bot: OnboardingGate.AdminBot? = if case .adminBot(let bot)? = onboarding.gate("adminBot")?.kind { bot } else { nil }
-        let name = bot?.name ?? row?.label
-        let meets = bot?.canTalk ?? session.gate.allowsSending(toChiefOfStaff: true)
-        let handle = HappyCloud.handle(server: session.server) ?? session.computerName
-        let action = meets ? Strings.CloudOnboarding.meet(name ?? Strings.Start.logo) : Strings.CloudOnboarding.getStarted
-        return notice(.init(scene: .sparkles, title: Strings.CloudOnboarding.doneTitle, body: Strings.CloudOnboarding.doneBody(handle), primary: action)) { [weak self] notice in
-            await self?.finish(on: notice, meets: meets, legacy: onboarding.legacy)
+    // MARK: The finish
+
+    /// Nothing is left: onboarding is completed, the flow goes, and someone
+    /// who walked the steps here lands in their own Joy.
+    private func finish(_ plan: OnboardingPlan) {
+        finishing = true
+        // A join stays in `joined` until Your Joy opens (`openJoy`), so a
+        // home rebuilt meanwhile (the servers' Continue opens it) lands there.
+        let walked = !passed.isEmpty || joinedHere
+        if let server { Self.profiled.remove(server) }
+        let session = session
+        Task { @MainActor [weak self] in
+            await Self.complete(session, legacy: plan.legacy)
+            guard let self else { return }
+            close { [weak self] in
+                self?.finishing = false
+                if walked { self?.openJoy() }
+            }
         }
     }
 
-    private func finish(on notice: OnboardingNoticeViewController, meets: Bool, legacy: Bool) async {
-        notice.say(nil)
-        // Held over what the read after the finish says (`OnboardingFinish`).
-        finishing = true
-        let read: Onboarding?
-        do { read = try await session.client.finishOnboarding(legacy: legacy) }
-        catch is OnboardingIncomplete { finishing = false; _ = try? await session.readOnboarding(); return }
-        catch { finishing = false; notice.say(Strings.CloudOnboarding.couldntFinish); return }
-        if let read { session.took(read) }
-        let meets = OnboardingFinish.opensAdminBot(read, fallback: meets)
+    /// The server's address, as `joined` and `profiled` keep it.
+    private var server: String? {
+        context.account.agentConnections.accounts.first(where: { $0.id == id })?.server
+    }
+
+    /// Joined on this phone and not landed in yet.
+    private var joinedHere: Bool {
+        server.map(Self.joined.contains) ?? false
+    }
+
+    /// Its profile was made as it was joined, this walk (`profiled`).
+    private var profiledHere: Bool {
+        server.map(Self.profiled.contains) ?? false
+    }
+
+    /// Nothing to show and nothing finished: what is left is what a phone
+    /// passes over, which completing skips while it is optional.
+    private func completeQuietly(_ onboarding: Onboarding, plan: OnboardingPlan) {
+        guard !onboarding.finished, !plan.legacy, !completedQuietly else { return }
+        completedQuietly = true
         let session = session
-        close { [weak self] in
-            self?.finishing = false
-            guard meets, let home = self?.home, let navigation = home.navigationController,
-                  let chat = ChiefOfStaffAsk.chat(session: session, snapshot: session.snapshot) else { return }
-            navigation.pushViewController(chat, animated: true)
+        Task { await Self.complete(session, legacy: false) }
+    }
+
+    /// `POST /v0/onboarding/complete`, then read again. Refused while a gate
+    /// a phone passes over is required (a computer, payment): that one is
+    /// done on a computer, and the person isn't held here for it.
+    private static func complete(_ session: Session, legacy: Bool) async {
+        if !legacy { try? await session.client.completeOnboarding() }
+        _ = try? await session.readOnboarding()
+    }
+
+    /// Your Joy's conversation, pushed over home once the bots say which it
+    /// is (they may still be arriving on a server just joined) and home is
+    /// on top: after a screen presented over it goes (the servers' Continue),
+    /// given up ten seconds on, or once something else is pushed over home.
+    private func openJoy() {
+        guard !landing else { return }
+        landing = true
+        let session = session, server = server
+        Task { @MainActor [weak self] in
+            var waited = 0
+            for _ in 0..<1200 where waited < 20 {
+                // A home rebuilt has its own flow, which lands instead.
+                guard let self, let home else { return }
+                if home.presentedViewController == nil, let navigation = home.navigationController {
+                    guard navigation.topViewController === home else { break }
+                    if let agentId = session.snapshot.joyAgentId {
+                        let row = session.snapshot.allRows.first { $0.agentId == agentId } ?? session.home.allRows.first { $0.agentId == agentId }
+                        session.warm.tap(agentId)
+                        navigation.pushViewController(ChatViewController(session: session, agentId: agentId, title: row?.label ?? Strings.CloudOnboarding.joy,
+                                                                         spaceId: row?.spaceId, intro: nil), animated: true)
+                        break
+                    }
+                    waited += 1
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            if let server { Self.joined.remove(server) }
         }
     }
 
     // MARK: Words
 
-    private static let update = OnboardingNoticeViewController.Notice(
-        scene: .magicWand, title: Strings.CloudOnboarding.updateTitle, body: Strings.CloudOnboarding.updateBody, primary: Strings.CloudOnboarding.updateAction
-    )
-
-    static func waiting(_ gates: [OnboardingGate], owners: [Onboarding.Owner] = []) -> OnboardingNoticeViewController.Notice {
-        let theirs = gates.filter { !$0.canComplete && $0.status != .unavailable }
-        return theirs.isEmpty
-            ? .init(scene: .snail, title: Strings.CloudOnboarding.notReadyTitle, body: Strings.CloudOnboarding.notReadyBody, primary: Strings.CloudOnboarding.checkAgain)
-            : .init(scene: .owl, title: Strings.CloudOnboarding.waitingTitle, body: Strings.CloudOnboarding.waitingBody(theirs.map(Strings.CloudOnboarding.step), owners: owners.compactMap(\.name).filter { !$0.isEmpty }),
-                    primary: Strings.CloudOnboarding.checkAgain)
+    /// The server as people name it, as desktop's steps say it.
+    private var serverName: String {
+        session.computerName.isEmpty ? (HappyCloud.handle(server: session.server) ?? Strings.CloudOnboarding.yourServer) : session.computerName
     }
 
     /// The App Store page the server names, else Happy's.
@@ -329,12 +409,14 @@ final class OnboardingFlow {
 }
 
 /// The flow's navigation: a progress bar centred in the bar's place, kept
-/// across screens so it fills rather than jumps. It steps aside while the
-/// screen on top is scrolled under it (a field's keyboard lifts the
-/// screen), so it never lies over the screen's picture.
+/// across screens so it fills rather than jumps. It and Save and exit step
+/// aside while the screen on top is scrolled under them (a field's keyboard
+/// lifts the screen), so they never lie over the screen's picture.
 final class OnboardingNavigationController: UINavigationController, UINavigationControllerDelegate {
     let progress = OnboardingProgressView()
     private var scrolled: NSKeyValueObservation?
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { topOrientations }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -345,8 +427,12 @@ final class OnboardingNavigationController: UINavigationController, UINavigation
     func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
         // A page pushed on a step (a provider's sign-in) has its own title there.
         guard let scroll = (viewController as? CloudStageViewController)?.scroll else { scrolled = nil; return progress.setCovered(true) }
-        scrolled = scroll.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scroll, _ in
-            MainActor.assumeIsolated { self?.progress.setCovered(scroll.contentOffset.y > 1) }
+        scrolled = scroll.observe(\.contentOffset, options: [.initial, .new]) { [weak self, weak viewController] scroll, _ in
+            MainActor.assumeIsolated {
+                let covered = scroll.contentOffset.y > 1
+                self?.progress.setCovered(covered)
+                viewController?.navigationItem.rightBarButtonItem?.isHidden = covered
+            }
         }
     }
 
@@ -423,12 +509,20 @@ final class OnboardingProgressView: UIView {
 @MainActor
 protocol OnboardingStepScreen: CloudStageViewController {
     func say(_ problem: String?)
-    /// Kept on screen after its gate is done, until it lets the flow go on.
-    var holds: Bool { get }
+    /// Its gate is done while it is on screen: Continue leaves it.
+    func showDone(_ leave: @escaping @MainActor () -> Void)
 }
 
 extension OnboardingStepScreen {
-    var holds: Bool { false }
+    /// Continue in the step's action's place; Skip for now goes.
+    func showDone(_ leave: @escaping @MainActor () -> Void) {
+        primary.title = Strings.CloudOnboarding.continueAction
+        primary.isHidden = false
+        primary.isEnabled = true
+        primary.action = { leave() }
+        secondary?.isHidden = true
+        relayout()
+    }
 }
 
 /// One onboarding screen that asks nothing typed: its scene, what it says,

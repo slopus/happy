@@ -7,8 +7,6 @@ extension Strings {
         public static let logo = "Happy"
         public static let button = "Start"
         public static let more = "More"
-        /// Beside Start: Happy Cloud needs no computer.
-        public static let cloud = "Use Happy Cloud"
         public static let enterLink = "Enter link manually"
         public static let enterLinkTitle = "Enter Link"
         public static var enterLinkMessage: String { AccountKind.enterLinkMessage }
@@ -26,7 +24,7 @@ extension Strings {
         /// this phone its code, during its onboarding or later in its
         /// settings, and where to get it. Desktop's own names for the two.
         public static let installChoose = "Choose Link\u{00A0}Mobile\u{00A0}App during onboarding."
-        public static let installSettings = "Or go to Settings\u{00A0}›\u{00A0}Mobile\u{00A0}Access."
+        public static let installSettings = "Or go to Settings\u{00A0}›\u{00A0}Mobile\u{00A0}access."
         public static let installDownloadPrefix = "Download from "
 
         public static let slides: [(title: String, body: String)] = [

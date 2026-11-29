@@ -9,7 +9,7 @@ import UIKit
 /// on the flow (`PluginScreens.open`), where it is installed and signed
 /// in as from Plugins. A change to what is connected reads onboarding
 /// again, and once the server says the gate is done the flow moves on.
-/// Skip for Now while optional. Once something is connected here and
+/// Skip for now while optional. Once something is connected here and
 /// nothing needed is left, the step stays for more (`holds`), with
 /// Continue in Skip's place.
 final class OnboardingPluginsViewController: CloudStageViewController, OnboardingStepScreen {
@@ -27,21 +27,28 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     /// Plugins connected while the step was on screen: it stays for more
     /// (`holds`) until Continue.
     private var connectedHere = false
-    private var letGo = false
     /// Lets the flow go on to the next step (Continue).
     var released: (() -> Void)?
 
     init(context: AppContext, session: Session, plugins: OnboardingGate.Plugins, optional: Bool) {
         self.session = session
         gate = plugins
-        let needed = plugins.plugins.filter { $0.required && !$0.active }.map(\.name)
-        super.init(context: context, scene: .wand, title: Strings.CloudOnboarding.pluginsTitle, body: Strings.CloudOnboarding.pluginsBody(needed: needed),
+        let github = plugins.plugins.contains { $0.id == "github" }
+        super.init(context: context, scene: .wand, title: Strings.CloudOnboarding.pluginsTitle, body: Strings.CloudOnboarding.pluginsBody(github: github),
                    primary: Strings.CloudOnboarding.tryAgain, secondary: optional ? Strings.CloudOnboarding.skip : nil)
         pinsActions = true
         keepsActionRoom = false
     }
 
-    var holds: Bool { connectedHere && !letGo }
+    /// The gate was done when the step came, or turned done on it.
+    private var gateDone = false
+
+    /// Continue once nothing needed is left; more can still be connected.
+    func showDone(_ leave: @escaping @MainActor () -> Void) {
+        gateDone = true
+        if released == nil { released = leave }
+        update()
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -51,7 +58,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         primary.isHidden = true
         primary.action = { [weak self] in
             guard let self else { return }
-            if action(for: session.plugins.state) == .more { letGo = true; released?() } else { session.plugins.load() }
+            if action(for: session.plugins.state) == .more { released?() } else { session.plugins.load() }
         }
         spinner.color = StartViewController.Colors.text
         status.textColor = UIColor(Palette.textDestructive)
@@ -89,7 +96,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     /// connected here, with more to connect, in Skip's place.
     private func action(for state: PluginsModel.State) -> Action {
         if state == .failed { return .retry }
-        guard connectedHere, let catalog = state.catalog else { return .none }
+        guard connectedHere || gateDone, let catalog = state.catalog else { return .none }
         return gate.rows(catalog).allSatisfy { !$0.required || $0.active } ? .more : .none
     }
 

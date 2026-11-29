@@ -53,6 +53,16 @@ public struct Places: Equatable, Sendable {
     var chiefOfStaffAgentId: String? {
         bots.first { $0.systemKey == Self.happyBotKey && ($0.status ?? "active") == "active" }?.agent?.id
     }
+
+    /// The system key of each person's own Joy, which Happy Cloud shows as
+    /// "Your Joy".
+    static let joyBotKey = "joy"
+
+    /// The person's own Joy's conversation, where onboarding ends for
+    /// someone who joined a server.
+    var joyAgentId: String? {
+        bots.first { $0.systemKey == Self.joyBotKey && ($0.status ?? "active") == "active" }?.agent?.id
+    }
 }
 
 /// One drawn row of the V2 sidebar, as `happyAgentSpacesItems` makes

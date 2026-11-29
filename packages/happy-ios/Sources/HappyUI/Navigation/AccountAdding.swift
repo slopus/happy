@@ -3,7 +3,7 @@ import HappyCore
 import UIKit
 
 /// The one way to add a Happy account or an agent connection, from
-/// anywhere: the first screen's Start, the account menu's Add, settings.
+/// anywhere: the first screen's Start, the account menu's Connect, settings.
 /// The camera reads a code and `HappyScan` routes it; the scanner's ⋯
 /// enters a link instead, restores an account, or sets the relay server.
 /// Nothing here changes until a connection is made: closing, cancelling or
@@ -19,10 +19,19 @@ enum AccountAdding {
         }
     }
 
+    /// The account menu's and Settings' Connect: Happy Cloud or Local
+    /// Happy, asked every time (`ConnectChoiceViewController`), full screen
+    /// with Close. While Happy Cloud isn't offered (Settings' switch, the
+    /// App Store app's default) there is nothing to choose: the scanner.
+    static func connect(context: AppContext, from controller: UIViewController) {
+        guard HappyCloud.isOffered(in: context.variant) else { return begin(context: context, from: controller) }
+        present(ConnectChoiceViewController(context: context), context: context, from: controller)
+    }
+
     /// Entering a link, restoring an account, and the relay server: the
     /// self-hosted ways in. Any other team server is added by scanning the
-    /// code Happy Desktop shows. Happy Cloud isn't here: its ways in are
-    /// Start's Use Happy Cloud, the account menu's and Settings'.
+    /// code Happy Desktop shows. Happy Cloud isn't here: its way in is the
+    /// Connect choice (the first screen's Start, the account menu's Connect).
     static func otherWays(context: AppContext, from controller: UIViewController, intent: ScanIntent = .addAccount, busy: @escaping (Bool) -> Void = { _ in }) -> [ScannerWay] {
         [
             ScannerWay(title: Strings.Start.enterLink, symbol: "link") { [weak controller] in
@@ -68,6 +77,11 @@ enum AccountAdding {
             navigation.pushViewController(first, animated: true)
             return
         }
+        present(first, context: context, from: controller)
+    }
+
+    /// `first` full screen in Happy Cloud's navigation, adding until Close.
+    private static func present(_ first: UIViewController, context: AppContext, from controller: UIViewController) {
         context.account.beginAddingAccount()
         let navigation = CloudNavigationController(rootViewController: first)
         // The flow's, not the welcome's: a welcome put back after the pass

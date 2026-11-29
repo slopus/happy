@@ -674,6 +674,11 @@ class BrowserNavigationController: UINavigationController {
     let browserContext: AppContext
     init(context: AppContext) { browserContext = context; super.init(nibName: nil, bundle: nil) }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    /// The screen on top's: the first screen and Happy Cloud pushed on it
+    /// are held upright on a phone (`portraitOnPhone`).
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        topViewController?.supportedInterfaceOrientations ?? super.supportedInterfaceOrientations
+    }
 }
 
 extension UIView {

@@ -18,7 +18,7 @@ final class CloudLayoutTests: XCTestCase {
     }
 
     /// Sign in with Apple is where the first screen's Start is and
-    /// Sign in with GitHub where its Use Happy Cloud is: 12 under, 24 above
+    /// Sign in with GitHub where its second action is: 12 under, 24 above
     /// the bottom inset, both as wide as the wider; the slides are where its
     /// slides are.
     func testTheWelcomesButtonsAreStartAndItsSecondary() {
@@ -74,7 +74,7 @@ final class CloudLayoutTests: XCTestCase {
     }
 
     /// Continue with Google sits 12 under Apple's in Start's block, which
-    /// rises to make room; GitHub's stays where Use Happy Cloud is, and all
+    /// rises to make room; GitHub's stays where its second action is, and all
     /// three are as wide as the widest. The note still sits 12 over Apple's.
     func testGooglesButtonSitsUnderApplesAndAllThreeShareAWidth() {
         let safe = LayoutInsets(top: 59, left: 0, bottom: 34, right: 0)
@@ -96,6 +96,8 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(wide.google.minY, welcome.google.minY)
         XCTAssertEqual(wide.note, CGRect(x: 24, y: wide.button.minY - 12 - 40, width: 345, height: 40))
     }
+
+    // MARK: The Connect choice
 
     // MARK: A step
 
@@ -249,6 +251,10 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(row.subtitle, CGRect(x: 74, y: 39, width: 141, height: 20))
         let wide = CloudServerRowLayout(width: 345, button: CGSize(width: 120, height: 32))
         XCTAssertEqual(wide.button.width, 120)
+        // No subtitle (an invite sent): the name alone, centred.
+        let alone = CloudServerRowLayout(width: 345, button: CGSize(width: 80, height: 32), usedLines: 0)
+        XCTAssertEqual(alone.title, CGRect(x: 74, y: 27, width: 141, height: 22))
+        XCTAssertEqual(alone.subtitle.height, 0)
     }
 
     /// Onboarding's lists: a two-line subtitle grows the row by a line,
@@ -373,17 +379,15 @@ final class CloudLayoutTests: XCTestCase {
 
     // MARK: An invite
 
-    /// The picture centred, name and handle under it, the inviter's pair
-    /// centred, and the status line as tall as asked.
+    /// The picture centred, the inviter's pair centred under it, and the
+    /// status line as tall as asked.
     func testAnInvitesPartsSitAtFixedPlaces() {
         let layout = CloudInviteLayout(width: 345, inviterLabel: 120, status: 72)
         XCTAssertEqual(layout.picture, CGRect(x: 128.5, y: 0, width: 88, height: 88))
-        XCTAssertEqual(layout.name, CGRect(x: 0, y: 102, width: 345, height: 28))
-        XCTAssertEqual(layout.handle, CGRect(x: 0, y: 132, width: 345, height: 20))
-        XCTAssertEqual(layout.inviterPicture, CGRect(x: 96.5, y: 170, width: 24, height: 24))
-        XCTAssertEqual(layout.inviterLabel, CGRect(x: 128.5, y: 170, width: 120, height: 24))
-        XCTAssertEqual(layout.status, CGRect(x: 0, y: 212, width: 345, height: 72))
-        XCTAssertEqual(layout.height, 284)
+        XCTAssertEqual(layout.inviterPicture, CGRect(x: 96.5, y: 106, width: 24, height: 24))
+        XCTAssertEqual(layout.inviterLabel, CGRect(x: 128.5, y: 106, width: 120, height: 24))
+        XCTAssertEqual(layout.status, CGRect(x: 0, y: 148, width: 345, height: 72))
+        XCTAssertEqual(layout.height, 220)
     }
 
     /// The title is drawn at its full size when that is one line, at the
@@ -404,9 +408,9 @@ final class CloudLayoutTests: XCTestCase {
     func testOnlyTheInvitersPairFollowsItsName() {
         let short = CloudInviteLayout(width: 345, inviterLabel: 60, status: 72)
         let long = CloudInviteLayout(width: 345, inviterLabel: 900, status: 72)
-        XCTAssertEqual(long.inviterLabel, CGRect(x: 32, y: 170, width: 313, height: 24))
+        XCTAssertEqual(long.inviterLabel, CGRect(x: 32, y: 106, width: 313, height: 24))
         XCTAssertEqual(long.inviterPicture.minX, 0)
         XCTAssertEqual(short.inviterPicture.minX, 126.5)
-        XCTAssertEqual([short.picture, short.name, short.handle, short.status], [long.picture, long.name, long.handle, long.status])
+        XCTAssertEqual([short.picture, short.status], [long.picture, long.status])
     }
 }

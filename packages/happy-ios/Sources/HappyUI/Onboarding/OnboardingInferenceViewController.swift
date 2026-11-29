@@ -8,8 +8,7 @@ import UIKit
 /// Inference does (`ProviderChooser`): ChatGPT's sign-in, Claude's, an API
 /// key for OpenAI, Anthropic or Grok, or the team's own endpoint; each
 /// pushes its steps on the flow, and once a connection is kept the server
-/// says the gate is done and the flow moves on. Where the operator's free
-/// model runs meanwhile, the words say so. Skip for Now while optional.
+/// says the gate is done: Continue. Skip for now while optional.
 final class OnboardingInferenceViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
     private let refresh: @MainActor () async -> Void
@@ -23,8 +22,7 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     init(context: AppContext, session: Session, inference: OnboardingGate.Inference, optional: Bool, refresh: @escaping @MainActor () async -> Void) {
         self.session = session
         self.refresh = refresh
-        let body = Strings.CloudOnboarding.inferenceBody + (inference.freeModel && optional ? " " + Strings.CloudOnboarding.inferenceFree : "")
-        super.init(context: context, scene: .llama, title: Strings.CloudOnboarding.inferenceTitle, body: body,
+        super.init(context: context, scene: .llama, title: Strings.CloudOnboarding.inferenceTitle, body: Strings.CloudOnboarding.inferenceBody,
                    primary: Strings.CloudOnboarding.connectProvider, secondary: optional ? Strings.CloudOnboarding.skip : nil)
     }
 

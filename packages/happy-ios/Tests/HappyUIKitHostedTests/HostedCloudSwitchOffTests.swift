@@ -314,9 +314,10 @@ final class HostedCloudSwitchOffTests: XCTestCase {
         func ways() -> [UIMenuElement] { (switcher.menuElements().last as? UIMenu)?.children ?? [] }
         let actions = { ways().compactMap { ($0 as? UIAction)?.accessibilityIdentifier } }
 
-        // The way in is hidden; the way out is the deferred element, which
-        // shows only while the account's session is held.
-        XCTAssertEqual(actions(), ["account-add"])
+        // One Connect, which with the switch off scans; the way out is the
+        // deferred element, which shows only while the account's session
+        // is held.
+        XCTAssertEqual(actions(), ["account-connect"])
         XCTAssertEqual(ways().count, 2, "no Sign Out of Happy Cloud with the switch off")
         XCTAssertTrue(ways().last is UIDeferredMenuElement)
         XCTAssertTrue(AccountSwitcher.cloudSignOut().isEmpty, "signed out, yet it offers signing out")
@@ -326,8 +327,8 @@ final class HostedCloudSwitchOffTests: XCTestCase {
         XCTAssertEqual(signOut.title, Strings.HappyCloud.signOut)
 
         HappyCloud.setOffered(true)
-        XCTAssertEqual(actions(), ["account-add", "account-cloud"])
-        XCTAssertEqual(ways().count, 3)
+        XCTAssertEqual(actions(), ["account-connect"], "on, the same Connect asks Happy Cloud or Local Happy")
+        XCTAssertEqual(ways().count, 2)
     }
 
     private func XCUnwrapURL(_ text: String) throws -> URL { try XCTUnwrap(URL(string: text), text) }

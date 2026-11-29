@@ -513,66 +513,6 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         }
     }
 
-    /// Join a server's Bootstrap a new one comes in with its keyboard.
-    func testBootstrapComesInWithItsKeyboard() async throws {
-        let http = SignInHTTP()
-        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}]}"#)
-        let account = CloudAccount.preview(token: "account", http: http)
-        let servers = CloudServersViewController(context: context(), account: account)
-        let (window, navigation) = try await present(servers)
-        _ = try await until { servers.content.subviews.contains { $0 is CloudServerRow } }
-        try await settle(navigation)
-        let names = ["step", "title", "primary"]
-        let create = CloudFrames(window: window, navigation: navigation, views: stepViews { navigation.topViewController as? CloudCreateViewController })
-        await create.sample(seconds: 1.4) { servers.bootstrap.tapped() }
-        try requireKeyboard(create)
-        create.attachStrip("bootstrap-push", to: self)
-        print(create.summary("bootstrap-push", moving: "step", ["title", "primary"]))
-        XCTAssertTrue(create.keyboardStartsWith("step"), "the keyboard starts with the push, not after it\n" + create.log(names))
-        for name in ["title", "primary"] {
-            XCTAssertLessThanOrEqual(create.offKeyboard(name), 2, "\(name) rides the keyboard's curve\n" + create.log(names))
-            XCTAssertEqual(create.lateMoves(name), 0, "\(name) never moves after the keyboard has stopped\n" + create.log(names))
-            XCTAssertEqual(create.reversals(name), 0, "\(name) never turns back\n" + create.log(names))
-        }
-    }
-
-    /// Turned to landscape and back with the keyboard up: Send code stays
-    /// over the keyboard, and back in portrait everything is where it was.
-    func testTurningThePhoneKeepsTheStepOverTheKeyboard() async throws {
-        let welcome = CloudWelcomeViewController(context: context())
-        welcome.http = SignInHTTP()
-        let (window, navigation) = try await present(welcome)
-        try await settle(navigation)
-        welcome.email.tapped()
-        try await settle(navigation)
-        let address = try XCTUnwrap(navigation.topViewController as? CloudEmailViewController)
-        let scene = try XCTUnwrap(window.windowScene)
-        let frames = CloudFrames(window: window, navigation: navigation, views: stepViews { address })
-        frames.start()
-        try await Task.sleep(for: .milliseconds(100))
-        frames.stop()
-        try requireKeyboard(frames)
-        let before = try XCTUnwrap(frames.frames.last)
-        for orientation in [UIInterfaceOrientationMask.landscapeRight, .portrait] {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation))
-            navigation.setNeedsUpdateOfSupportedInterfaceOrientations()
-            try await Task.sleep(for: .milliseconds(1500))
-            XCTAssertEqual(window.bounds.width > window.bounds.height, orientation == .landscapeRight, "the host turned")
-            frames.start()
-            try await Task.sleep(for: .milliseconds(100))
-            frames.stop()
-            let now = try XCTUnwrap(frames.frames.last)
-            frames.attachStrip("rotated-\(orientation == .portrait ? "portrait" : "landscape")", to: self, count: 1)
-            let primary = try XCTUnwrap(now.rects["primary"])
-            XCTAssertLessThanOrEqual(primary.maxY, now.keyboard - 15, "Send code over the keyboard (\(orientation.rawValue))")
-            XCTAssertTrue(address.field.text.isFirstResponder)
-        }
-        let after = try XCTUnwrap(frames.frames.last)
-        for name in ["title", "content", "primary"] {
-            XCTAssertEqual(after.rects[name]?.minY ?? 0, before.rects[name]?.minY ?? -1, accuracy: 0.5, "\(name) back where it was")
-        }
-    }
-
     // MARK: Lines that come and go
 
     /// The address step, keyboard up and down: a failure in one line and in
@@ -728,7 +668,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         let (window, navigation) = try await present(servers)
         try await settle(navigation)
         var views = stepViews { servers }
-        views["bootstrap"] = { servers.bootstrap }
+        views["create"] = { servers.create }
         let frames = CloudFrames(window: window, navigation: navigation, views: views)
         await frames.sample(seconds: 0.6) {
             await gate.open()
@@ -743,9 +683,9 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         frames.attachStrip("servers-list", to: self)
         print(frames.summary("servers-list", ["title", "content", "primary"]))
         for name in ["title", "body", "content"] {
-            XCTAssertLessThanOrEqual(frames.topDrift(name), 0.5, "\(name)'s top stays put\n" + frames.log(["title", "content", "bootstrap", "primary"]))
+            XCTAssertLessThanOrEqual(frames.topDrift(name), 0.5, "\(name)'s top stays put\n" + frames.log(["title", "content", "create", "primary"]))
         }
-        XCTAssertLessThanOrEqual(frames.drift("primary"), 0.5, "Continue comes where its room was\n" + frames.log(["title", "content", "bootstrap", "primary"]))
+        XCTAssertLessThanOrEqual(frames.drift("primary"), 0.5, "Continue comes where its room was\n" + frames.log(["title", "content", "create", "primary"]))
     }
 
     // MARK: The stack

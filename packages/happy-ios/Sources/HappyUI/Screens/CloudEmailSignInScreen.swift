@@ -89,9 +89,11 @@ final class CloudEmailViewController: CloudEmailStepViewController {
     /// When Send code can be used again after a `429`.
     private(set) var sendAt: Date?
 
-    init(context: AppContext, http: any HTTPTransport) {
+    /// `email` fills the field in: the last sign-in's (`CloudLastSignIn`).
+    init(context: AppContext, http: any HTTPTransport, email: String? = nil) {
         super.init(context: context, http: http, field: CloudField(prefix: nil, placeholder: Strings.CloudEmail.emailPlaceholder),
                    title: Strings.CloudEmail.emailTitle, body: Strings.CloudEmail.emailMessage, primary: Strings.CloudEmail.send)
+        field.text.text = email
     }
 
     override func viewDidLoad() {
@@ -227,7 +229,7 @@ final class CloudEmailCodeViewController: CloudEmailStepViewController {
         do {
             let account = try await CloudAccount.signIn(email: email, code: code, http: http)
             view.endEditing(true)
-            CloudScreens.signedIn(account, context: context, from: self)
+            CloudScreens.signedIn(account, method: .email, context: context, from: self)
         } catch {
             say(Strings.CloudEmail.failure(error))
             if let ends = waitEnds(error) { verifyAt = ends } else { clear() }

@@ -315,7 +315,8 @@ extension AnalyticsEvent {
             self = switch error as? PairingError {
             case .invalidCode?: .invalidCode
             case .updateRequired?: .updateRequired
-            case .expired?: .expired
+            // The shared catalog has no word for a used code: it ran out for this phone.
+            case .expired?, .used?: .expired
             case .rejected?: .rejected
             case .invalidProof?: .invalidProof
             case .invalidResponse?: .invalidResponse

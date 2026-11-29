@@ -6,7 +6,9 @@ import CoreGraphics
 /// The full-screen camera scanner. happy-app hands this to the system
 /// scanner; here it is our own AVFoundation screen: the preview fills the
 /// screen, a square viewfinder is cut out of a dimmed overlay, a hint sits
-/// under it and a close button in the top-left corner. Without camera access
+/// under it and a close button in the top-left corner. Adding an account,
+/// where the code comes from is said at the top, under the close button
+/// (`explanation`), and the viewfinder keeps below it. Without camera access
 /// the screen shows a message and a button instead of the viewfinder.
 public struct QRScannerLayout: Equatable, Sendable {
     public enum Metrics {
@@ -17,6 +19,8 @@ public struct QRScannerLayout: Equatable, Sendable {
         public static let viewfinderMinVerticalMargin: CGFloat = 120
         public static let viewfinderCornerRadius: CGFloat = 20
         public static let hintMarginTop: CGFloat = 24
+        /// Between the close button and the explanation under it.
+        public static let explanationMarginTop: CGFloat = 16
         public static let textPaddingHorizontal: CGFloat = 32
         public static let closeButtonSize: CGFloat = 44
         public static let closeButtonMargin: CGFloat = 8
@@ -27,7 +31,7 @@ public struct QRScannerLayout: Equatable, Sendable {
     }
 
     public enum Mode {
-        case scanning(hint: Measurable)
+        case scanning(hint: Measurable, explanation: Measurable? = nil)
         case message(text: Measurable, button: Measurable)
     }
 
@@ -48,6 +52,7 @@ public struct QRScannerLayout: Equatable, Sendable {
     public var close: CGRect
     public var viewfinder: CGRect?
     public var hint: CGRect?
+    public var explanation: CGRect?
     public var message: CGRect?
     public var button: CGRect?
 
@@ -149,13 +154,19 @@ public struct QRScannerLayout: Equatable, Sendable {
         let textX = insets.left + M.textPaddingHorizontal
 
         switch input.mode {
-        case .scanning(let hint):
-            let side = max(0, min(
+        case .scanning(let hint, let explanation):
+            let explained = explanation.map { CGRect(x: textX, y: close.maxY + M.explanationMarginTop, width: textWidth, height: $0.height(fitting: textWidth)) }
+            self.explanation = explained
+            var side = min(
                 M.viewfinderMaxSide,
                 safe.width - M.viewfinderMinMargin * 2,
                 safe.height - M.viewfinderMinVerticalMargin * 2
-            ))
-            let finder = CGRect(x: safe.midX - side / 2, y: safe.midY - side / 2, width: side, height: side)
+            )
+            // Under the explanation, the hint's room still kept below.
+            let lowest = explained.map { $0.maxY + M.hintMarginTop }
+            if let lowest { side = min(side, safe.maxY - M.viewfinderMinVerticalMargin - lowest) }
+            side = max(0, side)
+            let finder = CGRect(x: safe.midX - side / 2, y: max(safe.midY - side / 2, lowest ?? -.greatestFiniteMagnitude), width: side, height: side)
             viewfinder = finder
             self.hint = CGRect(x: textX, y: finder.maxY + M.hintMarginTop, width: textWidth, height: hint.height(fitting: textWidth))
             message = nil
@@ -175,6 +186,7 @@ public struct QRScannerLayout: Equatable, Sendable {
             )
             viewfinder = nil
             hint = nil
+            explanation = nil
         }
     }
 }

@@ -67,7 +67,7 @@ public actor PairingService {
         let body = try JSONSerialization.data(withJSONObject: ["commitment": CanonicalBase64URL.encode(crypto.commitment), "device": ["name": safeName.isEmpty ? "iPhone" : safeName, "platform": "ios"]])
         let response = try await transport.request(Self.route, credential: CanonicalBase64URL.encode(link.token), method: "POST", body: body)
         struct Started: Decodable { let handshakeId: String; let publicKey: String; let nonce: String; let expiresAt: Double }
-        let start: Started = try decode(response)
+        let start: Started = try decode(response, starting: true)
         guard CanonicalBase64URL.decode(start.handshakeId)?.count == 32,
               let key = CanonicalBase64URL.decode(start.publicKey), key.count == 32,
               let nonce = CanonicalBase64URL.decode(start.nonce), nonce.count == 32,
@@ -123,8 +123,10 @@ public actor PairingService {
         guard expiresAt > Date() else { throw PairingError.expired }
     }
 
-    private func decode<T: Decodable>(_ response: HTTP1Response) throws -> T {
-        if response.status == 401 { throw PairingError.expired }
+    /// `starting`: the code's own token's request. Refused while the code
+    /// has yet to run out (`checkActive` came first), its pairing was used.
+    private func decode<T: Decodable>(_ response: HTTP1Response, starting: Bool = false) throws -> T {
+        if response.status == 401 { throw starting ? PairingError.used : PairingError.expired }
         guard response.status == 200 else {
             // The server's own refusal when pairing is off there.
             if (try? JSONDecoder().decode(Refusal.self, from: response.body))?.code == "unsupported" { throw PairingError.turnedOff }

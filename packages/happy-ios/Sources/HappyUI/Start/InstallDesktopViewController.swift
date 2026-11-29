@@ -3,11 +3,12 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// After the first screen's Start: get Happy for the computer, whose setup
+/// Connect's Local Happy (the first screen's Start, where Happy Cloud isn't
+/// offered, comes straight here): get Happy for the computer, whose setup
 /// ends by offering this phone a code, then scan it. happy-app's Link Your
 /// Computer checklist on one page, in Kirill's words: the animated TV,
 /// "Open Happy on your computer", where it offers this phone its code
-/// (Link Mobile App in its onboarding, or Settings › Mobile Access) and
+/// (Link Mobile App in its onboarding, or Settings › Mobile access) and
 /// "Download from happy.engineering" (a link, opening the site), with Scan QR code
 /// (`AccountAdding.begin`, the scanner as ever) at the bottom where Start
 /// was. On the first screen's Grain Gradient, so the two read
@@ -20,9 +21,6 @@ final class InstallDesktopViewController: UIViewController {
     private let scroll = UIScrollView()
     /// The first screen's slides, measured and never shown, so this one lines up with it.
     private let slides = StartGalleryView.Measure()
-    /// The first screen's Use Happy Cloud, measured and never shown: where
-    /// it is offered Start rises over it, and Scan with it.
-    private let cloud = StartViewController.cloudButton()
     private let art = StateSceneView(scene: .tv, size: StartLayout.Metrics.art, replayLabel: Strings.Start.replay(Strings.Onboarding.offlineOpenStep))
     /// A slide's title and line, as the first screen draws them.
     private let titleLabel = StartGalleryView.titleLabel(Strings.Onboarding.offlineOpenStep)
@@ -74,7 +72,7 @@ final class InstallDesktopViewController: UIViewController {
         for subview in [art, titleLabel, site, descriptionLabel, scan] {
             scroll.addSubview(subview)
         }
-        for label in slides.labels.flatMap({ [$0.title, $0.body] }) as [UIView] + [cloud] {
+        for label in slides.labels.flatMap({ [$0.title, $0.body] }) {
             label.isHidden = true
             view.addSubview(label)
         }
@@ -92,9 +90,7 @@ final class InstallDesktopViewController: UIViewController {
         let layout = InstallDesktopLayout(
             size: view.bounds.size,
             safeArea: safeArea,
-            start: StartLayout(size: view.bounds.size, safeArea: safeArea, button: button,
-                               cloud: HappyCloud.isOffered(in: context.variant) ? cloud.layout(width: StartLayout.Metrics.buttonMinWidth).size : .zero,
-                               slides: slides.slides, dots: slides.dotsSize),
+            start: StartLayout(size: view.bounds.size, safeArea: safeArea, button: button, slides: slides.slides, dots: slides.dotsSize),
             title: titleLabel.measurable,
             link: site.label.measurable,
             description: descriptionLabel.measurable,
@@ -108,6 +104,13 @@ final class InstallDesktopViewController: UIViewController {
         site.apply(layout)
         descriptionLabel.setLayoutFrame(layout.description)
         scan.setLayoutFrame(layout.button)
+    }
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        turnsUprightOnPhone()
     }
 
     /// The scanner; whatever it reads, `HappyScan` routes.

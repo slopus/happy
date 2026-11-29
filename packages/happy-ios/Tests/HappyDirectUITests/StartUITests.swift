@@ -67,15 +67,19 @@ final class StartUITests: XCTestCase {
 
     private func pause(_ seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
 
+    /// Start asks what Connect asks: Happy Cloud, filled, then Local Happy.
     func testPreviewStartsCloudWithoutOpeningTheComputerFlow() {
-        let cloud = app.buttons["start-cloud"]
         let start = app.buttons["start-button"]
-        XCTAssertTrue(cloud.waitForExistence(timeout: 20), "Run on a fresh preview install with no accounts")
-        XCTAssertTrue(cloud.isHittable)
-        XCTAssertTrue(start.isHittable)
-        XCTAssertEqual(cloud.frame.width, start.frame.width, accuracy: 1)
+        XCTAssertTrue(start.waitForExistence(timeout: 20), "Run on a fresh preview install with no accounts")
+        XCTAssertFalse(app.buttons["start-cloud"].exists, "Happy Cloud is on the choice, not under Start")
         capture("preview-start")
 
+        start.tap()
+        let cloud = app.buttons["connect-cloud"]
+        let local = app.buttons["connect-local"]
+        XCTAssertTrue(cloud.waitForExistence(timeout: 10), "Start opens Connect's choice")
+        XCTAssertLessThan(cloud.frame.maxY, local.frame.minY, "Happy Cloud comes first")
+        capture("preview-choice")
         for _ in 0..<2 {
             cloud.tap()
             let welcome = app.buttons["cloud-github"]
@@ -87,10 +91,9 @@ final class StartUITests: XCTestCase {
             back.tap()
             XCTAssertTrue(cloud.waitForExistence(timeout: 5))
             XCTAssertTrue(cloud.isHittable)
-            XCTAssertFalse(app.navigationBars.firstMatch.exists)
         }
 
-        start.tap()
+        local.tap()
         XCTAssertTrue(app.buttons["install-desktop-scan"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Open Happy on your computer"].exists)
         capture("preview-computer-path")
@@ -100,11 +103,8 @@ final class StartUITests: XCTestCase {
         let start = app.buttons["start-button"]
         XCTAssertTrue(start.waitForExistence(timeout: 15), "no Start: the simulator has an account or a connection")
         XCTAssertFalse(app.navigationBars.firstMatch.exists, "the first screen has no bar")
-        // Happy Cloud is as plain a way in as Start, not under ⋯.
-        let cloud = app.buttons["start-cloud"]
-        XCTAssertTrue(cloud.exists && cloud.isHittable, "no Happy Cloud under Start")
-        XCTAssertGreaterThan(cloud.frame.minY, start.frame.maxY, "Happy Cloud sits under Start")
-        XCTAssertEqual(cloud.frame.width, start.frame.width, accuracy: 1)
+        // Happy Cloud is the choice Start opens, not under ⋯.
+        XCTAssertFalse(app.buttons["start-cloud"].exists, "Happy Cloud is on the choice, not under Start")
         pause(1)
         capture("1-start")
 
@@ -132,12 +132,18 @@ final class StartUITests: XCTestCase {
         pause(0.6)
         capture("2-start-help")
         app.alerts["Get help"].buttons["Cancel"].tap()
+        // A tap while the alert is still going is lost.
+        XCTAssertTrue(app.alerts["Get help"].waitForNonExistence(timeout: 5))
+        pause(0.6)
 
-        // Start opens the step before the scanner, under a bar, whose ⋯ has
-        // the self-hosted ways in.
+        // Start's choice, then Local Happy opens the step before the
+        // scanner, under a bar, whose ⋯ has the self-hosted ways in.
         start.tap()
+        let local = app.buttons["connect-local"]
+        XCTAssertTrue(local.waitForExistence(timeout: 5), "Start opens Connect's choice")
+        local.tap()
         let scan = app.buttons["install-desktop-scan"]
-        XCTAssertTrue(scan.waitForExistence(timeout: 5), "Start opens Open Happy on your computer")
+        XCTAssertTrue(scan.waitForExistence(timeout: 5), "Local Happy opens Open Happy on your computer")
         XCTAssertTrue(app.navigationBars.firstMatch.exists, "it has a bar")
         XCTAssertTrue(app.staticTexts["Open Happy on your computer"].exists)
         let site = app.links["install-desktop-site"]
@@ -153,7 +159,7 @@ final class StartUITests: XCTestCase {
         }
         // The server's row reads its subtitle too: "Happy CLI server, Default".
         XCTAssertTrue(app.buttons["Happy CLI server, Default"].exists, "Happy CLI server is missing from ⋯")
-        XCTAssertFalse(app.buttons["Connect to Happy Cloud"].exists, "Happy Cloud is Start's own button")
+        XCTAssertFalse(app.buttons["Connect to Happy Cloud"].exists, "Happy Cloud is the choice's")
         XCTAssertFalse(app.buttons["Create account"].exists)
         pause(0.6)
         capture("5-install-desktop-menu")
