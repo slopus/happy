@@ -114,8 +114,9 @@ public struct ArtifactSummary: Codable, Equatable, Sendable, Identifiable {
     }
 
     public var id: String
-    /// `markdown`, `html`, `image`, `image_series`, `video`, `document` or `gen_ui`;
-    /// a newer daemon's type is kept as it came.
+    /// `markdown`, `html`, `image`, `image_series`, `video`, `document`
+    /// (an uploaded file), `gen_ui`, or one of the collaborative types
+    /// (`collaborativeTypes`); a newer daemon's type is kept as it came.
     public var type: String
     public var title: String
     public var latestVersion: Int
@@ -135,8 +136,15 @@ public struct ArtifactSummary: Codable, Equatable, Sendable, Identifiable {
     /// The colour the latest version is shown on (`#rgb`, `#rgba`,
     /// `#rrggbb` or `#rrggbbaa`, lowercased); nil for a transparent slot.
     public var background: String?
+    /// The artifact's own picture (`image`), by its ThumbHash (empty when
+    /// it has none), served at `/v0/artifacts/:id/image`; nil for no
+    /// picture, and from an older daemon.
+    public var image: String?
+    /// The concurrency version a rename or a picture change names in
+    /// `If-Match`; nil from a list kept before it was read.
+    public var version: String?
 
-    public init(id: String, type: String, title: String, latestVersion: Int, entry: Entry?, fileCount: Int = 1, live: Bool = false, createdAt: Double, updatedAt: Double, deleted: Bool = false, cover: Cover? = nil, summary: String? = nil, background: String? = nil) {
+    public init(id: String, type: String, title: String, latestVersion: Int, entry: Entry?, fileCount: Int = 1, live: Bool = false, createdAt: Double, updatedAt: Double, deleted: Bool = false, cover: Cover? = nil, summary: String? = nil, background: String? = nil, image: String? = nil, version: String? = nil) {
         self.id = id
         self.type = type
         self.title = title
@@ -150,6 +158,8 @@ public struct ArtifactSummary: Codable, Equatable, Sendable, Identifiable {
         self.cover = cover
         self.summary = summary
         self.background = background
+        self.image = image
+        self.version = version
     }
 
     /// An artifact object, a tombstone included, or one this type kept;
@@ -169,6 +179,33 @@ public struct ArtifactSummary: Codable, Equatable, Sendable, Identifiable {
         cover = Cover(json: json["cover"])
         summary = Self.summary(json["summary"])
         background = Self.background(json["background"])
+        image = Self.image(json["image"])
+        version = json["version"]?.stringValue
+    }
+
+    /// The types people and agents keep editing in place, whose content is
+    /// read and changed through their own routes, never a version's files
+    /// (API.md "Collaborative artifacts").
+    public static let collaborativeTypes: Set<String> = ["rich_document", "todo", "calendar"]
+
+    /// A todo list, rich document or calendar.
+    public var collaborative: Bool { Self.collaborativeTypes.contains(type) }
+
+    /// A picture object's ThumbHash, empty without one; nil for `null` or
+    /// nothing. What this type kept is the string itself.
+    static func image(_ json: JSONValue?) -> String? {
+        if let kept = json?.stringValue { return kept }
+        guard let json, json.objectValue != nil else { return nil }
+        return thumbhash(json["thumbhash"]) ?? ""
+    }
+
+    /// The picture's placeholder, when it has one.
+    public var imageThumbhash: String? { image.flatMap { $0.isEmpty ? nil : $0 } }
+
+    /// Where the artifact's picture is served; nil without one or for a tombstone.
+    public var imagePath: String? {
+        guard image != nil, !deleted else { return nil }
+        return "/v0/artifacts/\(AgentClient.escape(id))/image"
     }
 
     /// Post-length words, their line breaks kept, as the daemon keeps
@@ -280,6 +317,8 @@ public enum ArtifactCatalog {
             if changes["cover"] != nil { artifact.cover = ArtifactSummary.Cover(json: changes["cover"]) }
             if changes["summary"] != nil { artifact.summary = ArtifactSummary.summary(changes["summary"]) }
             if changes["background"] != nil { artifact.background = ArtifactSummary.background(changes["background"]) }
+            if changes["image"] != nil { artifact.image = ArtifactSummary.image(changes["image"]) }
+            if let version = payload["version"]?.stringValue { artifact.version = version }
             guard artifact != next[index] else { return .none }
             next[index] = artifact
             return .changed(sorted(next))
@@ -292,6 +331,7 @@ public enum ArtifactCatalog {
             guard !list[index].deleted else { return .none }
             var next = list
             next[index].deleted = true
+            if let version = payload["version"]?.stringValue { next[index].version = version }
             return .changed(next)
         default:
             return .none

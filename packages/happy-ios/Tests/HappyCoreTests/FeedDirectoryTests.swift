@@ -5,7 +5,8 @@ import HappyWire
 
 /// A team computer with something of everything a Feed entry can name:
 /// tasks (one archived, one Ada's), bots (Happy's own, one with a
-/// picture, one archived), Surfaces (one with a picture), a project and
+/// picture, one archived), a todo list and a document (one with a
+/// picture), artifacts, a project and
 /// a workspace, agents nested and archived.
 enum FeedFixture {
     static let bootstrap = #"""
@@ -20,8 +21,7 @@ enum FeedFixture {
               {"id":"t2","name":"Fix login","ownerUserId":"ada","status":"archived","agent":{"id":"t2-agent","workspaceId":"tw2","status":"idle"}},
               {"id":"t3","name":"Not in the feed","ownerUserId":"me","status":"active","agent":{"id":"t3-agent","workspaceId":"tw3","status":"idle"}}],
      "taskMemberships":[{"taskId":"t1"},{"taskId":"t3"}],
-     "surfaces":[{"id":"s1","name":"Groceries","type":"todo","members":[],"image":null},
-                 {"id":"s2","name":"Launch notes","type":"document","members":[],"image":{"thumbhash":"doc-th"}}],
+     "surfaces":[],
      "archivedAgents":[{"id":"gone-agent","workspaceId":"p1","title":"Old session","status":"idle","archivedAt":5},{"id":7}]}
     """#
 
@@ -33,6 +33,8 @@ enum FeedFixture {
         [
             ArtifactSummary(id: "r1", type: "markdown", title: "Q4 roadmap", latestVersion: 3, entry: nil, createdAt: 1, updatedAt: 2),
             ArtifactSummary(id: "r2", type: "html", title: "Old mockups", latestVersion: 1, entry: nil, createdAt: 1, updatedAt: 3, deleted: true),
+            ArtifactSummary(id: "s1", type: "todo", title: "Groceries", latestVersion: 1, entry: nil, createdAt: 1, updatedAt: 4),
+            ArtifactSummary(id: "s2", type: "rich_document", title: "Launch notes", latestVersion: 1, entry: nil, createdAt: 1, updatedAt: 5, image: "doc-th"),
         ]
     }
 
@@ -64,7 +66,7 @@ final class FeedDirectoryTests: XCTestCase {
         XCTAssertEqual(directory.bots["happy"]?.mark, .happy)
         XCTAssertEqual(directory.bots["research"]?.mark, .image(path: "/v0/bots/research/avatar", thumbhash: "bot-th"))
         XCTAssertEqual(directory.bots["old-bot"], .init(name: "Retired", mark: .placeholder(seed: "old-bot"), agentId: "old-bot-agent", archived: true))
-        XCTAssertEqual(directory.surfaces["s2"], .init(name: "Launch notes", type: "document", image: "doc-th"))
+        XCTAssertEqual(directory.artifacts["s2"]?.image, "doc-th")
         XCTAssertEqual(directory.artifacts["r2"]?.deleted, true)
         XCTAssertEqual(directory.projects["p1"]?.name, "happy")
         XCTAssertEqual(directory.workspaces["w1"]?.name, "feed-refs")
@@ -94,13 +96,14 @@ final class FeedDirectoryTests: XCTestCase {
         XCTAssertEqual(bot.title, "Retired")
         XCTAssertEqual(bot.face, .mark(.placeholder(seed: "old-bot"), round: false))
 
-        let list = try XCTUnwrap(row(FeedFixture.item(4, "surface", "s1"), directory))
+        let list = try XCTUnwrap(row(FeedFixture.item(4, "artifact", "s1"), directory))
         XCTAssertEqual(list.kind, .todoList)
-        XCTAssertEqual(list.face, .tile(.todoList, artifactType: nil))
-        XCTAssertEqual(list.target, .surface(AgentWire.Surface(id: "s1", type: "todo", name: "Groceries")))
+        XCTAssertEqual(list.face, .tile(.todoList, artifactType: "todo"))
+        XCTAssertEqual(list.target, .artifact(Artifact(id: "s1", version: 1, type: "todo", title: "Groceries", followsLatest: true)))
 
-        let document = try XCTUnwrap(row(FeedFixture.item(5, "surface", "s2", latest: FeedLatest(type: "document.edited", seq: 4), updates: 2), directory))
-        XCTAssertEqual(document.face, .mark(.image(path: "/v0/surfaces/s2/image", thumbhash: "doc-th"), round: false), "a Surface's own picture")
+        let document = try XCTUnwrap(row(FeedFixture.item(5, "artifact", "s2", latest: FeedLatest(type: "document.edited", seq: 4), updates: 2), directory))
+        XCTAssertEqual(document.kind, .document)
+        XCTAssertEqual(document.face, .mark(.image(path: "/v0/artifacts/s2/image", thumbhash: "doc-th"), round: false), "an artifact's own picture")
         XCTAssertEqual(FeedWords.english.summary(document), "2 edits")
 
         let artifact = try XCTUnwrap(row(FeedFixture.item(6, "artifact", "r1", latest: FeedLatest(type: "artifact.updated", artifactVersion: 3), created: true, updates: 2), directory))
@@ -134,20 +137,20 @@ final class FeedDirectoryTests: XCTestCase {
     func testAPendingRenameShows() throws {
         let directory = try directory(titles: ["t1": "Ship the references", "s1": "Errands"])
         XCTAssertEqual(row(FeedFixture.item(1, "task", "t1"), directory)?.title, "Ship the references")
-        XCTAssertEqual(row(FeedFixture.item(2, "surface", "s1"), directory)?.title, "Errands")
+        XCTAssertEqual(row(FeedFixture.item(2, "artifact", "s1"), directory)?.title, "Errands")
     }
 
     /// A todo list's newest todo says itself, as the todo reads now; until
     /// it is read, or for the first daemons' entries, what happened.
     func testANewTodoSaysItselfFromTheStore() throws {
-        let item = FeedFixture.item(1, "surface", "s1", latest: FeedLatest(type: "todo.created", todoId: "td1"), updates: 3)
+        let item = FeedFixture.item(1, "artifact", "s1", latest: FeedLatest(type: "todo.created", todoId: "td1"), updates: 3)
         XCTAssertEqual(FeedWords.english.summary(try XCTUnwrap(row(item, try directory()))), "3 new todos")
         var found = FeedLookups.Found()
-        found.todos["s1/td1"] = TodoItem(id: "td1", surfaceId: "s1", text: " Buy\nmilk ")
+        found.todos["s1/td1"] = TodoItem(id: "td1", artifactId: "s1", text: " Buy\nmilk ")
         XCTAssertEqual(FeedWords.english.summary(try XCTUnwrap(row(item, try directory(found: found)))), "Buy milk")
         found.todos["s1/td1"]?.text = "Buy oat milk"
         XCTAssertEqual(FeedWords.english.summary(try XCTUnwrap(row(item, try directory(found: found)))), "Buy oat milk", "an edit shows")
-        XCTAssertEqual(FeedWords.english.summary(try XCTUnwrap(row(FeedFixture.item(1, "surface", "s1", updates: 3), try directory(found: found)))), "3 new todos")
+        XCTAssertEqual(FeedWords.english.summary(try XCTUnwrap(row(FeedFixture.item(1, "artifact", "s1", updates: 3), try directory(found: found)))), "3 new todos")
     }
 
     func testActorsWearTheirFacesAndNames() throws {
@@ -183,7 +186,7 @@ final class FeedDirectoryTests: XCTestCase {
         XCTAssertEqual(place("team", "team")?.face, .clusterTile("team"))
         XCTAssertEqual(place("task:t2", "task")?.name, .named("Fix login"))
         XCTAssertEqual(place("bot:research", "bot")?.face, .mark(.image(path: "/v0/bots/research/avatar", thumbhash: "bot-th"), round: false))
-        XCTAssertEqual(place("surface:s1", "surface")?.name, .named("Groceries"))
+        XCTAssertNil(place("surface:s1", "surface"), "a todo list is an artifact, in the team's cluster")
         XCTAssertEqual(place("project:p1", "project")?.face, .mark(.placeholder(seed: "p1"), round: false))
         XCTAssertEqual(place("workspace:w9", "workspace")?.name, .named("deep-worktree"))
         XCTAssertEqual(place("workspace:w9", "workspace")?.face, .clusterTile("workspace"))
@@ -197,7 +200,7 @@ final class FeedDirectoryTests: XCTestCase {
         let directory = try directory()
         let items = [
             FeedFixture.item(1, "task", "t2", actors: [FeedActor(userId: "me"), FeedActor(userId: "cy", agentId: nil), FeedActor(agentId: "far-agent"), FeedActor(agentId: "t1-agent")]),
-            FeedFixture.item(2, "surface", "s1", latest: FeedLatest(type: "todo.created", todoId: "td1")),
+            FeedFixture.item(2, "artifact", "s1", latest: FeedLatest(type: "todo.created", todoId: "td1")),
             FeedFixture.item(3, "artifact", "r9"),
             FeedFixture.item(4, "artifact", "r1"),
             FeedFixture.item(5, "task", "deleted-task"),
@@ -211,7 +214,7 @@ final class FeedDirectoryTests: XCTestCase {
         XCTAssertEqual(missing.projects, ["p9"])
         XCTAssertEqual(missing.workspaces, ["w9"])
         let named = directory.references(items, clusters: clusters)
-        XCTAssertEqual(named.artifacts, ["r1", "r9"])
+        XCTAssertEqual(named.artifacts, ["r1", "r9", "s1"])
         XCTAssertEqual(named.agents, ["far-agent", "t1-agent"])
     }
 }

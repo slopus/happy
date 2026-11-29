@@ -35,13 +35,17 @@ extension Search {
     /// What the phone holds to name a result the computer names only by ID.
     public struct Names: Sendable {
         public var surfaces: [String: AgentWire.Surface]
+        /// Artifacts' titles as the catalog has them, by artifact ID: the
+        /// todo list or calendar a todo or an event is in.
+        public var artifacts: [String: String]
         /// Conversations' titles as home shows them, by agent ID.
         public var conversations: [String: String]
         public var timeZone: TimeZone
         public var locale: Locale
 
-        public init(surfaces: [String: AgentWire.Surface] = [:], conversations: [String: String] = [:], timeZone: TimeZone = .current, locale: Locale = .current) {
+        public init(surfaces: [String: AgentWire.Surface] = [:], artifacts: [String: String] = [:], conversations: [String: String] = [:], timeZone: TimeZone = .current, locale: Locale = .current) {
             self.surfaces = surfaces
+            self.artifacts = artifacts
             self.conversations = conversations
             self.timeZone = timeZone
             self.locale = locale
@@ -72,7 +76,10 @@ extension Search {
         case "image": "Image"
         case "image_series": "Image series"
         case "video": "Video"
-        case "document": "Document"
+        case "document": "File"
+        case "rich_document": "Document"
+        case "todo": "Todo list"
+        case "calendar": "Calendar"
         case "gen_ui": "Gen UI"
         default: "Artifact"
         }
@@ -84,6 +91,8 @@ extension Search {
         case "html": "globe-outline"
         case "image", "image_series": "image-outline"
         case "gen_ui": "apps-outline"
+        case "todo": "tasks"
+        case "calendar": "calendar"
         default: "doc"
         }
     }
@@ -118,7 +127,9 @@ extension Search {
     /// One thing the computer found, as the row that opens it here (desktop's
     /// `remoteRow`); nil for what the phone has nowhere to open: a skill, a
     /// project or a workspace, which have no screen on the phone, anything
-    /// archived, and a conversation, or a message of one, in no workspace.
+    /// archived, a conversation, or a message of one, in no workspace, and
+    /// a vault's file or folder, or a Surface, the phone doesn't show
+    /// (`SurfaceKinds`). A document, a todo or an event opens its artifact.
     /// A person isn't one of these either: they are listed apart, under
     /// People (`people`).
     public static func shown(_ result: Result, names: Names) -> Shown? {
@@ -130,6 +141,7 @@ extension Search {
         var shown: Shown
         switch result.type {
         case "vault_file", "vault_folder":
+            guard SurfaceKinds.shown("vault") else { return nil }
             let folder = result.type == "vault_folder"
             guard let surfaceId = result.surfaceId, let itemId = folder ? result.folderId : result.fileId else { return nil }
             let path = (result.path ?? "").split(separator: "/", omittingEmptySubsequences: false).map { VaultEntry.shownName(String($0)) }.joined(separator: "/")
@@ -138,22 +150,24 @@ extension Search {
                           opens: .vaultItem(surfaceId: surfaceId, itemId: itemId, folder: folder, vaultName: surfaceName))
             if !folder { shown.snippet = snippet(result) }
         case "document":
-            guard let surfaceId = result.surfaceId else { return nil }
+            guard let artifactId = result.artifactId else { return nil }
             let name = result.name ?? ""
-            shown = Shown(title: name, detail: surfaceTypeLabel("document"), glyph: Rows.surfaceGlyph("document"),
-                          opens: .surface(id: surfaceId, type: "document", name: name))
+            shown = Shown(title: name, detail: artifactTypeLabel("rich_document"), glyph: artifactGlyph("rich_document"),
+                          opens: .artifact(id: artifactId, type: "rich_document", title: name))
             shown.snippet = snippet(result)
         case "todo":
-            guard let surfaceId = result.surfaceId else { return nil }
-            shown = Shown(title: result.text ?? "", detail: joined([result.status == "completed" ? "Done" : nil, surfaceName]), glyph: "tasks",
-                          opens: .surface(id: surfaceId, type: "todo", name: surfaceName ?? ""))
+            guard let artifactId = result.artifactId else { return nil }
+            let list = names.artifacts[artifactId]
+            shown = Shown(title: result.text ?? "", detail: joined([result.status == "completed" ? "Done" : nil, list]), glyph: "tasks",
+                          opens: .artifact(id: artifactId, type: "todo", title: list ?? ""))
         case "calendar_event":
-            guard let surfaceId = result.surfaceId else { return nil }
+            guard let artifactId = result.artifactId else { return nil }
+            let calendar = names.artifacts[artifactId]
             let allDay = result.allDay == true
             // An all-day event is a date, the same wherever the phone is.
             let when = result.start.map { day($0, time: !allDay, timeZone: allDay ? TimeZone(identifier: "UTC")! : names.timeZone, locale: names.locale) }
-            shown = Shown(title: result.title ?? "", detail: joined([surfaceName, when]), glyph: "calendar",
-                          opens: .surface(id: surfaceId, type: "calendar", name: surfaceName ?? ""))
+            shown = Shown(title: result.title ?? "", detail: joined([calendar, when]), glyph: "calendar",
+                          opens: .artifact(id: artifactId, type: "calendar", title: calendar ?? ""))
             shown.snippet = snippet(result)
         case "message":
             // A message opens its conversation, where the conversation is known.
@@ -173,6 +187,7 @@ extension Search {
             let name = result.name ?? ""
             let surface = names.surfaces[surfaceId]
             let type = surface?.type ?? result.surfaceType
+            guard SurfaceKinds.shown(type) else { return nil }
             shown = Shown(title: name, detail: surfaceTypeLabel(type), glyph: Rows.surfaceGlyph(type, access: surface?.access, policyVault: surface?.policyVault),
                           opens: .surface(id: surfaceId, type: type ?? "", name: name))
         case "agent":

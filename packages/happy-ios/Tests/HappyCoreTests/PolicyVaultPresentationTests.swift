@@ -4,6 +4,7 @@ import XCTest
 
 final class PolicyVaultPresentationTests: XCTestCase {
     func testJoinedPolicyVaultUsesItsFlagRatherThanItsName() throws {
+        try XCTSkipUnless(SurfaceKinds.chatsAndVaultsEnabled, "vaults are hidden")
         let data = Data(#"""
         {"cursor":"c","profile":{"userId":"me"},"userSettings":[],"projects":[],"workspaces":[],
          "surfaces":[
@@ -23,6 +24,7 @@ final class PolicyVaultPresentationTests: XCTestCase {
     }
 
     func testRemoteSurfaceResultsPreservePolicyAndAccessLocks() throws {
+        try XCTSkipUnless(SurfaceKinds.chatsAndVaultsEnabled, "vaults are hidden")
         let result = try JSONDecoder().decode(Search.Result.self, from: Data(#"{"type":"surface","key":"surface:v","rank":1,"surfaceId":"v","surfaceType":"vault","name":"Policy"}"#.utf8))
         for (access, policy, glyph) in [("write", true, Rows.lockGlyph), ("none", false, Rows.lockGlyph), ("read", false, "vault")] {
             let surface = AgentWire.Surface(id: "v", type: "vault", name: "Policy", access: access, policyVault: policy)

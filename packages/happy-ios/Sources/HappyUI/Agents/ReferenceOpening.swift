@@ -59,7 +59,11 @@ extension UIViewController {
             return
         }
         if reference.kind == "surface" {
-            guard let surface = references.surfaces[reference.id] else { return }
+            // A todo list, document or calendar kept its ID when it became
+            // an artifact: a link naming no Surface opens the artifact.
+            guard let surface = references.surfaces[reference.id] else {
+                return openReference(.init(kind: "artifact", id: reference.id), references: references, rows: rows, session: session)
+            }
             navigationController?.pushViewController(SurfaceScreens.make(session: session, surface: surface), animated: true)
             return
         }

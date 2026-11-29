@@ -4,7 +4,7 @@ import HappyLayout
 import UIKit
 import UltraView
 
-/// A todo Surface, as desktop's todo list: "Add a todo" at the top, the
+/// A todo list artifact, as desktop's todo list: "Add a todo" at the top, the
 /// active todos in their order with section headings over cards of their
 /// own, then the completed ones under "Show N completed". A tap on a box
 /// checks it off where it is, then it goes to the completed; a tap on the
@@ -15,8 +15,8 @@ import UltraView
 /// others change arrives live.
 final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGestureRecognizerDelegate {
     private let session: Session
-    let surfaceId: String
-    private let name: String
+    let artifactId: String
+    private var name: String
     let mode: TodoListInput.Mode
     private let library: TodoLibrary
     let list = CardListView()
@@ -41,6 +41,7 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
     private var drag: Drag?
     private var keyboardTop: CGFloat?
     private lazy var hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+    private lazy var actions = ArtifactActions(session: session, controller: self)
 
     private struct Drag {
         let id: String
@@ -67,14 +68,14 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
         var replan: @Sendable (CGFloat) -> [CardItem]
     }
 
-    init(session: Session, surface: AgentWire.Surface, mode: TodoListInput.Mode = .list) {
+    init(session: Session, artifactId: String, title: String, mode: TodoListInput.Mode = .list) {
         self.session = session
-        surfaceId = surface.id
-        name = surface.name.isEmpty ? Strings.Todos.title : surface.name
+        self.artifactId = artifactId
+        name = title.isEmpty ? Strings.Todos.title : title
         self.mode = mode
         library = session.engine.todos
         super.init(nibName: nil, bundle: nil)
-        title = mode == .deleted ? Strings.Todos.deletedTitle : name
+        self.title = mode == .deleted ? Strings.Todos.deletedTitle : name
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -121,10 +122,10 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
             apply: { [weak self] output in self?.show(output) ?? false }
         )
         self.pipeline = pipeline
-        let library = library, surfaceId = surfaceId, mode = mode
+        let library = library, artifactId = artifactId, mode = mode
         following = Task { [weak pipeline] in
-            let states = await library.states(surfaceId)
-            if mode == .deleted { await library.showDeleted(surfaceId) }
+            let states = await library.states(artifactId)
+            if mode == .deleted { await library.showDeleted(artifactId) }
             pipeline?.follow(ifChanged: states) { input, state in
                 guard input.state != state else { return false }
                 input.state = state
@@ -158,12 +159,13 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
     }
 
     private func setUpBar() {
-        let viewers = ViewersBarItem(session: session, target: .surface(surfaceId), ground: UIColor(Palette.groupedGround))
+        let viewers = ViewersBarItem(session: session, target: .artifact(artifactId), ground: UIColor(Palette.groupedGround))
         guard mode == .list else {
             navigationItem.rightBarButtonItem = viewers
             return
         }
         let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [
+            actions.menu(artifactId) { [weak self] name in self?.renamed(name) },
             UIAction(title: Strings.Todos.showDeleted, image: UIImage(systemName: "trash")) { [weak self] _ in self?.openDeleted() },
         ]))
         more.accessibilityLabel = Strings.Todos.more
@@ -277,7 +279,7 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
     func activated(_ rowID: String) {
         switch rowID {
         case TodoListItems.addID: if writable { startEditing(TodoListItems.addID) }
-        case TodoListItems.failureID: Task { [library, surfaceId] in await library.dismissFailure(surfaceId) }
+        case TodoListItems.failureID: Task { [library, artifactId] in await library.dismissFailure(artifactId) }
         case TodoListItems.toggleID:
             completedShown.toggle()
             Haptics.play(.fold)
@@ -307,7 +309,7 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
                 updateInput()
             }
         }
-        Task { [library, surfaceId] in await library.setDone(surfaceId, id, done) }
+        Task { [library, artifactId] in await library.setDone(artifactId, id, done) }
     }
 
     // MARK: Editing
@@ -335,13 +337,13 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
     func commit() {
         guard let id = editingID else { return }
         let text = editor.text ?? ""
-        let library = library, surfaceId = surfaceId
+        let library = library, artifactId = artifactId
         if id == TodoListItems.addID {
             guard TodoText.normalized(text) != nil else { return }
             editor.text = ""
-            Task { await library.add(surfaceId, text: text) }
+            Task { await library.add(artifactId, text: text) }
         } else if text != todo(id)?.text {
-            Task { await library.setText(surfaceId, id, text: text) }
+            Task { await library.setText(artifactId, id, text: text) }
         }
     }
 
@@ -402,30 +404,35 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
         if editingID == id { editingID = nil; editor.resignFirstResponder() }
         let place: TodoLibrary.Place = activeOrder.firstIndex(of: id).map { .after($0 > 0 ? activeOrder[$0 - 1] : nil) } ?? .end
         let status = todo.status
-        let library = library, surfaceId = surfaceId
-        Task { await library.delete(surfaceId, id) }
+        let library = library, artifactId = artifactId
+        Task { await library.delete(artifactId, id) }
         Haptics.play(.putAway)
         undoBar.show(Strings.Todos.deleted(todo.heading ?? todo.text)) {
-            Task { await library.restore(surfaceId, id, to: place, as: status == .completed ? .completed : .active) }
+            Task { await library.restore(artifactId, id, to: place, as: status == .completed ? .completed : .active) }
         }
     }
 
     func restore(_ id: String) {
-        Task { [library, surfaceId] in await library.restore(surfaceId, id) }
+        Task { [library, artifactId] in await library.restore(artifactId, id) }
     }
 
     func move(_ id: String, to index: Int) {
-        Task { [library, surfaceId] in await library.move(surfaceId, id, to: index) }
+        Task { [library, artifactId] in await library.move(artifactId, id, to: index) }
     }
 
     func openDeleted() {
-        let surface = AgentWire.Surface(id: surfaceId, type: "todo", name: name)
-        navigationController?.pushViewController(TodoListViewController(session: session, surface: surface, mode: .deleted), animated: true)
+        navigationController?.pushViewController(TodoListViewController(session: session, artifactId: artifactId, title: name, mode: .deleted), animated: true)
+    }
+
+    private func renamed(_ name: String) {
+        self.name = name
+        title = name
+        navigationItem.title = name
     }
 
     func openHistory(_ id: String) {
         guard let todo = todo(id) else { return }
-        navigationController?.pushViewController(TodoHistoryViewController(session: session, surfaceId: surfaceId, todo: todo), animated: true)
+        navigationController?.pushViewController(TodoHistoryViewController(session: session, artifactId: artifactId, todo: todo), animated: true)
     }
 
     // MARK: Drag
@@ -482,9 +489,9 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
             guard let drag else { return }
             let to = drag.order.firstIndex(of: drag.id) ?? drag.from
             Haptics.play(.drop)
-            let library = library, surfaceId = surfaceId
+            let library = library, artifactId = artifactId
             Task { @MainActor [weak self] in
-                if to != drag.from { await library.move(surfaceId, drag.id, to: to) }
+                if to != drag.from { await library.move(artifactId, drag.id, to: to) }
                 self?.land(drag)
             }
         default:

@@ -226,7 +226,10 @@ extension Strings {
         case "image": "Image"
         case "image_series": "Image series"
         case "video": "Video"
-        case "document": "Document"
+        case "document": "File"
+        case "rich_document": "Document"
+        case "todo": "Todo list"
+        case "calendar": "Calendar"
         case "gen_ui": "Gen UI"
         default: "Artifact"
         }

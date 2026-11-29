@@ -342,11 +342,6 @@ public final class AgentClient: Sendable {
         catch AgentClientError.status(404, _, _), AgentClientError.status(501, _, _) { return nil }
     }
 
-    /// A document as Markdown, its read-only projection.
-    public func document(_ surfaceId: String) async throws -> String {
-        try await decode(JSONValue.self, "GET", "/v0/surfaces/document/\(Self.escape(surfaceId))")["document"]?["text"]?.stringValue ?? ""
-    }
-
     // MARK: Conversations
 
     public func agent(_ agentId: String) async throws -> AgentWire.Agent {

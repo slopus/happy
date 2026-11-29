@@ -7,7 +7,7 @@ public protocol FeedLookupRoutes: Sendable {
     func agent(_ agentId: String) async throws -> AgentWire.Agent
     func teamUsers(_ ids: [String]) async throws -> [TeamUser]
     func artifact(_ artifactId: String) async throws -> JSONValue
-    func todo(_ surfaceId: String, _ todoId: String) async throws -> TodoItem
+    func todo(_ artifactId: String, _ todoId: String) async throws -> TodoItem
     /// `GET /v0/projects/:id` (`kind` "project") or `/v0/workspaces/:id`.
     func place(_ kind: String, _ id: String) async throws -> JSONValue
 }
@@ -236,7 +236,7 @@ public actor FeedLookups {
             if let id = payload["userId"]?.stringValue, found.people[id] != nil { again.people.insert(id) }
         case "todo.created":
             if let todo = payload["todo"].flatMap(TodoItem.init(json:)) {
-                let key = FeedDirectory.todoKey(todo.surfaceId, todo.id)
+                let key = FeedDirectory.todoKey(todo.artifactId, todo.id)
                 // One named before its event came: here now.
                 if found.todos[key] != nil || queue.todos.contains(key) || missing.todos.contains(key) {
                     missing.todos.remove(key)
@@ -245,9 +245,9 @@ public actor FeedLookups {
                 }
             }
         case "todo.updated":
-            if let surfaceId = payload["surfaceId"]?.stringValue, let todoId = payload["todoId"]?.stringValue,
-               found.todos[FeedDirectory.todoKey(surfaceId, todoId)] != nil {
-                again.todos.insert(FeedDirectory.todoKey(surfaceId, todoId))
+            if let artifactId = payload["artifactId"]?.stringValue, let todoId = payload["todoId"]?.stringValue,
+               found.todos[FeedDirectory.todoKey(artifactId, todoId)] != nil {
+                again.todos.insert(FeedDirectory.todoKey(artifactId, todoId))
             }
         case "project.updated", "workspace.updated":
             let kind = type == "project.updated" ? "project" : "workspace"

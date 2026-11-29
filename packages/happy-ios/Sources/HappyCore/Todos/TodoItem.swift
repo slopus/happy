@@ -12,7 +12,7 @@ public struct TodoItem: Codable, Equatable, Hashable, Sendable, Identifiable {
     }
 
     public var id: String
-    public var surfaceId: String
+    public var artifactId: String
     public var authorUserId: String?
     public var text: String
     public var status: Status
@@ -25,10 +25,10 @@ public struct TodoItem: Codable, Equatable, Hashable, Sendable, Identifiable {
     /// The todo's UUIDv7 version; empty for one made here and not yet taken.
     public var version: String
 
-    public init(id: String, surfaceId: String, authorUserId: String? = nil, text: String, status: Status = .active, orderKey: String? = nil,
+    public init(id: String, artifactId: String, authorUserId: String? = nil, text: String, status: Status = .active, orderKey: String? = nil,
                 createdAt: Double = 0, updatedAt: Double = 0, completedAt: Double? = nil, deletedAt: Double? = nil, version: String = "") {
         self.id = id
-        self.surfaceId = surfaceId
+        self.artifactId = artifactId
         self.authorUserId = authorUserId
         self.text = text
         self.status = status
@@ -42,10 +42,10 @@ public struct TodoItem: Codable, Equatable, Hashable, Sendable, Identifiable {
 
     /// A todo as the computer sends it; nil for one it can't be read as.
     public init?(json: JSONValue) {
-        guard let id = json["id"]?.stringValue, let surfaceId = json["surfaceId"]?.stringValue,
+        guard let id = json["id"]?.stringValue, let artifactId = json["artifactId"]?.stringValue,
               let text = json["text"]?.stringValue, let status = json["status"]?.stringValue.flatMap(Status.init(rawValue:)) else { return nil }
         self.init(
-            id: id, surfaceId: surfaceId, authorUserId: json["authorUserId"]?.stringValue, text: text, status: status,
+            id: id, artifactId: artifactId, authorUserId: json["authorUserId"]?.stringValue, text: text, status: status,
             orderKey: json["orderKey"]?.stringValue, createdAt: json["createdAt"]?.numberValue ?? 0, updatedAt: json["updatedAt"]?.numberValue ?? 0,
             completedAt: json["completedAt"]?.numberValue, deletedAt: json["deletedAt"]?.numberValue, version: json["version"]?.stringValue ?? ""
         )

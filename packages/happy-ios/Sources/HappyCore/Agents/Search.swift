@@ -83,15 +83,12 @@ public enum Search {
         case row(Row)
         case surface(AgentWire.Surface)
         case artifact(ArtifactSummary)
-        /// An open todo of a list in the sidebar, and its list.
-        case todo(TodoItem, list: AgentWire.Surface)
 
         public var label: String {
             switch self {
             case .row(let row): row.label
             case .surface(let surface): surface.name
             case .artifact(let artifact): artifact.title
-            case .todo(let todo, _): todo.text
             }
         }
     }
@@ -125,23 +122,24 @@ public enum Search {
         surface.type == "document" ? "document:\(surface.id)" : "surface:\(surface.id)"
     }
 
-    /// The Surface kinds found by their own name (desktop's `surfaceRows`):
-    /// one that only points at an artifact, a bot or a task is found under
-    /// that thing's name, and a kind this build doesn't know isn't found.
-    static let surfaceKinds: Set<String> = ["todo", "document", "calendar", "system_monitor", "chat", "vault"]
+    /// The Surface kinds found by their own name (desktop's `surfaceRows`),
+    /// while the phone shows them (`SurfaceKinds`): one that only points at
+    /// an artifact, a bot or a task is found under that thing's name, and a
+    /// kind this build doesn't know isn't found.
+    static var surfaceKinds: Set<String> { Set(["chat", "vault"].filter(SurfaceKinds.shown)) }
 
     /// What the phone finds for `query` in what it holds, as desktop's
     /// palette finds its own (`localFound`): the sidebar's bots, tasks and
     /// conversations, each also by its subtasks' titles (which aren't
-    /// found apart), and the tasks the person isn't in (`unjoined`); its
-    /// Surfaces, and the catalog's it isn't in; the open todos of its lists
-    /// (`todos`, by list, as read); and the artifacts.
+    /// found apart), and the tasks the person isn't in (`unjoined`); the
+    /// catalog's Surfaces; and the artifacts, todo lists and documents
+    /// among them.
     /// Best name first (`rank`, a Surface also by its kind and an artifact
     /// by its type), then what is the person's own before what isn't
-    /// (desktop's tier: a project's conversation or a Surface not joined,
-    /// then a todo), then the latest changed. A key the sidebar holds is
-    /// its row, which opens as the sidebar does.
-    public static func local(rows: [Row], unjoined: [Row] = [], surfaces: [AgentWire.Surface] = [], artifacts: [ArtifactSummary] = [], todos: [String: [TodoItem]] = [:], query: String) -> [Local] {
+    /// (desktop's tier: a project's conversation or a Surface), then the
+    /// latest changed. A key the sidebar holds is its row, which opens as
+    /// the sidebar does.
+    public static func local(rows: [Row], unjoined: [Row] = [], surfaces: [AgentWire.Surface] = [], artifacts: [ArtifactSummary] = [], query: String) -> [Local] {
         struct Candidate {
             var key: String
             var found: Found
@@ -151,12 +149,7 @@ public enum Search {
             var detail: String?
         }
         let catalog = Dictionary(surfaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let line = { (parts: [String?]) -> String? in
-            let shown = parts.compactMap { $0 }.joined(separator: " · ")
-            return shown.isEmpty ? nil : shown
-        }
         var candidates: [Candidate] = []
-        var lists: [AgentWire.Surface] = []
         var joined: Set<String> = []
         // The rows above this one, and the bot's or task's result a subtask under it adds its title to.
         var above: [(row: Row, work: Int?)] = []
@@ -180,10 +173,9 @@ public enum Search {
                 joined.insert(id)
                 let type = row.surfaceType ?? catalog[id]?.type
                 guard surfaceKinds.contains(type ?? "") else { continue }
-                if type == "todo" { lists.append(AgentWire.Surface(id: id, type: "todo", name: catalog[id]?.name ?? row.label)) }
                 candidate.secondary = [surfaceTypeLabel(type)]
                 candidate.updatedAt = catalog[id]?.updatedAt ?? 0
-                candidate.detail = line([surfaceTypeLabel(type), type == "todo" ? todos[id].map { "\(open($0).count) open" } : nil])
+                candidate.detail = surfaceTypeLabel(type)
             case "task", "bot", "agent":
                 candidate.detail = agentKindLabel(row.targetKind == "agent" ? "chat" : row.targetKind)
             default:
@@ -203,13 +195,7 @@ public enum Search {
         }
         for surface in surfaces where !joined.contains(surface.id) && surfaceKinds.contains(surface.type) {
             candidates.append(Candidate(key: key(surface), found: .surface(surface), secondary: [surfaceTypeLabel(surface.type)], tier: 1,
-                                        updatedAt: surface.updatedAt ?? 0, detail: line([surfaceTypeLabel(surface.type), "not joined"])))
-        }
-        // A todo is found by what it says, never by its list's name, under its list's own row.
-        for list in lists {
-            for todo in open(todos[list.id] ?? []) {
-                candidates.append(Candidate(key: "todo:\(todo.id)", found: .todo(todo, list: list), tier: 2, updatedAt: todo.updatedAt, detail: list.name))
-            }
+                                        updatedAt: surface.updatedAt ?? 0, detail: surfaceTypeLabel(surface.type)))
         }
         for artifact in artifacts where !artifact.deleted {
             candidates.append(Candidate(key: "artifact:\(artifact.id)", found: .artifact(artifact), secondary: [artifactTypeLabel(artifact.type)],
@@ -225,11 +211,6 @@ public enum Search {
             .sorted { $0.order < $1.order }
             .filter { seen.insert($0.local.key).inserted }
             .map(\.local)
-    }
-
-    /// A list's open todos, as desktop counts them: no heading among them.
-    private static func open(_ todos: [TodoItem]) -> [TodoItem] {
-        todos.filter { $0.status == .active && $0.heading == nil }
     }
 
     /// How many bots and tasks an empty search shows.

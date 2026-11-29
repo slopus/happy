@@ -8,7 +8,7 @@ import XCTest
 /// mutation IDs, live frames to every subscribed stream.
 final class DocumentSyncTests: XCTestCase {
     actor Daemon: AgentTransport {
-        let surfaceId: String
+        let artifactId: String
         let doc = YDoc(clientID: 1)
         private(set) var seq = 0
         private(set) var mutations: [String: Int] = [:]
@@ -21,8 +21,8 @@ final class DocumentSyncTests: XCTestCase {
         var refuseUpdates = false
         var streams: DocumentStreams?
 
-        init(surfaceId: String, base: [UInt8]) throws {
-            self.surfaceId = surfaceId
+        init(artifactId: String, base: [UInt8]) throws {
+            self.artifactId = artifactId
             try doc.applyUpdate(base)
         }
 
@@ -41,7 +41,7 @@ final class DocumentSyncTests: XCTestCase {
         private func broadcast(_ update: [UInt8], mutationId: String?) async {
             guard let streams, !subscribed.isEmpty else { return }
             let frame: JSONValue = .object([
-                "surfaceId": .string(surfaceId), "seq": .number(Double(seq)), "update": .string(Data(update).base64EncodedString()),
+                "artifactId": .string(artifactId), "seq": .number(Double(seq)), "update": .string(Data(update).base64EncodedString()),
                 "mutationId": mutationId.map(JSONValue.string) ?? .null, "actor": .object(["userId": .null, "agentId": .null]), "source": .string("api"),
             ])
             await streams.frame("document.update", data: String(decoding: try! JSONEncoder().encode(frame), as: UTF8.self))
@@ -49,7 +49,7 @@ final class DocumentSyncTests: XCTestCase {
 
         func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
             guard online else { throw PairingError.unavailable }
-            let base = "/v0/surfaces/document/\(surfaceId)"
+            let base = "/v0/artifacts/\(artifactId)/document"
             let json = try body.map { try JSONDecoder().decode(JSONValue.self, from: $0) }
             func answer(_ value: JSONValue) -> HTTP1Response { HTTP1Response(status: 200, body: try! JSONEncoder().encode(value)) }
             let (route, query) = { () -> (String, String) in
@@ -113,7 +113,7 @@ final class DocumentSyncTests: XCTestCase {
     }
 
     static let base = DocumentEditorTests.fixture("desktop-short")
-    static let surfaceId = "doc1"
+    static let artifactId = "doc1"
 
     /// An editor wired to its sync as the screen wires them.
     @discardableResult
@@ -143,11 +143,11 @@ final class DocumentSyncTests: XCTestCase {
     }
 
     func testTypingGoesOutInBatchesAndEndsSaved() async throws {
-        let daemon = try Daemon(surfaceId: Self.surfaceId, base: Self.base)
+        let daemon = try Daemon(artifactId: Self.artifactId, base: Self.base)
         let library = DocumentLibrary(client: AgentClient(transport: daemon, token: "t"), directory: directory)
         await daemon.setStreams(library.streams)
         await library.opened(.object(["streamId": .string("s1")]))
-        let sync = await library.document(Self.surfaceId)
+        let sync = await library.document(Self.artifactId)
         let opening = await sync.start()
         XCTAssertEqual(opening, .ready)
         let editor = try await Self.attach(sync)
@@ -168,11 +168,11 @@ final class DocumentSyncTests: XCTestCase {
     }
 
     func testRemoteChangesReachTheEditorOnce() async throws {
-        let daemon = try Daemon(surfaceId: Self.surfaceId, base: Self.base)
+        let daemon = try Daemon(artifactId: Self.artifactId, base: Self.base)
         let library = DocumentLibrary(client: AgentClient(transport: daemon, token: "t"), directory: directory)
         await daemon.setStreams(library.streams)
         await library.opened(.object(["streamId": .string("s1")]))
-        let sync = await library.document(Self.surfaceId)
+        let sync = await library.document(Self.artifactId)
         _ = await sync.start()
         let events = await sync.events()
         let editor = try await Self.attach(sync)
@@ -195,12 +195,12 @@ final class DocumentSyncTests: XCTestCase {
     }
 
     func testOfflineEditsSurviveARelaunchAndGoOutOnceOnReconnect() async throws {
-        let daemon = try Daemon(surfaceId: Self.surfaceId, base: Self.base)
+        let daemon = try Daemon(artifactId: Self.artifactId, base: Self.base)
         let client = AgentClient(transport: daemon, token: "t")
         var library = DocumentLibrary(client: client, directory: directory)
         await daemon.setStreams(library.streams)
         await library.opened(.object(["streamId": .string("s1")]))
-        var sync = await library.document(Self.surfaceId)
+        var sync = await library.document(Self.artifactId)
         _ = await sync.start()
         var editor = try await Self.attach(sync)
         _ = await Self.eventually { await daemon.subscribed.contains("s1") }
@@ -218,7 +218,7 @@ final class DocumentSyncTests: XCTestCase {
         // Killed: nothing shut down, a new library over the same folder.
         library = DocumentLibrary(client: client, directory: directory)
         await daemon.setStreams(library.streams)
-        sync = await library.document(Self.surfaceId)
+        sync = await library.document(Self.artifactId)
         _ = await sync.start()
         editor = try await Self.attach(sync)
         XCTAssertEqual(DocumentMarkdown.markdown(editor.blocks), expected, "opens from disk with the offline edit")
@@ -240,10 +240,10 @@ final class DocumentSyncTests: XCTestCase {
     }
 
     func testAnUnsentDocumentNoEditorHoldsIsSentWhenTheStreamReturns() async throws {
-        let daemon = try Daemon(surfaceId: Self.surfaceId, base: Self.base)
+        let daemon = try Daemon(artifactId: Self.artifactId, base: Self.base)
         let client = AgentClient(transport: daemon, token: "t")
         var library = DocumentLibrary(client: client, directory: directory)
-        let sync = await library.document(Self.surfaceId)
+        let sync = await library.document(Self.artifactId)
         _ = await sync.start()
         let editor = try await Self.attach(sync)
         Self.type(editor, "!")
@@ -262,10 +262,10 @@ final class DocumentSyncTests: XCTestCase {
     }
 
     func testPresenceGoesOutSpacedAndPeersComeIn() async throws {
-        let daemon = try Daemon(surfaceId: Self.surfaceId, base: Self.base)
+        let daemon = try Daemon(artifactId: Self.artifactId, base: Self.base)
         let library = DocumentLibrary(client: AgentClient(transport: daemon, token: "t"), directory: directory)
         await library.opened(.object(["streamId": .string("s1")]))
-        let sync = await library.document(Self.surfaceId)
+        let sync = await library.document(Self.artifactId)
         _ = await sync.start()
         let events = await sync.events()
         let editor = try await Self.attach(sync)
@@ -281,7 +281,7 @@ final class DocumentSyncTests: XCTestCase {
         XCTAssertLessThanOrEqual(count, 2, "coalesced to the spacing")
 
         let fixture = DocumentCursorTests.object["presence"] as! [String: Any]
-        let frame: JSONValue = .object(["surfaceId": .string(Self.surfaceId), "clientKey": .string("k1"), "revision": .number(1), "active": .bool(true),
+        let frame: JSONValue = .object(["artifactId": .string(Self.artifactId), "clientKey": .string("k1"), "revision": .number(1), "active": .bool(true),
                                         "awarenessClientId": .number(31337), "update": .string(fixture["update"] as! String)])
         await library.frame("document.presence", data: String(decoding: try JSONEncoder().encode(frame), as: UTF8.self))
         var peers: [DocumentPeer] = []
@@ -290,7 +290,7 @@ final class DocumentSyncTests: XCTestCase {
         XCTAssertEqual(peers.first?.color, "#ff6b6b")
         XCTAssertEqual(peers.first?.anchor?.item, YID(client: 4242, clock: 6))
         // Gone: an inactive frame with a newer revision.
-        let leave: JSONValue = .object(["surfaceId": .string(Self.surfaceId), "clientKey": .string("k1"), "revision": .number(2), "active": .bool(false)])
+        let leave: JSONValue = .object(["artifactId": .string(Self.artifactId), "clientKey": .string("k1"), "revision": .number(2), "active": .bool(false)])
         await library.frame("document.presence", data: String(decoding: try JSONEncoder().encode(leave), as: UTF8.self))
         for await event in events { if case let .peers(list) = event { peers = list; break } }
         XCTAssertEqual(peers, [])

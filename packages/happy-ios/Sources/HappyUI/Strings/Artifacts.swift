@@ -17,18 +17,38 @@ extension Strings {
         static let loading = "Loading artifacts…"
         static let open = "Open"
         static let copyTitle = "Copy Title"
+        static let new = "New"
+        static let newDocument = "New document"
+        static let newTodoList = "New todo list"
+        static let namePlaceholder = "Name"
+        static let create = "Create"
+        static let cancel = "Cancel"
+        static let save = "Save"
+        static let notMadeTitle = "Not made"
+        static func notMade(_ reason: String) -> String { "It couldn’t be made. \(reason)" }
+        static let rename = "Rename"
+        static let renameTitle = "Rename"
+        static let choosePicture = "Choose Picture"
+        static let removePicture = "Remove Picture"
+        static let pictureFailedTitle = "Picture not changed"
+        static func pictureFailed(_ reason: String) -> String { "The picture couldn’t be changed. \(reason)" }
+        /// A calendar opens on the computer: the phone has no calendar.
+        static let calendarElsewhere = "Open this calendar on your computer."
 
         /// A kind's name, as a row's subtitle says it.
         nonisolated static func kind(_ type: String, live: Bool = false) -> String {
             if live { return "Live page" }
             switch type {
-            case "markdown": return "Document"
+            case "markdown": return "Markdown"
             case "html": return "Web page"
             case "image": return "Image"
             case "image_series": return "Images"
             case "video": return "Video"
             case "document": return "File"
             case "gen_ui": return "Gen UI"
+            case "rich_document": return "Document"
+            case "todo": return "Todo list"
+            case "calendar": return "Calendar"
             default: return type.isEmpty ? "Artifact" : type.replacingOccurrences(of: "_", with: " ").capitalized
             }
         }

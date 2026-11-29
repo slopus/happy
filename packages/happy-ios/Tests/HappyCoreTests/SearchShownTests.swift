@@ -7,9 +7,8 @@ import XCTest
 /// result reads and where it goes, and how many are listed.
 final class SearchShownTests: XCTestCase {
     private let names = Search.Names(
-        surfaces: ["v1": AgentWire.Surface(id: "v1", type: "vault", name: "Company Drive"),
-                   "t1": AgentWire.Surface(id: "t1", type: "todo", name: "Launch checklist"),
-                   "c1": AgentWire.Surface(id: "c1", type: "calendar", name: "Team")],
+        surfaces: ["v1": AgentWire.Surface(id: "v1", type: "vault", name: "Company Drive")],
+        artifacts: ["t1": "Launch checklist", "c1": "Team"],
         conversations: ["a1": "Research Assistant"],
         timeZone: TimeZone(identifier: "UTC")!, locale: Locale(identifier: "en_US")
     )
@@ -25,6 +24,7 @@ final class SearchShownTests: XCTestCase {
     }
 
     func testAVaultFileSaysWhereItIsOrTheWordsItMatched() throws {
+        try XCTSkipUnless(SurfaceKinds.chatsAndVaultsEnabled, "vaults are hidden")
         let named = try XCTUnwrap(Search.shown(result(#"""
         {"type":"vault_file","key":"vault_file:f1","rank":1,"surfaceId":"v1","fileId":"f1","name":"Site.artifact","path":"/Launch materials/Site.artifact",
          "kind":"artifact","match":"name","innerPath":null,"line":null,"snippet":null}
@@ -46,30 +46,31 @@ final class SearchShownTests: XCTestCase {
         XCTAssertEqual(folder.opens, .vaultItem(surfaceId: "v9", itemId: "d1", folder: true, vaultName: nil))
     }
 
-    func testSurfacesTodosAndEventsSayWhatAndWhereTheyAre() throws {
+    /// Documents, todos and events are in artifacts, and open them; a
+    /// Surface of a kind that became an artifact isn't offered.
+    func testDocumentsTodosAndEventsSayWhatAndWhereTheyAre() throws {
         let document = try XCTUnwrap(Search.shown(result(#"""
-        {"type":"document","key":"document:s1","rank":1,"surfaceId":"s1","name":"Launch FAQ","match":"name","line":null,"snippet":null}
+        {"type":"document","key":"document:s1","rank":1,"artifactId":"s1","surfaceId":"s1","name":"Launch FAQ","match":"name","line":null,"snippet":null}
         """#), names: names))
         XCTAssertEqual([document.title, document.detail], ["Launch FAQ", "Document"])
-        XCTAssertEqual(document.opens, .surface(id: "s1", type: "document", name: "Launch FAQ"))
+        XCTAssertEqual(document.opens, .artifact(id: "s1", type: "rich_document", title: "Launch FAQ"))
         let todo = try XCTUnwrap(Search.shown(result(#"""
-        {"type":"todo","key":"todo:x1","rank":2,"surfaceId":"t1","todoId":"x1","text":"Book the venue","status":"completed"}
+        {"type":"todo","key":"todo:x1","rank":2,"artifactId":"t1","surfaceId":"t1","todoId":"x1","text":"Book the venue","status":"completed"}
         """#), names: names))
         XCTAssertEqual([todo.title, todo.detail], ["Book the venue", "Done · Launch checklist"])
-        XCTAssertEqual(todo.opens, .surface(id: "t1", type: "todo", name: "Launch checklist"))
+        XCTAssertEqual(todo.opens, .artifact(id: "t1", type: "todo", title: "Launch checklist"))
         let open = try XCTUnwrap(Search.shown(result(#"""
-        {"type":"todo","key":"todo:x2","rank":2,"surfaceId":"t9","todoId":"x2","text":"Freeze","status":"active"}
+        {"type":"todo","key":"todo:x2","rank":2,"artifactId":"t9","todoId":"x2","text":"Freeze","status":"active"}
         """#), names: names))
         XCTAssertNil(open.detail, "an open todo in a list the phone can't name says nothing more")
         let event = try XCTUnwrap(Search.shown(result(#"""
-        {"type":"calendar_event","key":"calendar_event:e1","rank":3,"surfaceId":"c1","eventId":"e1","title":"Release v1.1.0","allDay":true,
+        {"type":"calendar_event","key":"calendar_event:e1","rank":3,"artifactId":"c1","eventId":"e1","title":"Release v1.1.0","allDay":true,
          "start":1794787200000,"match":"name","snippet":null}
         """#), names: names))
         XCTAssertEqual([event.title, event.detail], ["Release v1.1.0", "Team · Nov 16"])
-        let surface = try XCTUnwrap(Search.shown(result(#"""
+        XCTAssertNil(Search.shown(try result(#"""
         {"type":"surface","key":"surface:t1","rank":4,"surfaceId":"t1","surfaceType":"todo","name":"Launch checklist"}
-        """#), names: names))
-        XCTAssertEqual([surface.detail, surface.glyph], ["Todo list", "tasks"])
+        """#), names: names), "a todo list is an artifact")
         let unknown = try XCTUnwrap(Search.shown(result(#"""
         {"type":"surface","key":"surface:z1","rank":5,"surfaceId":"z1","surfaceType":"whiteboard","name":"Sketches"}
         """#), names: names))
@@ -131,8 +132,8 @@ final class SearchShownTests: XCTestCase {
         XCTAssertEqual(Search.rank("Groceries", "todo", secondary: ["Todo list"]), 3)
         XCTAssertEqual(Search.rank("Groceries", "groceries todo", secondary: ["Todo list"]), 4)
         XCTAssertEqual(Search.rank("Groceries", "gro", secondary: ["Todo list"]), 0)
-        let list = AgentWire.Surface(id: "t1", type: "todo", name: "Groceries")
-        XCTAssertEqual(Search.local(rows: [], surfaces: [list], query: "todo").map(\.key), ["surface:t1"])
-        XCTAssertEqual(Search.local(rows: [], surfaces: [list], query: "todo").map(\.detail), ["Todo list · not joined"])
+        let list = ArtifactSummary(id: "t1", type: "todo", title: "Groceries", latestVersion: 1, entry: nil, createdAt: 1, updatedAt: 1)
+        XCTAssertEqual(Search.local(rows: [], artifacts: [list], query: "todo").map(\.key), ["artifact:t1"])
+        XCTAssertEqual(Search.local(rows: [], artifacts: [list], query: "todo").map(\.detail), ["Todo list"])
     }
 }

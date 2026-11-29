@@ -41,6 +41,9 @@ enum ArtifactListItems {
         case "image_series": return (.ionicons("albums-outline"), Palette.tileOrange, Palette.tileOrangeFill)
         case "video": return (.ionicons("film-outline"), Palette.tileRed, Palette.tileRedFill)
         case "gen_ui": return (.ionicons("apps-outline"), Palette.tileGreen, Palette.tileGreenFill)
+        case "rich_document": return (.ionicons("document-text-outline"), Palette.tileBlue, Palette.tileBlueFill)
+        case "todo": return (.ionicons("checkbox-outline"), Palette.tileGreen, Palette.tileGreenFill)
+        case "calendar": return (.ionicons("calendar-outline"), Palette.tileRed, Palette.tileRedFill)
         default: return (.ionicons("document-outline"), Palette.tileIndigo, Palette.tileIndigoFill)
         }
     }
@@ -54,6 +57,11 @@ enum ArtifactListItems {
     /// served, so a new version's is made again and an unchanged one kept.
     static let coverKind = "cover"
     nonisolated static func coverKey(_ path: String) -> String { "cover|\(path)" }
+
+    /// The artifact's own picture over its slot, keyed by its ThumbHash,
+    /// so a new picture is read again.
+    static let pictureKind = "picture"
+    nonisolated static func pictureKey(_ artifact: ArtifactSummary) -> String { "picture|\(artifact.id)|\(artifact.image ?? "")" }
 
     /// What a cover sits on: the artifact's background, else a neutral fill.
     nonisolated static func coverGround(_ artifact: ArtifactSummary) -> ColorToken {
@@ -124,9 +132,11 @@ enum ArtifactListItems {
                 let look = tile(artifact)
                 drawing.marks.append(.tile(frame, radius: radius, look.fill))
                 drawing.icon(look.icon, size: M.tileGlyph, look.ink, in: frame)
-                // Media without a cover: its own picture lands over the
-                // glyph, which stays while it loads.
-                if artifact.showsPicture, !artifact.deleted {
+                // Its picture, else media's own, lands over the glyph,
+                // which stays while it loads.
+                if artifact.imagePath != nil {
+                    overlays.append(CardOverlay(kind: pictureKind, key: pictureKey(artifact), frame: frame, radius: radius))
+                } else if artifact.showsPicture, !artifact.deleted {
                     overlays.append(CardOverlay(kind: thumbnailKind, key: thumbnailKey(artifact), frame: frame, radius: radius))
                 }
             }

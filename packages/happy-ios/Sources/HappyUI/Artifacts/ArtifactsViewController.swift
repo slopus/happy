@@ -6,10 +6,12 @@ import UltraView
 
 /// Desktop's fixed Artifacts row: every artifact of the computer in home's
 /// inset grouped cards, grouped by when it last changed (Today, Yesterday,
-/// the previous seven and thirty days, then by month), newest first. It
+/// the previous seven and thirty days, then by month), newest first, with
+/// "New" in the bar for a todo list or a document. It
 /// opens on the list it last showed, kept on the phone by the account's
 /// catalog (`SyncEngine.artifacts`, which follows its events and reads it
-/// whole after a gap), read again as it opens. The bar's search filters by title and kind. A row opens the artifact viewer on the latest version.
+/// whole after a gap), read again as it opens. The bar's search filters by title and kind. A row opens the artifact where it is
+/// edited, or the artifact viewer on the latest version (`ArtifactScreens`).
 final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
     private let session: Session
     private let feed: ArtifactCatalogFeed
@@ -19,6 +21,8 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
     private var pipeline: ApplyPipeline<ArtifactListInput, Applied, Output>?
     private var headerWatch: Watch?
     private var following: Task<Void, Never>?
+    private lazy var actions = ArtifactActions(session: session, controller: self)
+    private var accessWatch: Watch?
     /// What the rows on screen show, by ID.
     private(set) var artifacts: [String: ArtifactSummary] = [:]
 
@@ -90,6 +94,25 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
         NotificationCenter.default.addObserver(self, selector: #selector(dayChanged), name: .NSCalendarDayChanged, object: nil)
         headerWatch = session.watchHeader { [weak self] state in
             self?.navigationItem.title = Strings.HeaderStatus.title(state) ?? Strings.Artifacts.title
+        }
+        accessWatch = session.watchAccess { [weak self] in self?.showNew() }
+        showNew()
+    }
+
+    /// "New", where the computer makes todo lists and documents and the
+    /// person's role may write.
+    private func showNew() {
+        Task { [weak self] in
+            guard let self else { return }
+            let menu = await actions.newMenu { [weak self] artifact in self?.open(artifact) }
+            guard let menu else {
+                navigationItem.rightBarButtonItem = nil
+                return
+            }
+            let item = UIBarButtonItem(image: UIImage(systemName: "plus"), menu: menu)
+            item.accessibilityLabel = Strings.Artifacts.new
+            item.accessibilityIdentifier = "artifacts-new"
+            navigationItem.rightBarButtonItem = item
         }
     }
 
@@ -183,6 +206,10 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
 
     private func open(_ id: String) {
         guard let artifact = artifacts[id] else { return }
+        open(artifact)
+    }
+
+    private func open(_ artifact: ArtifactSummary) {
         openArtifact(artifact.artifact, session: session)
     }
 
@@ -193,7 +220,7 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
         return UIMenu(children: [
             UIAction(title: Strings.Artifacts.open, image: Glyphs.image("chevron-forward", size: 20)) { [weak self] _ in self?.open(id) },
             UIAction(title: Strings.Artifacts.copyTitle, image: Glyphs.image("copy-outline", size: 20)) { _ in UIPasteboard.general.string = title },
-        ] + [link].compactMap { $0 })
+        ] + [link].compactMap { $0 } + [UIMenu(options: .displayInline, children: [actions.menu(id)])])
     }
 
     /// A row's picture, still: the daemon's preview of its cover, else of
@@ -204,6 +231,10 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
     private func makeOverlay(_ overlay: CardOverlay, id: String) -> UIView? {
         guard let artifact = artifacts[id] else { return nil }
         let scale = traitCollection.displayScale
+        if overlay.kind == ArtifactListItems.pictureKind, let path = artifact.imagePath {
+            return FeedCoverView(image: path, width: 0, height: 0, thumbhash: artifact.imageThumbhash,
+                                 frame: overlay.frame, radius: overlay.radius, displayScale: scale, images: session.images)
+        }
         if overlay.kind == ArtifactListItems.thumbnailKind {
             if let path = artifact.entryPreviewPath, let entry = artifact.entry, let preview = entry.preview {
                 return FeedCoverView(image: path, width: preview.width, height: preview.height, thumbhash: entry.thumbhash,

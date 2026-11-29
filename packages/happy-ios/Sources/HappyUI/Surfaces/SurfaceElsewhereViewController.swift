@@ -3,8 +3,9 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// A kind of Surface the phone doesn't open: its name in the bar and the
-/// seedling with a line saying to open it on the computer.
+/// Something the phone doesn't open, a kind of Surface or a calendar: its
+/// name in the bar and the seedling with a line saying why, by default to
+/// open it on the computer.
 final class SurfaceElsewhereViewController: UIViewController {
     private let empty = EmptyView()
     private let message: String
@@ -12,11 +13,15 @@ final class SurfaceElsewhereViewController: UIViewController {
 
     /// `message`: why it shows nothing here; by default, that it opens on
     /// a computer.
-    init(surface: AgentWire.Surface, message: String = Strings.Todos.openOnComputer, identifier: String = "surface-elsewhere") {
+    convenience init(surface: AgentWire.Surface, message: String = Strings.Todos.openOnComputer, identifier: String = "surface-elsewhere") {
+        self.init(title: surface.name, message: message, identifier: identifier)
+    }
+
+    init(title: String, message: String, identifier: String) {
         self.message = message
         self.identifier = identifier
         super.init(nibName: nil, bundle: nil)
-        title = surface.name
+        self.title = title
         navigationItem.largeTitleDisplayMode = .never
     }
 

@@ -280,7 +280,11 @@ public struct References: Equatable, Sendable {
             }
             return .mention("@" + name, me: reference.id == me)
         case "surface":
-            guard let surface = surfaces[reference.id] else { return inert }
+            guard let surface = surfaces[reference.id] else {
+                // A todo list, document or calendar kept its ID when it became an artifact.
+                guard case .active = artifacts[reference.id] else { return inert }
+                return view(.init(kind: "artifact", id: reference.id))
+            }
             let name = surface.name.trimmingCharacters(in: .whitespacesAndNewlines)
             return .link(name.isEmpty ? "Untitled \(surface.type.replacingOccurrences(of: "_", with: " "))" : name)
         default:

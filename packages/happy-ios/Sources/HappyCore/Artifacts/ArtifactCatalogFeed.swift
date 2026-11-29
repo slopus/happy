@@ -63,6 +63,13 @@ public actor ArtifactCatalogFeed {
 
     private func unlisten(_ id: UUID) { listeners[id] = nil }
 
+    public var current: State { state }
+
+    /// Shows an artifact made or changed here before its event comes.
+    public func add(_ artifact: ArtifactSummary) async {
+        await set(ArtifactCatalog.sorted(state.items.filter { $0.id != artifact.id } + [artifact]))
+    }
+
     private func publish() {
         for listener in listeners.values { listener.yield(state) }
     }

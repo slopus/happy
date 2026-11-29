@@ -110,6 +110,7 @@ final class CloudPermissionsTests: XCTestCase {
     }
 
     func testABootstrapVaultSaysItsAccess() throws {
+        try XCTSkipUnless(SurfaceKinds.chatsAndVaultsEnabled, "vaults are hidden")
         let json = #"""
         {"cursor":"c","profile":{"userId":"me"},"userSettings":[],"projects":[],"workspaces":[],
          "surfaces":[{"id":"v","name":"Secret","type":"vault","members":[{"userId":"me","orderKey":"a"}],"access":"none","policyVault":false}]}

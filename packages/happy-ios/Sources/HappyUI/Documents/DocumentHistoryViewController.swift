@@ -9,16 +9,16 @@ import UIKit
 @MainActor
 final class DocumentHistoryViewController: UITableViewController {
     private let session: Session
-    private let surfaceId: String
+    private let artifactId: String
     private let name: String
     private var changes: [DocumentChange] = []
     private var users: [String: TeamUser] = [:]
     private var faces: [String: UIImage] = [:]
     private let empty = UILabel()
 
-    init(session: Session, surfaceId: String, name: String) {
+    init(session: Session, artifactId: String, name: String) {
         self.session = session
-        self.surfaceId = surfaceId
+        self.artifactId = artifactId
         self.name = name
         super.init(style: .plain)
         navigationItem.title = Strings.Documents.historyTitle
@@ -42,14 +42,14 @@ final class DocumentHistoryViewController: UITableViewController {
 
     private func load() {
         let client = session.client
-        let surfaceId = surfaceId
+        let artifactId = artifactId
         Task { [weak self] in
             // Every page, read off the main thread; a long log is a few of them.
             let read = await Task.detached { () -> [DocumentChange]? in
                 var all: [DocumentChange] = []
                 var after = 0
                 while true {
-                    guard let page = try? await client.documentChanges(surfaceId, afterSeq: after) else { return all.isEmpty ? nil : all }
+                    guard let page = try? await client.documentChanges(artifactId, afterSeq: after) else { return all.isEmpty ? nil : all }
                     all += page.changes
                     guard let next = page.next, next > after else { break }
                     after = next
@@ -110,7 +110,7 @@ final class DocumentHistoryViewController: UITableViewController {
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         let change = changes[indexPath.row]
-        let version = DocumentVersionViewController(session: session, surfaceId: surfaceId, seq: change.seq, title: author(change))
+        let version = DocumentVersionViewController(session: session, artifactId: artifactId, seq: change.seq, title: author(change))
         navigationController?.pushViewController(version, animated: true)
     }
 }
@@ -184,14 +184,14 @@ final class DocumentHistoryCell: UITableViewCell {
 @MainActor
 final class DocumentVersionViewController: UIViewController {
     private let session: Session
-    private let surfaceId: String
+    private let artifactId: String
     private let seq: Int
     private let textView = DocumentTextView()
     private let status = UILabel()
 
-    init(session: Session, surfaceId: String, seq: Int, title: String) {
+    init(session: Session, artifactId: String, seq: Int, title: String) {
         self.session = session
-        self.surfaceId = surfaceId
+        self.artifactId = artifactId
         self.seq = seq
         super.init(nibName: nil, bundle: nil)
         navigationItem.title = Strings.Documents.version(seq)
@@ -214,13 +214,13 @@ final class DocumentVersionViewController: UIViewController {
         status.font = .preferredFont(forTextStyle: .subheadline)
         view.addSubview(status)
         let client = session.client
-        let surfaceId = surfaceId
+        let artifactId = artifactId
         let seq = seq
         let style = DocumentStyle(traits: traitCollection)
         Task { [weak self] in
             // Read and drawn off the main thread: a whole document, once.
             let text = await Task.detached { () -> DocumentViewController.Box? in
-                guard let state = try? await client.documentState(surfaceId, seq: seq) else { return nil }
+                guard let state = try? await client.documentState(artifactId, seq: seq) else { return nil }
                 let doc = YDoc()
                 guard (try? doc.applyUpdate(state.update)) != nil else { return nil }
                 return DocumentViewController.Box(style.document(DocumentEditor.flatten(DocumentReader.blocks(doc))))
@@ -243,14 +243,6 @@ final class DocumentVersionViewController: UIViewController {
         textView.frame = layout.text
         textView.textContainerInset = UIEdgeInsets(top: layout.inset.top, left: layout.inset.left, bottom: layout.inset.bottom, right: layout.inset.right)
         status.frame = layout.status
-    }
-}
-
-/// Where a document Surface opens (`SurfaceScreens`).
-@MainActor
-enum DocumentScreens {
-    static func make(session: Session, surfaceId: String, name: String) -> UIViewController {
-        DocumentViewController(session: session, surfaceId: surfaceId, name: name)
     }
 }
 #endif

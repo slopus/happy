@@ -11,7 +11,7 @@ private actor FeedComputer: AgentTransport {
     var bootstrap: String = FeedFixture.bootstrap
     var feed: [JSONValue]
     var todos: [String: JSONValue] = [
-        "s1/td1": ["id": "td1", "surfaceId": "s1", "text": "Buy milk", "status": "active", "version": "1"],
+        "s1/td1": ["id": "td1", "artifactId": "s1", "text": "Buy milk", "status": "active", "version": "1"],
     ]
     var users: [String: JSONValue] = ["bo": ["id": "bo", "name": "Bo", "photo": .null]]
     var agents: [String: JSONValue] = ["far-agent": ["id": "far-agent", "workspaceId": "x", "title": "Deep subtask", "status": "idle"]]
@@ -29,7 +29,7 @@ private actor FeedComputer: AgentTransport {
         }
         feed = [
             item(1, "task", "t1", latest: ["type": "task.created"], actors: [["userId": "bo", "agentId": .null]]),
-            item(2, "surface", "s1", latest: ["type": "todo.created", "todoId": "td1"], actors: [["userId": .null, "agentId": "far-agent"]]),
+            item(2, "artifact", "s1", latest: ["type": "todo.created", "todoId": "td1"], actors: [["userId": .null, "agentId": "far-agent"]]),
             item(3, "task", "t2", latest: ["type": "task.created"]),
             item(4, "bot", "research", latest: ["type": "bot.created"], actors: [["userId": "bo", "agentId": .null]]),
         ]
@@ -52,15 +52,17 @@ private actor FeedComputer: AgentTransport {
         // Its health, exactly `GET /v0/health`, comes with it.
         if path == "/v0/bootstrap/desktop" { return .init(status: 200, body: Data(bootstrap.replacingOccurrences(of: "{", with: #"{"health":{"ready":true,"capabilities":{"feed":true}},"#, options: [], range: bootstrap.range(of: "{")).utf8)) }
         if path.hasPrefix("/v0/feed?") { return try json(["items": .array(feed), "unread": 4, "hasMore": .bool(false), "cursor": "cursor-1"]) }
-        if path.hasPrefix("/v0/artifacts?") { return try json(["artifacts": [], "nextPageCursor": .null]) }
+        if path.hasPrefix("/v0/artifacts?") {
+            return try json(["artifacts": [["id": "s1", "type": "todo", "title": "Groceries", "latestVersion": 1, "createdAt": 1, "updatedAt": 1]], "nextPageCursor": .null])
+        }
         if path.hasPrefix("/v0/users?ids=") {
             let ids = path.dropFirst("/v0/users?ids=".count).split(separator: ",").map(String.init)
             return try json(["users": .array(ids.compactMap { users[$0] })])
         }
         if path.hasPrefix("/v0/agents/"), let agent = agents[String(path.dropFirst("/v0/agents/".count))] { return try json(["agent": agent]) }
-        if path.hasPrefix("/v0/surfaces/todo/") {
-            let key = path.dropFirst("/v0/surfaces/todo/".count)
-            if let todo = todos[String(key)] { return try json(["todo": todo]) }
+        if path.hasPrefix("/v0/artifacts/"), path.contains("/todos/") {
+            let key = path.dropFirst("/v0/artifacts/".count).replacingOccurrences(of: "/todos/", with: "/")
+            if let todo = todos[key] { return try json(["todo": todo]) }
         }
         return .init(status: 404, body: Data(#"{"error":{"code":"not_found"}}"#.utf8))
     }
@@ -150,8 +152,8 @@ final class FeedChangesetTests: XCTestCase {
     /// The todo an entry names is edited: its row says the new words.
     func testATodoEditReconfiguresExactlyItsRow() async throws {
         let (computer, engine, before) = try await start()
-        await computer.setTodo("s1/td1", ["id": "td1", "surfaceId": "s1", "text": "Buy oat milk", "status": "active", "version": "2"])
-        await computer.emit(["type": "todo.updated", "cursor": "e2", "payload": ["surfaceId": "s1", "todoId": "td1", "changes": ["text": "Buy oat milk"]]])
+        await computer.setTodo("s1/td1", ["id": "td1", "artifactId": "s1", "text": "Buy oat milk", "status": "active", "version": "2"])
+        await computer.emit(["type": "todo.updated", "cursor": "e2", "payload": ["artifactId": "s1", "surfaceId": "s1", "todoId": "td1", "changes": ["text": "Buy oat milk"]]])
         let after = try await rows(engine) { $0.contains { $0.detail == "Buy oat milk" } }
         XCTAssertEqual(RowChangeset(from: before, to: after, id: \.id), RowChangeset(reconfigures: [1]))
         await engine.stop()
@@ -168,12 +170,12 @@ final class FeedChangesetTests: XCTestCase {
     }
 
     /// What the Feed names is read by ID once, and only what the bootstrap
-    /// lacks: no task, bot or Surface is ever asked for.
+    /// lacks: no task or bot is ever asked for.
     func testOnlyWhatTheBootstrapLacksIsRead() async throws {
         let (computer, engine, _) = try await start()
         let paths = await computer.requestedPaths()
         XCTAssertEqual(paths.filter { $0.hasPrefix("/v0/agents/") && !$0.dropFirst("/v0/agents/".count).contains("/") }, ["/v0/agents/far-agent"])
-        XCTAssertEqual(paths.filter { $0.hasPrefix("/v0/surfaces/todo/") }, ["/v0/surfaces/todo/s1/td1"])
+        XCTAssertEqual(paths.filter { $0.contains("/todos/") }, ["/v0/artifacts/s1/todos/td1"])
         XCTAssertFalse(paths.contains { $0.hasPrefix("/v0/tasks/") || $0.hasPrefix("/v0/bots/") })
         await engine.stop()
     }

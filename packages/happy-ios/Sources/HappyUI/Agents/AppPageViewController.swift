@@ -260,7 +260,7 @@ extension UIViewController {
             present(AppPageViewController(session: session, artifactID: artifact.id, version: app.version, entry: app.entry, close: app.close, title: artifact.title), animated: true)
             return
         }
-        (navigation ?? navigationController)?.pushViewController(ArtifactViewController(session: session, artifact: artifact), animated: true)
+        (navigation ?? navigationController)?.pushViewController(ArtifactScreens.make(session: session, artifact: artifact), animated: true)
     }
 }
 

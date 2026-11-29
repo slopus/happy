@@ -9,15 +9,15 @@ import UIKit
 @MainActor
 final class TodoHistoryViewController: UITableViewController {
     private let session: Session
-    private let surfaceId: String
+    private let artifactId: String
     private let todo: TodoItem
     private(set) var rows: [(revision: TodoRevision, change: TodoRevision.Change)] = []
     private var names: [String: String] = [:]
     private let empty = UILabel()
 
-    init(session: Session, surfaceId: String, todo: TodoItem) {
+    init(session: Session, artifactId: String, todo: TodoItem) {
         self.session = session
-        self.surfaceId = surfaceId
+        self.artifactId = artifactId
         self.todo = todo
         super.init(style: .insetGrouped)
         navigationItem.title = Strings.Todos.historyTitle
@@ -47,9 +47,9 @@ final class TodoHistoryViewController: UITableViewController {
 
     private func load() {
         let library = session.engine.todos
-        let surfaceId = surfaceId, todoId = todo.id
+        let artifactId = artifactId, todoId = todo.id
         Task { [weak self] in
-            let read = try? await library.history(surfaceId, todoId)
+            let read = try? await library.history(artifactId, todoId)
             guard let self else { return }
             let revisions = read?.revisions ?? []
             rows = Array(zip(revisions, TodoRevision.changes(revisions)).reversed()).map { ($0.0, $0.1) }

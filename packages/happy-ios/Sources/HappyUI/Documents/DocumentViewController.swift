@@ -3,13 +3,13 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// A document Surface, open for editing (docs/DOCUMENT-EDITOR.md): drawn
+/// A rich document artifact, open for editing (docs/DOCUMENT-EDITOR.md): drawn
 /// from what this phone kept the moment it opens, kept in step with the
 /// computer by its `DocumentSync`, and with whoever else has it open.
 @MainActor
 final class DocumentViewController: UIViewController {
     private let session: Session
-    let surfaceId: String
+    let artifactId: String
     private var name: String
     private let textView = DocumentTextView()
     private let toolbar = DocumentToolbar()
@@ -21,7 +21,7 @@ final class DocumentViewController: UIViewController {
     /// same faces, their rings in their cursors' hues, and those editing
     /// marked in its list. Otherwise the editors' initials.
     private lazy var viewersItem: ViewersBarItem = {
-        let item = ViewersBarItem(session: session, target: .surface(surfaceId), ground: UIColor(Palette.documentGround))
+        let item = ViewersBarItem(session: session, target: .artifact(artifactId), ground: UIColor(Palette.documentGround))
         item.changed = { [weak self] in self?.showPeers() }
         return item
     }()
@@ -36,12 +36,13 @@ final class DocumentViewController: UIViewController {
     private var styleTraits: UITraitCollection?
     private var released = false
     private var accessWatch: Watch?
-    /// The person's role may edit, rename and leave it; else it reads.
+    private lazy var actions = ArtifactActions(session: session, controller: self)
+    /// The person's role may edit and rename it; else it reads.
     private var writable: Bool { session.gate.allows(.contentWrite) }
 
-    init(session: Session, surfaceId: String, name: String) {
+    init(session: Session, artifactId: String, name: String) {
         self.session = session
-        self.surfaceId = surfaceId
+        self.artifactId = artifactId
         self.name = name
         super.init(nibName: nil, bundle: nil)
         navigationItem.largeTitleDisplayMode = .never
@@ -88,9 +89,8 @@ final class DocumentViewController: UIViewController {
         more.image = UIImage(systemName: "ellipsis")
         let history = UIAction(title: Strings.Documents.history, image: UIImage(systemName: "clock.arrow.circlepath")) { [weak self] _ in self?.showHistory() }
         more.menu = UIMenu(children: !writable ? [history] : [
-            UIAction(title: Strings.Documents.rename, image: UIImage(systemName: "pencil")) { [weak self] _ in self?.rename() },
+            actions.menu(artifactId) { [weak self] name in self?.renamed(name) },
             history,
-            UIAction(title: Strings.Documents.leave, image: UIImage(systemName: "rectangle.portrait.and.arrow.right"), attributes: .destructive) { [weak self] _ in self?.leave() },
         ])
         more.accessibilityLabel = Strings.Documents.more
         more.accessibilityIdentifier = "document.more"
@@ -121,10 +121,10 @@ final class DocumentViewController: UIViewController {
 
     private func open() {
         let library = session.engine.documents
-        let surfaceId = surfaceId
+        let artifactId = artifactId
         let traits = traitCollection
         following = Task { [weak self] in
-            let sync = await library.document(surfaceId)
+            let sync = await library.document(artifactId)
             let opening = await sync.start()
             guard let self, !Task.isCancelled else { return }
             self.sync = sync
@@ -187,9 +187,9 @@ final class DocumentViewController: UIViewController {
 
     private func showMarkdown() {
         let client = session.client
-        let surfaceId = surfaceId
+        let artifactId = artifactId
         Task { [weak self] in
-            let text = try? await client.documentMarkdown(surfaceId).text
+            let text = try? await client.documentMarkdown(artifactId).text
             guard let self else { return }
             guard let text else { self.showStatus(Strings.Documents.unavailable); return }
             self.textView.text = text
@@ -302,44 +302,14 @@ final class DocumentViewController: UIViewController {
         present(alert, animated: true)
     }
 
-    private func rename() {
-        let alert = UIAlertController(title: Strings.Documents.renameTitle, message: nil, preferredStyle: .alert)
-        alert.addTextField { [name] field in
-            field.text = name
-            field.placeholder = Strings.Documents.renamePlaceholder
-            field.autocapitalizationType = .sentences
-            field.clearButtonMode = .whileEditing
-        }
-        alert.addAction(UIAlertAction(title: Strings.Documents.cancel, style: .cancel))
-        alert.addAction(UIAlertAction(title: Strings.Documents.save, style: .default) { [weak self, weak alert] _ in
-            guard let self, let text = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty, text != self.name else { return }
-            self.name = text
-            self.navigationItem.title = text
-            // Kept and sent like any rename (docs/offline-first.md).
-            let intents = self.session.engine.intents
-            let surfaceId = self.surfaceId
-            Task { _ = try? await intents.enqueue(.rename, target: surfaceId, value: .object(["title": .string(text), "kind": .string("surface")])) }
-        })
-        present(alert, animated: true)
+    private func renamed(_ name: String) {
+        self.name = name
+        navigationItem.title = name
     }
 
     private func showHistory() {
-        let history = DocumentHistoryViewController(session: session, surfaceId: surfaceId, name: name)
+        let history = DocumentHistoryViewController(session: session, artifactId: artifactId, name: name)
         navigationController?.pushViewController(history, animated: true)
-    }
-
-    /// Surfaces have no deletion: what a person can do is leave one.
-    private func leave() {
-        let sheet = UIAlertController(title: Strings.Documents.leaveTitle(name.isEmpty ? Strings.Documents.untitled : name), message: Strings.Documents.leaveMessage, preferredStyle: .alert)
-        sheet.addAction(UIAlertAction(title: Strings.Documents.cancel, style: .cancel))
-        sheet.addAction(UIAlertAction(title: Strings.Documents.leaveConfirm, style: .destructive) { [weak self] _ in
-            guard let self else { return }
-            let intents = self.session.engine.intents
-            let surfaceId = self.surfaceId
-            Task { _ = try? await intents.enqueue(.leave, target: surfaceId, value: .object(["kind": .string("surface")])) }
-            self.navigationController?.popViewController(animated: true)
-        })
-        present(sheet, animated: true)
     }
 
     // MARK: Layout

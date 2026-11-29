@@ -732,14 +732,14 @@ final class SyncEngineTests: XCTestCase {
     func testCanonicalDesktopOrderMembershipHierarchyAndVisibility() throws {
         let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(SyncFixture.fixture.utf8))
         let all = SidebarRows.make(desktop, settings: [:])
-        XCTAssertEqual(all.map { $0.kind == .separator ? "—" : $0.label }, ["Artifacts", "Documents", "TODOs", "—", "Happy", "Delegated task", "—", "Last created", "First created", "—", "App", "Root chat", "Feature"])
+        XCTAssertEqual(all.map { $0.kind == .separator ? "—" : $0.label }, ["Artifacts", "—", "Happy", "Delegated task", "—", "Last created", "First created", "—", "App", "Root chat", "Feature"])
         XCTAssertEqual(all.map(\.id).count, Set(all.map(\.id)).count)
         XCTAssertEqual(all.first { $0.label == "Delegated task" }?.depth, 1)
         // The task the person isn't in isn't listed, but search finds it, and it opens its conversation.
         XCTAssertEqual(SidebarRows.unjoinedTasks(desktop).map { [$0.label, $0.agentId ?? "", $0.targetKind ?? ""] }, [["Not joined", "unjoined-agent", "task"]])
         let settings: [String: JSONValue] = [DesktopSettingKeys.projectsVisibility: .object(["projectsHidden": .bool(true)]), "happy-desktop.bot.happy": .object(["hidden": .bool(true)])]
         let hidden = SidebarRows.make(desktop, settings: settings)
-        XCTAssertEqual(hidden.map { $0.kind == .separator ? "—" : $0.label }, ["Artifacts", "Documents", "TODOs", "—", "—", "Last created", "First created"])
+        XCTAssertEqual(hidden.map { $0.kind == .separator ? "—" : $0.label }, ["Artifacts", "—", "—", "Last created", "First created"])
     }
 
     func testOfflineCacheAndSettingsSurviveAccountRelaunchThenReplay() async throws {
@@ -892,22 +892,21 @@ final class SyncEngineTests: XCTestCase {
     }
 
     /// Opening a Surface the person isn't in joins it, as desktop's
-    /// opening does (de78af49), and home lists it once the computer says
-    /// so; one already in their list, or one home doesn't know, sends nothing.
+    /// opening does (de78af49); one already in their list, or one home
+    /// doesn't know, sends nothing. A document is never a row of its own.
     func testOpeningASurfaceThePersonIsntInJoinsIt() async throws {
         let transport = SyncFixture()
         let engine = SyncEngine(client: AgentClient(transport: transport, token: "test"), directory: nil, rereadInterval: .zero)
         await engine.start()
-        let before = try await wait(engine) { $0.live && $0.loaded }
-        XCTAssertFalse(before.sectionedRows.contains { $0.label == "Other person's document" })
+        _ = try await wait(engine) { $0.live && $0.loaded }
         await engine.join(surfaceId: "doc")
         await engine.join(surfaceId: "missing")
         await engine.join(surfaceId: "other")
-        // A document is the person's under Documents, never a row of its own.
-        let joined = try await wait(engine) { $0.sectionedRows.contains { $0.label == "Other person's document" } }
-        XCTAssertFalse(joined.allRows.contains { $0.targetKind == "surface" })
+        for _ in 0..<300 where await transport.heardActs().isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         let heard = await transport.heardActs()
         XCTAssertEqual(heard, ["join:other"])
+        let home = try await wait(engine) { $0.live && $0.loaded }
+        XCTAssertFalse(home.allRows.contains { $0.targetKind == "surface" })
         await engine.stop()
     }
 

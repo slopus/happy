@@ -1,14 +1,9 @@
 import Foundation
 
-// A document Surface, as desktop's DocumentSurface and DocumentEditor say it.
+// A rich document, as desktop's DocumentSurface and DocumentEditor say it.
 extension Strings {
     public enum Documents {
         public static let untitled = "Untitled"
-        // The list of documents: home's Documents row, as desktop names it.
-        public static let section = "Documents"
-        public static let none = "No documents yet. Tap + to make one."
-        public static let loadingList = "Loading documents…"
-        public static let notKept = "This Happy Agent doesn’t keep documents."
         public static let saved = "Saved"
         public static let saving = "Saving…"
         /// Kept on the phone while the computer can't be reached.
@@ -19,17 +14,10 @@ extension Strings {
         public static let gone = "This document is gone."
         public static let refused = "The computer didn't take a change, so this document was read again."
         public static let more = "More"
-        public static let rename = "Rename"
-        public static let renameTitle = "Rename Document"
-        public static let renamePlaceholder = "Name"
         public static let history = "History"
         public static let cancel = "Cancel"
         public static let save = "Save"
         public static let done = "Done"
-        public static let leave = "Remove from Sidebar"
-        public static func leaveTitle(_ name: String) -> String { "Remove “\(name)”?" }
-        public static let leaveMessage = "It leaves your sidebar. Everyone else keeps it, and you can join it again from Surfaces."
-        public static let leaveConfirm = "Remove"
 
         // The formatting bar and its menus.
         public static let text = "Text"

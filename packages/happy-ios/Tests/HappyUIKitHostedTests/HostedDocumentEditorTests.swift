@@ -16,13 +16,13 @@ private struct OfflineSockets: WebSocketConnector {
 }
 
 /// A paired computer with one shared document, kept as the daemon keeps it
-/// (`SurfaceDocuments`): a Yjs replica, a change log, live frames to each
+/// (a rich document artifact): a Yjs replica, a change log, live frames to each
 /// subscribed stream, and a desktop editor of its own that can type into it.
 private actor DocumentComputer: AgentTransport {
-    static let surfaceId = "notes"
+    static let artifactId = "notes"
     static let home = #"""
     {"cursor":"c1","profile":{"userId":null},"userSettings":[],"projects":[],"workspaces":[],"bots":[],"tasks":[],"taskMemberships":[],
-     "surfaces":[{"id":"notes","name":"Release notes","type":"document","members":[{"userId":null,"orderKey":"a"}]}]}
+     "surfaces":[]}
     """#
 
     let doc: YDoc
@@ -69,7 +69,7 @@ private actor DocumentComputer: AgentTransport {
         seq += 1
         if let mutationId { mutations[mutationId] = seq }
         let frame: JSONValue = .object([
-            "surfaceId": .string(Self.surfaceId), "seq": .number(Double(seq)), "update": .string(Data(update).base64EncodedString()),
+            "artifactId": .string(Self.artifactId), "seq": .number(Double(seq)), "update": .string(Data(update).base64EncodedString()),
             "mutationId": mutationId.map(JSONValue.string) ?? .null, "actor": .object(["userId": .null, "agentId": .null]), "source": .string("api"),
         ])
         let data = Data("event: document.update\ndata: \(String(decoding: try! JSONEncoder().encode(frame), as: UTF8.self))\n\n".utf8)
@@ -79,7 +79,7 @@ private actor DocumentComputer: AgentTransport {
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) throws -> HTTP1Response {
         guard online else { throw URLError(.notConnectedToInternet) }
         let json = try body.map { try JSONDecoder().decode(JSONValue.self, from: $0) }
-        let base = "/v0/surfaces/document/\(Self.surfaceId)"
+        let base = "/v0/artifacts/\(Self.artifactId)/document"
         let route = String(path.split(separator: "?").first ?? "")
         func answer(_ value: JSONValue) throws -> HTTP1Response { .init(status: 200, body: try JSONEncoder().encode(value)) }
         switch (method, route) {
@@ -222,7 +222,7 @@ final class HostedDocumentEditorTests: XCTestCase {
         let session = try XCTUnwrap(Session.session(for: pairing.id, context: context))
         await session.engine.start()
         try await until("live") { session.home.live }
-        let screen = SurfaceScreens.make(session: session, surface: AgentWire.Surface(id: DocumentComputer.surfaceId, type: "document", name: "Release notes"))
+        let screen = ArtifactScreens.make(session: session, artifact: Artifact(id: DocumentComputer.artifactId, version: 1, type: "rich_document", title: "Release notes", followsLatest: true))
         let document = try XCTUnwrap(screen as? DocumentViewController)
         let navigation = UINavigationController(rootViewController: document)
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
@@ -367,7 +367,7 @@ final class HostedDocumentEditorTests: XCTestCase {
         // A peer's presence shows as a face and a cursor.
         let caret = try XCTUnwrap(controller.editor.relativePosition(DocumentCaret(id: controller.lines[0].id, offset: 3)))
         let state = DocumentPeer.state(name: "Steve", color: "#F98181", anchor: caret, head: caret)
-        let frame: JSONValue = .object(["surfaceId": .string(DocumentComputer.surfaceId), "clientKey": .string("desktop"), "revision": .number(1), "active": .bool(true),
+        let frame: JSONValue = .object(["artifactId": .string(DocumentComputer.artifactId), "clientKey": .string("desktop"), "revision": .number(1), "active": .bool(true),
                                         "awarenessClientId": .number(4040), "update": .string(Data(YAwarenessState.encode([YAwarenessState(clientID: 4040, clock: 1, state: state)])).base64EncodedString())])
         await opened.session.engine.documents.streams.frame("document.presence", data: String(decoding: try JSONEncoder().encode(frame), as: UTF8.self))
         try await Task.sleep(for: .milliseconds(300))
@@ -500,7 +500,7 @@ final class HostedDocumentEditorTests: XCTestCase {
         let session = try XCTUnwrap(Session.session(for: pairing.id, context: AppContext(account: account, variant: .preview, version: "test")))
         await session.engine.start()
         try await until("live") { session.home.live }
-        let screen = DocumentViewController(session: session, surfaceId: DocumentComputer.surfaceId, name: "Long")
+        let screen = DocumentViewController(session: session, artifactId: DocumentComputer.artifactId, name: "Long")
         let navigation = UINavigationController(rootViewController: screen)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: navigation)
         addTeardownBlock { @MainActor in window.isHidden = true }

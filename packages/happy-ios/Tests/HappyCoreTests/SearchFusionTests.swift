@@ -78,16 +78,20 @@ final class SearchFusionTests: XCTestCase {
                         AgentWire.Surface(id: "k1", type: "artifact", name: "Launch site, kept", updatedAt: 99)]
         let artifact = ArtifactSummary(id: "r1", type: "html", title: "Launch site", latestVersion: 1, entry: nil, createdAt: 1, updatedAt: 25)
         let gone = ArtifactSummary(id: "r2", type: "html", title: "Launch draft", latestVersion: 1, entry: nil, createdAt: 1, updatedAt: 99, deleted: true)
-        let found = Search.local(rows: [heading, task, subtask, plan, chat, other], surfaces: surfaces, artifacts: [artifact, gone], query: "launch")
+        let notes = ArtifactSummary(id: "d2", type: "rich_document", title: "Launch notes", latestVersion: 1, entry: nil, createdAt: 1, updatedAt: 20)
+        let found = Search.local(rows: [heading, task, subtask, plan, chat, other], surfaces: surfaces, artifacts: [artifact, gone, notes], query: "launch")
+        let vaults = SurfaceKinds.chatsAndVaultsEnabled
         XCTAssertEqual(found.map(\.key), [
-            // Names that start with it, the latest changed first, as desktop's palette ties them.
-            "agent:a1", "artifact:r1", "document:d1", "space:s3",
+            // Names that start with it, the latest changed first, as desktop's
+            // palette ties them; a document is an artifact, never its old Surface.
+            "agent:a1", "artifact:r1", "artifact:d2", "space:s3",
             // A word in the name starts with it.
             "agent:a2",
+        ] + (vaults ? [
             // It is inside a word, in a Surface the person isn't in.
             "surface:v1",
-        ])
-        XCTAssertEqual(found.map(\.detail), ["Task", "Web page", "Document", nil, "Chat", "Vault · not joined"])
+        ] : []))
+        XCTAssertEqual(found.map(\.detail), ["Task", "Web page", "Document", nil, "Chat"] + (vaults ? ["Vault · not joined"] : []))
         XCTAssertFalse(found.contains { $0.key == "artifact:r2" }, "a deleted artifact isn't found")
         XCTAssertFalse(found.contains { $0.key == "surface:k1" }, "a kept artifact is found under its own name")
         XCTAssertFalse(found.contains { $0.key == "agent:a3" }, "a subtask is found through its task, as on desktop")
@@ -103,30 +107,15 @@ final class SearchFusionTests: XCTestCase {
         XCTAssertEqual(Search.local(rows: [task, subtask], query: "tweet").map { [$0.key, String($0.rank)] }, [["agent:a1", "4"]])
     }
 
-    /// Desktop's "launch" on the test computer: a document, an artifact and
-    /// a todo list whose names start with it, the latest changed first,
-    /// then the open todos that say it, after every list.
-    func testTodosAreFoundByWhatTheySayAfterEveryListAndTheListCountsThem() {
-        var list = Row(id: "space:s1", nodeId: "n1", kind: .space, label: "Launch checklist", spaceId: "s1", targetKind: "surface")
-        list.targetId = "l1"
-        list.surfaceType = "todo"
-        var faq = Row(id: "space:s2", nodeId: "n2", kind: .space, label: "Launch FAQ", spaceId: "s2", targetKind: "surface")
-        faq.targetId = "f1"
-        faq.surfaceType = "document"
-        let surfaces = [AgentWire.Surface(id: "l1", type: "todo", name: "Launch checklist", updatedAt: 1_794_160_514_714),
-                        AgentWire.Surface(id: "f1", type: "document", name: "Launch FAQ", updatedAt: 1_794_160_538_666)]
+    /// Desktop's "launch" on the test computer: a document, a web page and
+    /// a todo list, all artifacts, whose names start with it, the latest
+    /// changed first, each said by its kind.
+    func testTodoListsAndDocumentsAreFoundAsArtifacts() {
+        let faq = ArtifactSummary(id: "f1", type: "rich_document", title: "Launch FAQ", latestVersion: 1, entry: nil, createdAt: 1, updatedAt: 1_794_160_538_666)
         let countdown = ArtifactSummary(id: "c1", type: "html", title: "Launch countdown", latestVersion: 1, entry: nil, createdAt: 1, updatedAt: 1_794_160_515_695)
-        func todo(_ id: String, _ text: String, _ status: TodoItem.Status = .active) -> TodoItem {
-            TodoItem(id: id, surfaceId: "l1", authorUserId: nil, text: text, status: status, orderKey: id, createdAt: 1, updatedAt: 2, completedAt: nil, deletedAt: nil, version: "1")
-        }
-        let todos = ["l1": [todo("h", "# Launch day"), todo("a", "Launch the beta"), todo("b", "Write the launch post"), todo("c", "Launch rehearsal", .completed)]]
-        let found = Search.local(rows: [list, faq], surfaces: surfaces, artifacts: [countdown], todos: todos, query: "launch")
-        XCTAssertEqual(found.map(\.key), ["document:f1", "artifact:c1", "surface:l1", "todo:a", "todo:b"])
-        XCTAssertEqual(found.map(\.detail), ["Document", "Web page", "Todo list · 2 open", "Launch checklist", "Launch checklist"])
-        guard case .todo(let item, let opens) = found[3].found else { return XCTFail("a todo") }
-        XCTAssertEqual(item.text, "Launch the beta")
-        XCTAssertEqual(opens.id, "l1")
-        // Before its todos are read, a list says nothing of them.
-        XCTAssertEqual(Search.local(rows: [list, faq], surfaces: surfaces, query: "launch").map(\.detail), ["Document", "Todo list"])
+        let list = ArtifactSummary(id: "l1", type: "todo", title: "Launch checklist", latestVersion: 1, entry: nil, createdAt: 1, updatedAt: 1_794_160_514_714)
+        let found = Search.local(rows: [], artifacts: [list, faq, countdown], query: "launch")
+        XCTAssertEqual(found.map(\.key), ["artifact:f1", "artifact:c1", "artifact:l1"])
+        XCTAssertEqual(found.map(\.detail), ["Document", "Web page", "Todo list"])
     }
 }

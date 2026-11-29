@@ -166,6 +166,12 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
     private func load() async {
         let client = session.client
         let artifact = artifact
+        // A link that didn't say its type: a todo list or a document opens
+        // in its editor in this screen's place.
+        if opened == nil, vault == nil, artifact.type.isEmpty {
+            let type = await type()
+            if ArtifactSummary.collaborativeTypes.contains(type) { return becomeEditor(type) }
+        }
         do {
             let version: AgentWire.ArtifactVersion
             if let opened {
@@ -213,6 +219,16 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
             Analytics.shared.artifactLoadFailed(error, isFile: vault != nil)
             show(message: Strings.artifactUnavailable)
         }
+    }
+
+    private func becomeEditor(_ type: String) {
+        guard let navigationController, let index = navigationController.viewControllers.firstIndex(of: self) else { return }
+        var opened = artifact
+        opened.type = type
+        if opened.title.isEmpty { opened.title = title ?? "" }
+        var stack = navigationController.viewControllers
+        stack[index] = ArtifactScreens.make(session: session, artifact: opened)
+        navigationController.setViewControllers(stack, animated: false)
     }
 
     /// The artifact's type, read from its object when what opened it didn't

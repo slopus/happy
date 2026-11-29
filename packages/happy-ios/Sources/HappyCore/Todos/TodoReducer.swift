@@ -15,14 +15,14 @@ public struct TodoOp: Equatable, Sendable {
         case move(orderKey: String)
     }
 
-    public var surfaceId: String
+    public var artifactId: String
     public var todoId: String
     public var kind: Kind
     /// When it was asked for (ms).
     public var at: Double
 
-    public init(surfaceId: String, todoId: String, kind: Kind, at: Double) {
-        self.surfaceId = surfaceId
+    public init(artifactId: String, todoId: String, kind: Kind, at: Double) {
+        self.artifactId = artifactId
         self.todoId = todoId
         self.kind = kind
         self.at = at
@@ -39,7 +39,7 @@ public struct TodoOp: Equatable, Sendable {
     }
 
     public var value: JSONValue {
-        var object: [String: JSONValue] = ["surfaceId": .string(surfaceId), "at": .number(at)]
+        var object: [String: JSONValue] = ["artifactId": .string(artifactId), "at": .number(at)]
         switch kind {
         case .create(let text, let key):
             object["text"] = .string(text); object["orderKey"] = .string(key)
@@ -57,7 +57,7 @@ public struct TodoOp: Equatable, Sendable {
     /// The op an intent carries, nil for one that isn't a todo's.
     public init?(_ intent: Intent) {
         let value = intent.value
-        guard let surfaceId = value["surfaceId"]?.stringValue else { return nil }
+        guard let artifactId = value["artifactId"]?.stringValue else { return nil }
         let at = value["at"]?.numberValue ?? Double(intent.createdAt)
         let key = value["orderKey"]?.stringValue
         let kind: Kind
@@ -76,7 +76,7 @@ public struct TodoOp: Equatable, Sendable {
         default:
             return nil
         }
-        self.init(surfaceId: surfaceId, todoId: intent.target, kind: kind, at: at)
+        self.init(artifactId: artifactId, todoId: intent.target, kind: kind, at: at)
     }
 }
 
@@ -88,7 +88,7 @@ public enum TodoReducer {
     /// `todo` with `op` laid over it; nil where there is still no todo.
     public static func apply(_ op: TodoOp, to todo: TodoItem?) -> TodoItem? {
         if case .create(let text, let key) = op.kind {
-            return todo ?? TodoItem(id: op.todoId, surfaceId: op.surfaceId, text: text, status: .active, orderKey: key, createdAt: op.at, updatedAt: op.at)
+            return todo ?? TodoItem(id: op.todoId, artifactId: op.artifactId, text: text, status: .active, orderKey: key, createdAt: op.at, updatedAt: op.at)
         }
         guard var todo else { return nil }
         switch op.kind {
@@ -151,15 +151,15 @@ public enum TodoReducer {
         case read(String)
     }
 
-    /// Applies `event` (`{ type, payload }`) to list `surfaceId`.
-    public static func receive(_ event: JSONValue, surfaceId: String, into confirmed: inout [String: TodoItem]) -> EventResult {
+    /// Applies `event` (`{ type, payload }`) to list `artifactId`.
+    public static func receive(_ event: JSONValue, artifactId: String, into confirmed: inout [String: TodoItem]) -> EventResult {
         let payload = event["payload"] ?? .null
         switch event["type"]?.stringValue {
         case "todo.created":
-            guard let todo = payload["todo"].flatMap(TodoItem.init(json:)), todo.surfaceId == surfaceId else { return .ignored }
+            guard let todo = payload["todo"].flatMap(TodoItem.init(json:)), todo.artifactId == artifactId else { return .ignored }
             return accept(todo, into: &confirmed) ? .applied : .ignored
         case "todo.updated":
-            guard payload["surfaceId"]?.stringValue == surfaceId, let id = payload["todoId"]?.stringValue,
+            guard payload["artifactId"]?.stringValue == artifactId, let id = payload["todoId"]?.stringValue,
                   let version = payload["version"]?.stringValue else { return .ignored }
             guard var held = confirmed[id] else { return .read(id) }
             guard TodoOrder.newer(version, than: held.version) else { return .ignored }

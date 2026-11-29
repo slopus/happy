@@ -34,9 +34,9 @@ final class TodoOrderTests: XCTestCase {
     }
 
     func testListsSortAsTheComputerSortsThem() {
-        let a = TodoItem(id: "b", surfaceId: "s", text: "", orderKey: "5")
-        let b = TodoItem(id: "a", surfaceId: "s", text: "", orderKey: "5")
-        let c = TodoItem(id: "c", surfaceId: "s", text: "", orderKey: "45")
+        let a = TodoItem(id: "b", artifactId: "s", text: "", orderKey: "5")
+        let b = TodoItem(id: "a", artifactId: "s", text: "", orderKey: "5")
+        let c = TodoItem(id: "c", artifactId: "s", text: "", orderKey: "45")
         XCTAssertEqual([a, b, c].sorted(by: TodoOrder.active).map(\.id), ["c", "a", "b"])
         XCTAssertTrue(TodoOrder.newer("01991f3a-5c1e-7000-8000-2f9a1b3c4d5f", than: "01991f3a-5c1e-7000-8000-2f9a1b3c4d5e"))
     }
@@ -46,10 +46,10 @@ final class TodoReducerTests: XCTestCase {
     private let s = "s0000000000000000000000a"
 
     private func todo(_ id: String, _ text: String = "x", _ status: TodoItem.Status = .active, key: String? = "5", version: String = "0001") -> TodoItem {
-        TodoItem(id: id, surfaceId: s, text: text, status: status, orderKey: status == .active ? key : nil, completedAt: status == .completed ? 10 : nil, deletedAt: status == .deleted ? 20 : nil, version: version)
+        TodoItem(id: id, artifactId: s, text: text, status: status, orderKey: status == .active ? key : nil, completedAt: status == .completed ? 10 : nil, deletedAt: status == .deleted ? 20 : nil, version: version)
     }
 
-    private func op(_ id: String, _ kind: TodoOp.Kind, at: Double = 100) -> TodoOp { TodoOp(surfaceId: s, todoId: id, kind: kind, at: at) }
+    private func op(_ id: String, _ kind: TodoOp.Kind, at: Double = 100) -> TodoOp { TodoOp(artifactId: s, todoId: id, kind: kind, at: at) }
 
     func testAnOpRoundTripsThroughItsIntent() {
         for kind: TodoOp.Kind in [.create(text: "a", orderKey: "4"), .text("b"), .status(.completed, orderKey: nil), .status(.active, orderKey: "7"), .move(orderKey: "3")] {
@@ -99,21 +99,21 @@ final class TodoReducerTests: XCTestCase {
     func testEventsFollowTheVersionChainAndAskForAReadWhereItBreaks() {
         var confirmed = ["a": todo("a", "Milk", version: "0001")]
         func updated(_ id: String, previous: String, version: String, _ changes: [String: JSONValue], surface: String? = nil) -> JSONValue {
-            .object(["type": "todo.updated", "payload": .object(["surfaceId": .string(surface ?? s), "todoId": .string(id), "previousVersion": .string(previous), "version": .string(version), "changes": .object(changes)])])
+            .object(["type": "todo.updated", "payload": .object(["artifactId": .string(surface ?? s), "todoId": .string(id), "previousVersion": .string(previous), "version": .string(version), "changes": .object(changes)])])
         }
-        XCTAssertEqual(TodoReducer.receive(updated("a", previous: "0001", version: "0002", ["status": "completed", "orderKey": .null, "completedAt": 50, "updatedAt": 50]), surfaceId: s, into: &confirmed), .applied)
+        XCTAssertEqual(TodoReducer.receive(updated("a", previous: "0001", version: "0002", ["status": "completed", "orderKey": .null, "completedAt": 50, "updatedAt": 50]), artifactId: s, into: &confirmed), .applied)
         XCTAssertEqual(confirmed["a"]?.status, .completed)
         XCTAssertNil(confirmed["a"]?.orderKey)
         XCTAssertEqual(confirmed["a"]?.version, "0002")
-        XCTAssertEqual(TodoReducer.receive(updated("a", previous: "0001", version: "0002", ["text": "dup"]), surfaceId: s, into: &confirmed), .ignored, "already held")
-        XCTAssertEqual(TodoReducer.receive(updated("a", previous: "0003", version: "0004", ["text": "gap"]), surfaceId: s, into: &confirmed), .read("a"))
-        XCTAssertEqual(TodoReducer.receive(updated("z", previous: "0001", version: "0002", [:]), surfaceId: s, into: &confirmed), .read("z"))
-        XCTAssertEqual(TodoReducer.receive(updated("a", previous: "0002", version: "0003", [:], surface: "other"), surfaceId: s, into: &confirmed), .ignored)
+        XCTAssertEqual(TodoReducer.receive(updated("a", previous: "0001", version: "0002", ["text": "dup"]), artifactId: s, into: &confirmed), .ignored, "already held")
+        XCTAssertEqual(TodoReducer.receive(updated("a", previous: "0003", version: "0004", ["text": "gap"]), artifactId: s, into: &confirmed), .read("a"))
+        XCTAssertEqual(TodoReducer.receive(updated("z", previous: "0001", version: "0002", [:]), artifactId: s, into: &confirmed), .read("z"))
+        XCTAssertEqual(TodoReducer.receive(updated("a", previous: "0002", version: "0003", [:], surface: "other"), artifactId: s, into: &confirmed), .ignored)
         let created: JSONValue = .object(["type": "todo.created", "payload": .object(["todo": .object([
-            "id": "b", "surfaceId": .string(s), "text": "Eggs", "status": "active", "orderKey": "1", "createdAt": 1, "updatedAt": 1,
+            "id": "b", "artifactId": .string(s), "text": "Eggs", "status": "active", "orderKey": "1", "createdAt": 1, "updatedAt": 1,
             "completedAt": .null, "deletedAt": .null, "version": "0001", "authorUserId": "u1",
         ])])])
-        XCTAssertEqual(TodoReducer.receive(created, surfaceId: s, into: &confirmed), .applied)
+        XCTAssertEqual(TodoReducer.receive(created, artifactId: s, into: &confirmed), .applied)
         XCTAssertEqual(confirmed["b"]?.authorUserId, "u1")
     }
 

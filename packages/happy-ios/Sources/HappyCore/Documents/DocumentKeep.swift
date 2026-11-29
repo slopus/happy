@@ -1,7 +1,7 @@
 import Foundation
 
 /// One document as this phone keeps it, under the account's offline folder
-/// (`Agents/<account>/documents/<surfaceId>/`):
+/// (`Agents/<account>/documents/<artifactId>/`):
 ///
 /// - `state.yjs`: the whole replica as one update, rewritten now and then;
 /// - `local.log`: every local change since, appended as it is made, so a
@@ -44,8 +44,8 @@ public final class DocumentKeep {
         self.directory = directory
     }
 
-    public static func directory(offline: URL, surfaceId: String) -> URL {
-        offline.appendingPathComponent("documents", isDirectory: true).appendingPathComponent(surfaceId, isDirectory: true)
+    public static func directory(offline: URL, artifactId: String) -> URL {
+        offline.appendingPathComponent("documents", isDirectory: true).appendingPathComponent(artifactId, isDirectory: true)
     }
 
     private var stateURL: URL { directory.appendingPathComponent("state.yjs") }

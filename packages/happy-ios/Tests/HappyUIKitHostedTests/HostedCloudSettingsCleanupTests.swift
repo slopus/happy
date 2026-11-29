@@ -301,6 +301,7 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
     }
 
     func testLocalSearchKeepsThePolicyVaultLock() async throws {
+        try XCTSkipUnless(SurfaceKinds.chatsAndVaultsEnabled, "vaults are hidden")
         let (context, id) = try await rig(server: HappyCloud.server(named: "settings-test"))
         let home = HomeViewController(context: context, computer: id)
         _ = try await host(home)

@@ -89,7 +89,7 @@ public enum DocumentSyncEvent: Sendable {
 /// It lives while an editor holds it, and after that until everything made
 /// here is sent (`DocumentLibrary`).
 public actor DocumentSync {
-    public nonisolated let surfaceId: String
+    public nonisolated let artifactId: String
     /// Each local change the editor made, in order (`DocumentEditor.onLocalUpdate`).
     public nonisolated let local: AsyncStream<[UInt8]>.Continuation
     /// This phone's awareness state; nil when it leaves.
@@ -141,13 +141,13 @@ public actor DocumentSync {
     /// A sync nothing retires; a stored closure, as AsyncDefaultArgumentTests asks of defaults.
     public static let staysOpen: @Sendable (DocumentSync) async -> Void = { _ in }
 
-    public init(surfaceId: String, client: AgentClient, streams: DocumentStreams, offlineDirectory: URL?,
+    public init(artifactId: String, client: AgentClient, streams: DocumentStreams, offlineDirectory: URL?,
                 retire: @escaping @Sendable (DocumentSync) async -> Void = DocumentSync.staysOpen) {
-        self.surfaceId = surfaceId
+        self.artifactId = artifactId
         self.client = client
         self.streams = streams
         self.retire = retire
-        keep = offlineDirectory.map { DocumentKeep(directory: DocumentKeep.directory(offline: $0, surfaceId: surfaceId)) }
+        keep = offlineDirectory.map { DocumentKeep(directory: DocumentKeep.directory(offline: $0, artifactId: artifactId)) }
         (localStream, local) = AsyncStream.makeStream(of: [UInt8].self)
         (presenceStream, presence) = AsyncStream.makeStream(of: YAny?.self, bufferingPolicy: .bufferingNewest(1))
     }
@@ -192,7 +192,7 @@ public actor DocumentSync {
             return .ready
         }
         do {
-            let state = try await client.documentState(surfaceId)
+            let state = try await client.documentState(artifactId)
             try replica.applyUpdate(state.update)
             meta.serverVector = state.stateVector
             meta.seq = state.seq
@@ -252,8 +252,8 @@ public actor DocumentSync {
         following.append(Task { [weak self] in
             for await state in presence { await self?.setPresence(state) }
         })
-        following.append(Task { [weak self, streams, surfaceId] in
-            for await event in await streams.events(surfaceId) { await self?.received(stream: event) }
+        following.append(Task { [weak self, streams, artifactId] in
+            for await event in await streams.events(artifactId) { await self?.received(stream: event) }
         })
     }
 
@@ -300,7 +300,7 @@ public actor DocumentSync {
             lastPost = .now
             posts += 1
             do {
-                let seq = try await client.sendDocumentUpdate(surfaceId, mutationId: batch.mutationId, update: Array(batch.update))
+                let seq = try await client.sendDocumentUpdate(artifactId, mutationId: batch.mutationId, update: Array(batch.update))
                 guard sending?.mutationId == batch.mutationId else { continue }
                 for (client, clock) in batch.vector { meta.serverVector[client] = max(meta.serverVector[client] ?? 0, clock) }
                 meta.seq = max(meta.seq, seq)
@@ -357,7 +357,7 @@ public actor DocumentSync {
         }
         refusals = 0
         do {
-            let state = try await client.documentState(surfaceId)
+            let state = try await client.documentState(artifactId)
             replica = YDoc()
             watchReplica()
             try replica.applyUpdate(state.update)
@@ -411,7 +411,7 @@ public actor DocumentSync {
         var failures = 0
         while streamId == id, !closed, !Task.isCancelled {
             do {
-                try await client.subscribeDocument(surfaceId, streamId: id)
+                try await client.subscribeDocument(artifactId, streamId: id)
                 guard streamId == id else { return }
                 try await catchUp()
                 guard streamId == id else { return }
@@ -433,7 +433,7 @@ public actor DocumentSync {
 
     /// Only what the replica lacks, and what the computer holds now.
     private func catchUp() async throws {
-        let state = try await client.documentState(surfaceId, stateVector: replica.stateVector())
+        let state = try await client.documentState(artifactId, stateVector: replica.stateVector())
         applyRemote(state.update)
         meta.serverVector = state.stateVector
         meta.seq = max(meta.seq, state.seq)
@@ -508,7 +508,7 @@ public actor DocumentSync {
 
     private func sendPresence(_ id: String) async {
         let update = YAwarenessState.encode([YAwarenessState(clientID: editorClient, clock: presenceClock, state: localPresence)])
-        try? await client.sendDocumentPresence(surfaceId, streamId: id, awarenessClientId: editorClient, update: update)
+        try? await client.sendDocumentPresence(artifactId, streamId: id, awarenessClientId: editorClient, update: update)
     }
 
     private func receivedPresence(_ frame: DocumentPresenceFrame) {
@@ -561,7 +561,7 @@ public actor DocumentSync {
                 presenceClock += 1
                 await sendPresence(id)
             }
-            try? await client.unsubscribeDocument(surfaceId, streamId: id)
+            try? await client.unsubscribeDocument(artifactId, streamId: id)
         }
         keep?.close()
         for listener in listeners.values { listener.finish() }
@@ -585,16 +585,16 @@ public actor DocumentLibrary {
         self.directory = directory
     }
 
-    public func document(_ surfaceId: String) -> DocumentSync {
-        if let sync = syncs[surfaceId] { return sync }
-        let sync = DocumentSync(surfaceId: surfaceId, client: client, streams: streams, offlineDirectory: directory,
+    public func document(_ artifactId: String) -> DocumentSync {
+        if let sync = syncs[artifactId] { return sync }
+        let sync = DocumentSync(artifactId: artifactId, client: client, streams: streams, offlineDirectory: directory,
                                 retire: { [weak self] sync in await self?.retire(sync) })
-        syncs[surfaceId] = sync
+        syncs[artifactId] = sync
         return sync
     }
 
     private func retire(_ sync: DocumentSync) {
-        if syncs[sync.surfaceId] === sync { syncs[sync.surfaceId] = nil }
+        if syncs[sync.artifactId] === sync { syncs[sync.artifactId] = nil }
     }
 
     public var open: [String] { syncs.keys.sorted() }

@@ -137,6 +137,14 @@ extension AgentWire {
             /// and what each submission came to carried by the message the
             /// origin agent is told with (`metadata.genUiAction`); missing is none.
             public var artifactActionResults: Bool?
+            /// Todo lists, rich documents and calendars made as artifacts
+            /// (`POST /v0/artifacts` with no files); missing is none.
+            public var collaborativeArtifacts: Bool?
+            /// An artifact's picture (`/v0/artifacts/:id/image`); missing is none.
+            public var artifactImages: Bool?
+            /// The computer's own System Monitor (`GET /v0/system-monitor`);
+            /// missing is read from a `system_monitor` Surface, if any.
+            public var hostSystemMonitor: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?

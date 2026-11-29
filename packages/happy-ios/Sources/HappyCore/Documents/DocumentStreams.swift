@@ -17,7 +17,7 @@ public enum DocumentStreamEvent: Equatable, Sendable {
 /// journal or the catalog.
 public actor DocumentStreams {
     private var streamId: String?
-    private var listeners: [UUID: (surfaceId: String, continuation: AsyncStream<DocumentStreamEvent>.Continuation)] = [:]
+    private var listeners: [UUID: (artifactId: String, continuation: AsyncStream<DocumentStreamEvent>.Continuation)] = [:]
 
     public init() {}
 
@@ -25,10 +25,10 @@ public actor DocumentStreams {
     public var current: String? { streamId }
 
     /// Events for one document, starting with `connected` when a stream is already up.
-    public func events(_ surfaceId: String) -> AsyncStream<DocumentStreamEvent> {
+    public func events(_ artifactId: String) -> AsyncStream<DocumentStreamEvent> {
         let id = UUID()
         let (stream, continuation) = AsyncStream.makeStream(of: DocumentStreamEvent.self)
-        listeners[id] = (surfaceId, continuation)
+        listeners[id] = (artifactId, continuation)
         if let streamId { continuation.yield(.connected(streamId: streamId)) }
         continuation.onTermination = { [weak self] _ in Task { await self?.remove(id) } }
         return stream
@@ -56,15 +56,15 @@ public actor DocumentStreams {
 
     public func frame(_ event: String, data: String) {
         let decoded: DocumentStreamEvent
-        let surfaceId: String
+        let artifactId: String
         if event == "document.update", let frame = try? JSONDecoder().decode(DocumentUpdateFrame.self, from: Data(data.utf8)) {
-            decoded = .update(frame); surfaceId = frame.surfaceId
+            decoded = .update(frame); artifactId = frame.artifactId
         } else if event == "document.presence", let frame = try? JSONDecoder().decode(DocumentPresenceFrame.self, from: Data(data.utf8)) {
-            decoded = .presence(frame); surfaceId = frame.surfaceId
+            decoded = .presence(frame); artifactId = frame.artifactId
         } else {
             return
         }
-        for listener in listeners.values where listener.surfaceId == surfaceId { listener.continuation.yield(decoded) }
+        for listener in listeners.values where listener.artifactId == artifactId { listener.continuation.yield(decoded) }
     }
 
     public func stop() {

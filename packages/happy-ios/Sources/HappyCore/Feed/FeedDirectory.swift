@@ -79,7 +79,7 @@ public struct FeedDirectory: Equatable, Sendable {
 
     public init() {}
 
-    public static func todoKey(_ surfaceId: String, _ todoId: String) -> String { "\(surfaceId)/\(todoId)" }
+    public static func todoKey(_ artifactId: String, _ todoId: String) -> String { "\(artifactId)/\(todoId)" }
 
     /// The directory from what the account syncs: `desktop` with its
     /// `users`, the artifact catalog, what was looked up, and the names
@@ -89,6 +89,8 @@ public struct FeedDirectory: Equatable, Sendable {
         directory.people = found.people.merging(users) { _, synced in synced }
         for artifact in found.artifacts.values { directory.artifacts[artifact.id] = artifact }
         for artifact in artifacts { directory.artifacts[artifact.id] = artifact }
+        // A todo list or document renamed here, before the computer took it.
+        for (id, title) in titles where directory.artifacts[id] != nil { directory.artifacts[id]?.title = title }
         for (key, todo) in found.todos { directory.todos[key] = todo }
         for (id, title) in found.agents { directory.agents[id] = Agent(name: title, mark: .placeholder(seed: id)) }
         for (id, place) in found.projects {
@@ -155,7 +157,6 @@ public struct FeedDirectory: Equatable, Sendable {
             switch item.subject.type {
             case "artifact":
                 named.artifacts.insert(item.subject.id)
-            case "surface":
                 if item.latest?.type == "todo.created", let todoId = item.latest?.todoId {
                     named.todos.insert(Self.todoKey(item.subject.id, todoId))
                 }
@@ -316,19 +317,20 @@ public enum FeedRows {
             kind = isBot ? .bot : .task
             target = place.agentId.map { .chat(agentId: $0, title: place.name) }
         case "surface":
-            guard let surface = directory.surfaces[id], !surface.name.isEmpty else { return nil }
+            guard let surface = directory.surfaces[id], !surface.name.isEmpty, SurfaceKinds.shown(surface.type) else { return nil }
             title = surface.name
-            kind = FeedSubjectKind(subject: "surface", surfaceType: surface.type)
+            kind = .surface
             face = surface.image.map { .mark(.image(path: "/v0/surfaces/\(AgentClient.escape(id))/image", thumbhash: $0), round: false) } ?? .tile(kind, artifactType: nil)
-            if item.latest?.type == "todo.created", let todoId = item.latest?.todoId, let todo = directory.todos[FeedDirectory.todoKey(id, todoId)] {
-                detail = todo.heading ?? todo.text
-            }
             target = .surface(AgentWire.Surface(id: id, type: surface.type, name: surface.name))
         case "artifact":
             guard let artifact = directory.artifacts[id], !artifact.title.isEmpty else { return nil }
             title = artifact.title
-            kind = .artifact
-            face = .tile(.artifact, artifactType: artifact.type)
+            kind = FeedSubjectKind(subject: "artifact", artifactType: artifact.type)
+            face = artifact.imagePath.map { .mark(.image(path: $0, thumbhash: artifact.imageThumbhash), round: false) } ?? .tile(kind, artifactType: artifact.type)
+            // A todo list's newest todo, as it says now.
+            if item.latest?.type == "todo.created", let todoId = item.latest?.todoId, let todo = directory.todos[FeedDirectory.todoKey(id, todoId)] {
+                detail = todo.heading ?? todo.text
+            }
             // A deleted one's versions are gone: it shows, and opens nothing.
             target = artifact.deleted ? nil : .artifact(artifact.artifact)
             if covers { post = FeedPost(artifact) }
@@ -414,7 +416,7 @@ public struct FeedPlace: Equatable, Sendable, Identifiable {
         case "project": place = directory.projects[placeId]
         case "workspace": place = directory.workspaces[placeId]
         case "surface":
-            guard let surface = directory.surfaces[placeId], !surface.name.isEmpty else { return nil }
+            guard let surface = directory.surfaces[placeId], !surface.name.isEmpty, SurfaceKinds.shown(surface.type) else { return nil }
             name = .named(surface.name)
             face = surface.image.map { .mark(.image(path: "/v0/surfaces/\(AgentClient.escape(placeId))/image", thumbhash: $0), round: false) } ?? .clusterTile("surface")
             return

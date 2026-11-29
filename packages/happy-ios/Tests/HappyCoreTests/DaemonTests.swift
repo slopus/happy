@@ -181,19 +181,22 @@ final class DaemonTests: XCTestCase {
         await store.stop()
     }
 
-    /// A Surface made elsewhere (desktop, an agent) reads here: a todo list
-    /// takes a todo, a document reads as its Markdown.
-    func testSurfacesMadeElsewhereRead() async throws {
+    /// A todo list or document made elsewhere (desktop, an agent) reads
+    /// here through its artifact: a todo list takes a todo, a document
+    /// reads as its Markdown.
+    func testCollaborativeArtifactsMadeElsewhereRead() async throws {
         let credentials = try await credentials()
         let client = client(credentials)
         let (api, _) = try daemon()
-        let list = try XCTUnwrap(call(api, ["POST", "/v0/surfaces", #"{"type":"todo","name":"Read list"}"#])["surface"]?["id"]?.stringValue)
+        guard let list = try call(api, ["POST", "/v0/artifacts", #"{"type":"todo","title":"Read list"}"#])["artifact"]?["id"]?.stringValue else {
+            throw XCTSkip("This daemon keeps no collaborative artifacts")
+        }
         _ = try await client.createTodo(list, id: TodoID.make(), text: "Buy oranges", mutationId: ClientID.make())
         let todos = try await client.todos(list, scope: .active)
         XCTAssertEqual(todos.map(\.text), ["Buy oranges"])
-        let made = try call(api, ["POST", "/v0/surfaces", ##"{"type":"document","name":"Read notes","text":"# Read notes\n"}"##])
-        guard let document = made["surface"]?["id"]?.stringValue else { throw XCTSkip("This daemon serves no documents") }
-        let text = try await client.document(document)
+        let made = try call(api, ["POST", "/v0/artifacts", ##"{"type":"rich_document","title":"Read notes","text":"# Read notes\n"}"##])
+        let document = try XCTUnwrap(made["artifact"]?["id"]?.stringValue)
+        let text = try await client.documentMarkdown(document).text
         XCTAssertTrue(text.contains("Read notes"), text)
     }
 

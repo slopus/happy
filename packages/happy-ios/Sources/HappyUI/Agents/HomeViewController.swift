@@ -58,8 +58,6 @@ final class HomeViewController: UIViewController {
     private var catalogWatches: [Task<Void, Never>] = []
     private var surfaces: [AgentWire.Surface] = []
     private var artifacts: [ArtifactSummary] = []
-    /// The open todos of the sidebar's lists, by list, read when search opens.
-    private var todos: [String: [TodoItem]] = [:]
     /// The people search found on a Happy Cloud server, by user ID, read
     /// once each for their pictures (`GET /v0/users`); those asked for.
     private var people: [String: TeamUser] = [:]
@@ -364,27 +362,7 @@ final class HomeViewController: UIViewController {
                     if search != nil { showResults() }
                 }
             },
-            readTodos(),
         ]
-    }
-
-    /// The open todos of the lists the person is in, which search finds by
-    /// what they say, as desktop's palette does (`listTodos`, active).
-    private func readTodos() -> Task<Void, Never> {
-        let lists = searchRows.compactMap { $0.targetKind == "surface" && $0.surfaceType == "todo" ? $0.targetId : nil }
-        let client = session?.engine.client
-        return Task { [weak self] in
-            guard let client else { return }
-            let read = await withTaskGroup(of: (String, [TodoItem]?).self) { group in
-                for id in Set(lists) { group.addTask { (id, try? await client.todos(id, scope: .active)) } }
-                var read: [String: [TodoItem]] = [:]
-                for await (id, todos) in group { read[id] = todos }
-                return read
-            }
-            guard let self, !Task.isCancelled, !read.isEmpty else { return }
-            todos = read
-            if search != nil { showResults() }
-        }
     }
 
     private func stopCatalogs() {
@@ -392,7 +370,6 @@ final class HomeViewController: UIViewController {
         catalogWatches = []
         if let feed = surfaceCatalog { Task { await feed.stop() } }
         surfaceCatalog = nil
-        todos = [:]
     }
 
     /// The bar's field opened. Home stays exactly as it is, and so does the
@@ -479,7 +456,7 @@ final class HomeViewController: UIViewController {
     /// it. A sidebar row opens as the sidebar opens it. `best` is where the
     /// list stands among the other sections (`Search.foundBest`).
     private func foundResults(for query: String, remote answer: [HappyCore.Search.Result]?) -> (rows: [Row], runs: [String: () -> Void], best: Int) {
-        let local = Array(HappyCore.Search.local(rows: searchRows, unjoined: agentHome.unjoinedTasks, surfaces: surfaces, artifacts: artifacts, todos: todos, query: query).prefix(HappyCore.Search.foundLimit))
+        let local = Array(HappyCore.Search.local(rows: searchRows, unjoined: agentHome.unjoinedTasks, surfaces: surfaces, artifacts: artifacts, query: query).prefix(HappyCore.Search.foundLimit))
         let names = searchNames()
         let remote = (answer ?? []).compactMap { result in HappyCore.Search.shown(result, names: names).map { (result: result, shown: $0) } }
         let fused = HappyCore.Search.found(local: local.map(\.key), remote: remote.map { ($0.result.key, $0.result.rank) })
@@ -500,9 +477,6 @@ final class HomeViewController: UIViewController {
                 case .artifact(let artifact):
                     row = Row(id: id, nodeId: id, kind: .result, label: artifact.title, mark: .glyph(artifact.live ? "globe-outline" : HappyCore.Search.artifactGlyph(artifact.type)))
                     runs[id] = { [weak self] in self?.openArtifact(id: artifact.id, type: artifact.type, title: artifact.title, row: id) }
-                case .todo(let todo, let list):
-                    row = Row(id: id, nodeId: id, kind: .result, label: todo.text, mark: .glyph("tasks"))
-                    runs[id] = { [weak self] in self?.openSurface(list, row: id) }
                 }
                 // What the computer found in the content, where it found the thing too.
                 row.detail = one.remote.flatMap { remote[$0].shown.snippet } ?? local[index].detail
@@ -547,9 +521,8 @@ final class HomeViewController: UIViewController {
         return (rows, runs, best)
     }
 
-    /// What search finds among the person's own: the sidebar's rows, and
-    /// the documents and todo lists listed under its Documents and TODOs.
-    private var searchRows: [Row] { snapshot.allRows + agentHome.sectionedRows }
+    /// What search finds among the person's own: the sidebar's rows.
+    private var searchRows: [Row] { snapshot.allRows }
 
     /// What the phone holds to name what the computer found.
     private func searchNames() -> HappyCore.Search.Names {
@@ -558,11 +531,13 @@ final class HomeViewController: UIViewController {
             if let id = row.targetId { named[id] = AgentWire.Surface(id: id, type: row.surfaceType ?? "", name: row.label) }
         }
         for surface in surfaces { named[surface.id] = surface }
+        var titles: [String: String] = [:]
+        for artifact in artifacts where !artifact.deleted { titles[artifact.id] = artifact.title }
         var conversations: [String: String] = [:]
         for row in snapshot.allRows where row.targetKind != "surface" {
             if let agentId = row.agentId, conversations[agentId] == nil { conversations[agentId] = row.label }
         }
-        return HappyCore.Search.Names(surfaces: named, conversations: conversations)
+        return HappyCore.Search.Names(surfaces: named, artifacts: titles, conversations: conversations)
     }
 
     /// A sidebar row's glyph among the results, as the computer's result
@@ -622,7 +597,7 @@ final class HomeViewController: UIViewController {
 
     private func openArtifact(id: String, type: String, title: String, row: String) {
         guard let session else { return }
-        show(ArtifactViewController(session: session, artifact: Artifact(id: id, version: 1, type: type, title: title, followsLatest: true)), for: row)
+        show(ArtifactScreens.make(session: session, artifact: Artifact(id: id, version: 1, type: type, title: title, followsLatest: true)), for: row)
     }
 
     private func show(_ controller: UIViewController, for rowId: String) {
@@ -760,7 +735,6 @@ final class HomeViewController: UIViewController {
         if shown is ArtifactsViewController { return rows.first { $0.targetKind == "artifacts" }?.id }
         if shown is PluginsViewController { return rows.first { $0.targetKind == "plugins" }?.id }
         if shown is PipelinesViewController { return rows.first { $0.targetKind == "pipelines" }?.id }
-        if let list = shown as? SurfaceListViewController { return rows.first { $0.targetKind == list.section.targetKind }?.id }
         if shown is FeedViewController { return rows.first { $0.targetKind == "feed" }?.id }
         return nil
     }
@@ -787,7 +761,7 @@ final class HomeViewController: UIViewController {
         case .space where row.targetKind == "project" || row.targetKind == "workspace":
             // A folder opens nothing: its sessions are listed under it.
             break
-        case .space where Drawer.placeKinds.contains(row.targetKind ?? "") || row.targetKind == "surface":
+        case .space where Drawer.placeKinds.contains(row.targetKind ?? ""):
             guard let controller = place(row) else { return }
             sidebar.selectedRowId = row.id
             show(controller, for: row, animated: animated)
@@ -807,23 +781,15 @@ final class HomeViewController: UIViewController {
         }
     }
 
-    /// The screen a place's row or a Surface's opens: home's own rows
-    /// beside the iPad's sidebar, the phone's drawer (`PhoneDrawer`).
+    /// The screen a place's row opens: home's own rows beside the iPad's
+    /// sidebar, the phone's drawer (`PhoneDrawer`).
     func place(_ row: Row) -> UIViewController? {
         guard let session else { return nil }
         switch row.targetKind {
         case "artifacts": return ArtifactsViewController(session: session)
         case "plugins": return PluginsViewController(session: session)
         case "pipelines": return PipelinesViewController(session: session)
-        case "documents": return SurfaceListViewController(session: session, section: .documents)
-        case "todos": return SurfaceListViewController(session: session, section: .todos)
         case "feed": return FeedViewController(session: session)
-        case "surface":
-            guard let surfaceId = row.targetId else { return nil }
-            let surface = AgentWire.Surface(id: surfaceId, type: row.surfaceType ?? "", name: row.label)
-            let controller = SurfaceScreens.make(session: session, surface: surface)
-            MainPanelKey.record("surface:\(surfaceId)", for: controller)
-            return controller
         default: return nil
         }
     }
