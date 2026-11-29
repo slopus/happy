@@ -23,4 +23,7 @@ extension TextStyles {
     /// A Happy Cloud step's lines: a slide's, and what the step asks for
     /// stays in sight.
     public static let cloudStageBody = startSlideBody
+    /// A sign-in button's words on Happy Cloud's welcome: the accounts
+    /// service's 17 semibold on 22.
+    public static let cloudProviderButton = TextStyle(.semiBold, size: 17, lineHeight: 22)
 }

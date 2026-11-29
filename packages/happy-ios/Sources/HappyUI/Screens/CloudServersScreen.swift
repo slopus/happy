@@ -358,10 +358,12 @@ private func dressCloudScreen(_ controller: UIViewController, gradient: GrainGra
 /// Continue with Google under it, and Sign in with GitHub under them where
 /// Use Happy Cloud is (`CloudWelcomeLayout`).
 ///
-/// - Sign in with Apple: Apple's own button, Sign in with Apple, then
-///   `POST /v1/auth/native`.
-/// - Continue with Google: Google's button (`CloudGoogleButton`), Google's
-///   own sign-in, then `POST /v1/auth/native` the same way.
+/// The four are one set of pills (`CloudProviderButton`), the accounts
+/// service's sign-in page's, their marks in one column.
+///
+/// - Sign in with Apple: Sign in with Apple, then `POST /v1/auth/native`.
+/// - Continue with Google: Google's own sign-in, then `POST /v1/auth/native`
+///   the same way.
 /// - Sign in with GitHub: the accounts service's authorization request
 ///   with `provider=github`, which goes straight to GitHub, in the app's
 ///   own browser sheet.
@@ -388,15 +390,16 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
     private let scroll = UIScrollView()
     let drift = SetupDriftView(scenes: CloudWelcomeViewController.drift)
     let gallery = StartGalleryView(slides: CloudWelcomeViewController.slides, interval: CloudWelcomeViewController.advanceInterval)
-    private(set) var appleButton: ASAuthorizationAppleIDButton?
-    let google = CloudGoogleButton()
-    let github = RoundButton(title: Strings.CloudConnect.github)
-    let email = RoundButton(title: Strings.CloudEmail.action)
+    let appleButton = CloudProviderButton(.apple, title: Strings.CloudConnect.apple, identifier: "cloud-apple")
+    let google = CloudProviderButton(.google, title: Strings.CloudConnect.google, identifier: "cloud-google")
+    let github = CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: "cloud-github")
+    let email = CloudProviderButton(.email, title: Strings.CloudEmail.action, identifier: "cloud-email")
     let note = StartGalleryView.bodyLabel("")
     private var taps = CloudLogoTaps()
     private var browser: ASWebAuthenticationSession?
     private var apple: CloudApple?
     private var signingInWithGoogle = false
+    private var signingInWithGitHub = false
     /// Where the test account's and email's sign-ins go; the tests' fake
     /// accounts.
     var http: any HTTPTransport = NoRedirectURLSessionTransport()
@@ -407,10 +410,6 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
         note.string = expired ? Strings.CloudConnect.expired : ""
         note.accessibilityIdentifier = "cloud-welcome-note"
         followsTextSize()
-        // Apple's button draws its words at one size whatever the person's
-        // text size, and Google's matches it: GitHub's and email's stay at
-        // theirs too, so the four read as one set and none is cut short.
-        for button in [github, email] { button.traitOverrides.followsTextSize = false }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -426,19 +425,16 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
         scroll.showsVerticalScrollIndicator = false
         scroll.alwaysBounceVertical = false
         view.addSubview(scroll)
-        google.addAction(UIAction { [weak self] _ in Task { await self?.signInWithGoogle() } }, for: .touchUpInside)
-        github.accessibilityIdentifier = "cloud-github"
-        github.action = { [weak self] in await self?.signInWithGitHub() }
-        email.accessibilityIdentifier = "cloud-email"
+        appleButton.onTap = { [weak self] in Task { await self?.signInWithApple() } }
+        google.onTap = { [weak self] in Task { await self?.signInWithGoogle() } }
+        github.onTap = { [weak self] in Task { await self?.signInWithGitHub() } }
         email.onTap = { [weak self] in
             guard let self else { return }
             say(nil)
             CloudScreens.pushTyping(CloudEmailViewController(context: context, http: http), on: navigationController)
         }
         gallery.onArtTap = { [weak self] in self?.logoTapped(at: Date()) }
-        for subview in [gallery, note, google, github, email] as [UIView] { scroll.addSubview(subview) }
-        updateAppleButton()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateAppleButton() }
+        for subview in [gallery, note, appleButton, google, github, email] as [UIView] { scroll.addSubview(subview) }
     }
 
     /// Back from a step that was typing, the keyboard goes down with the
@@ -460,19 +456,6 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
         drift.isRunning = false
     }
 
-    /// Apple's button in the style that stands out on the gradient: black
-    /// on the light one, white on the dark.
-    private func updateAppleButton() {
-        appleButton?.removeFromSuperview()
-        let button = ASAuthorizationAppleIDButton(authorizationButtonType: .signIn,
-                                                  authorizationButtonStyle: traitCollection.userInterfaceStyle == .dark ? .white : .black)
-        button.accessibilityIdentifier = "cloud-apple"
-        button.addAction(UIAction { [weak self] _ in Task { await self?.signInWithApple() } }, for: .touchUpInside)
-        scroll.addSubview(button)
-        appleButton = button
-        view.setNeedsLayout()
-    }
-
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         // The first screen's safe area: without this one's bar, which sits over its top row.
@@ -480,20 +463,15 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
         if let bar = navigationController?.navigationBar, !bar.isHidden {
             insets.top = max(0, insets.top - bar.frame.height)
         }
-        // GitHub's and email's as wide as their labels, Google's as its "G"
-        // and words; Apple's as tall, all as wide as the widest.
-        let metrics = RoundButtonMetrics.of(github.size)
-        func measured(_ button: RoundButton) -> CGSize {
-            let label = button.label.measurable.size(fitting: .greatestFiniteMagnitude)
-            return CGSize(width: ceil(label.width) + metrics.paddingHorizontal * 2, height: button.layout(width: StartLayout.Metrics.buttonMinWidth).size.height)
-        }
+        // Each as wide as its mark and words, all as wide as the widest, so
+        // their marks stand in one column.
         let layout = CloudWelcomeLayout(
             size: view.bounds.size,
             safeArea: LayoutInsets(insets),
-            button: CGSize(width: 0, height: metrics.height),
-            google: CGSize(width: google.sizeThatFits(.zero).width, height: metrics.height),
-            secondary: measured(github),
-            tertiary: measured(email),
+            button: appleButton.sizeThatFits(.zero),
+            google: google.sizeThatFits(.zero),
+            secondary: github.sizeThatFits(.zero),
+            tertiary: email.sizeThatFits(.zero),
             note: note.string.isEmpty ? nil : note.measurable,
             noteRoom: CloudStageViewController.statusRoom,
             slides: gallery.slides,
@@ -504,8 +482,7 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
         gallery.setLayoutFrame(layout.start.gallery)
         gallery.apply(layout.start)
         note.setLayoutFrame(layout.note)
-        appleButton?.setLayoutFrame(layout.button)
-        appleButton?.cornerRadius = layout.button.height / 2
+        appleButton.setLayoutFrame(layout.button)
         google.setLayoutFrame(layout.google)
         github.setLayoutFrame(layout.secondary)
         email.setLayoutFrame(layout.tertiary)
@@ -571,6 +548,9 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
     /// account can be picked, and iOS asks no "wants to use … to sign in"
     /// first. Passwords and passkeys still fill.
     private func signInWithGitHub() async {
+        guard !signingInWithGitHub else { return }
+        signingInWithGitHub = true
+        defer { signingInWithGitHub = false }
         say(nil)
         do {
             let request = try CloudAccount.request(provider: "github")
@@ -1203,76 +1183,104 @@ enum CloudGoogle {
     static func handle(_ url: URL) -> Bool { GIDSignIn.sharedInstance.handle(url) }
 }
 
-/// Continue with Google, by Google's branding guidelines: its standard "G"
-/// and its words on Google's light button where Apple's is black, and on
-/// its dark one where Apple's is white (`Palette.google*`), the pill and
-/// the words' size and weight Apple's (`GoogleButtonLayout`).
-final class CloudGoogleButton: UIControl {
-    private let mark = GoogleMarkView()
-    private let label = UILabel()
+/// One of the welcome's four sign-in buttons, the accounts service's
+/// pill (`choose` in happy-accounts' pages.rs): `Palette.cloudPill` with a
+/// 1 border, the provider's mark, then its words in the gradient's ink,
+/// laid out by `CloudProviderButtonLayout` so the four marks stand in one
+/// column. Sign in with Apple's own: the Apple logo and Apple's words.
+final class CloudProviderButton: UIControl {
+    let provider: CloudSignInProvider
+    let label = StyledLabel(style: TextStyles.cloudProviderButton, color: Palette.startText, lines: 1)
+    let mark: CloudProviderMarkView
+    var onTap: (() -> Void)?
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        accessibilityIdentifier = "cloud-google"
+    init(_ provider: CloudSignInProvider, title: String, identifier: String) {
+        self.provider = provider
+        mark = CloudProviderMarkView(provider.mark)
+        super.init(frame: .zero)
+        accessibilityIdentifier = identifier
         isAccessibilityElement = true
-        accessibilityLabel = Strings.CloudConnect.google
+        accessibilityLabel = title
         accessibilityTraits = .button
         layer.borderWidth = 1
         layer.cornerCurve = .continuous
-        label.text = Strings.CloudConnect.google
-        label.font = .systemFont(ofSize: 19, weight: .medium)
-        label.lineBreakMode = .byTruncatingTail
+        label.string = title
         for view in [mark, label] as [UIView] {
             view.isUserInteractionEnabled = false
             addSubview(view)
         }
+        // A pill of one height keeps its words at their size, as Apple's
+        // own button does, so none is cut short.
+        traitOverrides.followsTextSize = false
         applyColors()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        addTarget(self, action: #selector(tapped), for: .touchUpInside)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
+    @objc func tapped() { onTap?() }
+
+    /// Pressed: the page's hover colours and its 0.99.
     override var isHighlighted: Bool {
-        didSet { alpha = isHighlighted ? 0.7 : 1 }
+        didSet {
+            applyColors()
+            transform = isHighlighted ? CGAffineTransform(scaleX: 0.99, y: 0.99) : .identity
+        }
     }
 
     private func applyColors() {
-        backgroundColor = UIColor(Palette.googleButtonFill).resolvedColor(with: traitCollection)
-        layer.borderColor = UIColor(Palette.googleButtonStroke).resolvedColor(with: traitCollection).cgColor
-        label.textColor = UIColor(Palette.googleButtonText)
+        backgroundColor = UIColor(isHighlighted ? Palette.cloudPillPressed : Palette.cloudPill).resolvedColor(with: traitCollection)
+        layer.borderColor = UIColor(isHighlighted ? Palette.cloudPillLinePressed : Palette.cloudPillLine).resolvedColor(with: traitCollection).cgColor
     }
 
-    private var labelSize: CGSize { label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)) }
+    private var labelSize: CGSize { label.measurable.size(fitting: .greatestFiniteMagnitude) }
 
     override func sizeThatFits(_ size: CGSize) -> CGSize {
-        CGSize(width: GoogleButtonLayout.width(label: labelSize), height: size.height)
+        CGSize(width: CloudProviderButtonLayout.width(label: labelSize), height: CloudProviderButtonLayout.Metrics.height)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         layer.cornerRadius = bounds.height / 2
-        let layout = GoogleButtonLayout(size: bounds.size, label: labelSize)
+        let layout = CloudProviderButtonLayout(size: bounds.size, label: labelSize)
         mark.setLayoutFrame(layout.mark)
         label.setLayoutFrame(layout.label)
     }
 }
 
-/// Google's "G" (`GoogleMark`), aspect-fit.
-final class GoogleMarkView: UIView {
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+/// A sign-in's mark (`CloudProviderMark`) in its square: filled, or
+/// outlined with round ends, the ink resolved for light or dark.
+final class CloudProviderMarkView: UIView {
+    let mark: CloudProviderMark
+
+    init(_ mark: CloudProviderMark) {
+        self.mark = mark
+        super.init(frame: .zero)
         isOpaque = false
         contentMode = .redraw
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.setNeedsDisplay() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     override func draw(_ rect: CGRect) {
         guard let context = UIGraphicsGetCurrentContext() else { return }
-        for layer in GoogleMark.graphic.fitted(into: bounds) {
+        let target = mark.rect(in: bounds)
+        let scale = target.width / mark.graphic.viewBox.width
+        for layer in mark.graphic.fitted(into: target) {
+            let color = UIColor(layer.color).resolvedColor(with: traitCollection).cgColor
             context.addPath(layer.path.cgPath)
-            context.setFillColor(UIColor(layer.color).cgColor)
-            context.fillPath()
+            if let stroke = mark.stroke {
+                context.setStrokeColor(color)
+                context.setLineWidth(stroke * scale)
+                context.setLineCap(.round)
+                context.setLineJoin(.round)
+                context.strokePath()
+            } else {
+                context.setFillColor(color)
+                context.fillPath()
+            }
         }
     }
 }

@@ -1,20 +1,24 @@
 import Foundation
 
-// Happy Cloud's welcome: Continue with Google in Google's own colours
-// (developers.google.com/identity/branding-guidelines), its light theme
-// where Apple's button is black and its dark theme where Apple's is white.
+// Happy Cloud's welcome: its four sign-in buttons are the accounts
+// service's pills (`choose` in happy-accounts' pages.rs, `--pill*`), one
+// look for all of them on the gradient, the words in `startText`.
 
 extension Palette {
-    public static let googleButtonFill = ColorToken("#FFFFFF", "#131314")
-    public static let googleButtonStroke = ColorToken("#747775", "#8E918F")
-    public static let googleButtonText = ColorToken("#1F1F1F", "#E3E3E3")
+    /// White at 80% on the light gradient, #18152C at 82% on the dark.
+    public static let cloudPill = ColorToken("#FFFFFFCC", "#18152CD1")
+    /// Its 1 border: the ink at 18%, white at 20%.
+    public static let cloudPillLine = ColorToken("#14112E2E", "#FFFFFF33")
+    /// Pressed, the web's hover.
+    public static let cloudPillPressed = ColorToken("#FFFFFF", "#2C284AEB")
+    public static let cloudPillLinePressed = ColorToken("#14112E66", "#FFFFFF70")
     /// The "G"'s four colours, the same on both themes.
     public static let googleBlue = ColorToken("#4285F4")
     public static let googleGreen = ColorToken("#34A853")
     public static let googleYellow = ColorToken("#FBBC05")
     public static let googleRed = ColorToken("#EA4335")
 
-    public static let google: [ColorToken] = [
-        googleButtonFill, googleButtonStroke, googleButtonText, googleBlue, googleGreen, googleYellow, googleRed,
+    public static let cloud: [ColorToken] = [
+        cloudPill, cloudPillLine, cloudPillPressed, cloudPillLinePressed, googleBlue, googleGreen, googleYellow, googleRed,
     ]
 }
