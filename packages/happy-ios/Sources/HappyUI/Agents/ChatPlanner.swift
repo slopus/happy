@@ -211,7 +211,7 @@ actor ChatPlanner {
             return item.pieces.isEmpty ? Self.tool(tool, id: item.id, key: key) : Self.toolResult(tool, item: item, key: key, syntax: syntax, proposals: proposals)
         case .turnEnd(let ended): return Self.turnEnd(ended, id: item.id, key: key, copied: copied)
         case .trace(let trace): return Self.trace(trace, id: item.id, key: key)
-        case .question(let ask): return ask.line ? Self.questionLine(ask, id: item.id, key: key) : Self.question(ask, id: item.id, key: key)
+        case .question(let ask): return Self.question(ask, id: item.id, key: key)
         case .section(let section): return Self.section(section, id: item.id, key: key)
         default: break
         }

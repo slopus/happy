@@ -141,14 +141,4 @@ final class TurnLayoutsTests: XCTestCase {
         XCTAssertEqual(layout.button, CGRect(x: 318, y: 161, width: 60, height: 28))
         XCTAssertEqual(layout.size.height, 201)
     }
-
-    func testAnAnsweredQuestionShowsWhatWasAnswered() {
-        let layout = QuestionLayout(width: 390, prompts: [prompt([.init(label: height(20))]), prompt([.init(label: height(20), description: height(16))])], buttonLabel: nil)
-        XCTAssertNil(layout.button)
-        XCTAssertEqual(layout.prompts[0].choices[0], .init(frame: CGRect(x: 4, y: 60, width: 382, height: 30), box: nil, label: CGRect(x: 16, y: 65, width: 358, height: 20), description: nil))
-        // The next prompt 8 under the last answer.
-        XCTAssertEqual(layout.prompts[1].header.minY, 90 + 8 + 6)
-        XCTAssertEqual(layout.prompts[1].choices[0].frame, CGRect(x: 4, y: 150, width: 382, height: 46))
-        XCTAssertEqual(layout.size.height, 204)
-    }
 }

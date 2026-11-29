@@ -275,7 +275,7 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
             is ConversationRow.SelfNote -> SelfNoteRow(row, actions, content)
             is ConversationRow.Failure -> FailureRow(row, actions, content)
             is ConversationRow.Undisplayable -> UndisplayableRow(row, actions, content)
-            is ConversationRow.Ask -> if (row.line) AnsweredLine(row, content) else AskRow(row, actions.asks, content)
+            is ConversationRow.Ask -> AskRow(row, actions.asks, content)
             is ConversationRow.TurnEnd -> TurnEndRow(row, content)
             is ConversationRow.Trace -> TraceRow(row, actions.onToggleTurn, content)
             is ConversationRow.Notice -> Text(

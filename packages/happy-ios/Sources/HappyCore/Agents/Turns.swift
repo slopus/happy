@@ -99,10 +99,6 @@ extension ChatItem {
         /// The options the person ticked, not yet sent, by prompt ID: the
         /// screen's own, set on the item before it is planned.
         public var picked: [String: [String]] = [:]
-        /// Answered, it is one grey line rather than its card (Group tool
-        /// calls, `ToolSections`).
-        public var line = false
-
         public init(question: AgentWire.Question, phase: Phase) {
             self.question = question
             self.phase = phase
@@ -248,7 +244,8 @@ public enum TurnFold {
             // A placeholder stays where it is: the message it stands for may not be a step.
             case .turnEnd, .user, .collaborator, .own, .failure, .trace, .unreadable: return true
             case .tool(let tool): return tool.isResult
-            case .question(let ask): return ask.phase != .answered
+            // Answered, a question stays as it was filled in: it never folds away.
+            case .question: return true
             case .agent, .section: return false
             }
         }
@@ -287,7 +284,7 @@ public enum TurnFold {
 
 /// Group tool calls (desktop's `conversationToolSections`): each run of
 /// one-line tool calls is one row, its first call's, drawing the run as one
-/// line (`ChatItem.Section`), and an answered question is one line too.
+/// line (`ChatItem.Section`).
 /// Applied before `TurnFold`, which folds a section as the step it is.
 ///
 /// Which calls a section holds is read from the items alone. A call that
@@ -307,9 +304,6 @@ public enum ToolSections {
     public struct Memory: Equatable, Sendable {
         /// The sections seen to end, by row ID.
         public var ended: Set<String> = []
-        /// The questions seen waiting: answered here, each stays its card
-        /// until the screen is opened again, so nothing above it moves.
-        public var asked: Set<String> = []
 
         public init() {}
     }
@@ -326,7 +320,7 @@ public enum ToolSections {
         while index < items.count {
             let lead = items[index]
             guard joins(lead), !opened.contains(lead.turn ?? "") else {
-                result.append(line(lead, memory: &memory))
+                result.append(lead)
                 index += 1
                 continue
             }
@@ -361,19 +355,6 @@ public enum ToolSections {
         case .user: nil
         default: item.madeAt
         }
-    }
-
-    /// An answered question as one line, unless it was seen waiting here.
-    static func line(_ item: ChatItem, memory: inout Memory) -> ChatItem {
-        guard case .question(var ask) = item.role else { return item }
-        guard ask.phase == .answered else {
-            memory.asked.insert(item.id)
-            return item
-        }
-        guard !memory.asked.contains(item.id) else { return item }
-        ask.line = true
-        // Read from nothing but the item: made again, the same making.
-        return item.derived(3) { $0.role = .question(ask) }
     }
 }
 

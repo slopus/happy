@@ -8,11 +8,10 @@ import Foundation
 extension Palette {
     /// `--activity-failed-line`: 40% `--status-error` into `--text`.
     public static let activityFailedLine = ColorToken("#661812", "#FFB5B0")
-    /// `--surface-selected`, which a picked option and an answer are washed in.
+    /// `--surface-selected`, which a picked option is washed in.
     public static let questionSelected = ColorToken("#EAEAEA", "#2C2C2E")
-    /// How much of it: a picked option (72%) and an answer (58%).
+    /// How much of it (72%).
     public static let questionPickedAlpha: CGFloat = 0.72
-    public static let questionAnsweredAlpha: CGFloat = 0.58
     /// A ticked checkbox's check (`--button-primary-tint`).
     public static let questionCheck = ColorToken("#FFFFFF")
     /// `--input-background`, an empty checkbox's fill.
@@ -20,7 +19,7 @@ extension Palette {
     /// The secondary button's fill (`--surface-high`) and border (`--divider`).
     public static let questionButton = ColorToken("#F8F8F8", "#171717")
     public static let questionButtonBorder = ColorToken("#EAEAEA", "#292929")
-    /// A disabled button, and options while the answer is on its way.
+    /// A disabled button, and options once the answer is on its way.
     public static let questionDisabledAlpha: CGFloat = 0.48
     public static let questionPendingAlpha: CGFloat = 0.55
 }
@@ -38,7 +37,6 @@ extension ChatTextStyles {
     public static let questionPrompt = ChatTextStyle(.figtree(.medium), size: 15, lineHeight: 22)
     public static let questionOption = ChatTextStyle(.figtree(.regular), size: 14, lineHeight: 19)
     public static let questionDescription = ChatTextStyle(.figtree(.regular), size: 12, lineHeight: 16)
-    public static let questionAnswer = ChatTextStyle(.figtree(.medium), size: 14, lineHeight: 20)
     /// A small button's label (13 bold at the small size's 12).
     public static let questionButton = ChatTextStyle(.figtree(.bold), size: 12, lineHeight: 16, letterSpacing: 0.12)
 }

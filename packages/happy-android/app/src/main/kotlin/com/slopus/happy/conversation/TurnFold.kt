@@ -50,7 +50,8 @@ object TurnFold {
     private fun keeps(row: ConversationRow, grouped: Boolean): Boolean = when (row) {
         is ConversationRow.Text, is ConversationRow.Reasoning -> false
         is ConversationRow.Tool -> if (grouped) !ToolSections.joins(row) else row.tool.isResult
-        is ConversationRow.Ask -> row.phase != AskPhase.Answered
+        // Answered, a question stays as it was filled in: it never folds away.
+        is ConversationRow.Ask -> true
         else -> true
     }
 

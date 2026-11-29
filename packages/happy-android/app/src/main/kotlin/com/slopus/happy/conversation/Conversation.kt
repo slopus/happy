@@ -1819,11 +1819,7 @@ class Conversation(
         if (grouped) {
             // What follows the work (a person's sends) ends none of it: their rows come after.
             val sections = ToolSections.group(rows, working, sectionsEnded, apart) { row -> messages[row.key.substringBeforeLast(':')]?.createdAt?.takeIf { it > 0 } }
-            // With nothing to group, sections is the original list of rows.
-            rows = sections.mapTo(ArrayList(sections.size)) { row ->
-                // A question answered before this showed it is one line; one that settled here stays the card it was.
-                if (row is ConversationRow.Ask && row.phase == AskPhase.Answered && row.question.id !in answered) row.copy(line = true) else row
-            }
+            rows = ArrayList(sections)
         }
         for (id in pending) messages[id]?.let { rows += sentAt(builder.rows(it, agentId, parentAgentId, false)) }
         for (send in outgoing) {

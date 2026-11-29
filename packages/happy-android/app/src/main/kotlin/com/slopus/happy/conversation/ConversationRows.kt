@@ -187,14 +187,12 @@ sealed interface ConversationRow {
     /**
      * A question the agent asked (iOS 7f6355041 `ChatItem.Ask`): waiting, it
      * is pinned to the transcript's end; answered, it stays in its turn where
-     * it was asked, saying what was answered.
+     * it was asked, the form as it was filled in.
      */
     data class Ask(
         override val key: String,
         val question: Question,
         val phase: AskPhase,
-        /** Answered before this conversation showed it, under Group tool calls: one grey line, not the card. */
-        val line: Boolean = false,
     ) : ConversationRow
 
     /**

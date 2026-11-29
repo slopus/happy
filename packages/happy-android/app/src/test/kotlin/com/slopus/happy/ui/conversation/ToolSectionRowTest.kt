@@ -10,8 +10,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.Presentation
-import com.slopus.happy.conversation.Question
-import com.slopus.happy.conversation.AskPhase
 import com.slopus.happy.conversation.ToolUse
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertDp
@@ -31,8 +29,7 @@ import org.robolectric.annotation.GraphicsMode
  * A tool section's line ([ToolSectionRow], desktop's `AgentToolSection`):
  * [ToolLine]'s 32 whether it shows a running call, an ended run's summary
  * or a run of one call, so nothing around it moves as it changes. Narrow,
- * the summary's kinds give way and its duration stays whole. An answered
- * question's line ([AnsweredLine]) is the same 32.
+ * the summary's kinds give way and its duration stays whole.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -66,11 +63,5 @@ class ToolSectionRowTest {
         val summary = rule.node(ToolSectionTags.SUMMARY).bounds
         assertTrue("duration $duration inside summary $summary", duration.right <= summary.right - 16.dp + 0.5.dp)
         assertTrue("duration $duration whole", duration.right - duration.left > 40.dp)
-    }
-
-    @Test fun anAnsweredQuestionIsOneLine() {
-        val question = Question("q1", "answered", null, listOf(Question.Prompt("ci", "CI retries", "Retry?", false, listOf(Question.Option("No", null)), null)), null, false, mapOf("ci" to listOf("No")))
-        rule.setHappyContent { AnsweredLine(ConversationRow.Ask("ask:q1", question, AskPhase.Answered, line = true)) }
-        rule.node(ToolSectionTags.ANSWERED).bounds.let { assertDp("answered", 32.dp, it.bottom - it.top) }
     }
 }
