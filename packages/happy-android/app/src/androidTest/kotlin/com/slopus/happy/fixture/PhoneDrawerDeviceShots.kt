@@ -11,7 +11,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -29,7 +28,6 @@ import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.ConversationKind
-import com.slopus.happy.R
 import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.ui.SettingsRoute
 import com.slopus.happy.ui.connection.AgentConnectionSettingsScreen
@@ -40,17 +38,19 @@ import com.slopus.happy.ui.settings.AboutInfo
 import com.slopus.happy.ui.settings.SettingsProfile
 import androidx.compose.ui.test.performScrollTo
 import com.slopus.happy.ui.RetainedNavHost
+import com.slopus.happy.artifacts.ArtifactCatalogFeed
+import com.slopus.happy.artifacts.ArtifactSummary
 import com.slopus.happy.ui.artifacts.AgentArtifactsRoute
-import com.slopus.happy.ui.artifacts.PlaceScaffold
+import com.slopus.happy.ui.artifacts.ArtifactsScreen
+import com.slopus.happy.ui.artifacts.ArtifactsTags
+import com.slopus.happy.ui.monitor.SystemMonitorTags
 import com.slopus.happy.ui.backStackEntries
 import com.slopus.happy.ui.backdrop
-import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.connection.AgentDrawer
 import com.slopus.happy.ui.connection.AgentDrawerItems
 import com.slopus.happy.ui.connection.AgentDrawerTags
 import com.slopus.happy.ui.connection.AgentHomeActions
 import com.slopus.happy.ui.connection.AgentHomeScreen
-import com.slopus.happy.ui.connection.BarIconButton
 import com.slopus.happy.ui.connection.panelKey
 import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.AccountMenuEntry
@@ -71,15 +71,18 @@ import java.io.File
 
 /**
  * An agent connection's phone drawer on a device: home (bots and tasks
- * alone, the account's picture at the bar's start, which opens the drawer), the drawer open over it, Documents picked
- * from it (the stack's new root, its back the drawer's button), and the
- * drawer again with Documents lit; Settings picked from it, scrolled to
- * its Plugins row (last in Agents; Plugins stays in the drawer too), and
- * the drawer over it with Settings lit. The real drawer, home, list and
+ * alone, the account's picture at the bar's start, which opens the drawer), the drawer open over it, Artifacts picked
+ * from it (the stack's new root, its back the drawer's button; documents,
+ * todo lists and calendars among them, and its New menu), and the
+ * drawer again with Artifacts lit; Settings picked from it, scrolled to
+ * its Plugins row (last in Agents; Plugins stays in the drawer too) and
+ * its System monitor row (Server), and the drawer over it with Settings lit. The real drawer, home, list and
  * [MainPanel] drawer opener as `TabletShell` and `AgentDrawerHost` put
  * them together, over made-up rows. Shots go to the app's external files
  * under `phone-drawer/<screen>-<theme>.png`. Run on an assigned emulator.
  */
+private const val NOW = 1_780_000_000_000L
+
 @RunWith(AndroidJUnit4::class)
 class PhoneDrawerDeviceShots {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
@@ -95,7 +98,6 @@ class PhoneDrawerDeviceShots {
             AgentFeedRow.Feed(2),
             AgentFeedRow.Artifacts,
             AgentFeedRow.Plugins,
-            AgentFeedRow.Surface("vault", "Company Drive", "vault"),
             AgentFeedRow.Conversation("chief", "Chief of Staff", ConversationKind.Bot, 0, seed = "chief", happy = true),
             AgentFeedRow.Section(AgentFeedSection.Bots),
             AgentFeedRow.Conversation("bot-1", "Release captain", ConversationKind.Bot, 0, seed = "bot-1"),
@@ -108,6 +110,22 @@ class PhoneDrawerDeviceShots {
             AgentFeedRow.Conversation("proj-1", "Android home feed", ConversationKind.Project, 1),
         ),
     )
+    /** Documents, todo lists and calendars among the other artifacts (desktop 52d4dab55); a "document" is a File. */
+    private val artifacts = ArtifactCatalogFeed.State(
+        items = listOf(
+            summary("d1", "rich_document", "Launch plan", 1),
+            summary("t1", "todo", "Groceries", 2),
+            summary("c1", "calendar", "Team calendar", 3),
+            summary("m1", "markdown", "Release notes", 26),
+            summary("h1", "html", "Countdown", 30),
+            summary("f1", "document", "Budget 2027.pdf", 75),
+        ),
+        loaded = true,
+    )
+
+    private fun summary(id: String, type: String, title: String, hoursAgo: Int) =
+        ArtifactSummary(id, type, title, 1, null, createdAt = NOW - hoursAgo * 3_600_000L, updatedAt = NOW - hoursAgo * 3_600_000L)
+
     private val accounts = AccountMenu(listOf(AccountMenuEntry("fx-connection", "Studio", agent = true, active = true)))
 
     @Test fun light() = walk(dark = false)
@@ -150,15 +168,11 @@ class PhoneDrawerDeviceShots {
                         CompositionLocalProvider(LocalMainPanel provides panel) {
                             RetainedNavHost(nav, HomeRoute, rememberNavMotion(), modifier = androidx.compose.ui.Modifier.backdrop(nav)) {
                                 page<HomeRoute> { AgentHomeScreen("Studio", feed, AgentLinkStatus.Connected, accounts, AgentHomeActions({}, {}, {}, {}, {}, {})) }
-                                page<AgentArtifactsRoute> {
-                                    PlaceScaffold(stringResource(R.string.artifacts_title), { nav.popBackStack() }, tag = "artifacts.screen", actions = {
-                                        BarIconButton(Ionicon.Add, stringResource(R.string.artifact_new), {})
-                                    }) {}
-                                }
+                                page<AgentArtifactsRoute> { ArtifactsScreen(artifacts, { nav.popBackStack() }, {}, clock = { NOW }, onNew = { _, _ -> }) }
                                 page<SettingsRoute> {
                                     AgentConnectionSettingsScreen(
                                         SettingsProfile("fx-connection", "Studio", "Happy Agent · Connected"), accounts,
-                                        AgentSettingsActions(onDataStorage = {}, onSharing = {}, onAgents = {}, onProviders = {}, onUsage = {}, onPlugins = {}),
+                                        AgentSettingsActions(onDataStorage = {}, onSharing = {}, onAgents = {}, onProviders = {}, onUsage = {}, onPlugins = {}, onMembers = {}, onSystemMonitor = {}),
                                         AboutInfo("1.8.0 (412)"), person = AgentPerson("Alex Rivera"),
                                     )
                                 }
@@ -173,12 +187,17 @@ class PhoneDrawerDeviceShots {
         capture("drawer-on-home-$theme")
         rule.onNode(hasTestTag(AgentDrawerTags.item(MainPanelKey.ARTIFACTS))).performClick()
         capture("artifacts-from-drawer-$theme")
+        rule.onNode(hasTestTag(ArtifactsTags.NEW)).performClick()
+        capture("artifacts-new-menu-$theme")
+        device.pressBack()
         drawerButton().performClick()
         capture("drawer-on-artifacts-$theme")
         rule.onNode(hasTestTag(AgentDrawerTags.SETTINGS)).performClick()
         capture("settings-from-drawer-$theme")
         rule.onNode(hasTestTag(PluginsTags.ROW)).performScrollTo()
         capture("settings-plugins-$theme")
+        rule.onNode(hasTestTag(SystemMonitorTags.ROW)).performScrollTo()
+        capture("settings-system-monitor-$theme")
         drawerButton().performClick()
         capture("drawer-on-settings-$theme")
         rule.onNode(hasTestTag(AgentDrawerTags.item(AgentDrawerItems.HOME))).performClick()
