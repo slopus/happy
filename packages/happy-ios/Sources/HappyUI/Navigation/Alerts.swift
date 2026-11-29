@@ -35,6 +35,7 @@ public enum Alerts {
         placeholder: String? = nil,
         text: String? = nil,
         keyboard: UIKeyboardType = .URL,
+        capitalization: UITextAutocapitalizationType = .none,
         confirmTitle: String,
         on controller: UIViewController
     ) async -> String? {
@@ -43,7 +44,7 @@ public enum Alerts {
             alert.addTextField { field in
                 field.placeholder = placeholder
                 field.text = text
-                field.autocapitalizationType = .none
+                field.autocapitalizationType = capitalization
                 field.autocorrectionType = .no
                 field.keyboardType = keyboard
             }

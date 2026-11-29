@@ -58,6 +58,11 @@ public struct Permissions: Decodable, Equatable, Sendable {
         case poolsManage = "pools.manage"
         /// The server's instructions and security policy (`PolicyDocument`).
         case policyEdit = "policy.edit"
+        /// Making, renaming and deleting teams, and who is in them.
+        case teamsManage = "teams.manage"
+        /// Invites, taking people off the server; an owner also gives and
+        /// takes the owner flag.
+        case membersManage = "members.manage"
     }
 
     public static let refreshEvents = ["team.", "member.updated", "member.removed", "role."]

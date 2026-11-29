@@ -133,7 +133,7 @@ final class CloudMetadataViewController: SettingsPageViewController {
         }
     }
 
-    private static func tile(_ color: String) -> SettingsRow.Tile {
+    static func tile(_ color: String) -> SettingsRow.Tile {
         let hex: String
         switch color {
         case "red": hex = "#DC2626"

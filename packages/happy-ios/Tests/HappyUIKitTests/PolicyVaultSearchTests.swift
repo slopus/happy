@@ -18,7 +18,8 @@ final class PolicyVaultSearchTests: XCTestCase {
         XCTAssertTrue(SettingsIndex.computer(isCloud: false).contains { $0.id == "hide-projects" })
         let cloud = SettingsIndex.computer(isCloud: true, computeAvailable: true).map(\.id)
         XCTAssertEqual(cloud.filter { ["computes", "zones", "secrets", "usage"].contains($0) }, ["computes", "zones", "secrets", "usage"])
-        XCTAssertEqual(cloud.filter { !["computes", "zones", "secrets"].contains($0) }, SettingsIndex.computer.filter { $0.id != "hide-projects" }.map(\.id))
+        XCTAssertEqual(cloud.filter { ["members", "teams", "privacy-settings"].contains($0) }, ["members", "teams", "privacy-settings"], "the Server group sits above Privacy")
+        XCTAssertEqual(cloud.filter { !["computes", "zones", "secrets", "members", "teams"].contains($0) }, SettingsIndex.computer.filter { $0.id != "hide-projects" }.map(\.id))
     }
 }
 #endif

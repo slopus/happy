@@ -5,8 +5,8 @@ import HappyWire
 /// links") goes on this phone: the app's own page where it has one, a
 /// Happy Cloud server's web settings for the rest, and nothing on any
 /// other connection. Opening one only navigates. Android maps the pages
-/// the same way, but for Sharing and Members, which it has screens for
-/// and this app doesn't.
+/// the same way, but for Sharing, which it has a screen for and this app
+/// doesn't.
 public enum SettingsLinkPlace: Equatable, Sendable {
     /// The connection's Settings.
     case general
@@ -19,6 +19,9 @@ public enum SettingsLinkPlace: Equatable, Sendable {
     case computes
     case zones
     case secrets
+    /// Happy Cloud's Members and Teams (`roles`, the page's old name).
+    case members
+    case teams
     /// The page in the web app, in the system browser.
     case web(URL)
     /// A Happy Cloud server's AI providers: the list, the chooser or one
@@ -41,6 +44,8 @@ public enum SettingsLinkPlace: Equatable, Sendable {
         case .computes: return cloud ? .computes : nil
         case .zones, .permissions: return cloud ? .zones : nil
         case .secrets: return cloud ? .secrets : nil
+        case .members: return cloud ? .members : HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
+        case .roles: return cloud ? .teams : HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
         default: return HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
         }
     }
