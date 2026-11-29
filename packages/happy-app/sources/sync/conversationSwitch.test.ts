@@ -366,6 +366,56 @@ it('recovers a bound but never-sent launch only with daemon proof that all targe
     expect(mock.sessions.target.metadata!.conversationRootSessionId).toBeUndefined();
 });
 
+it.each(['archived', 'archiveRequested'] as const)('cancels an unsent %s candidate without relinking or restoring it', async lifecycleState => {
+    await claimConversationSwitch(record);
+    mock.sessions.target.metadata!.lifecycleState = lifecycleState;
+    mock.delivery.mockResolvedValue(false);
+    mock.update.mockClear();
+    mock.cancel.mockImplementation(async () => {
+        expect(mock.update).not.toHaveBeenCalled();
+        expect(mock.sessions.target.metadata!.lifecycleState).toBe(lifecycleState);
+        return { success: true, cancelled: true, targetSessionId: 'target' };
+    });
+    await expect(recoverConversationSwitch('root')).resolves.toBe(true);
+    expect(mock.cancel).toHaveBeenCalledTimes(1);
+    expect(mock.sessions.root.metadata!.conversationSwitch).toBeUndefined();
+    expect(mock.sessions.target.metadata!.conversationRootSessionId).toBeUndefined();
+    expect(mock.sessions.target.metadata!.lifecycleState).toBe(lifecycleState);
+    expect(mock.sessions.root.metadata!.conversationActiveSessionId).toBeUndefined();
+});
+
+it.each(['machineId', 'path', 'continuationOfSessionId', 'conversationRootSessionId'])('refuses an archived candidate with foreign %s before cancellation', async field => {
+    await claimConversationSwitch(record);
+    mock.sessions.target.metadata!.lifecycleState = 'archived';
+    Object.assign(mock.sessions.target.metadata!, { [field]: 'foreign' });
+    mock.delivery.mockResolvedValue(false);
+    mock.cancel.mockResolvedValue({ success: true, cancelled: true, targetSessionId: 'target' });
+    await expect(recoverConversationSwitch('root')).rejects.toThrow();
+    expect(mock.cancel).not.toHaveBeenCalled(); expect(mock.delivery).not.toHaveBeenCalled();
+    expect(mock.sessions.root.metadata!.conversationSwitch?.id).toBe(record.requestId);
+});
+
+it('does not publish or unarchive a retired candidate with delivery evidence', async () => {
+    await claimConversationSwitch(record);
+    mock.sessions.target.metadata!.lifecycleState = 'archived';
+    mock.delivery.mockResolvedValue(true);
+    await expect(recoverConversationSwitch('root')).rejects.toThrow('session.agentSwitchUnavailable');
+    expect(mock.cancel).not.toHaveBeenCalled();
+    expect(mock.sessions.root.metadata!.conversationActiveSessionId).toBeUndefined();
+    expect(mock.sessions.root.metadata!.conversationSwitch?.id).toBe(record.requestId);
+    expect(mock.sessions.target.metadata!.lifecycleState).toBe('archived');
+});
+
+it('keeps a retired candidate reserved when daemon observation is still unconfirmed', async () => {
+    await claimConversationSwitch(record);
+    mock.sessions.target.metadata!.lifecycleState = 'archived';
+    mock.delivery.mockResolvedValue(false);
+    mock.cancel.mockResolvedValue({ success: false, error: 'Recorded lifetimes still alive' });
+    await expect(recoverConversationSwitch('root')).rejects.toThrow('Recorded lifetimes still alive');
+    expect(mock.sessions.root.metadata!.conversationSwitch?.id).toBe(record.requestId);
+    expect(mock.sessions.target.metadata!.lifecycleState).toBe('archived');
+});
+
 it.each([false, true])('retains the reservation and reports the actual cancellation failure (bound=%s)', async bound => {
     if (bound) await claimConversationSwitch(record);
     else {
@@ -393,4 +443,47 @@ it.each(['root', 'target'])('does not send or publish a candidate when %s was ar
     expect(() => assertConversationSendAllowed('target', record.requestId)).toThrow('session.agentSwitchUnavailable');
     await expect(commitConversationSwitch(record)).rejects.toThrow('session.agentSwitchUnavailable');
     expect(mock.sessions.root.metadata!.conversationActiveSessionId).toBeUndefined();
+});
+
+it('preserves the active historical source while cancelling its archived candidate', async () => {
+    mock.sessions.source = session('source', { continuationOfSessionId: 'root', conversationRootSessionId: 'root' });
+    mock.sessions.root.metadata!.conversationActiveSessionId = 'source';
+    mock.sessions.target.metadata!.continuationOfSessionId = 'source';
+    const bound = { ...record, sourceId: 'source' };
+    await claimConversationSwitch(bound);
+    mock.sessions.target.metadata!.lifecycleState = 'archived';
+    mock.delivery.mockResolvedValue(false);
+    mock.cancel.mockResolvedValue({ success: true, cancelled: true, targetSessionId: 'target' });
+    await expect(recoverConversationSwitch('root')).resolves.toBe(true);
+    expect(mock.sessions.root.metadata!.conversationActiveSessionId).toBe('source');
+    expect(mock.sessions.source.metadata!.conversationRootSessionId).toBe('root');
+    expect(mock.sessions.target.metadata!.lifecycleState).toBe('archived');
+});
+
+it.each(['foreign', undefined])('requires the bound cancellation ACK to identify its exact target (%s)', async targetSessionId => {
+    await claimConversationSwitch(record);
+    mock.delivery.mockResolvedValue(false);
+    mock.cancel.mockResolvedValue({ success: true, cancelled: true, targetSessionId });
+    await expect(recoverConversationSwitch('root')).rejects.toThrow();
+    expect(mock.sessions.root.metadata!.conversationSwitch?.id).toBe(record.requestId);
+});
+
+it('rechecks the reservation after delivery lookup before requesting cancellation', async () => {
+    await claimConversationSwitch(record);
+    mock.delivery.mockImplementation(async () => {
+        mock.sessions.root.metadata!.conversationSwitch!.sourceSessionId = 'foreign';
+        return false;
+    });
+    mock.cancel.mockResolvedValue({ success: true, cancelled: true, targetSessionId: 'target' });
+    await expect(recoverConversationSwitch('root')).rejects.toThrow('session.agentSwitchChanged');
+    expect(mock.cancel).not.toHaveBeenCalled();
+    expect(mock.sessions.root.metadata!.conversationSwitch!.sourceSessionId).toBe('foreign');
+});
+
+it('does not release a reservation whose source changed during the release CAS', async () => {
+    await claimConversationSwitch(record);
+    mock.update.mockImplementation(async (id, metadata, version, apply) => ({ metadata: apply(id === 'root'
+        ? { ...metadata, conversationSwitch: { ...metadata.conversationSwitch, sourceSessionId: 'foreign' } } : metadata), version: version + 1 }));
+    await expect(releaseConversationSwitch(record)).rejects.toThrow('session.agentSwitchChanged');
+    expect(mock.sessions.root.metadata!.conversationSwitch?.id).toBe(record.requestId);
 });

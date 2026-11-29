@@ -110,20 +110,25 @@ function isCandidateLinked(record: ConversationSwitch, metadata: Metadata | null
         && (!root?.path || metadata.path === root.path);
 }
 
+/** Closing candidates may be inspected for cancellation, never linked for sending. */
+function assertReservedCandidateScope(record: ConversationSwitch, metadata: Metadata, allowClosing = false): void {
+    const root = storage.getState().sessions[record.rootId]?.metadata;
+    const pending = root?.conversationSwitch;
+    if (!root || root.conversationDeletePlan || ['archived', 'archiveRequested'].includes(root.lifecycleState ?? '')) throw unavailable();
+    if (metadata.conversationDeletePlan || (!allowClosing && ['archived', 'archiveRequested'].includes(metadata.lifecycleState ?? ''))) throw unavailable();
+    if ((root.conversationActiveSessionId ?? record.rootId) !== record.sourceId
+        || pending?.id !== record.requestId || pending.sourceSessionId !== record.sourceId
+        || pending.targetSessionId !== record.targetId) throw changed();
+    if (metadata.continuationOfSessionId !== record.sourceId || metadata.conversationActiveSessionId !== undefined
+        || (metadata.conversationRootSessionId && metadata.conversationRootSessionId !== record.rootId)
+        || (root.machineId && metadata.machineId !== root.machineId)
+        || (root.path && metadata.path !== root.path)) throw changed();
+}
+
 /** A candidate becomes a conversation member only after its root reservation is known. */
 async function linkReservedCandidate(record: ConversationSwitch): Promise<void> {
     await update(record.targetId, metadata => {
-        const root = storage.getState().sessions[record.rootId]?.metadata;
-        const pending = root?.conversationSwitch;
-        if (!root || root.conversationDeletePlan || ['archived', 'archiveRequested'].includes(root.lifecycleState ?? '')) throw unavailable();
-        if (metadata.conversationDeletePlan || ['archived', 'archiveRequested'].includes(metadata.lifecycleState ?? '')) throw unavailable();
-        if ((root.conversationActiveSessionId ?? record.rootId) !== record.sourceId
-            || pending?.id !== record.requestId || pending.sourceSessionId !== record.sourceId
-            || pending.targetSessionId !== record.targetId) throw changed();
-        if (metadata.continuationOfSessionId !== record.sourceId || metadata.conversationActiveSessionId !== undefined
-            || (metadata.conversationRootSessionId && metadata.conversationRootSessionId !== record.rootId)
-            || (root.machineId && metadata.machineId !== root.machineId)
-            || (root.path && metadata.path !== root.path)) throw changed();
+        assertReservedCandidateScope(record, metadata);
         return metadata.conversationRootSessionId === record.rootId ? metadata : { ...metadata, conversationRootSessionId: record.rootId };
     });
 }
@@ -308,7 +313,7 @@ export async function releaseConversationSwitch(record: ConversationSwitch): Pro
     await update(record.rootId, metadata => {
         const pending = metadata.conversationSwitch;
         if (!pending || pending.id !== record.requestId) return metadata;
-        if (pending.targetSessionId !== record.targetId
+        if (pending.targetSessionId !== record.targetId || pending.sourceSessionId !== record.sourceId
             || (metadata.conversationActiveSessionId ?? record.rootId) !== record.sourceId) throw changed();
         const { conversationSwitch: _pending, ...rest } = metadata;
         return rest;
@@ -319,8 +324,11 @@ export async function releaseConversationSwitch(record: ConversationSwitch): Pro
 }
 
 /** A reload can finish an acknowledged handoff, but never replays an uncertain prompt. */
-function requireConversationCancellationProof(result: Awaited<ReturnType<typeof machineCancelConversationLaunch>>): void {
-    if (result?.success === true && result.cancelled === true) return;
+function requireConversationCancellationProof(result: Awaited<ReturnType<typeof machineCancelConversationLaunch>>, targetId?: string): void {
+    if (result?.success === true && result.cancelled === true) {
+        if (targetId !== undefined && result.targetSessionId !== targetId) throw changed();
+        return;
+    }
     const reason = result?.success === false ? result.error : undefined;
     throw new Error(typeof reason === 'string' && reason.trim() ? reason : t('session.agentSwitchPending'));
 }
@@ -350,10 +358,19 @@ export async function recoverConversationSwitch(rootId: string): Promise<boolean
     if (!source?.metadata) throw changed();
     const record = { rootId, sourceId: pending.sourceSessionId, targetId: pending.targetSessionId, requestId: pending.id };
     if (pending.sourceSessionId !== rootId) await repairCommittedMembershipFromFreshRoot(rootId, record);
-    // A root reservation may have survived a lost ACK before target linkage.
-    // Repair only its verified predecessor/ownership; never replay a prompt.
-    await linkReservedCandidate(record);
-    if (!await sync.hasConversationHandoffDelivery(pending.targetSessionId, pending.sourceSessionId)) {
+    const assertTarget = () => {
+        const metadata = storage.getState().sessions[record.targetId]?.metadata;
+        if (!metadata) throw unavailable();
+        assertReservedCandidateScope(record, metadata, true);
+        return metadata;
+    };
+    const target = assertTarget();
+    // A stopped candidate can already be archived while its durable retirement
+    // observation is pending. Inspect it without linking or restoring it.
+    if (!['archived', 'archiveRequested'].includes(target.lifecycleState ?? '')) await linkReservedCandidate(record);
+    const delivered = await sync.hasConversationHandoffDelivery(pending.targetSessionId, pending.sourceSessionId);
+    assertAccountRuntime(); assertTarget();
+    if (!delivered) {
         const machineId = storage.getState().sessions[rootId]?.metadata?.machineId;
         if (!machineId) throw unavailable();
         // A root/candidate link can survive a reload before send began. Only
@@ -362,7 +379,8 @@ export async function recoverConversationSwitch(rootId: string): Promise<boolean
         const result = await machineCancelConversationLaunch({ machineId, rootSessionId: rootId,
             sourceSessionId: pending.sourceSessionId, requestId: pending.id });
         assertAccountRuntime();
-        requireConversationCancellationProof(result);
+        requireConversationCancellationProof(result, record.targetId);
+        assertTarget();
         await releaseConversationSwitch(record);
         return true;
     }
