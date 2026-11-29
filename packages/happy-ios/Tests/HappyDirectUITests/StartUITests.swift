@@ -132,6 +132,9 @@ final class StartUITests: XCTestCase {
         pause(0.6)
         capture("2-start-help")
         app.alerts["Get help"].buttons["Cancel"].tap()
+        // A tap while the alert is still going is lost.
+        XCTAssertTrue(app.alerts["Get help"].waitForNonExistence(timeout: 5))
+        pause(0.6)
 
         // Start's choice, then Local Happy opens the step before the
         // scanner, under a bar, whose ⋯ has the self-hosted ways in.
