@@ -91,9 +91,7 @@ object AskSpec {
     /** Above and below the whole block, as a message has. */
     val marginV = 8.dp
 
-    /** How much of `--surface-selected` a picked option is washed in (72%). */
-    const val PICKED_ALPHA = 0.72f
-    /** A disabled Submit, and the options once the answer is on its way. */
+    /** A disabled Submit, and the checkboxes once the answer is on its way. */
     const val DISABLED_ALPHA = 0.48f
     const val PENDING_ALPHA = 0.55f
 
@@ -158,17 +156,18 @@ class AskActions(private val scope: CoroutineScope, private val onAnswer: suspen
  * 3 over the question (15/22 medium); its options 2 apart, each at least
  * 32 high, 4 above and below and 12 in, an 18 box (radius 6, input fill,
  * radioInactive hairline; ticked: radioActive with a white 14 check) 9
- * before the label (14/19) over its description (12/16 textSecondary). A
- * ticked option is washed in surfaceSelected at 0.72. Prompts 8 apart; then
+ * before the label (14/19) over its description (12/16 textSecondary); a
+ * ticked option is not highlighted, only its box. Prompts 8 apart; then
  * Submit, a 28 pill 10 in each side (12/16 bold on surfaceHigh with a
  * divider hairline) 8 from the right and 4 above and below, at 0.48 until
- * every prompt has a tick. While the answer goes the options fade to 0.55
+ * every prompt has a tick. While the answer goes the checkboxes fade to 0.55
  * and Submit's word shimmers; a refusal says "Answer not sent: why" in
  * textDestructive, one line left of Submit. Answered: the same form as it
  * was filled in, the same size and words, what was picked ticked, the
- * options at 0.55 and Submit at 0.48, nothing to tap. Words typed in the
- * composer instead are a message of their own, not part of the form. The
- * agent's context, in Markdown, leads; a permission request is named first.
+ * checkboxes at 0.55 and Submit at 0.48, the words untouched, nothing to
+ * tap. Words typed in the composer instead are a message of their own, not
+ * part of the form. The agent's context, in Markdown, leads; a permission
+ * request is named first.
  */
 @Composable
 fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = Modifier) {
@@ -177,7 +176,8 @@ fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = 
     val answered = row.phase == AskPhase.Answered
     val sending = row.phase == AskPhase.Submitting
     val picked = if (answered) emptyMap() else actions?.picked(question.id).orEmpty()
-    val optionAlpha = if (sending || answered) AskSpec.PENDING_ALPHA else 1f
+    // While the answer goes and once it went, only the controls quieten: the words stay as they were.
+    val boxAlpha = if (sending || answered) AskSpec.PENDING_ALPHA else 1f
     val haptics = LocalHapticFeedback.current
     Column(
         modifier
@@ -220,7 +220,7 @@ fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = 
                     AskOption(
                         option = option,
                         ticked = option.label in values,
-                        alpha = optionAlpha,
+                        alpha = boxAlpha,
                         enabled = !sending && !answered && actions != null,
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -286,7 +286,6 @@ private fun AskOption(option: Question.Option, ticked: Boolean, alpha: Float, en
             .fillMaxWidth()
             .testTag(AskTags.OPTION)
             .defaultMinSize(minHeight = AskSpec.optionMinHeight)
-            .then(if (ticked) Modifier.background(colors.surfaceSelected.copy(alpha = colors.surfaceSelected.alpha * AskSpec.PICKED_ALPHA * alpha), shape) else Modifier)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = enabled, role = Role.Checkbox, onClick = onClick)
             .semantics { selected = ticked }
             .padding(horizontal = AskSpec.outset, vertical = AskSpec.optionPaddingV),
@@ -303,7 +302,7 @@ private fun AskOption(option: Question.Option, ticked: Boolean, alpha: Float, en
             if (ticked) Icon(Ionicon.Checkmark, AskSpec.check, androidx.compose.ui.graphics.Color.White)
         }
         Spacer(Modifier.width(AskSpec.boxGap))
-        Column(Modifier.weight(1f).alpha(alpha)) {
+        Column(Modifier.weight(1f)) {
             Text(option.label, style = AskSpec.option, color = colors.text)
             option.description?.takeIf { it.isNotEmpty() }?.let { Text(it, style = AskSpec.description, color = colors.textSecondary) }
         }

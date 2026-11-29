@@ -478,25 +478,23 @@ extension ChatPlanner {
         )
         var items: [ChatDrawItem] = []
         var hits: [ChatHit] = []
-        // The options stay readable while the answer goes and once it went, quieter.
-        let optionAlpha: CGFloat = sending || answered ? Palette.questionPendingAlpha : 1
+        // While the answer goes and once it went, only the controls quieten:
+        // the checkboxes here and Submit below; the words stay as they were.
+        let boxAlpha: CGFloat = sending || answered ? Palette.questionPendingAlpha : 1
         for (draft, placed) in zip(drafted, layout.prompts) {
             if placed.header.width > 0 { items.append(.text(draft.header.layout(for: placed.header), placed.header)) }
             items.append(.text(draft.rule.layout(for: placed.rule), placed.rule))
             items.append(.text(draft.question.layout(for: placed.question), placed.question))
             for (choice, frame) in zip(draft.choices, placed.choices) {
                 if choice.picked {
-                    items.append(.box(ChatBox(frame: frame.frame, fill: Palette.questionSelected, radius: M.radius, alpha: Palette.questionPickedAlpha * optionAlpha)))
-                    items.append(.box(ChatBox(frame: frame.box, fill: Palette.radioActive, border: Palette.radioActive, borderWidth: 1, radius: M.radius, alpha: optionAlpha)))
+                    items.append(.box(ChatBox(frame: frame.box, fill: Palette.radioActive, border: Palette.radioActive, borderWidth: 1, radius: M.radius, alpha: boxAlpha)))
                     items.append(.icon(.ionicons("checkmark-outline"), size: 14, frame: frame.box, tint: Palette.questionCheck))
                 } else {
-                    items.append(.box(ChatBox(frame: frame.box, fill: Palette.questionBox, border: Palette.radioInactive, borderWidth: 1, radius: M.radius, alpha: optionAlpha)))
+                    items.append(.box(ChatBox(frame: frame.box, fill: Palette.questionBox, border: Palette.radioInactive, borderWidth: 1, radius: M.radius, alpha: boxAlpha)))
                 }
-                let label = choice.label.layout(for: frame.label)
-                items.append(.text(optionAlpha < 1 ? label.dimmed(optionAlpha) : label, frame.label))
+                items.append(.text(choice.label.layout(for: frame.label), frame.label))
                 if let description = choice.description, let placedDescription = frame.description {
-                    let drawn = description.layout(for: placedDescription)
-                    items.append(.text(optionAlpha < 1 ? drawn.dimmed(optionAlpha) : drawn, placedDescription))
+                    items.append(.text(description.layout(for: placedDescription), placedDescription))
                 }
             }
         }
