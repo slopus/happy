@@ -3,7 +3,8 @@ package com.slopus.happy.ui.tablet
 import android.content.Context
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -34,6 +35,7 @@ import com.slopus.happy.ui.node
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -54,7 +56,7 @@ import java.io.File
 @Config(qualifiers = PHONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AgentPhoneDrawerTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var nav: NavHostController
 
@@ -85,6 +87,16 @@ class AgentPhoneDrawerTest {
         }
     }
 
+    /** The drawer's sheet is on screen, not parked off its start edge. */
+    private fun drawerShown() = rule.onAllNodes(hasTestTag(AgentDrawerTags.SHEET), useUnmergedTree = true).fetchSemanticsNodes().any { it.boundsInRoot.right > 1f }
+
+    private fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+
+    private fun openDrawer() {
+        rule.onNode(hasTestTag(MainPanelTags.DRAWER) and com.slopus.happy.ui.isOnActivePage, useUnmergedTree = true).performClick()
+        rule.waitUntil(5_000) { drawerShown() }
+    }
+
     @Test
     fun homesBarOpensTheDrawerWhichHoldsTheAccountAndSettings() {
         rule.setContent { HappyApp(graph, onNavigationReady = { nav = it }) }
@@ -109,5 +121,30 @@ class AgentPhoneDrawerTest {
         rule.node(AgentDrawerTags.item(AgentDrawerItems.HOME)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("home"), stack())
+    }
+
+    @Test
+    fun backShutsTheOpenDrawerAndLeavesTheStackAsItWas() {
+        rule.setContent { HappyApp(graph, onNavigationReady = { nav = it }) }
+        rule.waitUntilAtLeastOneExists(hasTestTag(AgentHomeTags.BAR), 10_000)
+        // Over home: back shuts the drawer, and the app stays.
+        openDrawer()
+        back()
+        rule.waitUntil(5_000) { !drawerShown() }
+        assertFalse(rule.activity.isFinishing)
+        assertEquals(listOf("home"), stack())
+        // Over a root the drawer opened: back shuts it and the root stays; the next back goes home.
+        openDrawer()
+        rule.node(AgentDrawerTags.SETTINGS).performClick()
+        rule.waitUntil(5_000) { !drawerShown() && stack() == listOf("home", "settings") }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(MainPanelTags.DRAWER) and com.slopus.happy.ui.isOnActivePage, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        openDrawer()
+        back()
+        rule.waitUntil(5_000) { !drawerShown() }
+        rule.waitForIdle()
+        assertEquals(listOf("home", "settings"), stack())
+        back()
+        rule.waitUntil(5_000) { stack() == listOf("home") }
+        assertFalse(rule.activity.isFinishing)
     }
 }

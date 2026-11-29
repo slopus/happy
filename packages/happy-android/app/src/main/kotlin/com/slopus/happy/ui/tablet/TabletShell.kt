@@ -2,6 +2,7 @@ package com.slopus.happy.ui.tablet
 
 import com.slopus.happy.ui.backStackEntries
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -112,6 +113,7 @@ object TabletShellRule {
  * root screens' ☰ ([DrawerButton]) opens it, and so does a swipe while a
  * root is on top (home, or a root the drawer opened); [drawer] gets the
  * panel, whose drawer opener its picks go through, and what closes it.
+ * Back while it is open shuts it.
  */
 @Composable
 fun TabletShell(
@@ -142,6 +144,8 @@ fun TabletShell(
         val scope = rememberCoroutineScope()
         panel.onOpenDrawer = { if (panel.drawer) scope.launch { drawerState.open() } }
         LaunchedEffect(drawing) { if (!drawing) drawerState.snapTo(DrawerValue.Closed) }
+        // Back shuts the open drawer, and nothing under it: composed as it opens, so it is the newest handler, before the pages' own.
+        if (drawing && drawerState.targetValue == DrawerValue.Open) BackHandler { scope.launch { drawerState.close() } }
         val screens by nav.backStackEntries.collectAsState()
         val top = screens.lastOrNull { it.destination !is NavGraph }
         val atRoot = top != null && (top.destination.hasRoute<HomeRoute>() || (MainPanel.root(screens.filter { it.destination !is NavGraph })?.id == top.id && panel.opened(top)))
