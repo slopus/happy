@@ -91,6 +91,51 @@ process.send({result:encode(message.method==='delegation-context'?{agent:'codex'
         expect(proof.payload.phase).toBe('exited'); expect(proof.payload.tree.processes).toHaveLength(2);
         expect(JSON.stringify(proof)).not.toContain(Buffer.from(f.retained.encryption!.encryptionKey).toString('base64'));
     });
+    it.each([false, true])('retires tracked/persisted=%s with startup metadata predating authenticated context and native registration', async persisted => {
+        const f = await fixture(persisted);
+        Object.assign(f.owner.metadata, { codexThreadId: 'native-thread', conversationRootSessionId: 'root',
+            continuationOfSessionId: 'source', portableContext: { id: 'context', sha256: 'a'.repeat(64) } });
+        const retainedBefore = structuredClone(f.retained.happySessionMetadataFromLocalWebhook);
+        await retireUnsentConversationCandidate(f.input);
+        expect(f.callSessionRpc.mock.calls.map(([, , method]) => method)).toEqual(['delegation-context', 'killSession']);
+        expect(JSON.parse(await readFile(f.path, 'utf8')).payload.phase).toBe('exited');
+        expect(f.retained.happySessionMetadataFromLocalWebhook).toEqual(retainedBefore);
+    });
+    it.each(['codexThreadId', 'conversationRootSessionId', 'continuationOfSessionId', 'portableContext'] as const)(
+        'does not replace a retained conflicting %s with newer authenticated metadata', async field => {
+            const f = await fixture(true);
+            Object.assign(f.owner.metadata, { codexThreadId: 'native-thread', conversationRootSessionId: 'root',
+                continuationOfSessionId: 'source', portableContext: { id: 'context', sha256: 'a'.repeat(64) } });
+            Object.assign(f.retained.happySessionMetadataFromLocalWebhook!, { [field]: field === 'portableContext'
+                ? { id: 'foreign-context', sha256: 'b'.repeat(64) } : 'foreign' });
+            await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow('retained candidate');
+            expect(f.callSessionRpc).not.toHaveBeenCalled();
+            expect(f.captureProcessTree).not.toHaveBeenCalled();
+        });
+    it('does not accept missing startup identity or a later clear boundary as post-start registration', async () => {
+        for (const field of ['hostPid', 'codexAccountProfileId', 'portableContextBoundary'] as const) {
+            const f = await fixture(true);
+            if (field === 'hostPid') delete f.retained.happySessionMetadataFromLocalWebhook!.hostPid;
+            if (field === 'codexAccountProfileId') f.owner.metadata.codexAccountProfileId = 'account';
+            if (field === 'portableContextBoundary') f.owner.metadata.portableContextBoundary = { id: 'cleared', afterSeq: 1 };
+            await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow('retained candidate');
+            expect(f.callSessionRpc).not.toHaveBeenCalled();
+        }
+    });
+    it.each(['retained', 'authenticated', 'retained-catchup'] as const)('keeps the %s metadata fingerprint pinned across asynchronous verification', async side => {
+        const f = await fixture(true);
+        Object.assign(f.owner.metadata, { codexThreadId: 'native-thread', conversationRootSessionId: 'root',
+            continuationOfSessionId: 'source', portableContext: { id: 'context', sha256: 'a'.repeat(64) } });
+        f.callSessionRpc.mockImplementationOnce(async () => {
+            if (side === 'retained') f.retained.happySessionMetadataFromLocalWebhook!.codexThreadId = 'foreign-thread';
+            else if (side === 'retained-catchup') f.retained.happySessionMetadataFromLocalWebhook!.portableContext = f.owner.metadata.portableContext;
+            else f.owner.metadata.portableContext!.sha256 = 'b'.repeat(64);
+            return { agent: 'codex', hostPid: 4001 };
+        });
+        await expect(retireUnsentConversationCandidate(f.input)).rejects.toThrow();
+        expect(f.callSessionRpc.mock.calls.map(([, , method]) => method)).toEqual(['delegation-context']);
+        expect(f.captureProcessTree).not.toHaveBeenCalled();
+    });
     it('durably records the exact captured lifetimes before the single stop request', async () => {
         const f = await fixture();
         f.callSessionRpc.mockImplementation(async (_id, _key, method) => {

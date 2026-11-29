@@ -61,6 +61,18 @@ export async function retireUnsentConversationCandidate(input: UnsentConversatio
     const keySha256 = createHash('sha256').update(encryption.encryptionKey).digest('hex');
     const scope = JSON.stringify([binding.rootSessionId, binding.sourceSessionId, binding.requestId,
         binding.targetSessionId, binding.targetAgent, original, encryption.encryptionVariant]);
+    // The daemon retains the startup webhook, before the worker/App
+    // registered its native thread and portable context. Freeze that cache
+    // independently; never overwrite it with server metadata or ignore conflicts.
+    const retainedMetadata = retained.happySessionMetadataFromLocalWebhook;
+    const retainedOriginal = retainedMetadata ? fingerprint({ ...owner, metadata: retainedMetadata }) : undefined;
+    const registeredMetadata: ConversationLaunchSnapshot['metadata'] | undefined = retainedMetadata ? { ...retainedMetadata } : undefined;
+    if (registeredMetadata) {
+        for (const field of ['codexThreadId', 'conversationRootSessionId', 'continuationOfSessionId', 'portableContext'] as const) {
+            if (registeredMetadata[field] === undefined) Object.assign(registeredMetadata, { [field]: owner.metadata[field] });
+        }
+    }
+    const retainedScopeMatches = registeredMetadata !== undefined && fingerprint({ ...owner, metadata: registeredMetadata }) === original;
     const checkRetained = () => {
         const current = input.retained(); const metadata = current?.happySessionMetadataFromLocalWebhook;
         const tracked = current?.startedBy === 'daemon' && current.pid === hostPid && current.childProcess?.pid === hostPid;
@@ -68,7 +80,7 @@ export async function retireUnsentConversationCandidate(input: UnsentConversatio
         if ((!tracked && !persisted) || current?.happySessionId !== owner.id || !metadata || !current.encryption
             || current.encryption.encryptionVariant !== encryption.encryptionVariant
             || !Buffer.from(current.encryption.encryptionKey).equals(Buffer.from(encryption.encryptionKey))
-            || fingerprint({ ...owner, metadata }) !== original) throw new Error('The retained candidate worker or encryption identity changed.');
+            || !retainedScopeMatches || fingerprint({ ...owner, metadata }) !== retainedOriginal) throw new Error('The retained candidate worker or encryption identity changed.');
     };
     const verifyCurrent = async () => {
         checkRetained(); const current = await input.verify(); checkRetained();
