@@ -26,6 +26,9 @@ enum SettingsIndex {
     static var computes: Entry { Entry(id: "computes", title: Strings.Compute.title, glyph: "server-outline", tile: .blue) }
     static var zones: Entry { Entry(id: "zones", title: Strings.CloudMetadata.zones, glyph: "shield-checkmark-outline", tile: .purple) }
     static var secrets: Entry { Entry(id: "secrets", title: Strings.CloudMetadata.secrets, glyph: "key-outline", tile: .indigo) }
+    /// A Happy Cloud server's people and its teams.
+    static var members: Entry { Entry(id: "members", title: Strings.Members.title, glyph: "people-outline", tile: .blue) }
+    static var teams: Entry { Entry(id: "teams", title: Strings.Teams.title, glyph: "layers-outline", tile: .teal) }
     static var account: Entry { Entry(id: "account", title: Strings.Settings.account, glyph: "person-circle-outline", tile: .blue) }
     static var backupRestore: Entry { Entry(id: "backup-restore", title: Strings.BackupRestore.title, glyph: "key-outline", tile: .green) }
     static var language: Entry { Entry(id: "language", title: Strings.SettingsLanguage.title, glyph: "language-outline", tile: .green) }
@@ -89,7 +92,7 @@ enum SettingsIndex {
     static func computer(isCloud: Bool, computeAvailable: Bool = false) -> [Entry] {
         guard isCloud else { return computer }
         return computer.filter { $0.id != hideProjects.id }.flatMap { entry in
-            entry.id == usage.id ? (computeAvailable ? [computes] : []) + [zones, secrets, entry] : [entry]
+            entry.id == usage.id ? (computeAvailable ? [computes] : []) + [zones, secrets, entry] : entry.id == privacySettings.id ? [members, teams, entry] : [entry]
         }
     }
 

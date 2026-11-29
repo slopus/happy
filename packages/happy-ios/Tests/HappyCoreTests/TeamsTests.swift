@@ -62,7 +62,12 @@ final class TeamsTests: XCTestCase {
         XCTAssertEqual(teams.map(\.id), ["owners", "members", "announce", "contractors", "design", "leads"], "a team it can't read is left out")
         XCTAssertEqual(teams[0].kind, .owners)
         XCTAssertEqual(teams[1].kind, .members)
-        XCTAssertEqual(teams[4], Team(id: "design", kind: .custom, name: "Design", teams: ["contractors"]))
+        XCTAssertEqual(teams[4], Team(id: "design", kind: .custom, name: "Design", teams: ["contractors"], color: "red", people: ["acc-ada"], memberCount: 2, permissions: ["zones.manage"]))
+        XCTAssertEqual(teams[1].people, nil, "everyone, not listed")
+        XCTAssertEqual(teams[0].version, "1")
+        XCTAssertTrue(teams[0].builtIn)
+        XCTAssertFalse(teams[4].builtIn)
+        XCTAssertEqual(Team.outside("contractors", in: teams).map(\.id), ["design"])
         let paths = await server.paths
         XCTAssertEqual(paths, ["GET /v0/teams"])
     }
@@ -83,7 +88,7 @@ final class TeamsTests: XCTestCase {
     func testMembersAreReadWithTheirTeamsAndOwnerFlag() async throws {
         let members = try await AgentClient(transport: TeamsServer(), token: "t").members()
         XCTAssertEqual(members, [
-            ServerMember(accountId: "acc-ada", userId: "ada", name: "Ada Lovelace", teams: ["design"], owner: true),
+            ServerMember(accountId: "acc-ada", userId: "ada", name: "Ada Lovelace", teams: ["design"], owner: true, joinedAt: "2026-11-01T00:00:00Z"),
             ServerMember(accountId: "acc-bo", userId: "bo", name: "Bo", teams: ["contractors"], owner: false),
             ServerMember(accountId: "acc-invited"),
         ], "someone it can't read is left out")

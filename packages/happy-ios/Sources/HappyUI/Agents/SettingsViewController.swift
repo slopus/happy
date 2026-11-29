@@ -574,9 +574,18 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 [supportRow()],
                 ([Row(Index.agents, action: { [weak self] in self?.open(.agents) })] + providersRows(id) + providerAccountRows(id) + computeRows + metadataRows + usageRows + monitorRows + pluginRows).withHeader(Strings.SettingsGroups.agents),
             ]
+            // Members and Teams, desktop's Server group, on Happy Cloud.
+            let serverGroup: [SettingsRow] = session.flatMap { session in
+                guard session.isCloud else { return nil }
+                return [
+                    Row(Index.members, action: { [weak self] in self?.navigationController?.pushViewController(MembersViewController(session: session), animated: true) }),
+                    Row(Index.teams, action: { [weak self] in self?.navigationController?.pushViewController(TeamsViewController(session: session), animated: true) }),
+                ].withHeader(Strings.SettingsGroups.team)
+            } ?? []
             return ([
                 accountRows(),
             ] + serverRows + groups + [
+                serverGroup,
                 happyCloudRow(),
                 [Row(Index.privacySettings, action: { [weak self] in self?.open(.privacy) })],
                 aboutRows(),

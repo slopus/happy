@@ -27,6 +27,10 @@ enum SettingsLinks {
             CloudMetadataViewController.open(.zones, session: session, from: controller)
         case .secrets:
             CloudMetadataViewController.open(.secrets, session: session, from: controller)
+        case .members:
+            controller.navigationController?.pushViewController(MembersViewController(session: session), animated: true)
+        case .teams:
+            controller.navigationController?.pushViewController(TeamsViewController(session: session), animated: true)
         case .web(let url):
             UIApplication.shared.open(url)
         case .providers(let page):

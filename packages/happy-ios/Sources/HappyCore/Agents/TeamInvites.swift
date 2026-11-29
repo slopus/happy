@@ -32,13 +32,93 @@ public enum TeamInviteRefusal: Error, Equatable, Sendable {
     case refused(String?)
 }
 
+/// An invite as `GET /v0/invites` lists it (`members.manage`), newest
+/// first: by email or a link, what it gives, and how it stands. Never its
+/// link, which only its maker saw.
+public struct ServerInvite: Decodable, Equatable, Sendable {
+    public enum Status: String, Sendable { case pending, accepted, expired, exhausted, revoked }
+    /// How the invites sheet groups them: waiting, used, or over.
+    public enum Stage: Sendable { case pending, accepted, ended }
+
+    public var id: String
+    public var email: String?
+    public var status: Status
+    /// The custom teams it puts them in.
+    public var teams: [String]
+    public var owner: Bool
+    /// When it was made and when it ends, as the server writes them (ISO 8601).
+    public var createdAt: String?
+    public var expiresAt: String?
+    public var acceptedAt: String?
+    public var uses: Int?
+    public var maxUses: Int?
+    /// `failed` when an email invite's email didn't go out.
+    public var deliveryStatus: String?
+
+    public init(id: String, email: String? = nil, status: Status = .pending, teams: [String] = [], owner: Bool = false, createdAt: String? = nil,
+                expiresAt: String? = nil, acceptedAt: String? = nil, uses: Int? = nil, maxUses: Int? = nil, deliveryStatus: String? = nil) {
+        self.id = id
+        self.email = email
+        self.status = status
+        self.teams = teams
+        self.owner = owner
+        self.createdAt = createdAt
+        self.expiresAt = expiresAt
+        self.acceptedAt = acceptedAt
+        self.uses = uses
+        self.maxUses = maxUses
+        self.deliveryStatus = deliveryStatus
+    }
+
+    enum CodingKeys: String, CodingKey { case id, email, status, teams, owner, createdAt, expiresAt, acceptedAt, uses, maxUses, deliveryStatus }
+
+    /// A status it doesn't know is over: nothing offers to revoke it.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        func optional<T: Decodable>(_ key: CodingKeys) -> T? { (try? container.decodeIfPresent(T.self, forKey: key)) ?? nil }
+        id = try container.decode(String.self, forKey: .id)
+        email = optional(.email).flatMap { (text: String) in text.isEmpty ? nil : text }
+        status = optional(.status).flatMap(Status.init(rawValue:)) ?? .expired
+        teams = (optional(.teams) as [Lossy<String>]?)?.compactMap(\.value) ?? []
+        owner = optional(.owner) ?? false
+        createdAt = optional(.createdAt)
+        expiresAt = optional(.expiresAt)
+        acceptedAt = optional(.acceptedAt)
+        uses = optional(.uses)
+        maxUses = optional(.maxUses)
+        deliveryStatus = optional(.deliveryStatus)
+    }
+
+    public var stage: Stage {
+        switch status {
+        case .pending: .pending
+        case .accepted: .accepted
+        case .expired, .exhausted, .revoked: .ended
+        }
+    }
+
+    public var isLink: Bool { email == nil }
+
+    /// A time as the server writes it, with or without its milliseconds.
+    public static func date(_ text: String?) -> Date? {
+        guard let text else { return nil }
+        let precise = ISO8601DateFormatter()
+        precise.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return precise.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+    }
+    public var emailFailed: Bool { deliveryStatus == "failed" }
+}
+
 public extension AgentClient {
-    /// Invites `email` as a member, or makes a link anyone may join by
-    /// when nil.
-    func invite(email: String?, mutationId: String = ClientID.make()) async throws -> TeamInvite {
+    /// Invites `email`, or makes a link anyone may join by when nil, into
+    /// `teams` (custom ones; none for `members` alone), as an owner when
+    /// `owner`, which only an owner may.
+    func invite(email: String?, teams: [String] = [], owner: Bool = false, mutationId: String = ClientID.make()) async throws -> TeamInvite {
         struct Response: Decodable { var invite: TeamInvite }
         var body: [String: JSONValue] = ["mutationId": .string(mutationId)]
         if let email { body["email"] = .string(email) }
+        if !teams.isEmpty { body["teams"] = .array(teams.map(JSONValue.string)) }
+        if owner { body["owner"] = .bool(true) }
         do {
             return try await decode(Response.self, "POST", "/v0/invites", json: .object(body)).invite
         } catch AgentClientError.status(503, "email_not_configured", _) {
@@ -48,6 +128,25 @@ public extension AgentClient {
         } catch AgentClientError.status(let status, _, let message) where (400..<500).contains(status) && status != 401 {
             throw TeamInviteRefusal.refused(message)
         }
+    }
+
+    /// The server's invites, whatever their status; one it can't read is
+    /// left out.
+    func invites() async throws -> [ServerInvite] {
+        struct Response: Decodable { let invites: [Lossy<ServerInvite>] }
+        return try await decode(Response.self, "GET", "/v0/invites").invites.compactMap(\.value)
+    }
+
+    /// Revokes an invite: its link stops working. Someone who joined by it
+    /// stays.
+    func revokeInvite(_ inviteId: String) async throws {
+        _ = try await send("DELETE", "/v0/invites/\(Self.escape(inviteId))")
+    }
+
+    /// Emails a pending email invite again, under a fresh link.
+    func resendInvite(_ inviteId: String) async throws -> TeamInvite {
+        struct Response: Decodable { var invite: TeamInvite }
+        return try await decode(Response.self, "POST", "/v0/invites/\(Self.escape(inviteId))/resend").invite
     }
 }
 

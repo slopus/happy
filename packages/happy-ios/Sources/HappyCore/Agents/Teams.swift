@@ -16,15 +16,36 @@ public struct Team: Decodable, Equatable, Sendable {
     public var name: String
     /// The teams directly inside it.
     public var teams: [String]
+    public var description: String
+    /// A zone's colour name (`gray` when unset).
+    public var color: String
+    /// The accounts directly in it: the owners for `owners`, nil for
+    /// `members` (everyone) and from a server that doesn't say.
+    public var people: [String]?
+    /// Everyone in it, through the teams inside it too; nil where the
+    /// server doesn't say.
+    public var memberCount: Int?
+    /// The permissions it gives on its own; owners hold every one anyway.
+    public var permissions: [String]
+    /// What a rename or deletion names (`If-Match`); nil from a server
+    /// before teams, whose roles can't be changed here.
+    public var version: String?
 
-    public init(id: String, kind: Kind = .custom, name: String, teams: [String] = []) {
+    public init(id: String, kind: Kind = .custom, name: String, teams: [String] = [], description: String = "", color: String = "gray",
+                people: [String]? = nil, memberCount: Int? = nil, permissions: [String] = [], version: String? = nil) {
         self.id = id
         self.kind = kind
         self.name = name
         self.teams = teams
+        self.description = description
+        self.color = color
+        self.people = people
+        self.memberCount = memberCount
+        self.permissions = permissions
+        self.version = version
     }
 
-    enum CodingKeys: String, CodingKey { case id, kind, name, teams }
+    enum CodingKeys: String, CodingKey { case id, kind, name, teams, description, color, people, memberCount, permissions, version }
 
     /// A kind it doesn't know is the server's own; a name it can't read is
     /// the ID.
@@ -35,6 +56,48 @@ public struct Team: Decodable, Equatable, Sendable {
             ?? (id == Self.owners ? .owners : id == Self.members ? .members : .custom)
         name = (try? container.decodeIfPresent(String.self, forKey: .name)).flatMap { $0 } ?? id
         teams = ((try? container.decodeIfPresent([Lossy<String>].self, forKey: .teams)) ?? nil)?.compactMap(\.value) ?? []
+        description = (try? container.decodeIfPresent(String.self, forKey: .description)).flatMap { $0 } ?? ""
+        color = (try? container.decodeIfPresent(String.self, forKey: .color)).flatMap { $0 } ?? "gray"
+        people = ((try? container.decodeIfPresent([Lossy<String>].self, forKey: .people)) ?? nil)?.compactMap(\.value)
+        memberCount = (try? container.decodeIfPresent(Int.self, forKey: .memberCount)) ?? nil
+        permissions = ((try? container.decodeIfPresent([Lossy<String>].self, forKey: .permissions)) ?? nil)?.compactMap(\.value) ?? []
+        version = (try? container.decodeIfPresent(String.self, forKey: .version)) ?? nil
+    }
+
+    /// `owners` or `members`: made from the server's people, so nobody
+    /// renames, deletes or changes who is in them.
+    public var builtIn: Bool { kind != .custom }
+
+    /// The custom teams `teamId` is directly inside.
+    public static func outside(_ teamId: String, in teams: [Team]) -> [Team] {
+        teams.filter { $0.kind == .custom && $0.teams.contains(teamId) }
+    }
+
+    /// What being in `teamId` gives (docs/teams.md 3.5): its own
+    /// permissions and those of every team holding it, transitively; nil
+    /// where that reaches `owners`, which gives everything.
+    public static func gives(_ teamId: String, in teams: [Team]) -> Set<String>? {
+        var gives: Set<String> = []
+        var seen: Set<String> = []
+        var queue = [teamId]
+        while let id = queue.popLast() {
+            guard seen.insert(id).inserted, let team = teams.first(where: { $0.id == id }) else { continue }
+            if team.kind == .owners { return nil }
+            gives.formUnion(team.permissions)
+            queue += teams.filter { $0.teams.contains(id) }.map(\.id)
+        }
+        return gives
+    }
+}
+
+extension Permissions {
+    /// Whether they may put someone in `teamId`: the server refuses a
+    /// team giving what they don't hold themselves (`not_held`), except
+    /// to an owner.
+    public func mayGive(_ teamId: String, in teams: [Team]) -> Bool {
+        if owner { return true }
+        guard let gives = Team.gives(teamId, in: teams) else { return false }
+        return gives.isSubset(of: granted)
     }
 }
 
@@ -49,16 +112,20 @@ public struct ServerMember: Decodable, Equatable, Sendable {
     public var name: String?
     public var teams: [String]
     public var owner: Bool
+    /// When they joined, as the server writes it (ISO 8601); nil where it
+    /// doesn't know.
+    public var joinedAt: String?
 
-    public init(accountId: String, userId: String? = nil, name: String? = nil, teams: [String] = [], owner: Bool = false) {
+    public init(accountId: String, userId: String? = nil, name: String? = nil, teams: [String] = [], owner: Bool = false, joinedAt: String? = nil) {
         self.accountId = accountId
         self.userId = userId
         self.name = name
         self.teams = teams
         self.owner = owner
+        self.joinedAt = joinedAt
     }
 
-    enum CodingKeys: String, CodingKey { case accountId, userId, name, teams, owner, role }
+    enum CodingKeys: String, CodingKey { case accountId, userId, name, teams, owner, role, joinedAt }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -69,6 +136,7 @@ public struct ServerMember: Decodable, Equatable, Sendable {
         owner = ((try? container.decodeIfPresent(Bool.self, forKey: .owner)) ?? nil) ?? (role == "owner")
         teams = ((try? container.decodeIfPresent([Lossy<String>].self, forKey: .teams)) ?? nil)?.compactMap(\.value)
             ?? role.map { ["owner", "member", "viewer"].contains($0) ? [] : [$0] } ?? []
+        joinedAt = (try? container.decodeIfPresent(String.self, forKey: .joinedAt)) ?? nil
     }
 }
 
