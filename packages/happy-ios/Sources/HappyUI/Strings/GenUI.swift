@@ -12,6 +12,18 @@ extension Strings {
         static var unavailable: String { localized("native.genui.unavailable", "Unavailable here") }
         /// A secret action whose form saved.
         static var saved: String { localized("native.genui.saved", "Saved") }
+        /// A plugin action whose plugin was set up, and its agent told.
+        static var setUp: String { localized("native.genui.setUp", "Set up") }
+        /// An element whose action failed.
+        static var failed: String { localized("native.genui.failed", "Failed") }
+        /// The outcome row a Gen UI action's message is drawn as, by what it
+        /// came to; `title` is the plugin's or the secret's name.
+        static func result(_ result: GenUIActionResult) -> String {
+            let title = result.title.flatMap { $0.isEmpty ? nil : $0 } ?? result.element
+            if result.isFailure { return localized("native.genui.result.failed", ["title": .text(title)], "\(title) failed") }
+            if result.isPlugin { return localized("native.genui.result.setUp", ["title": .text(title)], "\(title) set up") }
+            return localized("native.genui.result.saved", ["title": .text(title)], "\(title) saved")
+        }
     }
 }
 

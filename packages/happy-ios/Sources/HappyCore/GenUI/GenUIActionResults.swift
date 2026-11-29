@@ -1,0 +1,263 @@
+import Foundation
+import HappyWire
+
+/// What came of one element of a Gen UI artifact version (the cluster's
+/// API.md, "Gen UI action results"): the same object in a submission's
+/// answer (`action`) and the message the origin agent was told with
+/// (`metadata.genUiAction`), from which cards are joined. It holds IDs and
+/// a display name only, never a value. Shared: whoever sees the chat sees it.
+public struct GenUIActionResult: Equatable, Sendable, Codable {
+    public enum Outcome: Equatable, Sendable {
+        public struct Plugin: Equatable, Sendable, Codable {
+            public var id: String
+            public var installationIds: [String]
+
+            public init(id: String, installationIds: [String] = []) {
+                self.id = id
+                self.installationIds = installationIds
+            }
+        }
+
+        public struct Secret: Equatable, Sendable, Codable {
+            public var id: String
+            public init(id: String) { self.id = id }
+        }
+
+        /// Done. What it made, when known: an optimistic new secret has no ID yet.
+        case success(plugin: Plugin?, secret: Secret?)
+        case failure(code: String, message: String?)
+        /// A type this build doesn't know: drawn as nothing, never an error.
+        case unknown(String)
+    }
+
+    public var artifactId: String
+    public var version: Int
+    public var element: String
+    /// The action's type: `plugin` or `cluster_secret`.
+    public var kind: String
+    /// The plugin's or the secret's name.
+    public var title: String?
+    public var userId: String?
+    /// When, in ms.
+    public var at: Double
+    /// The message the origin agent was told with; nil when none was.
+    public var messageId: String?
+    public var outcome: Outcome
+
+    public init(artifactId: String, version: Int, element: String, kind: String, title: String? = nil, userId: String? = nil, at: Double,
+                messageId: String? = nil, outcome: Outcome) {
+        self.artifactId = artifactId
+        self.version = version
+        self.element = element
+        self.kind = kind
+        self.title = title
+        self.userId = userId
+        self.at = at
+        self.messageId = messageId
+        self.outcome = outcome
+    }
+
+    public var isFailure: Bool { if case .failure = outcome { true } else { false } }
+    public var isKnown: Bool { if case .unknown = outcome { false } else { true } }
+    public var isPlugin: Bool { kind == "plugin" }
+
+    /// The secret a success saved: its form reopens on it.
+    public var secretId: String? {
+        if case .success(_, let secret?) = outcome { return secret.id }
+        return nil
+    }
+
+    private enum CodingKeys: String, CodingKey { case artifactId, version, element, kind, title, userId, at, messageId, outcome }
+    private enum OutcomeKeys: String, CodingKey { case type, plugin, secret, code, message }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        artifactId = try c.decode(String.self, forKey: .artifactId)
+        version = try c.decode(Int.self, forKey: .version)
+        element = try c.decode(String.self, forKey: .element)
+        kind = try c.decode(String.self, forKey: .kind)
+        title = try? c.decodeIfPresent(String.self, forKey: .title)
+        userId = try? c.decodeIfPresent(String.self, forKey: .userId)
+        at = (try? c.decodeIfPresent(Double.self, forKey: .at)) ?? 0
+        messageId = try? c.decodeIfPresent(String.self, forKey: .messageId)
+        let o = try c.nestedContainer(keyedBy: OutcomeKeys.self, forKey: .outcome)
+        switch try o.decode(String.self, forKey: .type) {
+        case "success":
+            outcome = .success(plugin: try? o.decodeIfPresent(Outcome.Plugin.self, forKey: .plugin),
+                               secret: try? o.decodeIfPresent(Outcome.Secret.self, forKey: .secret))
+        case "failure":
+            outcome = .failure(code: (try? o.decodeIfPresent(String.self, forKey: .code)) ?? "", message: try? o.decodeIfPresent(String.self, forKey: .message))
+        case let other:
+            outcome = .unknown(other)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(artifactId, forKey: .artifactId)
+        try c.encode(version, forKey: .version)
+        try c.encode(element, forKey: .element)
+        try c.encode(kind, forKey: .kind)
+        try c.encodeIfPresent(title, forKey: .title)
+        try c.encodeIfPresent(userId, forKey: .userId)
+        try c.encode(at, forKey: .at)
+        try c.encode(messageId, forKey: .messageId)
+        var o = c.nestedContainer(keyedBy: OutcomeKeys.self, forKey: .outcome)
+        switch outcome {
+        case .success(let plugin, let secret):
+            try o.encode("success", forKey: .type)
+            try o.encodeIfPresent(plugin, forKey: .plugin)
+            try o.encodeIfPresent(secret, forKey: .secret)
+        case .failure(let code, let message):
+            try o.encode("failure", forKey: .type)
+            try o.encode(code, forKey: .code)
+            try o.encodeIfPresent(message, forKey: .message)
+        case .unknown(let type):
+            try o.encode(type, forKey: .type)
+        }
+    }
+}
+
+/// One version's results, element by element, joined on this phone: what
+/// the messages loaded for the origin agent's conversation say (its
+/// optimistic copies included), and this phone's own submission in flight
+/// or refused. An element's state is the newest of them by `at`; nothing
+/// else marks it.
+public struct GenUIActionBoard: Equatable, Sendable {
+    private var messages: [String: GenUIActionResult] = [:]
+    private var local: [String: GenUIActionResult] = [:]
+
+    public init() {}
+
+    /// What the loaded messages say of this version now, in place of what
+    /// they said before: a message gone takes its mark with it.
+    public mutating func join(_ results: [GenUIActionResult]) {
+        var newest: [String: GenUIActionResult] = [:]
+        for result in results where newest[result.element].map({ $0.at <= result.at }) ?? true { newest[result.element] = result }
+        messages = newest
+    }
+
+    /// This phone's own result for `element`; nil takes it back.
+    public mutating func setLocal(_ element: String, _ result: GenUIActionResult?) {
+        local[element] = result
+    }
+
+    public func result(_ element: String) -> GenUIActionResult? {
+        switch (local[element], messages[element]) {
+        case (let mine?, let told?): mine.at > told.at ? mine : told
+        case (let mine, let told): mine ?? told
+        }
+    }
+
+    public var elements: Set<String> { Set(local.keys).union(messages.keys) }
+}
+
+/// One submission of an element (`POST /v0/artifacts/:id/versions/:n/actions`):
+/// its retry key and the ID of the message the origin agent will be told
+/// with, both the same on every try.
+public struct GenUIActionSubmission: Equatable, Sendable {
+    public var artifactId: String
+    public var version: Int
+    public var element: String
+    public var id: String
+    public var messageId: String
+
+    public init(artifactId: String, version: Int, element: String, id: String = ClientID.make(), messageId: String = ClientID.make()) {
+        self.artifactId = artifactId
+        self.version = version
+        self.element = element
+        self.id = id
+        self.messageId = messageId
+    }
+
+    /// The result drawn before the server answers: done, now, by `userId`.
+    public func optimistic(kind: String, title: String?, userId: String?, at: Double = Date().timeIntervalSince1970 * 1000,
+                           plugin: String? = nil, secret: String? = nil) -> GenUIActionResult {
+        GenUIActionResult(artifactId: artifactId, version: version, element: element, kind: kind, title: title, userId: userId, at: at,
+                          messageId: messageId, outcome: .success(plugin: plugin.map { .init(id: $0) }, secret: secret.map { .init(id: $0) }))
+    }
+}
+
+/// What the server answered a submission.
+public enum GenUIActionAnswer: Equatable, Sendable {
+    /// `200`/`201`, with the stored result when it gave one.
+    case stored(GenUIActionResult?)
+    /// `409 not_set_up`: the plugin has no active installation yet.
+    case notSetUp
+    /// Refused: `404`, `409 no_origin`, any other 4xx.
+    case refused(code: String, message: String?)
+    /// Never reached it, or it failed (5xx): tried again under the same IDs.
+    case failed
+
+    public static func of(_ error: Error) -> GenUIActionAnswer {
+        guard let error = error as? AgentClientError else { return .failed }
+        switch error {
+        case .status(409, let code?, _) where code == "not_set_up": return .notSetUp
+        case .status(let status, _, _) where status >= 500: return .failed
+        case .status(let status, let code, let message): return .refused(code: code ?? "http_\(status)", message: message)
+        case .revoked: return .refused(code: "revoked", message: nil)
+        // A success whose body couldn't be read: it was taken.
+        case .invalidResponse: return .stored(nil)
+        }
+    }
+}
+
+extension AgentClient {
+    /// Submits a `plugin` element once its plugin is set up: no secret, no
+    /// plugin; the server reads both from the stored document.
+    public func submitPluginAction(_ submission: GenUIActionSubmission) async throws -> GenUIActionResult? {
+        struct Answer: Decodable { var action: Lossy<GenUIActionResult>? }
+        let body: JSONValue = .object(["id": .string(submission.id), "element": .string(submission.element), "messageId": .string(submission.messageId)])
+        let answer = try await decode(Answer.self, "POST", "/v0/artifacts/\(Self.escape(submission.artifactId))/versions/\(submission.version)/actions", json: body)
+        return answer.action?.value
+    }
+}
+
+/// Each `plugin` element's submission on one client: its IDs kept for
+/// every try, one request at a time, and none once it was stored. A
+/// failed try is tried again after each of `delays`; past them, the next
+/// call tries again under the same IDs.
+public actor GenUIPluginSubmissions {
+    private struct Key: Hashable { var artifactId: String; var version: Int; var element: String }
+
+    private let delays: [Duration]
+    private var made: [Key: GenUIActionSubmission] = [:]
+    private var stored: [Key: GenUIActionAnswer] = [:]
+    private var running: [Key: Task<GenUIActionAnswer, Never>] = [:]
+
+    public init(delays: [Duration] = [.seconds(1), .seconds(3), .seconds(10)]) {
+        self.delays = delays
+    }
+
+    /// `element`'s submission: the same IDs every time it is asked.
+    public func submission(artifactId: String, version: Int, element: String) -> GenUIActionSubmission {
+        let key = Key(artifactId: artifactId, version: version, element: element)
+        if let held = made[key] { return held }
+        let submission = GenUIActionSubmission(artifactId: artifactId, version: version, element: element)
+        made[key] = submission
+        return submission
+    }
+
+    /// Sends `submission`, unless it was stored; a call while one runs waits for that one.
+    public func submit(_ submission: GenUIActionSubmission, via client: AgentClient) async -> GenUIActionAnswer {
+        let key = Key(artifactId: submission.artifactId, version: submission.version, element: submission.element)
+        if let stored = stored[key] { return stored }
+        if let running = running[key] { return await running.value }
+        let delays = delays
+        let task = Task { () -> GenUIActionAnswer in
+            var answer = GenUIActionAnswer.failed
+            for attempt in 0...delays.count {
+                do { return .stored(try await client.submitPluginAction(submission)) }
+                catch { answer = .of(error) }
+                guard answer == .failed, attempt < delays.count, !Task.isCancelled else { return answer }
+                try? await Task.sleep(for: delays[attempt])
+            }
+            return answer
+        }
+        running[key] = task
+        let answer = await task.value
+        running[key] = nil
+        if case .stored = answer { stored[key] = answer }
+        return answer
+    }
+}

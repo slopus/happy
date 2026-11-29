@@ -182,17 +182,25 @@ public struct GenUIHost: Equatable, Sendable {
     public var secretActions: Bool
     /// Health's `capabilities.plugins`.
     public var plugins: Bool
+    /// Health's `capabilities.artifactActionResults`.
+    public var actionResults: Bool
 
-    public init(server: Server, origin: Bool, secretActions: Bool, plugins: Bool) {
+    public init(server: Server, origin: Bool, secretActions: Bool, plugins: Bool, actionResults: Bool = false) {
         self.server = server
         self.origin = origin
         self.secretActions = secretActions
         self.plugins = plugins
+        self.actionResults = actionResults
     }
 
     public init(server: Server, origin: Bool, served: GenUIServed) {
-        self.init(server: server, origin: origin, secretActions: served.secretActions, plugins: served.plugins)
+        self.init(server: server, origin: origin, secretActions: served.secretActions, plugins: served.plugins, actionResults: served.actionResults)
     }
+
+    /// Whether a `plugin` element of this version is submitted once its
+    /// plugin is set up (`GenUIActionSubmission`): only an artifact
+    /// version's, with a live origin, on a server that keeps results.
+    public var submitsPlugins: Bool { origin && plugins && actionResults }
 
     public func enables(_ action: GenUIAction) -> Bool {
         switch action {
@@ -213,14 +221,18 @@ public struct GenUIHost: Equatable, Sendable {
 public struct GenUIServed: Equatable, Sendable {
     public var secretActions: Bool
     public var plugins: Bool
+    /// Keeps Gen UI action results (`GenUIActionResult`).
+    public var actionResults: Bool
 
-    public init(secretActions: Bool = false, plugins: Bool = false) {
+    public init(secretActions: Bool = false, plugins: Bool = false, actionResults: Bool = false) {
         self.secretActions = secretActions
         self.plugins = plugins
+        self.actionResults = actionResults
     }
 
     public init(_ capabilities: AgentWire.Health.Capabilities?) {
-        self.init(secretActions: capabilities?.artifactSecretActions == true, plugins: capabilities?.plugins == true)
+        self.init(secretActions: capabilities?.artifactSecretActions == true, plugins: capabilities?.plugins == true,
+                  actionResults: capabilities?.artifactActionResults == true)
     }
 }
 

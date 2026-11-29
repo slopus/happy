@@ -206,6 +206,12 @@ public struct PluginCatalog: Equatable, Sendable {
         (installations ?? []).filter { $0.pluginId == pluginId }
     }
 
+    /// Whether `pluginId` has an installation that serves: a Gen UI
+    /// `plugin` element that opened its page is submitted then.
+    public func isSetUp(_ pluginId: String) -> Bool {
+        installations(of: pluginId).contains { $0.status == .active }
+    }
+
     /// Happy's own features, which every member installs or uninstalls for
     /// themselves, whatever `canManage` says.
     public var features: [Plugin] { plugins.filter { $0.kind == .feature } }

@@ -40,7 +40,7 @@ enum GenUIActionRunner {
                            client: AgentClient, from controller: UIViewController) {
         let answers = block.interaction.answers
         let form = GenUISecretFormViewController(client: client, artifactId: artifactId, version: version, element: key, prefill: prefill,
-                                                 name: answers.saved[key]) { saved in
+                                                 name: answers.secretId(key)) { saved in
             answers.save(key, secret: saved.secret.id)
         }
         present(form, from: controller)
@@ -48,23 +48,53 @@ enum GenUIActionRunner {
 
     /// Opens a `cluster_secret` element's form, on the secret it names, or
     /// else the one it saved before; saved, the element is marked wherever
-    /// its version shows.
+    /// its version shows. `tracker`, on a server that keeps results, draws
+    /// the save at once and settles it by the answer.
     static func openClusterSecret(_ prefill: GenUIClusterSecretPrefill, key: String, artifactId: String, version: Int, in block: GenUIBlockView,
-                                  client: AgentClient, from controller: UIViewController) {
+                                  client: AgentClient, tracker: GenUIActionTracker? = nil, from controller: UIViewController) {
         let answers = block.interaction.answers
         let form = GenUIClusterSecretFormViewController(client: client, artifactId: artifactId, version: version, element: key, prefill: prefill,
-                                                        savedId: answers.saved[key]) { saved in
+                                                        savedId: answers.secretId(key), tracker: tracker) { saved in
             answers.save(key, secret: saved.secretId)
         }
         present(form, from: controller)
     }
 
+    /// Opens a `plugin` element's page; the tap sends nothing. Where its
+    /// version keeps results (`GenUIHost.submitsPlugins`), the page watches
+    /// for an active installation of the plugin, already there or made while
+    /// it shows, and then submits the element once, drawn at once
+    /// (`GenUIActionTracker`) and settled by the answer.
+    static func openPlugin(_ pluginId: String, key: String, artifactId: String, version: Int, in block: GenUIBlockView,
+                           session: Session, origin: String?, from controller: UIViewController) {
+        let page = PluginScreens.open(pluginId: pluginId, session: session, from: controller)
+        guard block.runs?.host.submitsPlugins == true,
+              let tracker = GenUIActionTracker.make(session: session, block: block, key: key, origin: origin) else { return }
+        let answers = block.interaction.answers
+        let client = session.client
+        // Held while the page lives, so the result lands even if every view of the version went.
+        page.onCatalog = { catalog in
+            // Unsettled (its tries ran out) it goes again under the same IDs; refused, only a new tap tries again.
+            guard !tracker.isSubmitting, !tracker.refused, answers.unsettled.contains(key) || answers.state(key) != .done,
+                  catalog.isSetUp(pluginId) else { return }
+            tracker.isSubmitting = true
+            let title = catalog.name(of: pluginId)
+            Task { @MainActor in
+                let submission = await client.pluginSubmissions.submission(artifactId: artifactId, version: version, element: key)
+                await tracker.begin(submission.optimistic(kind: "plugin", title: title, userId: tracker.me, plugin: pluginId))
+                tracker.end(await client.pluginSubmissions.submit(submission, via: client))
+                tracker.isSubmitting = false
+            }
+        }
+    }
+
     /// Opens a secret action's form, if it is one.
     static func openForm(_ action: GenUIAction, key: String, artifactId: String, version: Int, in block: GenUIBlockView,
-                         client: AgentClient, from controller: UIViewController) {
+                         client: AgentClient, tracker: GenUIActionTracker? = nil, from controller: UIViewController) {
         switch action {
         case .secret(let prefill): openSecret(prefill, key: key, artifactId: artifactId, version: version, in: block, client: client, from: controller)
-        case .clusterSecret(let prefill): openClusterSecret(prefill, key: key, artifactId: artifactId, version: version, in: block, client: client, from: controller)
+        case .clusterSecret(let prefill):
+            openClusterSecret(prefill, key: key, artifactId: artifactId, version: version, in: block, client: client, tracker: tracker, from: controller)
         default: break
         }
     }
@@ -75,6 +105,96 @@ enum GenUIActionRunner {
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
         navigation.isModalInPresentation = true
         controller.present(navigation, animated: true)
+    }
+}
+/// One element's submission as the person sees it, on a server that keeps
+/// results: drawn at once, the element marked and an optimistic message in
+/// the origin agent's conversation under the ID the server will tell it
+/// with (when that conversation is read here), then settled by the answer
+/// (`GenUIActionAnswer.settle`).
+@MainActor
+final class GenUIActionTracker {
+    let answers: GenUIAnswers
+    let key: String
+    let me: String?
+    /// The origin agent's conversation, when it is read here: looked up at
+    /// each submission, then kept for its settling.
+    private let find: () -> Conversation?
+    private var conversation: Conversation?
+    /// The result drawn and not yet settled.
+    private(set) var optimistic: GenUIActionResult?
+    var isSubmitting = false
+    /// Refused: tried again only from a new tap.
+    private(set) var refused = false
+
+    init(answers: GenUIAnswers, key: String, me: String?, conversation find: @escaping () -> Conversation?) {
+        self.answers = answers
+        self.key = key
+        self.me = me
+        self.find = find
+    }
+
+    /// For `block`'s element `key`, when its server keeps results and its
+    /// version has an origin agent.
+    static func make(session: Session, block: GenUIBlockView, key: String, origin: String?) -> GenUIActionTracker? {
+        guard block.runs?.host.actionResults == true, let origin else { return nil }
+        return GenUIActionTracker(answers: block.interaction.answers, key: key, me: session.snapshot.references.me) { [weak session] in session?.warm.loaded(origin) }
+    }
+
+    /// Draws `result`: its message first, then the mark.
+    func begin(_ result: GenUIActionResult) async {
+        if let earlier = optimistic?.messageId, earlier != result.messageId { await conversation?.withdraw(earlier) }
+        optimistic = result
+        refused = false
+        conversation = find() ?? conversation
+        if let conversation, let id = result.messageId { await conversation.notice(result, id: id) }
+        answers.unsettled.insert(key)
+        answers.setLocal(key, result)
+    }
+
+    /// Settles the drawn result by the server's answer: stored, the mark is
+    /// its result; not set up, unmarked; refused, failed; a failure keeps
+    /// both while it is tried again.
+    func end(_ answer: GenUIActionAnswer) {
+        guard let optimistic else { return }
+        var mark: GenUIActionResult? = optimistic
+        var keepsMessage = true
+        switch answer {
+        case .stored(let action?):
+            mark = action
+            keepsMessage = action.messageId != nil
+        case .stored(nil), .failed: break
+        case .notSetUp:
+            mark = nil
+            keepsMessage = false
+        case .refused(let code, let message):
+            mark?.messageId = nil
+            mark?.outcome = .failure(code: code, message: message)
+            keepsMessage = false
+            refused = true
+        }
+        answers.setLocal(key, mark)
+        if let id = optimistic.messageId, let conversation {
+            if !keepsMessage {
+                Task { await conversation.withdraw(id) }
+            } else if let mark, mark != optimistic {
+                // The stored result in place of the guess until the server's copy comes.
+                Task { await conversation.notice(mark, id: id) }
+            }
+        }
+        if answer != .failed {
+            self.optimistic = nil
+            answers.unsettled.remove(key)
+        }
+    }
+
+    /// Given up unsettled (its form closed after a lost save): both go.
+    func abandon() {
+        guard let optimistic else { return }
+        self.optimistic = nil
+        answers.unsettled.remove(key)
+        answers.setLocal(key, nil)
+        if let id = optimistic.messageId, let conversation { Task { await conversation.withdraw(id) } }
     }
 }
 #endif

@@ -200,6 +200,7 @@ actor ChatPlanner {
         if case .collaborator(let agentId, let explanation) = item.role {
             return collaborator(item, agentId: agentId, explanation: explanation, key: key, opened: opened, syntax: syntax)
         }
+        if case .actionResult(let result) = item.role { return actionResult(item, result: result, key: key) }
         if case .own(let explanation, let run) = item.role {
             if let run { return pipelineNotice(item, run: run, key: key) }
             return own(item, explanation: explanation, key: key, opened: opened, syntax: syntax)
@@ -346,7 +347,7 @@ actor ChatPlanner {
                 selectable.isEmpty ? nil : ChatSelectable(texts: selectable, whole: item.text, frame: bubble, card: false)
             }
             return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, selection: selection)
-        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section:
+        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult:
             // Planned above.
             return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: [])
         }
@@ -412,7 +413,8 @@ actor ChatPlanner {
                 }
             case .genUI(let toolCallId, let document):
                 let inner = MessageLayout.agentInner(width: key.width, maxContentWidth: key.maxContentWidth)
-                let embed = GenUIMessageEmbed(agentId: key.agentId, toolCallId: toolCallId, document: document, width: inner, environment: environment)
+                let embed = GenUIMessageEmbed(agentId: key.agentId, toolCallId: toolCallId, document: document, width: inner, environment: environment,
+                                              plugins: key.references.genUIServed.plugins)
                 drafts.append(.genUIMessage(embed))
                 parts.append(.page(height: embed.height))
                 spoken.append(document.fallback)
@@ -703,6 +705,24 @@ actor ChatPlanner {
         let hits = [ChatHit(frame: area.insetBy(dx: 0, dy: -AgentMessageLayout.Metrics.paddingV), action: .openPipelineRun(runId: run.runId, pipelineName: run.pipelineName))]
         let spoken = [outcome, line, run.summary].compactMap { $0 }.joined(separator: ". ")
         return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: spoken)
+    }
+
+    /// A Gen UI action's message (`metadata.genUiAction`), the server's or
+    /// this phone's optimistic copy, drawn alike so one replaces the other
+    /// unseen: the outcome's glyph and one line, the plugin or secret and
+    /// what came of it. The words the agent reads are not shown.
+    static func actionResult(_ item: ChatItem, result: GenUIActionResult, key: Key) -> ChatRowPlan {
+        let environment = key.environment
+        let tile = result.isFailure ? PipelineRows.tile(PipelineRunState.failed) : PipelineRows.tile(PipelineRunState.succeeded)
+        let line = Strings.GenUI.result(result)
+        let lineText = ChatTextStyles.activityText.string(line, color: Palette.text, lineBreakMode: .byTruncatingTail, in: environment)
+        let layout = AgentMessageLayout(
+            width: key.width, maxContentWidth: key.maxContentWidth,
+            verbWidth: nil, textWidth: ChatTextLayout(unwrapped: lineText).size.width, opens: false, body: nil
+        )
+        var items: [ChatDrawItem] = [.icon(tile.icon, size: AgentMessageLayout.Metrics.glyph, frame: layout.glyph, tint: tile.ink)]
+        items.append(.text(ChatTextLayout(lineText, width: layout.text.width, maxLines: 1), layout.text))
+        return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: [], accessibilityLabel: line)
     }
 
     /// What the flow knows of a presented item before its bytes arrive.

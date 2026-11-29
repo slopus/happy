@@ -16,7 +16,8 @@ struct GenUIBuilt: @unchecked Sendable {
     let drawn: [(node: UltraNode, make: @Sendable (_ dark: Bool) -> any Drawing)]
     /// The elements of single-choice groups, by key.
     let choices: [String: GenUIChoiceNodes]
-    /// The elements that open a secret form, by key: marked once it saved.
+    /// The elements that open a secret form or a plugin's page, by key:
+    /// marked once its form saved or its plugin was set up.
     let secrets: [String: GenUIChoiceNodes]
     /// Carousels that settle one card at a time.
     let snaps: [(node: UltraScrollNode, stops: [CGFloat])]
@@ -40,6 +41,8 @@ struct GenUIChoiceNodes: @unchecked Sendable {
     let group: String
     let node: UltraNode
     let look: Look
+    /// A `plugin` element: "Set up" rather than "Saved" when done.
+    var plugin = false
 }
 
 /// Something drawn with UIKit into an Ultraview bitmap, in light or dark.
@@ -126,6 +129,14 @@ extension GenUIAction {
         default: false
         }
     }
+
+    var opensPlugin: Bool {
+        if case .plugin = self { return true }
+        return false
+    }
+
+    /// Its element is marked once done: a secret saved, a plugin set up.
+    var marksDone: Bool { opensSecretForm || opensPlugin }
 }
 
 /// Builds a plan's nodes. Used on one thread at a time.
@@ -348,7 +359,7 @@ final class GenUINodeBuilder {
             node.onPressOut = { ground.updateStyle { $0.backgroundColor = nil } }
         }
         if let group { choices[key] = GenUIChoiceNodes(group: group, node: node, look: .press(ground: ground)) }
-        if action.opensSecretForm { secrets[key] = GenUIChoiceNodes(group: group ?? "", node: node, look: .press(ground: ground)) }
+        if action.marksDone { secrets[key] = GenUIChoiceNodes(group: group ?? "", node: node, look: .press(ground: ground), plugin: action.opensPlugin) }
         return node
     }
 
@@ -371,12 +382,18 @@ final class GenUINodeBuilder {
             var shifted = child
             shifted.frame = child.frame.offsetBy(dx: -inset, dy: -inset)
             let content: UltraNode
-            if enabled, button.action.opensSecretForm, case .glyph(let name, let ink, let rect) = shifted.mark {
-                // The glyph a saved form turns into a check.
+            if enabled, button.action.marksDone, case .glyph(let name, let ink, let rect) = shifted.mark {
+                // The glyph a done element turns into a check, a failed one into an `x`.
                 let glyph = GenUISavedGlyph()
                 saved = glyph
                 content = UltraNode(style: self.style(shifted.frame))
-                draws(content) { _ in GenUIIcons.draw(glyph.isSaved ? "check" : name, in: rect, ink: UIColor(ink)) }
+                draws(content) { _ in
+                    switch glyph.state {
+                    case .done: GenUIIcons.draw("check", in: rect, ink: UIColor(ink))
+                    case .failed: GenUIIcons.draw("x", in: rect, ink: UIColor(GenUITone.danger.ink))
+                    case .none: GenUIIcons.draw(name, in: rect, ink: UIColor(ink))
+                    }
+                }
             } else {
                 content = self.node(shifted)
             }
@@ -394,7 +411,7 @@ final class GenUINodeBuilder {
         node.onPress = { [weak interaction = self.interaction] in interaction?.activate(key, action, group: group) }
         node.pressedOpacity = 0.6
         if let group { choices[key] = GenUIChoiceNodes(group: group, node: node, look: .button(saved: nil)) }
-        if action.opensSecretForm { secrets[key] = GenUIChoiceNodes(group: group ?? "", node: node, look: .button(saved: saved)) }
+        if action.marksDone { secrets[key] = GenUIChoiceNodes(group: group ?? "", node: node, look: .button(saved: saved), plugin: action.opensPlugin) }
         return node
     }
 
@@ -422,12 +439,16 @@ final class GenUINodeBuilder {
     }
 }
 
-/// Whether a secret button's form saved: its glyph draws a check.
+/// What an element's action came to, as it is drawn.
+enum GenUIElementState: Equatable, Sendable { case none, done, failed }
+
+/// A secret or plugin button's state: its glyph draws a check when done,
+/// an `x` when failed.
 final class GenUISavedGlyph: @unchecked Sendable {
     private let lock = NSLock()
-    private var value = false
+    private var value = GenUIElementState.none
 
-    var isSaved: Bool {
+    var state: GenUIElementState {
         get { lock.withLock { value } }
         set { lock.withLock { value = newValue } }
     }

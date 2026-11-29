@@ -133,13 +133,15 @@ final class GenUIActionsTests: XCTestCase {
         for language in AppLanguage.supported.map(\.code) { _ = await TranslationCatalog.load(language) }
         let english = TranslationCatalog.genUISources["en"] ?? [:]
         XCTAssertEqual(Set(TranslationCatalog.genUISources.keys), Set(AppLanguage.supported.map(\.code)))
-        XCTAssertEqual(english.count, 3)
+        XCTAssertEqual(english.count, 8)
         for language in AppLanguage.supported.map(\.code) {
             let words = TranslationCatalog.genUISources[language] ?? [:]
             let catalog = TranslationCatalog.catalog(for: language)
             XCTAssertEqual(Set(words.keys), Set(english.keys), language)
             for (key, text) in words {
-                XCTAssertEqual(catalog(key), text, "\(language) \(key)")
+                // A `${title}` given as itself comes back as written.
+                let given: [String: TranslationValue] = text.contains("${title}") ? ["title": .text("${title}")] : [:]
+                XCTAssertEqual(catalog(key, given), text, "\(language) \(key)")
                 if language != "en" { XCTAssertNotEqual(text, english[key], "\(language) \(key) is English") }
             }
         }
