@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,9 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -52,10 +49,7 @@ import com.slopus.happy.plugins.PluginsState
 import com.slopus.happy.ui.components.Avatar
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
-import com.slopus.happy.ui.connection.AgentPicture
 import com.slopus.happy.ui.connection.CloudAction
-import com.slopus.happy.ui.connection.CloudProfileSpec
-import com.slopus.happy.ui.connection.LocalAgentPictures
 import com.slopus.happy.ui.connection.CloudAddChooser
 import com.slopus.happy.ui.connection.CloudField
 import com.slopus.happy.ui.connection.CloudProviderFlow
@@ -70,8 +64,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 object OnboardingStepTags {
-    const val BOT_NAME = "cloudOnboarding.botName"
-    const val BOT_POINTS = "cloudOnboarding.botPoints"
     const val INVITE_EMAIL = "cloudOnboarding.inviteEmail"
     fun plugin(id: String) = "cloudOnboarding.plugin.$id"
     fun sent(index: Int) = "cloudOnboarding.sent.$index"
@@ -128,103 +120,36 @@ private fun Problem(text: String?) {
     text?.let { Box(Modifier.testTag(CloudOnboardingTags.PROBLEM)) { NotePill(it, HappyTheme.colors.textDestructive) } }
 }
 
-/**
- * The adminBot gate: its picture over the server's own words for it (an
- * admin bot with expanded capabilities), what it can do (`points`), its
- * name in a field, the current one offered, and the server's closing
- * `note` under it. Continue keeps the name, changed or not; Skip for now
- * while optional.
- */
+/** Skip for now, on an optional step still open; the step goes once skipped. */
 @Composable
-internal fun AdminBotStep(gate: OnboardingGate, bot: OnboardingGate.Kind.AdminBot, actions: OnboardingActions) {
-    var name by rememberSaveable(bot.botId) { mutableStateOf(bot.name) }
-    val runner = rememberRunner()
-    val failed = stringResource(R.string.cloud_onboarding_bot_name_failed)
-    val skipFailed = stringResource(R.string.cloud_onboarding_couldnt_skip)
-    val submit = { if (name.isNotBlank()) runner.run(0, failed) { actions.renameBot(bot, name.trim()) } }
-    CloudFrame(
-        pinActions = true,
-        title = bot.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.cloud_onboarding_bot_title),
-        onBack = actions.onNotNow,
-        body = bot.description?.takeIf { it.isNotBlank() } ?: stringResource(R.string.cloud_onboarding_bot_body),
-        art = R.raw.state_robot.takeIf { bot.picture == null },
-        top = bot.picture?.let { path ->
-            {
-                CompositionLocalProvider(LocalAgentPictures provides actions.pictures) {
-                    AgentPicture(path, bot.thumbhash, CloudProfileSpec.picture, radius = CloudProfileSpec.picture / 2)
-                }
-            }
-        },
-        primary = CloudAction(stringResource(R.string.common_continue), submit, enabled = name.isNotBlank() && runner.running == null, loading = runner.running == 0),
-        secondary = if (gate.requirement == OnboardingGate.Requirement.Optional) {
-            CloudAction(stringResource(R.string.cloud_onboarding_skip), { runner.run(1, skipFailed) { actions.skip(gate.id) } }, enabled = runner.running == null)
-        } else null,
-    ) {
-        val points = bot.points.filter { it.isNotBlank() }
-        if (points.isNotEmpty()) {
-            val color = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag(OnboardingStepTags.BOT_POINTS),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for (point in points) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("•", style = happyTextStyle(fontSize = 16, lineHeight = 22), color = color)
-                        Text(point, style = happyTextStyle(fontSize = 16, lineHeight = 22), color = color)
-                    }
-                }
-            }
-        }
-        CloudField(
-            value = name,
-            onChange = { name = it.take(80) },
-            placeholder = stringResource(R.string.cloud_onboarding_bot_name),
-            tag = OnboardingStepTags.BOT_NAME,
-            enabled = runner.running == null,
-            keyboard = KeyboardType.Text,
-            ime = ImeAction.Done,
-            capitalization = KeyboardCapitalization.Words,
-            onIme = submit,
-        )
-        bot.note?.takeIf { it.isNotBlank() }?.let { note ->
-            val color = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
-            Text(
-                note,
-                style = happyTextStyle(fontSize = 15, lineHeight = 20),
-                color = color.copy(alpha = StartSpec.SECONDARY_ALPHA),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Problem(runner.problem)
-    }
+private fun skipAction(actions: OnboardingActions, runner: Runner, gateId: String?): CloudAction? {
+    if (!actions.skippable || actions.done || gateId == null) return null
+    val failed = stringResource(R.string.cloud_onboarding_couldnt_skip)
+    return CloudAction(stringResource(R.string.cloud_onboarding_skip), { runner.run(1, failed) { actions.skip(gateId) } }, enabled = runner.running == null)
 }
 
 /**
  * The inference gate: Connect a provider opens the chooser Settings ›
  * Inference has (ChatGPT, a Claude setup token, an OpenAI, Anthropic or
  * Grok key, the team's own endpoint), each flow pushed over this one; once
- * a connection is kept the server moves the flow on. Where the free model
- * runs meanwhile the words say so.
+ * a connection is kept the server says the gate is done: Continue. Skip
+ * for now while optional.
  */
 @Composable
-internal fun InferenceStep(gate: OnboardingGate, inference: OnboardingGate.Kind.Inference, actions: OnboardingActions) {
+internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions) {
     val host = actions.inference
     val runner = rememberRunner()
     var offer by remember { mutableStateOf<CloudCapabilities?>(null) }
-    val optional = gate.requirement == OnboardingGate.Requirement.Optional
     val couldnt = stringResource(R.string.cloud_onboarding_couldnt_check)
     val notAllowed = stringResource(R.string.cloud_onboarding_inference_not_allowed)
-    val skipFailed = stringResource(R.string.cloud_onboarding_couldnt_skip)
-    val body = stringResource(R.string.cloud_onboarding_inference_body) +
-        if (inference.freeModel && optional) " " + stringResource(R.string.cloud_onboarding_inference_free) else ""
     CloudFrame(
         pinActions = true,
         title = stringResource(R.string.cloud_onboarding_inference_title),
-        onBack = actions.onNotNow,
-        body = body,
+        onBack = actions.onBack,
+        barAction = exitAction(actions),
+        body = stringResource(R.string.cloud_onboarding_inference_body),
         art = R.raw.state_llama,
-        primary = CloudAction(
+        primary = if (actions.done) continueAction(actions) else CloudAction(
             stringResource(R.string.cloud_onboarding_connect_provider),
             {
                 if (host == null || !host.allowed) runner.problem = notAllowed
@@ -233,7 +158,7 @@ internal fun InferenceStep(gate: OnboardingGate, inference: OnboardingGate.Kind.
             enabled = runner.running == null,
             loading = runner.running == 0,
         ),
-        secondary = if (optional) CloudAction(stringResource(R.string.cloud_onboarding_skip), { runner.run(1, skipFailed) { actions.skip(gate.id) } }, enabled = runner.running == null) else null,
+        secondary = skipAction(actions, runner, gate.id),
     ) {
         Problem(runner.problem)
     }
@@ -276,28 +201,31 @@ internal fun pluginRows(gate: OnboardingGate.Kind.Plugins, state: PluginsState):
 /**
  * The plugins gate: the plugins the server needs, then the others it
  * offers, each with Set up (its own page, pushed over the flow) or
- * Connected. Read again on coming back; once the server says the gate is
- * done the flow moves on. Skip for now while optional.
+ * Connected; GitHub leads the words where the server offers it. Read
+ * again on coming back; once the server says the gate is done, Continue,
+ * and more can still be connected. Skip for now while optional.
  */
 @Composable
-internal fun PluginsStep(gate: OnboardingGate, plugins: OnboardingGate.Kind.Plugins, actions: OnboardingActions) {
+internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: OnboardingActions, gateId: String = "plugins") {
     val host = actions.plugins
     val state = host?.state?.collectAsStateWithLifecycle()?.value ?: PluginsState.Loading
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { host?.refresh?.invoke() }
     val runner = rememberRunner()
-    val skipFailed = stringResource(R.string.cloud_onboarding_couldnt_skip)
     val rows = pluginRows(plugins, state)
-    val waiting = rows.filter { it.required && !it.active }.map { it.name }
+    val github = plugins.plugins.any { it.id == "github" } || rows.any { it.id == "github" }
     CloudFrame(
         pinActions = true,
         title = stringResource(R.string.cloud_onboarding_plugins_title),
-        onBack = actions.onNotNow,
-        body = if (waiting.isEmpty()) stringResource(R.string.cloud_onboarding_plugins_body) else stringResource(R.string.cloud_onboarding_plugins_needed, waiting.joinToString(", ")),
+        onBack = actions.onBack,
+        barAction = exitAction(actions),
+        body = stringResource(if (github) R.string.cloud_onboarding_plugins_body_github else R.string.cloud_onboarding_plugins_body),
         art = R.raw.state_wand,
-        primary = if (state == PluginsState.Failed) CloudAction(stringResource(R.string.cloud_onboarding_try_again), { host?.refresh?.invoke() }) else null,
-        secondary = if (gate.requirement == OnboardingGate.Requirement.Optional) {
-            CloudAction(stringResource(R.string.cloud_onboarding_skip), { runner.run(1, skipFailed) { actions.skip(gate.id) } }, enabled = runner.running == null)
-        } else null,
+        primary = when {
+            state == PluginsState.Failed -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), { host?.refresh?.invoke() })
+            actions.done -> continueAction(actions)
+            else -> null
+        },
+        secondary = skipAction(actions, runner, gateId),
     ) {
         if (state == PluginsState.Loading && rows.isEmpty()) {
             val text = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
@@ -347,8 +275,6 @@ private fun PluginGateRow(row: PluginRow, onOpen: () -> Unit) {
 class TeammatesHost(
     val invite: suspend (email: String?) -> TeamInvite,
     val share: (link: String) -> Unit,
-    /** True keeps the step on screen after its gate is done, for more invites; false lets the flow move on. */
-    val hold: (Boolean) -> Unit,
 )
 
 /** An invite sent from the teammates step: to [email], or a link when null. */
@@ -364,7 +290,7 @@ internal data class SentInvite(val email: String?, val invite: TeamInvite)
  * optional and nothing is sent.
  */
 @Composable
-internal fun TeammatesStep(gate: OnboardingGate, handle: String, actions: OnboardingActions) {
+internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: String = "teammates") {
     val host = actions.teammates
     var email by rememberSaveable { mutableStateOf("") }
     val sent = remember { mutableStateListOf<SentInvite>() }
@@ -376,19 +302,13 @@ internal fun TeammatesStep(gate: OnboardingGate, handle: String, actions: Onboar
     val failed = stringResource(R.string.cloud_onboarding_invite_failed)
     val noEmail = stringResource(R.string.cloud_onboarding_no_email)
     val onWeb = stringResource(R.string.cloud_onboarding_invites_on_web)
-    val skipFailed = stringResource(R.string.cloud_onboarding_couldnt_skip)
     val address = email.trim()
-
-    fun release() {
-        host?.hold?.invoke(false)
-    }
 
     fun send(to: String?) {
         if (host == null) return
         note = null
         runner.run(0, failed) {
             // The invite completes the gate; the step stays for more until Continue.
-            host.hold(true)
             try {
                 val invite = host.invite(to)
                 sent += SentInvite(to, invite)
@@ -402,16 +322,14 @@ internal fun TeammatesStep(gate: OnboardingGate, handle: String, actions: Onboar
                 note = onWeb
             } catch (e: TeamInviteRefusal.Refused) {
                 runner.problem = e.message ?: failed
-            } finally {
-                if (sent.isEmpty()) host.hold(false)
             }
         }
     }
 
     val primary = when {
         unsupported -> actions.web?.let { url -> CloudAction(stringResource(R.string.cloud_onboarding_open_web), { openUrl(context, url) }) }
-        linksOnly && sent.isEmpty() -> CloudAction(stringResource(R.string.cloud_onboarding_share_invite_link), { send(null) }, enabled = runner.running == null, loading = runner.running == 0)
-        linksOnly || (address.isEmpty() && sent.isNotEmpty()) -> CloudAction(stringResource(R.string.common_continue), ::release, enabled = runner.running == null)
+        linksOnly && sent.isEmpty() && !actions.done -> CloudAction(stringResource(R.string.cloud_onboarding_share_invite_link), { send(null) }, enabled = runner.running == null, loading = runner.running == 0)
+        linksOnly || (address.isEmpty() && (sent.isNotEmpty() || actions.done)) -> CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = runner.running == null)
         else -> CloudAction(
             stringResource(R.string.cloud_onboarding_send_invite),
             { send(address) },
@@ -422,13 +340,12 @@ internal fun TeammatesStep(gate: OnboardingGate, handle: String, actions: Onboar
     CloudFrame(
         pinActions = true,
         title = stringResource(R.string.cloud_onboarding_teammates_title),
-        onBack = actions.onNotNow,
-        body = stringResource(R.string.cloud_onboarding_teammates_body, handle),
+        onBack = actions.onBack,
+        barAction = exitAction(actions),
+        body = stringResource(R.string.cloud_onboarding_teammates_body, server),
         art = R.raw.state_open_hands,
         primary = primary,
-        secondary = if (gate.requirement == OnboardingGate.Requirement.Optional && sent.isEmpty()) {
-            CloudAction(stringResource(R.string.cloud_onboarding_skip), { runner.run(1, skipFailed) { actions.skip(gate.id) } }, enabled = runner.running == null)
-        } else null,
+        secondary = skipAction(actions, runner, gateId.takeIf { sent.isEmpty() }),
     ) {
         if (!linksOnly && !unsupported) {
             CloudField(
@@ -488,12 +405,13 @@ private fun SentInviteRow(index: Int, item: SentInvite, onShare: (String) -> Uni
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // As desktop's: the address alone, Invited at the end; one not mailed says so under it.
             val subtitle = when {
                 item.email == null -> R.string.cloud_onboarding_invite_link_note
                 item.invite.emailFailed -> R.string.cloud_onboarding_email_failed
-                else -> R.string.cloud_onboarding_invite_sent
+                else -> null
             }
-            Text(stringResource(subtitle), style = happyTextStyle(fontSize = 13, lineHeight = 18), color = colors.textSecondary)
+            if (subtitle != null) Text(stringResource(subtitle), style = happyTextStyle(fontSize = 13, lineHeight = 18), color = colors.textSecondary)
         }
         if (shares) {
             Text(
@@ -533,10 +451,11 @@ class NotificationsHost(
  * notifications asks Android, then registers, and the server says the
  * gate is done. Turned off for Happy, it opens the settings, and coming
  * back registers quietly; a build without push offers Google Play's.
- * Skip for now while optional.
+ * Once the server says the gate is done, Continue. Skip for now while
+ * optional.
  */
 @Composable
-internal fun NotificationsStep(gate: OnboardingGate, actions: OnboardingActions) {
+internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "mobileApp") {
     val host = actions.notifications
     var next by rememberSaveable { mutableStateOf(PushOutcome.Registered) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -544,8 +463,7 @@ internal fun NotificationsStep(gate: OnboardingGate, actions: OnboardingActions)
     val failed = stringResource(R.string.cloud_onboarding_notifications_failed)
     val off = stringResource(R.string.cloud_onboarding_notifications_off)
     val unsupported = stringResource(R.string.cloud_onboarding_notifications_unsupported)
-    val skipFailed = stringResource(R.string.cloud_onboarding_couldnt_skip)
-    val primary = when (next) {
+    val primary = if (actions.done) continueAction(actions) else when (next) {
         PushOutcome.Registered -> CloudAction(
             stringResource(R.string.cloud_onboarding_turn_on_notifications),
             {
@@ -572,13 +490,12 @@ internal fun NotificationsStep(gate: OnboardingGate, actions: OnboardingActions)
     CloudFrame(
         pinActions = true,
         title = stringResource(R.string.cloud_onboarding_notifications_title),
-        onBack = actions.onNotNow,
+        onBack = actions.onBack,
+        barAction = exitAction(actions),
         body = stringResource(R.string.cloud_onboarding_notifications_body),
         art = R.raw.state_owl,
         primary = primary,
-        secondary = if (gate.requirement == OnboardingGate.Requirement.Optional) {
-            CloudAction(stringResource(R.string.cloud_onboarding_skip), { runner.run(1, skipFailed) { actions.skip(gate.id) } }, enabled = runner.running == null)
-        } else null,
+        secondary = skipAction(actions, runner, gateId),
     ) {
         note?.let { NotePill(it, null) }
         Problem(runner.problem)

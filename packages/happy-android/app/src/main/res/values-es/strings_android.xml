@@ -34,4 +34,5 @@
     <string name="state_animation_replay">Reproducir de nuevo</string>
     <string name="scan_no_camera">Este dispositivo no tiene cámara. Pega el enlace.</string>
     <string name="scan_camera_failed">No se pudo iniciar la cámara. Vuelve a intentarlo o pega el enlace.</string>
+    <string name="scan_explanation">Vincula este teléfono mientras configuras Local Happy en tu ordenador, o más tarde en Settings › Mobile access.</string>
 </resources>

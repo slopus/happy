@@ -51,7 +51,6 @@ import com.slopus.happy.ui.components.Avatar
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.ItemList
 import com.slopus.happy.ui.components.Screen
-import com.slopus.happy.ui.connect.LocalAddFlow
 import com.slopus.happy.ui.conversation.openChiefOfStaff
 import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.rememberAccountMenu
@@ -574,12 +573,13 @@ internal suspend fun removeAgentConnection(graph: AppGraph, id: String) = graph.
 @Composable
 internal fun rememberAccountsCardActions(graph: AppGraph): AccountsCardActions {
     val scope = rememberCoroutineScope()
-    val add = LocalAddFlow.current
+    val connect = com.slopus.happy.ui.home.rememberConnectAction()
     val switcher = LocalAccountSwitcher.current
-    return remember(graph, add, switcher) {
+    return remember(graph, connect, switcher) {
         AccountsCardActions(
             onSwitch = { id -> if (switcher != null) switcher.fromSettings(id) else graph.open(id) },
-            onAdd = { add?.scan() },
+            // Connect: Happy Cloud or Local Happy, as the account menu's.
+            onAdd = connect,
             onRemove = { entry ->
                 val remove: suspend () -> Unit = if (entry.agent) {
                     { removeAgentConnection(graph, entry.id) }

@@ -35,4 +35,5 @@
     <string name="state_animation_replay">Odtwórz ponownie</string>
     <string name="scan_no_camera">To urządzenie nie ma aparatu. Wklej link.</string>
     <string name="scan_camera_failed">Nie udało się uruchomić aparatu. Spróbuj ponownie albo wklej link.</string>
+    <string name="scan_explanation">Sparuj ten telefon podczas konfigurowania Local Happy na komputerze albo później w Settings › Mobile access.</string>
 </resources>

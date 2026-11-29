@@ -107,8 +107,9 @@ class ConnectFlow internal constructor(
 
     /**
      * A scanned code by kind: this flow's own is approved, a Protocol V2
-     * pairing code starts pairing, and anything else is an alert naming
-     * where it belongs.
+     * pairing code starts pairing, a Happy Cloud invite opens on its invite
+     * as the same link from anywhere else does, and anything else is an
+     * alert naming where it belongs.
      */
     internal suspend fun route(text: String, start: PairingStart) {
         when (val code = HappyCode.classify(text)) {
@@ -134,7 +135,7 @@ class ConnectFlow internal constructor(
                     !signIn(invite) -> alert = errorAlert(messages.serverAtPath)
                 }
             }
-            is HappyCode.NotHappy, is HappyCode.UnknownHappy -> alert = errorAlert(messages.notHappy)
+            is HappyCode.NotHappy, is HappyCode.UnknownHappy -> if (!DeepLinks.offerCloudInvite(text.trim())) alert = errorAlert(messages.notHappy)
         }
     }
 
@@ -149,7 +150,7 @@ class ConnectFlow internal constructor(
     fun connectWithUrl(url: String) {
         scope.launch {
             when (val code = HappyCode.classify(url)) {
-                is HappyCode.NotHappy, is HappyCode.UnknownHappy -> alert = errorAlert(messages.invalidUrl)
+                is HappyCode.NotHappy, is HappyCode.UnknownHappy -> if (!DeepLinks.offerCloudInvite(url.trim())) alert = errorAlert(messages.invalidUrl)
                 // A team server is added only from the camera (contract §8), never a pasted link.
                 is HappyCode.Server -> alert = errorAlert(messages.serverScanOnly)
                 else -> route(url, PairingStart.PasteLink)
@@ -393,7 +394,7 @@ fun rememberAddConnect(
     flow.onUnavailable = { flow.enteringLink = true }
     val currentOnRestore by rememberUpdatedState(onRestore)
     val currentOnServer by rememberUpdatedState(onServer)
-    flow.request = ScanRequest(listOf(ScannerWay.EnterLink, ScannerWay.Restore, ScannerWay.Server, ScannerWay.Help), serverLabel)
+    flow.request = ScanRequest(listOf(ScannerWay.EnterLink, ScannerWay.Restore, ScannerWay.Server, ScannerWay.Help), serverLabel, explains = true)
     flow.onWay = { way ->
         when (way) {
             ScannerWay.Server -> currentOnServer()

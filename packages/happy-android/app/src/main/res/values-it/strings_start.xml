@@ -18,7 +18,7 @@
     <string name="start_slide_open_title">Tuo da eseguire. Tuo da cambiare.</string>
     <string name="start_slide_open_body">Eseguilo sul tuo hardware, nel tuo cloud o nel nostro.</string>
     <string name="start_install_choose">Scegli Link\u00A0Mobile\u00A0App durante la configurazione.</string>
-    <string name="start_install_settings">Oppure vai su Settings\u00A0›\u00A0Mobile\u00A0Access.</string>
+    <string name="start_install_settings">Oppure vai su Settings\u00A0›\u00A0Mobile\u00A0access.</string>
     <string name="start_install_download">Scaricalo da %1$s</string>
     <string name="start_cloud">Usa Happy Cloud</string>
 </resources>

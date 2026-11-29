@@ -91,7 +91,7 @@ object InstallDesktopTags {
  *   title              "Open Happy on your computer", 24 under it, in a
  *                      slide's title type
  *   description        "Choose Link Mobile App during onboarding." and
- *                      "Or go to Settings › Mobile Access.", 8 under, in
+ *                      "Or go to Settings › Mobile access.", 8 under, in
  *                      a slide's line type
  *   the site           4 under: "Download from happy.engineering", the
  *                      domain underlined, a 40 tall target opening it

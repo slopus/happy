@@ -47,13 +47,14 @@ class RestoreRetryTest {
     val rule = createComposeRule()
 
     private val server = FakeHappyServer().start()
+    // Happy Cloud off: Start opens the computer's way in, not Connect's choice.
     private val graph = AppGraph(
         context = ApplicationProvider.getApplicationContext(),
         clientId = "android/test",
         defaultServerUrl = server.url,
         secureStoreKeys = SoftwareKeys(),
         databaseName = null,
-    )
+    ).also { it.happyCloud.set(false) }
 
     @After
     fun tearDown() = server.close()

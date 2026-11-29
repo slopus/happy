@@ -261,7 +261,14 @@ win:
   (grouping is in Appearance) or "Sessions" title. Compose is a FAB at the
   bottom right of both homes (`ComposeFab`); home has no text input. One account is open at a
   time: a Happy account or an agent connection (`openAgentId`); each has
-  its own back stack. **Add** opens the scanner straight away (the
+  its own back stack. **Connect** (the account menu's one add row, and
+  Settings' accounts card's Add, `LocalConnect`) opens desktop's Welcome
+  chooser while Happy Cloud is offered (`ConnectChoice`, as iOS's): Happy
+  Cloud, filled, then Local Happy under it, as large and outlined; Local
+  Happy goes to Open Happy on your computer and then the scanner, which
+  says at its top where the code is (`scan_explanation`: Local Happy's
+  setup, or Settings › Mobile access). Without Happy Cloud it is **Add**,
+  the scanner straight away (the
   app's one `LocalAddFlow`, the same as the first screen's Connect;
   without a scanner it asks for the link): a terminal code adds a Happy
   account that approves it, a pairing code adds an agent connection. The
@@ -1427,11 +1434,11 @@ change its wire behaviour on Android alone.
   one opens on its invite (`DeepLinkEffect`'s `cloudInvites` is
   whether the build has Happy Cloud), a `servers` settings link opens
   Happy Cloud, and signing in again on a cloud server works as ever. While
-  the + is left out and the account is signed in, the account menu's last
-  row is "Sign out of Happy Cloud" instead (`LocalCloudSignOut`): the way
-  out stays.
-  The account menu's last row, a + reading "Connect to Happy Cloud" (with no
-  account yet, the first screen's "Use Happy Cloud"), opens a full-screen
+  Happy Cloud isn't offered and the account is signed in, the account
+  menu's last row is "Sign out of Happy Cloud" (`LocalCloudSignOut`): the
+  way out stays.
+  Connect's Happy Cloud (with no
+  account yet, the first screen's "Use Happy Cloud") opens a full-screen
   welcome (no dialog), desktop's (CloudConnectScreen.tsx at dca9b205): its
   CLOUD_SLIDES (`CloudSlides`, the logo then robot, closed-lock, sparkles and
   open-hands, desktop's Lottie files minified, and its words) as the first
@@ -1531,18 +1538,25 @@ change its wire behaviour on Android alone.
   refresh refused (`400 invalid_grant`, any 4xx but 429), a second 401, or
   the 30 days up signs the account out, and the + opens on the welcome
   saying the sign-in has ended (`CloudAccountState.SignedOut`
-  `expired`). Signed in, the + skips the welcome and shows "Join a server"
-  (`GET /v1/servers`): each server titled by its `displayName` over `@name`,
+  `expired`). The phone keeps no session, only the last sign-in's label
+  (`CloudLastSignIn`, prefs `happy-cloud-last-sign-in`: the email from
+  `GET /v1/me` and the way, Apple, Google, GitHub or email): the welcome
+  marks that way's pill "Last used", shows the email with Forget under the
+  pills, and the email step starts with it. Signed in, Happy Cloud skips the welcome and shows "Your servers"
+  (`GET /v1/servers`) under "Signed in as {email}" and "Use another account"
+  (which signs out to the welcome), in two groups: In this app (Open, which
+  signs in there again as this account and opens it) and You can join
+  (Join); each server titled by its `displayName` over `@name`,
   with its picture (the ThumbHash painted first, then the bytes from its
   `url`, which `CloudAccount.image` fetches under the account's session only
   from the API; no picture, the placeholder its bare name picks, as
   desktop's rail and iOS's list) and Join, which signs in there without
   leaving the list (one at a time; a name or a failure goes to the sign-in
   screen) and reads Joined once it is on the phone. Continue appears once one
-  is, and opens the last joined. Under them, "Bootstrap a new one" (a name
-  typed after an `@`, checked with `GET /v1/servers/availability` as the
-  person pauses, then `POST /v1/servers`), going straight into its server.
-  An account with no servers opens on Bootstrap (`CloudCreateRoute(first)`).
+  is, and opens the last joined. Under them, "Create your own", off, with
+  "New server setup currently only works on desktop.": a phone never makes
+  a server (`CloudCreateRoute` stays, unreached). An account with no
+  servers stays here, saying to open an invite link from the team.
   There is no join with a code: an invite is a private link, in exactly two
   forms: `https://WEB/join#<token>` (`HAPPY_CLOUD_WEB`, happybases.com: the
   link people are sent) and `happy://cloud/join#<token>` (the web join
@@ -1676,7 +1690,7 @@ change its wire behaviour on Android alone.
   out of it, the server's own browser sign-in opens by itself. Each server is its own connection; one already here
   just opens. The addresses are the app's own, never typed or pasted, so no
   code and no `instanceId` check them.
-  Every Happy Cloud screen (welcome, Join a server, Bootstrap, and the
+  Every Happy Cloud screen (Connect, welcome, Your servers, and the
   server sign-in, which reads "Connecting to @name…") is full screen on the
   first screen's Grain Gradient (`StartSpec` palettes, onboarding's 28/34
   title, a scene above it) with one primary action at the bottom
@@ -1697,6 +1711,16 @@ change its wire behaviour on Android alone.
   on a 401. A name that fails says so in plain words, never the server's; a
   picture that fails still lands, with a toast to add it later
   (`ServerSignInState.Done.photoFailed`).
+  Then the server's onboarding (`ui/gates/CloudOnboardingFlow.kt`,
+  `OnboardingPlan`): desktop's walk step for step, its order, words and
+  progress bar, Back to the step before and Save and exit, but for what a
+  phone doesn't do: no server creation, profile and photo one step (the
+  retired `avatar` and `adminBot` gates dropped), `computer` and the
+  payment gates passed over, and the phone's own step Turn on
+  notifications. A joiner who walked a step ends in their Your Joy
+  (`ConversationApi.joyAgentId`, the active `joy` bot), never the Chief
+  of Staff. The choice, sign-in, servers, onboarding and scanner stay
+  upright on a phone (`PortraitOnPhone`); a tablet turns.
   Besides Apple and GitHub, one sign-in is hidden: the welcome's slide art pressed ten
   times within four seconds (`CloudWelcome`) reveal a test account's login
   and password, for people and agents testing without Apple or GitHub.

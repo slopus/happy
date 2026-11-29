@@ -73,6 +73,8 @@ class QrScannerActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // Upright on a phone, as iOS's scanner; a tablet still turns.
+        if (com.slopus.happy.ui.components.isPhone(resources.configuration)) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         // Opened from the app, whose graph is built by now: the app stays in
         // the foreground while it shows, and a voice call keeps its bar on top.
         val graph = (application as HappyApplication).graphReady.takeIf { it.isCompleted }?.getCompleted()
@@ -114,10 +116,12 @@ class QrScannerActivity : ComponentActivity() {
         override fun createIntent(context: Context, input: ScanRequest): Intent = Intent(context, QrScannerActivity::class.java)
             .putExtra(EXTRA_WAYS, input.ways.map { it.name }.toTypedArray())
             .putExtra(EXTRA_SERVER_LABEL, input.serverLabel)
+            .putExtra(EXTRA_EXPLAINS, input.explains)
 
         internal fun request(intent: Intent?) = ScanRequest(
             ways = intent?.getStringArrayExtra(EXTRA_WAYS).orEmpty().mapNotNull { name -> ScannerWay.entries.firstOrNull { it.name == name } },
             serverLabel = intent?.getStringExtra(EXTRA_SERVER_LABEL),
+            explains = intent?.getBooleanExtra(EXTRA_EXPLAINS, false) ?: false,
         )
 
         override fun parseResult(resultCode: Int, intent: Intent?): ScanResult {
@@ -139,6 +143,7 @@ class QrScannerActivity : ComponentActivity() {
         const val EXTRA_FAILURE = "failure"
         const val EXTRA_WAYS = "ways"
         const val EXTRA_SERVER_LABEL = "serverLabel"
+        const val EXTRA_EXPLAINS = "explains"
         const val EXTRA_WAY = "way"
         const val RESULT_FAILED = Activity.RESULT_FIRST_USER
         const val RESULT_CHOSE = Activity.RESULT_FIRST_USER + 1
@@ -193,6 +198,7 @@ internal fun QrScannerRoute(scan: ScanRequest = ScanRequest(), onResult: (ScanRe
         onBack = { onResult(ScanResult.Cancelled) },
         ways = scan.ways,
         serverLabel = scan.serverLabel,
+        explanation = if (scan.explains) androidx.compose.ui.res.stringResource(com.slopus.happy.R.string.scan_explanation) else null,
         onWay = { onResult(ScanResult.Chose(it)) },
         onOpenSettings = {
             context.startActivity(

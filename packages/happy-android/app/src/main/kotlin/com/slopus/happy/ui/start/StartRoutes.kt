@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.start
 
+import com.slopus.happy.ui.connection.ConnectChoiceRoute
 import com.slopus.happy.ui.connection.LocalCloudConnect
 import androidx.activity.compose.ReportDrawn
 import androidx.compose.runtime.Composable
@@ -15,13 +16,14 @@ import com.slopus.happy.ui.connect.ConnectFlow
 import com.slopus.happy.ui.onboarding.DESKTOP_URL
 import kotlinx.serialization.Serializable
 
-/** The screen after the first one's Start ([InstallDesktopScreen]). */
+/** Connect's Local Happy, or the first screen's Start with no Happy Cloud ([InstallDesktopScreen]). */
 @Serializable data object InstallDesktopRoute
 
 /**
- * The first screen: Start opens [InstallDesktopRoute], and Use Happy Cloud
- * opens Happy Cloud's welcome while Happy Cloud is offered (Settings'
- * switch). The other ways in are the next screen's ⋮.
+ * The first screen: Start opens Connect's choice ([ConnectChoiceRoute]: Happy
+ * Cloud filled, Local Happy outlined) while Happy Cloud is offered (Settings'
+ * switch), else [InstallDesktopRoute] at once. The other ways in are that
+ * screen's ⋮.
  */
 @Composable
 @Suppress("UNUSED_PARAMETER")
@@ -29,10 +31,10 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
     // Nothing to read from disk: the first frame is the whole screen.
     ReportDrawn()
 
+    val cloud = LocalCloudConnect.current != null
     StartScreen(
         connecting = add.isLoading,
-        onStart = { nav.navigate(InstallDesktopRoute) },
-        onCloud = LocalCloudConnect.current,
+        onStart = { if (cloud) nav.navigate(ConnectChoiceRoute) else nav.navigate(InstallDesktopRoute) },
     )
 }
 
@@ -43,6 +45,7 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
  */
 @Composable
 fun InstallDesktop(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
+    com.slopus.happy.ui.components.PortraitOnPhone()
     val customServerLabel = rememberCustomServerLabel(graph)
     val uriHandler = LocalUriHandler.current
 

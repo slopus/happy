@@ -64,7 +64,7 @@ class SettingsLiveAvatarsTest {
         rule.setHappyContent {
             CompositionLocalProvider(LocalAnimatedAvatars provides animated) {
                 Column {
-                    AccountMenuButton(accounts, onSwitch = {}, onAdd = {})
+                    AccountMenuButton(accounts, onSwitch = {}, onConnect = {})
                     SettingsHeader(SettingsProfile("agent", "Agent", "Connected", seed = "agent:10.0.0.2"))
                     AccountsCard(accounts, AccountsCardActions(onSwitch = {}, onAdd = {}))
                 }

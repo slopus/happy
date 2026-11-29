@@ -56,14 +56,13 @@ class StartLayoutTest {
     private val taps = mutableListOf<String>()
     private lateinit var view: View
 
-    private fun show(dark: Boolean = false, density: Density? = null, height: Int? = null, cloud: Boolean = false) {
+    private fun show(dark: Boolean = false, density: Density? = null, height: Int? = null) {
         rule.setHappyContent(dark = dark) {
             view = LocalView.current
             val screen = @Composable {
                 StartScreen(
                     connecting = false,
                     onStart = { taps += "start" },
-                    onCloud = if (cloud) ({ taps += "cloud" }) else null,
                 )
             }
             val sized = @Composable {
@@ -130,30 +129,12 @@ class StartLayoutTest {
         assertEquals(listOf("start"), taps)
         rule.onNodeWithContentDescription("More").assertDoesNotExist()
         rule.onNodeWithText("Enter link manually").assertDoesNotExist()
-        rule.node(StartTags.CLOUD).assertDoesNotExist()
         rule.onNodeWithContentDescription("Get help").performClick()
         for (link in listOf("Ask on Discord", "DM @bra1n_dump on X", "DM @Ex3NDR on X", "Browse known issues", "Cancel")) {
             rule.onNodeWithText(link).assertExists()
         }
         // Happy Cloud's switch is Settings' alone, never here.
         rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
-    }
-
-    /** Use Happy Cloud: 12 under Start and as wide, 24 above the bottom; Start rises from its 48 to make room. */
-    @Test
-    fun useHappyCloudSitsUnderStart() {
-        show(cloud = true)
-        val connect = rule.node(StartTags.CONNECT).bounds
-        val cloud = rule.node(StartTags.CLOUD).bounds
-        assertDp("cloud 12 under start", connect.bottom + 12.dp, cloud.top)
-        assertDp("cloud 24 above the bottom", (PHONE_HEIGHT - 24).dp, cloud.bottom)
-        assertDp("as wide as start", connect.width, cloud.width)
-        assertDp("cloud centred", (PHONE_WIDTH / 2f).dp, (cloud.left + cloud.right) / 2)
-        assertTrue("start rose", connect.bottom < (PHONE_HEIGHT - 48).dp)
-        assertDp("slides centred above start", gallery.top - 52.dp, connect.top - gallery.bottom)
-        rule.onNodeWithText("Use Happy Cloud").performClick()
-        assertEquals(listOf("cloud"), taps)
-        rule.assertActionsLabelled()
     }
 
     /** The content keeps out of the status and navigation bars; the gradient still fills the window behind them. */

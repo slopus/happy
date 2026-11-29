@@ -5,7 +5,6 @@
 -->
 <resources>
     <string name="account_menu_title">Konta</string>
-    <string name="account_menu_add">Dodaj</string>
     <string name="account_unlock_failed_title">Nie udało się odblokować konta</string>
     <string name="account_unlock_failed_body">Bezpieczny magazyn telefonu nie odpowiedział. Twoje konto nadal jest zapisane na tym telefonie.</string>
     <string name="account_unlock_failed_add">Dodaj konto</string>
@@ -16,4 +15,5 @@
     <string name="account_unlock_failed_remove_title">Usunąć to konto z tego telefonu?</string>
     <string name="account_unlock_failed_remove_message">Zapisane dane logowania zostaną usunięte z tego telefonu. Konto możesz później przywrócić jego kluczem tajnym.</string>
     <string name="account_unlock_failed_remove_confirm">Usuń</string>
+    <string name="account_menu_connect">Połącz</string>
 </resources>

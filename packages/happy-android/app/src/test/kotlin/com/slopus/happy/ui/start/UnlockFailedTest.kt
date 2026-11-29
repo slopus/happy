@@ -91,12 +91,12 @@ class UnlockFailedTest {
     }
 
     @Test
-    fun withNothingElseItOffersTheAccountMenuAndAdd() {
+    fun withNothingElseItOffersTheAccountMenuAndConnect() {
         start()
         val item = rnItem
         rule.waitUntilAtLeastOneExists(hasTestTag(UnlockFailedTags.PAGE), 5_000)
         rule.onNodeWithTag(AccountMenuTags.BUTTON).performClick()
-        rule.onNodeWithTag(AccountMenuTags.ADD).assertExists()
+        rule.onNodeWithTag(AccountMenuTags.CONNECT).assertExists()
     }
 
     @Test

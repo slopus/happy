@@ -48,7 +48,7 @@ class AccountMenuTest {
         val switched = mutableListOf<String>()
         var added = 0
         rule.setHappyContent {
-            AccountMenuButton(menu, onSwitch = { switched += it }, onAdd = { added++ })
+            AccountMenuButton(menu, onSwitch = { switched += it }, onConnect = { added++ })
         }
         rule.node(AccountMenuTags.BUTTON).performClick()
         rule.onNodeWithText("Steve").assertExists()
@@ -73,29 +73,28 @@ class AccountMenuTest {
         assertEquals(listOf("agent-connection-1"), switched)
 
         rule.node(AccountMenuTags.BUTTON).performClick()
-        rule.onNodeWithText("Add").assertExists()
-        rule.node(AccountMenuTags.ADD).performClick()
+        rule.onNodeWithText("Connect").assertExists()
+        rule.node(AccountMenuTags.CONNECT).performClick()
         assertEquals(1, added)
     }
 
-    /** Settings' Happy Cloud switch hides the way in, never the way out: with the + left out, a signed-in account signs out here. */
+    /** Settings' Happy Cloud switch hides the way in, never the way out: with Happy Cloud not offered, a signed-in account signs out here. */
     @Test
-    fun signingOutOfHappyCloudStaysWithTheConnectRowLeftOut() {
+    fun signingOutOfHappyCloudStaysWhileHappyCloudIsNotOffered() {
         var signOut by mutableStateOf<(() -> Unit)?>(null)
         var signedOut = 0
         rule.setHappyContent {
             CompositionLocalProvider(LocalCloudSignOut provides signOut) {
-                AccountMenuButton(menu, onSwitch = {}, onAdd = {}, onCloud = null)
+                AccountMenuButton(menu, onSwitch = {}, onConnect = {})
             }
         }
         rule.node(AccountMenuTags.BUTTON).performClick()
-        rule.onAllNodesWithTag(AccountMenuTags.CLOUD, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(AccountMenuTags.CLOUD_SIGN_OUT, useUnmergedTree = true).assertCountEquals(0)
-        rule.node(AccountMenuTags.ADD).performClick()
+        rule.node(AccountMenuTags.CONNECT).performClick()
 
         signOut = { signedOut++ }
         rule.node(AccountMenuTags.BUTTON).performClick()
-        rule.onAllNodesWithTag(AccountMenuTags.CLOUD, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag(AccountMenuTags.CONNECT, useUnmergedTree = true).assertCountEquals(1)
         rule.onNodeWithText("Sign out of Happy Cloud").assertExists()
         rule.node(AccountMenuTags.CLOUD_SIGN_OUT).performClick()
         assertEquals(1, signedOut)

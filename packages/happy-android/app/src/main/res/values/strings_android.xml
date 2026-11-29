@@ -50,4 +50,5 @@
 
     <!-- State pictures (ui/components/StateAnimation.kt). -->
     <string name="state_animation_replay">Play again</string>
+    <string name="scan_explanation">Pair this phone while you set up Local Happy on your computer, or later in Settings › Mobile access.</string>
 </resources>

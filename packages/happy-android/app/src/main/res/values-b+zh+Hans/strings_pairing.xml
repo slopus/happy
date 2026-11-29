@@ -12,12 +12,13 @@
     <string name="pairing_mismatch">不一致</string>
     <string name="pairing_confirming">也请在 %1$s 上确认。</string>
     <string name="pairing_paired">已连接到 %1$s</string>
-    <string name="pairing_paired_detail">在你于此处或 Happy Agent 中移除之前，它会保持连接。</string>
+    <string name="pairing_paired_detail">在你于此处或电脑上的 Happy 中移除之前，它会保持连接。</string>
     <string name="pairing_failed">无法连接</string>
     <string name="pairing_done">完成</string>
-    <string name="pairing_error_invalid_code">此代码无效。请在 Happy Agent 中生成新代码。</string>
+    <string name="pairing_error_invalid_code">此代码无效。请在电脑上的 Happy 中生成新代码。</string>
     <string name="pairing_error_update_required">请更新 Happy 以使用此代码。</string>
-    <string name="pairing_error_expired">此代码已过期。请在 Happy Agent 中生成新代码。</string>
+    <string name="pairing_error_expired">此代码已过期。请在电脑上的 Happy 中生成新代码。</string>
+    <string name="pairing_error_used">此代码已被使用。请在电脑上的 Happy 中生成新代码。</string>
     <string name="pairing_error_rejected">连接被拒绝。请生成新代码并再次比对表情符号。</string>
     <string name="pairing_error_invalid_proof">无法验证智能体。请生成新代码。</string>
     <string name="pairing_error_invalid_response">智能体返回了无效的响应。</string>

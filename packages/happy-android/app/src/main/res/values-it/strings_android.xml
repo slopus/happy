@@ -34,4 +34,5 @@
     <string name="state_animation_replay">Riproduci di nuovo</string>
     <string name="scan_no_camera">Questo dispositivo non ha una fotocamera. Incolla il link.</string>
     <string name="scan_camera_failed">Impossibile avviare la fotocamera. Riprova o incolla il link.</string>
+    <string name="scan_explanation">Associa questo telefono mentre configuri Local Happy sul computer, oppure più tardi in Settings › Mobile access.</string>
 </resources>

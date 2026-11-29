@@ -112,6 +112,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -481,6 +482,11 @@ class AppGraph(
         pictures = File(context.filesDir, "agent-avatars"),
     )
 
+    /** The label of the last Happy Cloud sign-in on this phone (its email and way, never its session), until Forget. */
+    val cloudLastSignIn = com.slopus.happy.connection.CloudLastSignIn(
+        context.getSharedPreferences(com.slopus.happy.connection.CloudLastSignIn.PREFS_NAME, Context.MODE_PRIVATE),
+    )
+
     /** The Happy Cloud account, where the build offers it: signed in once, then its servers are picked, created or joined. */
     val cloudAccount: CloudAccount? = HappyCloud.accounts?.let { origin ->
         CloudAccount(
@@ -493,6 +499,19 @@ class AppGraph(
     }?.also { account ->
         // Cloud servers signed in by an earlier build refresh at the accounts service, which no longer does: ended now, signed in again from their home.
         scope.launch { agentConnections.endSessions { connection, credential -> HappyCloud.isServer(connection.server) && credential.refreshToken != null && !account.issued(credential) } }
+        // Each sign-in's label: its way, and its email from `GET /v1/me` (kept without one where that read fails).
+        scope.launch {
+            account.signIn.filterNotNull().collect {
+                val email = try {
+                    account.me().email
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                cloudLastSignIn.remember(email, account.signInMethod)
+            }
+        }
     }
 
     /**

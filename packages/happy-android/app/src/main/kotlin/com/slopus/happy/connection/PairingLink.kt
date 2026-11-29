@@ -14,9 +14,11 @@ import kotlinx.serialization.json.jsonObject
 class AgentConnectionException(val reason: Reason) : Exception(reason.message) {
     /** [message] in English, for logs and tests; [text] what the person reads, in their language. */
     enum class Reason(val message: String, @StringRes val text: Int) {
-        InvalidCode("This code is invalid. Generate a new one in Happy Agent.", R.string.pairing_error_invalid_code),
+        InvalidCode("This code is invalid. Generate a new one in Happy on your computer.", R.string.pairing_error_invalid_code),
         UpdateRequired("Update Happy to use this code.", R.string.pairing_error_update_required),
-        Expired("This code has expired. Generate a new one in Happy Agent.", R.string.pairing_error_expired),
+        Expired("This code has expired. Generate a new one in Happy on your computer.", R.string.pairing_error_expired),
+        /** The code's own token refused before it ran out: its one pairing was started already (or a newer code replaced it). */
+        Used("This code was already used. Generate a new one in Happy on your computer.", R.string.pairing_error_used),
         Rejected("The connection was rejected. Generate a new code and compare the emoji again.", R.string.pairing_error_rejected),
         InvalidProof("The agent could not be verified. Generate a new code.", R.string.pairing_error_invalid_proof),
         InvalidResponse("The agent returned an invalid response.", R.string.pairing_error_invalid_response),

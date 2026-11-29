@@ -55,7 +55,6 @@ class CloudWelcomeDeviceShots {
                     onReload = {},
                     onJoinServer = {},
                     onContinue = {},
-                    onCreate = {},
                     onSignOut = {},
                     onBack = {},
                 )
@@ -104,8 +103,7 @@ class CloudWelcomeBusyDeviceShots {
                             onReload = {},
                             onJoinServer = {},
                             onContinue = {},
-                            onCreate = {},
-                            onSignOut = {},
+                                    onSignOut = {},
                             onBack = {},
                         )
                     }

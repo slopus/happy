@@ -59,7 +59,7 @@ class InstallDesktopScreenTest {
         show()
         rule.node(HeaderTags.BAR).assertExists()
         rule.onNodeWithText("Open Happy on your computer").assertExists()
-        rule.onNodeWithText("Choose Link\u00A0Mobile\u00A0App during onboarding.\nOr go to Settings\u00A0›\u00A0Mobile\u00A0Access.").assertExists()
+        rule.onNodeWithText("Choose Link\u00A0Mobile\u00A0App during onboarding.\nOr go to Settings\u00A0›\u00A0Mobile\u00A0access.").assertExists()
         rule.onNodeWithContentDescription("Download from happy.engineering").assertExists()
         rule.node(InstallDesktopTags.BACKGROUND).assertExists()
 

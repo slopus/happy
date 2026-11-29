@@ -12,12 +12,13 @@
     <string name="pairing_mismatch">不一致</string>
     <string name="pairing_confirming">也請在 %1$s 上確認。</string>
     <string name="pairing_paired">已連線到 %1$s</string>
-    <string name="pairing_paired_detail">在你於此處或 Happy Agent 中移除之前，它會保持連線。</string>
+    <string name="pairing_paired_detail">在你於此處或電腦上的 Happy 中移除之前，它會保持連線。</string>
     <string name="pairing_failed">無法連線</string>
     <string name="pairing_done">完成</string>
-    <string name="pairing_error_invalid_code">此代碼無效。請在 Happy Agent 中產生新代碼。</string>
+    <string name="pairing_error_invalid_code">此代碼無效。請在電腦上的 Happy 中產生新代碼。</string>
     <string name="pairing_error_update_required">請更新 Happy 以使用此代碼。</string>
-    <string name="pairing_error_expired">此代碼已過期。請在 Happy Agent 中產生新代碼。</string>
+    <string name="pairing_error_expired">此代碼已過期。請在電腦上的 Happy 中產生新代碼。</string>
+    <string name="pairing_error_used">此代碼已被使用。請在電腦上的 Happy 中產生新代碼。</string>
     <string name="pairing_error_rejected">連線遭拒。請產生新代碼並再次比對表情符號。</string>
     <string name="pairing_error_invalid_proof">無法驗證代理程式。請產生新代碼。</string>
     <string name="pairing_error_invalid_response">代理程式傳回了無效的回應。</string>

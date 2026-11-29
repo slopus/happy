@@ -63,6 +63,8 @@ class AppFlowTest {
             secureStoreKeys = SoftwareKeys(),
             databaseName = null,
         )
+        // Happy Cloud off: Start opens the computer's way in, not Connect's choice.
+        graph.happyCloud.set(false)
         rule.setContent { HappyApp(graph) }
     }
 

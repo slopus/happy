@@ -5,7 +5,6 @@
 -->
 <resources>
     <string name="account_menu_title">Cuentas</string>
-    <string name="account_menu_add">Añadir</string>
     <string name="account_unlock_failed_title">No se pudo desbloquear tu cuenta</string>
     <string name="account_unlock_failed_body">El almacenamiento seguro del teléfono no respondió. Tu cuenta sigue guardada en este teléfono.</string>
     <string name="account_unlock_failed_add">Añadir cuenta</string>
@@ -16,4 +15,5 @@
     <string name="account_unlock_failed_remove_title">¿Eliminar esta cuenta de este teléfono?</string>
     <string name="account_unlock_failed_remove_message">El inicio de sesión guardado se borrará de este teléfono. Puedes restaurar la cuenta más tarde con su clave secreta.</string>
     <string name="account_unlock_failed_remove_confirm">Eliminar</string>
+    <string name="account_menu_connect">Conectar</string>
 </resources>

@@ -156,6 +156,8 @@ class AgentHomeActions(
     val onSwitchAccount: (String) -> Unit,
     /** Scans a code and adds the Happy account or agent connection it is for. */
     val onAdd: () -> Unit,
+    /** The account menu's Connect: Happy Cloud or Local Happy ([com.slopus.happy.ui.connection.LocalConnect]). */
+    val onConnect: () -> Unit = onAdd,
     /** Opens the agent's artifacts, one Surface, and one artifact. */
     val onOpenArtifacts: () -> Unit = {},
     val onOpenSurface: (AgentFeedRow.Surface) -> Unit = {},
@@ -391,7 +393,7 @@ fun AgentHomeScreen(
                                     AccountAvatarButton(accounts, stringResource(R.string.drawer_open), MainPanelTags.DRAWER) { panel?.openDrawer() }
                                 }
                             } else {
-                                AccountMenuButton(accounts, actions.onSwitchAccount, actions.onAdd)
+                                AccountMenuButton(accounts, actions.onSwitchAccount, actions.onConnect)
                             }
                         },
                         title = { BarTitle(name, link, AgentHomeTags.TITLE, AgentHomeTags.STATUS) },
@@ -782,12 +784,11 @@ fun AgentHome(
     val connection = agents.firstOrNull { it.id == id } ?: return
     // A team server whose session ended shows its Sign in and nothing else; signed in again, a new session opens.
     if (connection.sessionEnded) {
-        val add = LocalAddFlow.current
         AgentSignedOutHome(
             name = connection.name.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
             accounts = rememberAccountMenu(graph),
             onSwitchAccount = rememberHomeAccountSwitch(graph),
-            onAdd = { add?.scan() },
+            onAdd = com.slopus.happy.ui.home.rememberConnectAction(),
             onSignIn = { connection.server?.let(onSignIn) },
         )
         return
@@ -896,7 +897,8 @@ private fun SignedInAgentHome(
     val canCompose = permissions.canWrite
     val canAskChief = permissions.allows(com.slopus.happy.agent.Permission.BOTS_MANAGE)
     val providerSignIn by session.providerSignInAvailable.collectAsStateWithLifecycle()
-    val actions = remember(graph, session, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, add, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn) {
+    val connect = com.slopus.happy.ui.home.rememberConnectAction()
+    val actions = remember(graph, session, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn) {
         AgentHomeActions(
             onOpenConversation = onOpenConversation,
             onCompose = onCompose,
@@ -905,6 +907,7 @@ private fun SignedInAgentHome(
             onSettingsRow = onSettingsRow,
             onSwitchAccount = switchAccount,
             onAdd = { add?.scan() },
+            onConnect = connect,
             onOpenArtifacts = onOpenArtifacts,
             onOpenPlugins = onOpenPlugins,
             onOpenPipelines = onOpenPipelines,

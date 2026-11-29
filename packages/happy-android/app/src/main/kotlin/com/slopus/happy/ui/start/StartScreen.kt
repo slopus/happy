@@ -48,7 +48,6 @@ import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.RoundButton
-import com.slopus.happy.ui.components.RoundButtonDisplay
 import com.slopus.happy.ui.onboarding.GetHelpAlert
 import com.slopus.happy.ui.theme.HappyTheme
 
@@ -57,7 +56,6 @@ object StartTags {
     const val CONTENT = "start.content"
     const val LOGO = "start.logo"
     const val CONNECT = "start.connect"
-    const val CLOUD = "start.cloud"
     const val HELP = "start.help"
     /** The self-hosted flow's ⋮ drop-down ([StartMenu]) and its rows, on the next screen. */
     const val MENU = "start.menu"
@@ -97,9 +95,7 @@ object StartSpec {
     /** The onboarding pills' least width, iOS's. */
     val connectMinWidth = 280.dp
     val bottomPadding = 48.dp
-    /** Between Start and Use Happy Cloud under it (iOS StartLayout.buttonGap). */
-    val cloudGap = 12.dp
-    /** Kept under Use Happy Cloud, above the bottom inset; Start rises to make room. */
+    /** Kept under the Cloud welcome's lower pills, above the bottom inset (iOS StartLayout's second action). */
     val cloudBottomPadding = 24.dp
     val controlsPadding = 4.dp
     val control = 48.dp
@@ -120,11 +116,8 @@ object StartSpec {
  *   logo           88 wide, centred on the ?'s row
  *   slides         [StartGallery], centred between that row and Start
  *   Start          centred across, as wide as its label (at least 280),
- *                  48 above the bottom inset: the next screen
- *                  ([InstallDesktopScreen]), which scans
- *   Use Happy Cloud while Happy Cloud is offered ([onCloud]): the quiet
- *                  text action 12 under Start, as wide as it, 24 kept
- *                  under it; Start rises to make room (iOS StartLayout)
+ *                  48 above the bottom inset: Connect's choice while
+ *                  Happy Cloud is offered, else [InstallDesktopScreen]
  *
  * If it all outgrows the window (large text, a phone on its side) it
  * scrolls, 16 kept above and below the slides.
@@ -133,7 +126,6 @@ object StartSpec {
 fun StartScreen(
     connecting: Boolean,
     onStart: () -> Unit,
-    onCloud: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val dark = HappyTheme.colors.dark
@@ -182,7 +174,14 @@ fun StartScreen(
                 )
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.height(StartGallerySpec.margin))
-                StartButtons(onStart = onStart, connecting = connecting, cloud = onCloud, tint = tint)
+                Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.bottomPadding)) {
+                    RoundButton(
+                        title = stringResource(R.string.start_button),
+                        onClick = onStart,
+                        loading = connecting,
+                        modifier = Modifier.testTag(StartTags.CONNECT),
+                    )
+                }
             }
             Row(modifier = Modifier.fillMaxWidth().padding(StartSpec.controlsPadding)) {
                 Spacer(Modifier.weight(1f))
@@ -213,42 +212,10 @@ internal fun StartControl(icon: Ionicon, description: String, tint: Color, onCli
 }
 
 /**
- * Start, and Use Happy Cloud under it while Happy Cloud is offered, both as
- * wide as the wider (at least 280), so neither reads as the lesser. Under
- * Start is its 48 above the bottom; Happy Cloud, 12 under Start with 24
- * kept under it, takes more, and Start rises by the difference.
- */
-@Composable
-private fun StartButtons(onStart: () -> Unit, connecting: Boolean, cloud: (() -> Unit)?, tint: Color) {
-    Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max)) {
-        RoundButton(
-            title = stringResource(R.string.start_button),
-            onClick = onStart,
-            loading = connecting,
-            modifier = Modifier.testTag(StartTags.CONNECT),
-        )
-        Box(Modifier.fillMaxWidth().heightIn(min = StartSpec.bottomPadding), contentAlignment = Alignment.TopCenter) {
-            if (cloud != null) {
-                RoundButton(
-                    title = stringResource(R.string.start_cloud),
-                    onClick = cloud,
-                    enabled = !connecting,
-                    display = RoundButtonDisplay.Inverted,
-                    contentColor = tint,
-                    modifier = Modifier
-                        .padding(top = StartSpec.cloudGap, bottom = StartSpec.cloudBottomPadding)
-                        .testTag(StartTags.CLOUD),
-                )
-            }
-        }
-    }
-}
-
-/**
  * The self-hosted flow's ⋮ drop-down, the next screen's
  * ([InstallDesktopScreen]): the ways in besides scanning, then Get help
  * ([GetHelpAlert]), as the scanner's ⋮. Happy Cloud isn't here: its way in
- * is the first screen's own button.
+ * is Connect's choice, which the first screen's Start opens.
  */
 @Composable
 internal fun StartMenu(

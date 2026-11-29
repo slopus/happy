@@ -5,7 +5,7 @@
     <string name="desktop_migration_desktop_body">Tryb wieloosobowy dla zdalnych serwerów, mniejsze opóźnienia, lepsza obsługa załączników i wiele więcej. Przejdź, proszę! To zajmie około 5 minut, trochę dłużej, jeśli masz kilka maszyn.</string>
     <string name="desktop_migration_agent_connection_title">Przejdź na połączenie bezpośrednie</string>
     <string name="desktop_migration_agent_connection_body">Używasz Happy Agent przez serwer Happy. Połącz się bezpośrednio, aby mieć najmniejsze opóźnienia i najnowsze funkcje.</string>
-    <string name="desktop_migration_settings_step">Przejdź do Settings\u00A0›\u00A0Mobile\u00A0Access.</string>
+    <string name="desktop_migration_settings_step">Przejdź do Settings\u00A0›\u00A0Mobile\u00A0access.</string>
     <string name="desktop_migration_up_to_date">Upewnij się, że Happy Desktop jest aktualny.</string>
     <string name="desktop_migration_server_step">Używasz Happy na serwerze?</string>
     <string name="desktop_migration_server_step_detail">Wybierz go w Happy Desktop i zeskanuj jego kod.\nAby skonfigurować nowy zdalny serwer, po prostu poproś bota Chief of Staff w Happy Desktop.</string>

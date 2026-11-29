@@ -166,7 +166,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
             val happyLinks = rememberHappyLinks(graph, nav, agent)
             // Every scanner, signed in or out, sends happy://direct? codes here.
             CompositionLocalProvider(LocalAgentPairing provides connectAgent, LocalServerSignIn provides signInToServer, LocalHappyLinks provides happyLinks) {
-              // Happy Cloud: the first screen's Use Happy Cloud and the account menu's row, or its sign-out.
+              // Happy Cloud: Connect's choice (the first screen's Start, the account menu's Connect), or its sign-out.
               val cloud = rememberCloudConnect(graph, nav)
               val cloudSignOut = rememberCloudSignOut(graph)
               // Add (the first screen's Connect, the account menu's Add): scan, then route the code.
@@ -176,7 +176,9 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                   onServer = { nav.navigate(ServerRoute) },
                   serverLabel = rememberCustomServerLabel(graph),
               )
-              CompositionLocalProvider(LocalAddFlow provides add, LocalCloudConnect provides cloud, LocalCloudSignOut provides cloudSignOut) {
+              // Connect (the account menu's, Settings' Add): Happy Cloud or Local Happy while Happy Cloud is offered.
+              val connect = com.slopus.happy.ui.connection.rememberConnect(nav, add, cloud)
+              CompositionLocalProvider(LocalAddFlow provides add, LocalCloudConnect provides cloud, LocalCloudSignOut provides cloudSignOut, com.slopus.happy.ui.connection.LocalConnect provides connect) {
                 // Links: through the open agent connection in its browser, or as ever on a Happy account.
                 ProvideLinks(rememberLinks(graph, nav, agent)) {
                 // The account's home, sending what it opens through [go]: the stack's own pushes on its page, the
@@ -246,6 +248,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                         }
                         page<UnlockAccountRoute> { entry -> UnlockAccount(graph, nav, entry.toRoute<UnlockAccountRoute>().id) }
                         page<InstallDesktopRoute> { InstallDesktop(graph, nav, add) }
+                        page<com.slopus.happy.ui.connection.ConnectChoiceRoute> { com.slopus.happy.ui.connection.ConnectChoice(nav) }
                         // Home itself, or with home in the tablet's sidebar the empty main panel.
                         page<HomeRoute> { if (LocalHomeInSidebar.current) MainPanelPlaceholder() else home(MainPanelOpener.Push) }
                         // The open account's Settings, of either kind; a switch made here changes it in place.

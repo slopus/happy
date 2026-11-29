@@ -1,82 +1,67 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   A Happy Cloud server's onboarding over its home (ui/gates/): one screen per gate the server asks for,
-  waiting for an admin, updating the app, finishing on the web, and the finish. Words follow iOS's
+  desktop's steps in the server's order, waiting for an admin, and updating the app. Words follow iOS's
   CloudOnboarding strings.
   Translated in values-*/ (AndroidStringsTranslatedTest).
 -->
 <resources>
-    <string name="cloud_onboarding_not_now">Not now</string>
     <string name="cloud_onboarding_skip">Skip for now</string>
     <string name="cloud_onboarding_check_again">Check again</string>
     <string name="cloud_onboarding_couldnt_skip">Couldn\'t skip this step. Try again.</string>
     <string name="cloud_onboarding_couldnt_check">Couldn\'t reach the server. Try again.</string>
-    <string name="cloud_onboarding_photo_title">Add a photo</string>
-    <string name="cloud_onboarding_photo_body">People and agents on the server see it next to your name.</string>
-    <string name="cloud_onboarding_choose_photo">Choose photo</string>
-    <string name="cloud_onboarding_photo_failed">Your photo didn\'t upload. Try again.</string>
     <string name="cloud_onboarding_update_title">Update Happy to continue</string>
-    <string name="cloud_onboarding_update_body">This server asks for a step this version of Happy doesn\'t know yet.</string>
+    <string name="cloud_onboarding_update_body">This server asks for a step this version of Happy can’t show. Install the latest Happy, then sign in again. You’ll pick up right here.</string>
     <string name="cloud_onboarding_update_action">Open Google Play</string>
-    <string name="cloud_onboarding_waiting_title">Waiting for setup</string>
-    <string name="cloud_onboarding_waiting_body">Someone who manages this server has to finish setting it up first: %1$s.</string>
+    <string name="cloud_onboarding_waiting_title">Waiting for your admin</string>
     <string name="cloud_onboarding_not_ready_title">Almost ready</string>
-    <string name="cloud_onboarding_not_ready_body">This server isn\'t ready for you yet. Check again in a little while.</string>
-    <string name="cloud_onboarding_elsewhere_title">Finish on your computer</string>
-    <string name="cloud_onboarding_elsewhere_body">%1$s is done in Happy on your computer. Come back here when it\'s done.</string>
+    <string name="cloud_onboarding_not_ready_body">This server can’t check “%1$s” yet. There’s nothing to do here. This page moves on by itself as soon as it can.</string>
     <string name="cloud_onboarding_open_web">Open on the web</string>
-    <string name="cloud_onboarding_done_title">You\'re all set</string>
-    <string name="cloud_onboarding_done_body">%1$s is ready for you.</string>
-    <string name="cloud_onboarding_meet">Meet %1$s</string>
-    <string name="cloud_onboarding_get_started">Get started</string>
-    <string name="cloud_onboarding_couldnt_finish">Couldn\'t finish setting up. Try again.</string>
     <string name="cloud_onboarding_progress">Setup progress</string>
-    <string name="cloud_onboarding_step_profile">Your name</string>
-    <string name="cloud_onboarding_step_avatar">Your photo</string>
-    <string name="cloud_onboarding_step_admin_bot">Naming the admin bot</string>
-    <string name="cloud_onboarding_step_inference">Connecting a model provider</string>
-    <string name="cloud_onboarding_step_plugins">Connecting plugins</string>
-    <string name="cloud_onboarding_step_teammates">Inviting teammates</string>
-    <string name="cloud_onboarding_step_mobile_app">Installing the mobile app</string>
-    <string name="cloud_onboarding_step_payment_method">Adding a payment method</string>
-    <string name="cloud_onboarding_step_payment">Paying for this server</string>
-    <string name="cloud_onboarding_step_unknown">A new step</string>
-    <string name="cloud_onboarding_bot_title">Name your admin bot</string>
-    <string name="cloud_onboarding_bot_body">This is your server\'s admin bot. It can change the server\'s settings, connect tools and create other bots, so it can adapt Happy and build a system around how your team works.</string>
-    <string name="cloud_onboarding_bot_name">Its name</string>
-    <string name="cloud_onboarding_bot_name_failed">Couldn\'t save the name. Try again.</string>
-    <string name="cloud_onboarding_inference_title">Connect a model</string>
-    <string name="cloud_onboarding_inference_body">Your agents think with a model you connect: ChatGPT, Claude, Grok, or your own endpoint.</string>
-    <string name="cloud_onboarding_inference_free">Until then, they use Happy\'s free model.</string>
+    <string name="cloud_onboarding_step_profile">Profile</string>
+    <string name="cloud_onboarding_step_inference">AI</string>
+    <string name="cloud_onboarding_step_plugins">Tools</string>
+    <string name="cloud_onboarding_step_teammates">Team</string>
+    <string name="cloud_onboarding_step_mobile_app">Phone</string>
+    <string name="cloud_onboarding_step_payment_method">Payment</string>
+    <string name="cloud_onboarding_step_payment">Credit</string>
+    <string name="cloud_onboarding_step_unknown">More</string>
+    <string name="cloud_onboarding_inference_title">Connect your AI</string>
+    <string name="cloud_onboarding_inference_body">Use a plan you already pay for, or an API key.</string>
     <string name="cloud_onboarding_connect_provider">Connect a provider</string>
     <string name="cloud_onboarding_inference_not_allowed">You can\'t connect providers here. Ask someone who manages this server.</string>
     <string name="cloud_onboarding_plugins_title">Connect your tools</string>
-    <string name="cloud_onboarding_plugins_body">Plugins let your agents work in the services your team uses. Set one up now, or later from Plugins.</string>
-    <string name="cloud_onboarding_plugins_needed">Plugins let your agents work in the services your team uses. Connect these first: %1$s.</string>
+    <string name="cloud_onboarding_plugins_body">Plugins let agents work in the tools your team already uses.</string>
     <string name="cloud_onboarding_set_up">Set up</string>
     <string name="cloud_onboarding_connected">Connected</string>
     <string name="cloud_onboarding_required">Required</string>
     <string name="cloud_onboarding_plugins_failed">Couldn\'t read the plugins.</string>
     <string name="cloud_onboarding_try_again">Try again</string>
     <string name="cloud_onboarding_teammates_title">Invite your team</string>
-    <string name="cloud_onboarding_teammates_body">Happy works best together. Invite people by email, and they\'ll get a link to join %1$s.</string>
+    <string name="cloud_onboarding_teammates_body">Everyone you invite joins %1$s as a member.</string>
     <string name="cloud_onboarding_email_placeholder">name@company.com</string>
-    <string name="cloud_onboarding_send_invite">Send invite</string>
-    <string name="cloud_onboarding_invite_sent">Invite sent</string>
-    <string name="cloud_onboarding_sent">Sent</string>
-    <string name="cloud_onboarding_email_failed">Email not sent</string>
+    <string name="cloud_onboarding_send_invite">Invite</string>
+    <string name="cloud_onboarding_sent">Invited</string>
+    <string name="cloud_onboarding_email_failed">Not sent</string>
     <string name="cloud_onboarding_share">Share</string>
     <string name="cloud_onboarding_invite_link">Invite link</string>
-    <string name="cloud_onboarding_invite_link_note">Anyone with it can join</string>
+    <string name="cloud_onboarding_invite_link_note">Anyone with the link can join.</string>
     <string name="cloud_onboarding_share_invite_link">Share invite link</string>
     <string name="cloud_onboarding_no_email">This server can\'t send email yet. Share an invite link instead.</string>
     <string name="cloud_onboarding_invites_on_web">This server takes invites in Happy on your computer or on the web.</string>
     <string name="cloud_onboarding_invite_failed">Couldn\'t send the invite. Try again.</string>
     <string name="cloud_onboarding_notifications_title">Turn on notifications</string>
-    <string name="cloud_onboarding_notifications_body">Know when an agent finishes, needs an answer, or a teammate mentions you, wherever you are.</string>
+    <string name="cloud_onboarding_notifications_body">Know when an agent finishes, needs an answer, or someone mentions you, wherever you are.</string>
     <string name="cloud_onboarding_turn_on_notifications">Turn on notifications</string>
     <string name="cloud_onboarding_notifications_off">Notifications are off for Happy. Turn them on in Settings, then come back.</string>
     <string name="cloud_onboarding_open_settings">Open settings</string>
     <string name="cloud_onboarding_notifications_unsupported">This build of Happy can\'t get this server\'s notifications. Get Happy from Google Play.</string>
     <string name="cloud_onboarding_notifications_failed">Couldn\'t turn on notifications. Try again.</string>
+    <string name="cloud_onboarding_save_exit">Save and exit</string>
+    <string name="cloud_onboarding_waiting_body_owner">An owner of this server needs to finish “%1$s” before you can start. Let an owner know you’re here. This page moves on by itself once it’s done.</string>
+    <string name="cloud_onboarding_waiting_body_one">%1$s needs to finish “%2$s” before you can start. Let them know you’re here. This page moves on by itself once it’s done.</string>
+    <string name="cloud_onboarding_waiting_body_owners">%1$s needs to finish “%2$s” before you can start. Let an owner know you’re here. This page moves on by itself once it’s done.</string>
+    <string name="cloud_onboarding_owners_or">%1$s or %2$s</string>
+    <string name="cloud_onboarding_step_computer">Computer</string>
+    <string name="cloud_onboarding_plugins_body_github">Start with GitHub, so agents can work in your team’s code.</string>
 </resources>
