@@ -95,6 +95,15 @@ jobs:
             echo "@wangjs-jacky/paws@${{ steps.pkg.outputs.version }} is not on npm yet."
           fi
 
+      - name: Install ripgrep test dependency
+        if: steps.npm.outputs.exists == 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install --yes --no-install-recommends ripgrep
+          rg --version
+
       - name: Test package
         if: steps.npm.outputs.exists == 'false'
         run: pnpm --filter @wangjs-jacky/paws test
