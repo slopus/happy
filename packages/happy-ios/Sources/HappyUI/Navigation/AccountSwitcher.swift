@@ -6,8 +6,8 @@ import UIKit
 /// Home's left bar item, alone there on both homes: the active account's
 /// picture and name on one line, and a chevron. A tap opens the native
 /// menu: every account and agent connection (the active one ticked; another
-/// switches to it), then Add (`AccountAdding`) and Connect to Happy Cloud. Adding
-/// or a failed switch leaves the active account as it was.
+/// switches to it), then Connect (`AccountAdding.connect`: Happy Cloud or
+/// Local Happy). Adding or a failed switch leaves the active account as it was.
 ///
 /// Every kind of account is one row in the menu: a legacy account, one made
 /// for a computer and an agent connection differ only in their name and
