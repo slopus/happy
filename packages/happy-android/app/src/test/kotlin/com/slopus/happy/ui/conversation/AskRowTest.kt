@@ -140,9 +140,13 @@ class AskRowTest {
         }
         rule.waitForIdle()
         rule.node(AskTags.NOTE).assertDoesNotExist()
+        fun height() = rule.node(AskTags.ROW).bounds.let { it.bottom - it.top }
+        val sending = height()
         phase = AskPhase.Failed(Problem.Said("The computer is offline."))
         rule.waitForIdle()
         rule.onNodeWithText("Answer not sent: The computer is offline.").assertExists()
+        // Beside Submit, the refusal leaves the form its height.
+        assertDp("refused", sending, height())
         rule.node(AskTags.SUBMIT).assertExists()
     }
 
@@ -152,9 +156,9 @@ class AskRowTest {
             ConversationRowBuilder.build(Message("m2", "agent", 2, listOf(Block.Text("Setting up PostgreSQL."))), "a1", null, false)).asReversed()
         rule.setHappyContent(dark) { ConversationScreen(ConversationState(created = true, loaded = true, rows = rows, agent = agent), ConversationScreenActions()) }
         rule.waitForIdle()
-        rule.onNodeWithText("Answered").assertExists()
-        // An unanswered prompt says so under its rule.
-        rule.onNodeWithText("No answer").assertExists()
+        // The rules stay as they were asked.
+        rule.onNodeWithText("Choose one").assertExists()
+        rule.onNodeWithText("Choose any").assertExists()
         // The form stays as it was filled in: every option, what was answered ticked, nothing to tap.
         val options = rule.onAllNodesWithTag(AskTags.OPTION).fetchSemanticsNodes()
         assertEquals(4, options.size)

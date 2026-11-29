@@ -189,7 +189,8 @@ public struct TraceLayout: Equatable, Sendable {
 /// question. Then the options 2 apart, each at least 32, 4 above and below
 /// and 12 in, an 18 box 9 before its label and description; answered, the
 /// same, its picks ticked. Prompts 8 apart; the Submit button closes it at
-/// the right, 4 above and below and 8 in.
+/// the right, 4 above and below and 8 in, why an answer didn't go on its
+/// left, one line centred on it, so the block never changes height.
 public struct QuestionLayout: Equatable, Sendable {
     public enum Metrics {
         public static let outset: CGFloat = 12
@@ -255,7 +256,7 @@ public struct QuestionLayout: Equatable, Sendable {
 
     public var size: CGSize
     public var prompts: [PlacedPrompt]
-    /// Why the answer didn't go, over the button (desktop's banner).
+    /// Why the answer didn't go, left of the button.
     public var note: CGRect?
     public var button: CGRect
 
@@ -299,15 +300,15 @@ public struct QuestionLayout: Equatable, Sendable {
             placed.append(PlacedPrompt(header: header, rule: rule, question: question, choices: choices))
         }
         self.prompts = placed
-        if let note {
-            y += M.footerPaddingV
-            let height = ceil(note.size(fitting: inner).height)
-            self.note = CGRect(x: left + M.outset, y: y, width: inner, height: height)
-            y += height
-        }
         y += M.footerPaddingV
         let buttonWidth = ceil(buttonLabel) + 2 * M.buttonPaddingH
         button = CGRect(x: right - M.footerPaddingH - buttonWidth, y: y, width: buttonWidth, height: M.button)
+        if let note {
+            let x = left + M.outset
+            let width = max(0, button.minX - M.footerPaddingH - x)
+            let height = min(M.button, ceil(note.size(fitting: width).height))
+            self.note = CGRect(x: x, y: y + (M.button - height) / 2, width: width, height: height)
+        }
         y += M.button + M.footerPaddingV
         size = CGSize(width: max(0, width), height: y + M.marginV)
     }

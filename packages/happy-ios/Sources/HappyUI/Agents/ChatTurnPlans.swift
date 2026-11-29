@@ -424,7 +424,9 @@ extension ChatPlanner {
 
     /// A question the agent asked (`QuestionLayout`): pending, its options
     /// to tick and Submit, shimmering while the answer goes; answered, the
-    /// same form as it was filled in, its picks ticked, nothing to tap.
+    /// same form as it was filled in, the same size, its picks ticked,
+    /// nothing to tap. Words typed in the composer instead are a message of
+    /// their own, not part of the form.
     static func question(_ ask: ChatItem.Ask, id: String, key: Key) -> ChatRowPlan {
         typealias M = QuestionLayout.Metrics
         let environment = key.environment
@@ -445,8 +447,8 @@ extension ChatPlanner {
             let options = prompt.options ?? []
             let header = text(prompt.header ?? "", ChatTextStyles.questionHeader, Palette.textSecondary, lines: 1)
             let values = answered ? (ask.question.answers?[prompt.id] ?? []) : (ask.picked[prompt.id] ?? [])
-            let ruleText = answered ? (values.isEmpty ? Strings.Turns.noAnswer : Strings.Turns.answered)
-                : (prompt.multiSelect ?? false ? Strings.Turns.chooseAny : Strings.Turns.chooseOne)
+            // Answered, the rule stays as it was: the form keeps its words and its size.
+            let ruleText = prompt.multiSelect ?? false ? Strings.Turns.chooseAny : Strings.Turns.chooseOne
             let rule = text(ruleText, ChatTextStyles.questionRule, Palette.textSecondary, lines: 1)
             let question = text(prompt.question, ChatTextStyles.questionPrompt, Palette.text)
             var choices: [(label: MeasuredText, description: MeasuredText?, picked: Bool)] = []
@@ -454,19 +456,14 @@ extension ChatPlanner {
                 let description = option.description.flatMap { $0.isEmpty ? nil : $0 }
                 choices.append((text(option.label, ChatTextStyles.questionOption, Palette.text), description.map { text($0, ChatTextStyles.questionDescription, Palette.textSecondary) }, values.contains(option.label)))
             }
-            // An answer typed rather than picked follows the options, ticked.
-            let labels = Set(options.map(\.label))
-            for value in values where answered && !labels.contains(value) {
-                choices.append((text(value, ChatTextStyles.questionOption, Palette.text), nil, true))
-            }
             drafted.append(Drafted(header: header, rule: rule, question: question, choices: choices))
             spoken.append([prompt.header, ruleText, prompt.question].compactMap { $0 }.joined(separator: ", "))
-            spoken += answered ? values : options.map(\.label)
+            spoken += options.map(\.label)
         }
         let button = text(Strings.Turns.submit, ChatTextStyles.questionButton, Palette.text, lines: 1)
         var failure: MeasuredText?
         if case .failed(let reason) = ask.phase {
-            failure = text("\(Strings.Turns.answerNotSent): \(reason)", ChatTextStyles.questionRule, Palette.statusError)
+            failure = text("\(Strings.Turns.answerNotSent): \(reason)", ChatTextStyles.questionRule, Palette.statusError, lines: 1)
         }
         let layout = QuestionLayout(
             width: key.width, maxContentWidth: key.maxContentWidth,

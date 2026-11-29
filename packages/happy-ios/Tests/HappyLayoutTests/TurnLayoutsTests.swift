@@ -134,11 +134,12 @@ final class TurnLayoutsTests: XCTestCase {
         XCTAssertEqual(layout.size, CGSize(width: 390, height: 181))
     }
 
-    func testAnAnswerThatDidNotGoSaysSoOverTheButton() {
+    /// Why an answer didn't go sits left of Submit: the block keeps its height.
+    func testAnAnswerThatDidNotGoSaysSoBesideTheButton() {
         let layout = QuestionLayout(width: 390, prompts: [prompt([.init(label: height(19), description: height(16)), .init(label: height(19))])],
                                     buttonLabel: 40, note: height(16))
-        XCTAssertEqual(layout.note, CGRect(x: 16, y: 141, width: 358, height: 16))
-        XCTAssertEqual(layout.button, CGRect(x: 318, y: 161, width: 60, height: 28))
-        XCTAssertEqual(layout.size.height, 201)
+        XCTAssertEqual(layout.note, CGRect(x: 16, y: 147, width: 294, height: 16))
+        XCTAssertEqual(layout.button, CGRect(x: 318, y: 141, width: 60, height: 28))
+        XCTAssertEqual(layout.size.height, 181)
     }
 }

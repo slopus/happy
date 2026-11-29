@@ -112,8 +112,6 @@ extension Strings {
         public static let question = "Question"
         public static let chooseOne = "Choose one"
         public static let chooseAny = "Choose any"
-        public static let answered = "Answered"
-        public static let noAnswer = "No answer"
         public static let submit = "Submit"
         public static let answerNotSent = "Answer not sent"
     }

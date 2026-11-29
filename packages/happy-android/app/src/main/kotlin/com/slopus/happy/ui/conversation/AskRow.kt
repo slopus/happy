@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.chat.markdown.parseMarkdown
@@ -163,11 +164,11 @@ class AskActions(private val scope: CoroutineScope, private val onAnswer: suspen
  * divider hairline) 8 from the right and 4 above and below, at 0.48 until
  * every prompt has a tick. While the answer goes the options fade to 0.55
  * and Submit's word shimmers; a refusal says "Answer not sent: why" in
- * textDestructive over it. Answered: the same form as it was filled in,
- * its eyebrow saying "Answered" (or "No answer"), what was answered ticked
- * (an answer typed rather than picked as one more ticked option), the
- * options at 0.55 and Submit at 0.48, nothing to tap. The agent's context,
- * in Markdown, leads; a permission request is named first.
+ * textDestructive, one line left of Submit. Answered: the same form as it
+ * was filled in, the same size and words, what was picked ticked, the
+ * options at 0.55 and Submit at 0.48, nothing to tap. Words typed in the
+ * composer instead are a message of their own, not part of the form. The
+ * agent's context, in Markdown, leads; a permission request is named first.
  */
 @Composable
 fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = Modifier) {
@@ -197,8 +198,8 @@ fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = 
         question.prompts.forEachIndexed { index, prompt ->
             if (index > 0) Spacer(Modifier.height(AskSpec.promptGap))
             val values = if (answered) question.answers?.get(prompt.id).orEmpty() else picked[prompt.id].orEmpty()
+            // Answered, the rule stays as it was: the form keeps its words and its size.
             val rule = when {
-                answered -> stringResource(if (values.isEmpty()) R.string.conversation_ask_no_answer else R.string.conversation_ask_answered)
                 prompt.options.isEmpty() -> stringResource(R.string.conversation_ask_reply_in_composer)
                 prompt.multiSelect -> stringResource(R.string.conversation_ask_choose_any)
                 else -> stringResource(R.string.conversation_ask_choose_one)
@@ -227,23 +228,7 @@ fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = 
                         },
                     )
                 }
-                // An answer typed rather than picked follows the options, ticked.
-                if (answered) {
-                    val labels = prompt.options.mapTo(HashSet()) { it.label }
-                    for (value in values) {
-                        if (value !in labels) AskOption(Question.Option(value, null), ticked = true, alpha = optionAlpha, enabled = false, onClick = {})
-                    }
-                }
             }
-        }
-        (row.phase as? AskPhase.Failed)?.let { failed ->
-            Spacer(Modifier.height(AskSpec.footerPaddingV))
-            Text(
-                stringResource(R.string.conversation_ask_not_sent, problemText(failed.reason)),
-                style = AskSpec.rule,
-                color = colors.textDestructive,
-                modifier = inset.testTag(AskTags.NOTE),
-            )
         }
         val ready = !answered && question.complete(picked) && !sending && actions != null
         Row(
@@ -252,7 +237,19 @@ fun AskRow(row: ConversationRow.Ask, actions: AskActions?, modifier: Modifier = 
                 .padding(vertical = AskSpec.footerPaddingV)
                 .padding(end = AskSpec.footerPaddingH),
             horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Why an answer didn't go: one line left of Submit, so the form never changes height.
+            (row.phase as? AskPhase.Failed)?.let { failed ->
+                Text(
+                    stringResource(R.string.conversation_ask_not_sent, problemText(failed.reason)),
+                    style = AskSpec.rule,
+                    color = colors.textDestructive,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = AskSpec.outset, end = AskSpec.footerPaddingH).testTag(AskTags.NOTE),
+                )
+            }
             val shape = RoundedCornerShape(AskSpec.button / 2)
             Box(
                 Modifier
