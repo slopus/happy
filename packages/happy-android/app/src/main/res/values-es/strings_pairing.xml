@@ -12,12 +12,13 @@
     <string name="pairing_mismatch">No coinciden</string>
     <string name="pairing_confirming">Confirma también en %1$s.</string>
     <string name="pairing_paired">Conectado a %1$s</string>
-    <string name="pairing_paired_detail">Sigue conectado hasta que lo quites aquí o en Happy Agent.</string>
+    <string name="pairing_paired_detail">Sigue conectado hasta que lo quites aquí o en Happy en tu ordenador.</string>
     <string name="pairing_failed">No se pudo conectar</string>
     <string name="pairing_done">Hecho</string>
-    <string name="pairing_error_invalid_code">Este código no es válido. Genera uno nuevo en Happy Agent.</string>
+    <string name="pairing_error_invalid_code">Este código no es válido. Genera uno nuevo en Happy en tu ordenador.</string>
     <string name="pairing_error_update_required">Actualiza Happy para usar este código.</string>
-    <string name="pairing_error_expired">Este código ha caducado. Genera uno nuevo en Happy Agent.</string>
+    <string name="pairing_error_expired">Este código ha caducado. Genera uno nuevo en Happy en tu ordenador.</string>
+    <string name="pairing_error_used">Este código ya se ha usado. Genera uno nuevo en Happy en tu ordenador.</string>
     <string name="pairing_error_rejected">La conexión se rechazó. Genera un código nuevo y vuelve a comparar los emojis.</string>
     <string name="pairing_error_invalid_proof">No se pudo verificar el agente. Genera un código nuevo.</string>
     <string name="pairing_error_invalid_response">El agente devolvió una respuesta no válida.</string>

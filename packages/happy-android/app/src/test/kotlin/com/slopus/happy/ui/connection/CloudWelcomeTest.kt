@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.connection
 
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,6 +83,8 @@ class CloudWelcomeTest {
             onOpenServer = { taps += "open ${it.name}" },
             remembered = remembered,
             onForget = { taps += "forget" },
+            onScanInvite = { taps += "scan invite" },
+            onPasteInvite = { taps += "paste invite" },
         )
     }
 
@@ -250,6 +254,9 @@ class CloudWelcomeTest {
         rule.onNodeWithContentDescription("Open beta").performClick()
         rule.node(CloudTags.CREATE).performScrollTo().assertIsNotEnabled()
         rule.onNodeWithText("New server setup currently only works on desktop.").assertExists()
+        // An invite is scanned or pasted from here, the list there or not.
+        assertTrue("the invite's way is over Create", rule.node(CloudTags.INVITE).bounds.bottom <= rule.node(CloudTags.CREATE).bounds.top)
+        rule.node(CloudTags.INVITE).assertIsEnabled()
         // Invites are links, accepted on the web.
         rule.onNodeWithText("Join with an invite").assertDoesNotExist()
         rule.onNodeWithText("Use another account").performScrollTo().performClick()
@@ -258,14 +265,21 @@ class CloudWelcomeTest {
         assertEquals(listOf("join acme", "open beta", "signOut", "signOut"), taps)
     }
 
-    /** An account with no server stays here, and says how to join one. */
+    /** An account with no server stays here, and says how to join one: Scan or paste an invite, there on the list. */
     @Test
     fun noServersSaysToOpenAnInvite() {
         screen(CloudAccountState.SignedIn, servers = emptyList())
-        rule.onNodeWithText("Your account isn’t on a server yet. Open an invite link from your team to join one.").assertExists()
+        rule.onNodeWithText("Your account isn’t on a server yet. Scan or paste an invite from your team to join one.").assertExists()
         rule.onNodeWithText("Signed in to Happy Cloud").assertExists()
         rule.onNodeWithText("In this app").assertDoesNotExist()
         rule.onNodeWithText("You can join").assertDoesNotExist()
+        rule.node(CloudTags.INVITE).performScrollTo().assertIsEnabled().performClick()
+        rule.onNodeWithText("Scan QR code").assertExists()
+        rule.node(CloudTags.INVITE_SCAN).performClick()
+        rule.node(CloudTags.INVITE).performClick()
+        rule.onNodeWithText("Paste invite link").assertExists()
+        rule.node(CloudTags.INVITE_PASTE).performClick()
+        assertEquals(listOf("scan invite", "paste invite"), taps)
     }
 
     /** The last sign-in's way says Last used, its email shows with Forget, and nothing of its session is there. */

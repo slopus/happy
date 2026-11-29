@@ -182,6 +182,10 @@ object CloudTags {
     const val PASSWORD = "cloud.password"
     const val SLIDES = "cloud.slides"
     const val CREATE = "cloud.create"
+    /** Your servers' Scan or paste an invite, and its two ways. */
+    const val INVITE = "cloud.invite"
+    const val INVITE_SCAN = "cloud.invite.scan"
+    const val INVITE_PASTE = "cloud.invite.paste"
     const val CREATE_NOTE = "cloud.create.note"
     /** Your servers' "Signed in as", and Use another account under it. */
     const val ACCOUNT = "cloud.account"
@@ -193,7 +197,6 @@ object CloudTags {
     const val REMEMBERED = "cloud.remembered"
     const val FORGET = "cloud.forget"
     const val TITLE = "cloud.title"
-    const val INVITE_SERVER = "cloud.invite.server"
     const val INVITE_EXPIRY = "cloud.invite.expiry"
     const val INVITE_PROBLEM = "cloud.invite.problem"
     const val INVITER = "cloud.invite.inviter"
@@ -557,9 +560,10 @@ val CloudSlides = listOf(
  * then those the account can join, each with Join, or Joined once it is
  * on the phone, and Continue into the app once one is. Creating a server
  * is desktop's alone for now (it sets up compute): Create your own is
- * there, off, saying so. An account with no server stays here and says to
- * open an invite link from the team. An invite is a link, accepted on the
- * web, not a code typed here. Back, and Use another account, sign the
+ * there, off, saying so. Scan or paste an invite, over it, offers the
+ * scanner ([onScanInvite]) or a field for the invite's link
+ * ([onPasteInvite]); the invite opens over this list. An account with no
+ * server stays here and says to. Back, and Use another account, sign the
  * account out ([onSignOut]); not while a join runs.
  */
 @Composable
@@ -593,6 +597,9 @@ fun CloudScreen(
     /** The last sign-in's label on this phone, for the welcome ([com.slopus.happy.connection.CloudLastSignIn]). */
     remembered: CloudLastSignIn.Label? = null,
     onForget: () -> Unit = {},
+    /** Scan or paste an invite's two ways: the scanner, and a field for its link. */
+    onScanInvite: () -> Unit = {},
+    onPasteInvite: () -> Unit = {},
 ) {
     when (state) {
         // Signed out, waiting for the Auth Tab, finishing, or why it failed: all the welcome, the one pressed spinning while it's out.
@@ -661,6 +668,7 @@ fun CloudScreen(
                     }
                 }
                 if (failure == null && servers != null) {
+                    InviteLink(enabled = !joining, onScan = onScanInvite, onPaste = onPasteInvite)
                     // A button of its own, off: a phone doesn't set up a server's compute.
                     CloudLink(CloudAction(stringResource(R.string.cloud_create_own), {}, enabled = false), CloudTags.CREATE)
                     Text(
@@ -672,6 +680,29 @@ fun CloudScreen(
                     )
                 }
             }
+        }
+    }
+}
+
+/** Scan or paste an invite: a pill like Create your own's, whose two ways drop down from it. */
+@Composable
+private fun InviteLink(enabled: Boolean, onScan: () -> Unit, onPaste: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        CloudLink(CloudAction(stringResource(R.string.cloud_invite_scan_or_paste), { open = true }, enabled = enabled), CloudTags.INVITE)
+        HappyDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            HappyMenuItem(
+                label = stringResource(R.string.onboarding_scan_button),
+                leading = { Icon(Ionicon.QrCodeOutline, StartSpec.menuIcon, LocalContentColor.current) },
+                onClick = { open = false; onScan() },
+                modifier = Modifier.testTag(CloudTags.INVITE_SCAN),
+            )
+            HappyMenuItem(
+                label = stringResource(R.string.cloud_invite_paste),
+                leading = { Icon(Ionicon.LinkOutline, StartSpec.menuIcon, LocalContentColor.current) },
+                onClick = { open = false; onPaste() },
+                modifier = Modifier.testTag(CloudTags.INVITE_PASTE),
+            )
         }
     }
 }
@@ -1232,11 +1263,12 @@ fun CloudCreateScreen(
 }
 
 /**
- * An invite link's screen: the server's picture in the scene's place, who
- * invited the person, the server's `@name`, the role it gives and when
- * the invite runs out ("This invite expires …"), all before any sign-in,
- * then Join, or "Sign in to join" when [signedIn] isn't, which signs in to
- * Happy Cloud first. An invite that can't be used is titled by why
+ * An invite link's screen, in desktop's words (CloudInviteScreen.tsx): the
+ * server's picture in the scene's place, "Join <server>", its `@name` and
+ * the role it gives, who invited the person and when the invite runs out
+ * ("Expires …"), all before any sign-in, then Join, or "Sign in to join"
+ * when [signedIn] isn't, which signs in to Happy Cloud first, and Not now.
+ * While it is asked for: "Opening your invitation". An invite that can't be used is titled by why
  * (invalid, expired, revoked, used up, already accepted), with the
  * service's own sentence for it under the details (the app's own where it
  * sent none, or nothing was asked) and OK as its one way out; another
@@ -1250,9 +1282,9 @@ fun CloudCreateScreen(
  * which [failureClosed]) or the person presses again; an accept that
  * couldn't be asked reads Try again on the same button meanwhile. Every
  * step keeps one layout, so nothing jumps as it loads, joins or fails:
- * room for the picture, a title, a two-line body, a line each for the
- * server and the inviter, a note's room for the expiry or for why the
- * invite is over, and two buttons as wide as the column.
+ * room for the picture, a title, a two-line body, a line for the inviter,
+ * a note's room for the expiry or for why the invite is over, and two
+ * buttons as wide as the column.
  */
 @Composable
 fun CloudInviteScreen(
@@ -1273,6 +1305,7 @@ fun CloudInviteScreen(
         is CloudInviteStep.Refused -> step.preview
         else -> null
     }
+    val server = preview?.server ?: (step as? CloudInviteStep.Joined)?.server
     val refusal = (step as? CloudInviteStep.Refused)?.refusal
     val failure = (step as? CloudInviteStep.Unloaded)?.reason ?: (step as? CloudInviteStep.Ready)?.failure
     // Why the invite is over, under the details: the service's own sentence where it answered with one; the app's where nothing was
@@ -1312,19 +1345,27 @@ fun CloudInviteScreen(
     CloudFrame(
         // What didn't work this time, and may the next: over the top, where it moves nothing.
         notice = failure?.takeIf { !failureClosed }?.let { CloudNotice(stringResource(cloudFailureText(it)), onCloseFailure) },
-        title = stringResource(
-            when (refusal) {
-                null -> R.string.cloud_invite_title
-                // The invite is fine; it's the account that isn't the one invited.
-                is CloudInviteRefusal.EmailMismatch -> R.string.cloud_invite_wrong_email
-                CloudInviteRefusal.Unknown -> R.string.cloud_invite_title_invalid
-                CloudInviteRefusal.Expired -> R.string.cloud_invite_title_expired
-                CloudInviteRefusal.Revoked -> R.string.cloud_invite_title_revoked
-                CloudInviteRefusal.UsedUp -> R.string.cloud_invite_title_used_up
-                CloudInviteRefusal.Accepted -> R.string.cloud_invite_title_accepted
-            },
-        ),
-        body = preview?.let { stringResource(R.string.cloud_invite_detail, it.server.title) } ?: "",
+        title = when {
+            refusal == null && server != null -> stringResource(R.string.cloud_invite_title, server.title)
+            refusal == null -> stringResource(if (step is CloudInviteStep.Unloaded) R.string.cloud_invite_failed_title else R.string.cloud_invite_loading_title)
+            else -> stringResource(
+                when (refusal) {
+                    // The invite is fine; it's the account that isn't the one invited.
+                    is CloudInviteRefusal.EmailMismatch -> R.string.cloud_invite_wrong_email
+                    CloudInviteRefusal.Unknown -> R.string.cloud_invite_title_invalid
+                    CloudInviteRefusal.Expired -> R.string.cloud_invite_title_expired
+                    CloudInviteRefusal.Revoked -> R.string.cloud_invite_title_revoked
+                    CloudInviteRefusal.UsedUp -> R.string.cloud_invite_title_used_up
+                    CloudInviteRefusal.Accepted -> R.string.cloud_invite_title_accepted
+                },
+            )
+        },
+        // Desktop's line: the server's `@name` and the role it gives.
+        body = when {
+            preview != null -> preview.roleName?.let { stringResource(R.string.cloud_invite_detail, "@${preview.server.name}", it) } ?: "@${preview.server.name}"
+            step is CloudInviteStep.Loading -> stringResource(R.string.cloud_invite_loading)
+            else -> ""
+        },
         bodyMinLines = 2,
         top = {
             Box(Modifier.size(CloudSpec.art), contentAlignment = Alignment.Center) {
@@ -1345,16 +1386,7 @@ fun CloudInviteScreen(
         onBack = onBack,
     ) {
         Crossfade(preview, animationSpec = tween(CloudSpec.SWAP_MILLIS), label = "invite details") { shown ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpec.rowGap), modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    shown?.let { listOfNotNull("@${it.server.name}", it.roleName).joinToString(" · ") } ?: "",
-                    style = line,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    minLines = 1,
-                    modifier = Modifier.testTag(CloudTags.INVITE_SERVER),
-                )
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -52,7 +52,16 @@ import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.connection.ServerSignInFlow
 import com.slopus.happy.connection.ServerSignInState
 import com.slopus.happy.ui.HomeRoute
+import com.slopus.happy.ui.components.Alert
+import com.slopus.happy.ui.components.AlertButton
+import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.Prompt
+import com.slopus.happy.ui.components.PromptModal
+import com.slopus.happy.ui.connect.DeepLinks
+import com.slopus.happy.ui.connect.ScanRequest
+import com.slopus.happy.ui.connect.ScanResult
+import com.slopus.happy.ui.connect.rememberQrScanner
 import com.slopus.happy.ui.settings.SettingsEntry
 import com.slopus.happy.ui.settings.SettingsSection
 import com.slopus.happy.ui.settings.SettingsTile
@@ -87,8 +96,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class CloudEmailCodeRoute(val email: String)
 
 /**
- * Happy Cloud's way in, provided at the app's root: the first screen's Use
- * Happy Cloud and the account menu's "Connect to Happy Cloud"; null while
+ * Happy Cloud's way in, provided at the app's root: Connect's choice (from the
+ * first screen's Start or the account menu); null while
  * Settings' Happy Cloud switch is off ([com.slopus.happy.config.HappyCloudSetting])
  * or the build has no Happy Cloud, and both are left out. The switch only hides
  * ways in (Kirill): a Cloud flow reached anyway (an invite link, a settings
@@ -303,7 +312,23 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
     }
     // Back leaves the account for the welcome while signed in, then leaves Happy Cloud.
     BackHandler(enabled = state == CloudAccountState.SignedIn) { signOut() }
+    // Scan or paste an invite: what is read opens its invite over this list, as the link from anywhere does.
+    val scanner = rememberQrScanner()
+    var pastingInvite by rememberSaveable { mutableStateOf(false) }
+    var notAnInvite by remember { mutableStateOf(false) }
+    val openInvite = { text: String -> if (!DeepLinks.offerCloudInvite(text.trim())) notAnInvite = true }
     CloudScreen(
+        onScanInvite = {
+            scope.launch {
+                when (val result = scanner.scan(ScanRequest())) {
+                    is ScanResult.Scanned -> openInvite(result.value)
+                    // No camera to scan with: the link, pasted.
+                    is ScanResult.Failed -> pastingInvite = true
+                    ScanResult.Cancelled, is ScanResult.Chose -> Unit
+                }
+            }
+        },
+        onPasteInvite = { pastingInvite = true },
         email = picker.email,
         remembered = remembered,
         onForget = graph.cloudLastSignIn::forget,
@@ -343,6 +368,24 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
         onSignOut = signOut,
         onBack = { nav.popBackStack() },
     )
+    if (pastingInvite) {
+        PromptModal(
+            prompt = Prompt(
+                title = stringResource(R.string.cloud_invite_paste_title),
+                message = stringResource(R.string.cloud_invite_paste_message),
+                placeholder = "https://…",
+                confirmText = stringResource(R.string.cloud_invite_open),
+                onResult = { text -> text?.takeIf { it.isNotBlank() }?.let(openInvite) },
+            ),
+            onDismiss = { pastingInvite = false },
+        )
+    }
+    if (notAnInvite) {
+        HappyAlert(
+            Alert(stringResource(R.string.cloud_invite_scan_or_paste), stringResource(R.string.cloud_invite_not_an_invite), listOf(AlertButton(stringResource(R.string.common_ok)))),
+            onDismiss = { notAnInvite = false },
+        )
+    }
 }
 
 /**

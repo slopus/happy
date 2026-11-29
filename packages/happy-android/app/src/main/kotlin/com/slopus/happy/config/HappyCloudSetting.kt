@@ -7,8 +7,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Settings' Happy Cloud switch: whether the app offers Happy Cloud's ways in
- * (the first screen's Use Happy Cloud, the account menu's Connect to Happy
- * Cloud). It only hides them: an invite link opens the app and its invite
+ * (Connect's choice, which the first screen's Start and the account menu's
+ * Connect open). It only hides them: an invite link opens the app and its invite
  * whatever it says (the manifest claims the links in every build, and
  * nothing here turns that off), a Cloud flow reached anyway works, and
  * signing out stays. This phone's own, never an account's or a server's; a

@@ -12,12 +12,13 @@
     <string name="pairing_mismatch">No coincideixen</string>
     <string name="pairing_confirming">Confirma-ho també a %1$s.</string>
     <string name="pairing_paired">Connectat a %1$s</string>
-    <string name="pairing_paired_detail">Es manté connectat fins que l\'eliminis aquí o a Happy Agent.</string>
+    <string name="pairing_paired_detail">Es manté connectat fins que l\'eliminis aquí o a Happy a l\'ordinador.</string>
     <string name="pairing_failed">No s\'ha pogut connectar</string>
     <string name="pairing_done">Fet</string>
-    <string name="pairing_error_invalid_code">Aquest codi no és vàlid. Genera\'n un de nou a Happy Agent.</string>
+    <string name="pairing_error_invalid_code">Aquest codi no és vàlid. Genera\'n un de nou a Happy a l\'ordinador.</string>
     <string name="pairing_error_update_required">Actualitza Happy per fer servir aquest codi.</string>
-    <string name="pairing_error_expired">Aquest codi ha caducat. Genera\'n un de nou a Happy Agent.</string>
+    <string name="pairing_error_expired">Aquest codi ha caducat. Genera\'n un de nou a Happy a l\'ordinador.</string>
+    <string name="pairing_error_used">Aquest codi ja s\'ha fet servir. Genera\'n un de nou a Happy a l\'ordinador.</string>
     <string name="pairing_error_rejected">S\'ha rebutjat la connexió. Genera un codi nou i torna a comparar els emojis.</string>
     <string name="pairing_error_invalid_proof">No s\'ha pogut verificar l\'agent. Genera un codi nou.</string>
     <string name="pairing_error_invalid_response">L\'agent ha retornat una resposta no vàlida.</string>

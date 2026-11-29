@@ -69,15 +69,27 @@ class CloudInviteScreenTest {
     @Test
     fun theServerItsRoleAndWhoInvited() {
         screen(CloudInviteStep.Ready(preview))
-        rule.onNodeWithText("You’re invited").assertExists()
-        rule.onNodeWithText("Join Acme on Happy Cloud.").assertExists()
-        rule.onNodeWithText("@acme · Viewer").assertExists()
+        // Desktop's words.
+        rule.onNodeWithText("Join Acme").assertExists()
+        rule.onNodeWithText("@acme · You’ll join as Viewer.").assertExists()
         rule.onNodeWithText("Ada Lovelace invited you").assertExists()
         // No picture: the inviter's initials.
         rule.onNodeWithText("AL").assertExists()
         rule.onNodeWithText("Join").performClick()
         rule.onNodeWithText("Not now").performClick()
         assertEquals(listOf("join", "back"), taps)
+    }
+
+    /** While it is asked for, and when it couldn't be: desktop's titles. */
+    @Test
+    fun loadingAndFailingSayWhatIsHappening() {
+        screen(CloudInviteStep.Loading)
+        rule.onNodeWithText("Opening your invitation").assertExists()
+        rule.onNodeWithText("Asking Happy Cloud…").assertExists()
+        step = CloudInviteStep.Unloaded(CloudException.Reason.Unreachable)
+        rule.waitForIdle()
+        rule.onNodeWithText("Couldn’t connect").assertExists()
+        rule.onNodeWithText("Not now").assertExists()
     }
 
     @Test
@@ -95,7 +107,7 @@ class CloudInviteScreenTest {
      */
     @Test
     fun theOfferSaysWhenItRunsOut() {
-        val expires = "This invite expires ${inviteExpiry(expiresAt, java.util.Locale.US)}."
+        val expires = "Expires ${inviteExpiry(expiresAt, java.util.Locale.US)}."
         screen(CloudInviteStep.Ready(preview), signedIn = false)
         rule.onNodeWithText(expires).assertExists()
         rule.node(CloudTags.INVITE_EXPIRY).assertExists()
@@ -118,7 +130,7 @@ class CloudInviteScreenTest {
         // The service didn't say: the offer says nothing of it.
         step = CloudInviteStep.Ready(preview.copy(expiresAt = null))
         rule.waitForIdle()
-        rule.onNodeWithText("This invite expires", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Expires", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Join").assertExists()
     }
 
@@ -202,7 +214,7 @@ class CloudInviteScreenTest {
         rule.node(ToastTags.TOAST).assertDoesNotExist()
         step = CloudInviteStep.Ready(preview, failure = CloudException.Reason.Unreachable)
         rule.waitForIdle()
-        rule.onNodeWithText("You’re invited").assertExists()
+        rule.onNodeWithText("Join Acme").assertExists()
         rule.node(ToastTags.TEXT).assertTextEquals("Happy Cloud couldn't be reached. Check your connection and try again.")
         assertEquals("the failure moved something", offer, layout())
         val toast = rule.node(ToastTags.TOAST).bounds
@@ -282,7 +294,6 @@ class CloudInviteScreenTest {
         fun DpRect.rows() = DpRect(0.dp, top, 0.dp, bottom)
         return listOf(
             rule.node(CloudTags.TITLE).bounds,
-            rule.node(CloudTags.INVITE_SERVER).bounds.rows(),
             rule.node(CloudTags.INVITER).bounds.rows(),
             rule.node(CloudTags.PRIMARY).bounds,
         )

@@ -12,12 +12,13 @@
     <string name="pairing_mismatch">一致していません</string>
     <string name="pairing_confirming">%1$s でも確認してください。</string>
     <string name="pairing_paired">%1$s に接続しました</string>
-    <string name="pairing_paired_detail">ここか Happy Agent で削除するまで接続されたままです。</string>
+    <string name="pairing_paired_detail">ここかコンピューターの Happy で削除するまで接続されたままです。</string>
     <string name="pairing_failed">接続できませんでした</string>
     <string name="pairing_done">完了</string>
-    <string name="pairing_error_invalid_code">このコードは無効です。Happy Agent で新しいコードを生成してください。</string>
+    <string name="pairing_error_invalid_code">このコードは無効です。コンピューターの Happy で新しいコードを生成してください。</string>
     <string name="pairing_error_update_required">このコードを使うには Happy を更新してください。</string>
-    <string name="pairing_error_expired">このコードは期限切れです。Happy Agent で新しいコードを生成してください。</string>
+    <string name="pairing_error_expired">このコードは期限切れです。コンピューターの Happy で新しいコードを生成してください。</string>
+    <string name="pairing_error_used">このコードはすでに使用されています。コンピューターの Happy で新しいコードを生成してください。</string>
     <string name="pairing_error_rejected">接続が拒否されました。新しいコードを生成して、もう一度絵文字を比べてください。</string>
     <string name="pairing_error_invalid_proof">エージェントを検証できませんでした。新しいコードを生成してください。</string>
     <string name="pairing_error_invalid_response">エージェントから無効な応答が返されました。</string>

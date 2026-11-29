@@ -142,8 +142,9 @@ class PairingService(
 
     /** [response] read as [T]; [starting] is the handshake's first request, the one an older daemon without the route answers 404. */
     private inline fun <reified T> decode(response: TransportResponse, starting: Boolean = false): T {
-        // A handshake the daemon no longer knows answers 401: treated as expired.
-        if (response.status == 401) throw AgentConnectionException(AgentConnectionException.Reason.Expired)
+        // The code's own token refused before it ran out ([checkActive] came first) was used; a handshake the daemon no
+        // longer knows answers 401 too, and is treated as expired.
+        if (response.status == 401) throw AgentConnectionException(if (starting) AgentConnectionException.Reason.Used else AgentConnectionException.Reason.Expired)
         // The server turned phone pairing off: the daemon's `unsupported`, or an older one's missing route.
         if ((starting && response.status == 404) || errorCode(response) == "unsupported") throw AgentConnectionException(AgentConnectionException.Reason.Disabled)
         if (response.status != 200) throw AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)

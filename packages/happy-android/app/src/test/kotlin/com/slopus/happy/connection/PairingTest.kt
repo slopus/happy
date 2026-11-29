@@ -125,6 +125,23 @@ class PairingTest {
         assertEquals("Phone pairing is turned off on this agent.", AgentConnectionException.Reason.Disabled.message)
     }
 
+    /** The code's own token refused before it runs out was used; a handshake refused later is one the daemon no longer knows. */
+    @Test
+    fun aRefusedCodeWasUsedAndARefusedHandshakeExpired() = runBlocking {
+        fun refusing(afterStart: Boolean) = object : Transport by FakeDaemon() {
+            val daemon = FakeDaemon()
+            override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory) =
+                if (afterStart && method == "POST" && path.endsWith("/handshake")) daemon.request(method, path, credential, body, headers, category)
+                else TransportResponse(401, mapOf("content-type" to "application/json"), """{"error":"Unauthorized","code":"unauthorized"}""".toByteArray())
+        }.let { daemon ->
+            PairingService(PairingLink.parse(link(), now), daemon, PairingCrypto(privateKey = ByteArray(32) { 1 }, nonce = ByteArray(32) { 4 }), now = { now })
+        }
+        suspend fun reason(service: PairingService) = try { service.start("Pixel"); null } catch (e: AgentConnectionException) { e.reason }
+        assertEquals(AgentConnectionException.Reason.Used, reason(refusing(afterStart = false)))
+        assertEquals(AgentConnectionException.Reason.Expired, reason(refusing(afterStart = true)))
+        assertEquals("This code was already used. Generate a new one in Happy on your computer.", AgentConnectionException.Reason.Used.message)
+    }
+
     @Test
     fun cancellingRejectsAndStopsTheHandshake() = runBlocking {
         val daemon = FakeDaemon()

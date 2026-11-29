@@ -12,12 +12,13 @@
     <string name="pairing_mismatch">Не совпадают</string>
     <string name="pairing_confirming">Подтвердите и на %1$s.</string>
     <string name="pairing_paired">Подключено к %1$s</string>
-    <string name="pairing_paired_detail">Подключение сохраняется, пока вы не удалите его здесь или в Happy Agent.</string>
+    <string name="pairing_paired_detail">Подключение сохраняется, пока вы не удалите его здесь или в Happy на компьютере.</string>
     <string name="pairing_failed">Не удалось подключиться</string>
     <string name="pairing_done">Готово</string>
-    <string name="pairing_error_invalid_code">Этот код недействителен. Создайте новый в Happy Agent.</string>
+    <string name="pairing_error_invalid_code">Этот код недействителен. Создайте новый в Happy на компьютере.</string>
     <string name="pairing_error_update_required">Обновите Happy, чтобы использовать этот код.</string>
-    <string name="pairing_error_expired">Срок действия кода истёк. Создайте новый в Happy Agent.</string>
+    <string name="pairing_error_expired">Срок действия кода истёк. Создайте новый в Happy на компьютере.</string>
+    <string name="pairing_error_used">Этот код уже использован. Создайте новый в Happy на компьютере.</string>
     <string name="pairing_error_rejected">Подключение отклонено. Создайте новый код и снова сравните эмодзи.</string>
     <string name="pairing_error_invalid_proof">Не удалось проверить агента. Создайте новый код.</string>
     <string name="pairing_error_invalid_response">Агент вернул некорректный ответ.</string>

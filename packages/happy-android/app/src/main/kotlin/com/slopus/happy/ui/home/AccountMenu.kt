@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
+import com.slopus.happy.agent.WireProfileResponse
+import com.slopus.happy.agent.decode
+import kotlinx.coroutines.CancellationException
 import com.slopus.happy.ui.connect.LocalAddFlow
 import com.slopus.happy.ui.connection.LocalConnect
 import com.slopus.happy.ui.connection.LocalCloudSignOut
@@ -47,7 +50,10 @@ data class AccountMenuEntry(
     val id: String,
     /** The account's or agent's own name; null until known. */
     val name: String?,
-    /** A Happy account's server host, shown under its name when it isn't the default. */
+    /**
+     * Under its name: a Happy account's server host when it isn't the default; an agent connection's server, or who it
+     * is there where another connection here is to the same server.
+     */
     val detail: String? = null,
     val imageUrl: String? = null,
     val thumbhash: String? = null,
@@ -83,8 +89,23 @@ fun rememberAccountMenu(graph: AppGraph): AccountMenu {
     val seeds by produceState(emptyMap<String, String>(), agents) {
         value = agents.mapNotNull { agent -> graph.agentConnections.placeholderSeed(agent.id)?.let { agent.id to it } }.toMap()
     }
+    // Connections to one server as different members read alike: each says who it is there, by `GET /v0/profile`'s email
+    // (else name), once that answers.
+    val shared = remember(agents) { agents.filter { it.server != null }.groupBy { it.server }.values.filter { it.size > 1 }.flatten().map { it.id }.toSet() }
+    val members by produceState(emptyMap<String, String>(), shared) {
+        value = shared.mapNotNull { id ->
+            val profile = try {
+                graph.agentSessions.session(id)?.client?.decode<WireProfileResponse>("GET", "/v0/profile")?.profile
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            listOfNotNull(profile?.email, profile?.name).map(String::trim).firstOrNull(String::isNotEmpty)?.let { id to it }
+        }.toMap()
+    }
     val defaultUrl = graph.serverConfig.defaultUrl
-    return remember(registry, unreadable, open, cantUnlock, agents, seeds, defaultUrl) {
+    return remember(registry, unreadable, open, cantUnlock, agents, seeds, members, defaultUrl) {
         AccountMenu(
             registry.ordered.map { entry ->
                 // Still here, but its item can't be read: picked, its page opens (AppGraph.requestUnlock). The open one read already.
@@ -108,7 +129,7 @@ fun rememberAccountMenu(graph: AppGraph): AccountMenu {
                     agent = true,
                     active = registry.activeId == agent.id,
                     attention = agent.revoked || agent.signInRequired,
-                    detail = agent.server?.let { com.slopus.happy.ui.connection.host(it) },
+                    detail = members[agent.id] ?: agent.server?.let { com.slopus.happy.ui.connection.host(it) },
                 )
             },
         )

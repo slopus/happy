@@ -12,13 +12,14 @@
     <string name="pairing_mismatch">They don\'t match</string>
     <string name="pairing_confirming">Confirm on %1$s too.</string>
     <string name="pairing_paired">Connected to %1$s</string>
-    <string name="pairing_paired_detail">It stays connected until you remove it here or in Happy Agent.</string>
+    <string name="pairing_paired_detail">It stays connected until you remove it here or in Happy on your computer.</string>
     <string name="pairing_failed">Couldn\'t connect</string>
     <string name="pairing_done">Done</string>
     <!-- Why pairing or a paired agent failed (connection/PairingLink.kt's AgentConnectionException.Reason). -->
-    <string name="pairing_error_invalid_code">This code is invalid. Generate a new one in Happy Agent.</string>
+    <string name="pairing_error_invalid_code">This code is invalid. Generate a new one in Happy on your computer.</string>
     <string name="pairing_error_update_required">Update Happy to use this code.</string>
-    <string name="pairing_error_expired">This code has expired. Generate a new one in Happy Agent.</string>
+    <string name="pairing_error_expired">This code has expired. Generate a new one in Happy on your computer.</string>
+    <string name="pairing_error_used">This code was already used. Generate a new one in Happy on your computer.</string>
     <string name="pairing_error_rejected">The connection was rejected. Generate a new code and compare the emoji again.</string>
     <string name="pairing_error_invalid_proof">The agent could not be verified. Generate a new code.</string>
     <string name="pairing_error_invalid_response">The agent returned an invalid response.</string>

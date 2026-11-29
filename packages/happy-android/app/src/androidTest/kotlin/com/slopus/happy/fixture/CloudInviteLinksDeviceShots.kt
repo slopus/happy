@@ -98,7 +98,7 @@ class CloudInviteLinksDeviceShots {
             Triple("invite-closed-accepted", CloudInviteStep.Refused(CloudInviteRefusal.Accepted), false),
             Triple("invite-mismatch", CloudInviteStep.Refused(CloudInviteRefusal.EmailMismatch("a…@example.com"), preview), true),
         )
-        fun layout() = listOf(CloudTags.TITLE, CloudTags.INVITE_SERVER, CloudTags.PRIMARY).map { tag -> bounds(tag).let { it.top to it.bottom } }
+        fun layout() = listOf(CloudTags.TITLE, CloudTags.INVITER, CloudTags.PRIMARY).map { tag -> bounds(tag).let { it.top to it.bottom } }
         rule.waitForIdle()
         val first = layout()
         val moved = ArrayList<String>()

@@ -53,8 +53,8 @@ object UnlockFailedTags {
  * first screen's place, which would look like being signed out. The
  * account menu stays at the top (switching, Add, Happy Cloud), and under
  * the account's actions ([UnlockActions]) Add account goes where the first
- * screen's Start does, with Use Happy Cloud where the first screen offers
- * it. [unlocking] holds the Retry spinning; a connection [add] makes,
+ * screen's Local Happy does, with Use Happy Cloud while Happy Cloud is
+ * offered. [unlocking] holds the Retry spinning; a connection [add] makes,
  * everything.
  */
 @Composable

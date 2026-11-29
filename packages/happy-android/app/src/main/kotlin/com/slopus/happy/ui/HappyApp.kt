@@ -166,7 +166,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
             val happyLinks = rememberHappyLinks(graph, nav, agent)
             // Every scanner, signed in or out, sends happy://direct? codes here.
             CompositionLocalProvider(LocalAgentPairing provides connectAgent, LocalServerSignIn provides signInToServer, LocalHappyLinks provides happyLinks) {
-              // Happy Cloud: the first screen's Use Happy Cloud and the account menu's row, or its sign-out.
+              // Happy Cloud: Connect's choice (the first screen's Start, the account menu's Connect), or its sign-out.
               val cloud = rememberCloudConnect(graph, nav)
               val cloudSignOut = rememberCloudSignOut(graph)
               // Add (the first screen's Connect, the account menu's Add): scan, then route the code.
