@@ -1,6 +1,8 @@
 package com.slopus.happy.conversation
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -39,12 +41,19 @@ class HeldConversations(private val scope: CoroutineScope) {
     }
 
     private val held = HashMap<String, Entry>()
+    private val loaded = MutableStateFlow<Map<String, Conversation>>(emptyMap())
+    /** The conversations currently held. Observing this never starts or keeps a conversation open. */
+    val loadedConversations = loaded.asStateFlow()
     /** Nobody holds them, and a send is in hand: kept until it settles, or the next hold takes it. */
     private val parked = HashMap<String, Conversation>()
 
     /** [agentId]'s conversation: the one held or parked, or else [make]'s, started. */
     fun hold(agentId: String, make: () -> Conversation): Hold = synchronized(this) {
-        val entry = held.getOrPut(agentId) { Entry(parked.remove(agentId) ?: make().also { it.start() }) }
+        val entry = held.getOrPut(agentId) {
+            Entry(parked.remove(agentId) ?: make().also { it.start() }).also {
+                loaded.value = loaded.value + (agentId to it.conversation)
+            }
+        }
         Hold(entry.conversation).also {
             entry.holds += it
             follow(entry)
@@ -87,6 +96,7 @@ class HeldConversations(private val scope: CoroutineScope) {
             if (hold.showing && entry.holds.none { it.showing }) conversation.setVisible(false)
             if (entry.holds.isNotEmpty()) return follow(entry)
             held.remove(conversation.agentId)
+            loaded.value = loaded.value - conversation.agentId
             conversation.state.value.holdsSends.also { keep ->
                 if (keep) parked.put(conversation.agentId, conversation)?.takeIf { it !== conversation }?.close()
             }

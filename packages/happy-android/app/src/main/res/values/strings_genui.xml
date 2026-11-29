@@ -88,4 +88,9 @@
     <string name="genui_cluster_ports">Ports: %1$s</string>
     <string name="genui_cluster_username_optional">Username, if the server needs one</string>
     <string name="genui_saved">Saved</string>
+    <string name="genui_plugin_set_up">Set up</string>
+    <string name="genui_failed">Failed</string>
+    <string name="genui_action_set_up">%1$s set up</string>
+    <string name="genui_action_saved">%1$s saved</string>
+    <string name="genui_action_failed">%1$s failed</string>
 </resources>

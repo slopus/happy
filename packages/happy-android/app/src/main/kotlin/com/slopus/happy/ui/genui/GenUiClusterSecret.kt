@@ -66,9 +66,13 @@ data class ClusterStored(
     }
 }
 
-/** What a save did: the secret as it now stands (null on a retry the person can no longer see), and its ID. */
+/**
+ * What a save did: the secret as it now stands (null on a retry the person
+ * can no longer see), its ID, and the element's result where the computer
+ * keeps them (`action`).
+ */
 @Immutable
-data class ClusterSaved(val secret: ClusterStored?, val secretId: String)
+data class ClusterSaved(val secret: ClusterStored?, val secretId: String?, val action: com.slopus.happy.genui.GenUiActionResult? = null)
 
 /** What stops a cluster form from being saved, said under the part it is about. */
 enum class ClusterProblem { Owner, Unchangeable, Name, Description, Targets, Headers, Value, Hosts, Key, Server, Username, Operations, NoVariables, VariableName, VariableTwice }

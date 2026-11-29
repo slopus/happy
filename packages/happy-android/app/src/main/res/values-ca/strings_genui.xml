@@ -88,4 +88,9 @@
     <string name="genui_cluster_ports">Ports: %1$s</string>
     <string name="genui_cluster_username_optional">Nom d’usuari, si el servidor en demana</string>
     <string name="genui_saved">Desat</string>
+    <string name="genui_plugin_set_up">Configurat</string>
+    <string name="genui_failed">Error</string>
+    <string name="genui_action_set_up">%1$s configurat</string>
+    <string name="genui_action_saved">%1$s desat</string>
+    <string name="genui_action_failed">%1$s: error</string>
 </resources>

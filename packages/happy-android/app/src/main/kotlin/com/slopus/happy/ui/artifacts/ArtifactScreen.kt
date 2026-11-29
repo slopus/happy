@@ -71,8 +71,10 @@ import com.slopus.happy.ui.browser.BrowserView
 import com.slopus.happy.ui.browser.rememberBrowserState
 import com.slopus.happy.ui.chat.MarkdownView
 import com.slopus.happy.ui.genui.GenUiArtifactView
+import com.slopus.happy.ui.genui.GenUiActionApi
 import com.slopus.happy.ui.genui.GenUiSecretApi
 import com.slopus.happy.ui.genui.GenUiState
+import com.slopus.happy.ui.genui.rememberGenUiResults
 import com.slopus.happy.ui.genui.rememberGenUiSecretForm
 import com.slopus.happy.ui.genui.rememberGenUiArtifactHost
 import com.slopus.happy.ui.components.Alert
@@ -134,8 +136,14 @@ class ArtifactActions(
     val onDelete: (suspend () -> Unit)? = null,
     /** Where a Gen UI version's secret form saves; null where there is no computer to save to. */
     val genUiSecrets: GenUiSecretApi? = null,
-    /** Opens a plugin's page for a Gen UI `plugin` button; null where the computer doesn't report `capabilities.plugins`. */
-    val onOpenPlugin: ((String) -> Unit)? = null,
+    /**
+     * Opens a plugin's page for a Gen UI `plugin` button, with the token its
+     * page submits the element with (null: none); null where the computer
+     * doesn't report `capabilities.plugins`.
+     */
+    val onOpenPlugin: ((pluginId: String, submit: String?) -> Unit)? = null,
+    /** Where a Gen UI version's action results are read and submitted; null where there is no computer. */
+    val genUiActions: GenUiActionApi? = null,
     /** What the Happy links in a document read as now (its connection's); null leaves them as the loader read them. */
     val references: StateFlow<References>? = null,
     /** A document's Markdown with its Happy links as [references] read them ([HappyReferences.markdown]). */
@@ -241,8 +249,11 @@ fun ArtifactScreen(
                     is ArtifactUi.GenUi -> if (media != null) {
                         // The chat's card of this version shares it: a secret saved here is marked there.
                         val state = remember(ui) { GenUiState.of(actions.genUiSecrets?.computer, media.artifactId, ui.version) }
-                        val secrets = rememberGenUiSecretForm(actions.genUiSecrets, media.artifactId, ui.version, state)
-                        val host = rememberGenUiArtifactHost(ui, media, actions.onOpenWeb, onView = { items, index -> viewing = items to index }, secrets = secrets, onPlugin = actions.onOpenPlugin)
+                        val results = rememberGenUiResults(actions.genUiActions, media.artifactId, ui.version, ui.origin)
+                        val secrets = rememberGenUiSecretForm(actions.genUiSecrets, media.artifactId, ui.version, state, results)
+                        val host = rememberGenUiArtifactHost(
+                            ui, media, actions.onOpenWeb, onView = { items, index -> viewing = items to index }, secrets = secrets, onPlugin = actions.onOpenPlugin, results = results,
+                        )
                         GenUiArtifactView(ui, host, state)
                         secrets?.Sheet()
                     }

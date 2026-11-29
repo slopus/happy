@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.genui.Action
+import com.slopus.happy.genui.ActionOutcome
+import com.slopus.happy.genui.GenUiActionResult
 import com.slopus.happy.genui.GenUiActions
 import com.slopus.happy.genui.GenUiHostKind
 import com.slopus.happy.genui.SecretPrefill
@@ -154,16 +156,21 @@ class GenUiSecretApi(private val client: AgentClient) {
      * retry key [id] (cluster API.md "Gen UI actions"): stored, granted to the
      * origin agent and announced to it in one change.
      */
-    suspend fun saveCluster(artifactId: String, version: Int, element: String, id: String, form: JsonObject): ClusterSaved {
+    suspend fun saveCluster(artifactId: String, version: Int, element: String, id: String, form: JsonObject, messageId: String? = null): ClusterSaved {
         val body = buildJsonObject {
             put("id", id)
             put("element", element)
             put("secret", form)
             put("grant", true)
+            // Where the computer keeps action results: the ID the optimistic message drew under, which the agent is told with.
+            messageId?.let { put("messageId", it) }
         }
         val answer = AgentClient.json.parseToJsonElement(client.send("POST", "/v0/artifacts/${AgentClient.escape(artifactId)}/versions/$version/actions", body).text).asObject()
-        val secretId = (answer?.get("secretId") as? JsonPrimitive)?.content ?: throw IllegalStateException("no secret in the answer")
-        return ClusterSaved(ClusterStored.parse(answer["secret"]), secretId)
+        val action = GenUiActionResult.parse(answer?.get("action"))
+        val secretId = (answer?.get("secretId") as? JsonPrimitive)?.content
+            ?: (action?.outcome as? ActionOutcome.Success)?.secretId
+        if (secretId == null && messageId == null) error("no secret in the answer")
+        return ClusterSaved(ClusterStored.parse(answer?.get("secret")), secretId, action)
     }
 
     private fun JsonElement.asObject(): JsonObject? = this as? JsonObject
@@ -188,6 +195,8 @@ class GenUiSecretForm internal constructor(
     private val artifactId: String,
     private val version: Int,
     private val state: GenUiState,
+    /** Where the computer keeps action results: a `cluster_secret` saved shows through them, not [state]. */
+    private val results: GenUiResults? = null,
 ) {
     private var asking by mutableStateOf<SecretAsk?>(null)
 
@@ -202,21 +211,34 @@ class GenUiSecretForm internal constructor(
     }
 
     fun open(key: String, action: Action.ClusterSecret) {
-        clusterAsking = ClusterAsk(artifactId, version, key, action.kind, action.secret)
+        // Saved before, it opens on the secret it saved.
+        val saved = (results?.current(key)?.outcome as? ActionOutcome.Success)?.secretId
+        val prefill = if (saved != null) JsonObject(action.secret + ("id" to JsonPrimitive(saved))) else action.secret
+        clusterAsking = ClusterAsk(artifactId, version, key, action.kind, prefill)
     }
 
     @Composable
     fun Sheet() {
         asking?.let { ask -> GenUiSecretSheet(ask, api, onSaved = { state.save(ask.element, it.secret.id) }, onDismiss = { asking = null }) }
-        clusterAsking?.let { ask -> GenUiClusterSecretSheet(ask, api, onSaved = { state.save(ask.element, it.secretId) }, onDismiss = { clusterAsking = null }) }
+        clusterAsking?.let { ask ->
+            GenUiClusterSecretSheet(
+                ask, api,
+                onSaved = { done ->
+                    // The old form has a local mark; capable cluster actions are joined from chat only.
+                    if (results?.on != true) done.secretId?.let { state.save(ask.element, it) }
+                },
+                onDismiss = { clusterAsking = null },
+                results = results,
+            )
+        }
     }
 }
 
 /** [artifactId]'s [version]'s secret form, or null where there is no computer to save to. */
 @Composable
-fun rememberGenUiSecretForm(api: GenUiSecretApi?, artifactId: String, version: Int, state: GenUiState): GenUiSecretForm? {
+fun rememberGenUiSecretForm(api: GenUiSecretApi?, artifactId: String, version: Int, state: GenUiState, results: GenUiResults? = null): GenUiSecretForm? {
     LaunchedEffect(api) { api?.check() }
-    return remember(api, artifactId, version, state) { api?.let { GenUiSecretForm(it, artifactId, version, state) } }
+    return remember(api, artifactId, version, state, results) { api?.let { GenUiSecretForm(it, artifactId, version, state, results) } }
 }
 
 /** A saved form as the actions route takes it: the `secret` object, and `ifMatch` when it changes a stored one. */

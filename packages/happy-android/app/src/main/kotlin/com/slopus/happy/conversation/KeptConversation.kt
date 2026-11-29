@@ -100,6 +100,7 @@ data class KeptConversation(
                 message.senderAgentId?.let { put("senderAgentId", it) }
                 message.senderAgentExplanation?.let { put("senderAgentExplanation", it) }
                 message.pipelineRun?.let { put("pipelineRun", it) }
+                message.genUiAction?.let { put("genUiAction", it) }
                 message.userId?.let { put("userId", it) }
             }
             message.failure?.let { put("failure", it) }

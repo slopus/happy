@@ -1,6 +1,7 @@
 package com.slopus.happy.conversation
 
 import androidx.compose.runtime.Immutable
+import com.slopus.happy.genui.GenUiActionResult
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.markdown.parseMarkdown
 import com.slopus.happy.chat.obj
@@ -161,7 +162,15 @@ sealed interface ConversationRow {
      * agent message): [label] is why it was written, [text] what it says, and
      * [pipeline] the run it tells of, where the cluster said.
      */
-    data class SelfNote(override val key: String, val messageId: String, val label: String?, val text: String, val pipeline: PipelineRunNotice?) : ConversationRow
+    data class SelfNote(
+        override val key: String,
+        val messageId: String,
+        val label: String?,
+        val text: String,
+        val pipeline: PipelineRunNotice?,
+        /** A Gen UI action's result this person's message tells the agent of: drawn as one outcome line in place of its words. */
+        val action: GenUiActionResult? = null,
+    ) : ConversationRow
 
     /** Another agent writing to this one: a collaborator or subtask reporting. */
     data class Collaborator(override val key: String, val senderAgentId: String, val text: String, val blocks: List<MarkdownBlock>) : ConversationRow
@@ -404,6 +413,10 @@ class ConversationRowBuilder(
             }
             if (message.role != "user" && message.role != "agent") return emptyList()
             val sender = message.senderAgentId
+            // A Gen UI action's result reads as one line, the same as the copy this phone showed before it came; an unknown outcome, as its words.
+            if (message.role == "user") GenUiActionResult.parse(message.genUiAction)?.takeIf { it.mark != null }?.let { action ->
+                return listOf(ConversationRow.SelfNote("$id:action", id, null, message.text.trim(), null, action))
+            }
             if (message.role == "user" && sender != null && sender == agentId) {
                 val pipeline = PipelineRunNotice.parse(message.pipelineRun)
                 // A run's result is unseen until a turn takes it, and may be withdrawn before: never drawn waiting.
