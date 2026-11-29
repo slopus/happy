@@ -557,7 +557,9 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
         // Each as wide as its mark and words, all as wide as the widest, so
         // their marks stand in one column.
         let emailSize = rememberedEmail.isHidden ? .zero : rememberedEmail.measurable.size(fitting: .greatestFiniteMagnitude)
-        let forgetSize = forget.isHidden ? .zero : forget.sizeThatFits(.zero)
+        // Forget as wide as its word: at the button's least width it breaks in two.
+        let forgetWidth = ceil(forget.label.measurable.size(fitting: .greatestFiniteMagnitude).width) + RoundButtonMetrics.of(forget.size).paddingHorizontal * 2
+        let forgetSize = forget.isHidden ? .zero : forget.sizeThatFits(CGSize(width: forgetWidth, height: 0))
         let layout = CloudWelcomeLayout(
             size: view.bounds.size,
             safeArea: LayoutInsets(insets),

@@ -27,7 +27,6 @@ final class OnboardingFlow {
     private let id: String
     private weak var home: UIViewController?
     private var watch: Watch?
-    private var joyWatch: Watch?
     private weak var navigation: OnboardingNavigationController?
     /// What the screen on top shows.
     private var shown: Shown?
@@ -41,6 +40,8 @@ final class OnboardingFlow {
     private var finishing = false
     /// Completed once with nothing to show (the steps a phone passes over).
     private var completedQuietly = false
+    /// Waiting to open Your Joy (`openJoy`).
+    private var landing = false
 
     /// Servers, by address, whose profile was made as they were joined
     /// (Create your profile before the server is kept, `CloudScreens.join`):
@@ -80,7 +81,7 @@ final class OnboardingFlow {
         guard let onboarding, !finishing else { return }
         let plan = plan(onboarding)
         guard let gate = plan.current, let stance = plan.stance else {
-            if navigation != nil || joinedHere { return finish(plan) }
+            if navigation != nil || joinedHere && !landing { return finish(plan) }
             return completeQuietly(onboarding, plan: plan)
         }
         let next = Shown(gate: gate.id, stance: stance, done: plan.currentDone)
@@ -310,8 +311,9 @@ final class OnboardingFlow {
     /// who walked the steps here lands in their own Joy.
     private func finish(_ plan: OnboardingPlan) {
         finishing = true
+        // A join stays in `joined` until Your Joy opens (`openJoy`), so a
+        // home rebuilt meanwhile (the servers' Continue opens it) lands there.
         let walked = !passed.isEmpty || joinedHere
-        if let server { Self.joined.remove(server) }
         let session = session
         Task { @MainActor [weak self] in
             await Self.complete(session, legacy: plan.legacy)
@@ -351,21 +353,32 @@ final class OnboardingFlow {
     }
 
     /// Your Joy's conversation, pushed over home once the bots say which it
-    /// is (they may still be arriving on a server just joined).
+    /// is (they may still be arriving on a server just joined) and home is
+    /// on top: after a screen presented over it goes (the servers' Continue),
+    /// given up ten seconds on, or once something else is pushed over home.
     private func openJoy() {
-        let session = session
-        joyWatch = session.watch { [weak self] snapshot in
-            guard let self, let agentId = snapshot.joyAgentId else { return }
-            joyWatch = nil
-            guard let navigation = home?.navigationController, navigation.topViewController === home else { return }
-            let row = snapshot.allRows.first { $0.agentId == agentId } ?? session.home.allRows.first { $0.agentId == agentId }
-            session.warm.tap(agentId)
-            navigation.pushViewController(ChatViewController(session: session, agentId: agentId, title: row?.label ?? Strings.CloudOnboarding.joy,
-                                                             spaceId: row?.spaceId, intro: nil), animated: true)
-        }
+        guard !landing else { return }
+        landing = true
+        let session = session, server = server
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(10))
-            self?.joyWatch = nil
+            var waited = 0
+            for _ in 0..<1200 where waited < 20 {
+                // A home rebuilt has its own flow, which lands instead.
+                guard let self, let home else { return }
+                if home.presentedViewController == nil, let navigation = home.navigationController {
+                    guard navigation.topViewController === home else { break }
+                    if let agentId = session.snapshot.joyAgentId {
+                        let row = session.snapshot.allRows.first { $0.agentId == agentId } ?? session.home.allRows.first { $0.agentId == agentId }
+                        session.warm.tap(agentId)
+                        navigation.pushViewController(ChatViewController(session: session, agentId: agentId, title: row?.label ?? Strings.CloudOnboarding.joy,
+                                                                         spaceId: row?.spaceId, intro: nil), animated: true)
+                        break
+                    }
+                    waited += 1
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            if let server { Self.joined.remove(server) }
         }
     }
 
@@ -389,9 +402,9 @@ final class OnboardingFlow {
 }
 
 /// The flow's navigation: a progress bar centred in the bar's place, kept
-/// across screens so it fills rather than jumps. It steps aside while the
-/// screen on top is scrolled under it (a field's keyboard lifts the
-/// screen), so it never lies over the screen's picture.
+/// across screens so it fills rather than jumps. It and Save and exit step
+/// aside while the screen on top is scrolled under them (a field's keyboard
+/// lifts the screen), so they never lie over the screen's picture.
 final class OnboardingNavigationController: UINavigationController, UINavigationControllerDelegate {
     let progress = OnboardingProgressView()
     private var scrolled: NSKeyValueObservation?
@@ -407,8 +420,12 @@ final class OnboardingNavigationController: UINavigationController, UINavigation
     func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
         // A page pushed on a step (a provider's sign-in) has its own title there.
         guard let scroll = (viewController as? CloudStageViewController)?.scroll else { scrolled = nil; return progress.setCovered(true) }
-        scrolled = scroll.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scroll, _ in
-            MainActor.assumeIsolated { self?.progress.setCovered(scroll.contentOffset.y > 1) }
+        scrolled = scroll.observe(\.contentOffset, options: [.initial, .new]) { [weak self, weak viewController] scroll, _ in
+            MainActor.assumeIsolated {
+                let covered = scroll.contentOffset.y > 1
+                self?.progress.setCovered(covered)
+                viewController?.navigationItem.rightBarButtonItem?.isHidden = covered
+            }
         }
     }
 

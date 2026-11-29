@@ -31,7 +31,7 @@ final class HeaderUITests: XCTestCase {
         sleep(1)
         keep("legacy-home-scrolled-\(style)")
         switcher.tap()
-        XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Connect"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Manage Accounts"].exists)
         sleep(1)
         keep("account-menu-\(style)")
@@ -67,7 +67,7 @@ final class HeaderUITests: XCTestCase {
         keep("shell-root-\(style)")
 
         switcher.tap()
-        XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Connect"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Manage Accounts"].exists)
         sleep(1)
         keep("shell-root-menu-\(style)")
@@ -88,7 +88,7 @@ final class HeaderUITests: XCTestCase {
 
         XCTAssertTrue(switcher.exists, "with a session open the accounts are still reachable")
         switcher.tap()
-        XCTAssertTrue(app.buttons["Add"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Connect"].waitForExistence(timeout: 5))
         sleep(1)
         keep("shell-detail-menu-\(style)")
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
