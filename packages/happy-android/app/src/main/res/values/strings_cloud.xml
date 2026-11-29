@@ -11,10 +11,9 @@
     <string name="cloud_title">Happy Cloud</string>
     <string name="cloud_role_owner">Owner</string>
     <string name="cloud_role_member">Member</string>
-    <string name="cloud_create">Bootstrap a server</string>
-    <string name="cloud_create_detail">Name your team’s new server. You can change it later.</string>
-    <string name="cloud_create_button">Bootstrap</string>
-    <string name="cloud_join">Join a server</string>
+    <string name="cloud_create">Create your server</string>
+    <string name="cloud_create_detail">Name your team’s new server. You can always ask your assistant Joy to change this later.</string>
+    <string name="cloud_create_button">Create</string>
     <string name="cloud_join_button">Join</string>
     <string name="cloud_name_placeholder">name</string>
     <string name="cloud_name_rules">3 to 32 lowercase letters, digits or hyphens, not starting or ending with a hyphen.</string>
@@ -50,11 +49,10 @@
     <string name="cloud_slide_yours_body">Never locked into someone else’s compute. Use ours or yours, and source tokens and RAM from anywhere.</string>
     <string name="cloud_slide_source_title">Private open source</string>
     <string name="cloud_slide_source_body">We share every line of Happy Cloud with select customers and security companies to review.</string>
-    <string name="cloud_servers_detail">Your account is already on these servers. Join as many as you like.</string>
+    <string name="cloud_servers_detail">Open a server or join one your account is on.</string>
     <string name="cloud_server_joined">Joined</string>
     <string name="cloud_server_join_label">Join %1$s</string>
-    <string name="cloud_bootstrap_new">Bootstrap a new one</string>
-    <string name="cloud_create_first_detail">Your account has no servers yet. Name your team’s first one.</string>
+    <string name="cloud_create_first_detail">Name your team’s first server. You can always ask your assistant Joy to change this later.</string>
     <string name="cloud_sign_in_apple">Sign in with Apple</string>
     <string name="cloud_sign_in_github">Sign in with GitHub</string>
     <string name="cloud_sign_in_google">Continue with Google</string>
@@ -98,4 +96,25 @@
     <string name="cloud_invite_not_now">Not now</string>
     <string name="cloud_invite_inviter">%1$s invited you</string>
     <string name="cloud_switch_footer">Offers Happy Cloud on the first screen and in the account menu. Invite links and servers already on this phone keep working either way.</string>
+    <string name="cloud_servers_title">Your servers</string>
+    <string name="cloud_servers_empty">Your account isn’t on a server yet. Open an invite link from your team to join one.</string>
+    <string name="cloud_servers_in_app">In this app</string>
+    <string name="cloud_servers_can_join">You can join</string>
+    <string name="cloud_signed_in_as">Signed in as %1$s</string>
+    <string name="cloud_signed_in">Signed in to Happy Cloud</string>
+    <string name="cloud_use_another_account">Use another account</string>
+    <string name="cloud_open_button">Open</string>
+    <string name="cloud_server_open_label">Open %1$s</string>
+    <string name="cloud_create_own">Create your own</string>
+    <string name="cloud_create_desktop_only">New server setup currently only works on desktop.</string>
+    <string name="cloud_last_used">Last used</string>
+    <string name="cloud_forget">Forget</string>
+    <string name="cloud_forget_label">Forget %1$s</string>
+    <string name="connect_choice_title">Welcome to Happy</string>
+    <string name="connect_choice_body">Choose how you want to start.</string>
+    <string name="connect_choice_cloud_subtitle">Your team and its agents, in one workspace</string>
+    <string name="connect_choice_cloud_tag">Beta</string>
+    <string name="connect_choice_local_title" translatable="false">Local Happy</string>
+    <string name="connect_choice_local_subtitle">Your agents, on your own computer</string>
+    <string name="connect_choice_local_action">Setup Local Happy</string>
 </resources>

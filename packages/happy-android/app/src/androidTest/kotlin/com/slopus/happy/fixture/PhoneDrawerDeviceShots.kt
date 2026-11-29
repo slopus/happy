@@ -155,7 +155,7 @@ class PhoneDrawerDeviceShots {
                         drawerContent = {
                             AgentDrawer(
                                 name = "Studio", accounts = accounts, items = AgentDrawerItems.of(feed), selected = AgentDrawerItems.selected(root, feed),
-                                onSwitchAccount = {}, onAdd = {}, onCloud = null,
+                                onSwitchAccount = {}, onConnect = {},
                                 onHome = { close(); panel.showHome() },
                                 onPlace = { row ->
                                     close()

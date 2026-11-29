@@ -17,9 +17,9 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * Happy Cloud's Join a server and the first Bootstrap a server on a device,
- * with no way to join with an invite code: an invite is a link, accepted on
- * the web. Captured to the app's files under `device-evidence/cloud-servers/`.
+ * Happy Cloud's Your servers (Create shown off: new servers are set up on
+ * desktop) and the first Create your server on a device, with no way to
+ * join with an invite code: an invite is a link, accepted on the web. Captured to the app's files under `device-evidence/cloud-servers/`.
  */
 @RunWith(AndroidJUnit4::class)
 class CloudServersDeviceShots {
@@ -46,12 +46,12 @@ class CloudServersDeviceShots {
                 CloudScreen(
                     state = CloudAccountState.SignedIn, servers = servers, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
                     onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") },
-                    onReload = {}, onJoinServer = {}, onContinue = {}, onCreate = {}, onSignOut = {}, onBack = {},
+                    onReload = {}, onJoinServer = {}, onContinue = {}, onSignOut = {}, onBack = {},
                 )
             }
         }
-        rule.onNodeWithText("Bootstrap a new one").assertExists()
-        rule.onNodeWithText("Join with an invite").assertDoesNotExist()
+        rule.onNodeWithText("You can join").assertExists()
+        rule.onNodeWithText("New server setup currently only works on desktop.").assertExists()
         shot("join-a-server")
     }
 

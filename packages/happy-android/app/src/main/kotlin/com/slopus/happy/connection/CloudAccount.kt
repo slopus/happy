@@ -59,6 +59,9 @@ data class CloudServerImage(val thumbhash: String? = null, val width: Int? = nul
  */
 enum class CloudProvider(val id: String) { Apple("apple"), GitHub("github"), Google("google") }
 
+/** The account as the API names it (`GET /v1/me`). */
+data class CloudMe(val id: String, val name: String?, val email: String?)
+
 /** What `GET /v1/servers/availability` says of a name. */
 enum class CloudName { Available, Taken, Reserved, Invalid }
 
@@ -182,9 +185,21 @@ class CloudAccount(
      */
     private class Session(val access: AccessToken, val refreshToken: String?, val liveUntil: Long, val signIn: Long)
 
+    /** The way each sign-in begun was made, by its number, until it lands. */
+    private val methods = java.util.concurrent.ConcurrentHashMap<Long, CloudLastSignIn.Method>()
+
+    /**
+     * The way the session was made (Apple, Google, GitHub, email), for the
+     * label the phone keeps of it ([CloudLastSignIn]); null signed out, or
+     * signed in with a test account's password.
+     */
+    @Volatile var signInMethod: CloudLastSignIn.Method? = null
+        private set
+
     /** The session, and with it [signIn], changes here only. */
     private fun hold(next: Session?) {
         session = next
+        if (next == null) signInMethod = null
         mutableSignIn.value = next?.signIn
     }
 
@@ -211,6 +226,7 @@ class CloudAccount(
         val next = auth.begin(origin, method, ServerSignInFlow.REDIRECT_URI)
         pending = next
         pendingAttempt = attempts.incrementAndGet()
+        methods[pendingAttempt] = CloudLastSignIn.Method.of(provider)
         mutableState.value = CloudAccountState.InBrowser
         return next.authorizeUrl.toHttpUrl().newBuilder().addQueryParameter("provider", provider.id).build().toString()
     }
@@ -283,6 +299,7 @@ class CloudAccount(
         if (mutableState.value == CloudAccountState.Finishing) return true
         pending = null
         val attempt = attempts.incrementAndGet()
+        methods[attempt] = CloudLastSignIn.Method.Google
         mutableState.value = CloudAccountState.Finishing
         try {
             val nonce = nonce()
@@ -338,6 +355,9 @@ class CloudAccount(
                 val token = field("access_token")?.takeIf { it.isNotEmpty() } ?: return CloudAccountState.Failed(ServerAuthException.Reason.InvalidToken)
                 if (!ServerAuthClient.audienceIs(token, api)) return CloudAccountState.Failed(ServerAuthException.Reason.WrongAudience)
                 val life = field("expires_in")?.toLongOrNull()?.takeIf { it > 0 }?.let { it * 1000 } ?: ACCESS_MILLIS
+                // The way first: the label is read as soon as the session is held.
+                signInMethod = methods.remove(attempt)
+                methods.clear()
                 hold(Session(AccessToken(token, now() + life), field("refresh_token")?.takeIf { it.isNotEmpty() }, now() + SESSION_MILLIS, attempt))
                 pending = null
                 CloudAccountState.SignedIn
@@ -368,6 +388,7 @@ class CloudAccount(
      */
     suspend fun verifyEmail(email: String, code: String): EmailSignIn {
         val attempt = attempts.incrementAndGet()
+        methods[attempt] = CloudLastSignIn.Method.Email
         val answer = try {
             send("POST", origin, "/v2/auth/email/verify", JsonObject(mapOf("email" to JsonPrimitive(email), "code" to JsonPrimitive(code))), token = null)
         } catch (e: CloudException) {
@@ -446,6 +467,13 @@ class CloudAccount(
     /** [signIn]'s session is over; another's, signed in since, stands. */
     private fun expire(signIn: Long) {
         if (session?.signIn == signIn) expire()
+    }
+
+    /** Who is signed in: `GET /v1/me`'s account, whose email the sign-in's label keeps ([CloudLastSignIn]) and Your servers names. */
+    suspend fun me(): CloudMe {
+        val account = call("GET", "/v1/me").second["account"] as? JsonObject ?: throw CloudException(CloudException.Reason.Failed)
+        fun text(key: String) = (account[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+        return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"))
     }
 
     suspend fun servers(): List<CloudServer> {

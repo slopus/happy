@@ -9,11 +9,13 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.R
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.connection.CloudException
+import com.slopus.happy.connection.CloudLastSignIn
 import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.connection.PasswordSignIn
 import com.slopus.happy.connection.ServerAuthException
@@ -39,7 +41,8 @@ import org.robolectric.annotation.Config
 
 /**
  * Happy Cloud's steps, desktop's (CloudConnectScreen.tsx): the welcome's
- * slides and Continue, its hidden test-account sign-in, and Join a server.
+ * slides and Continue, its hidden test-account sign-in, the last sign-in's
+ * label, and Your servers.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -55,6 +58,8 @@ class CloudWelcomeTest {
         servers: List<CloudServer>? = null,
         here: Set<String> = emptySet(),
         joins: Map<String, CloudJoin> = emptyMap(),
+        email: String? = null,
+        remembered: CloudLastSignIn.Label? = null,
     ) = rule.setHappyContent {
         CloudScreen(
             state = state,
@@ -70,9 +75,12 @@ class CloudWelcomeTest {
             onReload = {},
             onJoinServer = { taps += "join ${it.name}" },
             onContinue = { taps += "continue" },
-            onCreate = { taps += "create" },
             onSignOut = { taps += "signOut" },
             onBack = { taps += "back" },
+            email = email,
+            onOpenServer = { taps += "open ${it.name}" },
+            remembered = remembered,
+            onForget = { taps += "forget" },
         )
     }
 
@@ -224,50 +232,79 @@ class CloudWelcomeTest {
     private val acme = CloudServer(id = "s1", name = "acme", url = "https://acme.happy-clusters.com", displayName = "Acme")
     private val beta = CloudServer(id = "s2", name = "beta", url = "https://beta.happy-clusters.com")
 
-    /** Join a server: each server with Join; Continue only once one is on the phone; Bootstrap a new one under them, and no invite code. */
+    /**
+     * Your servers: who is signed in, with Use another account; the servers
+     * already in the app with Open, then those to join with Join; Create
+     * your own off, saying why; no invite code, invites being links.
+     */
     @Test
-    fun joinAServer() {
-        screen(CloudAccountState.SignedIn, servers = listOf(acme, beta))
-        rule.onNodeWithText("Join a server").assertExists()
-        rule.onNodeWithText("Your account is already on these servers. Join as many as you like.").assertExists()
+    fun yourServers() {
+        screen(CloudAccountState.SignedIn, servers = listOf(acme, beta), here = setOf("https://beta.happy-clusters.com"), email = "olga@acme.com")
+        rule.onNodeWithText("Your servers").assertExists()
+        rule.onNodeWithText("Signed in as olga@acme.com").assertExists()
+        rule.onNodeWithText("In this app").assertExists()
+        rule.onNodeWithText("You can join").assertExists()
         rule.onNodeWithText("@acme").assertExists()
         rule.node(CloudTags.PRIMARY).assertDoesNotExist()
         rule.onNodeWithContentDescription("Join Acme").performClick()
-        rule.onNodeWithText("Bootstrap a new one").performClick()
+        rule.onNodeWithContentDescription("Open beta").performClick()
+        rule.node(CloudTags.CREATE).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("New server setup currently only works on desktop.").assertExists()
         // Invites are links, accepted on the web.
         rule.onNodeWithText("Join with an invite").assertDoesNotExist()
-        // Back leaves the account, so the welcome's Continue can use another.
+        rule.onNodeWithText("Use another account").performScrollTo().performClick()
+        // Back leaves the account, so the welcome can use another.
         rule.node(HeaderTags.LEFT).performClick()
-        assertEquals(listOf("join acme", "create", "signOut"), taps)
+        assertEquals(listOf("join acme", "open beta", "signOut", "signOut"), taps)
+    }
+
+    /** An account with no server stays here, and says how to join one. */
+    @Test
+    fun noServersSaysToOpenAnInvite() {
+        screen(CloudAccountState.SignedIn, servers = emptyList())
+        rule.onNodeWithText("Your account isn’t on a server yet. Open an invite link from your team to join one.").assertExists()
+        rule.onNodeWithText("Signed in to Happy Cloud").assertExists()
+        rule.onNodeWithText("In this app").assertDoesNotExist()
+        rule.onNodeWithText("You can join").assertDoesNotExist()
+    }
+
+    /** The last sign-in's way says Last used, its email shows with Forget, and nothing of its session is there. */
+    @Test
+    fun theLastSignInIsRememberedUntilForgotten() {
+        screen(remembered = CloudLastSignIn.Label("olga@acme.com", CloudLastSignIn.Method.GitHub))
+        rule.node(CloudTags.LAST_USED).assertExists()
+        rule.onNodeWithText("olga@acme.com").assertExists()
+        rule.onNodeWithContentDescription("Forget olga@acme.com").performClick()
+        assertEquals(listOf("forget"), taps)
     }
 
     @Test
     fun aJoinedServerReadsJoinedAndContinueTakesYouIn() {
-        screen(CloudAccountState.SignedIn, servers = listOf(acme, beta), here = setOf("https://beta.happy-clusters.com"))
+        screen(CloudAccountState.SignedIn, servers = listOf(acme, beta), joins = mapOf("s2" to CloudJoin.Joined))
         rule.onNodeWithText("Joined").assertExists()
         rule.onNodeWithContentDescription("Join beta").assertDoesNotExist()
         rule.node(CloudTags.PRIMARY).performClick()
         assertEquals(listOf("continue"), taps)
     }
 
-    /** While one joins, the others wait, Continue waits, and Back stays. */
+    /** While one joins, the others wait, Open waits, and Back stays. */
     @Test
     fun whileOneJoinsNothingElseGoes() {
         screen(CloudAccountState.SignedIn, servers = listOf(acme, beta), here = setOf("https://beta.happy-clusters.com"), joins = mapOf("s1" to CloudJoin.Joining))
-        rule.node(CloudTags.PRIMARY).assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Open beta").assertIsNotEnabled()
         rule.node(CloudTags.CREATE).assertIsNotEnabled()
         rule.node(HeaderTags.LEFT).performClick()
         assertEquals(emptyList<String>(), taps)
     }
 
-    /** The account's first server: Bootstrap a server says it has none, with no invite to type in. */
+    /** The account's first server: Create your server says it is the first, with no invite to type in. */
     @Test
-    fun theFirstBootstrapHasNoInvite() {
+    fun theFirstServerHasNoInvite() {
         rule.setHappyContent {
             CloudCreateScreen(name = "", availability = null, busy = false, failure = null, onName = {}, onCreate = {}, onBack = {}, first = true)
         }
-        rule.onNodeWithText("Bootstrap a server").assertExists()
-        rule.onNodeWithText("Your account has no servers yet. Name your team’s first one.").assertExists()
+        rule.onNodeWithText("Create your server").assertExists()
+        rule.onNodeWithText("Name your team’s first server. You can always ask your assistant Joy to change this later.").assertExists()
         rule.onNodeWithText("Have an invite? Join a server").assertDoesNotExist()
     }
 }

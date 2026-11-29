@@ -37,8 +37,12 @@ sealed interface ScanResult {
  */
 enum class ScannerWay { EnterLink, Restore, Server, Help }
 
-/** What the scanner is opened with: the [ways] its ⋮ offers (none, no ⋮) and the custom server's host, under Server. */
-data class ScanRequest(val ways: List<ScannerWay> = emptyList(), val serverLabel: String? = null)
+/**
+ * What the scanner is opened with: the [ways] its ⋮ offers (none, no ⋮),
+ * the custom server's host, under Server, and whether it [explains] at the
+ * top where Happy on a computer shows its code (Add's).
+ */
+data class ScanRequest(val ways: List<ScannerWay> = emptyList(), val serverLabel: String? = null, val explains: Boolean = false)
 
 /** Why a scan couldn't run. */
 enum class ScanFailure {

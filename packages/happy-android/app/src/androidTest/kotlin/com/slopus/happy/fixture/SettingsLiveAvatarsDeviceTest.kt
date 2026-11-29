@@ -84,7 +84,7 @@ class SettingsLiveAvatarsDeviceTest {
             CompositionLocalProvider(LocalAnimatedAvatars provides true) {
                 HappyTheme(preference = if (dark) ThemePreference.Dark else ThemePreference.Light) {
                     Column(Modifier.fillMaxSize().background(HappyTheme.colors.grouped.background).windowInsetsPadding(WindowInsets.statusBars)) {
-                        AccountMenuButton(accounts, onSwitch = {}, onAdd = {})
+                        AccountMenuButton(accounts, onSwitch = {}, onConnect = {})
                         SettingsHeader(SettingsProfile("fx-me", "Steve", "Happy account"))
                         AccountsCard(accounts, AccountsCardActions(onSwitch = {}, onAdd = {}))
                     }

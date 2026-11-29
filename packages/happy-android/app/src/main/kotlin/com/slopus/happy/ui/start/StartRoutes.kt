@@ -43,6 +43,7 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
  */
 @Composable
 fun InstallDesktop(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
+    com.slopus.happy.ui.components.PortraitOnPhone()
     val customServerLabel = rememberCustomServerLabel(graph)
     val uriHandler = LocalUriHandler.current
 

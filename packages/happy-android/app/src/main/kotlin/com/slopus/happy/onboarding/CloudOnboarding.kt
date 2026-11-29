@@ -1,6 +1,5 @@
 package com.slopus.happy.onboarding
 
-import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.bool
 import com.slopus.happy.chat.num
@@ -28,14 +27,6 @@ data class CloudOnboarding(
 ) {
     fun gate(id: String): OnboardingGate? = gates.firstOrNull { it.id == id }
 
-    /**
-     * Whether the finish opens the admin bot's conversation: the server's
-     * word for this person (v7 `canTalk`); FALLBACK (servers before v7, no
-     * `canTalk`): [byRole], what the role's grants say.
-     */
-    fun opensAdminBot(byRole: Boolean): Boolean =
-        gates.firstNotNullOfOrNull { it.kind as? OnboardingGate.Kind.AdminBot }?.canTalk ?: byRole
-
     companion object {
         /**
          * The events after which it is read again; the app coming back to
@@ -57,8 +48,8 @@ data class CloudOnboarding(
                 // v5: `finished`; a server before it says only `completed`.
                 finished = json["finished"].bool ?: json["completed"].bool ?: false,
                 blocking = json["blocking"].strings.orEmpty(),
-                gates = gates.mapNotNull { it.obj?.let(OnboardingGate::parse) },
-                owners = json["owners"].arr.orEmpty().mapNotNull { it.obj?.get("name").str?.takeIf(String::isNotBlank) },
+                gates = gates.mapNotNull { it.obj?.let(OnboardingGate::parse) }.filter { it.id !in OnboardingGate.RETIRED },
+                owners = json["owners"].arr.orEmpty().mapNotNull { it.obj?.get("name").str?.trim()?.takeIf(String::isNotEmpty) },
             )
         }
     }
@@ -83,33 +74,18 @@ data class OnboardingGate(
     /** What the gate asks, with what its screen needs. [Kind.Unknown]: one this app can't show (newer, or unreadable). */
     sealed interface Kind {
         data object Profile : Kind
-        data object Avatar : Kind
-        /** The Chief of Staff and the server's words for it; [version] goes in `If-Match` when it is renamed. */
-        data class AdminBot(
-            val botId: String,
-            val agentId: String?,
-            val name: String,
-            val version: String?,
-            val title: String?,
-            val points: List<String>,
-            val note: String?,
-            val description: String?,
-            /** Its picture as the server serves it (`/v0/bots/:id/avatar`) and its ThumbHash; null where it has none. */
-            val picture: String? = null,
-            val thumbhash: String? = null,
-            /** Whether this person may talk to it (v7); null from a server that doesn't say ([CloudOnboarding.opensAdminBot]). */
-            val canTalk: Boolean? = null,
-        ) : Kind
         /** [connected]: the team's or the person's own providers; [freeModel]: the operator's free model runs meanwhile. */
         data class Inference(val connected: List<String>, val freeModel: Boolean) : Kind
         /** The plugins asked for; with none required, any one active completes it. */
         data class Plugins(val required: List<String>, val plugins: List<Plugin>) : Kind {
             data class Plugin(val id: String, val name: String, val required: Boolean, val active: Boolean)
         }
+        /** One of the person's computers runs their agents' work: added on a computer, so a phone passes it over ([OnboardingPlan.passesOver]). */
+        data object Computer : Kind
         data class Teammates(val invited: Boolean, val members: Int) : Kind
         /** [registered]: a live push registration from a phone. */
         data class MobileApp(val registered: Boolean, val appStoreUrl: String?, val playStoreUrl: String?) : Kind
-        /** Payments are set up on desktop or the web; the phone sends people there. */
+        /** Payment is set up on a computer; a phone passes it over ([OnboardingPlan.passesOver]). */
         data object PaymentMethod : Kind
         data object Payment : Kind
         data object Unknown : Kind
@@ -118,10 +94,15 @@ data class OnboardingGate(
     /** Still the person's to see to: it blocks them, or it is optional, open, and theirs to take. */
     val pending: Boolean get() = blocking || (requirement == Requirement.Optional && status == Status.Open && canComplete)
 
-    /** One the person can see to on this phone now: theirs to complete, known here, and one the server can tell. */
-    val actionable: Boolean get() = kind != Kind.Unknown && canComplete && status != Status.Unavailable
-
     companion object {
+        /**
+         * Gates the server no longer has, which one deployed before their
+         * removal may still send: never a step. `avatar`: the photo is an
+         * optional field of the profile step. `adminBot`: the Chief of Staff
+         * is no longer named during onboarding (desktop removed it too).
+         */
+        val RETIRED = setOf("avatar", "adminBot")
+
         fun parse(json: JsonObject): OnboardingGate? {
             val id = json["id"].str ?: return null
             val blocking = json["blocking"].bool ?: false
@@ -150,22 +131,7 @@ data class OnboardingGate(
 
         private fun kind(id: String, data: JsonObject): Kind = when (id) {
             "profile" -> Kind.Profile
-            "avatar" -> Kind.Avatar
-            "adminBot" -> data["botId"].str?.let { botId ->
-                Kind.AdminBot(
-                    botId = botId,
-                    agentId = data["agentId"].str,
-                    name = data["name"].str.orEmpty(),
-                    version = data["version"].str,
-                    title = data["title"].str,
-                    points = data["points"].strings.orEmpty(),
-                    note = data["note"].str,
-                    description = data["description"].str,
-                    picture = data["avatar"].obj?.let { "/v0/bots/${AgentClient.escape(botId)}/avatar" },
-                    thumbhash = data["avatar"].obj?.get("thumbhash").str,
-                    canTalk = data["canTalk"].bool,
-                )
-            } ?: Kind.Unknown
+            "computer" -> Kind.Computer
             "inference" -> Kind.Inference(data["connected"].strings.orEmpty(), data["freeModel"].bool ?: false)
             "plugins" -> Kind.Plugins(
                 data["required"].strings.orEmpty(),
@@ -184,60 +150,114 @@ data class OnboardingGate(
 }
 
 /**
- * What the onboarding flow shows next, worked out from the gates alone, as
- * iOS's OnboardingPlan: the first gate the person can see to now, in the
- * server's order; once none is left, whatever still holds them; else the
- * finish. Each screen is read again from the server's answer.
+ * Where a Happy Cloud server's onboarding stands on a phone, as iOS's
+ * OnboardingPlan: desktop's flow (happy-desktop
+ * `happyAgentOnboardingFlowDerive`) over the gates a phone shows, so the
+ * steps, their order and Back are desktop's. A phone passes over what is
+ * only done on a computer ([passesOver]: adding a computer, payment): never
+ * a step, never waited on.
+ *
+ * The gate on screen stays there after it turns done until the person
+ * continues ([pinned]), so a step finished in the background still says so
+ * before it goes; [passed] is what they have left behind on this walk.
  */
 data class OnboardingPlan(
-    /** Null once onboarding is finished (or on a server without gates). */
-    val step: Step?,
+    /** The gates a phone shows, in the server's order. */
+    val gates: List<OnboardingGate>,
+    /**
+     * The steps the progress bar counts, in the server's order: every gate
+     * the person can stand on, finished or not, so it is the same after a
+     * restart as before.
+     */
+    val sequence: List<String>,
+    /** The gate on screen; null once nothing is left to show. */
+    val current: OnboardingGate?,
+    /** The step Back returns to; null on the first. */
+    val previous: String?,
+    val stance: Stance?,
+    /** A required step is still open, so the server refuses work until it is done: setup can't be put away for later. */
+    val blocked: Boolean,
+    /** The owners' names, for someone waiting on one of them. */
+    val owners: List<String>,
+    /** Read from a server without gates: never completed. */
     val legacy: Boolean,
-    /** How many gates the flow walks through, done ones included. */
-    val count: Int,
-    /** How many of them are still the person's to see to. */
-    val remaining: Int,
 ) {
-    sealed interface Step {
-        /** A screen for a gate the person can see to now. */
-        data class Gate(val gate: OnboardingGate) : Step
-        /** A gate this app can't show blocks the person: update the app. */
-        data object Update : Step
-        /** Blocking gates only someone else can see to, or the server can't tell yet. */
-        data class Waiting(val gates: List<OnboardingGate>) : Step
-        /** Nothing holds the person: finish (`POST /v0/onboarding/complete`). */
-        data object Finish : Step
+    /** What the person can do about the gate on screen. */
+    enum class Stance {
+        Act,
+        /** It holds them back, and only someone else can complete it. */
+        WaitForAdmin,
+        /** It holds them back, and only a newer app can show it. */
+        Update,
+        /** The server can't evaluate it yet. */
+        Unavailable,
     }
 
-    /** How far along the flow is, from 0 to 1. */
-    val progress: Float get() = if (count == 0) 1f else (count - remaining).toFloat() / count
+    /** The gate on screen is done or skipped: Continue leaves it. */
+    val currentDone: Boolean get() = current?.let { it.status == OnboardingGate.Status.Done || it.status == OnboardingGate.Status.Skipped } ?: false
 
-    /**
-     * The screen for a flow already [showing] or about to show: one on
-     * screen whose last step was just done or skipped (the server says
-     * finished) still ends on the finish, which completes onboarding; on a
-     * server without gates there is no flow.
-     */
-    fun step(showing: Boolean): Step? = step ?: Step.Finish.takeIf { showing && !legacy }
+    /** Skip for now: an optional gate still open that the person can do. */
+    val skippable: Boolean get() = current?.let {
+        it.requirement == OnboardingGate.Requirement.Optional && it.status == OnboardingGate.Status.Open && it.canComplete
+    } ?: false
+
+    /** How far along the steps are, from 0 to 1: the ones done or skipped. */
+    val progress: Float get() {
+        if (sequence.isEmpty()) return 1f
+        val done = gates.count { it.id in sequence && (it.status == OnboardingGate.Status.Done || it.status == OnboardingGate.Status.Skipped) }
+        return done.toFloat() / sequence.size
+    }
 
     companion object {
-        fun of(onboarding: CloudOnboarding): OnboardingPlan {
-            // Shown: known here, and the person can see to it or is held by it.
-            val shown = onboarding.gates.filter { it.kind != OnboardingGate.Kind.Unknown && (it.canComplete || it.blocking) }
-            val actionable = shown.filter { it.pending && it.actionable }
-            val step: Step? = when {
-                onboarding.legacy || onboarding.finished -> null
-                actionable.isNotEmpty() -> Step.Gate(actionable.first())
-                else -> {
-                    val held = onboarding.gates.filter { it.blocking }
-                    when {
-                        held.any { it.kind == OnboardingGate.Kind.Unknown && it.canComplete && it.status != OnboardingGate.Status.Unavailable } -> Step.Update
-                        held.isEmpty() -> Step.Finish
-                        else -> Step.Waiting(held)
-                    }
-                }
-            }
-            return OnboardingPlan(step, onboarding.legacy, shown.size, actionable.size)
+        fun of(onboarding: CloudOnboarding, passed: Set<String> = emptySet(), pinned: String? = null): OnboardingPlan {
+            val gates = onboarding.gates.filter { !passesOver(it) }
+            // A server that says nothing is left shows nothing new; the gate on
+            // screen still stays until the person leaves it. A gate that blocks
+            // shows whether or not it was passed: the server decides.
+            val current = gates.firstOrNull { it.id == pinned }
+                ?: if (onboarding.finished) null else gates.firstOrNull { walked(it) && it.id !in passed } ?: gates.firstOrNull { it.blocking }
+            val sequence = gates.filter { stop(it) || it.id == current?.id }.map { it.id }
+            val index = current?.let { sequence.indexOf(it.id) } ?: -1
+            return OnboardingPlan(
+                gates = gates,
+                sequence = sequence,
+                current = current,
+                previous = if (index > 0) sequence[index - 1] else null,
+                stance = current?.let(::stance),
+                blocked = gates.any { it.blocking },
+                owners = onboarding.owners,
+                legacy = onboarding.legacy,
+            )
+        }
+
+        /** Done on a computer, so a phone never shows or waits on it: adding a computer, and payment (none on phones for now). */
+        fun passesOver(gate: OnboardingGate): Boolean = when (gate.kind) {
+            OnboardingGate.Kind.Computer, OnboardingGate.Kind.PaymentMethod, OnboardingGate.Kind.Payment -> true
+            else -> false
+        }
+
+        /**
+         * Whether the person can stand on this gate: one that holds them
+         * back always is; otherwise one they can act on and the server can
+         * tell. An optional gate this app doesn't know is not.
+         */
+        private fun stop(gate: OnboardingGate): Boolean = when {
+            gate.blocking -> true
+            gate.kind == OnboardingGate.Kind.Unknown -> false
+            else -> gate.canComplete && gate.status != OnboardingGate.Status.Unavailable
+        }
+
+        /** Whether the flow puts it in front of the person on its own: it holds them back, or it is still open. */
+        private fun shown(gate: OnboardingGate): Boolean = stop(gate) && (gate.blocking || gate.status == OnboardingGate.Status.Open)
+
+        /** Their profile leads every walk of the flow, prefilled, though it may be done (another device saved it); every other gate as [shown]. */
+        private fun walked(gate: OnboardingGate): Boolean = if (gate.kind == OnboardingGate.Kind.Profile) stop(gate) else shown(gate)
+
+        private fun stance(gate: OnboardingGate): Stance = when {
+            gate.kind == OnboardingGate.Kind.Unknown -> Stance.Update
+            gate.status == OnboardingGate.Status.Unavailable -> Stance.Unavailable
+            !gate.canComplete && gate.status != OnboardingGate.Status.Done -> Stance.WaitForAdmin
+            else -> Stance.Act
         }
     }
 }

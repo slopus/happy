@@ -80,7 +80,7 @@ class AgentDrawerTest {
         rule.setHappyContent {
             AgentDrawer(
                 name = "Studio", accounts = accounts, items = AgentDrawerItems.of(feed), selected = MainPanelKey.ARTIFACTS,
-                onSwitchAccount = { picked += "switch:$it" }, onAdd = {}, onCloud = null,
+                onSwitchAccount = { picked += "switch:$it" }, onConnect = {},
                 onHome = { picked += "home" }, onPlace = { picked += it.panelKey().orEmpty() }, onSettings = { picked += "settings" },
             )
         }

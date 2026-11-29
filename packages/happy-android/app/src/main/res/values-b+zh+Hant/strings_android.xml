@@ -32,4 +32,5 @@
     <string name="state_animation_replay">再次播放</string>
     <string name="scan_no_camera">此裝置沒有相機。請貼上連結。</string>
     <string name="scan_camera_failed">無法啟動相機。請重試或貼上連結。</string>
+    <string name="scan_explanation">在電腦上設定 Local Happy 時配對此手機，或稍後在 Settings › Mobile access 中配對。</string>
 </resources>

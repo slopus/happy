@@ -277,7 +277,7 @@ class ConnectFlowTest {
         }
     }
 
-    /** Add's scanner offers the other ways in under its ⋮ (iOS's AccountAdding.otherWays), and each goes where it says. */
+    /** Add's scanner explains where its code is, offers the other ways in under its ⋮ (iOS's AccountAdding.otherWays), and each goes where it says. */
     @Test
     fun addsScannerOffersTheOtherWaysIn() {
         setStart()
@@ -285,7 +285,7 @@ class ConnectFlowTest {
         rule.runOnIdle { flow.scan() }
         rule.waitUntil { ways.isNotEmpty() }
         assertEquals(
-            ScanRequest(listOf(ScannerWay.EnterLink, ScannerWay.Restore, ScannerWay.Server, ScannerWay.Help), "happy.example.com"),
+            ScanRequest(listOf(ScannerWay.EnterLink, ScannerWay.Restore, ScannerWay.Server, ScannerWay.Help), "happy.example.com", explains = true),
             scanner.lastRequest,
         )
         scanner.results += ScanResult.Chose(ScannerWay.Server)

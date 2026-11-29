@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +46,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +71,7 @@ object QrScannerTags {
     const val CLOSE = "qrScanner.close"
     const val VIEWFINDER = "qrScanner.viewfinder"
     const val HINT = "qrScanner.hint"
+    const val EXPLANATION = "qrScanner.explanation"
     const val TORCH = "qrScanner.torch"
     const val DENIED = "qrScanner.denied"
     const val MORE = "qrScanner.more"
@@ -89,6 +93,10 @@ object QrScannerSpec {
     val closeTop = 10.dp
     val closeEnd = 16.dp
     val hintGap = 24.dp
+    /** The explanation's gap under the close button. */
+    val explanationGap = 16.dp
+    /** What the square leaves under it, with the explanation over it: the hint and the torch. */
+    val explainedRoomBelow = 120.dp
     val hintPadding = 32.dp
     val hint = happyTextStyle(fontSize = 15, lineHeight = 20)
     val torchSize = 56.dp
@@ -125,7 +133,10 @@ object QrScannerSpec {
  * opens them in a drop-down (enter a link, restore a Happy CLI account, the
  * Happy CLI server with a custom [serverLabel] under it); picking one is
  * [onWay]. They show with the camera refused too, so there is a way in
- * without one.
+ * without one. Add's [explanation] (where Happy on a computer shows its
+ * code, as iOS's) sits 16 under the close button, in the hint's words'
+ * style, and the square keeps 24 below it, smaller where the room under
+ * it would be short of 120.
  */
 @Composable
 fun QrScannerScreen(
@@ -137,6 +148,7 @@ fun QrScannerScreen(
     ways: List<ScannerWay> = emptyList(),
     serverLabel: String? = null,
     onWay: (ScannerWay) -> Unit = {},
+    explanation: String? = null,
     preview: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color.Black).testTag(QrScannerTags.CAMERA)) {
@@ -145,23 +157,47 @@ fun QrScannerScreen(
             CameraAccess.Denied -> Denied(onOpenSettings)
             CameraAccess.Granted -> {
                 preview()
-                val side = viewfinderSide(maxWidth, maxHeight)
+                var explained by remember { mutableStateOf(0.dp) }
+                val explanationTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + QrScannerSpec.closeTop + QrScannerSpec.closeSize + QrScannerSpec.explanationGap
+                // The square under the explanation: centred where it fits, else 24 below it, smaller where the room under it runs short.
+                val lowest = if (explanation != null) explanationTop + explained + QrScannerSpec.hintGap else 0.dp
+                val side = viewfinderSide(maxWidth, maxHeight).let { side ->
+                    if (explanation == null) side else minOf(side, maxHeight - QrScannerSpec.explainedRoomBelow - lowest).coerceAtLeast(QrScannerSpec.viewfinderMin)
+                }
+                val top = maxOf((maxHeight - side) / 2, lowest)
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val s = side.toPx()
                     val hole = RoundRect(
                         left = (size.width - s) / 2,
-                        top = (size.height - s) / 2,
+                        top = top.toPx(),
                         right = (size.width + s) / 2,
-                        bottom = (size.height + s) / 2,
+                        bottom = top.toPx() + s,
                         cornerRadius = CornerRadius(QrScannerSpec.viewfinderRadius.toPx()),
                     )
                     clipPath(Path().apply { addRoundRect(hole) }, clipOp = ClipOp.Difference) {
                         drawRect(QrScannerSpec.scrim, topLeft = Offset.Zero, size = size)
                     }
                 }
+                if (explanation != null) {
+                    val density = LocalDensity.current
+                    Text(
+                        text = explanation,
+                        style = QrScannerSpec.hint,
+                        color = Color.White.copy(alpha = 0.8f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .offset(y = explanationTop)
+                            .fillMaxWidth()
+                            .padding(horizontal = QrScannerSpec.hintPadding)
+                            .onSizeChanged { explained = with(density) { it.height.toDp() } }
+                            .testTag(QrScannerTags.EXPLANATION),
+                    )
+                }
                 Box(
                     modifier = Modifier
-                        .align(Alignment.Center)
+                        .align(Alignment.TopCenter)
+                        .offset(y = top)
                         .size(side)
                         .testTag(QrScannerTags.VIEWFINDER)
                         .border(QrScannerSpec.viewfinderStroke, Color.White, RoundedCornerShape(QrScannerSpec.viewfinderRadius)),
@@ -173,7 +209,7 @@ fun QrScannerScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .offset(y = (maxHeight + side) / 2 + QrScannerSpec.hintGap)
+                        .offset(y = top + side + QrScannerSpec.hintGap)
                         .fillMaxWidth()
                         .testTag(QrScannerTags.HINT)
                         .padding(horizontal = QrScannerSpec.hintPadding),

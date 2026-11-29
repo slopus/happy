@@ -32,4 +32,5 @@
     <string name="state_animation_replay">もう一度再生</string>
     <string name="scan_no_camera">このデバイスにはカメラがありません。リンクを貼り付けてください。</string>
     <string name="scan_camera_failed">カメラを起動できませんでした。もう一度試すか、リンクを貼り付けてください。</string>
+    <string name="scan_explanation">パソコンで Local Happy を設定するときに、またはあとで Settings › Mobile access から、この電話をペアリングします。</string>
 </resources>

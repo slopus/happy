@@ -196,7 +196,7 @@ fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
     page<CloudRoute> { Cloud(graph, account, nav) }
     page<CloudCreateRoute> { entry -> CloudCreate(graph, account, nav, entry.toRoute<CloudCreateRoute>().first) }
     page<CloudInviteRoute> { entry -> CloudInviteEntry(graph, account, nav, entry) }
-    page<CloudEmailRoute> { CloudEmailStart(account, nav) }
+    page<CloudEmailRoute> { CloudEmailStart(account, nav, graph.cloudLastSignIn.label.value?.email) }
     page<CloudEmailCodeRoute> { entry -> CloudEmailCode(account, nav, entry.toRoute<CloudEmailCodeRoute>().email) }
     page<CloudMembersRoute> { entry -> CloudMembers(graph, nav, entry.toRoute<CloudMembersRoute>().connectionId) }
     page<MemberProfileRoute> { entry -> MemberProfileEntry(graph, nav, entry.toRoute<MemberProfileRoute>()) }
@@ -258,6 +258,7 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
         Unit
     }
     val accounts by graph.agentConnections.accounts.collectAsStateWithLifecycle()
+    val remembered by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
     LaunchedEffect(state) {
         if (state != CloudAccountState.SignedIn) return@LaunchedEffect
         // Signed in over an invite link: back to its Join screen, which accepts it if this sign-in was begun for it.
@@ -266,14 +267,8 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
         // Back from the browser, where an invite link may have added a server.
         serversOnReturn(graph.isForeground, account::servers).collect(picker::show)
     }
-    // No servers yet: Bootstrap leads, and its Back signs out (desktop's create with nothing to go back to).
-    LaunchedEffect(state, picker.servers) {
-        if (state == CloudAccountState.SignedIn && picker.servers?.isEmpty() == true && nav.currentDestination?.hasRoute<CloudRoute>() == true) {
-            // Not this empty list again on the way back: it loads anew, with any server joined in the browser meanwhile.
-            picker.clear()
-            nav.navigate(CloudCreateRoute(first = true)) { launchSingleTop = true }
-        }
-    }
+    // Who is signed in, by the email `GET /v1/me` gives.
+    LaunchedEffect(state) { if (state == CloudAccountState.SignedIn) picker.readAccount() }
     // A join from the list signs in here, without leaving it; what needs the person (a name, a failure) goes to the sign-in screen.
     val flow by graph.serverSignIn.collectAsStateWithLifecycle()
     val signIn = key(flow) { flow?.state?.collectAsStateWithLifecycle()?.value }
@@ -282,7 +277,13 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
         when (signIn) {
             is ServerSignInState.Done -> {
                 flow?.let(graph::endServerSignIn)
-                picker.joined(server)
+                if (picker.opening == server) {
+                    // Open: into the server, signed in again as this account.
+                    picker.gaveUp(server)
+                    if (graph.openAgentId.value == signIn.account.id) nav.popBackStack(HomeRoute, inclusive = false) else graph.open(signIn.account.id)
+                } else {
+                    picker.joined(server)
+                }
             }
             is ServerSignInState.NeedsName, is ServerSignInState.Failed, is ServerSignInState.Ready, is ServerSignInState.InBrowser -> {
                 picker.gaveUp(server)
@@ -300,6 +301,18 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
     // Back leaves the account for the welcome while signed in, then leaves Happy Cloud.
     BackHandler(enabled = state == CloudAccountState.SignedIn) { signOut() }
     CloudScreen(
+        email = picker.email,
+        remembered = remembered,
+        onForget = graph.cloudLastSignIn::forget,
+        onOpenServer = { server ->
+            val origin = server.origin
+            if (origin != null && picker.joining == null) {
+                // Never a sign-in kept from before: a new one, as this account, in the old one's place.
+                val existing = HappyCloud.connection(accounts, origin, graph.openAgentId.value)
+                picker.open(server.id)
+                graph.startServerSignIn(origin, replacing = existing?.id, cloudId = server.id)
+            }
+        },
         state = state,
         servers = picker.servers,
         failure = picker.failure,
@@ -324,7 +337,6 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
             val here = accounts.filter { !it.signInRequired }.mapNotNull { it.server }.toSet()
             (servers.firstOrNull { it.id == picker.lastJoined } ?: servers.firstOrNull { it.origin in here })?.let { nav.openCloudServer(graph, it) }
         },
-        onCreate = { nav.navigate(CloudCreateRoute()) },
         onSignOut = signOut,
         onBack = { nav.popBackStack() },
     )
@@ -356,6 +368,22 @@ private class CloudServers(private val account: CloudAccount) : ViewModel() {
     /** The server joined last, which Continue opens. */
     var lastJoined by mutableStateOf<String?>(null)
         private set
+    /** The server being opened (signed in to again), by id, rather than joined. */
+    var opening by mutableStateOf<String?>(null)
+        private set
+    /** The signed-in account's email (`GET /v1/me`), for "Signed in as". */
+    var email by mutableStateOf<String?>(null)
+        private set
+
+    fun readAccount() {
+        viewModelScope.launch {
+            email = try {
+                account.me().email
+            } catch (_: CloudException) {
+                null
+            }
+        }
+    }
 
     fun load() {
         failure = null
@@ -384,6 +412,11 @@ private class CloudServers(private val account: CloudAccount) : ViewModel() {
         joins[id] = CloudJoin.Joining
     }
 
+    fun open(id: String) {
+        opening = id
+        joins[id] = CloudJoin.Joining
+    }
+
     fun joined(id: String) {
         joins[id] = CloudJoin.Joined
         lastJoined = id
@@ -391,12 +424,15 @@ private class CloudServers(private val account: CloudAccount) : ViewModel() {
 
     fun gaveUp(id: String) {
         joins.remove(id)
+        if (opening == id) opening = null
     }
 
     /** Signing out: the next account's joins are its own. */
     fun forget() {
         joins.clear()
         lastJoined = null
+        opening = null
+        email = null
     }
 }
 
@@ -623,8 +659,9 @@ private fun CloudInviteEntry(graph: AppGraph, account: CloudAccount, nav: NavHos
  * opens its code step. A 429 holds Send code for its `Retry-After`.
  */
 @Composable
-private fun CloudEmailStart(account: CloudAccount, nav: NavHostController) {
-    var email by rememberSaveable { mutableStateOf("") }
+private fun CloudEmailStart(account: CloudAccount, nav: NavHostController, remembered: String? = null) {
+    // The last sign-in's email, filled in; Forget on the welcome drops it.
+    var email by rememberSaveable { mutableStateOf(remembered.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<EmailSignIn?>(null) }
     var waitUntil by rememberSaveable { mutableLongStateOf(0L) }

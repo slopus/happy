@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,13 +22,13 @@ import kotlinx.coroutines.delay
 /**
  * Debug builds only: a Happy Cloud server's onboarding flow over an
  * in-memory server, walked by the real plan. `--es gates <set>`:
- * `walk` (profile, photo, the admin bot, a payment method; the default),
- * `waiting` (a payment only an owner adds), `unavailable`, `update` (a gate
- * this app doesn't know), `finish`, `bot` (the admin bot, inference,
- * plugins), `team` (teammates, notifications, a payment method; with
- * `--es invites ok|nomail|none` and `--es push ok|denied|unsupported`).
- * `--es require <gate id>` makes that gate required and blocking.
- * Start it with
+ * `walk` (desktop's steps: profile, AI, tools, team, phone, with a
+ * computer and a payment method a phone passes over; the default),
+ * `waiting` (tools only an owner connects; `--es owners Olga,Sam`),
+ * `unavailable`, `update` (a gate this app doesn't know), `team`
+ * (teammates, notifications; with `--es invites ok|nomail|none` and
+ * `--es push ok|denied|unsupported`). `--es require <gate id>` makes that
+ * gate required and blocking. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.gates.CloudOnboardingFixturesActivity`.
  */
 class CloudOnboardingFixturesActivity : ComponentActivity() {
@@ -38,46 +39,51 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
         val invites = intent.getStringExtra("invites") ?: "ok"
         val push = intent.getStringExtra("push") ?: "ok"
         val require = intent.getStringExtra("require")
+        val owners = intent.getStringExtra("owners")?.split(",")?.filter { it.isNotBlank() }.orEmpty()
         setContent {
             HappyTheme {
                 var onboarding by remember {
                     mutableStateOf(start(set).let { o ->
-                        o.copy(gates = o.gates.map { if (it.id == require) it.copy(requirement = Requirement.Required, blocking = true) else it })
+                        o.copy(owners = owners, gates = o.gates.map { if (it.id == require) it.copy(requirement = Requirement.Required, blocking = true) else it })
                     })
                 }
-                var held by remember { mutableStateOf<OnboardingGate?>(null) }
+                var passed by remember { mutableStateOf(setOf<String>()) }
+                var pinned by remember { mutableStateOf<String?>(null) }
                 fun change(id: String, status: Status) {
                     val gates = onboarding.gates.map { if (it.id == id) it.copy(status = status, blocking = false) else it }
-                    onboarding = onboarding.copy(gates = gates, finished = gates.none { it.pending })
+                    onboarding = onboarding.copy(gates = gates, finished = gates.none { it.pending && !OnboardingPlan.passesOver(it) })
                 }
-                val plan = OnboardingPlan.of(onboarding)
-                val step = held?.let { OnboardingPlan.Step.Gate(it) } ?: plan.step(showing = true) ?: return@HappyTheme
+                fun leave(id: String) {
+                    passed = passed + id
+                    if (pinned == id) pinned = null
+                }
+                val plan = OnboardingPlan.of(onboarding, passed, pinned)
+                val gate = plan.current ?: run { finish(); return@HappyTheme }
+                if (gate.id != pinned) SideEffect { pinned = gate.id }
                 CloudOnboardingFlow(
                     onboarding = onboarding,
-                    step = step,
-                    progress = if (plan.count > 1) plan.progress else null,
-                    handle = "@acme",
+                    plan = plan,
+                    server = "@acme",
                     seed = "acme",
                     name = "Olga Petrova",
-                    photo = null,
-                    meets = true,
                     actions = OnboardingActions(
-                        skip = { id -> delay(500); change(id, Status.Skipped) },
+                        skip = { id -> delay(500); change(id, Status.Skipped); leave(id) },
                         check = { delay(700); throw IllegalStateException("offline") },
                         saveName = { delay(600); change("profile", Status.Done) },
-                        savePhoto = { delay(900); change("avatar", Status.Done) },
-                        finish = { delay(700); finish() },
+                        savePhoto = { delay(900) },
                         web = "https://acme.happy.engineering/",
-                        pictures = com.slopus.happy.agent.AgentPictures("fixtures") { botPicture() },
-                        onNotNow = if (onboarding.gates.any { it.blocking }) null else ({ finish() }),
-                        renameBot = { _, _ -> delay(600); change("adminBot", Status.Done) },
+                        onBack = plan.previous?.let { previous -> { pinned = previous } },
+                        exit = if (plan.blocked) null else ({ finish() }),
+                        done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
+                        skippable = plan.skippable,
+                        leave = { leave(gate.id) },
                         inference = InferenceHost(
                             offer = { delay(400); com.slopus.happy.agent.CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true) },
                             custom = true,
                             allowed = true,
                             open = { change("inference", Status.Done) },
                         ),
-                        plugins = PluginsHost(plugins, open = { key -> connect(key) }, refresh = {}),
+                        plugins = PluginsHost(plugins, open = { key -> connect(key); change("plugins", Status.Done) }, refresh = {}),
                         teammates = TeammatesHost(
                             invite = { email ->
                                 delay(600)
@@ -89,7 +95,6 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                                     .also { change("teammates", Status.Done) }
                             },
                             share = {},
-                            hold = { keep -> held = if (keep) onboarding.gates.first { it.id == "teammates" } else null },
                         ),
                         notifications = NotificationsHost(
                             turnOn = {
@@ -109,19 +114,6 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
         }
     }
 
-    /** A stand-in for the admin bot's picture: a gradient with a robot on it. */
-    private fun botPicture(): ByteArray {
-        val side = 360
-        val bitmap = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        canvas.drawPaint(android.graphics.Paint().apply {
-            shader = android.graphics.LinearGradient(0f, 0f, side.toFloat(), side.toFloat(), 0xFF7C5CFF.toInt(), 0xFF3EC6FF.toInt(), android.graphics.Shader.TileMode.CLAMP)
-        })
-        val text = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 200f; textAlign = android.graphics.Paint.Align.CENTER }
-        canvas.drawText("\uD83E\uDD16", side / 2f, side / 2f + 70f, text)
-        return java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-    }
-
     private val plugins = kotlinx.coroutines.flow.MutableStateFlow<com.slopus.happy.plugins.PluginsState>(com.slopus.happy.plugins.PluginsState.Loaded(snapshot(emptySet())))
 
     private fun snapshot(active: Set<String>) = com.slopus.happy.plugins.PluginsSnapshot(
@@ -139,40 +131,32 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
     }
 
     private fun start(set: String): CloudOnboarding {
-        val bot = Kind.AdminBot("b1", "a1", "Chief of Staff", "v1", "Name your admin bot", emptyList(), null, null)
+        val github = Kind.Plugins(emptyList(), listOf(Kind.Plugins.Plugin("github", "GitHub", required = false, active = false)))
         return when (set) {
             "waiting" -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
-                OnboardingGate("paymentMethod", Scope.Server, Requirement.Required, Status.Open, canComplete = false, kind = Kind.PaymentMethod),
+                OnboardingGate("plugins", Scope.Server, Requirement.Required, Status.Open, canComplete = false, kind = github),
             ))
             "unavailable" -> CloudOnboarding(false, gates = listOf(
-                OnboardingGate("payment", Scope.Server, Requirement.Required, Status.Unavailable, canComplete = true, kind = Kind.Payment),
+                OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
+                OnboardingGate("mobileApp", Scope.Member, Requirement.Required, Status.Unavailable, canComplete = true, kind = Kind.MobileApp(false, null, null)),
             ))
             "update" -> CloudOnboarding(false, gates = listOf(
-                OnboardingGate("sso", Scope.Member, Requirement.Required, Status.Open, canComplete = true, kind = Kind.Unknown),
-            ))
-            "bot" -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
-                OnboardingGate("adminBot", Scope.Server, Requirement.Optional, Status.Open, kind = bot.copy(
-                    description = "This is your server's admin bot, with expanded capabilities: it can adapt Happy and build a system around how your team works.",
-                    points = listOf("Changes the server's settings", "Connects tools and plugins", "Creates other bots"),
-                    note = "Only owners can talk to it.",
-                    picture = "/v0/bots/b1/avatar",
-                )),
-                OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true)),
-                OnboardingGate("plugins", Scope.Server, Requirement.Required, Status.Open, kind = Kind.Plugins(listOf("github"), listOf(Kind.Plugins.Plugin("github", "GitHub", required = true, active = false)))),
+                OnboardingGate("sso", Scope.Member, Requirement.Required, Status.Open, canComplete = true, kind = Kind.Unknown),
             ))
             "team" -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile),
                 OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Teammates(invited = false, members = 1)),
                 OnboardingGate("mobileApp", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.MobileApp(false, null, null)),
-                OnboardingGate("paymentMethod", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.PaymentMethod),
             ))
-            "finish" -> CloudOnboarding(true, gates = listOf(OnboardingGate("adminBot", Scope.Server, Requirement.Optional, Status.Done, kind = bot)))
             else -> CloudOnboarding(false, gates = listOf(
                 OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Open, kind = Kind.Profile),
-                OnboardingGate("avatar", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.Avatar),
-                OnboardingGate("adminBot", Scope.Server, Requirement.Optional, Status.Open, kind = bot),
+                OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true)),
+                OnboardingGate("computer", Scope.Member, Requirement.Required, Status.Open, kind = Kind.Computer),
+                OnboardingGate("plugins", Scope.Server, Requirement.Optional, Status.Open, kind = github),
+                OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Teammates(invited = false, members = 1)),
+                OnboardingGate("mobileApp", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.MobileApp(false, null, null)),
                 OnboardingGate("paymentMethod", Scope.Server, Requirement.Required, Status.Open, kind = Kind.PaymentMethod),
             ))
         }

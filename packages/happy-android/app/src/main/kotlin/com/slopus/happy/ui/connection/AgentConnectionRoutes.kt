@@ -139,8 +139,11 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
     val state = key(flow) { flow?.state?.collectAsStateWithLifecycle()?.value } ?: ServerSignInState.Checking("")
     val context = androidx.compose.ui.platform.LocalContext.current
     val dark = com.slopus.happy.ui.theme.HappyTheme.colors.dark
+    // Create your profile made here: the server's onboarding starts past its profile step.
+    if (state is ServerSignInState.NeedsName) holder.named = true
     LaunchedEffect(state) {
         val done = state as? ServerSignInState.Done ?: return@LaunchedEffect
+        if (holder.named) done.account.server?.let(com.slopus.happy.ui.gates.CloudOnboardingProfiled::add)
         // The name is in and the server kept: a picture that didn't go up is said, and can be added later.
         if (done.photoFailed) android.widget.Toast.makeText(context, R.string.cloud_profile_photo_failed, android.widget.Toast.LENGTH_LONG).show()
         // Signed in again: back where the person was. A new server opens, as a new agent does, and so
@@ -232,6 +235,9 @@ private class ServerSignInHolder(private val graph: AppGraph) : ViewModel() {
 
     /** A Happy Cloud server's `@name`, drawn as [CloudConnectingScreen]; null for any other server. */
     var cloud: String? = null
+
+    /** Create your profile was shown: the name was given here. */
+    var named = false
 
     override fun onCleared() {
         flow?.let(graph::endServerSignIn)

@@ -19,9 +19,9 @@
     <string name="start_slide_mix_body">Let Claude plan, Codex build, and Grok review\u2060—or run them side by side.</string>
     <string name="start_slide_open_title">Yours\u00A0to\u00A0run. Yours\u00A0to\u00A0change.</string>
     <string name="start_slide_open_body">Run it on your hardware, in your cloud, or in ours.</string>
-    <!-- The screen after Start (Kirill's words); Link Mobile App and Settings › Mobile Access are desktop's own names. -->
+    <!-- The screen after Start (Kirill's words); Link Mobile App and Settings › Mobile access are desktop's own names. -->
     <string name="start_install_choose">Choose Link\u00A0Mobile\u00A0App during onboarding.</string>
-    <string name="start_install_settings">Or go to Settings\u00A0›\u00A0Mobile\u00A0Access.</string>
+    <string name="start_install_settings">Or go to Settings\u00A0›\u00A0Mobile\u00A0access.</string>
     <string name="start_install_download">Download from %1$s</string>
     <string name="start_cloud">Use Happy Cloud</string>
 </resources>

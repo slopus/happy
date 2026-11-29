@@ -189,6 +189,19 @@ class QrScannerTest {
         assertTrue("the hint ends at ${hint.bottom}, off the window", hint.bottom <= 411.dp)
     }
 
+    /** Add's scanner says where the code is, under the close button, with the square left where it was. */
+    @Test
+    fun addsScannerExplainsWhereTheCodeIs() {
+        rule.setHappyContent(dark = true) {
+            QrScannerScreen(CameraAccess.Granted, torchOn = false, onTorch = {}, onBack = {}, onOpenSettings = {}, explanation = "Pair this phone while you set up Local Happy on your computer, or later in Settings › Mobile access.") {}
+        }
+        rule.onNodeWithText("Pair this phone while you set up Local Happy on your computer, or later in Settings › Mobile access.").assertExists()
+        val explanation = rule.node(QrScannerTags.EXPLANATION).bounds
+        assertEquals(70.dp, explanation.top)
+        assertBox("viewfinder", rule.node(QrScannerTags.VIEWFINDER).bounds, 75.5.dp, 315.5.dp, 260.dp, 260.dp)
+        assertTrue("the explanation ends at ${explanation.bottom}, over the square", explanation.bottom < 315.5.dp)
+    }
+
     @Test
     fun noFlashNoTorch() {
         rule.setHappyContent(dark = true) {

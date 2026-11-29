@@ -38,7 +38,6 @@ import androidx.navigation.NavGraph
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
-import com.slopus.happy.ui.connect.LocalAddFlow
 import com.slopus.happy.ui.backStackEntries
 import com.slopus.happy.ui.rememberHomeAccountSwitch
 import com.slopus.happy.ui.home.rememberAccountMenu
@@ -52,6 +51,7 @@ import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.AccountMenuDropdown
+import com.slopus.happy.ui.home.rememberConnectAction
 import com.slopus.happy.ui.tablet.MainPanelKey
 import com.slopus.happy.ui.theme.HappyTheme
 
@@ -135,8 +135,7 @@ fun AgentDrawer(
     items: AgentDrawerItems,
     selected: String,
     onSwitchAccount: (String) -> Unit,
-    onAdd: () -> Unit,
-    onCloud: (() -> Unit)?,
+    onConnect: () -> Unit,
     onHome: () -> Unit,
     onPlace: (AgentFeedRow) -> Unit,
     onSettings: () -> Unit,
@@ -148,7 +147,7 @@ fun AgentDrawer(
         drawerContentColor = colors.text,
     ) {
         Column(Modifier.fillMaxHeight()) {
-            AgentDrawerHeader(name, accounts, onSwitchAccount, onAdd, onCloud)
+            AgentDrawerHeader(name, accounts, onSwitchAccount, onConnect)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = AgentDrawerSpec.inset)) {
                 DrawerItem(stringResource(R.string.common_home), { TileMark(Ionicon.HomeOutline, RowTile.Gray) }, selected == AgentDrawerItems.HOME, AgentDrawerItems.HOME, onHome)
                 for (row in items.places) {
@@ -172,7 +171,7 @@ object AgentDrawerSpec {
 }
 
 @Composable
-private fun AgentDrawerHeader(name: String, accounts: AccountMenu, onSwitch: (String) -> Unit, onAdd: () -> Unit, onCloud: (() -> Unit)?) {
+private fun AgentDrawerHeader(name: String, accounts: AccountMenu, onSwitch: (String) -> Unit, onConnect: () -> Unit) {
     val colors = HappyTheme.colors
     var open by remember { mutableStateOf(false) }
     val active = accounts.active
@@ -203,7 +202,7 @@ private fun AgentDrawerHeader(name: String, accounts: AccountMenu, onSwitch: (St
             )
             Icon(Ionicon.ChevronDown, 18.dp, colors.textSecondary)
         }
-        AccountMenuDropdown(accounts, open, { open = false }, onSwitch, onAdd, onCloud)
+        AccountMenuDropdown(accounts, open, { open = false }, onSwitch, onConnect)
     }
 }
 
@@ -262,7 +261,7 @@ fun AgentDrawerHost(
     val stack by nav.backStackEntries.collectAsState()
     val root = MainPanel.root(stack.filter { it.destination !is NavGraph })?.let(MainPanelKey::of)
     val items = remember(feed) { AgentDrawerItems.of(feed) }
-    val add = LocalAddFlow.current
+    val connect = rememberConnectAction()
     val switchAccount = rememberHomeAccountSwitch(graph)
     AgentDrawer(
         name = agents.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
@@ -270,8 +269,7 @@ fun AgentDrawerHost(
         items = items,
         selected = remember(root, feed) { AgentDrawerItems.selected(root, feed) },
         onSwitchAccount = { close(); switchAccount(it) },
-        onAdd = { close(); add?.scan() },
-        onCloud = LocalCloudConnect.current?.let { cloud -> { close(); cloud() } },
+        onConnect = { close(); connect() },
         onHome = { close(); panel.showHome() },
         onPlace = { row ->
             close()
