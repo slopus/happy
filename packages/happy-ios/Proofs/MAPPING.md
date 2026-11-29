@@ -45,6 +45,57 @@ re-check its rows.
   home already holds what the computer has, so a reconnect that picks up
   where it left off reads nothing (`Refresh.resume_is_current`).
 
+**A message's stream is what the computer had** (`Stream`, the model of
+`MessageStreams`, happy-agent-client's `reduceMessageStream`).
+
+- (b) However the stream delivers a message's events (any order, repeated,
+  dropped, merged runs of deltas, partials before, between or after their
+  deltas, deletions and creations), the copy shown is nothing or the
+  computer's copy at some point, never text spliced from two of them
+  (`Server.shows_what_the_computer_had`, on the invariant `Server.Ok`
+  kept by `Server.run_ok`). The key fact is `Server.apply_range`: a run of
+  deltas laid on any copy from before it gives the computer's copy after it.
+  A lost delta is seen by its number even when its offset fits
+  (`lost_delta_is_held`, and the reasoning-then-answer `example`).
+- (c) A delta or a partial never lowers the `seq` held
+  (`Server.streamed_never_goes_back`); a partial no newer than a clean copy
+  changes nothing (`stale_partial_is_dropped`).
+- (d) After `message.deleted`, late deltas, partials, whole copies, the
+  run's end and reads that began before the deletion leave it deleted
+  (`deleted_stays`, `deleted_never_shows`); only its creation
+  (`created_after_deletion`) or a read begun after the deletion that still
+  holds it (`later_read_restores`) bring it back.
+- (e) Whatever came before it, the final `message.updated` is shown, and
+  nothing sent before it, late or again, takes its place
+  (`Server.final_is_kept`).
+- (a) Delivered with its run's end, the phone settles on the computer's
+  message with no read due (`Server.converges_when_delivered`); with the
+  final copy lost, the read made after the run ended settles it, a second
+  read being due only when the first leaves it dirty
+  (`Server.converges_after_reread`). Home's convergence is
+  `Refresh.quiet_is_current` and `Versions.merge_all` above.
+
+**A gap is crossed once** (`Cursor`, the model of `HelloCursors`).
+
+- (f) A fresh stream's cursor is taken whatever its order
+  (`Cursor.fresh_cursor_taken`), so the reconnect after a gap resumes
+  (`Cursor.reconnect_then_resumes`, `frames_keep_resuming`,
+  `at_most_one_gap`). Keeping the larger cursor instead loops on gaps
+  forever once the server's head sorts lower, as a quiet tenant's zero
+  cursor does after a cutover (`Cursor.max_policy_loops`). A home read the
+  new cursor sorts below covers nothing until one of the new journal lands
+  (`reset_skips_nothing`); on a journal that only grows it stands
+  (`ordered_keeps_cover`).
+
+**Tied to the code.** `lake exe vectors` prints
+`Tests/HappyCoreTests/Fixtures/message-stream-vectors.json` from `Stream.step`
+and `Cursor.hello`: the reference client's own test cases and 160 seeded
+interleavings, with the state after every event. `MessageStreamVectorTests`
+lays each event on the real `MessageStreams` and `Transcript`, decoded from
+its wire JSON as `Conversation` decodes it, and compares every state, the
+text shown and `rereadDue`; and runs each cursor case through
+`HelloCursors.taking`. Regenerate the fixture when the model changes.
+
 **What changed.** The loop used to drop a read whenever news arrived while
 it was on its way. With news on every streamed word, home then never moved
 until the agents stopped (`Refresh.dropped_never_moves`); taking each read
@@ -67,6 +118,13 @@ keeps it one read behind at most (`merged_keeps_up`, and
 | `Refresh` (the same loop) | `Store.schedulePlacesReload`, reading bots and tasks after an `agent.updated` the sidebar can't follow or a `bot.`/`task.` event; it used to restart its wait on each one and so never read while they kept coming |
 | `Refresh.Step.finish` | `reconcile` taking the read: `self.desktop = keepingNewer(read, than: held)` |
 | `Refresh.droppedTurn` | the removed `guard self.revision == revision else { return }` |
+| `Stream.step` | `MessageStreams.apply` (Agents/MessageStreams.swift), case by case: `created` (a held copy is kept), `updated`, `partialCopy` (`takesPartial`), `delta` (`withDelta`: `isDup`, `isGap`, `applyDelta`, the held deltas released), `deleted`, `finished`, and the phone's `history` / `absent` |
+| `Stream.applyDelta` | `Transcript.growth` → `Conversation.growth` (`Delta.grow`), then `Transcript.append` |
+| `Stream.rereadDue` | `MessageStreams.rereadDue`; `Conversation.streamChanged` / `checkStreams` read for it after `partialGrace` (7 s) with `capabilities.messagePartials`, at once without, once per dirty spell (`behind`), and once more when the run ends dirty |
+| `Event.history`, `Event.absent` | `Conversation.adoptStreams`: each message of a read with the read's cursor (`min` of the bootstrap's and the page's), `finished` for its finished runs, `absent` for what it no longer holds |
+| `Event.finished` | `run.finished` and `run.boundary`'s `finishedRun`, for every message of the run (`settleStreams`) |
+| `Server.Numbered` | what the daemon and the cluster's relay send: deltas numbered from 1 per `message.created`, merged by the relay (`firstSeq`), partials with their `seq` |
+| `Cursor.hello` | `HelloCursors.taking`, on every fresh hello in `SyncEngine.run`: `streamCursor` and `cursor`, and the Feed's unread cursor (`FeedLibrary.streamFresh`) |
 | `Delta.grow` | `Conversation.grow`, on one block's UTF-16 units (Agents/Conversation.swift); the stream applies it as `Conversation.growth` on `Transcript`'s held block, appending in place |
 
 ## Assumptions and limits
@@ -91,6 +149,19 @@ keeps it one read behind at most (`merged_keeps_up`, and
   once for each broken message (`behind`) and then waits for the
   message's next `message.updated`, which carries all of it. This bound
   is in the code and its tests, not in the proofs.
+- `Stream` models one message; its text blocks are lists of UTF-16 units
+  and other blocks are left out (a delta to one is a gap in the code, as in
+  the reference). Its server streams one creation's deltas; a message
+  deleted and made again is a new server, and no delta of the old one
+  arrives after the new creation (the relay drops queued deltas at a
+  deletion).
+- A read's copy has no `seq` (`offset_only_can_splice`): deltas after it are
+  taken by offset alone, as the protocol says, so a delta lost right after a
+  read into another block can show text the computer never had until the
+  next partial or whole copy. The proofs of (b) cover what carries numbers;
+  history pages naming the `seq` of a streaming message would close this.
+- `withDelta` runs on fuel (`deep`) where Swift recurses; it never runs out
+  (see its comment).
 - Not modelled: the sidebar document (`Store`, which has its own versioned
   operations), intents laid over home (`IntentOverlay`), the feed, and
   timing (the 200 ms coalescing and 250 ms redraw).
