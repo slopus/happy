@@ -26,7 +26,7 @@ final class FeedPresentationTests: XCTestCase {
             words.actors(["Ann"], count: 1), words.actors(["Ann", "Bo"], count: 2), words.actors(["Ann", "Bo"], count: 4),
             words.muted, words.mute("Research"),
             words.filter, words.all, words.highlights, words.noHighlights, words.showMore, words.showLess,
-            words.main, words.team(unread: 0), words.team(unread: 3), words.teamEmpty,
+            words.team(unread: 0), words.team(unread: 3), words.teamEmpty,
         ]
     }
 
@@ -38,7 +38,7 @@ final class FeedPresentationTests: XCTestCase {
         XCTAssertEqual(written[28...30], ["Ann", "Ann and Bo", "Ann and 3 others"])
         XCTAssertEqual(written[31...32], ["Muted", "Mute Research"])
         XCTAssertEqual(written[33...38], ["Filter", "All", "Highlights", "No highlights yet. Artifacts and new tasks show up here.", "Show more", "Show less"])
-        XCTAssertEqual(written[39...], ["Main", "Team", "Team · 3", "Nothing from your teammates yet. Their tasks show up here."])
+        XCTAssertEqual(written[39...], ["Team", "Team · 3", "Nothing from your teammates yet. Their tasks show up here."])
     }
 
     func testEveryLanguageSaysEverything() {

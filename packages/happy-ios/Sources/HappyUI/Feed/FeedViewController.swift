@@ -200,8 +200,8 @@ final class FeedViewController: UIViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(dayChanged), name: .NSCalendarDayChanged, object: nil)
     }
 
-    /// The switch between Activity (or Main and Team) and Following in the
-    /// bar's middle, and Mark All Read at its right.
+    /// The switch between Activity (and Team, where there is one) and
+    /// Following in the bar's middle, and Mark All Read at its right.
     private func setUpBar() {
         HeaderBar.edge(activity.edge, in: self)
         tabs.selectedSegmentIndex = 0
@@ -436,7 +436,7 @@ final class FeedViewController: UIViewController {
             tabs.removeAllSegments()
             for (index, tab) in next.enumerated() {
                 let title = switch tab {
-                case .main: views ? words.main : words.activity
+                case .main: words.activity
                 case .team: words.team(unread: teamUnread)
                 case .following: words.following
                 }

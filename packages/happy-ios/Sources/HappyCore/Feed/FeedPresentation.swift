@@ -82,8 +82,6 @@ public struct FeedWords: Equatable, Sendable {
 
     public var activity: String { word("activity", "Activity") }
     public var following: String { word("following", "Following") }
-    /// Main's segment where there is a Team beside it: the person's own.
-    public var main: String { word("mainView", "Main") }
     /// Team's segment: other people's tasks, with how many are open.
     public func team(unread: Int) -> String { unread > 0 ? "\(word("teamView", "Team")) · \(unread)" : word("teamView", "Team") }
     public var teamEmpty: String { word("teamViewEmpty", "Nothing from your teammates yet. Their tasks show up here.") }
