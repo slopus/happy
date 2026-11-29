@@ -552,11 +552,24 @@ object TailcatHttp {
 
 /**
  * Incremental HTTP/1.1 response decoding with strict framing and bounded
- * sizes: any TCP boundaries; length, chunked and close-delimited bodies.
- * A gzip body is decoded, to at most [limit] bytes.
+ * metadata: any TCP boundaries; length, chunked and close-delimited bodies.
+ * A body may be any size: a page of history with generated pictures in it
+ * runs past 8 MiB, and a cap there left that chat unable to load, forever.
+ * The head is read once and chunks decoded as they come, so a large body
+ * costs its bytes once, not once per read. A gzip body is decoded.
  */
-class HttpResponseParser(private val limit: Int = 8 * 1024 * 1024) {
+class HttpResponseParser {
+    private class Head(val status: Int, val headers: Map<String, String>, val http11: Boolean)
+
+    /** Everything read, in [data]'s first [size] bytes. */
     private var data = ByteArray(0)
+    private var size = 0
+    private var head: Head? = null
+    /** Where the body starts in [data]. */
+    private var bodyStart = 0
+    /** Chunked: where the next size line starts in [data]; the chunks before it are in [chunks]. */
+    private var cursor = 0
+    private val chunks = java.io.ByteArrayOutputStream()
     /** Only a whole, self-delimited HTTP/1.1 answer can leave its socket idle. */
     var reusable = false
         private set
@@ -579,8 +592,6 @@ class HttpResponseParser(private val limit: Int = 8 * 1024 * 1024) {
                 while (true) {
                     val count = gzip.read(buffer)
                     if (count < 0) break
-                    // A zip bomb.
-                    if (plain.size() + count > limit) invalid()
                     plain.write(buffer, 0, count)
                 }
             }
@@ -596,73 +607,76 @@ class HttpResponseParser(private val limit: Int = 8 * 1024 * 1024) {
 
     /** The response once complete, else null; [eof] says the stream ended. */
     fun append(bytes: ByteArray, eof: Boolean): TransportResponse? {
-        if (data.size + bytes.size > limit + 65536) invalid()
-        data += bytes
-        val divider = indexOf(data, CRLFCRLF, 0)
-        if (divider < 0) {
-            if (data.size > 32768 || eof) invalid()
-            return null
+        if (size + bytes.size > data.size) data = data.copyOf(maxOf(data.size * 2, size + bytes.size, 65536))
+        bytes.copyInto(data, size)
+        size += bytes.size
+        val head = head ?: run {
+            val divider = indexOf(data, CRLFCRLF, 0, size)
+            if (divider < 0) {
+                if (size > 32768 || eof) invalid()
+                return null
+            }
+            if (divider > 32768) invalid()
+            val lines = String(data, 0, divider, Charsets.UTF_8).split("\r\n")
+            val statusParts = lines.first().split(' ')
+            if (statusParts.size < 2 || statusParts[0] !in setOf("HTTP/1.1", "HTTP/1.0")) invalid()
+            val status = statusParts[1].toIntOrNull()?.takeIf { it in 200..599 } ?: invalid()
+            val headers = mutableMapOf<String, String>()
+            for (line in lines.drop(1)) {
+                val colon = line.indexOf(':').takeIf { it > 0 } ?: invalid()
+                val name = line.substring(0, colon).lowercase()
+                if (name in headers) invalid()
+                headers[name] = line.substring(colon + 1).trim()
+            }
+            bodyStart = divider + 4
+            cursor = bodyStart
+            Head(status, headers, statusParts[0] == "HTTP/1.1").also { this.head = it }
         }
-        if (divider > 32768) invalid()
-        val lines = String(data, 0, divider, Charsets.UTF_8).split("\r\n")
-        val statusParts = lines.first().split(' ')
-        if (statusParts.size < 2 || statusParts[0] !in setOf("HTTP/1.1", "HTTP/1.0")) invalid()
-        val status = statusParts[1].toIntOrNull()?.takeIf { it in 200..599 } ?: invalid()
-        val http11 = statusParts[0] == "HTTP/1.1"
-        val headers = mutableMapOf<String, String>()
-        for (line in lines.drop(1)) {
-            val colon = line.indexOf(':').takeIf { it > 0 } ?: invalid()
-            val name = line.substring(0, colon).lowercase()
-            if (name in headers) invalid()
-            headers[name] = line.substring(colon + 1).trim()
-        }
-        val body = data.copyOfRange(divider + 4, data.size)
-        if (status == 204 || status == 304) return completed(status, headers, ByteArray(0), body.isEmpty(), http11)
+        val status = head.status
+        val headers = head.headers
+        val http11 = head.http11
+        if (status == 204 || status == 304) return completed(status, headers, ByteArray(0), size == bodyStart, http11)
         headers["transfer-encoding"]?.let { transfer ->
             if (!transfer.equals("chunked", ignoreCase = true) || "content-length" in headers) invalid()
-            return chunked(status, headers, body, eof, http11)
+            return chunked(status, headers, eof, http11)
         }
         headers["content-length"]?.let { length ->
-            val count = length.toIntOrNull()?.takeIf { it in 0..limit } ?: invalid()
-            if (body.size >= count) return completed(status, headers, body.copyOf(count), body.size == count, http11)
+            val count = length.toIntOrNull()?.takeIf { it >= 0 } ?: invalid()
+            if (size - bodyStart >= count) return completed(status, headers, data.copyOfRange(bodyStart, bodyStart + count), size - bodyStart == count, http11)
             if (eof) invalid()
             return null
         }
-        if (body.size > limit) invalid()
-        return if (eof) decoded(status, headers, body) else null
+        return if (eof) decoded(status, headers, data.copyOfRange(bodyStart, size)) else null
     }
 
-    private fun chunked(status: Int, headers: Map<String, String>, body: ByteArray, eof: Boolean, http11: Boolean): TransportResponse? {
-        var cursor = 0
-        val decoded = java.io.ByteArrayOutputStream()
-        var chunks = 0
+    private fun chunked(status: Int, headers: Map<String, String>, eof: Boolean, http11: Boolean): TransportResponse? {
         while (true) {
-            val lineEnd = indexOf(body, CRLF, cursor)
+            val lineEnd = indexOf(data, CRLF, cursor, size)
             if (lineEnd < 0) {
-                if (body.size - cursor >= 8192 || eof) invalid()
+                if (size - cursor >= 8192 || eof) invalid()
                 return null
             }
             if (lineEnd - cursor >= 8192) invalid()
-            val sizeText = String(body, cursor, lineEnd - cursor, Charsets.UTF_8).substringBefore(';').trim()
-            val count = sizeText.toIntOrNull(16)?.takeIf { it >= 0 && it <= limit - decoded.size() } ?: invalid()
-            cursor = lineEnd + 2
-            if (++chunks > 65536) invalid()
+            val sizeText = String(data, cursor, lineEnd - cursor, Charsets.UTF_8).substringBefore(';').trim()
+            val count = sizeText.toIntOrNull(16)?.takeIf { it >= 0 } ?: invalid()
+            val start = lineEnd + 2
             if (count == 0) {
-                if (body.size >= cursor + 2 && body[cursor] == '\r'.code.toByte() && body[cursor + 1] == '\n'.code.toByte()) {
-                    return completed(status, headers, decoded.toByteArray(), body.size == cursor + 2, http11)
+                if (size >= start + 2 && data[start] == '\r'.code.toByte() && data[start + 1] == '\n'.code.toByte()) {
+                    return completed(status, headers, chunks.toByteArray(), size == start + 2, http11)
                 }
-                val end = indexOf(body, CRLFCRLF, cursor)
-                if (end >= 0 && end + 4 - cursor <= 32768) return completed(status, headers, decoded.toByteArray(), body.size == end + 4, http11)
-                if (body.size - cursor > 32768 || eof) invalid()
+                val end = indexOf(data, CRLFCRLF, start, size)
+                if (end >= 0 && end + 4 - start <= 32768) return completed(status, headers, chunks.toByteArray(), size == end + 4, http11)
+                if (size - start > 32768 || eof) invalid()
                 return null
             }
-            if (body.size < cursor + count + 2) {
+            // Compared without adding to [count], which may be as large as an Int goes.
+            if (size - start < 2 || count > size - start - 2) {
                 if (eof) invalid()
                 return null
             }
-            if (body[cursor + count] != '\r'.code.toByte() || body[cursor + count + 1] != '\n'.code.toByte()) invalid()
-            decoded.write(body, cursor, count)
-            cursor += count + 2
+            if (data[start + count] != '\r'.code.toByte() || data[start + count + 1] != '\n'.code.toByte()) invalid()
+            chunks.write(data, start, count)
+            cursor = start + count + 2
         }
     }
 
@@ -670,8 +684,9 @@ class HttpResponseParser(private val limit: Int = 8 * 1024 * 1024) {
         val CRLF = "\r\n".toByteArray()
         val CRLFCRLF = "\r\n\r\n".toByteArray()
 
-        fun indexOf(data: ByteArray, needle: ByteArray, from: Int): Int {
-            outer@ for (i in from..data.size - needle.size) {
+        /** [needle]'s first place in [data] from [from], ending before [until]. */
+        fun indexOf(data: ByteArray, needle: ByteArray, from: Int, until: Int): Int {
+            outer@ for (i in from..until - needle.size) {
                 for (j in needle.indices) if (data[i + j] != needle[j]) continue@outer
                 return i
             }

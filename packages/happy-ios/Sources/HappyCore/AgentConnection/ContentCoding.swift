@@ -13,9 +13,6 @@ import CDecoders
 enum ContentCoding {
     /// What a request accepts: only what every build decodes.
     static let accepted = "br, gzip"
-    /// The most a body, or one read of a stream, may grow to: the parser's
-    /// own bound on a plain body.
-    static let limit = 8 * 1024 * 1024
 
     /// A response's `content-encoding`, nil when it is plain; one this
     /// build can't decode throws.
@@ -28,9 +25,9 @@ enum ContentCoding {
 
     /// `response` as if it had been sent plain: its body decoded, no
     /// `content-encoding`, and its `content-length` the decoded body's.
-    static func decoded(_ response: HTTP1Response, limit: Int = limit) throws -> HTTP1Response {
+    static func decoded(_ response: HTTP1Response) throws -> HTTP1Response {
         guard let decoder = try coding(response.headers).map(ContentDecoder.init) else { return response }
-        let body = try decoder.append(response.body, limit: limit)
+        let body = try decoder.append(response.body)
         guard decoder.finished else { throw PairingError.invalidResponse }
         var headers = response.headers
         headers["content-encoding"] = nil
@@ -54,10 +51,11 @@ final class ContentDecoder {
         }
     }
 
-    /// What `bytes` decode to; past `limit` bytes out, a zip bomb, it throws.
-    func append(_ bytes: Data, limit: Int) throws -> Data {
+    /// What `bytes` decode to, however large: like a plain body, a decoded
+    /// one has no cap.
+    func append(_ bytes: Data) throws -> Data {
         guard !finished || bytes.isEmpty else { throw PairingError.invalidResponse }
-        let (output, used, ended) = try inflater.process(bytes, limit: limit)
+        let (output, used, ended) = try inflater.process(bytes)
         if ended {
             guard used == bytes.count else { throw PairingError.invalidResponse }
             finished = true
@@ -110,7 +108,7 @@ final class Inflater {
 
     /// What `data` decodes to, how many of its bytes the stream took, and
     /// whether the stream has ended.
-    func process(_ data: Data, limit: Int) throws -> (output: Data, used: Int, ended: Bool) {
+    func process(_ data: Data) throws -> (output: Data, used: Int, ended: Bool) {
         guard !data.isEmpty else { return (Data(), 0, false) }
         let input = [UInt8](data)
         var output = Data()
@@ -126,7 +124,6 @@ final class Inflater {
                         return (status, out.count - Int(zlib.pointee.avail_out))
                     }
                     output.append(contentsOf: buffer[..<produced])
-                    guard output.count <= limit else { throw PairingError.invalidResponse }
                     let used = source.count - Int(zlib.pointee.avail_in)
                     if status == Z_STREAM_END { return (output, used, true) }
                     // Nothing more to do until more bytes come.
@@ -147,7 +144,6 @@ final class Inflater {
                     return (status, out.count - brotli.pointee.dst_size)
                 }
                 output.append(contentsOf: buffer[..<produced])
-                guard output.count <= limit else { throw PairingError.invalidResponse }
                 let used = source.count - brotli.pointee.src_size
                 if status == COMPRESSION_STATUS_END { return (output, used, true) }
                 guard status == COMPRESSION_STATUS_OK else { throw PairingError.invalidResponse }
@@ -167,7 +163,6 @@ final class Inflater {
                     return (result, out.count - availableOut)
                 }
                 output.append(contentsOf: buffer[..<produced])
-                guard output.count <= limit else { throw PairingError.invalidResponse }
                 switch result {
                 case BROTLI_DECODER_RESULT_SUCCESS: return (output, source.count - available, true)
                 case BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT: return (output, source.count, false)

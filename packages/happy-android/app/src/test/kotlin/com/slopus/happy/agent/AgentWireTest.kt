@@ -31,6 +31,16 @@ class AgentWireTest {
         assertEquals("a2", events[2].agentId)
     }
 
+    /** An event with generated pictures in it runs past 8 MiB on one `data` line. */
+    @Test
+    fun aLinePastEightMiBIsOneFrame() {
+        val payload = "A".repeat(9 * 1024 * 1024)
+        val bytes = "id: c3\nevent: tool.completed\ndata: $payload\n\n".toByteArray()
+        val parser = ServerSentEventParser()
+        val frames = (bytes.indices step 65536).flatMap { parser.append(bytes.copyOfRange(it, minOf(bytes.size, it + 65536))) }
+        assertEquals(payload, frames.single().data)
+    }
+
     @Test
     fun agentIdComesFromTheObjectsEventsCarry() {
         assertEquals("a3", AgentEvent("c", "agent.created", buildJsonObject { put("agent", buildJsonObject { put("id", "a3") }) }).agentId)

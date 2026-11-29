@@ -23,6 +23,39 @@ final class HTTP1Tests: XCTestCase {
         }
     }
 
+    /// A body has no cap: a page of history with generated pictures in it
+    /// runs past 8 MiB. Read as the transport reads it, 64 KiB at a time.
+    func testABodyPastEightMiBArrivesWhole() throws {
+        let unit = Data((0..<251).map { UInt8($0) })
+        var body = Data()
+        while body.count < 12 * 1024 * 1024 { body.append(unit) }
+        // One chunk past 8 MiB on its own, as a single write of the page is sent.
+        let chunk = 9 * 1024 * 1024 + 7
+        var chunked = Data()
+        for start in stride(from: 0, to: body.count, by: chunk) {
+            let end = min(body.count, start + chunk)
+            chunked += Data("\(String(end - start, radix: 16))\r\n".utf8) + body[start..<end] + Data("\r\n".utf8)
+        }
+        let responses = [
+            Data("HTTP/1.1 200 OK\r\nContent-Length: \(body.count)\r\n\r\n".utf8) + body,
+            Data("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".utf8) + chunked + Data("0\r\n\r\n".utf8),
+        ]
+        for response in responses {
+            var parser = HTTP1Parser(), result: HTTP1Response?
+            for start in stride(from: 0, to: response.count, by: 65536) {
+                XCTAssertNil(result)
+                result = try parser.append(response[start..<min(response.count, start + 65536)], eof: false)
+            }
+            XCTAssertEqual(result?.body, body)
+            XCTAssertTrue(parser.reusable)
+        }
+        var streamed = HTTP1BodyDecoder(chunked: true), out = Data()
+        out += try streamed.append(chunked.prefix(1000))
+        out += try streamed.append(chunked.dropFirst(1000) + Data("0\r\n\r\n".utf8))
+        XCTAssertEqual(out, body)
+        XCTAssertTrue(streamed.finished)
+    }
+
     func testOnlyAWholeFramedHTTP11ResponseLeavesItsConnectionReusable() throws {
         let reusable = ["HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK", "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nOK\r\n0\r\n\r\n",
                         "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX-Trailer: 1\r\n\r\n", "HTTP/1.1 204 No Content\r\n\r\n",
