@@ -29,7 +29,7 @@ export const zhHans: TranslationStructure = {
         registerProject: "添加已有工程",
         projectFolder: "工程文件夹",
         projectFolderHint: "输入当前工作目录内的工程文件夹，里面需有受支持的 mh.json。",
-        createProject: "让 AI 创建影片",
+        createProject: "新建影片工程",
         createMessage: "请帮我在当前会话的工作目录内创建一个新的、可编辑的 MotionHarness Pro 影片工程。保留已有文件和工程。先阅读已安装引擎的指南；若缺少影片需求，请先和我确认内容。创建后核验保存结果，并告诉我工程名称。",
         searchProjects: "搜索影片工程",
         noMatchingProjects: "没有匹配的影片工程。",

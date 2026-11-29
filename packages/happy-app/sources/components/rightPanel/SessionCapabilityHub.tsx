@@ -155,6 +155,13 @@ const SessionCapabilityHubLoaded = React.memo(function SessionCapabilityHubLoade
         panel?.closePanel();
     }, [onInsertQuickPrompt, panel]);
 
+    const createMotionProject = React.useCallback(() => {
+        if (!onInsertQuickPrompt) return;
+        hapticsLight();
+        onInsertQuickPrompt(t('motionWorkbench.createMessage'));
+        panel?.closePanel();
+    }, [onInsertQuickPrompt, panel]);
+
     const runSessionAction = React.useCallback((item: SessionActionItem) => {
         hapticsLight();
         panel?.closePanel();
@@ -216,7 +223,7 @@ const SessionCapabilityHubLoaded = React.memo(function SessionCapabilityHubLoade
                 </Text>
             </View>
 
-            <MotionArtifactPanel sessionId={sessionId} />
+            <MotionArtifactPanel onCreateProject={createMotionProject} sessionId={sessionId} />
             <View style={styles.grid}>
                 {BLOCK_ORDER.map((key) => {
                     if (key === 'images' && !generatedImagesViewAvailable) return null;

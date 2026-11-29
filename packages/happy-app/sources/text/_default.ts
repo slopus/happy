@@ -25,7 +25,7 @@ export const en = {
         registerProject: "Add existing project",
         projectFolder: "Project folder",
         projectFolderHint: "Enter a project folder inside this workspace. It must contain a supported mh.json.",
-        createProject: "Create a video with AI",
+        createProject: "Create film project",
         createMessage: "Help me create a new editable MotionHarness Pro video project inside this conversation’s working directory. Preserve existing files and projects. Read the installed engine guide and ask for the video brief if it is missing. Verify the saved project and report its name when ready.",
         searchProjects: "Search video projects",
         noMatchingProjects: "No matching video projects.",

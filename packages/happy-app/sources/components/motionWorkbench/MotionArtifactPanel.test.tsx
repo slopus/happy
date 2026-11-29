@@ -42,6 +42,15 @@ it('opens a verified candidate without selecting or associating it', async () =>
 it('labels the open action as the direct film workspace entry', async () => {
  await library(); expect(button('motion-candidate-open:' + movie.projectId).props.label).toBe('打开影片工程机');
 });
+it('offers explicit film project creation without sending automatically', async () => {
+ const create = vi.fn();
+ await act(async () => { renderer = TestRenderer.create(<MotionArtifactPanel onCreateProject={create} sessionId={state.sessionId} />); });
+ await act(async () => button('motion-artifacts-open').props.onPress());
+ expect(button('motion-artifacts-create').props.label).toBe('motionWorkbench.createProject');
+ await act(async () => button('motion-artifacts-create').props.onPress());
+ expect(create).toHaveBeenCalledExactlyOnceWith();
+ expect(button('motion-artifacts-open').props.expanded).toBe(false);
+});
 it('keeps the project picker open when the current film workspace blocks switching', async () => {
  await library(); state.open.mockResolvedValueOnce(false);
  await act(async () => button('motion-candidate-open:' + movie.projectId).props.onPress());

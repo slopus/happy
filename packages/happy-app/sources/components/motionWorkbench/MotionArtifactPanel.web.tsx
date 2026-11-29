@@ -16,13 +16,17 @@ import { getCurrentLanguage, t } from '@/text';
 import { Modal } from '@/modal';
 import { linkMotionProject, loadMotionLinks, unlinkMotionProject, type MotionArtifactLink } from './motionArtifactLinks.web';
 
-export type MotionArtifactPanelProps = { sessionId: string; mode?: 'summary' | 'library' };
+export type MotionArtifactPanelProps = {
+    sessionId: string;
+    mode?: 'summary' | 'library';
+    onCreateProject?: () => void;
+};
 const copy = (zh: string, en: string) => getCurrentLanguage().startsWith('zh') ? zh : en;
 const filePath = (path: string) => path.replace(/\/$/, '') + '/mh.json';
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 /** The project library discovers candidates; only an explicit association adds a session reference. */
-export function MotionArtifactPanel({ sessionId, mode = 'summary' }: MotionArtifactPanelProps) {
+export function MotionArtifactPanel({ sessionId, mode = 'summary', onCreateProject }: MotionArtifactPanelProps) {
     const workspace = useFileWorkspace();
     const workspaceRef = React.useRef(workspace); workspaceRef.current = workspace;
     const session = useSession(sessionId);
@@ -114,6 +118,11 @@ export function MotionArtifactPanel({ sessionId, mode = 'summary' }: MotionArtif
         await workspaceRef.current?.openReference(root);
         if (current(id, owner)) setOpen(false);
     });
+    const createProject = () => {
+        if (!onCreateProject) return;
+        close();
+        onCreateProject();
+    };
     const statusContent = <>
         {!connected && <Text accessibilityLiveRegion="polite" style={{ fontSize: 12, color: theme.colors.textSecondary }}>{t('motionWorkbench.offline')}</Text>}
         {!!error && <Text accessibilityRole="alert" selectable style={{ fontSize: 12, color: theme.colors.textDestructive }}>{error}</Text>}
@@ -141,6 +150,7 @@ export function MotionArtifactPanel({ sessionId, mode = 'summary' }: MotionArtif
         </ScrollView>
         {truncated && <Text style={{ fontSize: 12, color: theme.colors.textSecondary }}>{t('motionWorkbench.limitedProjects')}</Text>}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {onCreateProject && <Button label={t('motionWorkbench.createProject')} icon="add-outline" disabled={busy || !connected} testID="motion-artifacts-create" onPress={createProject} />}
             <Button label={copy('查看项目文件', 'View project files')} icon="folder-open-outline" disabled={busy || !connected} testID="motion-artifacts-files" onPress={() => { void openFiles(); }} />
             <Button label={t('fileWorkspace.refresh')} icon="refresh-outline" disabled={busy || !connected} testID="motion-artifacts-refresh" onPress={() => { void load(); }} />
         </View>
