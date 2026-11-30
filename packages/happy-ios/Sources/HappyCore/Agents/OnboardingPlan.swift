@@ -53,7 +53,7 @@ public struct OnboardingPlan: Equatable, Sendable {
         // screen still stays until the person leaves it. A gate that blocks
         // shows whether or not it was passed: the server decides.
         let current = gates.first { $0.id == pinned }
-            ?? (onboarding.finished ? nil : gates.first { Self.walked($0) && !passed.contains($0.id) } ?? gates.first(where: \.blocking))
+            ?? (onboarding.finished ? nil : gates.first { Self.shown($0) && !passed.contains($0.id) } ?? gates.first(where: \.blocking))
         self.current = current
         sequence = gates.filter { Self.stop($0) || $0.id == current?.id }.map(\.id)
         previous = current.flatMap { current in sequence.firstIndex(of: current.id).flatMap { $0 > 0 ? sequence[$0 - 1] : nil } }
@@ -82,12 +82,6 @@ public struct OnboardingPlan: Equatable, Sendable {
     /// them back, or it is still open.
     static func shown(_ gate: OnboardingGate) -> Bool {
         stop(gate) && (gate.blocking || gate.status == .open)
-    }
-
-    /// Their profile leads every walk of the flow, prefilled, though it may
-    /// be done (another device saved it); every other gate as `shown`.
-    static func walked(_ gate: OnboardingGate) -> Bool {
-        gate.kind == .profile ? stop(gate) : shown(gate)
     }
 
     static func stance(_ gate: OnboardingGate) -> Stance {

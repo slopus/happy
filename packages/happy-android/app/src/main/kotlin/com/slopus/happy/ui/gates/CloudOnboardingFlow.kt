@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,6 +59,8 @@ import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.Permission
+import com.slopus.happy.agent.WireProfileResponse
+import com.slopus.happy.agent.decode
 import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.onboarding.CloudOnboarding
 import com.slopus.happy.onboarding.CloudOnboardingMarks
@@ -372,12 +375,23 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
     if (current.kind is OnboardingGate.Kind.MobileApp) {
         LaunchedEffect(connectionId) { graph.cloudPush.registered.filter { it == connectionId }.collect { runCatching { source.check() } } }
     }
+    // Create your profile prefilled, as iOS: the name the server has, read here when the profile isn't read yet.
+    val saved by produceState<String?>(null, connectionId, current.kind == OnboardingGate.Kind.Profile) {
+        if (current.kind != OnboardingGate.Kind.Profile || profile.name.isNotEmpty()) return@produceState
+        value = try {
+            client.decode<WireProfileResponse>("GET", "/v0/profile").profile.name
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
     CloudOnboardingFlow(
         onboarding = onboarding,
         plan = shown,
         server = graph.cloudOnboardingMarks.name(session.server) ?: session.server.orEmpty(),
         seed = rememberPersonSeed(graph, connectionId),
-        name = profile.name,
+        name = profile.name.ifEmpty { saved.orEmpty() },
         actions = OnboardingActions(
             skip = { id ->
                 // A step done meanwhile just goes.

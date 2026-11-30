@@ -1777,6 +1777,8 @@ internal fun CloudProfileScreen(
 ) {
     // The cursor after a suggested name, as iOS: ready to add to it or take it.
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(suggested.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }) }
+    // A suggestion arriving after the screen opened fills the field while it is still empty, as iOS.
+    LaunchedEffect(suggested) { if (field.text.isEmpty() && !suggested.isNullOrBlank()) field = TextFieldValue(suggested, TextRange(suggested.length)) }
     val name = field.text
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }

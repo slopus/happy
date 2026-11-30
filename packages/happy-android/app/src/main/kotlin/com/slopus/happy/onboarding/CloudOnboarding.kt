@@ -221,7 +221,7 @@ data class OnboardingPlan(
             // screen still stays until the person leaves it. A gate that blocks
             // shows whether or not it was passed: the server decides.
             val current = gates.firstOrNull { it.id == pinned }
-                ?: if (onboarding.finished) null else gates.firstOrNull { walked(it) && it.id !in passed } ?: gates.firstOrNull { it.blocking }
+                ?: if (onboarding.finished) null else gates.firstOrNull { shown(it) && it.id !in passed } ?: gates.firstOrNull { it.blocking }
             val sequence = gates.filter { stop(it) || it.id == current?.id }.map { it.id }
             val index = current?.let { sequence.indexOf(it.id) } ?: -1
             return OnboardingPlan(
@@ -255,9 +255,6 @@ data class OnboardingPlan(
 
         /** Whether the flow puts it in front of the person on its own: it holds them back, or it is still open. */
         private fun shown(gate: OnboardingGate): Boolean = stop(gate) && (gate.blocking || gate.status == OnboardingGate.Status.Open)
-
-        /** Their profile leads every walk of the flow, prefilled, though it may be done (another device saved it); every other gate as [shown]. */
-        private fun walked(gate: OnboardingGate): Boolean = if (gate.kind == OnboardingGate.Kind.Profile) stop(gate) else shown(gate)
 
         private fun stance(gate: OnboardingGate): Stance = when {
             gate.kind == OnboardingGate.Kind.Unknown -> Stance.Update
