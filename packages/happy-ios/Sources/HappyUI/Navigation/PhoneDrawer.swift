@@ -405,7 +405,10 @@ extension PhoneDrawer: UIGestureRecognizerDelegate {
         return under.isDescendant(of: navigation.view)
     }
 
+    /// The swipes that open it take no touch while it is out, so nothing
+    /// in it (its Settings, a row, its list's scroll) waits on them.
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if gesture === edge || gesture === inside, !container.isHidden { return false }
         guard gesture === inside else { return true }
         guard let view = navigation?.view else { return false }
         return swipeStarts(at: touch.location(in: view), on: touch.view)

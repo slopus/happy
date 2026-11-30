@@ -872,7 +872,7 @@ final class SidebarList: UIView {
         picture.layer.shadowOffset = CGSize(width: 0, height: SidebarCarryLayout.shadowOffset)
         picture.layer.shadowOpacity = 0
         snapshot.frame = picture.bounds
-        snapshot.layer.cornerRadius = GroupedSidebarMetrics.radius
+        snapshot.layer.cornerRadius = GroupedSidebarMetrics.cornerRadius(height: card.height)
         snapshot.layer.cornerCurve = .continuous
         snapshot.layer.masksToBounds = true
         picture.addSubview(snapshot)

@@ -240,6 +240,35 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         capture(rig.window, "settings-plugins")
     }
 
+    /// Settings at the drawer's foot (Kirill: hard to click, its pill
+    /// squashed): a whole 48 row, wider and taller than 44, on screen
+    /// above the home indicator, and a capsule, corners half its height.
+    /// While the drawer is out nothing else stands over it: the screen's
+    /// toolbar is away.
+    func testTheDrawersSettingsIsAWholeCapsuleToTap() async throws {
+        let rig = try await rig()
+        try await settled(rig.navigation)
+        let drawer = try XCTUnwrap(PhoneDrawer.of(rig.navigation))
+        drawer.open(animated: false)
+        try await Task.sleep(for: .milliseconds(300))
+        rig.window.layoutIfNeeded()
+        let row = try XCTUnwrap(drawer.foot.view(for: Drawer.settingsId))
+        let box = row.convert(row.box, to: rig.window)
+        XCTAssertEqual(box.height, 48)
+        XCTAssertGreaterThanOrEqual(box.width, 44)
+        XCTAssertLessThanOrEqual(box.maxY, rig.window.bounds.maxY - rig.window.safeAreaInsets.bottom, "under the home indicator")
+        XCTAssertEqual(row.fillCorners.radius, box.height / 2, "a squashed pill")
+        XCTAssertEqual(row.fillCorners.mask, [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner])
+        XCTAssertTrue(drawer.isOut)
+        XCTAssertTrue(rig.navigation.isToolbarHidden, "home's toolbar takes the touches over the drawer")
+        let hit = rig.window.hitTest(CGPoint(x: box.midX, y: box.midY), with: nil)
+        XCTAssertTrue(hit.map { $0.isDescendant(of: drawer.foot) } == true, "a tap in Settings lands on \(String(describing: hit))")
+        capture(rig.window, "drawer-settings-capsule")
+        drawer.select(try XCTUnwrap(drawer.foot.rows.first))
+        try await settled(rig.navigation)
+        XCTAssertTrue(rig.navigation.topViewController is SettingsViewController)
+    }
+
     /// A swipe from inside opens the drawer over a screen pushed on home
     /// too (Steve, as Android's): from 40 in, and not on text or a list
     /// that scrolls sideways. The edge stays back's, iOS 26's back swipe

@@ -46,6 +46,16 @@ public enum GroupedSidebarMetrics {
     /// The cards' inset from the list's edges, and their corners: Settings'.
     public static let side: CGFloat = SettingsLayout.Metrics.side
     public static let radius: CGFloat = SettingsLayout.Metrics.radius
+
+    /// The corners of a card, or of the row that is its end, `height`
+    /// tall: the cards' radius, but no more than half a card that is one
+    /// row both ends of. A row is 48 and the radius Settings' 26 (its rows
+    /// are 52): past half its height, iOS's continuous curve draws a
+    /// one-row card as a squashed capsule (the drawer's Settings, Kirill).
+    public static func cornerRadius(height: CGFloat, roundsTop: Bool = true, roundsBottom: Bool = true) -> CGFloat {
+        guard roundsTop || roundsBottom else { return 0 }
+        return roundsTop && roundsBottom ? min(radius, max(0, height) / 2) : radius
+    }
     /// A top-level mark's left edge, from its card's: iOS's cell margin.
     public static let markInset: CGFloat = 16
     /// Each end of a row holds its mark the same way: the mark's centre this

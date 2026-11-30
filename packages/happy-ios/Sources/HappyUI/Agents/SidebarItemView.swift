@@ -194,7 +194,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         var corners: CACornerMask = []
         if frames.cell?.roundsTop == true { corners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
         if frames.cell?.roundsBottom == true { corners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
-        let radius = corners.isEmpty ? 0 : GroupedSidebarMetrics.radius
+        let radius = GroupedSidebarMetrics.cornerRadius(height: box.height, roundsTop: frames.cell?.roundsTop == true, roundsBottom: frames.cell?.roundsBottom == true)
         // Swiped, the card rounds what slides inside it; the fill sliding
         // with the row has no corners of its own.
         fill.layer.cornerRadius = reveal > 0 ? 0 : radius

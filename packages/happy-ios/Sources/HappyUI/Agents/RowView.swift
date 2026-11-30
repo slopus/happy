@@ -367,7 +367,7 @@ final class RowView: UIView {
         var corners: CACornerMask = []
         if frames?.cell?.roundsTop == true { corners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
         if frames?.cell?.roundsBottom == true { corners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
-        fill.layer.cornerRadius = corners.isEmpty ? 0 : GroupedSidebarMetrics.radius
+        fill.layer.cornerRadius = GroupedSidebarMetrics.cornerRadius(height: frames?.box.height ?? 0, roundsTop: frames?.cell?.roundsTop == true, roundsBottom: frames?.cell?.roundsBottom == true)
         fill.layer.maskedCorners = corners
     }
 

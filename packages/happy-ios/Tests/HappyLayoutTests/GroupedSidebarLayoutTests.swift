@@ -23,6 +23,28 @@ final class GroupedSidebarLayoutTests: XCTestCase {
         XCTAssertEqual([G.contentTop, G.contentBottom], [8, 24])
     }
 
+    /// A card of one 48 row (the drawer's Settings, home's Chief of Staff)
+    /// is a capsule: corners 24, half its height, not the cards' 26, which
+    /// iOS's continuous curve draws squashed (Kirill). A card's end row and
+    /// a taller card keep 26; a middle row has none.
+    func testAOneRowCardIsACapsuleNotASquashedOne() throws {
+        typealias G = GroupedSidebarMetrics
+        let one = grouped([.init(kind: .row)], width: 327)
+        let frame = try XCTUnwrap(one.frames.first)
+        let cell = try XCTUnwrap(frame.cell)
+        XCTAssertEqual(frame.box.height, 48)
+        XCTAssertTrue(cell.roundsTop && cell.roundsBottom)
+        XCTAssertEqual(G.cornerRadius(height: frame.box.height, roundsTop: cell.roundsTop, roundsBottom: cell.roundsBottom), 24)
+        XCTAssertEqual(one.groups.map { G.cornerRadius(height: $0.frame.height) }, [24])
+
+        let two = grouped([.init(kind: .row), .init(kind: .row)], width: 327)
+        let ends = two.frames.compactMap(\.cell)
+        XCTAssertEqual(ends.map { G.cornerRadius(height: 48, roundsTop: $0.roundsTop, roundsBottom: $0.roundsBottom) }, [26, 26])
+        XCTAssertEqual(two.groups.map { G.cornerRadius(height: $0.frame.height) }, [26])
+        XCTAssertEqual(G.cornerRadius(height: 48, roundsTop: false, roundsBottom: false), 0)
+        XCTAssertEqual(G.cornerRadius(height: 64), 26, "a row with a detail line")
+    }
+
     /// A search result with a snippet is a taller row: its title over the
     /// snippet, the mark on the row's middle, the rows under it moved down.
     func testARowWithADetailIsTallerWithItsLineUnderTheTitle() {

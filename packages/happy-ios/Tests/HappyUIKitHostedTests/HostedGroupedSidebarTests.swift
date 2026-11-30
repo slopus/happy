@@ -88,11 +88,15 @@ final class HostedGroupedSidebarTests: XCTestCase {
             XCTAssertEqual(try XCTUnwrap(list.view(for: row.id)).frame, frame.box, row.id)
         }
         func corners(_ id: String) throws -> (radius: CGFloat, mask: CACornerMask) { try XCTUnwrap(list.view(for: id)).fillCorners }
-        // A card of one: all four corners.
+        // A card of one: all four corners, half its 48 (a capsule, not the
+        // cards' 26 squashed); the card behind it the same.
         XCTAssertEqual(try corners("happy").mask, Self.top.union(Self.bottom))
-        XCTAssertEqual(try corners("happy").radius, GroupedSidebarMetrics.radius)
+        XCTAssertEqual(try corners("happy").radius, 24)
+        XCTAssertEqual(list.cardRadii.first, 24)
         // Tasks' card: the first row its top, nested rows square, the last its bottom.
         XCTAssertEqual(try corners("landing").mask, Self.top)
+        XCTAssertEqual(try corners("landing").radius, GroupedSidebarMetrics.radius)
+        XCTAssertEqual(list.cardRadii.dropFirst().first, GroupedSidebarMetrics.radius)
         XCTAssertEqual(try corners("changelog").radius, 0)
         XCTAssertEqual(try corners("triage").mask, Self.bottom)
         // Hairlines from each title to the card's end, none under a card's last row.
