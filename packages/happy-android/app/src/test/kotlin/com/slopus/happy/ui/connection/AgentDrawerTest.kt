@@ -15,6 +15,14 @@ import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.AccountMenuEntry
 import com.slopus.happy.ui.home.AccountMenuTags
 import com.slopus.happy.ui.node
+import com.slopus.happy.ui.assertBox
+import com.slopus.happy.ui.bounds
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import org.junit.Assert.assertTrue
 import com.slopus.happy.ui.setHappyContent
 import com.slopus.happy.ui.tablet.MainPanelKey
 import org.junit.Assert.assertEquals
@@ -95,4 +103,40 @@ class AgentDrawerTest {
         rule.node(AccountMenuTags.entry("c2")).performClick()
         assertEquals(listOf("home", MainPanelKey.PLUGINS, "settings", "switch:c2"), picked)
     }
+
+    @Test
+    fun theLitItemIsAFullPillAndTheHeaderAndSettingsAreItemsOfItsSize() {
+        val accounts = AccountMenu(listOf(AccountMenuEntry("c1", "Studio", agent = true, active = true)))
+        rule.setHappyContent {
+            AgentDrawer(
+                name = "Studio", accounts = accounts, items = AgentDrawerItems.of(feed), selected = AgentDrawerItems.HOME,
+                onSwitchAccount = {}, onConnect = {}, onHome = {}, onPlace = {}, onSettings = {},
+            )
+        }
+        val home = rule.node(AgentDrawerTags.item(AgentDrawerItems.HOME)).bounds
+        assertBox("home item", home, 12.dp, home.top, 296.dp, 56.dp)
+        // The switcher and Settings are the items' 56 pill, on the same keylines: a full-width, 56-high target each.
+        val header = rule.node(AgentDrawerTags.HEADER).bounds
+        assertBox("header", header, home.left, header.top, home.width, 56.dp)
+        val settings = rule.node(AgentDrawerTags.SETTINGS).bounds
+        assertBox("settings", settings, home.left, settings.top, home.width, 56.dp)
+        val touch = rule.node(AgentDrawerTags.SETTINGS).fetchSemanticsNode().touchBoundsInRoot
+        assertEquals(56f, touch.height / rule.density.density, 0.34f)
+
+        // The lit pill's ends are half circles (radius = height / 2): a few pixels in from its end, the fill
+        // is as tall as that circle's chord there; a card's 26 on the 56 would leave flat sides, 5 px taller.
+        val image = rule.node(AgentDrawerTags.item(AgentDrawerItems.HOME)).captureToImage().toPixelMap()
+        val fill = image[image.width * 3 / 4, image.height / 2].toArgb()
+        val ground = image[0, 0].toArgb()
+        assertTrue("the pill is lit against the drawer", fill != ground)
+        val radius = image.height / 2f
+        for (x in listOf(3, 8, 20)) {
+            val tall = (0 until image.height).count { y -> close(image[x, y].toArgb(), fill) }
+            val chord = 2 * kotlin.math.sqrt(radius * radius - (radius - x - 0.5f) * (radius - x - 0.5f))
+            assertEquals("the fill's height $x px in", chord, tall.toFloat(), 2.5f)
+        }
+    }
+
+    /** Within a step of [b] in each channel, as an edge's antialiasing isn't. */
+    private fun close(a: Int, b: Int) = listOf(16, 8, 0).all { ((a shr it and 0xff) - (b shr it and 0xff)) in -2..2 }
 }

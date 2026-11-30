@@ -3142,7 +3142,10 @@ the stack, always in the tree so the stack keeps its place). Its header is
 the open account's picture and name, which opens the account menu
 (`AccountMenuDropdown`: switch, Add, Happy Cloud); then Home, Activity
 (its unread count), Artifacts, Plugins and Pipelines where the connection
-has them (`AgentDrawerItems`), and Settings at the foot. The item for the
+has them (`AgentDrawerItems`), and Settings at the foot. Every item and the
+header's switcher is Material's 56 pill, fully round (`AgentDrawerSpec.itemShape`;
+a card's 26 on it left flat sides, Kirill: "squished"), full width, which
+the header lights as one when pressed. The item for the
 stack's root is lit; anything opened from home lights Home. A pick is the stack's new root over
 home at once (`MainPanel.drawerOpener`, the sidebar's `showRoot`), Home
 pops to home alone (`showHome`), and the drawer closes. Such a root's back

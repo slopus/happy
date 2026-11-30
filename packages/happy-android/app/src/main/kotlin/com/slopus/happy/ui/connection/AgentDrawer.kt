@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalDrawerSheet
@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -168,6 +169,10 @@ object AgentDrawerSpec {
     val width = 320.dp
     val inset = 12.dp
     val headerAvatar = 40.dp
+    /** Material's drawer item, 56 high; the header's switcher is one too. */
+    val itemHeight = 56.dp
+    /** Fully round at any height (Material's active indicator), never a card's 26 on a 56 pill. */
+    val itemShape = CircleShape
 }
 
 @Composable
@@ -180,7 +185,9 @@ private fun AgentDrawerHeader(name: String, accounts: AccountMenu, onSwitch: (St
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
+                .heightIn(min = AgentDrawerSpec.itemHeight)
+                // Pressed, it lights as the items' pill does, not a square box.
+                .clip(AgentDrawerSpec.itemShape)
                 .clickable(role = Role.Button, onClickLabel = label) { open = true }
                 .semantics { contentDescription = "$label, $name" }
                 .padding(horizontal = 12.dp)
@@ -223,7 +230,7 @@ private fun DrawerItem(
         badge = count?.let { { Text(it.toString(), style = AgentHomeSpec.title, color = colors.textSecondary) } },
         selected = selected,
         onClick = onClick,
-        shape = RoundedCornerShape(AgentHomeSpec.cardRadius),
+        shape = AgentDrawerSpec.itemShape,
         colors = NavigationDrawerItemDefaults.colors(selectedContainerColor = colors.surfaceSelected, unselectedContainerColor = colors.surface),
         modifier = Modifier.testTag(tag),
     )
