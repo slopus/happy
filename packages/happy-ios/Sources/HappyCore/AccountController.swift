@@ -388,8 +388,9 @@ public final class AccountController {
         // A Happy account opens, not the connection the launch's tunnel was for.
         agentConnections.startup?.keep(nil)
         await restoreLegacy()
-        // Nothing chosen opens: a paired computer does.
-        if fallsBackToAgentConnection, showsAgentConnections, case .signedOut = state, pendingServerConfirmation == nil, let computer = agentConnections.accounts.first(where: { !$0.revoked }) ?? agentConnections.accounts.first {
+        // Nothing chosen opens: a paired computer does, unless the person
+        // left them all.
+        if fallsBackToAgentConnection, showsAgentConnections, !agentConnections.left, case .signedOut = state, pendingServerConfirmation == nil, let computer = agentConnections.accounts.first(where: { !$0.revoked }) ?? agentConnections.accounts.first {
             try? await activateAgentConnection(computer.id)
         }
     }

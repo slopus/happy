@@ -5,10 +5,11 @@ import HappyLayout
 import HappyWire
 import UIKit
 
-/// A flow that adds an account and ends by opening it: the coordinator
-/// puts the new account's root in place under it, then dismisses it if it
-/// was presented, or dissolves into the new root if it was pushed. The flow
-/// doesn't dismiss or pop itself once the account it added is open.
+/// A flow that adds an account and ends by opening it, or (onboarding's
+/// Exit) leaves one for another: the coordinator puts the new account's
+/// root in place under it, then dismisses it if it was presented, or
+/// dissolves into the new root if it was pushed. The flow doesn't dismiss
+/// or pop itself once the account it added is open.
 @MainActor
 protocol AccountAddingFlow: UIViewController {}
 

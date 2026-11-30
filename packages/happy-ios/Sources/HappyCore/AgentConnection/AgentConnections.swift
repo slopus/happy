@@ -7,6 +7,9 @@ import HappyWire
 public final class AgentConnections {
     public private(set) var accounts: [AgentConnection] = []
     public private(set) var activeID: String?
+    /// The person left every connection (onboarding's Exit from a server
+    /// with nowhere else to go): launch opens none, until one is chosen.
+    public private(set) var left = false
     public var onChange: (() -> Void)?
     /// Said to a Happy Cloud server as the phone signs out of it, while
     /// its session still works: the app takes this phone's push
@@ -247,7 +250,7 @@ public final class AgentConnections {
     public func restore() async throws {
         guard !loaded else { return }
         let saved = try await storage.load(hiding: hidden)
-        accounts = saved.accounts; activeID = saved.activeID; credentials = saved.credentials; loaded = true
+        accounts = saved.accounts; activeID = saved.activeID; left = saved.left; credentials = saved.credentials; loaded = true
         // A session an earlier build saw end kept its tokens and data.
         for account in accounts where account.revoked && credentials[account.id]?.signIn?.grant.refreshToken != nil {
             await sessionEnded(account.id)
@@ -321,7 +324,7 @@ public final class AgentConnections {
         else { _ = authorization(value, for: id, access: access) }
         accounts.removeAll { $0.id == id }; accounts.append(account)
         if select {
-            activeID = id
+            activeID = id; left = false
             // Every engine pauses; `select` starts this one again, an engine
             // that gave up when the old sign-in ended included.
             for engine in engines.values { await engine.pause() }
@@ -330,11 +333,12 @@ public final class AgentConnections {
         return account
     }
 
-    public func select(_ id: String?) async throws {
+    /// `leaving`, with none: the person left them all (`left`).
+    public func select(_ id: String?, leaving: Bool = false) async throws {
         if !loaded { try await restore() }
         if let id, !accounts.contains(where: { $0.id == id }) { throw AccountSwitchError.unknownAccount }
-        try await storage.select(id)
-        activeID = id; keepStartup(); onChange?()
+        try await storage.select(id, leaving: leaving)
+        activeID = id; left = id == nil && (leaving || left); keepStartup(); onChange?()
         for (accountID, engine) in engines {
             if foreground && accountID == id { await resume(accountID, engine) }
             else { await engine.pause() }
@@ -457,6 +461,7 @@ public final class AgentConnections {
     func open(_ id: String?) {
         guard id.map({ id in accounts.contains { $0.id == id } }) ?? true else { return }
         activeID = id
+        if id != nil { left = false }
         keepStartup()
         onChange?()
         selecting = Task { [previous = selecting] in

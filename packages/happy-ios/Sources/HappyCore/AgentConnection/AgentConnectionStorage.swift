@@ -86,7 +86,8 @@ public struct KeychainAgentConnectionCredentialStore: AgentConnectionCredentialS
 /// No direct secret is written to disk or to the RN-compatible item. Reading
 /// all Keychain items must succeed before missing accounts are reconciled.
 actor AgentConnectionStorage {
-    struct Registry: Codable { var accounts: [AgentConnection] = []; var activeID: String? }
+    /// `left`: the person left every connection (`AgentConnections.left`).
+    struct Registry: Codable { var accounts: [AgentConnection] = []; var activeID: String?; var left: Bool? }
     static let fileName = "direct-accounts.json"
     private let credentials: any AgentConnectionCredentialStore
     private var file: URL?
@@ -97,7 +98,7 @@ actor AgentConnectionStorage {
         file = directory?.appendingPathComponent(Self.fileName)
     }
     func configureDirectory(_ directory: URL?) { file = directory?.appendingPathComponent(Self.fileName) }
-    func load(hiding: Set<String> = []) throws -> (accounts: [AgentConnection], activeID: String?, credentials: [String: AgentConnectionCredentials]) {
+    func load(hiding: Set<String> = []) throws -> (accounts: [AgentConnection], activeID: String?, left: Bool, credentials: [String: AgentConnectionCredentials]) {
         var values = try credentials.all().filter { !hiding.contains($0.key) }
         // The Keychain outlives the app; the registry beside it doesn't. A
         // credential with no registry is from an install since deleted,
@@ -115,12 +116,12 @@ actor AgentConnectionStorage {
         if !registry.accounts.contains(where: { $0.id == registry.activeID }) { registry.activeID = nil }
         for index in registry.accounts.indices { registry.accounts[index].status = registry.accounts[index].revoked ? .revoked : .paused }
         try persist()
-        return (registry.accounts, registry.activeID, values)
+        return (registry.accounts, registry.activeID, registry.left == true, values)
     }
     func add(_ account: AgentConnection, credentials value: AgentConnectionCredentials, select: Bool = true) throws {
         try credentials.save(value, id: account.id)
         registry.accounts.removeAll { $0.id == account.id }; registry.accounts.append(account)
-        if select { registry.activeID = account.id }
+        if select { registry.activeID = account.id; registry.left = nil }
         try persist()
     }
     func update(_ account: AgentConnection) throws {
@@ -131,7 +132,11 @@ actor AgentConnectionStorage {
         guard registry.accounts.contains(where: { $0.id == id }) else { throw CancellationError() }
         try credentials.save(value, id: id)
     }
-    func select(_ id: String?) throws { registry.activeID = id; try persist() }
+    func select(_ id: String?, leaving: Bool = false) throws {
+        registry.activeID = id
+        if id != nil { registry.left = nil } else if leaving { registry.left = true }
+        try persist()
+    }
     func remove(_ id: String) throws {
         try credentials.remove(id: id)
         // A removal finished at launch can come before `load`: the saved

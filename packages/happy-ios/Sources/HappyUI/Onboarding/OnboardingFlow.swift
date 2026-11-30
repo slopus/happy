@@ -208,8 +208,8 @@ final class OnboardingFlow {
     /// Out of a server whose steps block the person (it does nothing for
     /// them meanwhile): back to what was open when it was joined here, else
     /// another server or computer here, else where the app starts (a Happy
-    /// account, or the first screen). Its steps show again whenever it is
-    /// opened again.
+    /// account, or the first screen), and the next launch with it. Its
+    /// steps show again whenever it is opened again.
     private func leaveServer() {
         let accounts = context.account
         let connections = accounts.agentConnections
@@ -220,11 +220,20 @@ final class OnboardingFlow {
         case .nothing?: nil
         case nil: others.first?.id
         }
-        close {
-            Task { @MainActor in
-                if let next { try? await accounts.switchAccount(to: next) }
-                else { await accounts.setShowsAgentConnections(false) }
+        // What opens goes in under the flow, which goes off over it
+        // (`AccountAddingFlow`): this server's home never shows between.
+        let flow = navigation
+        navigation = nil
+        shown = nil
+        pinned = nil
+        Task { @MainActor in
+            if let next { try? await accounts.switchAccount(to: next) }
+            else {
+                await accounts.setShowsAgentConnections(false)
+                try? await connections.select(nil, leaving: true)
             }
+            // Still up, nothing having opened: it goes here.
+            if let flow, flow.presentingViewController != nil, !flow.isBeingDismissed { flow.dismiss(animated: true) }
         }
     }
 
@@ -533,7 +542,7 @@ final class OnboardingFlow {
 /// across screens so it fills rather than jumps. It and Save and exit step
 /// aside while the screen on top is scrolled under them (a field's keyboard
 /// lifts the screen), so they never lie over the screen's picture.
-final class OnboardingNavigationController: UINavigationController, UINavigationControllerDelegate {
+final class OnboardingNavigationController: UINavigationController, UINavigationControllerDelegate, AccountAddingFlow {
     let progress = OnboardingProgressView()
     private var scrolled: NSKeyValueObservation?
 
