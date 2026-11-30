@@ -117,6 +117,19 @@ public struct ServerSignInFlow: Sendable {
         return name?.isEmpty == false ? name : nil
     }
 
+    /// Reads the server's onboarding for the person signed in, kept in
+    /// `OnboardingCache` before the server opens, so its home opens on its
+    /// first step rather than waiting for it. Given up after a few seconds:
+    /// home then reads it itself.
+    public func readOnboarding(for signedIn: SignedIn) async {
+        let transport = makeTransport(origin)
+        defer { Task { await transport.close() } }
+        let token = signedIn.access.token
+        guard let read = try? await withTimeout(.seconds(4), { try await transport.request("/v0/onboarding", credential: token) }),
+              read.status == 200, (try? JSONDecoder().decode(Onboarding.self, from: read.body)) != nil else { return }
+        OnboardingCache.keep(read.body, for: origin.value)
+    }
+
     /// Saves `name` as the person's profile, which makes them a member the
     /// rest of the API lets in (API.md, Profile), with the email the server
     /// suggests, as desktop sends it; none when it suggests none.

@@ -353,6 +353,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         if usesDrawer, let navigation = navigationController, navigation.viewControllers.first === self {
             PhoneDrawer.attach(home: self, context: context, id: id, to: navigation)
         }
+        onboardingFlow?.homeWillAppear()
     }
 
     /// The bar shades whichever list is under it: the results while they

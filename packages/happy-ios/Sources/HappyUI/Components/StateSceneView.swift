@@ -47,11 +47,8 @@ public enum StateScene: String, CaseIterable, Sendable {
     /// source shared with those who review it.
     case closedLock = "closed-lock"
     case openHands = "open-hands"
-    /// Drifting down the sides of Happy Cloud's welcome (desktop's
-    /// CLOUD_DRIFT, `SetupDriftView`), with the robot, sparkles, llama and
-    /// lock.
+    /// Happy Cloud's own: over Your servers.
     case cloudVariation = "cloud-variation"
-    case tree
 
     /// Whether it rests on its first frame rather than its last: the magic
     /// wand, a loop whose ends are the same still wand, so a tap plays its

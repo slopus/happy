@@ -16,6 +16,28 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     public var gates: [OnboardingGate]
     /// The team's owners, whom a person waiting on a server gate asks.
     public var owners: [Owner] = []
+    /// The server's Chief of Staff (`steps.chiefOfStaff`): nil where the
+    /// server has none or doesn't say.
+    public var chiefOfStaff: ChiefOfStaff?
+
+    /// Its conversation, and whether the reader may send to it: the server's
+    /// creator lands in it once onboarding is done, where they may.
+    public struct ChiefOfStaff: Decodable, Equatable, Sendable {
+        public var agentId: String?
+        public var canTalk: Bool
+
+        public init(agentId: String?, canTalk: Bool) {
+            self.agentId = agentId; self.canTalk = canTalk
+        }
+
+        enum CodingKeys: String, CodingKey { case agentId, canTalk }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            agentId = try? c.decodeIfPresent(String.self, forKey: .agentId)
+            canTalk = (try? c.decodeIfPresent(Bool.self, forKey: .canTalk)) ?? false
+        }
+    }
 
     public struct Owner: Decodable, Equatable, Sendable {
         public var userId: String
@@ -30,7 +52,8 @@ public struct Onboarding: Decodable, Equatable, Sendable {
     /// name, and never finishes onboarding (`completeOnboarding`).
     public var legacy = false
 
-    enum CodingKeys: String, CodingKey { case finished, completed, blocking, gates, owners }
+    enum CodingKeys: String, CodingKey { case finished, completed, blocking, gates, owners, steps }
+    private struct Steps: Decodable { var chiefOfStaff: ChiefOfStaff? }
 
     /// A gate that can't be read is kept as `.unknown`, so a blocking one
     /// still holds the person (Update Happy) rather than vanishing.
@@ -42,6 +65,7 @@ public struct Onboarding: Decodable, Equatable, Sendable {
         gates = ((try? c.decodeIfPresent([Lossy<OnboardingGate>].self, forKey: .gates)) ?? []).compactMap(\.value)
             .filter { !OnboardingGate.retired.contains($0.id) }
         owners = ((try? c.decodeIfPresent([Lossy<Owner>].self, forKey: .owners)) ?? []).compactMap(\.value)
+        chiefOfStaff = (try? c.decodeIfPresent(Steps.self, forKey: .steps))?.chiefOfStaff
     }
 
     // MARK: Legacy: delete once happy-cluster serves gates everywhere
@@ -242,9 +266,38 @@ public struct OnboardingIncomplete: Error, Equatable, Sendable {
     public var blocking: [String]
 }
 
+/// The onboarding each Happy Cloud server last answered on this phone, by
+/// the server's address, kept as it was sent: what a launch shows from its
+/// first frame, a step or nothing, never a screen waiting for the network.
+/// Read again at once; whatever is read then replaces it. A join reads it
+/// before the server opens (`ServerSignInFlow.onboarding`).
+public enum OnboardingCache {
+    private static let key = "happy.onboarding.cache.v1"
+
+    public static func read(_ server: String) -> Onboarding? {
+        guard let body = (UserDefaults.standard.dictionary(forKey: key) as? [String: Data])?[server] else { return nil }
+        return try? JSONDecoder().decode(Onboarding.self, from: body)
+    }
+
+    public static func keep(_ body: Data, for server: String) {
+        var kept = UserDefaults.standard.dictionary(forKey: key) as? [String: Data] ?? [:]
+        guard kept[server] != body else { return }
+        kept[server] = body
+        UserDefaults.standard.set(kept, forKey: key)
+    }
+}
+
 extension AgentClient {
     public func onboarding() async throws -> Onboarding {
-        try await decode(Onboarding.self, "GET", "/v0/onboarding")
+        try await onboardingAnswer().onboarding
+    }
+
+    /// `GET /v0/onboarding`, with the answer as the server sent it, for
+    /// `OnboardingCache`.
+    public func onboardingAnswer() async throws -> (onboarding: Onboarding, body: Data) {
+        let response = try await send("GET", "/v0/onboarding")
+        guard let onboarding = try? JSONDecoder().decode(Onboarding.self, from: response.body) else { throw AgentClientError.invalidResponse }
+        return (onboarding, response.body)
     }
 
     /// Skips an optional gate: for the person alone (a member gate) or the

@@ -5,15 +5,16 @@
 -->
 <resources>
     <string name="cloud_connect_row">Подключиться к Happy Cloud</string>
-    <string name="cloud_needs_computer">В Happy Cloud работают только агенты. Для этого нужен компьютер.</string>
     <string name="cloud_title">Happy Cloud</string>
     <string name="cloud_role_owner">Владелец</string>
     <string name="cloud_role_member">Участник</string>
     <string name="cloud_create">Создайте свой сервер</string>
     <string name="cloud_create_detail">Назовите новый сервер команды. Позже это всегда можно попросить изменить вашего ассистента Joy.</string>
     <string name="cloud_create_button">Создать</string>
+    <string name="cloud_create_set_picture">Выбрать аватар сервера</string>
+    <string name="cloud_create_change_picture">Изменить аватар сервера</string>
     <string name="cloud_join_button">Присоединиться</string>
-    <string name="cloud_name_placeholder">имя</string>
+    <string name="cloud_name_placeholder">acme</string>
     <string name="cloud_name_rules">От 3 до 32 строчных латинских букв, цифр или дефисов; не начинается и не заканчивается дефисом.</string>
     <string name="cloud_name_checking">Проверка…</string>
     <string name="cloud_name_available">%1$s свободно.</string>
@@ -25,7 +26,6 @@
     <string name="cloud_session_expired">Вход в Happy Cloud завершён. Войдите снова, чтобы открыть, создать сервер или присоединиться к нему. Серверы, уже добавленные на этот телефон, остаются подключены.</string>
     <string name="cloud_sign_out">Выйти из Happy Cloud</string>
     <string name="cloud_members">Участники</string>
-    <string name="cloud_members_sign_in">Войдите в Happy Cloud, чтобы увидеть, кто на этом сервере.</string>
     <string name="cloud_leave">Покинуть сервер</string>
     <string name="cloud_leave_confirm_title">Покинуть %1$s?</string>
     <string name="cloud_leave_confirm_message">Вы потеряете доступ к его агентам и задачам на всех устройствах. Вернуться можно по новой ссылке-приглашению.</string>
@@ -48,7 +48,6 @@
     <string name="cloud_slide_source_title">Открытый код для своих</string>
     <string name="cloud_slide_source_body">Мы открываем каждую строку Happy Cloud избранным клиентам и компаниям по безопасности для проверки.</string>
     <string name="cloud_servers_detail">Откройте сервер или присоединитесь к тому, где уже есть ваш аккаунт.</string>
-    <string name="cloud_server_joined">Добавлен</string>
     <string name="cloud_server_join_label">Присоединиться к %1$s</string>
     <string name="cloud_create_first_detail">Назовите первый сервер команды. Позже это всегда можно попросить изменить вашего ассистента Joy.</string>
     <string name="cloud_sign_in_apple">Вход с Apple</string>
@@ -113,7 +112,6 @@
     <string name="cloud_open_button">Открыть</string>
     <string name="cloud_server_open_label">Открыть %1$s</string>
     <string name="cloud_create_own">Создать свой</string>
-    <string name="cloud_create_desktop_only">Создать новый сервер пока можно только на компьютере.</string>
     <string name="cloud_last_used">Последний вход</string>
     <string name="cloud_forget">Забыть</string>
     <string name="cloud_forget_label">Забыть %1$s</string>

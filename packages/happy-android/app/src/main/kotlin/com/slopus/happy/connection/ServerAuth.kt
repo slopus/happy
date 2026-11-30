@@ -256,6 +256,16 @@ class ServerAuthClient(
         return ProfileSuggestion(text("name"), text("email"))
     }
 
+    /** `GET /v0/onboarding` as [token]'s member, as the server sent it; null when it can't be read. */
+    suspend fun onboarding(origin: AgentOrigin, token: String): JsonObject? {
+        val (status, _, body) = try {
+            call(Request.Builder().url("${origin.value}/v0/onboarding").header("Accept", "application/json").header("Authorization", "Bearer $token").build())
+        } catch (_: ServerAuthException) {
+            return null
+        }
+        return if (status == 200) parse(body) else null
+    }
+
     /**
      * Saves the new member's [name] (`PATCH /v0/profile`), with the [email]
      * the server suggested, if any: until a team member has a profile, the

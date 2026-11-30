@@ -52,6 +52,7 @@
     <string name="cloud_onboarding_notifications_unsupported">Questa build di Happy non può ricevere le notifiche di questo server. Scarica Happy da Google Play.</string>
     <string name="cloud_onboarding_notifications_failed">Impossibile attivare le notifiche. Riprova.</string>
     <string name="cloud_onboarding_save_exit">Salva ed esci</string>
+    <string name="cloud_onboarding_leave">Esci</string>
     <string name="cloud_onboarding_waiting_body_owner">Un proprietario di questo server deve completare “%1$s” prima che tu possa iniziare. Fai sapere a un proprietario che sei qui. Questa pagina andrà avanti da sola appena sarà fatto.</string>
     <string name="cloud_onboarding_waiting_body_one">%1$s deve completare “%2$s” prima che tu possa iniziare. Fai sapere a questa persona che sei qui. Questa pagina andrà avanti da sola appena sarà fatto.</string>
     <string name="cloud_onboarding_waiting_body_owners">%1$s deve completare “%2$s” prima che tu possa iniziare. Fai sapere a un proprietario che sei qui. Questa pagina andrà avanti da sola appena sarà fatto.</string>

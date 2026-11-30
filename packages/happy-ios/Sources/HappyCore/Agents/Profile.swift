@@ -138,6 +138,12 @@ extension AgentClient {
         try profile(from: await send("PUT", "/v0/profile/photo", raw: data, headers: ["Content-Type": contentType], category: .file))
     }
 
+    /// `PUT /v0/node/avatar`: the server's own picture, the image itself
+    /// (`config.manage`).
+    public func setServerPicture(_ data: Data, contentType: String) async throws {
+        _ = try await send("PUT", "/v0/node/avatar", raw: data, headers: ["Content-Type": contentType], category: .file)
+    }
+
     /// `DELETE /v0/profile/photo`.
     public func removeProfilePhoto() async throws -> AgentWire.Profile {
         try profile(from: await send("DELETE", "/v0/profile/photo"))

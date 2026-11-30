@@ -225,12 +225,13 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                         com.slopus.happy.ui.connection.AgentDrawerHost(graph, id, nav, panel, close, route = { row -> agentPlaceRoute(id, row) }, onSettings = { nav.navigate(SettingsRoute()) })
                     }
                 }
+                val onboardingCover = com.slopus.happy.ui.gates.rememberCloudOnboardingCover(graph, agent)
                 TabletShell(graph, nav, hasHome = open != OpenAccount.None, sidebar = home, drawer = drawer) {
                     // Inside the shell: on the split, what the call opens is the main panel's new root.
                     CallScreenEffect(graph.calls, nav, open)
                     // An account picked that can't be unlocked: its page, not a switch.
                     LaunchedEffect(graph, nav) { graph.unlockRequests.collect { nav.navigate(UnlockAccountRoute(it)) } }
-                    com.slopus.happy.ui.gates.CloudOnboardingEffect(graph, nav, agent)
+                    com.slopus.happy.ui.gates.CloudOnboardingEffect(graph, nav, agent, onboardingCover)
                     SessionEndedEffect(graph, nav, agent)
                     com.slopus.happy.ui.pipelines.PipelinesOffEffect(graph, nav, agent)
                     val start: Any = if (open == OpenAccount.None) StartRoute else HomeRoute
@@ -269,6 +270,8 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                         conversationRoutes(graph, nav)
                     }
                 }
+                // Over the shell, drawer and all: home never shows before its onboarding.
+                com.slopus.happy.ui.gates.CloudOnboardingCoverView(onboardingCover)
                 }
                 DeepLinkEffect(
                     nav, signedIn = signedIn, onOpenSession = { id -> nav.navigate(SessionRoute(id)) }, openConnection = agent, onHappyLink = happyLinks::take,

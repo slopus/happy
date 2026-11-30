@@ -75,13 +75,15 @@ extension Strings {
         static let joined = "Joined"
         static func joinServer(_ name: String) -> String { "Join \(name)" }
         static let createOwn = "Create your own"
-        static let createDesktopOnly = "New server setup currently only works on desktop."
 
-        /// Creating a server, desktop's step 0. Not offered on a phone.
+        /// Creating a server, desktop's step 0.
         static let createTitle = "Create your server"
         static let createMessage = "Name your team’s new server. \(CloudOnboarding.changeLater)"
         static let createFirstMessage = "Name your team’s first server. \(CloudOnboarding.changeLater)"
         static let createAction = "Create"
+        static let setServerPicture = "Set server avatar"
+        static let changeServerPicture = "Change server avatar"
+        static let serverName = "Server name"
         static let namePlaceholder = "acme"
         static let checking = "Checking…"
         static let invalidName = "3–32 lowercase letters, digits or dashes, not starting or ending with a dash."

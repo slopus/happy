@@ -24,8 +24,13 @@ data class CloudOnboarding(
     val owners: List<String> = emptyList(),
     /** Read from a server without gates ([parse]): no flow at all. */
     val legacy: Boolean = false,
+    /** The server's Chief of Staff (`steps.chiefOfStaff`); null where it has none or doesn't say. */
+    val chiefOfStaff: ChiefOfStaff? = null,
 ) {
     fun gate(id: String): OnboardingGate? = gates.firstOrNull { it.id == id }
+
+    /** Its conversation, and whether the reader may send to it: the server's creator lands in it once onboarding is done, where they may. */
+    data class ChiefOfStaff(val agentId: String?, val canTalk: Boolean)
 
     companion object {
         /**
@@ -50,6 +55,7 @@ data class CloudOnboarding(
                 blocking = json["blocking"].strings.orEmpty(),
                 gates = gates.mapNotNull { it.obj?.let(OnboardingGate::parse) }.filter { it.id !in OnboardingGate.RETIRED },
                 owners = json["owners"].arr.orEmpty().mapNotNull { it.obj?.get("name").str?.trim()?.takeIf(String::isNotEmpty) },
+                chiefOfStaff = json["steps"].obj?.get("chiefOfStaff").obj?.let { ChiefOfStaff(it["agentId"].str, it["canTalk"].bool ?: false) },
             )
         }
     }

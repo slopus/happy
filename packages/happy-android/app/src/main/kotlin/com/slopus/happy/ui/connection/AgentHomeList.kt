@@ -269,26 +269,31 @@ val LocalAgentPictures = staticCompositionLocalOf<AgentPictures?> { null }
 
 /**
  * A conversation's mark at [size], as happy-ios's grouped home has it
- * (SidebarRows.swift, RowView.swift): the person's Happy wears Happy's
- * mark; a bot its picture over its ThumbHash; a bot without one, and every
- * task, the placeholder its own ID picks, a rounded square like a picture,
- * moving with Animated Avatars on. [radius] rounds a picture's and a
- * placeholder's corners.
+ * (SidebarRows.swift, RowView.swift): a bot its picture over its ThumbHash;
+ * the Chief of Staff without one its own picture ([ChiefOfStaffMark]); any
+ * other bot without one, and every task, the placeholder its own ID picks,
+ * a rounded square like a picture, moving with Animated Avatars on.
+ * [radius] rounds a picture's and a placeholder's corners.
  */
 @Composable
 internal fun ConversationMark(row: AgentFeedRow.Conversation, size: Dp, radius: Dp = AgentHomeSpec.tileRadius) {
     val picture = row.picture
     when {
-        row.happy -> HappyMark(size)
         picture != null -> AgentPicture(picture, row.thumbhash, size, radius)
+        row.happy -> ChiefOfStaffMark(size, radius)
         else -> PlaceholderAvatar(row.seed ?: row.agentId, size, shape = RoundedCornerShape(radius))
     }
 }
 
-/** Happy's clay mark, as drawn, filling the mark's square. */
+/** The Chief of Staff's own picture (happy-agent's `chief-of-staff.webp`), for one whose computer serves none. */
 @Composable
-private fun HappyMark(size: Dp) {
-    Image(painterResource(R.drawable.clay_happy_mark), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(size))
+private fun ChiefOfStaffMark(size: Dp, radius: Dp) {
+    Image(
+        painterResource(R.drawable.chief_of_staff),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.size(size).clip(RoundedCornerShape(radius)),
+    )
 }
 
 /**

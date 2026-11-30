@@ -5,15 +5,16 @@
 -->
 <resources>
     <string name="cloud_connect_row">連線到 Happy Cloud</string>
-    <string name="cloud_needs_computer">Happy Cloud 只執行代理程式。此功能需要電腦。</string>
     <string name="cloud_title">Happy Cloud</string>
     <string name="cloud_role_owner">擁有者</string>
     <string name="cloud_role_member">成員</string>
     <string name="cloud_create">建立你的伺服器</string>
     <string name="cloud_create_detail">為團隊的新伺服器命名。之後隨時可以請你的助理 Joy 修改。</string>
     <string name="cloud_create_button">建立</string>
+    <string name="cloud_create_set_picture">設定伺服器頭像</string>
+    <string name="cloud_create_change_picture">更換伺服器頭像</string>
     <string name="cloud_join_button">加入</string>
-    <string name="cloud_name_placeholder">名稱</string>
+    <string name="cloud_name_placeholder">acme</string>
     <string name="cloud_name_rules">3 到 32 個小寫字母、數字或連字號，不能以連字號開頭或結尾。</string>
     <string name="cloud_name_checking">正在檢查…</string>
     <string name="cloud_name_available">%1$s 可以使用。</string>
@@ -25,7 +26,6 @@
     <string name="cloud_session_expired">Happy Cloud 登入已結束。請重新登入以開啟、建立或加入伺服器。已在此手機上的伺服器仍保持登入。</string>
     <string name="cloud_sign_out">登出 Happy Cloud</string>
     <string name="cloud_members">成員</string>
-    <string name="cloud_members_sign_in">登入 Happy Cloud 以查看此伺服器上的成員。</string>
     <string name="cloud_leave">離開伺服器</string>
     <string name="cloud_leave_confirm_title">離開 %1$s？</string>
     <string name="cloud_leave_confirm_message">你將在所有裝置上失去它的代理程式和任務。可以用新的邀請連結重新加入。</string>
@@ -48,7 +48,6 @@
     <string name="cloud_slide_source_title">私有開源</string>
     <string name="cloud_slide_source_body">我們向特定客戶和安全公司開放 Happy Cloud 的每一行程式碼供審查。</string>
     <string name="cloud_servers_detail">開啟伺服器，或加入你的帳號所在的伺服器。</string>
-    <string name="cloud_server_joined">已加入</string>
     <string name="cloud_server_join_label">加入 %1$s</string>
     <string name="cloud_create_first_detail">為團隊的第一台伺服器命名。之後隨時可以請你的助理 Joy 修改。</string>
     <string name="cloud_sign_in_apple">使用 Apple 登入</string>
@@ -113,7 +112,6 @@
     <string name="cloud_open_button">開啟</string>
     <string name="cloud_server_open_label">開啟 %1$s</string>
     <string name="cloud_create_own">建立自己的</string>
-    <string name="cloud_create_desktop_only">目前只能在電腦上設定新伺服器。</string>
     <string name="cloud_last_used">上次使用</string>
     <string name="cloud_forget">忘記</string>
     <string name="cloud_forget_label">忘記 %1$s</string>

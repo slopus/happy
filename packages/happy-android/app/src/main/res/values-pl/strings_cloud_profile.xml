@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="cloud_profile_title">Utwórz profil</string>
-    <string name="cloud_profile_detail">Tak widzą Cię zespół i agenci na %1$s. Później zawsze możesz poprosić Joy, swojego asystenta, aby to zmienić.</string>
+    <string name="cloud_profile_detail">Tak widzi Cię zespół na %1$s.</string>
+    <string name="cloud_profile_change_later">Później zawsze możesz poprosić Joy, swojego asystenta, aby to zmienić.</string>
     <string name="cloud_profile_add_photo">Dodaj zdjęcie</string>
     <string name="cloud_profile_change_photo">Zmień zdjęcie</string>
     <string name="cloud_profile_name_failed">Nie udało się zapisać imienia. Sprawdź połączenie i spróbuj ponownie.</string>

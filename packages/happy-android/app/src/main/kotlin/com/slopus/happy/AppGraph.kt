@@ -179,6 +179,10 @@ class AppGraph(
         default = HappyCloud.offeredByDefault(BuildConfig.BUILD_TYPE),
     )
 
+    /** Happy Cloud onboarding as this phone keeps it: servers created here, their pictures, each server's last onboarding. */
+    val cloudOnboardingMarks = com.slopus.happy.onboarding.CloudOnboardingMarks(
+        context.getSharedPreferences(com.slopus.happy.onboarding.CloudOnboardingMarks.PREFS_NAME, Context.MODE_PRIVATE),
+    )
     /** Where each agent connection's home list was left, kept on this phone for an hour. */
     val agentHomePlaces = com.slopus.happy.ui.connection.AgentHomePlaces(context.getSharedPreferences(com.slopus.happy.ui.connection.AgentHomePlaces.PREFS_NAME, Context.MODE_PRIVATE))
 
@@ -625,10 +629,15 @@ class AppGraph(
         serverSignInState.value?.close()
         val existing = agentConnections.accounts.value.firstOrNull { it.id == replacing }
         val onboarding = existing?.takeIf { it.profileRequired }?.server
+        // A Happy Cloud server joined here: its onboarding's Exit goes back to what is open now.
+        if (cloudId != null && existing == null) cloudOnboardingMarks.joining(address, open = accountStore.registry.value.activeId)
         // A Happy Cloud server with the account signed in: its token comes from the account, no browser.
         val cloud = cloudAccount?.takeIf { HappyCloud.isServer(address) && it.signedIn() }
         // Another member signing in again on [replacing]: their own connection takes its place, and opens.
-        serverSignInState.value = ServerSignInFlow(scope, agentConnections, serverAuth, replacing, instanceId ?: existing?.instanceId, onReplaced = { open(it) })
+        serverSignInState.value = ServerSignInFlow(
+            scope, agentConnections, serverAuth, replacing, instanceId ?: existing?.instanceId, onReplaced = { open(it) },
+            keepOnboarding = cloudOnboardingMarks::keepOnboarding,
+        )
             .also { flow ->
                 when {
                     onboarding != null -> flow.onboard(onboarding)
@@ -762,6 +771,7 @@ class AppGraph(
         chime = CompletionChime(appContext)::play,
         makeTransport = { startup?.take(it) ?: agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
         toolCallsGrouped = toolCallsGrouped.enabled,
+        onboardingCache = cloudOnboardingMarks,
     ).also { startup?.follow(openAgentId, agentConnections.accounts) }
 
     /** This installation's id: the push relay's `deviceId`, and the device environment reports name. */

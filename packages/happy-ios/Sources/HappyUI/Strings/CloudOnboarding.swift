@@ -8,6 +8,8 @@ extension Strings {
     /// notifications, whose app is already here.
     enum CloudOnboarding {
         static let exit = "Save and exit"
+        /// Out of a server whose steps block the person, to what was open before.
+        static let leave = "Exit"
         static let back = "Back"
         static let skip = "Skip for now"
         static let continueAction = "Continue"
@@ -18,12 +20,15 @@ extension Strings {
         static let yourServer = "your server"
         /// Each person's own Joy, as the app labels it.
         static let joy = "Your Joy"
+        /// The server's admin bot, where its row isn't read yet.
+        static let chiefOfStaff = "Chief of Staff"
 
         /// Said on the steps that name the server and the person: nothing
         /// chosen there is final.
         static let changeLater = "You can always ask your assistant Joy to change this later."
+        /// The server's name is drawn bold; Joy's line stands on its own.
         static func profileBody(_ server: String) -> String {
-            "This is how your team and agents see you on \(server). \(changeLater)"
+            "How your team sees you on \(server).\n\(changeLater)"
         }
 
         static let inferenceTitle = "Connect your AI"

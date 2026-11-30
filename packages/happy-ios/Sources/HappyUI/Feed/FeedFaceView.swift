@@ -35,8 +35,8 @@ final class FeedFaceView: UIView {
         case .none:
             placeholder.show(seed: "feed", side: side) { [weak self] in self?.picture.image = $0 }
         case .happy:
-            picture.contentMode = .scaleAspectFit
-            picture.image = ClayIconImages.happy
+            picture.contentMode = .scaleAspectFill
+            picture.image = ClayIconImages.chiefOfStaff
         case .clay(let slug):
             picture.contentMode = .scaleAspectFit
             picture.image = ClayIconImages.image(slug)

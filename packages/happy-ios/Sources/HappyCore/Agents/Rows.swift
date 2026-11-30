@@ -79,7 +79,8 @@ public struct Row: Equatable, Sendable, Identifiable {
     public enum Mark: Equatable, Sendable {
         /// No mark and no lane: the label starts where the mark would.
         case none
-        /// Happy's own logo.
+        /// The Chief of Staff without a picture of its own: its own picture
+        /// as happy-agent draws it.
         case happy
         /// The seedling, its shape seeded by the space ID.
         case seedling(seed: String)
@@ -352,13 +353,14 @@ public enum Rows {
         return rows
     }
 
-    /// `happyAgentSpaceMark`: Happy's logo; the seedling while the work takes
+    /// `happyAgentSpaceMark`: the Chief of Staff's own picture where its
+    /// computer serves none; the seedling while the work takes
     /// shape; the chosen clay icon or picture; a face; then the seedling for
     /// unnamed work. Past that a bot, task or agent wears its placeholder
     /// where desktop draws the plain glyph of what it is; a Surface keeps
     /// its glyph.
     static func mark(_ space: AgentWire.Space, places: Places) -> Row.Mark {
-        if places.isHappy(space) { return .happy }
+        if places.isHappy(space), places.bot(space.target.id)?.avatar == nil { return .happy }
         switch space.icon {
         case .seedling?: return .seedling(seed: space.id)
         case .library(let slug)? where ClayIcons.contains(slug): return .clay(slug)

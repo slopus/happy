@@ -614,7 +614,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         let (window, navigation) = try await present(profile)
         try await settle(navigation)
         var views = stepViews { profile }
-        views["avatar"] = { profile.avatar }
+        views["avatar"] = { profile.picture.avatar }
         let frames = CloudFrames(window: window, navigation: navigation, views: views)
         await frames.sample(seconds: 0.4) {
             for line in [Strings.CloudConnect.nameFailed, ""] {

@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
 
 /** Where one team server sign-in stands, as its screen draws it. */
 sealed interface ServerSignInState {
@@ -79,6 +81,8 @@ class ServerSignInFlow(
     private val expectedInstance: String? = null,
     /** Another member signed in again on [replacing]: the id of the connection of their own that took its place. */
     private val onReplaced: (String) -> Unit = {},
+    /** A Happy Cloud server's onboarding, read before it is kept, so it opens on its first step ([com.slopus.happy.onboarding.CloudOnboardingMarks.keepOnboarding]). */
+    private val keepOnboarding: (String, JsonObject) -> Unit = { _, _ -> },
     private val record: (AnalyticsEvent) -> Unit = Analytics::record,
 ) {
     private val mutableState = MutableStateFlow<ServerSignInState>(ServerSignInState.Checking(""))
@@ -322,6 +326,8 @@ class ServerSignInFlow(
         // Kept as this member's: another's connection on this server is never reused.
         val userId = member ?: auth.check(origin, granted.access.value).let { (authenticated, userId) -> userId.takeIf { authenticated } }
             ?: throw ServerAuthException(ServerAuthException.Reason.Rejected)
+        // Its onboarding first, given up after a few seconds: home then reads it itself.
+        if (HappyCloud.isServer(origin.value)) withTimeoutOrNull(ONBOARDING_READ_MILLIS) { auth.onboarding(origin, granted.access.value) }?.let { keepOnboarding(origin.value, it) }
         val account = connections.addServer(origin, credential.copy(userId = userId), granted.access, fallbackName = HappyCloud.handle(origin.value) ?: origin.host, replacing = replacing)
         grant = null
         mutableState.value = ServerSignInState.Done(account, photoFailed)
@@ -380,5 +386,7 @@ class ServerSignInFlow(
         const val REDIRECT_SCHEME = "happy"
 
         fun isRedirect(uri: String): Boolean = uri.substringBefore('?').substringBefore('#') == REDIRECT_URI
+
+        private const val ONBOARDING_READ_MILLIS = 4_000L
     }
 }

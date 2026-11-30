@@ -82,7 +82,7 @@ class CloudWelcomeButtonsTest {
                 state = state.value, servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
                 onOpenBrowser = { state.value = CloudAccountState.InBrowser }, onSignInWithGoogle = { state.value = CloudAccountState.Finishing },
                 onEmail = { emails++ }, signInWithPassword = { _, _ -> PasswordSignIn.Wrong },
-                onReload = {}, onJoinServer = {}, onContinue = {}, onSignOut = {}, onBack = {},
+                onReload = {}, onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {},
             )
         }
     }
@@ -293,7 +293,7 @@ class CloudWelcomeButtonsTest {
                 CloudScreen(
                     state = now, servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
                     onOpenBrowser = { account.browserUrl(it) }, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> PasswordSignIn.Wrong },
-                    onReload = {}, onJoinServer = {}, onContinue = {}, onSignOut = {}, onBack = {},
+                    onReload = {}, onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {},
                 )
                 CloudBrowserReturn(account)
             }

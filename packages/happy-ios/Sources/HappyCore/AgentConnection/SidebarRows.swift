@@ -179,9 +179,9 @@ public enum SidebarRows {
         return .placeholder(seed: id)
     }
 
-    /// A bot's or task's face, as its home row wears it: Happy's own logo,
-    /// a bot's picture, a team task's author, else the placeholder its ID
-    /// picks.
+    /// A bot's or task's face, as its home row wears it: a bot's picture, a
+    /// team task's author, the Chief of Staff's own picture where its
+    /// computer serves none, else the placeholder its ID picks.
     static func ownerMark(kind: String, _ owner: DesktopSnapshot.Owner, profile: DesktopSnapshot.Profile?, users: [String: TeamUser]) -> Row.Mark {
         if kind == "bot", let avatar = owner.avatar {
             return .image(path: "/v0/bots/\(AgentClient.escape(owner.id))/avatar", thumbhash: avatar.thumbhash)

@@ -52,6 +52,7 @@
     <string name="cloud_onboarding_notifications_unsupported">此版本的 Happy 无法接收此服务器的通知。请从 Google Play 获取 Happy。</string>
     <string name="cloud_onboarding_notifications_failed">无法开启通知，请重试。</string>
     <string name="cloud_onboarding_save_exit">保存并退出</string>
+    <string name="cloud_onboarding_leave">退出</string>
     <string name="cloud_onboarding_waiting_body_owner">此服务器的所有者需要先完成“%1$s”，你才能开始。请告诉所有者你已在这里。完成后，此页面会自动继续。</string>
     <string name="cloud_onboarding_waiting_body_one">%1$s 需要先完成“%2$s”，你才能开始。请告诉对方你已在这里。完成后，此页面会自动继续。</string>
     <string name="cloud_onboarding_waiting_body_owners">%1$s 需要先完成“%2$s”，你才能开始。请告诉所有者你已在这里。完成后，此页面会自动继续。</string>

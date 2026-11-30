@@ -55,6 +55,8 @@ class AgentSessions(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     /** Appearance's Group tool calls, which every connection's chats follow. */
     private val toolCallsGrouped: StateFlow<Boolean> = MutableStateFlow(false),
+    /** Each Happy Cloud server's last onboarding, which its session starts from. */
+    private val onboardingCache: com.slopus.happy.onboarding.CloudOnboardingMarks? = null,
     private val makeTransport: (AgentConnectionCredentials) -> Transport = { agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
 ) {
     private val sessions = HashMap<String, AgentSession>()
@@ -183,6 +185,7 @@ class AgentSessions(
                     clock = clock,
                     initiallyActive = openId.value == connectionId && foreground.value && connections.accounts.value.none { it.id == connectionId && it.signInRequired },
                     toolCallsGrouped = toolCallsGrouped,
+                    onboardingCache = onboardingCache,
                 )
             }
         }

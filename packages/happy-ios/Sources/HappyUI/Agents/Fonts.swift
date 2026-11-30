@@ -65,7 +65,9 @@ enum ClayIconImages {
         return image
     }
 
-    static var happy: UIImage? { UIImage.happy("clay-happy-mark") }
+    /// The Chief of Staff's own picture (happy-agent's `chief-of-staff.webp`),
+    /// for one whose computer serves none.
+    static var chiefOfStaff: UIImage? { UIImage.happy("chief-of-staff.webp") }
 }
 
 /// Desktop's icon names (`IconName`) as happy-app's icons: the glyphs a row

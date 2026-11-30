@@ -52,6 +52,7 @@
     <string name="cloud_onboarding_notifications_unsupported">Aquesta versió de Happy no pot rebre les notificacions d’aquest servidor. Baixa Happy de Google Play.</string>
     <string name="cloud_onboarding_notifications_failed">No s’han pogut activar les notificacions. Torna-ho a provar.</string>
     <string name="cloud_onboarding_save_exit">Desa i surt</string>
+    <string name="cloud_onboarding_leave">Surt</string>
     <string name="cloud_onboarding_waiting_body_owner">Un propietari d’aquest servidor ha d’acabar «%1$s» abans que puguis començar. Avisa un propietari que ets aquí. Aquesta pàgina avançarà sola quan estigui fet.</string>
     <string name="cloud_onboarding_waiting_body_one">%1$s ha d’acabar «%2$s» abans que puguis començar. Avisa aquesta persona que ets aquí. Aquesta pàgina avançarà sola quan estigui fet.</string>
     <string name="cloud_onboarding_waiting_body_owners">%1$s ha d’acabar «%2$s» abans que puguis començar. Avisa un propietari que ets aquí. Aquesta pàgina avançarà sola quan estigui fet.</string>

@@ -7,15 +7,16 @@
 -->
 <resources>
     <string name="cloud_connect_row">Connect to Happy Cloud</string>
-    <string name="cloud_needs_computer">Happy Cloud runs agents only. This needs a computer.</string>
     <string name="cloud_title">Happy Cloud</string>
     <string name="cloud_role_owner">Owner</string>
     <string name="cloud_role_member">Member</string>
     <string name="cloud_create">Create your server</string>
     <string name="cloud_create_detail">Name your team’s new server. You can always ask your assistant Joy to change this later.</string>
     <string name="cloud_create_button">Create</string>
+    <string name="cloud_create_set_picture">Set server avatar</string>
+    <string name="cloud_create_change_picture">Change server avatar</string>
     <string name="cloud_join_button">Join</string>
-    <string name="cloud_name_placeholder">name</string>
+    <string name="cloud_name_placeholder">acme</string>
     <string name="cloud_name_rules">3 to 32 lowercase letters, digits or hyphens, not starting or ending with a hyphen.</string>
     <string name="cloud_name_checking">Checking…</string>
     <string name="cloud_name_available">%1$s is available.</string>
@@ -27,7 +28,6 @@
     <string name="cloud_session_expired">Your Happy Cloud sign-in has ended. Sign in again to open, create or join a server. Servers already on this phone stay signed in.</string>
     <string name="cloud_sign_out">Sign out of Happy Cloud</string>
     <string name="cloud_members">Members</string>
-    <string name="cloud_members_sign_in">Sign in to Happy Cloud to see who is on this server.</string>
     <string name="cloud_leave">Leave server</string>
     <string name="cloud_leave_confirm_title">Leave %1$s?</string>
     <string name="cloud_leave_confirm_message">You\'ll lose its agents and tasks on every device. You can come back with a new invite link.</string>
@@ -50,7 +50,6 @@
     <string name="cloud_slide_source_title">Private open source</string>
     <string name="cloud_slide_source_body">We share every line of Happy Cloud with select customers and security companies to review.</string>
     <string name="cloud_servers_detail">Open a server or join one your account is on.</string>
-    <string name="cloud_server_joined">Joined</string>
     <string name="cloud_server_join_label">Join %1$s</string>
     <string name="cloud_create_first_detail">Name your team’s first server. You can always ask your assistant Joy to change this later.</string>
     <string name="cloud_sign_in_apple">Sign in with Apple</string>
@@ -115,7 +114,6 @@
     <string name="cloud_open_button">Open</string>
     <string name="cloud_server_open_label">Open %1$s</string>
     <string name="cloud_create_own">Create your own</string>
-    <string name="cloud_create_desktop_only">New server setup currently only works on desktop.</string>
     <string name="cloud_last_used">Last used</string>
     <string name="cloud_forget">Forget</string>
     <string name="cloud_forget_label">Forget %1$s</string>

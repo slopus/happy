@@ -33,7 +33,6 @@ final class StateSceneTests: XCTestCase {
         .closedLock: "f6087f51de1ccc7dea5cfb9853292bc14271e86e9390a8fbc9514b31b32a0ad8",
         .openHands: "7b5b9d98156057d2fb4cb895f0a462e943942be190dd0a302935e2ef306420b4",
         .cloudVariation: "4833ea8c714e353818667d8c8e39ce807273e86c79c2d473f2331a00526600aa",
-        .tree: "cb7c9a130992909adba37c6032799c130fe455cdc5a93e16e50f89c3eaba0eee",
     ]
 
     private func url(_ scene: StateScene) throws -> URL {

@@ -52,6 +52,7 @@
     <string name="cloud_onboarding_notifications_unsupported">Ta wersja Happy nie może odbierać powiadomień z tego serwera. Pobierz Happy z Google Play.</string>
     <string name="cloud_onboarding_notifications_failed">Nie udało się włączyć powiadomień. Spróbuj ponownie.</string>
     <string name="cloud_onboarding_save_exit">Zapisz i wyjdź</string>
+    <string name="cloud_onboarding_leave">Wyjdź</string>
     <string name="cloud_onboarding_waiting_body_owner">Zanim zaczniesz, właściciel tego serwera musi ukończyć krok „%1$s”. Daj znać właścicielowi, że tu jesteś. Ta strona przejdzie dalej sama, gdy wszystko będzie gotowe.</string>
     <string name="cloud_onboarding_waiting_body_one">Zanim zaczniesz, %1$s musi ukończyć krok „%2$s”. Daj tej osobie znać, że tu jesteś. Ta strona przejdzie dalej sama, gdy wszystko będzie gotowe.</string>
     <string name="cloud_onboarding_waiting_body_owners">Zanim zaczniesz, %1$s musi ukończyć krok „%2$s”. Daj znać właścicielowi, że tu jesteś. Ta strona przejdzie dalej sama, gdy wszystko będzie gotowe.</string>

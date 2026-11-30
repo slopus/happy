@@ -14,11 +14,19 @@ import UIKit
 ///
 /// It shows while a step is left, and again whenever one is (a gate made
 /// required later). Save and exit puts it away while nothing blocks the
-/// person; it comes back on the next home. Once nothing is left onboarding
+/// person; it comes back on the next home. While a step blocks them, Exit
+/// leaves the server instead, for what was open before it was joined, else
+/// another server here, else where the app starts. Once nothing is left onboarding
 /// is completed (`completeOnboarding`) and, for someone who walked the
 /// steps here or just joined the server on this phone, their own Joy's
-/// conversation opens: a phone only joins servers, so the Chief of Staff,
-/// which opens for whoever created one, is never opened from here.
+/// conversation opens; for whoever created the server here, the Chief of
+/// Staff's, where they may talk to it (desktop's landing).
+///
+/// Onboarding as the server last answered it on this phone
+/// (`OnboardingCache`, read before a join opens the server) decides from
+/// home's first frame: a step to show covers home with the flow's gradient
+/// (`cover`) until the flow is up over it, so home never shows before its
+/// flow, and nothing waits on the network with an empty screen.
 @MainActor
 final class OnboardingFlow {
     private let session: Session
@@ -40,8 +48,12 @@ final class OnboardingFlow {
     private var finishing = false
     /// Completed once with nothing to show (the steps a phone passes over).
     private var completedQuietly = false
-    /// Waiting to open Your Joy (`openJoy`).
+    /// Waiting to open Your Joy or the Chief of Staff (`land`).
     private var landing = false
+    /// Over home until the flow is presented over it, on its first
+    /// appearance only.
+    private var cover: UIView?
+    private var appeared = false
 
     /// Servers, by address, whose profile was made as they were joined
     /// (Create your profile before the server is kept, `CloudScreens.join`):
@@ -54,6 +66,30 @@ final class OnboardingFlow {
     /// landed in: every joiner, member or admin, ends in their Your Joy,
     /// whether there were steps to walk or not.
     static var joined: Set<String> = []
+
+    /// Servers, by address, created on this phone and not yet landed in:
+    /// their creator lands in the Chief of Staff. Kept across launches, as
+    /// desktop keeps `happy.cloud.created.v1` (Cloud doesn't say who
+    /// created a server).
+    static var created: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "happy.cloud.created.v1") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "happy.cloud.created.v1") }
+    }
+
+    /// The picture Create your server was given, by the server's address,
+    /// until its creator's profile is saved: then it becomes the server's.
+    static var serverPictures: [String: Data] = [:]
+
+    /// What was open when a server was joined here, by the server's
+    /// address: where Exit goes back to while a step blocks.
+    static var cameFrom: [String: CameFrom] = [:]
+
+    enum CameFrom {
+        /// Another server or computer.
+        case connection(String)
+        /// None: the first screen, or a Happy account.
+        case nothing
+    }
 
     struct Shown: Equatable {
         var gate: String
@@ -69,8 +105,44 @@ final class OnboardingFlow {
         watch = session.watchOnboarding { [weak self] in self?.follow($0) }
     }
 
+    /// Home is about to show: one whose flow will show a step (as
+    /// onboarding stands, cached or read) is covered first, in the same
+    /// frame, by the gradient the flow opens on, over the window's other
+    /// views (home's toolbar too), until the flow is presented over it when
+    /// home has appeared; given up within a second whatever happens.
+    func homeWillAppear() {
+        guard !appeared else { return }
+        appeared = true
+        guard navigation == nil, let onboarding = session.onboarding, plan(onboarding).current != nil, let home else { return }
+        guard let host = home.view.window ?? home.navigationController?.view ?? home.view else { return }
+        let cover = GrainGradientView(palette: StartViewController.Colors.grain)
+        cover.frame = host.bounds
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cover.layer.zPosition = 1000
+        cover.accessibilityIdentifier = "onboarding-cover"
+        host.addSubview(cover)
+        self.cover = cover
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            self?.uncover(animated: true)
+        }
+    }
+
     /// Home came back on screen: a flow it couldn't show then shows now.
-    func homeAppeared() { follow(session.onboarding) }
+    func homeAppeared() {
+        if let cover, let window = home?.view.window, cover.superview !== window {
+            cover.frame = window.bounds
+            window.addSubview(cover)
+        }
+        follow(session.onboarding)
+    }
+
+    private func uncover(animated: Bool) {
+        guard let cover else { return }
+        self.cover = nil
+        guard animated else { return cover.removeFromSuperview() }
+        UIView.animate(withDuration: 0.25, animations: { cover.alpha = 0 }, completion: { _ in cover.removeFromSuperview() })
+    }
 
     private func plan(_ onboarding: Onboarding) -> OnboardingPlan {
         OnboardingPlan(onboarding, passed: profiledHere ? passed.union(["profile"]) : passed, pinned: pinned)
@@ -78,9 +150,11 @@ final class OnboardingFlow {
 
     private func follow(_ onboarding: Onboarding?) {
         guard let onboarding, !finishing else { return }
+        givePicture(onboarding)
         let plan = plan(onboarding)
         guard let gate = plan.current, let stance = plan.stance else {
             if navigation != nil || joinedHere && !landing { return finish(plan) }
+            uncover(animated: true)
             return completeQuietly(onboarding, plan: plan)
         }
         let next = Shown(gate: gate.id, stance: stance, done: plan.currentDone)
@@ -101,7 +175,8 @@ final class OnboardingFlow {
     }
 
     /// Back to the step before (desktop's Back) on all but the first; Save
-    /// and exit while nothing blocks the person.
+    /// and exit while nothing blocks the person, Exit (`leaveServer`) while
+    /// something does: never a step with no way out.
     @discardableResult
     private func dressed(_ screen: UIViewController, plan: OnboardingPlan) -> UIViewController {
         screen.navigationItem.hidesBackButton = true
@@ -117,18 +192,40 @@ final class OnboardingFlow {
         } else {
             screen.navigationItem.leftBarButtonItem = nil
         }
-        if plan.blocked {
-            screen.navigationItem.rightBarButtonItem = nil
-        } else if screen.navigationItem.rightBarButtonItem == nil {
-            let exit = UIBarButtonItem(title: Strings.CloudOnboarding.exit, primaryAction: UIAction { [weak self] _ in
+        let leaves = plan.blocked
+        if screen.navigationItem.rightBarButtonItem?.accessibilityIdentifier != (leaves ? "onboarding-leave" : "onboarding-exit") {
+            let exit = UIBarButtonItem(title: leaves ? Strings.CloudOnboarding.leave : Strings.CloudOnboarding.exit, primaryAction: UIAction { [weak self] _ in
                 guard let self else { return }
                 later = true
-                close()
+                if leaves { leaveServer() } else { close() }
             })
-            exit.accessibilityIdentifier = "onboarding-exit"
+            exit.accessibilityIdentifier = leaves ? "onboarding-leave" : "onboarding-exit"
             screen.navigationItem.rightBarButtonItem = exit
         }
         return screen
+    }
+
+    /// Out of a server whose steps block the person (it does nothing for
+    /// them meanwhile): back to what was open when it was joined here, else
+    /// another server or computer here, else where the app starts (a Happy
+    /// account, or the first screen). Its steps show again whenever it is
+    /// opened again.
+    private func leaveServer() {
+        let accounts = context.account
+        let connections = accounts.agentConnections
+        let others = connections.accounts.filter { $0.id != id && !$0.revoked }
+        let came = server.flatMap { Self.cameFrom[$0] }
+        let next: String? = switch came {
+        case .connection(let previous)?: others.first { $0.id == previous }?.id ?? others.first?.id
+        case .nothing?: nil
+        case nil: others.first?.id
+        }
+        close {
+            Task { @MainActor in
+                if let next { try? await accounts.switchAccount(to: next) }
+                else { await accounts.setShowsAgentConnections(false) }
+            }
+        }
     }
 
     /// Leaves the step on screen for the next one; what the server says
@@ -153,8 +250,8 @@ final class OnboardingFlow {
         self.navigation = navigation
         self.shown = shown
         // Over the whole of home at once: slid up or faded in, home's header
-        // shows with it on the way.
-        home.present(navigation, animated: false)
+        // shows with it on the way. The cover goes once it is under.
+        home.present(navigation, animated: false) { [weak self] in self?.uncover(animated: false) }
     }
 
     /// `screen` in the place of the one on top, coming in as a push; a
@@ -309,22 +406,37 @@ final class OnboardingFlow {
     // MARK: The finish
 
     /// Nothing is left: onboarding is completed, the flow goes, and someone
-    /// who walked the steps here lands in their own Joy.
+    /// who walked the steps here lands in their own Joy, or its creator in
+    /// the Chief of Staff.
     private func finish(_ plan: OnboardingPlan) {
         finishing = true
-        // A join stays in `joined` until Your Joy opens (`openJoy`), so a
-        // home rebuilt meanwhile (the servers' Continue opens it) lands there.
+        // A join stays in `joined` until it lands (`land`), so a home
+        // rebuilt meanwhile (a row's Open opens it) lands there.
         let walked = !passed.isEmpty || joinedHere
-        if let server { Self.profiled.remove(server) }
+        if let server {
+            Self.profiled.remove(server)
+            Self.cameFrom[server] = nil
+        }
         let session = session
         Task { @MainActor [weak self] in
             await Self.complete(session, legacy: plan.legacy)
             guard let self else { return }
+            uncover(animated: true)
             close { [weak self] in
                 self?.finishing = false
-                if walked { self?.openJoy() }
+                if walked { self?.land() }
             }
         }
+    }
+
+    /// The picture Create your server was given becomes the server's once
+    /// its creator's profile is saved (desktop's order), sent once.
+    private func givePicture(_ onboarding: Onboarding) {
+        guard let server, let picture = Self.serverPictures[server],
+              profiledHere || onboarding.gate("profile")?.status == .done else { return }
+        Self.serverPictures[server] = nil
+        let client = session.client
+        Task { try? await client.setServerPicture(picture, contentType: "image/jpeg") }
     }
 
     /// The server's address, as `joined` and `profiled` keep it.
@@ -359,14 +471,18 @@ final class OnboardingFlow {
         _ = try? await session.readOnboarding()
     }
 
-    /// Your Joy's conversation, pushed over home once the bots say which it
-    /// is (they may still be arriving on a server just joined) and home is
-    /// on top: after a screen presented over it goes (the servers' Continue),
-    /// given up ten seconds on, or once something else is pushed over home.
-    private func openJoy() {
+    /// Where the walk ends: the Chief of Staff's conversation for whoever
+    /// created the server here, where they may talk to it; else Your Joy's.
+    /// Pushed over home once the bots say which it is (they may still be
+    /// arriving on a server just joined) and home is on top: after a screen
+    /// presented over it goes, given up ten seconds on, or once something
+    /// else is pushed over home.
+    private func land() {
         guard !landing else { return }
         landing = true
         let session = session, server = server
+        let chief = server.flatMap { Self.created.contains($0) ? session.onboarding?.chiefOfStaff : nil }
+            .flatMap { $0.canTalk ? $0.agentId : nil }
         Task { @MainActor [weak self] in
             var waited = 0
             for _ in 0..<1200 where waited < 20 {
@@ -374,10 +490,10 @@ final class OnboardingFlow {
                 guard let self, let home else { return }
                 if home.presentedViewController == nil, let navigation = home.navigationController {
                     guard navigation.topViewController === home else { break }
-                    if let agentId = session.snapshot.joyAgentId {
+                    if let agentId = chief ?? session.snapshot.joyAgentId {
                         let row = session.snapshot.allRows.first { $0.agentId == agentId } ?? session.home.allRows.first { $0.agentId == agentId }
                         session.warm.tap(agentId)
-                        navigation.pushViewController(ChatViewController(session: session, agentId: agentId, title: row?.label ?? Strings.CloudOnboarding.joy,
+                        navigation.pushViewController(ChatViewController(session: session, agentId: agentId, title: row?.label ?? (agentId == chief ? Strings.CloudOnboarding.chiefOfStaff : Strings.CloudOnboarding.joy),
                                                                          spaceId: row?.spaceId, intro: nil), animated: true)
                         break
                     }
@@ -385,7 +501,10 @@ final class OnboardingFlow {
                 }
                 try? await Task.sleep(for: .milliseconds(500))
             }
-            if let server { Self.joined.remove(server) }
+            if let server {
+                Self.joined.remove(server)
+                Self.created.remove(server)
+            }
         }
     }
 

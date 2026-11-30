@@ -46,12 +46,11 @@ class CloudServersDeviceShots {
                 CloudScreen(
                     state = CloudAccountState.SignedIn, servers = servers, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
                     onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") },
-                    onReload = {}, onJoinServer = {}, onContinue = {}, onSignOut = {}, onBack = {},
+                    onReload = {}, onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {},
                 )
             }
         }
         rule.onNodeWithText("You can join").assertExists()
-        rule.onNodeWithText("New server setup currently only works on desktop.").assertExists()
         shot("join-a-server")
     }
 

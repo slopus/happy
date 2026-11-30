@@ -54,8 +54,8 @@ class CloudWelcomeDeviceShots {
                     signInWithPassword = { _, _ -> PasswordSignIn.Wrong },
                     onReload = {},
                     onJoinServer = {},
-                    onContinue = {},
                     onSignOut = {},
+                    onCreate = {},
                     onBack = {},
                 )
             }
@@ -102,8 +102,8 @@ class CloudWelcomeBusyDeviceShots {
                             signInWithPassword = { _, _ -> PasswordSignIn.Wrong },
                             onReload = {},
                             onJoinServer = {},
-                            onContinue = {},
                                     onSignOut = {},
+                                    onCreate = {},
                             onBack = {},
                         )
                     }

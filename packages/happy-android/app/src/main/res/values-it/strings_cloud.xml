@@ -5,15 +5,16 @@
 -->
 <resources>
     <string name="cloud_connect_row">Connetti a Happy Cloud</string>
-    <string name="cloud_needs_computer">Happy Cloud esegue solo agenti. Per questo serve un computer.</string>
     <string name="cloud_title">Happy Cloud</string>
     <string name="cloud_role_owner">Proprietario</string>
     <string name="cloud_role_member">Membro</string>
     <string name="cloud_create">Crea il tuo server</string>
     <string name="cloud_create_detail">Dai un nome al nuovo server del tuo team. Puoi sempre chiedere a Joy, il tuo assistente, di cambiarlo più tardi.</string>
     <string name="cloud_create_button">Crea</string>
+    <string name="cloud_create_set_picture">Imposta avatar del server</string>
+    <string name="cloud_create_change_picture">Cambia avatar del server</string>
     <string name="cloud_join_button">Unisciti</string>
-    <string name="cloud_name_placeholder">nome</string>
+    <string name="cloud_name_placeholder">acme</string>
     <string name="cloud_name_rules">Da 3 a 32 lettere minuscole, cifre o trattini, senza trattino all\'inizio o alla fine.</string>
     <string name="cloud_name_checking">Verifica…</string>
     <string name="cloud_name_available">%1$s è disponibile.</string>
@@ -25,7 +26,6 @@
     <string name="cloud_session_expired">L\'accesso a Happy Cloud è terminato. Accedi di nuovo per aprire, creare o unirti a un server. I server già su questo telefono restano connessi.</string>
     <string name="cloud_sign_out">Esci da Happy Cloud</string>
     <string name="cloud_members">Membri</string>
-    <string name="cloud_members_sign_in">Accedi a Happy Cloud per vedere chi c\'è su questo server.</string>
     <string name="cloud_leave">Lascia il server</string>
     <string name="cloud_leave_confirm_title">Lasciare %1$s?</string>
     <string name="cloud_leave_confirm_message">Perderai i suoi agenti e le sue attività su tutti i dispositivi. Puoi tornare con un nuovo link di invito.</string>
@@ -48,7 +48,6 @@
     <string name="cloud_slide_source_title">Open source privato</string>
     <string name="cloud_slide_source_body">Condividiamo ogni riga di Happy Cloud con clienti selezionati e aziende di sicurezza perché la esaminino.</string>
     <string name="cloud_servers_detail">Apri un server o unisciti a uno in cui è presente il tuo account.</string>
-    <string name="cloud_server_joined">Unito</string>
     <string name="cloud_server_join_label">Unisciti a %1$s</string>
     <string name="cloud_create_first_detail">Dai un nome al primo server del tuo team. Puoi sempre chiedere a Joy, il tuo assistente, di cambiarlo più tardi.</string>
     <string name="cloud_sign_in_apple">Accedi con Apple</string>
@@ -113,7 +112,6 @@
     <string name="cloud_open_button">Apri</string>
     <string name="cloud_server_open_label">Apri %1$s</string>
     <string name="cloud_create_own">Crea il tuo</string>
-    <string name="cloud_create_desktop_only">Per ora puoi configurare un nuovo server solo dal computer.</string>
     <string name="cloud_last_used">Ultimo usato</string>
     <string name="cloud_forget">Dimentica</string>
     <string name="cloud_forget_label">Dimentica %1$s</string>

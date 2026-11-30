@@ -1025,6 +1025,7 @@ final class DetailMarkView: UIView {
         if case .glyph = mark { picture.layer.cornerRadius = bounds.width * 0.28 }
         if case .image = mark { picture.layer.cornerRadius = bounds.width * (round ? 0.5 : 0.22) }
         if case .placeholder = mark { picture.layer.cornerRadius = bounds.width * (round ? 0.5 : 0.22) }
+        if case .happy = mark { picture.layer.cornerRadius = bounds.width * 0.22 }
     }
 
     private func apply() {
@@ -1043,7 +1044,8 @@ final class DetailMarkView: UIView {
             seedling.seed = seed
             picture.isHidden = true
         case .happy:
-            picture.image = ClayIconImages.happy
+            picture.contentMode = .scaleAspectFill
+            picture.image = ClayIconImages.chiefOfStaff
         case .clay(let slug):
             picture.image = ClayIconImages.image(slug)
         case .image(let path, let thumbhash):

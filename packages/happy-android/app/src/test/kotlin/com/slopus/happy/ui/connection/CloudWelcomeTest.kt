@@ -74,8 +74,8 @@ class CloudWelcomeTest {
             signInWithPassword = { login, password -> tries += login to password; answers.removeFirst() },
             onReload = {},
             onJoinServer = { taps += "join ${it.name}" },
-            onContinue = { taps += "continue" },
             onSignOut = { taps += "signOut" },
+            onCreate = { taps += "create" },
             onBack = { taps += "back" },
             email = email,
             onOpenServer = { taps += "open ${it.name}" },
@@ -119,7 +119,8 @@ class CloudWelcomeTest {
         }
         val order = buttons.map { (tag, label) -> rule.node(tag).assert(hasAnyDescendant(hasText(label))).bounds }
         for (i in 1 until order.size) assertDp("${buttons[i].second} 12 under the one before", order[i - 1].bottom + 12.dp, order[i].top)
-        assertDp("email 24 above the bottom", (891 - 24).dp, order.last().bottom)
+        // Under it, the last sign-in's row has its room whether or not there is one: 8, then a button's 44.
+        assertDp("email over the last sign-in's room, 24 above the bottom", (891 - 24 - 44 - 8).dp, order.last().bottom)
         rule.onNodeWithText("Continue").assertDoesNotExist()
         rule.onNodeWithText("Other ways", substring = true).assertDoesNotExist()
         for ((_, label) in buttons) rule.onNodeWithText(label).performClick()
@@ -237,7 +238,7 @@ class CloudWelcomeTest {
     /**
      * Your servers: who is signed in, with Use another account; the servers
      * already in the app with Open, then those to join with Join; Create
-     * your own off, saying why; no invite code, invites being links.
+     * your own; no invite code, invites being links.
      */
     @Test
     fun yourServers() {
@@ -250,23 +251,24 @@ class CloudWelcomeTest {
         rule.node(CloudTags.PRIMARY).assertDoesNotExist()
         rule.onNodeWithContentDescription("Join Acme").performClick()
         rule.onNodeWithContentDescription("Open beta").performClick()
-        rule.node(CloudTags.CREATE).performScrollTo().assertIsNotEnabled()
-        rule.onNodeWithText("New server setup currently only works on desktop.").assertExists()
+        rule.node(CloudTags.CREATE).performScrollTo().performClick()
         // Invites are links, accepted on the web.
         rule.onNodeWithText("Join with an invite").assertDoesNotExist()
         rule.onNodeWithText("Use another account").performScrollTo().performClick()
         // Back leaves the account, so the welcome can use another.
         rule.node(HeaderTags.LEFT).performClick()
-        assertEquals(listOf("join acme", "open beta", "signOut", "signOut"), taps)
+        assertEquals(listOf("join acme", "open beta", "create", "signOut", "signOut"), taps)
     }
 
+    /** A server joined here moves up to the app's, with Open: no Continue. */
     @Test
-    fun aJoinedServerReadsJoinedAndContinueTakesYouIn() {
+    fun aJoinedServerOpensFromItsRow() {
         screen(CloudAccountState.SignedIn, servers = listOf(acme, beta), joins = mapOf("s2" to CloudJoin.Joined))
-        rule.onNodeWithText("Joined").assertExists()
+        rule.onNodeWithText("In this app").assertExists()
         rule.onNodeWithContentDescription("Join beta").assertDoesNotExist()
-        rule.node(CloudTags.PRIMARY).performClick()
-        assertEquals(listOf("continue"), taps)
+        rule.node(CloudTags.PRIMARY).assertDoesNotExist()
+        rule.onNodeWithContentDescription("Open beta").performClick()
+        assertEquals(listOf("open beta"), taps)
     }
 
     /** While one joins, the others wait, Open waits, and Back stays. */

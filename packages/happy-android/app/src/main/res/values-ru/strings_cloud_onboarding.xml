@@ -52,6 +52,7 @@
     <string name="cloud_onboarding_notifications_unsupported">Эта сборка Happy не может получать уведомления этого сервера. Установите Happy из Google Play.</string>
     <string name="cloud_onboarding_notifications_failed">Не удалось включить уведомления. Попробуйте ещё раз.</string>
     <string name="cloud_onboarding_save_exit">Сохранить и выйти</string>
+    <string name="cloud_onboarding_leave">Выйти</string>
     <string name="cloud_onboarding_waiting_body_owner">Прежде чем вы сможете начать, владелец сервера должен завершить шаг «%1$s». Сообщите владельцу, что вы здесь. Страница продолжит сама, когда всё будет готово.</string>
     <string name="cloud_onboarding_waiting_body_one">Прежде чем вы сможете начать, нужно завершить шаг «%2$s». Это может сделать %1$s — сообщите, что вы здесь. Страница продолжит сама, когда всё будет готово.</string>
     <string name="cloud_onboarding_waiting_body_owners">Прежде чем вы сможете начать, нужно завершить шаг «%2$s». Это может сделать %1$s — сообщите владельцу, что вы здесь. Страница продолжит сама, когда всё будет готово.</string>

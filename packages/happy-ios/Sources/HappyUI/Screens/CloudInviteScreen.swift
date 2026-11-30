@@ -140,7 +140,9 @@ final class CloudInviteViewController: CloudStageViewController {
             view.layer.cornerRadius = side / 2
         }
         spinner.color = StartViewController.Colors.text
-        for subview in [picture, spinner, inviterPicture, inviter, status] as [UIView] { content.addSubview(subview) }
+        // The server's picture over the title, in the art's place.
+        for subview in [picture, spinner] as [UIView] { scroll.addSubview(subview) }
+        for subview in [inviterPicture, inviter, status] as [UIView] { content.addSubview(subview) }
         apply()
         switch phase {
         case .loading: load()
@@ -445,10 +447,15 @@ final class CloudInviteViewController: CloudStageViewController {
         super.viewDidLayoutSubviews()
     }
 
+    override var artSide: CGFloat { CloudInviteLayout.Metrics.picture }
+
+    override func layoutArt(_ art: CGRect, caption: CGRect) {
+        picture.setLayoutFrame(art)
+        spinner.setLayoutFrame(art)
+    }
+
     override func layoutContent() {
         let layout = layout(width: content.bounds.width)
-        picture.setLayoutFrame(layout.picture)
-        spinner.setLayoutFrame(layout.picture)
         inviterPicture.setLayoutFrame(layout.inviterPicture)
         inviter.setLayoutFrame(layout.inviterLabel)
         status.setLayoutFrame(layout.status)

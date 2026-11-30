@@ -52,6 +52,7 @@
     <string name="cloud_onboarding_notifications_unsupported">このビルドの Happy ではこのサーバーの通知を受け取れません。Google Play から Happy を入手してください。</string>
     <string name="cloud_onboarding_notifications_failed">通知をオンにできませんでした。もう一度お試しください。</string>
     <string name="cloud_onboarding_save_exit">保存して終了</string>
+    <string name="cloud_onboarding_leave">終了</string>
     <string name="cloud_onboarding_waiting_body_owner">始めるには、このサーバーのオーナーが「%1$s」を完了する必要があります。オーナーにあなたが待っていることを知らせてください。完了すると、このページは自動的に進みます。</string>
     <string name="cloud_onboarding_waiting_body_one">始めるには、%1$s さんが「%2$s」を完了する必要があります。あなたが待っていることを知らせてください。完了すると、このページは自動的に進みます。</string>
     <string name="cloud_onboarding_waiting_body_owners">始めるには、%1$s が「%2$s」を完了する必要があります。オーナーにあなたが待っていることを知らせてください。完了すると、このページは自動的に進みます。</string>

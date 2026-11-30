@@ -24,8 +24,8 @@ final class Session {
     /// open Settings.
     private(set) weak var context: AppContext?
     /// What the server still wants of the person (`GET /v0/onboarding`),
-    /// read on a cloud server only, and again on the events it names; nil
-    /// until read.
+    /// read on a cloud server only, and again on the events it names; until
+    /// read, what it last answered on this phone (`OnboardingCache`), else nil.
     private(set) var onboarding: Onboarding?
     private var onboardingWatchers: [UUID: (Onboarding?) -> Void] = [:]
     private var cloudFollowing: Task<Void, Never>?
@@ -185,6 +185,7 @@ final class Session {
         placeholderSeed = account.agentConnections.placeholderSeed(for: accountID) ?? accountID
         server = account.agentConnections.server(for: accountID)
         isCloud = HappyCloud.isCloud(server)
+        if isCloud, let server { onboarding = OnboardingCache.read(server) }
         self.engine = engine
         self.localSettings = account.localSettings
         let client = engine.client
@@ -314,8 +315,7 @@ final class Session {
             Task { [weak self] in
                 switch part {
                 case .onboarding:
-                    let read = try? await client.onboarding()
-                    if let read, read != self?.onboarding { self?.adopt(read) }
+                    if let read = try? await client.onboardingAnswer() { self?.took(read) }
                 case .permissions:
                     // A failed read keeps what was read: a dropped link
                     // isn't a permission taken away, and nothing is shown it
@@ -354,14 +354,21 @@ final class Session {
     /// read keeps what was read and throws.
     @discardableResult
     func readOnboarding() async throws -> Onboarding {
-        let read = try await client.onboarding()
+        let read = try await client.onboardingAnswer()
         took(read)
-        return read
+        return read.onboarding
     }
 
-    /// Onboarding as a route answered it (a skip).
+    /// Onboarding as a route answered it (a skip): read again for the
+    /// cache, which keeps only what `GET` answers.
     func took(_ onboarding: Onboarding) {
         if onboarding != self.onboarding { adopt(onboarding) }
+        read([.onboarding])
+    }
+
+    private func took(_ read: (onboarding: Onboarding, body: Data)) {
+        if let server { OnboardingCache.keep(read.body, for: server) }
+        if read.onboarding != onboarding { adopt(read.onboarding) }
     }
 
     private func adopt(_ permissions: Permissions) {

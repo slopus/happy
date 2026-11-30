@@ -58,6 +58,7 @@
     <string name="cloud_onboarding_notifications_unsupported">This build of Happy can\'t get this server\'s notifications. Get Happy from Google Play.</string>
     <string name="cloud_onboarding_notifications_failed">Couldn\'t turn on notifications. Try again.</string>
     <string name="cloud_onboarding_save_exit">Save and exit</string>
+    <string name="cloud_onboarding_leave">Exit</string>
     <string name="cloud_onboarding_waiting_body_owner">An owner of this server needs to finish “%1$s” before you can start. Let an owner know you’re here. This page moves on by itself once it’s done.</string>
     <string name="cloud_onboarding_waiting_body_one">%1$s needs to finish “%2$s” before you can start. Let them know you’re here. This page moves on by itself once it’s done.</string>
     <string name="cloud_onboarding_waiting_body_owners">%1$s needs to finish “%2$s” before you can start. Let an owner know you’re here. This page moves on by itself once it’s done.</string>

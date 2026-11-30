@@ -18,11 +18,11 @@ class CloudEmailStepViewController: CloudStageViewController, CloudSignInStep, U
     var now: () -> Date = Date.init
     private var ticker: Task<Void, Never>?
 
-    init(context: AppContext, http: any HTTPTransport, field: CloudField, title: String, body: String, primary: String, secondary: String? = nil,
+    init(context: AppContext, http: any HTTPTransport, scene: StateScene, field: CloudField, title: String, body: String, primary: String, secondary: String? = nil,
          tertiary: String? = nil) {
         self.http = http
         self.field = field
-        super.init(context: context, scene: nil, title: title, body: body, primary: primary, secondary: secondary, tertiary: tertiary)
+        super.init(context: context, scene: scene, title: title, body: body, primary: primary, secondary: secondary, tertiary: tertiary)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -91,7 +91,7 @@ final class CloudEmailViewController: CloudEmailStepViewController {
 
     /// `email` fills the field in: the last sign-in's (`CloudLastSignIn`).
     init(context: AppContext, http: any HTTPTransport, email: String? = nil) {
-        super.init(context: context, http: http, field: CloudField(prefix: nil, placeholder: Strings.CloudEmail.emailPlaceholder),
+        super.init(context: context, http: http, scene: .closedLock, field: CloudField(prefix: nil, placeholder: Strings.CloudEmail.emailPlaceholder),
                    title: Strings.CloudEmail.emailTitle, body: Strings.CloudEmail.emailMessage, primary: Strings.CloudEmail.send)
         field.text.text = email
     }
@@ -170,7 +170,7 @@ final class CloudEmailCodeViewController: CloudEmailStepViewController {
     init(context: AppContext, email: String, http: any HTTPTransport, sentAt: Date) {
         self.email = email
         resendAt = sentAt.addingTimeInterval(Self.resendInterval)
-        super.init(context: context, http: http, field: CloudField(prefix: nil, placeholder: Strings.CloudEmail.codePlaceholder),
+        super.init(context: context, http: http, scene: .tickets, field: CloudField(prefix: nil, placeholder: Strings.CloudEmail.codePlaceholder),
                    title: Strings.CloudEmail.codeTitle, body: Strings.CloudEmail.codeMessage(email), primary: Strings.CloudEmail.verify,
                    secondary: Strings.CloudEmail.resend, tertiary: Strings.CloudEmail.changeEmail)
     }

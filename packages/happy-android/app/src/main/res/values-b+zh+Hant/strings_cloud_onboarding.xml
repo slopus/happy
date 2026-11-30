@@ -52,6 +52,7 @@
     <string name="cloud_onboarding_notifications_unsupported">此版本的 Happy 無法接收此伺服器的通知。請從 Google Play 取得 Happy。</string>
     <string name="cloud_onboarding_notifications_failed">無法開啟通知，請重試。</string>
     <string name="cloud_onboarding_save_exit">儲存並結束</string>
+    <string name="cloud_onboarding_leave">結束</string>
     <string name="cloud_onboarding_waiting_body_owner">此伺服器的擁有者需要先完成「%1$s」，你才能開始。請告訴擁有者你已在這裡。完成後，此頁面會自動繼續。</string>
     <string name="cloud_onboarding_waiting_body_one">%1$s 需要先完成「%2$s」，你才能開始。請告訴對方你已在這裡。完成後，此頁面會自動繼續。</string>
     <string name="cloud_onboarding_waiting_body_owners">%1$s 需要先完成「%2$s」，你才能開始。請告訴擁有者你已在這裡。完成後，此頁面會自動繼續。</string>
