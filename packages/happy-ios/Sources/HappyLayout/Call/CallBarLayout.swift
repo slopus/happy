@@ -120,12 +120,15 @@ public struct CallBarLayout: Equatable, Sendable {
         return height
     }
 
-    /// What the window's content is left with under the bar: its frame
-    /// starts at the bar's foot, so the navigation bar lays itself out
-    /// there, and the safe area's top the bar has taken is no longer the
-    /// content's to keep clear.
-    public static func content(in bounds: CGRect, barHeight: CGFloat) -> CGRect {
-        CGRect(x: bounds.minX, y: bounds.minY + barHeight, width: bounds.width, height: max(0, bounds.height - barHeight))
+    /// What the window's content adds to the top of its safe area while the
+    /// bar shows, so its safe area ends at the bar's foot and the navigation
+    /// bar lays itself out there: the bar's height past the window's own
+    /// safe area. The content keeps the whole window, so nothing but its
+    /// top edge moves; a frame starting at the bar's foot instead took the
+    /// whole status bar out of its safe area and its height with it, and
+    /// every screen re-laid out from both ends.
+    public static func contentTopInset(barHeight: CGFloat, safeTop: CGFloat) -> CGFloat {
+        max(0, barHeight - safeTop)
     }
 }
 

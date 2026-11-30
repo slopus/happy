@@ -459,7 +459,9 @@ final class CallController {
     /// microphone, provider or grant (`HAPPY_CALL_FIXTURE`), or `cycle`
     /// through them all and out again. Never a call.
     func showFixture(_ name: String, from controller: UIViewController) {
-        guard let shell = controller.view.window?.rootViewController as? ShellViewController else { return }
+        // Home may be under a screen pushed meanwhile (`HAPPY_CALL_DELAY`): its window is the scene's.
+        let window = controller.view.window ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        guard let shell = window?.rootViewController as? ShellViewController else { return }
         close()
         self.shell = shell
         let since = Date().timeIntervalSince1970 - 42

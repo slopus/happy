@@ -468,7 +468,10 @@ final class SidebarList: UIView {
         contentInsets = insets
         edge.contentInset = insets
         resizeList()
-        list.applyChanges(newSize: band.width > 0 ? band.size : nil, newInsets: .init(top: insets.top, bottom: insets.bottom), anchorMode: keepsTop ? .automatic : .preserveVisibleContent, compensatesInsetChange: keepsTop, transition: .none)
+        // UltraList never moves inside a UIView animation: inside one (the
+        // call's bar coming or going) the rows go on its time, with the bar.
+        let duration = UIView.inheritedAnimationDuration
+        list.applyChanges(newSize: band.width > 0 ? band.size : nil, newInsets: .init(top: insets.top, bottom: insets.bottom), anchorMode: keepsTop ? .automatic : .preserveVisibleContent, compensatesInsetChange: keepsTop, transition: duration > 0 ? .easeInOut(duration) : .none)
         mirror()
     }
 

@@ -7,7 +7,7 @@ import XCTest
 
 /// The call's bar takes the status bar's place as Telegram's does: as tall
 /// as the status bar, never under 40, 12 more below a notch and 20 more
-/// around the island, upright; the content under it starts at its foot.
+/// around the island, upright; the content's safe area ends at its foot.
 final class CallBarLayoutTests: XCTestCase {
     private let title = CGSize(width: 40, height: 16)
     private let subtitle = CGSize(width: 30, height: 16)
@@ -44,10 +44,15 @@ final class CallBarLayoutTests: XCTestCase {
         XCTAssertEqual(CallBarLayout.TopEdge.from(safeTop: 62), .island)
     }
 
-    func testTheContentStartsAtTheBarsFoot() {
-        let bounds = CGRect(x: 0, y: 0, width: 390, height: 844)
-        XCTAssertEqual(CallBarLayout.content(in: bounds, barHeight: 59), CGRect(x: 0, y: 59, width: 390, height: 785))
-        XCTAssertEqual(CallBarLayout.content(in: bounds, barHeight: 0), bounds)
+    /// The content keeps the whole window; only its safe area's top moves,
+    /// to the bar's foot: past a notch's 47 by the bar's 12 more, on a
+    /// phone on its side by the whole bar, and never upward.
+    func testTheContentsSafeAreaEndsAtTheBarsFoot() {
+        XCTAssertEqual(CallBarLayout.contentTopInset(barHeight: 59, safeTop: 47), 12)
+        XCTAssertEqual(CallBarLayout.contentTopInset(barHeight: 79, safeTop: 59), 20)
+        XCTAssertEqual(CallBarLayout.contentTopInset(barHeight: 22, safeTop: 0), 22)
+        XCTAssertEqual(CallBarLayout.contentTopInset(barHeight: 40, safeTop: 24), 16)
+        XCTAssertEqual(CallBarLayout.contentTopInset(barHeight: 40, safeTop: 50), 0)
     }
 
     func testButtonsKeepInsideTheSafeSidesAndLongWordsGiveWay() {

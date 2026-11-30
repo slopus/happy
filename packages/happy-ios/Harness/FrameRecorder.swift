@@ -44,8 +44,10 @@ final class FrameRecorder: NSObject {
         let size = CGSize(width: bounds.width, height: top.map { min($0, bounds.height) } ?? bounds.height)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
+        // Every window of the scene, bottom first: the call's bar has its own (`CallBarWindow`).
+        let windows = (window.windowScene?.windows ?? [window]).filter { !$0.isHidden }.sorted { $0.windowLevel < $1.windowLevel }
         let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            window.drawHierarchy(in: bounds, afterScreenUpdates: false)
+            for each in windows { each.drawHierarchy(in: each.convert(each.bounds, to: window), afterScreenUpdates: false) }
         }
         guard let data = image.jpegData(compressionQuality: 0.8) else { return }
         // Named by its time in milliseconds, so a slow frame keeps its place.
