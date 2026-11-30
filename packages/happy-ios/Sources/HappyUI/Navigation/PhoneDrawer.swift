@@ -138,6 +138,7 @@ final class PhoneDrawer: NSObject {
 
     private func detach() {
         container.removeFromSuperview()
+        fitToolbar()
         edge.view?.removeGestureRecognizer(edge)
         home.onRows = nil
     }
@@ -172,6 +173,9 @@ final class PhoneDrawer: NSObject {
         settle(open: true, animated: animated, velocity: 0)
     }
 
+    /// Out, or on its way: Home's toolbar waits (`HomeToolbar`).
+    var isOut: Bool { !container.isHidden }
+
     func close(animated: Bool = true) {
         guard !container.isHidden else { return }
         settle(open: false, animated: animated, velocity: 0)
@@ -190,6 +194,9 @@ final class PhoneDrawer: NSObject {
         container.layer.zPosition = Self.depth
         host.bringSubviewToFront(container)
         container.isHidden = false
+        // Its floating toolbar takes the touches under it whatever the
+        // depth (the drawer's Settings, over Home's search): away while out.
+        fitToolbar()
         layOut()
         list.selectedRowId = shownId
         foot.selectedRowId = shownId
@@ -228,7 +235,10 @@ final class PhoneDrawer: NSObject {
         let target: CGFloat = open ? 1 : 0
         let done = { [weak self] (_: Bool) in
             guard let self, progress == target else { return }
-            if !open { container.isHidden = true }
+            if !open {
+                container.isHidden = true
+                fitToolbar()
+            }
             UIAccessibility.post(notification: .screenChanged, argument: open ? switcher.view : nil)
         }
         guard animated, !UIAccessibility.isReduceMotionEnabled else {
@@ -242,6 +252,12 @@ final class PhoneDrawer: NSObject {
                        options: [.allowUserInteraction, .beginFromCurrentState]) {
             self.set(progress: target)
         } completion: { finished in done(finished) }
+    }
+
+    /// The toolbar as the screen under it wants it, now the drawer is out or in.
+    private func fitToolbar() {
+        guard let top = navigation?.topViewController else { return }
+        HomeToolbar.show(for: top, animated: true)
     }
 
     @objc private func dimTapped() { close() }

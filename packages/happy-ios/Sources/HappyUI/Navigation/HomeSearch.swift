@@ -73,13 +73,20 @@ final class BarSearch: NSObject, UISearchControllerDelegate, UISearchResultsUpda
 @MainActor
 enum HomeToolbar {
     static func show(for host: UIViewController, animated: Bool) {
-        host.navigationController?.setToolbarHidden(host.toolbarItems?.isEmpty != false, animated: animated)
+        guard let navigation = host.navigationController else { return }
+        navigation.setToolbarHidden(hidden(host, in: navigation), animated: animated)
     }
 
     static func leave(_ host: UIViewController, animated: Bool) {
         guard let navigation = host.navigationController, let next = navigation.topViewController,
               next !== host else { return }
-        navigation.setToolbarHidden(next.toolbarItems?.isEmpty != false, animated: animated)
+        navigation.setToolbarHidden(hidden(next, in: navigation), animated: animated)
+    }
+
+    /// None to show, or the drawer out: its floating bar would take the
+    /// touches meant for the drawer under it.
+    private static func hidden(_ host: UIViewController, in navigation: UINavigationController) -> Bool {
+        host.toolbarItems?.isEmpty != false || PhoneDrawer.of(navigation)?.isOut == true
     }
 }
 #endif
