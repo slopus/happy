@@ -431,10 +431,10 @@ final class OnboardingFlow {
             await Self.complete(session, legacy: plan.legacy)
             guard let self else { return }
             uncover(animated: true)
-            close { [weak self] in
-                self?.finishing = false
-                if walked { self?.land() }
-            }
+            // Their conversation goes in under the flow first: the flow
+            // goes off over it, never over home.
+            if walked { await land() }
+            close { [weak self] in self?.finishing = false }
         }
     }
 
@@ -483,37 +483,36 @@ final class OnboardingFlow {
     /// Where the walk ends: the Chief of Staff's conversation for whoever
     /// created the server here, where they may talk to it; else Your Joy's.
     /// Pushed over home once the bots say which it is (they may still be
-    /// arriving on a server just joined) and home is on top: after a screen
-    /// presented over it goes, given up ten seconds on, or once something
-    /// else is pushed over home.
-    private func land() {
+    /// arriving on a server just joined) and home is on top: at once under
+    /// this flow, else after a screen presented over home goes; given up
+    /// ten seconds on, or once something else is pushed over home.
+    private func land() async {
         guard !landing else { return }
         landing = true
-        let session = session, server = server
+        let session = session, server = server, flow = navigation
         let chief = server.flatMap { Self.created.contains($0) ? session.onboarding?.chiefOfStaff : nil }
             .flatMap { $0.canTalk ? $0.agentId : nil }
-        Task { @MainActor [weak self] in
-            var waited = 0
-            for _ in 0..<1200 where waited < 20 {
-                // A home rebuilt has its own flow, which lands instead.
-                guard let self, let home else { return }
-                if home.presentedViewController == nil, let navigation = home.navigationController {
-                    guard navigation.topViewController === home else { break }
-                    if let agentId = chief ?? session.snapshot.joyAgentId {
-                        let row = session.snapshot.allRows.first { $0.agentId == agentId } ?? session.home.allRows.first { $0.agentId == agentId }
-                        session.warm.tap(agentId)
-                        navigation.pushViewController(ChatViewController(session: session, agentId: agentId, title: row?.label ?? (agentId == chief ? Strings.CloudOnboarding.chiefOfStaff : Strings.CloudOnboarding.joy),
-                                                                         spaceId: row?.spaceId, intro: nil), animated: true)
-                        break
-                    }
-                    waited += 1
+        var waited = 0
+        for _ in 0..<1200 where waited < 20 {
+            // A home rebuilt has its own flow, which lands instead.
+            guard let home else { return }
+            let over = home.presentedViewController
+            if over == nil || over === flow, let navigation = home.navigationController {
+                guard navigation.topViewController === home else { break }
+                if let agentId = chief ?? session.snapshot.joyAgentId {
+                    let row = session.snapshot.allRows.first { $0.agentId == agentId } ?? session.home.allRows.first { $0.agentId == agentId }
+                    session.warm.tap(agentId)
+                    navigation.pushViewController(ChatViewController(session: session, agentId: agentId, title: row?.label ?? (agentId == chief ? Strings.CloudOnboarding.chiefOfStaff : Strings.CloudOnboarding.joy),
+                                                                     spaceId: row?.spaceId, intro: nil), animated: over == nil)
+                    break
                 }
-                try? await Task.sleep(for: .milliseconds(500))
+                waited += 1
             }
-            if let server {
-                Self.joined.remove(server)
-                Self.created.remove(server)
-            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        if let server {
+            Self.joined.remove(server)
+            Self.created.remove(server)
         }
     }
 
