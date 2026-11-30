@@ -44,9 +44,9 @@ class CloudMetadataScreenTest {
         )
         rule.setHappyContent { CloudMetadataScreen(CloudMetadataPage.Zones, zones, {}, {}) }
         rule.onNodeWithText("General work\nMay join: All members\nInternet on · Any computer").assertIsDisplayed()
-        rule.onNodeWithText("Restricted zone\nProduction access\nMay join: Ana and Ops\nNo internet · Listed computers only").assertIsDisplayed()
+        rule.onNodeWithText("Restricted security zone\nProduction access\nMay join: Ana and Ops\nNo internet · Listed computers only").assertIsDisplayed()
         // A restricted zone listing nobody yet; a setting the server didn't say is left out.
-        rule.onNodeWithText("Restricted zone\nMay join: No members\nNo computers").assertIsDisplayed()
+        rule.onNodeWithText("Restricted security zone\nMay join: No members\nNo computers").assertIsDisplayed()
         rule.onNodeWithText("Manage on desktop").assertIsDisplayed()
         rule.onNodeWithTag("zone.locked").assertHasNoClickAction()
         assertDp("zone card row width", (379 - 2f / rule.density.density).dp, rule.node("zone.locked").bounds.width)
