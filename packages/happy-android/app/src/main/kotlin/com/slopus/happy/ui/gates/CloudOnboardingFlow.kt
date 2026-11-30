@@ -161,11 +161,13 @@ fun NavGraphBuilder.cloudOnboardingRoutes(graph: AppGraph, nav: NavHostControlle
 
 /**
  * Over home from its first frame when its flow will show a step, as
- * onboarding stands (the server's last answer kept on this phone, or read):
- * the gradient the steps open on, until they have slid over home, so home
- * never shows before them. Never a wait on the network, and never a blank
- * one: a moment on, it says what is opening ([server]). Gone (fading) as
- * soon as there is nothing to show, and within a few seconds whatever happens.
+ * onboarding stands (the server's last answer kept on this phone, or read),
+ * or when it was just joined ([CloudOnboardingJoins]: it lands in Your Joy):
+ * the gradient the steps open on, until they, or Your Joy, have slid over
+ * home, so home never shows before them. Never a wait on the network, and
+ * never a blank one: a moment on, it says what is opening ([server]). Gone
+ * (fading) as soon as there is nothing to show, and within a few seconds
+ * whatever happens; a join's, once its wait for Your Joy is over.
  */
 class CloudOnboardingCover(shown: Boolean, val server: String) {
     var shown by mutableStateOf(shown)
@@ -177,7 +179,8 @@ fun rememberCloudOnboardingCover(graph: AppGraph, connectionId: String?): CloudO
     val source = session?.onboarding
     val now = source?.current?.value
     val plan = now?.let { OnboardingPlan.of(it, emptySet()) }
-    CloudOnboardingCover(plan?.current != null && (!source.later.value || plan.blocked), HappyCloud.handle(session?.server) ?: session?.server.orEmpty())
+    val steps = plan?.current != null && (!source.later.value || plan.blocked)
+    CloudOnboardingCover(steps || session?.server in CloudOnboardingJoins, HappyCloud.handle(session?.server) ?: session?.server.orEmpty())
 }
 
 /** [cover], drawn over everything under it. */
@@ -227,7 +230,8 @@ fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, connectionId:
     val session = remember(connectionId) { connectionId?.let { graph.agentSessions.session(it) } }
     val source = session?.onboarding
     LaunchedEffect(cover, source) {
-        if (source == null) cover.shown = false else delay(COVER_GIVE_UP_MILLIS)
+        // A join's waits as long as its landing may (JOY_WAIT).
+        if (source == null) cover.shown = false else delay(if (session.server in CloudOnboardingJoins) JOY_WAIT + COVER_GIVE_UP_MILLIS else COVER_GIVE_UP_MILLIS)
         cover.shown = false
     }
     if (session == null || source == null) return

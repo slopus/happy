@@ -106,14 +106,17 @@ final class OnboardingFlow {
     }
 
     /// Home is about to show: one whose flow will show a step (as
-    /// onboarding stands, cached or read) is covered first, in the same
-    /// frame, by the gradient the flow opens on, over the window's other
-    /// views (home's toolbar too), until the flow is presented over it when
-    /// home has appeared; given up within a second whatever happens.
+    /// onboarding stands, cached or read), or that was just joined here
+    /// (it lands in Your Joy), is covered first, in the same frame, by the
+    /// gradient the flow opens on, over the window's other views (home's
+    /// toolbar too), until the flow is presented over it when home has
+    /// appeared, or the landing is pushed under it; given up within a
+    /// second whatever happens, or once a join's landing has (`land`).
     func homeWillAppear() {
         guard !appeared else { return }
         appeared = true
-        guard navigation == nil, let onboarding = session.onboarding, plan(onboarding).current != nil, let home else { return }
+        let steps = session.onboarding.map { plan($0).current != nil } ?? false
+        guard navigation == nil, steps || joinedHere, let home else { return }
         guard let host = home.view.window ?? home.navigationController?.view ?? home.view else { return }
         let cover = GrainGradientView(palette: StartViewController.Colors.grain)
         cover.frame = host.bounds
@@ -122,9 +125,11 @@ final class OnboardingFlow {
         cover.accessibilityIdentifier = "onboarding-cover"
         host.addSubview(cover)
         self.cover = cover
+        let limit: Duration = steps ? .seconds(1) : .seconds(12)
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            self?.uncover(animated: true)
+            try? await Task.sleep(for: limit)
+            guard let self else { return UIView.animate(withDuration: 0.25, animations: { cover.alpha = 0 }, completion: { _ in cover.removeFromSuperview() }) }
+            uncover(animated: true)
         }
     }
 
@@ -430,10 +435,10 @@ final class OnboardingFlow {
         Task { @MainActor [weak self] in
             await Self.complete(session, legacy: plan.legacy)
             guard let self else { return }
-            uncover(animated: true)
-            // Their conversation goes in under the flow first: the flow
-            // goes off over it, never over home.
+            // Their conversation goes in under the flow, or the cover, first:
+            // either goes off over it, never over home.
             if walked { await land() }
+            uncover(animated: true)
             close { [weak self] in self?.finishing = false }
         }
     }
@@ -484,8 +489,8 @@ final class OnboardingFlow {
     /// created the server here, where they may talk to it; else Your Joy's.
     /// Pushed over home once the bots say which it is (they may still be
     /// arriving on a server just joined) and home is on top: at once under
-    /// this flow, else after a screen presented over home goes; given up
-    /// ten seconds on, or once something else is pushed over home.
+    /// this flow or the cover, else after a screen presented over home goes;
+    /// given up ten seconds on, or once something else is pushed over home.
     private func land() async {
         guard !landing else { return }
         landing = true
@@ -503,7 +508,7 @@ final class OnboardingFlow {
                     let row = session.snapshot.allRows.first { $0.agentId == agentId } ?? session.home.allRows.first { $0.agentId == agentId }
                     session.warm.tap(agentId)
                     navigation.pushViewController(ChatViewController(session: session, agentId: agentId, title: row?.label ?? (agentId == chief ? Strings.CloudOnboarding.chiefOfStaff : Strings.CloudOnboarding.joy),
-                                                                     spaceId: row?.spaceId, intro: nil), animated: over == nil)
+                                                                     spaceId: row?.spaceId, intro: nil), animated: over == nil && cover == nil)
                     break
                 }
                 waited += 1
