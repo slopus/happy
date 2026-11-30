@@ -431,11 +431,11 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         XCTAssertNil(rig.shell.agentHome)
     }
 
-    /// An iPhone Duo open: home is the split's sidebar, listing every place
-    /// itself, with neither ☰ nor a drawer. Narrowed to one stack (folded)
-    /// the drawer is back; a place it made the root, widened again, opens
-    /// beside home in the main panel, without ☰.
-    func testAsTheSplitsSidebarHomeListsEveryPlaceAndHasNoDrawer() async throws {
+    /// An iPhone Duo open: home is the split's sidebar, the drawer's places
+    /// and home's chats in one list, with neither ☰ nor a drawer. Narrowed
+    /// to one stack (folded) the drawer is back; a place it made the root,
+    /// widened again, opens beside home in the main panel, without ☰.
+    func testAsTheSplitsSidebarHomeIsTheDrawerAndHomeInOneList() async throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "the drawer is an iPhone's")
         let rig = try await rig(splits: true)
         let shell = rig.shell
@@ -452,10 +452,16 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         // sidebar is put away over the main panel.
         try await wait("home in the sidebar") { shell.sidebar.viewControllers.first === home }
         XCTAssertTrue(shell.sidebar.traitCollection.isSidebarColumn)
-        try await wait("every place listed") { self.drawn(homeList).contains("direct:artifacts") && self.drawn(homeList).contains("direct:pipelines") }
+        // One list: the drawer's places and Surfaces, then the bots and
+        // tasks the phone's home lists, as the drawer and home would.
+        let merged = ["direct:artifacts", "direct:plugins", "direct:pipelines", "drawer:surfaces", "surface:pluggable",
+                      "drawer:chats", "bot:happy", "bot:research", "direct:tasks", "task:ship", "task:notes"]
+        try await wait("the drawer's places, then home") { self.drawn(homeList).filter { $0 != "direct:feed" } == merged }
         XCTAssertNil(PhoneDrawer.of(shell.sidebar))
         XCTAssertNil(PhoneDrawer.of(shell.phone))
         XCTAssertEqual(left(), ["account-switcher"])
+        try await Task.sleep(for: .milliseconds(450))
+        capture(rig.window, "duo-sidebar")
 
         // Narrowed: the phone's home, its drawer and ☰.
         let wide = rig.window.bounds.width
@@ -471,6 +477,8 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         // Artifacts from the drawer, the root; widened, beside home.
         drawer.open(animated: false)
         try await wait("the drawer's rows") { self.drawn(drawer.list).contains("direct:artifacts") }
+        try await Task.sleep(for: .milliseconds(450))
+        capture(rig.window, "duo-folded-drawer")
         drawer.select(try XCTUnwrap(drawer.list.rows.first { $0.id == "direct:artifacts" }))
         try await settled(shell.phone)
         let artifacts = try XCTUnwrap(shell.phone.viewControllers.first as? ArtifactsViewController)
@@ -481,7 +489,8 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         XCTAssertEqual(shell.main.viewControllers, [artifacts])
         XCTAssertNotEqual(artifacts.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "drawer-menu", "no ☰ for a drawer that's gone")
         XCTAssertNil(PhoneDrawer.of(shell.phone))
-        try await wait("every place listed again") { self.drawn(homeList).contains("direct:artifacts") }
+        try await wait("one list again") { self.drawn(homeList).filter { $0 != "direct:feed" } == merged }
+        XCTAssertNil(PhoneDrawer.of(shell.main), "no drawer over the main panel")
         XCTAssertEqual(left(), ["account-switcher"])
 
         // Narrowed again: home, then Artifacts over it, and a drawer on Home.

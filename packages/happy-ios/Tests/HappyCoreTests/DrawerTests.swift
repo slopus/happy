@@ -49,6 +49,26 @@ final class DrawerTests: XCTestCase {
         XCTAssertEqual(home.map(\.id), ["bot:cos", "session:cos-sub", "bot:helper", "direct:tasks", "task:t1"])
     }
 
+    /// As the split's sidebar on an iPhone (a Duo open): the drawer's
+    /// places and Surfaces, a divider, then the home it leaves; no Home row.
+    func testTheSidebarIsTheDrawersPlacesThenHome() throws {
+        let rows = try rows(pipelines: true)
+        let surfaces = SurfaceKinds.chatsAndVaultsEnabled ? ["drawer:surfaces", "surface:vault"] : []
+        XCTAssertEqual(Drawer.sidebar(rows).map(\.id), [
+            "direct:feed", "direct:artifacts", "direct:plugins", "direct:pipelines",
+        ] + surfaces + ["drawer:chats", "bot:cos", "session:cos-sub", "bot:helper", "direct:tasks", "task:t1"])
+    }
+
+    /// No places: home's rows alone, with no divider before them; no home:
+    /// the places alone.
+    func testTheSidebarLeavesNoDividerAtEitherEnd() {
+        let surface = Row(id: "surface:v", nodeId: "surface:v", kind: .space, label: "Files", targetKind: "surface")
+        let task = Row(id: "task:t1", nodeId: "task:t1", kind: .space, label: "Ship", targetKind: "task")
+        XCTAssertEqual(Drawer.sidebar([task]).map(\.id), ["task:t1"])
+        XCTAssertEqual(Drawer.sidebar([surface]).map(\.id), ["surface:v"])
+        XCTAssertEqual(Drawer.sidebar([surface, task]).map(\.id), ["surface:v", "drawer:chats", "task:t1"])
+    }
+
     /// A group with nothing in it leaves no divider of its own.
     func testEmptyGroupsLeaveNoDividers() {
         func separator(_ id: String) -> Row { Row(id: id, nodeId: id, kind: .separator, label: "") }

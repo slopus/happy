@@ -206,8 +206,11 @@ expands through the split's delegate calls, and the stack, a sheet over
 it and the call's bar all stay (`HostedSplitShellTests`).
 
 Folded, home is the iPhone's: ☰ and the drawer (`PhoneDrawer`), its list
-the bots and tasks alone. Open, home is the sidebar, as on an iPad: every
-place in its list, no ☰ and no drawer. A place the drawer made the root
+the bots and tasks alone. Open, home is the sidebar, with no ☰ and no
+drawer: one list of what the two held (`Drawer.sidebar`), the drawer's
+places and Surfaces first, in its order and cards, then the bots and
+tasks. Home's own row isn't there (the list is home), Settings is the
+sidebar's foot, and projects stay out as on the phone; search finds them. A place the drawer made the root
 opens beside home when the Duo opens, and folding again gives home its
 drawer back with that place over it (`HostedPhoneDrawerTests`).
 
