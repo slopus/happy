@@ -205,6 +205,12 @@ same rule. Folding and opening is a resize: the shell collapses and
 expands through the split's delegate calls, and the stack, a sheet over
 it and the call's bar all stay (`HostedSplitShellTests`).
 
+Folded, home is the iPhone's: ☰ and the drawer (`PhoneDrawer`), its list
+the bots and tasks alone. Open, home is the sidebar, as on an iPad: every
+place in its list, no ☰ and no drawer. A place the drawer made the root
+opens beside home when the Duo opens, and folding again gives home its
+drawer back with that place over it (`HostedPhoneDrawerTests`).
+
 
 The shell applies it by giving the split view a compact horizontal size
 class (`traitOverrides`) whenever the window shouldn't split; the split
