@@ -12,14 +12,15 @@ import UIKit
 ///   optional name and a line saying what it is, as desktop asks it
 ///   ("generated if left blank"); a task asks nothing and names itself
 ///   from its first message, as one sent with a blank name always has.
-///   It keeps the bot's room empty, so Task | Bot moves nothing. On a
-///   Happy Cloud server, whose bots its admin bot makes (`offersBot`
-///   false), there is no choice: a task, and no Task | Bot.
+///   It keeps the bot's room empty, so Task | Bot moves nothing. For now
+///   no screen offers a bot (`offersBot` false, Kirill): there is no
+///   choice, a task, and no Task | Bot.
 /// - `.session` (a legacy account): the computer, the project on it, and
 ///   the harness, each row two columns lined up across the rows, what it
 ///   picks and the pick (`NewWorkRowColumns`). Where a computer's Happy
-///   Agent makes bots or tasks, Session | Bot | Task heads it, as home's
-///   dock did: a task asks only the computer, a bot the computer and its
+///   Agent makes tasks, the kinds the caller gives head it (Session | Task
+///   for now; Session | Bot | Task when bots come back), as home's dock
+///   did: a task asks only the computer, a bot the computer and its
 ///   name, which it can't go without. Between the kind and the rows a
 ///   line says what the kind is: a bot's and a task's are `.work`'s words.
 ///   While the kind is a choice the block keeps its tallest kind's room

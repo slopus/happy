@@ -245,8 +245,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         self.previewing = previewing
         self.prefill = previewing ? nil : prefill
         self.newTask = newTask
-        // A Happy Cloud server's bots come from its admin bot: new work is a task.
-        newWorkPanel = newTask == nil || previewing ? nil : NewWorkPanel(mode: .work, offersBot: !(session.isCloud || session.home.botKinds))
+        // No bot is made here for now, on any server (Kirill): new work is a task.
+        newWorkPanel = newTask == nil || previewing ? nil : NewWorkPanel(mode: .work, offersBot: false)
         opensFocused = newTask != nil
         // An ask typed in for the person brings the keyboard up too, so
         // they only have to finish the sentence.

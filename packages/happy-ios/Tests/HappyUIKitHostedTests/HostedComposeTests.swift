@@ -417,8 +417,9 @@ final class HostedComposeTests: XCTestCase {
         panel.kind.sendActions(for: .valueChanged)
     }
 
-    /// Happy Agent beside the computer's Happy CLI: Session | Bot | Task
-    /// heads the empty chat. A task asks the computer alone, takes Happy
+    /// Happy Agent beside the computer's Happy CLI: Session | Task heads
+    /// the empty chat, and no Bot, though this Happy Agent makes bots
+    /// (none is made here for now, Kirill). A task asks the computer alone, takes Happy
     /// Agent's model as picked in the composer, and its first message is
     /// the text sent.
     func testLegacyTaskOnAComputerWithHappyAgent() async throws {
@@ -431,8 +432,9 @@ final class HostedComposeTests: XCTestCase {
         let card = try await composerCard(in: chat)
         let panel = try XCTUnwrap(Self.subview(NewWorkPanel.self, in: chat.view))
         let start = try XCTUnwrap(chat.composeStart)
-        try await until { start.kinds == [.session, .bot, .task] }
-        XCTAssertEqual(panel.sessionKinds, [.session, .bot, .task])
+        try await until { start.kinds == [.session, .task] }
+        XCTAssertEqual(panel.sessionKinds, [.session, .task])
+        XCTAssertEqual((0..<panel.kind.numberOfSegments).compactMap { panel.kind.titleForSegment(at: $0) }, ["Session", "Task"])
         XCTAssertEqual(start.drafts.draft.agentType, .claude)
         XCTAssertFalse(panel.folder.isHidden)
         assertPlaced(panel, in: chat)
@@ -469,10 +471,29 @@ final class HostedComposeTests: XCTestCase {
         try await until { panel.isHidden }
     }
 
-    /// Happy Agent's new work: a task asks no name, so it goes as a blank
-    /// name does, under the magic wand; a bot asks its name and says
-    /// what it is, under the robot. A task says what it is in the name's
-    /// place and keeps a bot's room, so Task | Bot moves nothing.
+    /// Happy Agent's new work as screens make it for now (Kirill): no
+    /// Task | Bot, only a task, which asks no name, under the magic wand.
+    func testNewWorkOffersNoBot() async throws {
+        let scene = try await hostedActiveScene()
+        let window = hostedKeyWindow(in: scene)
+        defer { window.isHidden = true }
+        let panel = NewWorkPanel(mode: .work, offersBot: false)
+        let root = try XCTUnwrap(window.rootViewController?.view)
+        root.addSubview(panel)
+        panel.choice = NewTask.Choice(kind: .bot, name: "Newsletter")
+        panel.place(panel.layout(width: root.bounds.width, top: 100, bottom: 700))
+        XCTAssertTrue(panel.kind.isHidden, "no Task | Bot")
+        XCTAssertEqual(panel.choice, NewTask.Choice(kind: .task, name: ""), "a bot asked for is a task")
+        XCTAssertTrue(panel.name.superview?.isHidden ?? false, "a task asks no name")
+        XCTAssertEqual(panel.artScene, .magicWand)
+        XCTAssertEqual(panel.note.text, Strings.newWorkTaskNote)
+    }
+
+    /// The panel's Task | Bot, kept for when bots come back: a task asks
+    /// no name, so it goes as a blank name does, under the magic wand; a
+    /// bot asks its name and says what it is, under the robot. A task says
+    /// what it is in the name's place and keeps a bot's room, so Task | Bot
+    /// moves nothing.
     func testATaskAsksNoNameAndABotDoes() async throws {
         let scene = try await hostedActiveScene()
         let window = hostedKeyWindow(in: scene)
@@ -532,9 +553,8 @@ final class HostedComposeTests: XCTestCase {
         XCTAssertEqual(panel.choice.name, "", "a task is never named here")
     }
 
-    /// Bot stands under the robot and Task under the magic wand, each
-    /// still as its kind is picked, and played only by a tap; a session
-    /// has none.
+    /// Task stands under the magic wand, still as it is picked, and
+    /// played only by a tap; a session has none.
     func testEachKindStandsUnderItsPicture() async throws {
         let log = SpawnLog()
         let (home, navigation, window, _, _) = try await legacyHome(happyAgent: true, log: log)
@@ -545,12 +565,12 @@ final class HostedComposeTests: XCTestCase {
         _ = try await composerCard(in: chat)
         let panel = try XCTUnwrap(Self.subview(NewWorkPanel.self, in: chat.view))
         let start = try XCTUnwrap(chat.composeStart)
-        try await until { start.kinds == [.session, .bot, .task] }
+        try await until { start.kinds == [.session, .task] }
         XCTAssertNil(panel.artScene, "a session has no picture")
         XCTAssertTrue(panel.art.isHidden)
         let moves = !UIAccessibility.isReduceMotionEnabled
-        var places: [HomeDockKind: [CGRect]] = [:]
-        for (kind, scene) in [(HomeDockKind.bot, StateScene.robot), (.session, nil), (.bot, .robot), (.task, .magicWand)] {
+        var places: [[CGRect]] = []
+        for (kind, scene) in [(HomeDockKind.task, StateScene.magicWand), (.session, nil), (.task, .magicWand)] {
             try pick(kind, in: panel)
             try await until { panel.sessionKind == kind }
             XCTAssertEqual(panel.artScene, scene, "\(kind)")
@@ -567,21 +587,21 @@ final class HostedComposeTests: XCTestCase {
             XCTAssertEqual(art.size, CGSize(width: NewWorkLayout.Metrics.givingWayArt, height: NewWorkLayout.Metrics.givingWayArt), "\(kind): never smaller")
             XCTAssertEqual(art.midX, panel.convert(panel.kind.frame, to: chat.view).midX, accuracy: 0.5, "\(kind): over the kind")
             XCTAssertEqual(panel.kind.frame.minY - panel.art.frame.maxY, NewWorkLayout.Metrics.artToKind, accuracy: 0.5)
-            places[kind] = [panel.frame, panel.art.frame, panel.kind.frame, panel.machine.frame]
+            places.append([panel.frame, panel.art.frame, panel.kind.frame, panel.machine.frame])
         }
-        // A task keeps a bot's name and note as empty room: Bot | Task moves nothing.
-        XCTAssertEqual(places[.task], places[.bot])
+        // Task, Session and Task again: the task comes back where it was.
+        XCTAssertEqual(places.first, places.last)
         // A tap plays it, once.
         panel.art.replay()
         if moves { XCTAssertTrue(panel.art.isAnimating, "a tap plays it") }
     }
 
-    /// A bot needs its name: without one the name field asks for it in
-    /// place (no alert), and the text stays;
-    /// named, it is made on Happy Agent and opens, wearing no face.
-    func testLegacyBotNeedsItsNameAndTakesTheFirstMessage() async throws {
+    /// No bot is made from compose for now (Kirill), though this Happy
+    /// Agent makes them: Bot is never offered, and a bot kept in the draft
+    /// from before is a session again, so Send never makes one.
+    func testLegacyComposeOffersNoBot() async throws {
         let log = SpawnLog()
-        let (home, navigation, window, account, _) = try await legacyHome(happyAgent: true, log: log)
+        let (home, navigation, window, _, _) = try await legacyHome(happyAgent: true, log: log)
         defer { window.isHidden = true }
         home.compose()
         try await settle(navigation)
@@ -589,44 +609,22 @@ final class HostedComposeTests: XCTestCase {
         let card = try await composerCard(in: chat)
         let panel = try XCTUnwrap(Self.subview(NewWorkPanel.self, in: chat.view))
         let start = try XCTUnwrap(chat.composeStart)
-        try await until { start.kinds.contains(.bot) }
-        try pick(.bot, in: panel)
-        try await until { panel.sessionKind == .bot && start.drafts.draft.agentType == .rig }
-        XCTAssertTrue(panel.folder.isHidden)
-        XCTAssertEqual(panel.name.placeholder, "Name your bot")
-        assertPlaced(panel, in: chat)
-        try await until { panel.art.isLoaded }
-        try await Task.sleep(for: .milliseconds(800))
-        keep(window, "legacy-new-work-bot")
+        try await until { start.kinds == [.session, .task] }
+        XCTAssertFalse(start.shownKinds.contains(.bot))
+        XCTAssertFalse(panel.sessionKinds.contains(.bot))
+        keep(window, "legacy-new-work-no-bot")
+
+        start.drafts.setCreatesBot(true)
+        try await until { !start.drafts.createsBot }
+        XCTAssertEqual(start.kind, .session)
+        try await until { panel.sessionKind == .session }
+        XCTAssertTrue(panel.name.superview?.isHidden ?? false, "no bot's name is asked")
 
         card.setText("Plan the release", selection: NSRange(location: 16, length: 0))
         card.delegate?.agentInputCardDidChangeText(card)
         card.delegate?.agentInputCardDidPressSend(card)
-        try await until { panel.name.isFirstResponder }
-        XCTAssertNil(chat.presentedViewController, "asked in place, not in an alert")
-        XCTAssertEqual(panel.validation, "Give the bot a name")
-        XCTAssertEqual(panel.name.attributedPlaceholder?.string, "Give the bot a name")
-        XCTAssertTrue(chat.isComposing)
-        XCTAssertEqual(card.text, "Plan the release", "the text stays to send again")
-        XCTAssertTrue(log.spawned.isEmpty)
-
-        panel.name.text = "Release\nCaptain"
-        panel.name.sendActions(for: .editingChanged)
-        XCTAssertEqual(start.drafts.botName, "Release Captain")
-        XCTAssertEqual(panel.name.text, "Release Captain")
-        let composerView = try XCTUnwrap(Self.subview(SessionComposerView.self, in: chat.view))
-        try await until { !composerView.sending }
-        card.delegate?.agentInputCardDidPressSend(card)
         try await until { !chat.isComposing }
-        XCTAssertNil(chat.presentedViewController, "no face to offer again")
-        XCTAssertEqual(log.spawned.map(\.machineId), [Self.happyAgent])
-        XCTAssertEqual(log.spawned.map(\.happyAgentTarget), [.object(["kind": .string("bot"), "name": .string("Release Captain")])])
-        let store = account.store
-        let outbox = try await Task.detached { try store.pendingOutbox() }.value
-        let first = try XCTUnwrap(outbox.first { $0.sessionId == Self.newSessionId && $0.kind == .message })
-        XCTAssertEqual(first.payload["content"]?["text"]?.stringValue, "Plan the release", "the bot's first message")
-        XCTAssertFalse(start.drafts.createsBot)
-        XCTAssertEqual(start.drafts.botName, "")
+        XCTAssertFalse(log.spawned.contains { $0.happyAgentTarget?["kind"]?.stringValue == "bot" }, "a bot was made")
     }
 
     /// The panel is centred between the bar and the composer when it fits;

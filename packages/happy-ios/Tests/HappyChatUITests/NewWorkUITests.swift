@@ -3,8 +3,8 @@ import XCTest
 /// New work's screen on the grouped home (`-screen groupedHome`), traced
 /// (`HAPPY_COMPOSE_TRACE`): the keyboard comes up with the push and is up
 /// as it ends; a swipe back let go of keeps it up and in the composer; a
-/// finished swipe and Back leave alike; Task or Bot, named or not, is what
-/// the first message makes; and what it will be sits in the middle of the
+/// finished swipe and Back leave alike; new work is a task (no Bot for
+/// now), which the first message makes; and what it will be sits in the middle of the
 /// room between the bar and the composer, keyboard up or down. The legacy
 /// account's compose (`-screen home`) is the same screen: the same push,
 /// swipe and Back, with its computer (only when there are two) and folder
@@ -242,53 +242,28 @@ final class NewWorkUITests: XCTestCase {
         capture("legacy-new-work-studio")
     }
 
-    func testTaskOrBotIsMadeAsChosen() {
+    /// New work is a task, with no Task | Bot: no bot is made here for
+    /// now (Kirill).
+    func testNewWorkIsATaskAndOffersNoBot() {
         launch()
         // A task asks no name: its first message names it.
         compose()
         let name = app.textFields["new-work-name"]
-        XCTAssertTrue(app.segmentedControls["new-work-kind"].waitForExistence(timeout: 5))
+        let art = app.descendants(matching: .any)["new-work-art"]
+        XCTAssertTrue(art.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.segmentedControls["new-work-kind"].exists, "Task | Bot was offered")
+        XCTAssertFalse(app.buttons["Bot"].exists, "Bot was offered")
         XCTAssertFalse(name.exists, "a task asks no name")
         XCTAssertEqual(traced()["responder"], "composer")
+        capture("new-work-task-no-bot")
         composer.typeText("Audit the exports")
         sendWhenStill()
         XCTAssertTrue(app.navigationBars.staticTexts["Audit the exports"].waitForExistence(timeout: 10), "the task wasn't named by its first message")
         XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard went down with the first message")
-        XCTAssertFalse(app.segmentedControls["new-work-kind"].isHittable, "the panel stayed up")
+        XCTAssertFalse(art.isHittable, "the panel stayed up")
         capture("new-work-task")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(row("Audit the exports").waitForExistence(timeout: 10))
-
-        // A bot, unnamed: its first message names it.
-        compose()
-        app.segmentedControls["new-work-kind"].buttons["Bot"].tap()
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
-        XCTAssertEqual(name.value as? String, name.placeholderValue, "the next new work kept the last one's name")
-        capture("new-work-bot")
-        composer.tap()
-        composer.typeText("Watch the release")
-        sendWhenStill()
-        XCTAssertTrue(app.navigationBars.staticTexts["Watch the release"].waitForExistence(timeout: 10), "the bot wasn't named by its first message")
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(row("Watch the release").waitForExistence(timeout: 10))
-        XCTAssertEqual(rows("Watch the release"), 1)
-
-        // A bot, named; Bot and the name are kept as compose is left and opened again.
-        compose()
-        app.segmentedControls["new-work-kind"].buttons["Bot"].tap()
-        name.tap()
-        name.typeText("Newsletter")
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(row("Fix login crash").waitForExistence(timeout: 10))
-        compose()
-        XCTAssertEqual(name.value as? String, "Newsletter", "the name wasn't kept")
-        XCTAssertTrue(app.segmentedControls["new-work-kind"].buttons["Bot"].isSelected, "Bot wasn't kept")
-        composer.tap()
-        composer.typeText("Draft the newsletter")
-        sendWhenStill()
-        XCTAssertTrue(app.navigationBars.staticTexts["Newsletter"].waitForExistence(timeout: 10), "the bot wasn't named as given")
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(row("Newsletter").waitForExistence(timeout: 10))
         XCTAssertEqual(rows("New Task"), 0)
         XCTAssertEqual(rows("New Bot"), 0)
         capture("new-work-home")

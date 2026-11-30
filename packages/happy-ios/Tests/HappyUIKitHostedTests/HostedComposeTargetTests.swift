@@ -249,96 +249,50 @@ final class HostedComposeTargetTests: XCTestCase {
         return (chat, card, panel, start)
     }
 
-    /// Bot on the reported account: the computer moves to an online Happy
-    /// Agent, the name and the computer show above the composer with the
-    /// keyboard up, a missing name is asked for in place, and the bot is
-    /// made there with the text as its first message.
-    func testBotPicksAnOnlineHappyAgentAndShowsItsNameAboveTheKeyboard() async throws {
+    /// The reported account, whose Happy Agent makes bots and tasks: no
+    /// bot is made from compose for now (Kirill), so Session | Task heads
+    /// the empty chat, and a bot kept in the draft is a session again.
+    func testNoBotIsOfferedThoughHappyAgentMakesThem() async throws {
         let log = TargetSpawns()
-        let (home, navigation, window, account) = try await reportedAccount(log: log)
+        let (home, navigation, window, _) = try await reportedAccount(log: log)
         defer { window.isHidden = true }
-        XCTAssertEqual(window.traitCollection.horizontalSizeClass, .compact, "run on a phone")
-        let (chat, card, panel, start) = try await emptyChat(home, navigation)
+        let (chat, _, panel, start) = try await emptyChat(home, navigation)
         keep(window, "target-0-empty-chat-old-offline-mac")
-        XCTAssertEqual(start.kinds, [.session, .bot, .task], "Happy Agent on this account makes both")
+        XCTAssertEqual(start.kinds, [.session, .task])
+        XCTAssertEqual(start.shownKinds, [.session, .task])
+        XCTAssertEqual(panel.sessionKinds, [.session, .task])
+        XCTAssertFalse(start.enabledKinds.contains(.bot))
 
-        panel.kind.selectedSegmentIndex = try XCTUnwrap(panel.sessionKinds.firstIndex(of: .bot))
-        panel.kind.sendActions(for: .valueChanged)
-        try await until { panel.sessionKind == .bot }
-        try await until { start.drafts.draft.selectedMachineId == Self.todaysMac }
-        try await Task.sleep(for: .milliseconds(400))
+        start.drafts.setCreatesBot(true)
+        try await until { !start.drafts.createsBot && panel.sessionKind == .session }
         chat.view.layoutIfNeeded()
-        keep(window, "target-1-bot")
-        XCTAssertEqual(start.drafts.draft.agentType, .rig)
-        XCTAssertEqual(panel.machine.title, "MacBook-Pro-7.local")
-        let composerTop = card.convert(CGPoint.zero, to: chat.view).y
-        let bar = try XCTUnwrap(navigation.navigationBar.frame.maxY as CGFloat?)
-        XCTAssertFalse(panel.isHidden, "the bot's name and computer are on screen")
-        for row in [panel.kind, panel.machine, panel.name] as [UIView] {
-            XCTAssertFalse(row.isHidden)
-            let frame = row.convert(row.bounds, to: chat.view)
-            XCTAssertGreaterThanOrEqual(frame.minY, bar - 0.5, "\(row) under the bar")
-            XCTAssertLessThan(frame.maxY, composerTop, "\(row) over the composer")
-        }
-        let machines = Self.actions(start.machineMenuElements()).map(\.title)
-        XCTAssertEqual(Set(machines), ["MacBook-Pro-7.local", "happy-core"], "only computers whose Happy Agent makes bots")
-        let asked = Self.frames(chat.view).filter { $0.contains(":NewWorkPanel") } + ["panel \(panel.convert(panel.bounds, to: chat.view))"]
-
-        card.setText("yo", selection: NSRange(location: 2, length: 0))
-        card.delegate?.agentInputCardDidChangeText(card)
-        card.delegate?.agentInputCardDidPressSend(card)
-        try await until { panel.name.isFirstResponder }
-        XCTAssertNil(chat.presentedViewController, "no alert: the name is asked for in place")
-        XCTAssertEqual(panel.validation, "Give the bot a name")
-        XCTAssertEqual(panel.name.attributedPlaceholder?.string, "Give the bot a name", "said in the field")
-        XCTAssertTrue(chat.isComposing)
-        XCTAssertEqual(card.text, "yo")
+        XCTAssertTrue(panel.name.superview?.isHidden ?? false, "no bot's name is asked")
         XCTAssertTrue(log.spawned.isEmpty)
-        try await Task.sleep(for: .milliseconds(400))
-        chat.view.layoutIfNeeded()
-        keep(window, "target-2-bot-needs-name")
-        let refused = Self.frames(chat.view).filter { $0.contains(":NewWorkPanel") } + ["panel \(panel.convert(panel.bounds, to: chat.view))"]
-        XCTAssertEqual(refused, asked, "asking for the name moved the panel")
-
-        panel.name.text = "Release Captain"
-        panel.name.sendActions(for: .editingChanged)
-        XCTAssertNil(panel.validation, "typing takes the reason away")
-        let composerView = try XCTUnwrap(Self.subview(SessionComposerView.self, in: chat.view))
-        try await until { !composerView.sending }
-        card.delegate?.agentInputCardDidPressSend(card)
-        try await until { !chat.isComposing }
-        XCTAssertEqual(log.spawned.map(\.machineId), [Self.todaysAgent])
-        XCTAssertEqual(log.spawned.map(\.happyAgentTarget), [.object(["kind": .string("bot"), "name": .string("Release Captain")])])
-        let store = account.store
-        try await until { (try? store.pendingOutbox().contains { $0.sessionId == Self.newSessionId && $0.kind == .message }) == true }
-        let outbox = try await Task.detached { try store.pendingOutbox() }.value
-        let first = try XCTUnwrap(outbox.first { $0.sessionId == Self.newSessionId && $0.kind == .message })
-        XCTAssertEqual(first.payload["content"]?["text"]?.stringValue, "yo")
     }
 
     /// A bigger text size and a few lines typed: the composer grows into
-    /// the room the bot's panel had. The kind stops at the bar's foot and
-    /// the rows rise over the note; the kind, the computer and the name
-    /// stay between the bar and the composer, never a blank gap.
-    func testABotAtALargerTextSizeKeepsItsNameAndComputer() async throws {
+    /// the room the task's panel had. The kind stops at the bar's foot and
+    /// the rows rise over the note; the kind and the computer stay between
+    /// the bar and the composer, never a blank gap.
+    func testATaskAtALargerTextSizeKeepsItsComputer() async throws {
         let log = TargetSpawns()
         let (home, navigation, window, _) = try await reportedAccount(log: log)
         defer { window.isHidden = true }
         window.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
         let (chat, card, panel, start) = try await emptyChat(home, navigation)
-        panel.kind.selectedSegmentIndex = try XCTUnwrap(panel.sessionKinds.firstIndex(of: .bot))
+        panel.kind.selectedSegmentIndex = try XCTUnwrap(panel.sessionKinds.firstIndex(of: .task))
         panel.kind.sendActions(for: .valueChanged)
-        try await until { panel.sessionKind == .bot && start.drafts.draft.agentType == .rig }
+        try await until { panel.sessionKind == .task && start.drafts.draft.agentType == .rig }
         let text = "yo\nplan the release\nand the notes\nand the store listing"
         card.setText(text, selection: NSRange(location: (text as NSString).length, length: 0))
         card.delegate?.agentInputCardDidChangeText(card)
         try await Task.sleep(for: .milliseconds(600))
         chat.view.layoutIfNeeded()
-        keep(window, "target-7-bot-larger-text")
+        keep(window, "target-7-task-larger-text")
         let composerTop = card.convert(CGPoint.zero, to: chat.view).y
         let bar = navigation.navigationBar.frame.maxY
-        XCTAssertFalse(panel.isHidden, "the bot's name and computer are on screen")
-        for row in [panel.kind, panel.machine, panel.name] as [UIView] {
+        XCTAssertFalse(panel.isHidden, "the task's computer is on screen")
+        for row in [panel.kind, panel.machine] as [UIView] {
             let frame = row.convert(row.bounds, to: chat.view)
             XCTAssertGreaterThanOrEqual(frame.minY, bar - 0.5, "\(row) under the bar")
             XCTAssertLessThan(frame.maxY, composerTop, "\(row) over the composer")
@@ -559,22 +513,21 @@ final class HostedComposeTargetTests: XCTestCase {
     }
 
     /// The report: a big account opened, the computers not in yet, and a
-    /// Bot picked on an earlier compose. On main the panel showed neither
-    /// the name nor the computer and Send said "Give the bot a name" in an
-    /// alert. Here nothing of the panel shows until this account's
+    /// Task picked on an earlier compose (it was a bot, which compose
+    /// makes no more). Nothing of the panel shows until this account's
     /// computers are known (Kirill), so it never comes in one shape and
     /// changes to another: Send says the computers are loading and keeps
     /// the text; Happy CLI's rows arriving first show nothing yet; once the
-    /// list is whole the panel comes, the kinds and the bot on the Happy
-    /// Agent that makes bots, and Send asks for the name in place.
-    func testABotWhoseComputersArriveLateShowsNothingUntilTheyAreIn() async throws {
+    /// list is whole the panel comes, the kinds and the task on the Happy
+    /// Agent that makes tasks, and Send makes it there.
+    func testATaskWhoseComputersArriveLateShowsNothingUntilTheyAreIn() async throws {
         let log = TargetSpawns()
         let (home, navigation, window, account) = try await reportedAccount(log: log, seed: { store in
             try store.addPendingSettings(["sessionListGrouping": .string("flat")])
         })
         defer { window.isHidden = true }
         let (chat, card, panel, start) = try await emptyChat(home, navigation)
-        start.drafts.setCreatesBot(true)
+        start.drafts.setCreatesTask(true)
         try await Task.sleep(for: .milliseconds(400))
         chat.view.layoutIfNeeded()
         keep(window, "late-0-loading")
@@ -605,7 +558,7 @@ final class HostedComposeTargetTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         chat.view.layoutIfNeeded()
         keep(window, "late-2-happy-cli-only")
-        XCTAssertTrue(start.drafts.createsBot, "still a bot: Happy Agent may be on its way")
+        XCTAssertTrue(start.drafts.createsTask, "still a task: Happy Agent may be on its way")
         XCTAssertTrue(panel.isHidden, "still not known")
 
         // Happy Agent's arrive and the list is whole.
@@ -618,23 +571,17 @@ final class HostedComposeTargetTests: XCTestCase {
         chat.view.layoutIfNeeded()
         keep(window, "late-3-arrived")
         XCTAssertFalse(panel.kind.isHidden)
-        XCTAssertEqual(panel.sessionKind, .bot)
-        XCTAssertFalse(panel.name.superview!.isHidden, "the name field shows")
-        XCTAssertEqual(start.drafts.draft.selectedMachineId, Self.todaysMac, "it went to the Happy Agent that makes bots")
+        XCTAssertEqual(panel.sessionKind, .task)
+        XCTAssertTrue(panel.name.superview!.isHidden, "a task asks no name")
+        XCTAssertEqual(start.drafts.draft.selectedMachineId, Self.todaysMac, "it went to the Happy Agent that makes tasks")
         XCTAssertEqual(start.drafts.draft.agentType, .rig)
         try assertBalanced(panel.machine, "arrived")
 
-        card.delegate?.agentInputCardDidPressSend(card)
-        try await until { panel.name.isFirstResponder }
-        XCTAssertNil(chat.presentedViewController, "the name is asked for in place")
-        XCTAssertEqual(panel.validation, "Give the bot a name")
-        panel.name.text = "Release Captain"
-        panel.name.sendActions(for: .editingChanged)
         try await until { !composerView.sending }
         card.delegate?.agentInputCardDidPressSend(card)
         try await until { !log.spawned.isEmpty }
         XCTAssertEqual(log.spawned.map(\.machineId), [Self.todaysAgent])
-        XCTAssertEqual(log.spawned.map(\.happyAgentTarget), [.object(["kind": .string("bot"), "name": .string("Release Captain")])])
+        XCTAssertEqual(log.spawned.map(\.happyAgentTarget), [.object(["kind": .string("task")])])
     }
 
     /// A session on the same account before its computers are in: nothing

@@ -106,18 +106,19 @@ final class LegacyComposeStart: NSObject {
 
     // MARK: Kind
 
-    /// Session, and Bot and Task where some computer's Happy Agent on the
-    /// account makes them (picking one goes there); an account of Happy
-    /// CLI computers alone offers Session only.
+    /// Session, and Task where some computer's Happy Agent on the account
+    /// makes them (picking one goes there); an account of Happy CLI
+    /// computers alone offers Session only. No bot is made here for now,
+    /// even where Happy Agent makes them (Kirill).
     var kinds: [HomeDockKind] {
-        HomeDockKind.offered(supportsBots: composer.choices.offersBots, supportsTasks: composer.choices.offersTasks)
+        HomeDockKind.offered(supportsBots: false, supportsTasks: composer.choices.offersTasks)
     }
 
     var kind: HomeDockKind {
         HomeDockKind.current(createsBot: drafts.createsBot, createsTask: drafts.createsTask)
     }
 
-    static let allKinds: [HomeDockKind] = [.session, .bot, .task]
+    static let allKinds: [HomeDockKind] = [.session, .task]
 
     /// This account's computers have been fetched, now or on an earlier
     /// launch (its store keeps them).
@@ -125,19 +126,19 @@ final class LegacyComposeStart: NSObject {
 
     /// The kinds the panel shows: every one once this account's computers
     /// have been fetched (ever: the store keeps them, so from the first
-    /// frame after that) and one of them is a Happy Agent that makes a bot
-    /// or a task; else a session alone, which hides the control (Kirill).
+    /// frame after that) and one of them is a Happy Agent that makes a
+    /// task; else a session alone, which hides the control (Kirill).
     /// So an account of Happy CLI computers only never sees it, and it
     /// never shows while the computers are not known yet, only to go.
     var shownKinds: [HomeDockKind] {
         knowsComputers && kinds.count > 1 ? Self.allKinds : [.session]
     }
 
-    /// A bot or a task kept in the draft from before, on an account whose
-    /// computers make neither now, is a session again: nothing on screen
+    /// A bot kept in the draft from before, or a task on an account whose
+    /// computers make none now, is a session again: nothing on screen
     /// could pick it back. True when it moved the draft.
     private func settleKind() -> Bool {
-        guard composer.choices.machinesSynced, kinds.count == 1, kind != .session, sessionId == nil, !isStarting else { return false }
+        guard kind == .bot || (composer.choices.machinesSynced && !kinds.contains(kind)), sessionId == nil, !isStarting else { return false }
         composer.selectKind(.session)
         return true
     }
