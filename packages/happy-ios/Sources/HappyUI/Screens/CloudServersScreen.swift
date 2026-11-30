@@ -306,10 +306,12 @@ enum CloudScreens {
             return try await flow.signedIn(access: access, grant: grant, installation: .recorded)
         }
         OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
-        // New to the phone: a join, which ends in Your Joy (`OnboardingFlow.joined`),
+        // This member new to the phone, the server there under another account
+        // or not: a join, which ends in Your Joy (`OnboardingFlow.joined`),
         // and whose onboarding's Exit goes back to what was open (`cameFrom`).
         let connections = context.account.agentConnections
-        if !connections.accounts.contains(where: { $0.server == signedIn.origin.value }) {
+        let member = signedIn.record.userId
+        if member == nil || !connections.accounts.contains(where: { $0.server == signedIn.origin.value && connections.userId(for: $0.id) == member }) {
             OnboardingFlow.joined.insert(signedIn.origin.value)
             OnboardingFlow.cameFrom[signedIn.origin.value] = context.account.showsAgentConnections ? connections.activeID.map { .connection($0) } ?? .nothing : .nothing
         }
