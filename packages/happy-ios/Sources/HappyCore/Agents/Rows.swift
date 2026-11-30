@@ -139,6 +139,8 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var hasShownSessions = false
     /// A Surface row's type: `todo`, `document`, `calendar`, `system_monitor` or `chat`.
     public var surfaceType: String?
+    /// The artifact a Surface kept for one opens (desktop's `surfaceTargetOpen`).
+    public var artifactId: String?
     /// When the conversation last did something (ms since 1970, to the
     /// minute): what search's recent conversations are ordered by.
     public var activityTime: Double?

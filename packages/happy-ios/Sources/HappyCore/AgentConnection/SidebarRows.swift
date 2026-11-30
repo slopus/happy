@@ -86,7 +86,7 @@ public enum SidebarRows {
         if pipelines {
             rows.append(Row(id: "direct:pipelines", nodeId: "direct:pipelines", kind: .space, label: "Pipelines", mark: .glyph("pipeline"), targetKind: "pipelines"))
         }
-        rows += joinedSurfaces(desktop).filter { SurfaceKinds.shown($0.surfaceType) }
+        rows += joinedSurfaces(desktop).filter { SurfaceKinds.shown($0.surfaceType) && SurfaceKinds.opens($0) }
         for bot in bots where bot.botKind == .shared { botRow(bot) }
         separator("direct:bots")
         for bot in bots where bot.botKind != .shared { botRow(bot) }
@@ -126,6 +126,16 @@ public enum SidebarRows {
                 label: surface.name, mark: .glyph(Rows.surfaceGlyph(surface.type, access: surface.access, policyVault: surface.policyVault)), agentId: surface.chatAgentId, targetKind: "surface")
             row.targetId = surface.id
             row.surfaceType = surface.type
+            // One kept for an artifact, bot or task opens what it points
+            // at, not a chat of its own (desktop's `surfaceTargetOpen`);
+            // one the reader can't see, nothing.
+            if ["artifact", "bot", "task"].contains(surface.type) {
+                let target = surface.target.flatMap { $0.available ? $0 : nil }
+                let owners = surface.type == "bot" ? desktop.bots : desktop.tasks
+                let ownerId = surface.type == "bot" ? target?.botId : target?.taskId
+                row.artifactId = surface.type == "artifact" ? target?.artifactId : nil
+                row.agentId = ownerId.flatMap { id in owners?.first { $0.id == id }?.agent?.id }
+            }
             return row
         }
     }

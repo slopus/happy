@@ -26,5 +26,16 @@ enum ArtifactScreens {
             return ArtifactViewController(session: session, artifact: artifact)
         }
     }
+
+    /// The screen for an artifact known only by its ID (a Surface kept for
+    /// it): its type and title as the kept catalog has them, else as the
+    /// computer says; one neither knows opens in the viewer, which says why.
+    static func make(session: Session, artifactId: String, title: String) async -> UIViewController {
+        let known = await session.engine.artifacts.current.items.first { $0.id == artifactId && !$0.deleted }
+        var type = known?.type ?? ""
+        if type.isEmpty { type = (try? await session.client.artifact(artifactId))?["type"]?.stringValue ?? "" }
+        let artifact = Artifact(id: artifactId, version: known?.latestVersion ?? 1, type: type, title: known?.title ?? title, followsLatest: true)
+        return make(session: session, artifact: artifact)
+    }
 }
 #endif

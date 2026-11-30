@@ -151,8 +151,25 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         /// A vault's, on a Happy Cloud server (`VaultAccess`).
         public var access: String?
         public var policyVault: Bool?
+        /// What one kept for an artifact, bot or task points at; nil for
+        /// any other Surface.
+        public var target: Target?
 
-        enum CodingKeys: String, CodingKey { case id, name, type, members, chatAgentId, image, access, policyVault }
+        /// A reference Surface's target (`surfaceSchema`'s `target`): the
+        /// artifact, bot or task, and whether the reader can see it.
+        public struct Target: Codable, Equatable, Sendable {
+            public var type: String
+            /// `available`, else why the reader can't see it.
+            public var state: String?
+            public var artifactId: String?
+            public var botId: String?
+            public var taskId: String?
+            public var name: String?
+
+            public var available: Bool { state == "available" }
+        }
+
+        enum CodingKeys: String, CodingKey { case id, name, type, members, chatAgentId, image, access, policyVault, target }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -165,6 +182,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             image = try? container.decodeIfPresent(AgentWire.Avatar.self, forKey: .image)
             access = try? container.decodeIfPresent(String.self, forKey: .access)
             policyVault = try? container.decodeIfPresent(Bool.self, forKey: .policyVault)
+            target = try? container.decodeIfPresent(Target.self, forKey: .target)
         }
     }
 

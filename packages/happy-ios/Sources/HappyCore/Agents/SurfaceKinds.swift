@@ -20,4 +20,17 @@ public enum SurfaceKinds {
         default: true
         }
     }
+
+    /// Whether a Surface's row opens a screen of its own: the artifact one
+    /// kept for an artifact points at, or a vault.
+    public static func opensScreen(_ row: Row) -> Bool {
+        row.artifactId != nil || row.surfaceType == "vault"
+    }
+
+    /// Whether a Surface's row opens anything on the phone: a screen
+    /// (`opensScreen`), or a conversation, a chat's or the bot's or task's
+    /// one kept for it points at. A row that would open nothing isn't listed.
+    public static func opens(_ row: Row) -> Bool {
+        opensScreen(row) || row.agentId != nil
+    }
 }

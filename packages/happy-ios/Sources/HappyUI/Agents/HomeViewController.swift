@@ -748,7 +748,7 @@ final class HomeViewController: UIViewController {
 
     // MARK: Acts
 
-    private func open(_ row: Row, animated: Bool = true) {
+    func open(_ row: Row, animated: Bool = true) {
         guard let session else { return }
         Task { await session.store.attentionInput() }
         // A quick action or a setting search found; the search stays for coming back.
@@ -761,6 +761,12 @@ final class HomeViewController: UIViewController {
         case .space where row.targetKind == "project" || row.targetKind == "workspace":
             // A folder opens nothing: its sessions are listed under it.
             break
+        case .space where row.targetKind == "surface" && SurfaceKinds.opensScreen(row):
+            sidebar.selectedRowId = row.id
+            Task { [weak self] in
+                guard let controller = await self?.surfaceScreen(row), let self else { return }
+                show(controller, for: row, animated: animated)
+            }
         case .space where Drawer.placeKinds.contains(row.targetKind ?? ""):
             guard let controller = place(row) else { return }
             sidebar.selectedRowId = row.id
@@ -792,6 +798,18 @@ final class HomeViewController: UIViewController {
         case "feed": return FeedViewController(session: session)
         default: return nil
         }
+    }
+
+    /// The screen a Surface's row opens (`SurfaceKinds.opensScreen`): the
+    /// artifact one kept for an artifact points at, in its editor or the
+    /// viewer, or a vault; nil for a row that opens a conversation.
+    func surfaceScreen(_ row: Row) async -> UIViewController? {
+        guard let session, row.targetKind == "surface" else { return nil }
+        if let artifactId = row.artifactId {
+            return await ArtifactScreens.make(session: session, artifactId: artifactId, title: row.label)
+        }
+        guard row.surfaceType == "vault", let id = row.targetId else { return nil }
+        return SurfaceScreens.make(session: session, surface: AgentWire.Surface(id: id, type: "vault", name: row.label))
     }
 
     /// What a hold on a row shows over its menu: a conversation's newest

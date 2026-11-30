@@ -9,7 +9,9 @@ import XCTest
 
 /// A Happy Cloud server with everything the drawer lists: the shared bot, a
 /// personal one, two tasks, a project, a document, a todo list and a
-/// calendar, Plugins and Pipelines.
+/// calendar, Plugins and Pipelines, and a Surface kept for a rich document
+/// (Kirill's "Pluggable compute") beside one whose document the reader
+/// can't see.
 private final class DrawerCloud: AgentTransport, @unchecked Sendable {
     static let health = #"{"ready":true,"capabilities":{"pipelines":true,"plugins":true,"features":true}}"#
     static let bootstrap = #"""
@@ -26,7 +28,10 @@ private final class DrawerCloud: AgentTransport, @unchecked Sendable {
      "surfaces":[
        {"id":"plan","name":"Launch plan","type":"document","members":[{"userId":"me","orderKey":"a"}]},
        {"id":"groceries","name":"Groceries","type":"todo","members":[{"userId":"me","orderKey":"b"}]},
-       {"id":"family","name":"Family","type":"calendar","members":[{"userId":"me","orderKey":"c"}]}],
+       {"id":"family","name":"Family","type":"calendar","members":[{"userId":"me","orderKey":"c"}]},
+       {"id":"pluggable","name":"Pluggable compute, Boat sandbox","type":"artifact","chatAgentId":"pluggable-chat","members":[{"userId":"me","orderKey":"d"}],
+        "target":{"type":"artifact","state":"available","artifactId":"doc1","name":"Pluggable compute, Boat sandbox","hasImage":false,"version":"01"}},
+       {"id":"hidden","name":"Hidden","type":"artifact","members":[{"userId":"me","orderKey":"e"}],"target":{"type":"artifact","state":"unavailable"}}],
      "health":\#(health)}
     """#
     static let surfaces = #"""
@@ -49,6 +54,7 @@ private final class DrawerCloud: AgentTransport, @unchecked Sendable {
         case ("GET", "/v0/plugins"): return answer(#"{"plugins":[{"id":"github","name":"GitHub","kind":"integration","description":"Repositories, issues and pull requests.","version":"1.0.0","tools":[],"auth":{"required":true,"methods":[]}}]}"#)
         case ("GET", "/v0/plugins/installations"): return answer(#"{"installations":[],"canManage":true}"#)
         case ("GET", "/v0/pipelines"): return answer(#"{"pipelines":[]}"#)
+        case ("GET", "/v0/artifacts/doc1"): return answer(#"{"artifact":{"id":"doc1","type":"rich_document","title":"Pluggable compute, Boat sandbox","latestVersion":1}}"#)
         default: return answer("{}", 404)
         }
     }
@@ -158,12 +164,14 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         XCTAssertFalse((rig.home.navigationItem.rightBarButtonItems ?? []).contains { $0.accessibilityIdentifier == "settings" })
         capture(rig.window, "drawer-home")
 
-        // Open: Home lit, then the places in the drawer's order, and no
-        // Surface: the calendar is an artifact. Settings at the foot.
+        // Open: Home lit, then the places in the drawer's order, and under
+        // the divider the Surface kept for a document, not the one whose
+        // document the reader can't see nor the calendar, an artifact.
+        // Settings at the foot.
         drawer.open(animated: false)
         try await wait("the drawer's rows") { self.drawn(drawer.list).contains("direct:pipelines") }
         XCTAssertEqual(drawn(drawer.list).filter { $0 != "direct:feed" }, [
-            "drawer:home", "direct:artifacts", "direct:plugins", "direct:pipelines",
+            "drawer:home", "direct:artifacts", "direct:plugins", "direct:pipelines", "drawer:surfaces", "surface:pluggable",
         ])
         XCTAssertEqual(drawer.list.selectedRowId, Drawer.homeId)
         XCTAssertEqual(drawn(drawer.foot), [Drawer.settingsId])
@@ -267,6 +275,63 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         drawer.select(try XCTUnwrap(drawer.foot.rows.first))
         try await settled(rig.navigation)
         XCTAssertTrue(rig.navigation.topViewController is SettingsViewController)
+    }
+
+    /// Every row of the drawer and its Settings opens its screen under a
+    /// finger (Kirill: "this button is no longer clickable", the document
+    /// kept as a Surface): a touch through the window, its recognizers and
+    /// the drawer's swipes, not a call to `select`. The document opens in
+    /// its editor by its artifact ID, as Artifacts opens it, the root with
+    /// ☰, lit in the drawer.
+    func testEachDrawerRowOpensUnderAFinger() async throws {
+        try XCTSkipUnless(HostedFinger.available, "no touches to make here")
+        let rig = try await rig()
+        try await settled(rig.navigation)
+        let drawer = try XCTUnwrap(PhoneDrawer.of(rig.navigation))
+
+        func tap(_ id: String, in list: SidebarList) async throws {
+            drawer.open(animated: false)
+            rig.window.layoutIfNeeded()
+            try await wait("\(id) drawn") { list.view(for: id) != nil }
+            let row = try XCTUnwrap(list.view(for: id))
+            let box = row.convert(row.box, to: rig.window)
+            let center = CGPoint(x: box.midX, y: box.midY)
+            let hit = rig.window.hitTest(center, with: nil)
+            XCTAssertTrue(hit.map { $0.isDescendant(of: row) } == true, "a tap on \(id) lands on \(String(describing: hit))")
+            try await HostedFinger.tap(at: center, in: rig.window)
+            try await wait("\(id) opened, the drawer in") { drawer.shownId == id && !drawer.isOut }
+            try await settled(rig.navigation)
+            XCTAssertEqual(rig.navigation.viewControllers.count, 1, id)
+            if id != Drawer.homeId {
+                XCTAssertEqual(rig.navigation.viewControllers.first?.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "drawer-menu", id)
+            }
+        }
+
+        try await wait("the drawer's rows") { self.drawn(drawer.list).contains("surface:pluggable") }
+        let rows = drawer.list.rows.filter { $0.kind == .space && $0.id != Drawer.homeId }
+        XCTAssertTrue(rows.contains { $0.id == "surface:pluggable" })
+        for row in rows {
+            try await tap(row.id, in: drawer.list)
+            let root = try XCTUnwrap(rig.navigation.viewControllers.first)
+            switch row.targetKind {
+            case "feed": XCTAssertTrue(root is FeedViewController, "\(root)")
+            case "artifacts": XCTAssertTrue(root is ArtifactsViewController, "\(root)")
+            case "plugins": XCTAssertTrue(root is PluginsViewController, "\(root)")
+            case "pipelines": XCTAssertTrue(root is PipelinesViewController, "\(root)")
+            default:
+                let document = try XCTUnwrap(root as? DocumentViewController, "the kept document opens \(root)")
+                XCTAssertEqual(document.artifactId, "doc1")
+                drawer.open(animated: false)
+                XCTAssertEqual(drawer.list.selectedRowId, "surface:pluggable", "the document lit")
+                try await Task.sleep(for: .milliseconds(300))
+                capture(rig.window, "drawer-open-document")
+                drawer.close(animated: false)
+            }
+        }
+        try await tap(Drawer.homeId, in: drawer.list)
+        XCTAssertTrue(rig.navigation.viewControllers.first === rig.home)
+        try await tap(Drawer.settingsId, in: drawer.foot)
+        XCTAssertTrue(rig.navigation.viewControllers.first is SettingsViewController)
     }
 
     /// A swipe from inside opens the drawer over a screen pushed on home

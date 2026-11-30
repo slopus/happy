@@ -343,6 +343,13 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// The screen a place's row opens, the drawer's.
     func place(_ row: Row) -> UIViewController? { v2.place(row) }
 
+    /// The screen a Surface's row opens, the drawer's; nil for one that
+    /// opens a conversation.
+    func surfaceScreen(_ row: Row) async -> UIViewController? { await v2.surfaceScreen(row) }
+
+    /// Opens `row` as home's own list does: a conversation pushed over home.
+    func open(_ row: Row) { v2.open(row) }
+
     private lazy var settingsItem = HeaderBar.settingsItem { [weak self] in self?.openSettings() }
     /// Its own glass, so the face beside it keeps the glass it morphs into
     /// Back with.

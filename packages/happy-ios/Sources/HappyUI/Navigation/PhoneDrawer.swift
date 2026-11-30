@@ -7,7 +7,7 @@ import UIKit
 /// leading edge over the dimmed screen. At its top the account's switcher
 /// (its picture and name; a tap opens the accounts' menu), then Home, the
 /// places (Activity, Artifacts, a server's Plugins and Pipelines) and the
-/// chats and vaults the person is in, and Settings at its foot (`Drawer`).
+/// Surfaces the person is in, and Settings at its foot (`Drawer`).
 ///
 /// It opens from ☰ in the bar (home's, beside its account, which switches;
 /// a place's, where back would be), and from a swipe on any screen of the
@@ -332,8 +332,26 @@ final class PhoneDrawer: NSObject {
             let settings = SettingsViewController(context: context, computer: id)
             settings.navigationItem.leftBarButtonItem = menuItem()
             show(settings, rowId: row.id)
+        case _ where row.targetKind == "surface":
+            open(surface: row)
         default:
             guard let screen = home.place(row) else { return }
+            screen.navigationItem.leftBarButtonItem = menuItem()
+            show(screen, rowId: row.id)
+        }
+    }
+
+    /// A Surface's row: what one kept for an artifact points at (a document
+    /// in its editor) or a vault, a place as the others are; a chat's or a
+    /// kept bot's or task's conversation, pushed over home as its row
+    /// there would push it.
+    private func open(surface row: Row) {
+        guard SurfaceKinds.opensScreen(row) else {
+            show(home, rowId: Drawer.homeId)
+            return home.open(row)
+        }
+        Task { [weak self] in
+            guard let screen = await self?.home.surfaceScreen(row), let self else { return }
             screen.navigationItem.leftBarButtonItem = menuItem()
             show(screen, rowId: row.id)
         }
