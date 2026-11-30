@@ -50,6 +50,11 @@ import androidx.compose.ui.unit.width
 import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.AccountMenuEntry
 import com.slopus.happy.ui.home.AccountMenuTags
+import com.slopus.happy.ui.tablet.LocalMainPanel
+import com.slopus.happy.ui.tablet.MainPanel
+import com.slopus.happy.ui.tablet.MainPanelTags
+import androidx.compose.runtime.remember
+import androidx.navigation.compose.rememberNavController
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import kotlinx.serialization.json.JsonObject
@@ -236,6 +241,30 @@ class AgentHomeLayoutTest {
         rule.node(AgentHomeTags.SETTINGS).performClick()
         assertEquals(1, composed)
         assertEquals(1, settings)
+    }
+
+    @Test
+    fun withTheDrawerTheBarStartsWithItsMenuThenTheAccountWhichStillSwitches() {
+        rule.setHappyContent {
+            val nav = rememberNavController()
+            val panel = remember(nav) { MainPanel(nav).apply { drawer = true } }
+            CompositionLocalProvider(LocalMainPanel provides panel) { AgentHomeScreen("Studio", feed(), AgentLinkStatus.Connected, accounts, actions) }
+        }
+        val bar = rule.node(AgentHomeTags.BAR).bounds
+        val drawer = rule.node(MainPanelTags.DRAWER).bounds
+        val menu = rule.node(AccountMenuTags.BUTTON).bounds
+        // The ☰'s 24 glyph on the rows' marks, 32 in, in a 48 target 4 in from the bar's (Material's icon button draws 40 of it).
+        assertDp("the ☰ glyph 32 in", 32, (drawer.left + drawer.right) / 2 - 12.dp)
+        val touch = rule.node(MainPanelTags.DRAWER).fetchSemanticsNode().touchBoundsInRoot
+        assertTrue("the ☰ takes a 48 touch: $touch", touch.width / rule.density.density >= 47.5f)
+        // The account's 48 follows the ☰'s target, 4 out, as in a bar's slot.
+        assertBox("account button", menu, 16.dp + 4.dp + 48.dp + 4.dp, bar.bottom - 56.dp, 48.dp, 48.dp)
+        assertDp("the title 16 after the avatar, as without the drawer", 16, rule.node(AgentHomeTags.TITLE).bounds.left - ((menu.left + menu.right) / 2 + 16.dp))
+        // Settings is the drawer's; search stays.
+        rule.onAllNodesWithTag(AgentHomeTags.SETTINGS, useUnmergedTree = true).assertCountEquals(0)
+        rule.node(AgentHomeTags.SEARCH).assertExists()
+        rule.node(AccountMenuTags.BUTTON).performClick()
+        rule.node(AccountMenuTags.MENU).assertExists()
     }
 
     @Test

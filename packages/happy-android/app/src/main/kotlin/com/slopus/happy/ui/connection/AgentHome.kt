@@ -110,9 +110,7 @@ import androidx.compose.ui.platform.LocalDensity
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.homePage
-import com.slopus.happy.ui.home.AccountAvatarButton
-import com.slopus.happy.ui.home.AccountMenuSpec
-import com.slopus.happy.ui.tablet.MainPanelTags
+import com.slopus.happy.ui.tablet.DrawerButton
 import com.slopus.happy.ui.tablet.LocalMainPanel
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.TeamUser
@@ -231,7 +229,8 @@ internal fun AgentTopBar(
  * Home while an agent connection is open: a top bar ([AgentTopBar]) with the
  * account menu (the agent's own picture) as its navigation, the agent's
  * name as its title (the link's status in its place while on its way, [BarTitle]),
- * and search and settings as its actions. No composer. Then the
+ * and search and settings as its actions; on a phone with the drawer the
+ * drawer's ☰ comes first and settings is the drawer's. No composer. Then the
  * conversations ([AgentHomeList]), with new chat as a floating button at
  * the bottom end, or a state page while there are none to show. Search swaps the bar for a
  * search bar of the same height, and the results fade in over home on its
@@ -269,8 +268,8 @@ fun AgentHomeScreen(
     // As the tablet's sidebar, home wears its chrome (iOS f3ac778cb): search is a field at the top of the list,
     // settings and compose a bar at its foot, and the bar holds the account and its name alone.
     val sidebar = LocalSidebarHome.current
-    // On a phone with the drawer (an agent connection's), the account, Settings and home's places are the drawer's:
-    // home is its bots, tasks and projects, and its bar's start is the drawer's button.
+    // On a phone with the drawer (an agent connection's), Settings and home's places are the drawer's: home is its
+    // bots, tasks and projects, and its bar starts with the drawer's ☰, then the account menu.
     val drawer = sidebar == null && LocalMainPanel.current?.drawer == true
     val shownFeed = remember(feed, drawer) { if (drawer) feed.withoutPlaces() else feed }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -386,11 +385,11 @@ fun AgentHomeScreen(
                         tag = AgentHomeTags.BAR,
                         container = ground,
                         navigationIcon = {
-                            // With the drawer the account's picture stays, and opens the drawer, whose header switches.
+                            // With the drawer (Steve): its ☰ first, then the account's picture, which still switches.
                             if (drawer) {
-                                val panel = LocalMainPanel.current
-                                Box(Modifier.padding(horizontal = AccountMenuSpec.buttonInset)) {
-                                    AccountAvatarButton(accounts, stringResource(R.string.drawer_open), MainPanelTags.DRAWER) { panel?.openDrawer() }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    DrawerButton()
+                                    AccountMenuButton(accounts, actions.onSwitchAccount, actions.onConnect)
                                 }
                             } else {
                                 AccountMenuButton(accounts, actions.onSwitchAccount, actions.onConnect)

@@ -71,7 +71,7 @@ import java.io.File
 
 /**
  * An agent connection's phone drawer on a device: home (bots and tasks
- * alone, the account's picture at the bar's start, which opens the drawer), the drawer open over it, Artifacts picked
+ * alone, the drawer's ☰ at the bar's start, then the account's picture), the drawer open over it, Artifacts picked
  * from it (the stack's new root, its back the drawer's button; documents,
  * todo lists and calendars among them, and its New menu), and the
  * drawer again with Artifacts lit; Settings picked from it, scrolled to

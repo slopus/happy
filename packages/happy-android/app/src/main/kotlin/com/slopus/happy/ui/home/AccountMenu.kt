@@ -186,11 +186,7 @@ fun AccountMenuButton(
     }
 }
 
-/**
- * The open account's 32 avatar in a 48 target, the account menu's button
- * and, on a phone with the drawer, home's way into it (Steve: the
- * instance's picture stays on the bar). Read as [label], then the name.
- */
+/** The open account's 32 avatar in a 48 target, the account menu's button. Read as [label], then the name. */
 @Composable
 fun AccountAvatarButton(menu: AccountMenu, label: String, tag: String, onClick: () -> Unit) {
     val colors = HappyTheme.colors

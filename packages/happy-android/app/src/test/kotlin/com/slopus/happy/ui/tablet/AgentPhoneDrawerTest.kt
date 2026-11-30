@@ -32,6 +32,11 @@ import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.connection.AgentHomeTags
 import com.slopus.happy.ui.home.AccountMenuTags
 import com.slopus.happy.ui.node
+import com.slopus.happy.OpenAccount
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -47,9 +52,11 @@ import java.io.File
 
 /**
  * A Happy Agent account on a phone has the drawer (Steve): home's bar has
- * its button and search, not the account or Settings, which are the
- * drawer's; a pick is the stack's new root over home, whose back is the
- * drawer's button, and Home goes back to home alone.
+ * its ☰, the account menu and search, not Settings, which is the
+ * drawer's; the account menu switches from the bar and the drawer's
+ * header alike; a swipe brings the drawer over any screen; a pick is the
+ * stack's new root over home, whose back is the drawer's button, and Home
+ * goes back to home alone.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -63,6 +70,7 @@ class AgentPhoneDrawerTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val keys = SoftwareKeys()
     private val agent = "agent-connection-1"
+    private val other = "agent-connection-2"
     private lateinit var graph: AppGraph
 
     @Before
@@ -70,11 +78,11 @@ class AgentPhoneDrawerTest {
         val names = listOf(ExpoSecureStore.PREFS_NAME, AccountStore.PREFS_NAME, AccountStore.CREDENTIALS_PREFS_NAME, ServerConfig.PREFS_NAME, AgentConnections.REGISTRY_PREFS, AgentConnections.SECRETS_PREFS)
         for (name in names) context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         File(context.filesDir, "mmkv").deleteRecursively()
-        // One agent connection, paired before, at an address nothing answers on.
-        ExpoSecureStore(context.getSharedPreferences(AgentConnections.SECRETS_PREFS, Context.MODE_PRIVATE), keys, keychainService = AgentConnections.KEYCHAIN_SERVICE)
-            .setItem(agent, Json.encodeToString(AgentConnectionCredentials.serializer(), AgentConnectionCredentials("127.0.0.1", 9, "dv1", "token")))
+        // Two agent connections, paired before, at an address nothing answers on.
+        val secrets = ExpoSecureStore(context.getSharedPreferences(AgentConnections.SECRETS_PREFS, Context.MODE_PRIVATE), keys, keychainService = AgentConnections.KEYCHAIN_SERVICE)
+        for (id in listOf(agent, other)) secrets.setItem(id, Json.encodeToString(AgentConnectionCredentials.serializer(), AgentConnectionCredentials("127.0.0.1", 9, "dv-$id", "token")))
         context.getSharedPreferences(AgentConnections.REGISTRY_PREFS, Context.MODE_PRIVATE).edit()
-            .putString("accounts", """[{"id":"$agent","name":"Studio","addedAt":1}]""").commit()
+            .putString("accounts", """[{"id":"$agent","name":"Studio","addedAt":1},{"id":"$other","name":"Lab","addedAt":2}]""").commit()
         graph = AppGraph(context, "android/test", "http://127.0.0.1:9", keys, databaseName = null).also { it.setForeground(true) }
         graph.open(agent)
     }
@@ -102,11 +110,10 @@ class AgentPhoneDrawerTest {
         rule.setContent { HappyApp(graph, onNavigationReady = { nav = it }) }
         rule.waitUntilAtLeastOneExists(hasTestTag(AgentHomeTags.BAR), 10_000)
         rule.node(AgentHomeTags.SEARCH).assertExists()
-        // The instance's picture stays at the bar's start, and opens the drawer.
-        rule.node(MainPanelTags.DRAWER).assertContentDescriptionEquals("Open menu, Studio")
-        for (tag in listOf(AccountMenuTags.BUTTON, AgentHomeTags.SETTINGS)) {
-            assertEquals(tag, 0, rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().size)
-        }
+        // The bar starts with the drawer's ☰, then the instance's picture, the account menu; Settings is the drawer's.
+        rule.onNode(hasTestTag(MainPanelTags.DRAWER) and com.slopus.happy.ui.isOnActivePage).assertContentDescriptionEquals("Open menu")
+        rule.node(AccountMenuTags.BUTTON).assertExists()
+        assertEquals(0, rule.onAllNodes(hasTestTag(AgentHomeTags.SETTINGS), useUnmergedTree = true).fetchSemanticsNodes().size)
         rule.node(MainPanelTags.DRAWER).performClick()
         rule.waitUntilAtLeastOneExists(hasTestTag(AgentDrawerTags.HEADER), 5_000)
         rule.node(AgentDrawerTags.item(AgentDrawerItems.HOME)).assertIsSelected()
@@ -146,5 +153,46 @@ class AgentPhoneDrawerTest {
         back()
         rule.waitUntil(5_000) { stack() == listOf("home") }
         assertFalse(rule.activity.isFinishing)
+    }
+
+    @Test
+    fun theAccountMenuSwitchesFromHomesBarAndFromTheDrawersHeader() {
+        rule.setContent { HappyApp(graph, onNavigationReady = { nav = it }) }
+        rule.waitUntilAtLeastOneExists(hasTestTag(AgentHomeTags.BAR), 10_000)
+        // Home's picture: its menu, and the pick is the open account.
+        rule.node(AccountMenuTags.BUTTON).performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag(AccountMenuTags.entry(other)), 5_000)
+        rule.node(AccountMenuTags.entry(other)).performClick()
+        rule.waitUntil(10_000) { graph.openAccount.value == OpenAccount.Agent(other) }
+        rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription(", Lab", substring = true) and hasTestTag(AccountMenuTags.BUTTON) and com.slopus.happy.ui.isOnActivePage, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        // The drawer's header: the same menu, and the drawer shuts as the other account opens.
+        openDrawer()
+        rule.node(AgentDrawerTags.HEADER).performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag(AccountMenuTags.entry(agent)), 5_000)
+        rule.node(AccountMenuTags.entry(agent)).performClick()
+        rule.waitUntil(10_000) { graph.openAccount.value == OpenAccount.Agent(agent) }
+        rule.waitUntil(5_000) { !drawerShown() }
+        rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription(", Studio", substring = true) and hasTestTag(AccountMenuTags.BUTTON) and com.slopus.happy.ui.isOnActivePage, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(listOf("home"), stack())
+    }
+
+    @Test
+    fun aSwipeOpensTheDrawerOverAScreenPushedOnHomeAndBackStaysItsBack() {
+        rule.setContent { HappyApp(graph, onNavigationReady = { nav = it }) }
+        rule.waitUntilAtLeastOneExists(hasTestTag(AgentHomeTags.BAR), 10_000)
+        // Settings pushed over home (not the drawer's root): its back is back, and a swipe still brings the drawer.
+        rule.runOnUiThread { nav.navigate(SettingsRoute()) }
+        rule.waitUntil(5_000) { stack() == listOf("home", "settings") }
+        rule.waitForIdle()
+        rule.onRoot().performTouchInput { swipeRight(startX = 40.dp.toPx(), endX = 300.dp.toPx()) }
+        rule.waitUntil(5_000) { drawerShown() }
+        assertEquals(listOf("home", "settings"), stack())
+        // Back shuts it and leaves Settings; the next back goes home.
+        back()
+        rule.waitUntil(5_000) { !drawerShown() }
+        rule.waitForIdle()
+        assertEquals(listOf("home", "settings"), stack())
+        back()
+        rule.waitUntil(5_000) { stack() == listOf("home") }
     }
 }

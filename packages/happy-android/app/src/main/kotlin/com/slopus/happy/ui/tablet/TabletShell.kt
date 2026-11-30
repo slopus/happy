@@ -19,7 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
-import com.slopus.happy.ui.HomeRoute
+import com.slopus.happy.ui.gates.CloudOnboardingRoute
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,8 +110,8 @@ object TabletShellRule {
  *
  * Off the split, an account with a [drawer] (an agent connection's) has it
  * as a modal navigation drawer from the start edge over the stack: the
- * root screens' ☰ ([DrawerButton]) opens it, and so does a swipe while a
- * root is on top (home, or a root the drawer opened); [drawer] gets the
+ * ☰ ([DrawerButton]: home's bar, and a root's back) opens it, and so does
+ * a swipe on any screen but Happy Cloud's onboarding; [drawer] gets the
  * panel, whose drawer opener its picks go through, and what closes it.
  * Back while it is open shuts it.
  */
@@ -146,9 +146,8 @@ fun TabletShell(
         LaunchedEffect(drawing) { if (!drawing) drawerState.snapTo(DrawerValue.Closed) }
         // Back shuts the open drawer, and nothing under it: composed as it opens, so it is the newest handler, before the pages' own.
         if (drawing && drawerState.targetValue == DrawerValue.Open) BackHandler { scope.launch { drawerState.close() } }
-        val screens by nav.backStackEntries.collectAsState()
-        val top = screens.lastOrNull { it.destination !is NavGraph }
-        val atRoot = top != null && (top.destination.hasRoute<HomeRoute>() || (MainPanel.root(screens.filter { it.destination !is NavGraph })?.id == top.id && panel.opened(top)))
+        // A Happy Cloud server's onboarding is a gate over home: no swipe round it.
+        val gated = entry?.destination?.hasRoute<CloudOnboardingRoute>() == true
 
         Row(Modifier.fillMaxSize()) {
             if (shows && !hidden) {
@@ -178,7 +177,9 @@ fun TabletShell(
                         else Box(Modifier.width(TabletShellSpec.parkedDrawerWidth).fillMaxHeight())
                     },
                     drawerState = drawerState,
-                    gesturesEnabled = drawing && (atRoot || drawerState.isOpen),
+                    // Material's drag, anywhere over the screen: a swipe that starts in the system's back gesture
+                    // inset at the window's edge stays the system's (predictive) back, so nothing is excluded from it.
+                    gesturesEnabled = drawing && (!gated || drawerState.isOpen),
                 ) {
                     CompositionLocalProvider(
                         LocalWindowLayout provides detail,
