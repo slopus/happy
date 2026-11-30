@@ -10,6 +10,7 @@ import com.slopus.happy.BuildConfig
 import androidx.compose.ui.platform.LocalContext
 import com.slopus.happy.ui.call.rememberMicrophonePermission
 import com.slopus.happy.ui.call.CallFixtures
+import com.slopus.happy.ui.call.activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -1028,7 +1029,8 @@ private fun LazyListState.place() = AgentHomePlaces.Place(
  */
 @Composable
 private fun CallLaunchHooks(graph: AppGraph, voice: () -> Unit) {
-    val intent = (LocalContext.current as? android.app.Activity)?.intent ?: return
+    // The context is LocalizedContent's wrapper of the activity.
+    val intent = LocalContext.current.activity()?.intent ?: return
     LaunchedEffect(intent) {
         val delayMillis = intent.getLongExtra("happy.call.delay", 0L)
         val fixture = intent.getStringExtra("happy.call.fixture")

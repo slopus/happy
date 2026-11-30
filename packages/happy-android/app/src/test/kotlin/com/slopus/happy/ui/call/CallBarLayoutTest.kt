@@ -2,6 +2,8 @@ package com.slopus.happy.ui.call
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -23,6 +25,9 @@ import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertBox
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.layout.LocalWindowLayout
+import com.slopus.happy.ui.layout.ProvideWindowLayout
+import com.slopus.happy.ui.layout.WindowLayout
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -172,6 +177,39 @@ class CallBarLayoutTest {
         assertBox("page", rule.node("page").bounds, 0.dp, 0.dp, 411.dp, 891.dp)
     }
 
+    /**
+     * The slide moves the screens, never composes them again: the window's
+     * layout under the bar ([ProvideWindowLayout], a static local) stays the
+     * window's while the root shrinks and grows by the bar every frame, as
+     * HappyApp's tablet shell sits under it.
+     */
+    @Test
+    fun theSlideNeverComposesTheScreensUnderIt() {
+        val compositions = intArrayOf(0)
+        val layouts = mutableSetOf<WindowLayout>()
+        rule.setHappyContent {
+            CallFrame(state, MutableStateFlow(0f), onMute = {}, onEnd = {}) {
+                ProvideWindowLayout(Modifier.fillMaxSize()) { CountedPage(compositions, layouts) }
+            }
+        }
+        rule.waitForIdle()
+        val composed = compositions[0]
+        rule.mainClock.autoAdvance = false
+        for (next in listOf(CallState.Connecting, CallState.Idle)) {
+            state.value = next
+            var page = rule.node("page").bounds.top
+            val tops = mutableSetOf(page)
+            repeat(CallBarSpec.MOTION_MS / 16 + 4) {
+                rule.mainClock.advanceTimeByFrame()
+                page = rule.node("page").bounds.top
+                tops += page
+            }
+            assertTrue("the page slid with the bar: $tops", tops.size > 5)
+        }
+        assertEquals("composed again while the bar slid", composed, compositions[0])
+        assertEquals(listOf(891.dp), layouts.map { it.height })
+    }
+
     @Test
     fun theHeightIsTheStatusBarAndARow() {
         assertDp("no status bar", 48, CallBarSpec.height(0.dp))
@@ -199,4 +237,15 @@ class CallBarLayoutTest {
         assertEquals(3, flat.size)
         assertTrue(flat.all { crest -> crest.start.y == 59f && crest.segments.all { it.to.y == 59f } })
     }
+}
+
+/** A screen under the bar that counts how often it is composed and with what window. */
+@Composable
+private fun CountedPage(compositions: IntArray, layouts: MutableSet<WindowLayout>) {
+    val layout = LocalWindowLayout.current
+    SideEffect {
+        compositions[0]++
+        layouts += layout
+    }
+    Box(Modifier.fillMaxSize().testTag("page"))
 }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
@@ -223,7 +224,9 @@ val LocalWindowLayout = staticCompositionLocalOf { WindowLayout.Unmeasured }
 /**
  * Measures the window (the app draws edge to edge, so the root is the window) and provides it.
  * The sides come from the system bars and the cutout, never the keyboard, whose every frame
- * would otherwise recompose this.
+ * would otherwise recompose this. The height is the window's too, never less: a call's bar
+ * ([com.slopus.happy.ui.call.CallFrame]) takes a little more of the root every frame of its
+ * slide, and a new layout each frame (a static local) would compose every screen under it again.
  */
 @Composable
 fun ProvideWindowLayout(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -232,7 +235,8 @@ fun ProvideWindowLayout(modifier: Modifier = Modifier, content: @Composable () -
         val sides = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val left = with(density) { sides.getLeft(this, LayoutDirection.Ltr).toDp() }
         val right = with(density) { sides.getRight(this, LayoutDirection.Ltr).toDp() }
-        val layout = remember(maxWidth, maxHeight, left, right) { WindowLayout.of(maxWidth, maxHeight, left, right) }
+        val height = maxOf(maxHeight, with(density) { LocalWindowInfo.current.containerSize.height.toDp() })
+        val layout = remember(maxWidth, height, left, right) { WindowLayout.of(maxWidth, height, left, right) }
         CompositionLocalProvider(LocalWindowLayout provides layout, content = content)
     }
 }

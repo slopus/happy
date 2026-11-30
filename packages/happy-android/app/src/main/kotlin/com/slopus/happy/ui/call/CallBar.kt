@@ -221,7 +221,9 @@ fun CallFrame(
     var last by remember { mutableStateOf<CallState>(CallState.Idle) }
     if (state.isShown) last = state
     val visible = shown > 0.dp
-    StatusIcons(lightOverBar = visible && shown >= statusTop / 2)
+    // The system fades the icons' tint, so they lag the bar: light once it is half over them on its way down,
+    // dark as soon as it starts up. Dark icons over the bar stay legible; light ones left on the page don't.
+    StatusIcons(lightOverBar = state.isShown && shown >= statusTop / 2)
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.zIndex(1f).fillMaxWidth().height(shown).then(if (source.covers > 0) Modifier.clearAndSetSemantics { testTag = CallBarTags.COVERED } else Modifier)) {
             if (visible) {

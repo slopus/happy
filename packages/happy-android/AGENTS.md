@@ -48,6 +48,10 @@ Preserve credential and push compatibility on upgrades.
   (`ComposeFab(onVoice)`); the call's bar (`CallFrame`, after Telegram-iOS's
   in-call status bar) slides down over the status bar and pushes the whole
   window, the top app bar first, down by its height, taking the top inset.
+  The slide lays the screens out again each frame but never composes them
+  again: `ProvideWindowLayout` keeps the window's height
+  (`LocalWindowInfo.containerSize`), not the shrinking root's, so the static
+  `LocalWindowLayout` stays put (`CallBarLayoutTest`).
   A full-screen dialog goes through `PageDialog` or `WindowDialog` so that it
   carries the bar.
   It ends when the app leaves the foreground or another account opens. For launch it connects to a public agent by its ID
