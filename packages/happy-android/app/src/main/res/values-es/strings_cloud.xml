@@ -23,6 +23,8 @@
     <string name="cloud_failed">Algo salió mal. Inténtalo de nuevo.</string>
     <string name="cloud_unreachable">No se pudo conectar con Happy Cloud. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="cloud_connecting">Conectando con %1$s…</string>
+    <string name="cloud_connect_timed_out">%1$s no respondió a tiempo. Inténtalo de nuevo o vuelve a Tus servidores.</string>
+    <string name="cloud_back_to_servers">Volver a Tus servidores</string>
     <string name="cloud_session_expired">Tu sesión de Happy Cloud terminó. Vuelve a iniciar sesión para abrir, crear o unirte a un servidor. Los servidores que ya están en este teléfono siguen conectados.</string>
     <string name="cloud_sign_out">Cerrar sesión en Happy Cloud</string>
     <string name="cloud_members">Miembros</string>

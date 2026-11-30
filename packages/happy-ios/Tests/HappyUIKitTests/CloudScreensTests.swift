@@ -160,7 +160,7 @@ final class CloudScreensTests: XCTestCase {
         // The server's suggestion, then Back: nothing saved, and why.
         var (screen, profile, navigation) = try await connect(apple: nil)
         XCTAssertEqual(profile.titleLabel.string, "Create your profile")
-        XCTAssertEqual(profile.bodyLabel.string, "How your team sees you on acme.\nYou can always ask your assistant Joy to change this later.")
+        XCTAssertEqual(profile.bodyLabel.string, "How your team sees you on acme. You can always ask your assistant Joy to change this later.")
         XCTAssertEqual(profile.nameField.text.text, "Steve K")
         XCTAssertEqual(profile.picture.button.title(for: .normal), "Add photo")
         XCTAssertEqual(profile.picture.seed, "acme", "the server's identity picks the placeholder, never a name")

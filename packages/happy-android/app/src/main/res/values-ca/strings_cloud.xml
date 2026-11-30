@@ -23,6 +23,8 @@
     <string name="cloud_failed">Alguna cosa ha anat malament. Torna-ho a provar.</string>
     <string name="cloud_unreachable">No s\'ha pogut connectar amb Happy Cloud. Comprova la connexió i torna-ho a provar.</string>
     <string name="cloud_connecting">S\'està connectant a %1$s…</string>
+    <string name="cloud_connect_timed_out">%1$s no ha respost a temps. Torna-ho a provar o torna als teus servidors.</string>
+    <string name="cloud_back_to_servers">Torna als teus servidors</string>
     <string name="cloud_session_expired">La sessió de Happy Cloud s\'ha acabat. Torna a iniciar la sessió per obrir, crear o unir-te a un servidor. Els servidors que ja són en aquest telèfon continuen connectats.</string>
     <string name="cloud_sign_out">Tanca la sessió de Happy Cloud</string>
     <string name="cloud_members">Membres</string>

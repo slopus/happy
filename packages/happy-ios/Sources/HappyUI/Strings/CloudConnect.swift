@@ -99,6 +99,9 @@ extension Strings {
         }
 
         static let failedTitle = "Couldn’t connect"
+        /// A server's sign-in that went on past `CloudScreens.connectLimit`.
+        static func timedOut(_ server: String) -> String { "\(server) didn’t answer in time. Try again, or go back to Your servers." }
+        static let backToServers = "Back to Your servers"
 
         /// An invite link opened in the app, in desktop's words
         /// (CloudInviteScreen.tsx): while it is asked for, then what it is.

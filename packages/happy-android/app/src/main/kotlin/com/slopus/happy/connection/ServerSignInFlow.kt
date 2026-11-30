@@ -8,6 +8,8 @@ import com.slopus.happy.analytics.SignInMethod
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -196,7 +198,8 @@ class ServerSignInFlow(
         }
         origin = parsed
         mutableState.value = ServerSignInState.Finishing(parsed.value)
-        run(parsed.value) { signedIn(parsed, token(parsed)) }
+        // Never a wait without end: past its time it has failed, to try again.
+        run(parsed.value, limit = CONNECT_MILLIS) { signedIn(parsed, token(parsed)) }
     }
 
     /** A grant for [origin] in hand: checked with the server, then kept, or a new member asked for a name first. */
@@ -360,17 +363,35 @@ class ServerSignInFlow(
         verified = true
     }
 
-    private fun run(server: String, block: suspend () -> Unit) {
+    /**
+     * [block] as the sign-in's one job, its failure said. Past [limit] it
+     * has failed (TimedOut) at once and is let go, whatever it is waiting
+     * on: a request blocked on its socket can't be cut short, but nothing
+     * it answers late changes the screen.
+     */
+    private fun run(server: String, limit: Long? = null, block: suspend () -> Unit) {
         job?.cancel()
-        job = scope.launch {
+        val attempt = scope.launch {
             try {
                 block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ServerAuthException) {
-                mutableState.value = ServerSignInState.Failed(server, e.reason)
+                // Let go of (timed out, or another attempt): what it says late is no one's.
+                if (isActive) mutableState.value = ServerSignInState.Failed(server, e.reason)
             } catch (_: Exception) {
-                mutableState.value = ServerSignInState.Failed(server, ServerAuthException.Reason.Unreachable)
+                if (isActive) mutableState.value = ServerSignInState.Failed(server, ServerAuthException.Reason.Unreachable)
+            }
+        }
+        job = attempt
+        if (limit != null) {
+            scope.launch {
+                delay(limit)
+                val waiting = mutableState.value.let { it is ServerSignInState.Checking || it is ServerSignInState.Finishing }
+                if (job === attempt && attempt.isActive && waiting) {
+                    attempt.cancel()
+                    mutableState.value = ServerSignInState.Failed(server, ServerAuthException.Reason.TimedOut)
+                }
             }
         }
     }
@@ -388,5 +409,7 @@ class ServerSignInFlow(
         fun isRedirect(uri: String): Boolean = uri.substringBefore('?').substringBefore('#') == REDIRECT_URI
 
         private const val ONBOARDING_READ_MILLIS = 4_000L
+        /** How long a Happy Cloud server's sign-in may go on: desktop's invite accept's. */
+        const val CONNECT_MILLIS = 30_000L
     }
 }

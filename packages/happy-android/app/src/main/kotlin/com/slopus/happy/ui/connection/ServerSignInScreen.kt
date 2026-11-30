@@ -196,7 +196,7 @@ internal fun failureText(reason: ServerAuthException.Reason): Int = when (reason
     ServerAuthException.Reason.InvalidAddress -> R.string.team_server_error_invalid_address
     ServerAuthException.Reason.NoSignIn -> R.string.team_server_error_no_sign_in
     ServerAuthException.Reason.EdgeBlocked -> R.string.team_server_error_edge_blocked
-    ServerAuthException.Reason.Unreachable -> R.string.team_server_error_unreachable
+    ServerAuthException.Reason.Unreachable, ServerAuthException.Reason.TimedOut -> R.string.team_server_error_unreachable
     ServerAuthException.Reason.Denied -> R.string.team_server_error_denied
     ServerAuthException.Reason.Expired -> R.string.team_server_error_expired
     ServerAuthException.Reason.InvalidToken -> R.string.team_server_error_invalid_token

@@ -299,9 +299,12 @@ enum CloudScreens {
     static func join(_ server: CloudServer, account: CloudAccount, context: AppContext, on controller: UIViewController, open: Bool,
                      makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }) async throws -> (id: String, opened: Bool) {
         guard let origin = server.origin else { throw ServerSignInError.invalidURL }
-        let (access, grant) = try await account.serverToken(for: server)
         let flow = try makeFlow(origin)
-        let signedIn = try await flow.signedIn(access: access, grant: grant, installation: .recorded)
+        let handle = HappyCloud.handle(server.name)
+        let signedIn = try await inTime(handle) {
+            let (access, grant) = try await account.serverToken(for: server)
+            return try await flow.signedIn(access: access, grant: grant, installation: .recorded)
+        }
         OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
         // New to the phone: a join, which ends in Your Joy (`OnboardingFlow.joined`),
         // and whose onboarding's Exit goes back to what was open (`cameFrom`).
@@ -314,7 +317,8 @@ enum CloudScreens {
         // Its onboarding read first: the server opens on its first step, never on an empty wait.
         guard signedIn.needsProfile else {
             await flow.readOnboarding(for: signedIn)
-            return (try await context.account.addServer(signedIn, open: open), open)
+            let accounts = context.account
+            return (try await inTime(handle) { try await accounts.addServer(signedIn, open: open) }, open)
         }
         guard isCurrent(controller), let navigation = controller.navigationController else { throw NameNeeded() }
         let suggested = await flow.suggestedName(for: signedIn)
@@ -336,7 +340,8 @@ enum CloudScreens {
                 if !photoSaved { photoNotePending = true }
                 do {
                     await flow.readOnboarding(for: named)
-                    let id = try await context.account.addServer(named, open: open)
+                    let accounts = context.account
+                    let id = try await inTime(handle) { try await accounts.addServer(named, open: open) }
                     if !open { try await Self.open(id, context: context, from: screen) }
                     continuation.resume(returning: (id, true))
                 } catch {
@@ -354,9 +359,50 @@ enum CloudScreens {
     }
 
     /// Why a join failed, in words.
+    /// How long a server's sign-in may go on before it is said to have
+    /// failed: desktop's invite accept's. Never a wait without end.
+    nonisolated static let connectLimit: Duration = .seconds(30)
+
+    /// A server's sign-in past `connectLimit`.
+    struct TimedOut: Error {
+        let server: String
+    }
+
+    /// `operation`'s answer, or `TimedOut` once `connectLimit` has passed;
+    /// what was asked then goes on unwaited, so nothing half kept is cut
+    /// short (a server kept late shows Open on Try again).
+    static func inTime<T: Sendable>(_ server: String, _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
+        let once = Once<T>()
+        return try await withCheckedThrowingContinuation { continuation in
+            once.continuation = continuation
+            Task {
+                do { once.finish(.success(try await operation())) } catch { once.finish(.failure(error)) }
+            }
+            Task {
+                try? await Task.sleep(for: connectLimit)
+                once.finish(.failure(TimedOut(server: server)))
+            }
+        }
+    }
+
+    /// The first answer of two racing: the other is dropped.
+    private final class Once<T: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        var continuation: CheckedContinuation<T, any Error>?
+
+        func finish(_ result: Result<T, any Error>) {
+            lock.lock()
+            let waiting = continuation
+            continuation = nil
+            lock.unlock()
+            waiting?.resume(with: result)
+        }
+    }
+
     static func problem(_ error: any Error) -> String {
         switch error {
         case is NameNeeded: Strings.ServerSignIn.nameNeeded
+        case let error as TimedOut: Strings.CloudConnect.timedOut(error.server)
         case let error as CloudAccountError: Strings.HappyCloud.failure(error)
         // Happy Cloud's API out of reach, or its session's refresh: the
         // account stays signed in, to try again.
@@ -2034,7 +2080,8 @@ final class CloudConnectingViewController: CloudStageViewController {
         self.account = account
         self.server = server
         self.startsAtOnce = startsAtOnce
-        super.init(context: context, scene: .robot, title: Strings.HappyCloud.connecting(HappyCloud.handle(server.name)), body: Strings.HappyCloud.connectingBody, primary: Strings.HappyCloud.tryAgain)
+        super.init(context: context, scene: .robot, title: Strings.HappyCloud.connecting(HappyCloud.handle(server.name)), body: Strings.HappyCloud.connectingBody,
+                   primary: Strings.HappyCloud.tryAgain, secondary: Strings.CloudConnect.backToServers)
         // A failure in the body's place moves nothing above it.
         steadyBody = Strings.HappyCloud.connectingBody
     }
@@ -2056,6 +2103,9 @@ final class CloudConnectingViewController: CloudStageViewController {
         primary.accessibilityIdentifier = "cloud-connect-again"
         primary.isHidden = true
         primary.action = { [weak self] in await self?.connect() }
+        secondary?.accessibilityIdentifier = "cloud-connect-back"
+        secondary?.isHidden = true
+        secondary?.onTap = { [weak self] in self?.backToServers() }
         spinner.color = StartViewController.Colors.text
         spinner.startAnimating()
         content.addSubview(spinner)
@@ -2080,7 +2130,15 @@ final class CloudConnectingViewController: CloudStageViewController {
         bodyLabel.textColor = problem == nil ? UIColor(Palette.startTextSecondary) : UIColor(Palette.textDestructive)
         if problem == nil { spinner.startAnimating() } else { spinner.stopAnimating() }
         primary.isHidden = problem == nil
+        // Back to the list where there is one; without, Back signs out.
+        secondary?.isHidden = problem == nil || signsOutOnBack
         relayout()
+    }
+
+    private func backToServers() {
+        guard let navigation = navigationController,
+              let list = navigation.viewControllers.last(where: { $0 is CloudServersViewController }) else { return }
+        navigation.popToViewController(list, animated: true)
     }
 
     /// The server's token for this account, then the server kept and
@@ -2275,7 +2333,8 @@ final class CloudField: UIView {
 /// Each Happy Cloud screen under an account token, for the harness's
 /// device screenshots (`-screen cloud -cloudScreen …`): `welcome`,
 /// `expired`, `test`, `servers` (two of the preview's own), `serversMany`
-/// (five, two of them joined: taller than a phone's room),
+/// (five, two of them joined: taller than a phone's room), `connectingLive`
+/// (Connecting over the list, connecting at once),
 /// `empty` (none: the invite hint), `live` (the account's, under the token),
 /// `create`, `connecting`, `email` and `code` (email's two steps,
 /// the address in `name`), and `invite` (the invite link in `name`, signed
@@ -2309,7 +2368,12 @@ public enum CloudScreensPreview {
             let create = CloudCreateViewController(context: context, account: account)
             navigation.pushViewController(create, animated: false)
             if let name { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { create.field.text.text = name; create.edited() } }
-        case "connecting": navigation.pushViewController(CloudConnectingViewController(context: context, account: account, server: server, startsAtOnce: false), animated: false)
+        case "connecting", "connectingLive":
+            // Live: it connects at once, through `http` (a server that never answers shows the timeout).
+            let list = CloudServersViewController(context: context, account: account, load: { list })
+            if screen == "connectingLive" { navigation.pushViewController(list, animated: false) }
+            let connecting = CloudConnectingViewController(context: context, account: account, server: server, startsAtOnce: screen == "connectingLive")
+            navigation.pushViewController(connecting, animated: false)
         case "profile", "profileFilled", "profilePhoto":
             let profile = CloudProfileViewController(context: context, handle: server.title, prefill: screen == "profile" ? nil : name ?? "Alex Rivera", seed: server.name) { _, _ in
                 try await Task.sleep(for: .seconds(2))

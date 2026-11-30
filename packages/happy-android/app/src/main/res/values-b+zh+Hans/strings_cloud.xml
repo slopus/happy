@@ -23,6 +23,8 @@
     <string name="cloud_failed">出了点问题，请重试。</string>
     <string name="cloud_unreachable">无法连接 Happy Cloud。请检查网络连接后重试。</string>
     <string name="cloud_connecting">正在连接到 %1$s…</string>
+    <string name="cloud_connect_timed_out">%1$s 未及时响应。请重试，或返回你的服务器。</string>
+    <string name="cloud_back_to_servers">返回你的服务器</string>
     <string name="cloud_session_expired">Happy Cloud 登录已结束。请重新登录以打开、新建或加入服务器。已在此手机上的服务器仍保持登录。</string>
     <string name="cloud_sign_out">退出 Happy Cloud</string>
     <string name="cloud_members">成员</string>

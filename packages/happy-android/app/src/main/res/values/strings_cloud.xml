@@ -25,6 +25,8 @@
     <string name="cloud_failed">Something went wrong. Try again.</string>
     <string name="cloud_unreachable">Happy Cloud couldn\'t be reached. Check your connection and try again.</string>
     <string name="cloud_connecting">Connecting to %1$s…</string>
+    <string name="cloud_connect_timed_out">%1$s didn\'t answer in time. Try again, or go back to Your servers.</string>
+    <string name="cloud_back_to_servers">Back to Your servers</string>
     <string name="cloud_session_expired">Your Happy Cloud sign-in has ended. Sign in again to open, create or join a server. Servers already on this phone stay signed in.</string>
     <string name="cloud_sign_out">Sign out of Happy Cloud</string>
     <string name="cloud_members">Members</string>

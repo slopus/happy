@@ -142,6 +142,7 @@ import com.slopus.happy.connection.CloudLastSignIn
 import com.slopus.happy.connection.EmailSignIn
 import com.slopus.happy.connection.PasswordSignIn
 import com.slopus.happy.connection.ServerAuthException
+import com.slopus.happy.connection.ServerSignInFlow
 import com.slopus.happy.ui.components.HappyTextField
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
@@ -331,6 +332,8 @@ internal fun CloudFrame(
      * which alone scrolls under them: a list that can be long (Your servers).
      */
     scrollsOnlyContent: Boolean = false,
+    /** Without [primary], its room is kept: a step whose action comes and goes in place. */
+    keepsPrimaryRoom: Boolean = false,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     // Every Happy Cloud step holds a phone upright, as iOS's do.
@@ -353,6 +356,8 @@ internal fun CloudFrame(
                     loading = primary.loading,
                     modifier = buttonWidth.testTag(CloudTags.PRIMARY),
                 )
+            } else if (keepsPrimaryRoom) {
+                Spacer(Modifier.height(RoundButtonSize.Large.height))
             }
             if (secondary != null || steadyButtons) {
                 Spacer(Modifier.height(8.dp))
@@ -1696,26 +1701,47 @@ internal object CloudEmail {
 /**
  * A Happy Cloud server's sign-in, in place of the plain team server screen:
  * "Connecting to @name…" while the server is found, the browser comes back
- * by itself and the code is exchanged; or why it failed, with Try again.
- * Should the browser stay open (closed by hand), it can be opened again.
+ * by itself and the code is exchanged; or why it failed, with Try again
+ * and the way back to Your servers. Should the browser stay open (closed by
+ * hand), it can be opened again. Never a wait without end: after
+ * [ServerSignInFlow.CONNECT_MILLIS] outside the browser it says the server
+ * didn't answer. Failing moves nothing: the title, the line's room and the
+ * actions' are kept either way.
  */
 @Composable
 fun CloudConnectingScreen(handle: String, failed: ServerAuthException.Reason?, inBrowser: Boolean, onOpenBrowser: () -> Unit, onRetry: () -> Unit, onBack: () -> Unit) {
-    if (failed != null) {
+    var tries by remember { mutableIntStateOf(0) }
+    var timedOut by remember { mutableStateOf(false) }
+    LaunchedEffect(failed, inBrowser, tries) {
+        timedOut = false
+        if (failed != null || inBrowser) return@LaunchedEffect
+        delay(ServerSignInFlow.CONNECT_MILLIS)
+        timedOut = true
+    }
+    val back = CloudAction(stringResource(R.string.cloud_back_to_servers), onBack)
+    if (failed != null || timedOut) {
         // Connecting's art stays: the step failed in place.
         CloudFrame(
             title = stringResource(R.string.team_server_failed),
-            body = stringResource(failureText(failed)),
+            body = if (failed != null && failed != ServerAuthException.Reason.TimedOut) stringResource(failureText(failed)) else stringResource(R.string.cloud_connect_timed_out, handle),
             art = R.raw.state_boba,
-            primary = CloudAction(stringResource(R.string.team_server_try_again), onRetry),
+            primary = CloudAction(stringResource(R.string.team_server_try_again), {
+                tries++
+                onRetry()
+            }),
+            secondary = back,
+            steadyButtons = true,
             onBack = onBack,
-        )
+        ) { Box(Modifier.size(CloudSpec.spinner)) }
         return
     }
     CloudFrame(
         title = stringResource(R.string.cloud_connecting, handle),
+        body = "",
         art = R.raw.state_boba,
         secondary = if (inBrowser) CloudAction(stringResource(R.string.team_server_reopen), onOpenBrowser) else null,
+        steadyButtons = true,
+        keepsPrimaryRoom = true,
         onBack = onBack,
     ) { Spinner() }
 }
@@ -1754,7 +1780,7 @@ internal fun CloudProfileScreen(
     val name = field.text
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    // The server's name in bold, then the Joy sentence on a line of its own (desktop's).
+    // The server's name in bold, then the Joy sentence in the same paragraph (desktop's).
     val detail = stringResource(R.string.cloud_profile_detail, server)
     val later = stringResource(R.string.cloud_profile_change_later)
     val body = remember(detail, later, server) {
@@ -1762,7 +1788,7 @@ internal fun CloudProfileScreen(
             append(detail)
             val at = detail.indexOf(server)
             if (at >= 0) addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), at, at + server.length)
-            append("\n")
+            append(" ")
             append(later)
         }
     }

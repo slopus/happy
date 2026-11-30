@@ -49,7 +49,7 @@ object AnalyticsReasons {
         ServerAuthException.Reason.InvalidAddress -> SignInError.InvalidAddress
         ServerAuthException.Reason.NoSignIn -> SignInError.NoSignIn
         ServerAuthException.Reason.EdgeBlocked -> SignInError.EdgeBlocked
-        ServerAuthException.Reason.Unreachable -> SignInError.Unreachable
+        ServerAuthException.Reason.Unreachable, ServerAuthException.Reason.TimedOut -> SignInError.Unreachable
         ServerAuthException.Reason.Denied -> SignInError.Denied
         ServerAuthException.Reason.Expired, ServerAuthException.Reason.SignInRequired -> SignInError.Expired
         ServerAuthException.Reason.InvalidToken -> SignInError.InvalidToken

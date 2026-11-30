@@ -26,9 +26,9 @@ extension Strings {
         /// Said on the steps that name the server and the person: nothing
         /// chosen there is final.
         static let changeLater = "You can always ask your assistant Joy to change this later."
-        /// The server's name is drawn bold; Joy's line stands on its own.
+        /// The server's name is drawn bold; Joy's sentence follows in the same paragraph.
         static func profileBody(_ server: String) -> String {
-            "How your team sees you on \(server).\n\(changeLater)"
+            "How your team sees you on \(server). \(changeLater)"
         }
 
         static let inferenceTitle = "Connect your AI"

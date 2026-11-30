@@ -38,6 +38,8 @@ class ServerAuthException(val reason: Reason, cause: Throwable? = null) : Except
         /** Discovery was redirected or refused by something that isn't Happy: the load balancer authenticates it. */
         EdgeBlocked,
         Unreachable,
+        /** A Happy Cloud server's sign-in went on past its time ([ServerSignInFlow.CONNECT_MILLIS]). */
+        TimedOut,
         /** The authorization server said no, or the person closed the page. */
         Denied,
         /** The callback is for no sign-in in progress (state mismatch, or the app was restarted). */

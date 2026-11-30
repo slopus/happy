@@ -77,6 +77,7 @@ import com.slopus.happy.connection.AgentConnections
 import com.slopus.happy.connection.PairingFlow
 import com.slopus.happy.connection.ServerAuthClient
 import com.slopus.happy.connection.ServerSignInFlow
+import com.slopus.happy.connection.ServerSignInState
 import com.slopus.happy.connection.CloudAccount
 import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.connection.TailcatTransport
@@ -613,6 +614,7 @@ class AppGraph(
     }
 
     private val serverSignInState = MutableStateFlow<ServerSignInFlow?>(null)
+    private var serverSignInAsked: Triple<String, String?, Long?>? = null
 
     /** The team server sign-in on screen, if any. In memory only: its PKCE verifier is a secret. */
     val serverSignIn: StateFlow<ServerSignInFlow?> = serverSignInState.asStateFlow()
@@ -634,6 +636,15 @@ class AppGraph(
         cloudSignIn: Long? = null,
         cloudTitle: String? = null,
     ) {
+        // The same invite's join asked for again while it runs (its screen
+        // composed twice on the way out) is that one: never a second sign-in
+        // in its place, which the screen could be left waiting on.
+        val asked = Triple(address, replacing, cloudSignIn)
+        val running = serverSignInState.value
+        if (cloudSignIn != null && running != null && serverSignInAsked == asked &&
+            running.state.value.let { it !is ServerSignInState.Failed && it !is ServerSignInState.Done }
+        ) return
+        serverSignInAsked = asked
         serverSignInState.value?.close()
         val existing = agentConnections.accounts.value.firstOrNull { it.id == replacing }
         val onboarding = existing?.takeIf { it.profileRequired }?.server
