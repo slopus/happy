@@ -186,7 +186,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         drawer.open(animated: false)
         try await wait("the drawer's rows") { self.drawn(drawer.list).contains("direct:pipelines") }
         XCTAssertEqual(drawn(drawer.list).filter { $0 != "direct:feed" }, [
-            "drawer:home", "direct:artifacts", "direct:plugins", "direct:pipelines", "drawer:surfaces", "surface:pluggable",
+            "drawer:home", "direct:artifacts", "direct:plugins", "direct:pipelines", Drawer.sessionsId, "drawer:surfaces", "surface:pluggable",
         ])
         XCTAssertEqual(drawer.list.selectedRowId, Drawer.homeId)
         XCTAssertEqual(drawn(drawer.foot), [Drawer.settingsId])
@@ -333,6 +333,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
             case "artifacts": XCTAssertTrue(root is ArtifactsViewController, "\(root)")
             case "plugins": XCTAssertTrue(root is PluginsViewController, "\(root)")
             case "pipelines": XCTAssertTrue(root is PipelinesViewController, "\(root)")
+            case "sessions": XCTAssertTrue(root is SessionsViewController, "\(root)")
             default:
                 let document = try XCTUnwrap(root as? DocumentViewController, "the kept document opens \(root)")
                 XCTAssertEqual(document.artifactId, "doc1")
@@ -504,11 +505,11 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         capture(window, "drawer-legacy-home")
     }
 
-    /// An iPhone Duo open: home is the split's sidebar, listing every place
-    /// itself, with neither ☰ nor a drawer. Narrowed to one stack (folded)
-    /// the drawer is back; a place it made the root, widened again, opens
-    /// beside home in the main panel, without ☰.
-    func testAsTheSplitsSidebarHomeListsEveryPlaceAndHasNoDrawer() async throws {
+    /// An iPhone Duo open: home is the split's sidebar, the drawer's places
+    /// and home's chats in one list, with neither ☰ nor a drawer. Narrowed
+    /// to one stack (folded) the drawer is back; a place it made the root,
+    /// widened again, opens beside home in the main panel, without ☰.
+    func testAsTheSplitsSidebarHomeIsTheDrawerAndHomeInOneList() async throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "the drawer is an iPhone's")
         let rig = try await rig(splits: true)
         let shell = rig.shell
@@ -525,43 +526,64 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         // sidebar is put away over the main panel.
         try await wait("home in the sidebar") { shell.sidebar.viewControllers.first === home }
         XCTAssertTrue(shell.sidebar.traitCollection.isSidebarColumn)
-        try await wait("every place listed") { self.drawn(homeList).contains("direct:artifacts") && self.drawn(homeList).contains("direct:pipelines") }
+        // One list: the drawer's places and Surfaces, then the bots and
+        // tasks the phone's home lists, as the drawer and home would.
+        let merged = ["direct:artifacts", "direct:plugins", "direct:pipelines", Drawer.sessionsId, "drawer:surfaces", "surface:pluggable",
+                      "drawer:chats", "bot:happy", "bot:research", "direct:tasks", "task:ship", "task:notes"]
+        try await wait("the drawer's places, then home") { self.drawn(homeList).filter { $0 != "direct:feed" } == merged }
         XCTAssertNil(PhoneDrawer.of(shell.sidebar))
         XCTAssertNil(PhoneDrawer.of(shell.phone))
         XCTAssertEqual(left(), ["account-switcher"])
+        try await Task.sleep(for: .milliseconds(450))
+        capture(rig.window, "duo-sidebar")
 
-        // Narrowed: the phone's home, its drawer and ☰.
+        // Sessions opens beside the list, with its row selected.
+        home.open(try XCTUnwrap(homeList.rows.first { $0.id == Drawer.sessionsId }))
+        try await wait("Sessions in the main panel") { shell.main.viewControllers.first is SessionsViewController }
+        let firstSessions = try XCTUnwrap(shell.main.viewControllers.first as? SessionsViewController)
+        try await wait("the project conversation") { self.drawn(firstSessions.list) == ["session:root"] }
+        XCTAssertEqual(homeList.selectedRowId, Drawer.sessionsId)
+
+        // Narrowed: the phone's home, its drawer and ☰. Sessions survives as a push.
         let wide = rig.window.bounds.width
         resize(600)
         try await wait("one stack") { !shell.isExpanded }
         try await settled(shell.phone)
         let drawer = try XCTUnwrap(PhoneDrawer.of(shell.phone), "the drawer back with the one stack")
         XCTAssertTrue(drawer.home === home)
+        XCTAssertTrue(shell.phone.topViewController === firstSessions)
+        XCTAssertFalse(drawer.canOpen, "a pushed screen keeps Back and cannot open the drawer")
+        shell.phone.popViewController(animated: false)
+        try await settled(shell.phone)
         try await wait("bots and tasks alone") { !self.drawn(homeList).contains("direct:artifacts") }
         XCTAssertEqual(left(), ["drawer-menu"])
         XCTAssertEqual(home.navigationItem.titleView?.accessibilityIdentifier, "account-switcher", "the switcher is the title")
 
-        // Artifacts from the drawer, the root; widened, beside home.
+        // Sessions from the drawer, the root; widened, beside home.
         drawer.open(animated: false)
-        try await wait("the drawer's rows") { self.drawn(drawer.list).contains("direct:artifacts") }
-        drawer.select(try XCTUnwrap(drawer.list.rows.first { $0.id == "direct:artifacts" }))
+        try await wait("Sessions in the drawer") { self.drawn(drawer.list).contains(Drawer.sessionsId) }
+        try await Task.sleep(for: .milliseconds(450))
+        capture(rig.window, "duo-folded-drawer")
+        drawer.select(try XCTUnwrap(drawer.list.rows.first { $0.id == Drawer.sessionsId }))
         try await settled(shell.phone)
-        let artifacts = try XCTUnwrap(shell.phone.viewControllers.first as? ArtifactsViewController)
-        XCTAssertEqual(artifacts.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "drawer-menu")
+        let sessions = try XCTUnwrap(shell.phone.viewControllers.first as? SessionsViewController)
+        XCTAssertEqual(sessions.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "drawer-menu")
         resize(wide)
         try await wait("split again") { shell.isExpanded }
         XCTAssertEqual(shell.sidebar.viewControllers, [home])
-        XCTAssertEqual(shell.main.viewControllers, [artifacts])
-        XCTAssertNotEqual(artifacts.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "drawer-menu", "no ☰ for a drawer that's gone")
+        XCTAssertEqual(shell.main.viewControllers, [sessions])
+        XCTAssertNotEqual(sessions.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "drawer-menu", "no ☰ for a drawer that's gone")
         XCTAssertNil(PhoneDrawer.of(shell.phone))
-        try await wait("every place listed again") { self.drawn(homeList).contains("direct:artifacts") }
+        try await wait("one list again") { self.drawn(homeList).filter { $0 != "direct:feed" } == merged }
+        XCTAssertEqual(homeList.selectedRowId, Drawer.sessionsId)
+        XCTAssertNil(PhoneDrawer.of(shell.main), "no drawer over the main panel")
         XCTAssertEqual(left(), ["account-switcher"])
 
-        // Narrowed again: home, then Artifacts over it, and a drawer on Home.
+        // Narrowed again: home, then Sessions over it, and a drawer on Home.
         resize(600)
         try await wait("one stack") { !shell.isExpanded }
         try await settled(shell.phone)
-        XCTAssertEqual(shell.phone.viewControllers, [home, artifacts])
+        XCTAssertEqual(shell.phone.viewControllers, [home, sessions])
         XCTAssertEqual(PhoneDrawer.of(shell.phone)?.shownId, Drawer.homeId)
     }
 }

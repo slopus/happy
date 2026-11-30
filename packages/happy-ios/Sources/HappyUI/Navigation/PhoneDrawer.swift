@@ -181,8 +181,7 @@ final class PhoneDrawer: NSObject {
     private var rightToLeft: Bool { navigation?.view.effectiveUserInterfaceLayoutDirection == .rightToLeft }
 
     private func show(_ rows: [Row]) {
-        let sessions = agentHome?.sessions.isEmpty != false ? nil : Drawer.sessionsRow(label: Strings.Drawer.sessions)
-        list.apply(Drawer.items(rows, home: Drawer.homeRow(label: Strings.Drawer.home), sessions: sessions))
+        list.apply(Drawer.items(rows, home: Drawer.homeRow(label: Strings.Drawer.home), sessions: agentHome?.sessionsRow))
     }
 
     /// A place's root wears this where a pushed screen has back.

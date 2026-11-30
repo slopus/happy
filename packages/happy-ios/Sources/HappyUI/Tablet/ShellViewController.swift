@@ -702,6 +702,7 @@ enum MainPanelKey {
         if controller is SettingsViewController { return "settings" }
         if controller is ArtifactsViewController { return "artifacts" }
         if controller is FeedViewController { return "feed" }
+        if controller is SessionsViewController { return Drawer.sessionsId }
         return nil
     }
 }

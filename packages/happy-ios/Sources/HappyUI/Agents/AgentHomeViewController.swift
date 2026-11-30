@@ -168,7 +168,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         }
         v2.onListScroll = { [weak self] in self?.placeSearchField() }
         switcher = AccountSwitcher(context: context, controller: self)
-        v2.botsAndTasksOnly = usesDrawer
+        v2.listing = listing
         headerWatch = Session.session(for: id, context: context)?.watchHeader { [weak self] in self?.headerState = $0 }
         accessWatch = Session.session(for: id, context: context)?.watchAccess { [weak self] in
             guard let self, shownMayWrite != mayWrite else { return }
@@ -340,12 +340,21 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         UIDevice.current.userInterfaceIdiom == .phone && !(navigationController ?? self).traitCollection.isSidebarColumn
     }
 
+    /// An iPhone's home lists what its drawer would: with the drawer, the
+    /// bots and tasks; as the split's sidebar, where none opens, the
+    /// drawer's places first and then those, one list. The iPad's sidebar
+    /// lists every row, as it did.
+    private var listing: HomeViewController.Listing {
+        if usesDrawer { return .botsAndTasks }
+        return UIDevice.current.userInterfaceIdiom == .phone ? .drawerThenHome : .all
+    }
+
     /// The drawer of the stack this home is the root of.
     private var drawer: PhoneDrawer? { navigationController.flatMap(PhoneDrawer.of) }
 
     /// Home's rows, for the drawer's places, and their changes.
     var rows: [Row] { v2.rows }
-    var sessions: [Row] { v2.sessions }
+    var sessionsRow: Row? { v2.sessionsRow }
     var onRows: (([Row]) -> Void)? {
         get { v2.onRows }
         set { v2.onRows = newValue }
@@ -379,7 +388,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// folded or opened), which may not show it: the drawer is there for
     /// the swipe, and the list right, before home next shows.
     func updateDrawer() {
-        v2.botsAndTasksOnly = usesDrawer
+        v2.listing = listing
         updateBar()
         guard let navigation = navigationController, navigation.viewControllers.first === self else { return }
         if usesDrawer {
