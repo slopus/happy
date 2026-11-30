@@ -13,6 +13,10 @@ import com.slopus.happy.connection.RequestCategory
 import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.connection.TransportStream
+import com.slopus.happy.conversation.NewTask
+import com.slopus.happy.conversation.NewWork
+import com.slopus.happy.conversation.WorkChoice
+import com.slopus.happy.conversation.WorkKind
 import com.slopus.happy.documents.DocumentStreamEvent
 import com.slopus.happy.ui.conversation.makeConversation
 import com.slopus.happy.ui.conversation.conversationLinkState
@@ -536,6 +540,23 @@ class AgentSessionTest {
         eventually({ agent.calls.toList() }) { "GET /v0/artifacts?limit=100" in it && "POST /v0/git/watch" in it }
         assertEquals(1, agent.calls.count { it == "GET /v0/artifacts?limit=100" })
         assertEquals(listOf("STREAM /v0/events/stream", "GET /v0/bootstrap/desktop"), agent.calls.take(2))
+    }
+
+    /**
+     * No bot is made from the phone for now (Kirill), on a Happy Agent
+     * daemon whose bots carry no kind too: new work is a task, with no Task
+     * | Bot choice, whatever was kept.
+     */
+    @Test
+    fun newWorkIsATaskWhereTheDaemonsBotsCarryNoKind() = runBlocking {
+        val session = sessions().session(id)!!
+        eventually({ session.catalog.value.loaded }) { it }
+        assertTrue(session.catalog.value.bots.isNotEmpty())
+        assertFalse(session.makesBots)
+        val conversation = session.makeConversation("a9", null, newTask = NewTask("t9", "w9", "a9", "m9"), initialChoice = WorkChoice(WorkKind.Bot, "Kept"))
+        try {
+            assertEquals(NewWork(WorkChoice(), bots = false), conversation.state.value.newWork)
+        } finally { conversation.close() }
     }
 
     @Test

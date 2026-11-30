@@ -134,6 +134,9 @@ fun NavHostController.composeChat(inPlace: Boolean = false) {
     }
 }
 
+/** What the empty chat offers to make, in the choice's order: Session | Task. */
+private val ComposeChatKinds = listOf(ComposeKind.Session, ComposeKind.Task)
+
 object ComposeChatTags {
     const val TARGET = "composeChat.target"
     const val MACHINE_MENU = "composeChat.machineMenu"
@@ -379,17 +382,17 @@ fun ComposeChat.Dialogs() {
 
 /**
  * Over the empty chat, centred between the bar and the composer as Happy
- * Agent's new work asks Task or Bot (happy-ios NewWorkPanel `.session`,
+ * Agent's new work does (happy-ios NewWorkPanel `.session`,
  * [NewWorkGivingWay]): what the first send makes and where it goes.
  *
- * - Session | Bot | Task heads it once some computer of this account has a
- *   Happy Agent that makes a bot or a task (Kirill): with none, a session is
- *   all there is to make and no choice shows. A kind no computer's Happy
- *   Agent makes shows dimmed. Nothing shows until the account's computers
- *   are known (stored, or the first sync's), so the choice never comes or
- *   goes as they arrive.
- *   Picking Bot or Task moves the draft to a computer whose Happy Agent
- *   makes it and answers ([NewSessionServices.setKind]).
+ * - Session | Task heads it once some computer of this account has a
+ *   Happy Agent that makes a task (Kirill): with none, a session is all
+ *   there is to make and no choice shows. Bot is not offered for now
+ *   (Kirill). Task shows dimmed while no computer's Happy Agent makes it.
+ *   Nothing shows until the account's computers are known (stored, or the
+ *   first sync's), so the choice never comes or goes as they arrive.
+ *   Picking Task moves the draft to a computer whose Happy Agent makes it
+ *   and answers ([NewSessionServices.setKind]).
  * - Top to bottom: the kind's picture, the choice, what the kind is
  *   ([ComposeKindNote]), then the rows. While the kind is a choice the block
  *   keeps the room of the tallest kind, so the choice holds still as it
@@ -424,27 +427,25 @@ fun ComposeTarget(compose: ComposeChat, onReturn: () -> Unit = {}) {
     val awaits = current == null || current.awaitsComputers
     var open by remember { mutableStateOf<NewSessionPage?>(null) }
     val enabled = !compose.starting
-    val kinds = ComposeKind.entries
+    // No Bot for now (Kirill): a computer's Happy Agent makes tasks here, never bots.
+    val kinds = ComposeChatKinds
     val offered = buildSet {
         add(ComposeKind.Session)
-        add(kind)
         if (current == null || !current.machinesSynced) addAll(kinds)
-        if (current?.offersBots == true) add(ComposeKind.Bot)
         if (current?.offersTasks == true) add(ComposeKind.Task)
     }
     val kindLabels = listOf(
         stringResource(R.string.home_dock_kind_session),
-        stringResource(R.string.new_work_bot),
         stringResource(R.string.new_work_task),
     )
     val kindLabel = stringResource(R.string.home_dock_bot_kind)
     // What this account's computers make is known once they are: stored from an earlier sync, or the first sync's,
     // which stores them all at once. Until then nothing shows, so the choice never comes or goes as they arrive.
     val known = current != null && (current.machinesSynced || current.targets.isNotEmpty())
-    // With no computer of this account's Happy Agent making bots or tasks there is only a session to make: no choice.
-    val choosesKind = current != null && known && (current.offersBots || current.offersTasks)
+    // With no computer of this account's Happy Agent making tasks there is only a session to make: no choice.
+    val choosesKind = current != null && known && current.offersTasks
     // A kind picked where there is no choice (another account's) shows as a session until the routing settles it.
-    val shown = if (choosesKind) kind else ComposeKind.Session
+    val shown = if (choosesKind && kind in kinds) kind else ComposeKind.Session
 
     val machineLabel = stringResource(R.string.home_dock_picker_machine)
     val projectLabel = stringResource(R.string.home_dock_picker_project)
@@ -538,7 +539,6 @@ fun ComposeTarget(compose: ComposeChat, onReturn: () -> Unit = {}) {
 private fun ComposeKindNote(kind: ComposeKind, choosesKind: Boolean) {
     val notes = mapOf(
         ComposeKind.Session to R.string.compose_session_note,
-        ComposeKind.Bot to R.string.new_work_bot_note,
         ComposeKind.Task to R.string.new_work_task_note,
     )
     Box {

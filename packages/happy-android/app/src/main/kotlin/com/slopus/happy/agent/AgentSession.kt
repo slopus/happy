@@ -846,10 +846,11 @@ class AgentSession internal constructor(
     }
 
     /**
-     * Whether people make bots here: not on Happy Cloud, where bots come
-     * from its admin bot, nor anywhere a bot carries a kind ([BotKind]).
+     * Whether people make bots here: nowhere for now (Kirill), so new work
+     * is always a task. Happy Cloud refuses a person's `POST /v0/bots`
+     * anyway: its bots come from its admin bot.
      */
-    val makesBots: Boolean get() = !client.cloud && catalog.value.bots.values.none(BotKind::carried)
+    val makesBots: Boolean get() = false
 
     /** A bot as `POST /v0/bots` or a change to it answered: home lists it before `bot.created` or `bot.updated` comes. */
     fun upsertBot(bot: JsonObject) {

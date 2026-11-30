@@ -22,7 +22,6 @@ import com.slopus.happy.ui.PHONE
 import com.slopus.happy.model.NewSessionPage
 import com.slopus.happy.model.ComposeKind
 import com.slopus.happy.ui.bounds
-import com.slopus.happy.ui.components.StateArt
 import com.slopus.happy.ui.chat.ChatScreenTags
 import com.slopus.happy.ui.chat.ComposeChatTags
 import com.slopus.happy.ui.chat.MessageTags
@@ -281,12 +280,12 @@ class ComposeJourneyTest {
 
     /**
      * happy-ios 500c1c485, 7f6007fe0: on a computer whose Happy Agent makes
-     * tasks and bots the empty chat offers them. A bot without a name is
-     * said inside its field and nothing starts; a task is made with
-     * `target: {kind: "task"}` alone and the text as its first message.
+     * tasks and bots the empty chat offers Session | Task, never Bot for now
+     * (Kirill); a task is made with `target: {kind: "task"}` alone and the
+     * text as its first message.
      */
     @Test
-    fun aHappyAgentComputerMakesTasksAndBotsFromTheEmptyChat() {
+    fun aHappyAgentComputerMakesTasksButNoBotsFromTheEmptyChat() {
         server.addMachine(Journey.MACHINE, Journey.machineMetadata(), 1)
         server.addMachine(AGENT, happyAgentMetadata(sibling = Journey.MACHINE), 1)
         journey.session("s0", updatedAt = 100, title = "Existing chat")
@@ -308,20 +307,11 @@ class ComposeJourneyTest {
         rule.node(NewWorkTags.FOLDER).assertDoesNotExist()
         // A task is Happy Agent's: its first send takes pictures (20e20e0a8).
         rule.node(AttachmentStripTags.ADD).assertExists()
-        fun places(art: StateArt) = listOf(NewWorkTags.art(art), ComposeChatTags.kind(ComposeKind.Task), NewWorkTags.MACHINE, ComposerTags.INPUT).map { rule.node(it).bounds }
-        val task = places(StateArt.Action)
-        rule.node(ComposeChatTags.kind(ComposeKind.Bot)).performClick()
-        rule.waitFor(NewWorkTags.NAME_FIELD)
-        // Bot | Task moves nothing: a task keeps a bot's name and note as empty room.
-        assertEquals(task, places(StateArt.Ready))
-        rule.node(NewWorkTags.FOLDER).assertDoesNotExist()
+        // No Bot, so no bot's name either.
+        rule.node(ComposeChatTags.kind(ComposeKind.Bot)).assertDoesNotExist()
+        rule.node(ComposeChatTags.kind(ComposeKind.Session)).assertExists()
+        rule.node(NewWorkTags.NAME_FIELD).assertDoesNotExist()
         rule.node(ComposerTags.INPUT).performTextInput("Own the releases")
-        rule.node(ComposerTags.PRIMARY).performClick()
-        rule.waitForText("Give the bot a name")
-        assertTrue(spawns.isEmpty())
-
-        rule.node(ComposeChatTags.kind(ComposeKind.Task)).performClick()
-        rule.waitUntilDoesNotExist(hasTestTag(NewWorkTags.NAME_FIELD), 5_000)
         rule.node(ComposerTags.PRIMARY).performClick()
         rule.waitFor(MessageTags.USER, 15_000)
         val spawn = spawns.single()

@@ -36,11 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
-import com.slopus.happy.model.BotRequest
 import com.slopus.happy.model.CUSTOM_PROJECT_PATH_KEY
 import com.slopus.happy.model.NewSessionLabels
 import com.slopus.happy.model.NewSessionPage
-import com.slopus.happy.model.isValidBotName
 import com.slopus.happy.ui.attachments.attachmentNoticeAlert
 import com.slopus.happy.ui.attachments.rememberImagePicker
 import com.slopus.happy.ui.chat.formatLastSeen
@@ -116,10 +114,6 @@ fun rememberNewSessionDock(
     val newSession = remember(services, context) { services.newSession(context.applicationContext) }
     val options by newSession.options.collectAsStateWithLifecycle()
     val phase by newSession.starter.phase.collectAsStateWithLifecycle()
-    val botDraft by newSession.bot.collectAsStateWithLifecycle()
-    // A bot is Happy Agent's to make, and only a daemon new enough to say so offers it.
-    val supportsBots = options?.supportsBots == true
-    val creatingBot = botDraft.creating && supportsBots
     val labels = remember(resources) { newSessionLabels(resources) }
     var prompt by rememberSaveable { mutableStateOf(initialPrompt()) }
     var alert by remember { mutableStateOf<Alert?>(null) }
@@ -146,26 +140,18 @@ fun rememberNewSessionDock(
             onFocusChange = onFocusChange,
             onSubmit = submit@{
                 if (newSession.starter.phase.value != null) return@submit
-                val bot = newSession.bot.value.takeIf { it.creating && newSession.options.value?.supportsBots == true }
                 val text = prompt.trim()
-                val images = if (bot != null) emptyList() else picker.images.toList()
-                // A bot is made from its name; the prompt typed for a session is left as it was.
-                if (bot == null && text.isEmpty() && images.isEmpty()) return@submit
-                if (bot != null && !isValidBotName(bot.name)) return@submit
-                if (bot == null) newSession.setInput(text)
+                val images = picker.images.toList()
+                if (text.isEmpty() && images.isEmpty()) return@submit
+                newSession.setInput(text)
                 scope.launch {
-                    val request = bot?.let { BotRequest(it.name.trim()) }
-                    val result = newSession.starter.start(attachments = images, bot = request) { directory ->
+                    val result = newSession.starter.start(attachments = images) { directory ->
                         CompletableDeferred<Boolean>().also { confirming = directory to it }.await()
                     }
                     when (result) {
                         is StartResult.Started -> {
-                            if (bot != null) {
-                                newSession.botCreated(bot)
-                            } else {
-                                prompt = ""
-                                images.forEach { picker.remove(it.id) }
-                            }
+                            prompt = ""
+                            images.forEach { picker.remove(it.id) }
                             val open = {
                                 onFocusChange(false)
                                 onStarted(result.sessionId)
@@ -202,16 +188,11 @@ fun rememberNewSessionDock(
             onHarnessHelp = { uriHandler.openUri(HARNESS_SETUP_HELP_URL) },
             onAddImage = picker::attach,
             onRemoveImage = picker::remove,
-            onBotKindChange = newSession::setCreatesBot,
-            onBotNameChange = newSession::setBotName,
         )
     }
-    val bot = if (supportsBots) HomeDockBot(creatingBot, botDraft.name) else null
     val state = HomeDockState(
         prompt, options, labels, phase, focused, showScrim,
         images = picker.images.toList(),
-        canAttachImages = !creatingBot,
-        bot = bot,
     )
     return NewSessionDock(state, actions) {
         alert?.let { HappyAlert(it, onDismiss = { alert = null }) }
