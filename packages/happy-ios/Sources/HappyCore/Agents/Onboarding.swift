@@ -285,6 +285,21 @@ public enum OnboardingCache {
         kept[server] = body
         UserDefaults.standard.set(kept, forKey: key)
     }
+
+    private static let titlesKey = "happy.cloud.titles.v1"
+
+    /// The server's name as its team sees it (Happy Cloud's display
+    /// name), kept when the phone joins or makes it, for the steps to say.
+    public static func title(_ server: String) -> String? {
+        (UserDefaults.standard.dictionary(forKey: titlesKey) as? [String: String])?[server]
+    }
+
+    public static func keepTitle(_ title: String, for server: String) {
+        var kept = UserDefaults.standard.dictionary(forKey: titlesKey) as? [String: String] ?? [:]
+        guard kept[server] != title else { return }
+        kept[server] = title
+        UserDefaults.standard.set(kept, forKey: titlesKey)
+    }
 }
 
 extension AgentClient {

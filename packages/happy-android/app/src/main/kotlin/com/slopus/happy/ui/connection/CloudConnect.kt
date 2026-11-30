@@ -237,11 +237,11 @@ fun NavHostController.openCloudServer(graph: AppGraph, server: CloudServer) {
     val existing = HappyCloud.connection(graph.agentConnections.accounts.value, origin, graph.openAgentId.value)
     when {
         existing == null -> {
-            graph.startServerSignIn(origin, cloudId = server.id)
+            graph.startServerSignIn(origin, cloudId = server.id, cloudTitle = server.title)
             navigate(ServerSignInRoute) { popUpTo(CloudRoute); launchSingleTop = true }
         }
         existing.signInRequired -> {
-            graph.startServerSignIn(origin, replacing = existing.id, cloudId = server.id)
+            graph.startServerSignIn(origin, replacing = existing.id, cloudId = server.id, cloudTitle = server.title)
             navigate(ServerSignInRoute) { popUpTo(CloudRoute); launchSingleTop = true }
         }
         // Already open: opening it changes nothing, so back to its home.
@@ -348,7 +348,7 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
                     // Never a sign-in kept from before: a new one, as this account, in the old one's place.
                     val existing = HappyCloud.connection(accounts, origin, graph.openAgentId.value)
                     picker.open(server.id)
-                    graph.startServerSignIn(origin, replacing = existing?.id, cloudId = server.id)
+                    graph.startServerSignIn(origin, replacing = existing?.id, cloudId = server.id, cloudTitle = server.title)
                 }
             }
         },
@@ -368,7 +368,7 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
             if (origin != null && picker.joining == null) {
                 val existing = HappyCloud.connection(accounts, origin, graph.openAgentId.value)
                 picker.join(server.id)
-                graph.startServerSignIn(origin, replacing = existing?.takeIf { it.signInRequired }?.id, cloudId = server.id)
+                graph.startServerSignIn(origin, replacing = existing?.takeIf { it.signInRequired }?.id, cloudId = server.id, cloudTitle = server.title)
             }
         },
         onSignOut = signOut,
@@ -669,7 +669,7 @@ private val NavDestination.signInStep: Boolean
  */
 internal fun NavHostController.joinCloudServer(graph: AppGraph, server: CloudServer, signIn: Long) {
     val origin = server.origin ?: return
-    graph.startServerSignIn(origin, cloudId = server.id, cloudSignIn = signIn)
+    graph.startServerSignIn(origin, cloudId = server.id, cloudSignIn = signIn, cloudTitle = server.title)
     navigate(ServerSignInRoute) { popUpTo(CloudRoute); launchSingleTop = true }
 }
 

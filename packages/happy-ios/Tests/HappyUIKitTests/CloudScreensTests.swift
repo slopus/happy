@@ -618,30 +618,37 @@ final class CloudScreensTests: XCTestCase {
 
     // MARK: Your servers
 
-    /// More servers than the phone has room for: the step scrolls whole,
-    /// title and all, while Continue stays inside the safe area; scrolled
-    /// to its end, the list stops over Continue.
+    /// More servers than the phone has room for: only the list scrolls,
+    /// under the scene and the title, which sit where a short list has
+    /// them, while Continue stays inside the safe area; scrolled to its
+    /// end, the list stops over Continue.
     func testALongListScrollsUnderContinue() async throws {
         let account = CloudAccount.preview(token: "account", http: CloudHTTP())
-        let servers = (1...7).map { CloudServer(id: "s\($0)", name: "server-\($0)", url: "", role: .member) }
-        let screen = CloudServersViewController(context: context(), account: account, load: { servers })
-        let navigation = UINavigationController(rootViewController: CloudWelcomeViewController(context: context()))
-        navigation.pushViewController(screen, animated: false)
-        show(navigation)
-        await settle { Self.find("cloud-server-server-7", in: screen.view) != nil }
-        screen.view.layoutIfNeeded()
+        func shown(_ count: Int) async -> CloudServersViewController {
+            let servers = (1...count).map { CloudServer(id: "s\($0)", name: "server-\($0)", url: "", role: .member) }
+            let screen = CloudServersViewController(context: context(), account: account, load: { servers })
+            let navigation = UINavigationController(rootViewController: CloudWelcomeViewController(context: context()))
+            navigation.pushViewController(screen, animated: false)
+            show(navigation)
+            await settle { Self.find("cloud-server-server-\(count)", in: screen.view) != nil }
+            screen.view.layoutIfNeeded()
+            return screen
+        }
+        let short = await shown(1)
+        let title = short.titleLabel.frame
+        let art = try XCTUnwrap(short.art?.frame)
+        let screen = await shown(7)
         let view = try XCTUnwrap(screen.view)
-        XCTAssertTrue(screen.primary.superview === view, "Continue stays put while the rest scrolls")
-        XCTAssertTrue(screen.titleLabel.superview === screen.scroll, "the title scrolls with the list")
-        // The scene's slot first, then the title, as on every step.
-        let top = view.safeAreaInsets.top + CloudStageLayout.Metrics.top
-        XCTAssertEqual(screen.art?.frame.minY, top)
-        XCTAssertEqual(screen.titleLabel.frame.minY, top + CloudStageLayout.Metrics.artSlot + CloudStageLayout.Metrics.artGap)
+        XCTAssertTrue(screen.primary.superview === view, "Continue stays put while the list scrolls")
+        XCTAssertTrue(screen.titleLabel.superview === view, "so do the scene and the title")
+        XCTAssertEqual(screen.art?.frame, art)
+        XCTAssertEqual(screen.titleLabel.frame, title)
         XCTAssertEqual(screen.primary.frame.maxY, view.bounds.height - max(view.safeAreaInsets.bottom, 16) - 16, "where every step's rests")
         XCTAssertGreaterThan(screen.scroll.contentSize.height, view.bounds.height, "it scrolls")
         screen.scroll.contentOffset.y = screen.scroll.contentSize.height - view.bounds.height
         let note = screen.create.convert(screen.create.bounds, to: view)
         XCTAssertLessThanOrEqual(note.maxY, screen.primary.frame.minY - CloudStageLayout.Metrics.actionsGap, "scrolled to its end, the list is clear of Continue")
+        XCTAssertEqual(screen.titleLabel.frame, title)
     }
 
     /// Back in the app after accepting an invite link in the browser: the

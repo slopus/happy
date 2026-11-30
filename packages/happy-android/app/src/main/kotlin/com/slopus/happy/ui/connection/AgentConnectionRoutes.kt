@@ -172,7 +172,7 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
             onFailed = { android.widget.Toast.makeText(context, unreadable, android.widget.Toast.LENGTH_SHORT).show() },
         )
         CloudProfileScreen(
-            handle = cloud,
+            server = graph.cloudOnboardingMarks.name(state.server) ?: cloud,
             seed = HappyCloud.serverName(state.server) ?: state.server,
             suggested = state.suggested,
             photo = rememberPhoto(state.photo),

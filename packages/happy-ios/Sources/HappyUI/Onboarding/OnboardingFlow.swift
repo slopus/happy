@@ -510,9 +510,11 @@ final class OnboardingFlow {
 
     // MARK: Words
 
-    /// The server as people name it, as desktop's steps say it.
+    /// The server as its team names it, as desktop's steps say it: its
+    /// display name, else its name; another server, as the app names it.
     private var serverName: String {
-        session.computerName.isEmpty ? (HappyCloud.handle(server: session.server) ?? Strings.CloudOnboarding.yourServer) : session.computerName
+        session.server.flatMap(OnboardingCache.title) ?? HappyCloud.serverName(session.server)
+            ?? (session.computerName.isEmpty ? Strings.CloudOnboarding.yourServer : session.computerName)
     }
 
     /// The App Store page the server names, else Happy's.

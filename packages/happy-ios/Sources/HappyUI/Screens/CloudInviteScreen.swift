@@ -449,7 +449,7 @@ final class CloudInviteViewController: CloudStageViewController {
 
     override var artSide: CGFloat { CloudInviteLayout.Metrics.picture }
 
-    override func layoutArt(_ art: CGRect, caption: CGRect) {
+    override func layoutArt(_ art: CGRect, caption: CGRect, shown: Bool) {
         picture.setLayoutFrame(art)
         spinner.setLayoutFrame(art)
     }

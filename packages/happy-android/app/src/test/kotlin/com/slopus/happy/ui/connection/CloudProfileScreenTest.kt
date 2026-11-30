@@ -50,7 +50,7 @@ class CloudProfileScreenTest {
         onChoose: () -> Unit = {},
         onSubmit: (String) -> Unit = {},
     ) = rule.setHappyContent {
-        CloudProfileScreen("@acme", seed = "acme", suggested = suggested, photo = photo, saving = saving, failed = failed, onChoosePhoto = onChoose, onSubmit = onSubmit, onBack = {})
+        CloudProfileScreen("Acme", seed = "acme", suggested = suggested, photo = photo, saving = saving, failed = failed, onChoosePhoto = onChoose, onSubmit = onSubmit, onBack = {})
     }
 
     @Test
@@ -58,7 +58,7 @@ class CloudProfileScreenTest {
         val sent = mutableListOf<String>()
         screen(onSubmit = { sent += it })
         rule.onNodeWithText("Create your profile").assertIsDisplayed()
-        rule.onNodeWithText("How your team sees you on @acme.\nYou can always ask your assistant Joy to change this later.").assertIsDisplayed()
+        rule.onNodeWithText("How your team sees you on Acme.\nYou can always ask your assistant Joy to change this later.").assertIsDisplayed()
         rule.onNodeWithText("Your name").assertIsDisplayed()
         rule.onNodeWithTag(ServerSignInTags.NAME).assertIsFocused()
         rule.onNodeWithTag(CloudTags.PRIMARY).assertIsNotEnabled()
@@ -89,7 +89,7 @@ class CloudProfileScreenTest {
         var opened = 0
         var photo by mutableStateOf<ImageBitmap?>(null)
         rule.setHappyContent {
-            CloudProfileScreen("@acme", "acme", null, photo, saving = false, failed = false, onChoosePhoto = { opened++ }, onSubmit = {}, onBack = {})
+            CloudProfileScreen("Acme", "acme", null, photo, saving = false, failed = false, onChoosePhoto = { opened++ }, onSubmit = {}, onBack = {})
         }
         rule.onNodeWithText("Add photo").assertIsDisplayed()
         rule.onNodeWithTag(CloudProfileTags.PICTURE).performClick()

@@ -65,6 +65,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -268,6 +269,8 @@ object CloudSpec {
     const val SWAP_MILLIS = 150
     /** A status line's room under a field, kept whether or not it says anything: a two-line [NotePill]. */
     val statusRoom = 52.dp
+    /** A step with a field under its title: a line of title, two of body, the field and its status line, with their gaps. */
+    val referenceBlock = 34.dp + gap + 48.dp + gap + fieldMinHeight + gap + statusRoom
 
     /** Cards and fields: the theme's surface, a little see-through so the gradient reads behind them. */
     const val SURFACE_ALPHA = 0.92f
@@ -280,7 +283,8 @@ object CloudSpec {
  * [content], and at the bottom one [primary] action, as wide as its label
  * (at least 280), with an optional quiet [secondary] under it and a
  * quieter [tertiary] under that. It keeps clear of the keyboard (the scene
- * leaves while it is up) and scrolls when it outgrows the window.
+ * leaves while it is up, and the picture in [top] when the rest leaves it
+ * no room, never cut off at an edge) and scrolls when it outgrows the window.
  *
  * What didn't work is never in the column: [notice] is a [Toast] over the
  * top of the screen, which takes no room, so the column is where it is
@@ -321,6 +325,12 @@ internal fun CloudFrame(
     steadyButtons: Boolean = false,
     /** The actions held at the bottom, the words scrolling above them: a step whose words may outgrow the screen (large text). */
     pinActions: Boolean = false,
+    /**
+     * With [pinActions], the art, title and body stay where a step with a
+     * field and one action has them, whatever the length of [content],
+     * which alone scrolls under them: a list that can be long (Your servers).
+     */
+    scrollsOnlyContent: Boolean = false,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     // Every Happy Cloud step holds a phone upright, as iOS's do.
@@ -367,62 +377,103 @@ internal fun CloudFrame(
                 )
             }
         }
+        val ime = WindowInsets.isImeVisible
+        // What [top] needs, the words' column and the room it has over the
+        // actions, as last measured: with the keyboard up the picture shows
+        // only where it fits whole over the rest.
+        var topHeight by remember { mutableIntStateOf(0) }
+        var wordsHeight by remember { mutableIntStateOf(0) }
+        var wordsRoom by remember { mutableIntStateOf(Int.MAX_VALUE) }
+        var topShown by remember { mutableStateOf(true) }
+        val withoutTop = wordsHeight - if (topShown) topHeight else 0
+        val showsTop = top != null && (!ime || withoutTop + topHeight <= wordsRoom)
+        SideEffect { topShown = showsTop }
+        val column = Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = columnMaxWidth).fillMaxWidth()
+        val header: @Composable ColumnScope.() -> Unit = {
+            // The keyboard up: the scene gives its room to the field and the action, which must stay in view.
+            if (art != null && !ime) {
+                var plays by rememberSaveable { mutableIntStateOf(1) }
+                Box(Modifier.height(CloudSpec.artSlot), contentAlignment = Alignment.TopCenter) {
+                    SceneAnimation(
+                        art,
+                        plays,
+                        { plays = it + 1 },
+                        // Watched before the replay's own click sees it, and never consumed: the scene still replays, and nothing new is announced.
+                        modifier = if (onArtPress == null) Modifier else Modifier.pointerInput(onArtPress) {
+                            awaitEachGesture { onArtPress(awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).uptimeMillis) }
+                        },
+                        size = CloudSpec.art,
+                    )
+                }
+                Spacer(Modifier.height(CloudSpec.artGap - CloudSpec.gap))
+            }
+            // The keyboard up with no room for the picture whole: it gives its room to the field, as the scene does.
+            if (top != null && showsTop) {
+                val gaps = with(LocalDensity.current) { CloudSpec.artGap.roundToPx() }
+                Box(Modifier.heightIn(min = CloudSpec.artSlot).onSizeChanged { topHeight = it.height + gaps }, contentAlignment = Alignment.TopCenter) { top() }
+                Spacer(Modifier.height(CloudSpec.artGap - CloudSpec.gap))
+            }
+            Text(
+                title,
+                style = cappedScale(StartGallerySpec.title.copy(lineBreak = LineBreak.Heading), OnboardingContentSpec.TITLE_MAX_SCALE),
+                color = text,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().semantics { heading() }.testTag(CloudTags.TITLE),
+            )
+            val shownBody = richBody ?: body?.let(::AnnotatedString)
+            if (shownBody != null) {
+                Text(
+                    shownBody,
+                    style = StartGallerySpec.body.copy(lineBreak = LineBreak.Paragraph),
+                    color = text.copy(alpha = StartSpec.SECONDARY_ALPHA),
+                    textAlign = TextAlign.Center,
+                    minLines = bodyMinLines,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
         val words: @Composable ColumnScope.() -> Unit = {
             // Pinned, the bar's room is kept outside the scroll ([pinActions]).
             Spacer(Modifier.height(if (pinActions) StartGallerySpec.margin else StartSpec.controlsPadding + StartSpec.control + StartGallerySpec.margin))
             Spacer(Modifier.weight(1f))
             Column(
-                Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = columnMaxWidth).fillMaxWidth(),
+                column.onSizeChanged { wordsHeight = it.height },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(CloudSpec.gap),
             ) {
-                // The keyboard up: the scene gives its room to the field and the action, which must stay in view.
-                if (art != null && !WindowInsets.isImeVisible) {
-                    var plays by rememberSaveable { mutableIntStateOf(1) }
-                    Box(Modifier.height(CloudSpec.artSlot), contentAlignment = Alignment.TopCenter) {
-                        SceneAnimation(
-                            art,
-                            plays,
-                            { plays = it + 1 },
-                            // Watched before the replay's own click sees it, and never consumed: the scene still replays, and nothing new is announced.
-                            modifier = if (onArtPress == null) Modifier else Modifier.pointerInput(onArtPress) {
-                                awaitEachGesture { onArtPress(awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).uptimeMillis) }
-                            },
-                            size = CloudSpec.art,
-                        )
-                    }
-                    Spacer(Modifier.height(CloudSpec.artGap - CloudSpec.gap))
-                }
-                // Large text with the keyboard up, pinned: the picture gives its room to the field, as the scene does.
-                if (top != null && !(pinActions && WindowInsets.isImeVisible && LocalDensity.current.fontScale > LARGE_TEXT)) {
-                    Box(Modifier.heightIn(min = CloudSpec.artSlot), contentAlignment = Alignment.TopCenter) { top() }
-                    Spacer(Modifier.height(CloudSpec.artGap - CloudSpec.gap))
-                }
-                Text(
-                    title,
-                    style = cappedScale(StartGallerySpec.title.copy(lineBreak = LineBreak.Heading), OnboardingContentSpec.TITLE_MAX_SCALE),
-                    color = text,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().semantics { heading() }.testTag(CloudTags.TITLE),
-                )
-                val shownBody = richBody ?: body?.let(::AnnotatedString)
-                if (shownBody != null) {
-                    Text(
-                        shownBody,
-                        style = StartGallerySpec.body.copy(lineBreak = LineBreak.Paragraph),
-                        color = text.copy(alpha = StartSpec.SECONDARY_ALPHA),
-                        textAlign = TextAlign.Center,
-                        minLines = bodyMinLines,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                header()
                 content()
             }
             Spacer(Modifier.weight(1f))
         }
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
             val viewport = maxHeight
-            if (pinActions) {
+            if (pinActions && scrollsOnlyContent) {
+                // The header where a step with a field and one action has
+                // it, whether or not an action shows; the content scrolls
+                // alone between it and the actions.
+                val bar = StartSpec.controlsPadding + StartSpec.control
+                val reference = CloudSpec.artSlot + CloudSpec.artGap + CloudSpec.referenceBlock
+                val lead = ((viewport - bar - StartSpec.bottomPadding - StartGallerySpec.margin - RoundButtonSize.Large.height - reference) / 2)
+                    .coerceAtLeast(StartGallerySpec.margin)
+                Column(
+                    Modifier.fillMaxSize().padding(top = bar + lead, bottom = StartSpec.bottomPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Column(column, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpec.gap), content = header)
+                    val scroll = rememberScrollState()
+                    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().fadedEdges(scroll)) {
+                        Column(
+                            Modifier.fillMaxWidth().verticalScroll(scroll).padding(top = CloudSpec.gap),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Column(column, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpec.gap), content = content)
+                        }
+                    }
+                    Spacer(Modifier.height(StartGallerySpec.margin))
+                    actions()
+                }
+            } else if (pinActions) {
                 // The actions stay at the bottom; the words scroll between them and the bar, never under it.
                 Column(
                     Modifier.fillMaxSize().padding(top = StartSpec.controlsPadding + StartSpec.control, bottom = StartSpec.bottomPadding),
@@ -431,6 +482,9 @@ internal fun CloudFrame(
                     val scroll = rememberScrollState()
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().fadedEdges(scroll)) {
                         val room = maxHeight
+                        // The words' room: the scroll's, less its top margin.
+                        val wordsRoomPx = constraints.maxHeight - with(LocalDensity.current) { StartGallerySpec.margin.roundToPx() }
+                        SideEffect { wordsRoom = wordsRoomPx }
                         Column(
                             Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = room),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -509,9 +563,6 @@ internal fun CloudFrame(
  * close button. A [ToastTone.Notice] only says that something happened.
  */
 internal class CloudNotice(val text: String, val onClose: () -> Unit, val tone: ToastTone = ToastTone.Warning)
-
-/** The text scale from which a pinned screen with the keyboard up drops its picture. */
-private const val LARGE_TEXT = 1.3f
 
 /** Where the words go on past an edge of their scroll, they fade out there rather than being cut. */
 private fun Modifier.fadedEdges(scroll: ScrollState): Modifier =
@@ -656,6 +707,7 @@ fun CloudScreen(
                 // Back leaves the account, as desktop's does: the welcome can then use another.
                 onBack = { if (!joining) onSignOut() },
                 pinActions = true,
+                scrollsOnlyContent = true,
             ) {
                 Text(
                     email?.let { stringResource(R.string.cloud_signed_in_as, it) } ?: stringResource(R.string.cloud_signed_in),
@@ -1684,7 +1736,8 @@ fun CloudConnectingScreen(handle: String, failed: ServerAuthException.Reason?, i
  */
 @Composable
 internal fun CloudProfileScreen(
-    handle: String,
+    /** The server as its team sees it: its display name, else its bare name, in bold. */
+    server: String,
     seed: String,
     suggested: String?,
     photo: ImageBitmap?,
@@ -1702,13 +1755,13 @@ internal fun CloudProfileScreen(
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     // The server's name in bold, then the Joy sentence on a line of its own (desktop's).
-    val detail = stringResource(R.string.cloud_profile_detail, handle)
+    val detail = stringResource(R.string.cloud_profile_detail, server)
     val later = stringResource(R.string.cloud_profile_change_later)
-    val body = remember(detail, later, handle) {
+    val body = remember(detail, later, server) {
         buildAnnotatedString {
             append(detail)
-            val at = detail.indexOf(handle)
-            if (at >= 0) addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), at, at + handle.length)
+            val at = detail.indexOf(server)
+            if (at >= 0) addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), at, at + server.length)
             append("\n")
             append(later)
         }

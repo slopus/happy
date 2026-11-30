@@ -302,6 +302,7 @@ enum CloudScreens {
         let (access, grant) = try await account.serverToken(for: server)
         let flow = try makeFlow(origin)
         let signedIn = try await flow.signedIn(access: access, grant: grant, installation: .recorded)
+        OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
         // New to the phone: a join, which ends in Your Joy (`OnboardingFlow.joined`),
         // and whose onboarding's Exit goes back to what was open (`cameFrom`).
         let connections = context.account.agentConnections
@@ -677,8 +678,8 @@ final class CloudWelcomeViewController: UIViewController, CloudFlowScreen, ASWeb
 ///   from where it is; a status line keeps two lines' room
 ///   (`statusRoom`). The actions keep their places, the primary's even
 ///   while it is hidden (`keepsActionRoom`). A list (`pinsActions`)
-///   instead starts at the top and scrolls with the title while the
-///   actions stay put, so a long one never pushes them out of sight;
+///   scrolls alone between the title and the actions, which all stay put,
+///   so a long one never pushes them out of sight;
 /// - the keyboard is followed as the chat's composer follows it: from its
 ///   will-change notification, on its own duration and curve, in one
 ///   animation (`keyboardWillChange`); while a finger drags it down
@@ -741,9 +742,9 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
     /// server is joined, Try Again until a connection fails), so showing one
     /// moves nothing. Off for a step whose only action is in its content.
     var keepsActionRoom = true
-    /// The step starts at the top and scrolls while its actions stay in
-    /// place over it (`CloudStageLayout`): a list that can be long. Set
-    /// before the view loads.
+    /// Only the step's content scrolls, while its art, title, line and
+    /// actions stay in place around it (`CloudStageLayout`): a list that
+    /// can be long. Set before the view loads.
     var pinsActions = false
     /// The body the block is centred by when the body changes (Connecting's
     /// failure); nil: the body as it is.
@@ -752,11 +753,14 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
     }
     /// `steadyBody`, measured as the body is.
     private var steadyBodyLabel: StyledLabel?
-    /// With `pinsActions`, what scrolls fades out over the actions, so a
-    /// row never runs into them.
+    /// With `pinsActions`, what scrolls fades out under the line and over
+    /// the actions, so a row never runs into them.
     private let fade = CAGradientLayer()
-    /// Where the pinned actions start in the view; nil without any shown.
+    /// Where the pinned actions start in the view; the view's bottom
+    /// without any shown.
     private var actionsTop: CGFloat?
+    /// Where the scrolled list starts to fade under the line, with `pinsActions`.
+    private var listTop: CGFloat = 0
 
     init(context: AppContext, scene: StateScene?, title: String, body: String, primary: String, secondary: String? = nil, secondaryDisplay: RoundButtonDisplay = .inverted,
          tertiary: String? = nil) {
@@ -806,7 +810,9 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
         scroll.keyboardDismissMode = .interactive
         scroll.delegate = self
         view.addSubview(scroll)
-        for subview in [art, titleLabel, bodyLabel, content].compactMap({ $0 }) { scroll.addSubview(subview) }
+        // A list scrolls alone, under its art, title and line (`pinsActions`).
+        for subview in [art, titleLabel, bodyLabel].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
+        scroll.addSubview(content)
         for subview in [primary, secondary, tertiary].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
         // Over everything on the step, the pinned actions too.
         view.addSubview(toast)
@@ -950,8 +956,9 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
     var artSide: CGFloat { art == nil ? 0 : CloudStageLayout.Metrics.scene }
     /// A line under the art, as measured; zero without one.
     var captionSize: CGSize { .zero }
-    /// Places a step's own art and the line under it.
-    func layoutArt(_ art: CGRect, caption: CGRect) {}
+    /// Places a step's own art and the line under it, faded out while not
+    /// `shown`.
+    func layoutArt(_ art: CGRect, caption: CGRect, shown: Bool) {}
     /// How tall the step's own part is at `width`.
     func contentHeight(width: CGFloat) -> CGFloat { 0 }
     /// How tall the step's own part is with nothing come or gone: status
@@ -1011,7 +1018,8 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
             if !scroll.isDragging { scroll.contentOffset.y = layout.keyboardOffset }
         }
         art?.setLayoutFrame(layout.art)
-        layoutArt(layout.art, caption: layout.caption)
+        art?.alpha = layout.artShown ? 1 : 0
+        layoutArt(layout.art, caption: layout.caption, shown: layout.artShown)
         titleLabel.setLayoutFrame(layout.title)
         bodyLabel.setLayoutFrame(layout.body)
         content.setLayoutFrame(layout.content)
@@ -1023,7 +1031,8 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
         }
         if let secondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(frame) }
         if let tertiary, !tertiary.isHidden || keepsActionRoom, let frame = frames.popFirst() { tertiary.setLayoutFrame(frame) }
-        actionsTop = pinsActions ? [primaryShown ? primary.frame : nil, secondary.flatMap { $0.isHidden ? nil : $0.frame }].compactMap { $0?.minY }.min() : nil
+        actionsTop = pinsActions ? [primaryShown ? primary.frame : nil, secondary.flatMap { $0.isHidden ? nil : $0.frame }].compactMap { $0?.minY }.min() ?? size.height : nil
+        listTop = layout.listTop
         placeFade()
         view.bringSubviewToFront(toast)
         toast.place(in: view.bounds, safeArea: view.safeAreaInsets)
@@ -1031,8 +1040,9 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { placeFade() }
 
-    /// Opaque down to 44 over the actions, clear from 12 over them; the
-    /// mask rides the scroll's bounds, so it stays put on screen.
+    /// Clear down to the line's foot, opaque from 24 under it; opaque down
+    /// to 44 over the actions, clear from 12 over them. The mask rides the
+    /// scroll's bounds, so it stays put on screen.
     private func placeFade() {
         guard let actionsTop, scroll.bounds.height > 0 else {
             if scroll.layer.mask != nil { scroll.layer.mask = nil }
@@ -1041,12 +1051,14 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if scroll.layer.mask == nil {
-            fade.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor, UIColor.clear.cgColor]
+            let clear = UIColor.clear.cgColor, black = UIColor.black.cgColor
+            fade.colors = [clear, clear, black, black, clear, clear]
             scroll.layer.mask = fade
         }
         let height = scroll.bounds.height
         fade.frame = CGRect(origin: CGPoint(x: 0, y: scroll.contentOffset.y), size: scroll.bounds.size)
-        fade.locations = [0, max(0, actionsTop - 44) / height, max(0, actionsTop - 12) / height, 1].map { NSNumber(value: Double(min(1, $0))) }
+        fade.locations = [0, listTop, listTop + 24, max(0, actionsTop - 44), max(0, actionsTop - 12), height]
+            .map { NSNumber(value: Double(min(1, max(0, $0 / height)))) }
         CATransaction.commit()
     }
 }
@@ -1903,7 +1915,7 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
 
     override var artSide: CGFloat { CloudProfileLayout.Metrics.avatar }
     override var captionSize: CGSize { picture.captionSize }
-    override func layoutArt(_ art: CGRect, caption: CGRect) { picture.layout(art: art, caption: caption) }
+    override func layoutArt(_ art: CGRect, caption: CGRect, shown: Bool) { picture.layout(art: art, caption: caption, shown: shown) }
 
     private var name: String { Strings.HappyCloud.bareName(field.text.text ?? "") }
 
@@ -2299,7 +2311,7 @@ public enum CloudScreensPreview {
             if let name { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { create.field.text.text = name; create.edited() } }
         case "connecting": navigation.pushViewController(CloudConnectingViewController(context: context, account: account, server: server, startsAtOnce: false), animated: false)
         case "profile", "profileFilled", "profilePhoto":
-            let profile = CloudProfileViewController(context: context, handle: HappyCloud.handle(server.name), prefill: screen == "profile" ? nil : name ?? "Alex Rivera", seed: server.name) { _, _ in
+            let profile = CloudProfileViewController(context: context, handle: server.title, prefill: screen == "profile" ? nil : name ?? "Alex Rivera", seed: server.name) { _, _ in
                 try await Task.sleep(for: .seconds(2))
                 return true
             }

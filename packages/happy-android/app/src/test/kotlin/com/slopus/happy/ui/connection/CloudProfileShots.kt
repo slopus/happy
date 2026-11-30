@@ -49,7 +49,7 @@ class CloudProfileShots {
         rule.setHappyContent(dark) {
             androidx.compose.runtime.key(state) {
                 CloudProfileScreen(
-                    handle = "@acme",
+                    server = "Acme",
                     seed = "acme",
                     suggested = if (state == 0) null else "Steve Korshakov",
                     photo = if (state == 2) picture else null,

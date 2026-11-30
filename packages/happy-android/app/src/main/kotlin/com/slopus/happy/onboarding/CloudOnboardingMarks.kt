@@ -2,6 +2,7 @@ package com.slopus.happy.onboarding
 
 import android.content.SharedPreferences
 import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.connection.HappyCloud
 import kotlinx.serialization.json.JsonObject
 import java.util.concurrent.ConcurrentHashMap
 
@@ -60,6 +61,16 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
         if (prefs.getString(ONBOARDING + server, null) != text) prefs.edit().putString(ONBOARDING + server, text).apply()
     }
 
+    /** [server]'s name as its team sees it (Happy Cloud's display name), kept when the phone joins or makes it. */
+    fun title(server: String?): String? = server?.let { prefs.getString(TITLE + it, null) }
+
+    fun keepTitle(server: String, title: String) {
+        if (prefs.getString(TITLE + server, null) != title) prefs.edit().putString(TITLE + server, title).apply()
+    }
+
+    /** How the steps name [server], as desktop's do: its display name, else its bare name. */
+    fun name(server: String?): String? = title(server) ?: HappyCloud.serverName(server)
+
     /** The picture waiting for [server], taken once: whoever takes it gives it to the server. */
     fun takePicture(server: String?): ByteArray? = server?.let(pictures::remove)
 
@@ -69,5 +80,6 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
         const val PREFS_NAME = "cloud_onboarding"
         private const val CREATED = "created.v1"
         private const val ONBOARDING = "onboarding.v1."
+        private const val TITLE = "title.v1."
     }
 }

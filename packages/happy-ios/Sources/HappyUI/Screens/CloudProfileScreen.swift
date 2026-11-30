@@ -95,7 +95,7 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
 
     override var artSide: CGFloat { CloudProfileLayout.Metrics.avatar }
     override var captionSize: CGSize { picture.captionSize }
-    override func layoutArt(_ art: CGRect, caption: CGRect) { picture.layout(art: art, caption: caption) }
+    override func layoutArt(_ art: CGRect, caption: CGRect, shown: Bool) { picture.layout(art: art, caption: caption, shown: shown) }
 
     /// The status line's room is kept whether or not it says anything.
     private func items(width: CGFloat, steady: Bool = false) -> [CloudColumnLayout.Item] {
@@ -262,7 +262,8 @@ final class CloudPictureSlot: NSObject {
         return CloudProfileLayout.caption(textWidth: (title as NSString).size(withAttributes: [.font: Self.buttonFont]).width)
     }
 
-    func layout(art: CGRect, caption: CGRect) {
+    func layout(art: CGRect, caption: CGRect, shown: Bool = true) {
+        for view in [avatar, badge, button] as [UIView] { view.alpha = shown ? 1 : 0 }
         avatar.setLayoutFrame(art)
         let badgeFrame = CloudProfileLayout.badge(avatar: art, radius: radius)
         badge.setLayoutFrame(badgeFrame)

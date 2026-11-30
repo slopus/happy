@@ -188,18 +188,22 @@ public struct ConnectChoiceLayout: Equatable, Sendable {
 /// Every step puts its art and title in the same place: where a reference
 /// step (a field and its status line under two lines, one action) is
 /// centred in the room over the actions, as desktop's centred setup pages
-/// are. A step whose own steady block (`steadyBody`, `steadyContent`: a
-/// status line at the room kept for it, a list at its loading size) is
-/// taller is centred there itself, higher up, never above its top margin;
-/// past that the screen scrolls. What then comes and goes grows down from
-/// where the block already is, so an error, a hint or a list arriving
-/// never moves the title. The actions ride the keyboard, and the place
-/// rises with them.
+/// are, a step whose action is in its content too. A step whose own steady
+/// block (`steadyBody`, `steadyContent`: a status line at the room kept for
+/// it) doesn't fit under that place rises only as far as it must, never
+/// above its top margin; past that the screen scrolls. What then comes and
+/// goes grows down from where the block already is, so an error, a hint or
+/// a list arriving never moves the title. The actions ride the keyboard,
+/// and the place rises with them; art that no longer fits over the rest
+/// then goes (`artShown`), so nothing scrolls up under the bar. A step
+/// without a line keeps no room for one.
 ///
-/// A step whose content is a list (Join a server, `pinsActions`) instead
-/// starts at its top margin, and its actions stay where they rest while
-/// the rest scrolls under them: however long the list, the actions are in
-/// sight, and scrolled to its end the list stops 24 over them.
+/// A step whose content is a list (Your servers, `pinsActions`) starts at
+/// the same place whatever the list's length, and its actions stay where
+/// they rest: its art, title and line stay put too, and only the list
+/// scrolls, between them and the actions (`listTop`). However long the
+/// list, the actions are in sight, and scrolled to its end the list stops
+/// 24 over them.
 public struct CloudStageLayout: Equatable, Sendable {
     public enum Metrics {
         public static let sidePadding: CGFloat = StartLayout.Metrics.sidePadding
@@ -251,7 +255,11 @@ public struct CloudStageLayout: Equatable, Sendable {
         }
     }
 
+    /// Where the art is, faded out where it isn't shown.
     public var art: CGRect
+    /// Whether the art is shown: false without any, or while the keyboard
+    /// leaves no room for it.
+    public var artShown: Bool
     /// Under the art, centred; zero without one.
     public var caption: CGRect
     public var title: CGRect
@@ -270,6 +278,9 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// Where the screen scrolls to while the keyboard is up so the last
     /// action rests 16 over it: zero when everything already fits.
     public var keyboardOffset: CGFloat
+    /// With `pinsActions`, where the scrolled list starts to fade out under
+    /// the line over it; zero without.
+    public var listTop: CGFloat
 
     /// The column's width in a window this size: what the step's own parts
     /// and its actions are measured at.
@@ -299,39 +310,48 @@ public struct CloudStageLayout: Equatable, Sendable {
         let steadyBodyHeight = steadyBody?.height(fitting: column) ?? bodyHeight
         let steadyContentHeight = steadyContent?.height(fitting: column) ?? contentHeight
         let captioned = side > 0 && captionSize.height > 0
-        let slot = side > 0 ? max(M.artSlot, side + (captioned ? M.captionGap + captionSize.height : 0)) : 0
+        let artSlot = side > 0 ? max(M.artSlot, side + (captioned ? M.captionGap + captionSize.height : 0)) : 0
         let bodyRoom = 2 * bodyLine
+        // A step with no line at all keeps no room for one.
+        let keptBodyRoom = bodyHeight > 0 || steadyBodyHeight > 0 ? bodyRoom : 0
 
         // Measured steady: what may come and go under the title doesn't count.
         var block = titleHeight
-        if slot > 0 { block += slot + M.artGap }
-        let steadyBodyRoom = max(steadyBodyHeight, bodyRoom)
+        let steadyBodyRoom = max(steadyBodyHeight, keptBodyRoom)
         if steadyBodyRoom > 0 { block += M.titleGap + steadyBodyRoom }
         if steadyContentHeight > 0 { block += M.bodyGap + steadyContentHeight }
         let actionsHeight = actions.enumerated().reduce(CGFloat(0)) { $0 + $1.element.height + ($1.offset > 0 ? $1.element.gap : 0) }
         // The reference step every step's art and title are placed by.
         var reference = titleLine + M.titleGap + bodyRoom + M.bodyGap + M.referenceContent
-        if slot > 0 { reference += slot + M.artGap }
+        if artSlot > 0 { reference += artSlot + M.artGap }
 
         let edge = max(safeArea.bottom, M.bottomPadding)
         let resting = size.height - edge - M.bottomPadding
         let bottom = min(resting, (keyboardTop ?? size.height) - M.bottomPadding)
         let minTop = safeArea.top + M.top
+        let room = bottom - actionsHeight - M.actionsGap - minTop
+        // With the keyboard up, art the rest doesn't leave room for goes.
+        artShown = artSlot > 0 && (keyboardTop == nil || pinsActions || room - block - artSlot - M.artGap >= 0)
+        let slot = artShown ? artSlot : 0
+        if slot > 0 { block += slot + M.artGap }
         // The reference centred over one action, wherever the keyboard has
-        // put it; a taller block is centred itself, higher up.
-        let place = minTop + max(0, (bottom - (actions.first?.height ?? 0) - M.actionsGap - minTop - reference) / 2)
-        let free = bottom - actionsHeight - M.actionsGap - minTop - block
-        var y = pinsActions ? minTop : min(place, minTop + max(0, free / 2))
+        // put it; a taller block rises only as far as it must to fit.
+        let referenceAction = actions.first?.height ?? RoundButtonMetrics.of(.large).height
+        let place = minTop + max(0, (bottom - referenceAction - M.actionsGap - minTop - reference) / 2)
+        var y = pinsActions ? place : min(place, minTop + max(0, room - block))
 
-        art = side > 0 ? CGRect(x: safeArea.left + (width - side) / 2, y: y, width: side, height: side) : .zero
+        // Art that goes leaves over the title, fading.
+        let artY = artShown ? y : y - artSlot - M.artGap
+        art = side > 0 ? CGRect(x: safeArea.left + (width - side) / 2, y: artY, width: side, height: side) : .zero
         let captionWidth = min(column, captionSize.width)
-        caption = captioned ? CGRect(x: safeArea.left + (width - captionWidth) / 2, y: y + side + M.captionGap, width: captionWidth, height: captionSize.height) : .zero
+        caption = captioned ? CGRect(x: safeArea.left + (width - captionWidth) / 2, y: artY + side + M.captionGap, width: captionWidth, height: captionSize.height) : .zero
         if slot > 0 { y += slot + M.artGap }
         self.title = CGRect(x: x, y: y, width: column, height: titleHeight)
         y += titleHeight
-        if bodyHeight > 0 || bodyRoom > 0 { y += M.titleGap }
+        if bodyHeight > 0 || keptBodyRoom > 0 { y += M.titleGap }
         self.body = CGRect(x: x, y: y, width: column, height: bodyHeight)
-        y += max(bodyHeight, bodyRoom)
+        y += max(bodyHeight, keptBodyRoom)
+        listTop = pinsActions ? y : 0
         if contentHeight > 0 { y += M.bodyGap }
         self.content = CGRect(x: x, y: y, width: column, height: contentHeight)
         y += contentHeight

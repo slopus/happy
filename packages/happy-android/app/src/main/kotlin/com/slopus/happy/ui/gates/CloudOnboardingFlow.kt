@@ -375,7 +375,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
     CloudOnboardingFlow(
         onboarding = onboarding,
         plan = shown,
-        server = HappyCloud.handle(session.server) ?: session.server.orEmpty(),
+        server = graph.cloudOnboardingMarks.name(session.server) ?: session.server.orEmpty(),
         seed = rememberPersonSeed(graph, connectionId),
         name = profile.name,
         actions = OnboardingActions(
@@ -664,7 +664,7 @@ private fun ProfileStep(server: String, seed: String, name: String?, actions: On
     var failed by remember { mutableStateOf(false) }
     val choose = rememberProfilePhotoPicker(onPicked = { picked = it }, onFailed = {})
     CloudProfileScreen(
-        handle = server,
+        server = server,
         seed = seed,
         suggested = name,
         photo = rememberPhoto(picked),

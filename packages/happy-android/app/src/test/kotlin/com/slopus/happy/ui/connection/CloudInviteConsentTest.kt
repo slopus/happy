@@ -539,7 +539,7 @@ class CloudInviteConsentTest {
     fun theJoinedServerIsAddedByItsAccountsTokenNeverFoundByAddress() {
         val source = File("src/main/kotlin/com/slopus/happy/ui/connection/CloudConnect.kt").readText()
         val join = source.substringAfter("internal fun NavHostController.joinCloudServer(").substringBefore("\n}\n")
-        assertTrue(join, "graph.startServerSignIn(origin, cloudId = server.id, cloudSignIn = signIn)" in join)
+        assertTrue(join, "graph.startServerSignIn(origin, cloudId = server.id, cloudSignIn = signIn, cloudTitle = server.title)" in join)
         assertTrue(join, "replacing" !in join && "HappyCloud.connection(" !in join && "graph.open(" !in join)
         val entry = source.substringAfter("private fun CloudInviteEntry(").substringBefore("\n}\n")
         assertTrue(entry, "nav.joinCloudServer(graph, joined.server, joined.signIn)" in entry)

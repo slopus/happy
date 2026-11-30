@@ -624,13 +624,22 @@ class AppGraph(
      * [replacing] was. [cloudSignIn] pins a Happy Cloud server's token to
      * the account that sign-in signed in ([CloudAccount.signIn]): an
      * invite's server is added as the account that accepted it, or not at all.
+     * [cloudTitle] is a Happy Cloud server's display name, for its steps to say.
      */
-    fun startServerSignIn(address: String, replacing: String? = null, instanceId: String? = null, cloudId: String? = null, cloudSignIn: Long? = null) {
+    fun startServerSignIn(
+        address: String,
+        replacing: String? = null,
+        instanceId: String? = null,
+        cloudId: String? = null,
+        cloudSignIn: Long? = null,
+        cloudTitle: String? = null,
+    ) {
         serverSignInState.value?.close()
         val existing = agentConnections.accounts.value.firstOrNull { it.id == replacing }
         val onboarding = existing?.takeIf { it.profileRequired }?.server
         // A Happy Cloud server joined here: its onboarding's Exit goes back to what is open now.
         if (cloudId != null && existing == null) cloudOnboardingMarks.joining(address, open = accountStore.registry.value.activeId)
+        cloudTitle?.let { cloudOnboardingMarks.keepTitle(address, it) }
         // A Happy Cloud server with the account signed in: its token comes from the account, no browser.
         val cloud = cloudAccount?.takeIf { HappyCloud.isServer(address) && it.signedIn() }
         // Another member signing in again on [replacing]: their own connection takes its place, and opens.
