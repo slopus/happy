@@ -24,7 +24,8 @@ import UIKit
 ///
 /// One per navigation stack (`attach`), holding the home it serves; a
 /// root that is neither (another account's home, Start) lets it go
-/// (`follow`). The iPad keeps its sidebar and has none.
+/// (`follow`). The iPad keeps its sidebar and has none, as does an iPhone
+/// Duo open (`release`).
 ///
 /// A Happy CLI account's home (`LegacyHomeViewController`) has one too, as
 /// a Happy Cluster home does: it has no places, so its drawer is the
@@ -91,6 +92,19 @@ final class PhoneDrawer: NSObject {
         guard root !== drawer.home else { return drawer.homeShown() }
         drawer.detach()
         keep(nil, on: navigation)
+    }
+
+    /// The split takes the stack (an iPhone Duo opened): its sidebar is
+    /// home, listing every place, so the drawer goes. A place the drawer
+    /// made the root follows home again, without ☰.
+    static func release(_ navigation: UINavigationController) -> [UIViewController] {
+        let stack = navigation.viewControllers
+        guard let drawer = of(navigation) else { return stack }
+        drawer.detach()
+        keep(nil, on: navigation)
+        guard let root = stack.first, root === drawer.shownRoot else { return stack }
+        root.navigationItem.leftBarButtonItem = nil
+        return [drawer.home] + stack
     }
 
     /// The home the stack serves: its root, or the one behind a place the
