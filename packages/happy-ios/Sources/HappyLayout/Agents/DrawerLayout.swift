@@ -27,6 +27,10 @@ public struct DrawerLayout: Equatable, Sendable {
         /// whatever the distance.
         public static let flick: CGFloat = 500
         public static let duration: Double = 0.3
+        /// A swipe opens the drawer from inside the screen when it starts
+        /// at least this far from the leading edge; nearer is the edge's,
+        /// back on a pushed screen (Android's drawer the same).
+        public static let insideStart: CGFloat = 40
     }
 
     /// The panel, open.
@@ -83,6 +87,13 @@ public struct DrawerLayout: Equatable, Sendable {
         guard width > 0 else { return start }
         let along = rightToLeft ? -translation : translation
         return min(1, max(0, start + along / width))
+    }
+
+    /// Whether a finger that came down at `x`, on a screen `width` wide,
+    /// is inside enough to open the drawer: the edge's strip is back's.
+    public static func startsInside(x: CGFloat, width: CGFloat, rightToLeft: Bool = false) -> Bool {
+        let fromEdge = rightToLeft ? width - x : x
+        return fromEdge >= Metrics.insideStart
     }
 
     /// Whether a finger let go at `progress`, moving at `velocity` along the

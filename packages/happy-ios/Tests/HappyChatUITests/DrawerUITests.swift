@@ -2,7 +2,8 @@ import XCTest
 
 /// The iPhone's drawer on a Happy Cloud server (`-screen cluster`): ☰ in
 /// home's bar and a swipe in from the leading edge open it over every
-/// screen it opens, a pushed screen keeps its back swipe, and the account
+/// screen it opens, a pushed screen keeps its back swipe at the edge and
+/// opens it from a swipe further in, and the account
 /// switcher, in home's bar and at the drawer's top, opens the accounts'
 /// menu, which switches. With `HAPPY_PREVIEW_DIR` set, it writes the
 /// screens.
@@ -32,9 +33,10 @@ final class DrawerUITests: XCTestCase {
 
     private func list(_ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any)["drawer-list"] }
 
-    /// A swipe in from the leading edge, as a thumb makes it.
-    private func swipeIn(_ app: XCUIApplication) {
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 2, dy: 0))
+    /// A swipe in from the leading edge, as a thumb makes it, or from
+    /// `from` of the way across.
+    private func swipeIn(_ app: XCUIApplication, from: CGFloat = 0) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5)).withOffset(CGVector(dx: from == 0 ? 2 : 0, dy: 0))
         start.press(forDuration: 0.01, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)), withVelocity: .fast, thenHoldForDuration: 0.05)
     }
 
@@ -65,7 +67,8 @@ final class DrawerUITests: XCTestCase {
             keep("drawer-swiped-\(place.lowercased())")
         }
 
-        // A screen pushed over a place keeps its back swipe.
+        // A screen pushed over a place keeps its back swipe at the edge,
+        // and a swipe from inside opens the drawer over it.
         app.descendants(matching: .any)["row:space:Settings"].tap()
         waitShut(app)
         let appearance = app.descendants(matching: .any)["settings:appearance"]
@@ -74,9 +77,17 @@ final class DrawerUITests: XCTestCase {
         sleep(1)
         swipeIn(app)
         sleep(1)
-        XCTAssertFalse(list(app).exists, "a swipe over a pushed screen opened the drawer")
+        XCTAssertFalse(list(app).exists, "a swipe from the edge over a pushed screen opened the drawer")
         let back = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: appearance)
         wait(for: [back], timeout: 5)
+        appearance.tap()
+        sleep(1)
+        swipeIn(app, from: 0.3)
+        XCTAssertTrue(list(app).waitForExistence(timeout: 5), "a swipe from inside didn't open the drawer over a pushed screen")
+        keep("drawer-swiped-pushed")
+        app.descendants(matching: .any)["row:space:Settings"].tap()
+        waitShut(app)
+        XCTAssertTrue(appearance.waitForExistence(timeout: 5), "Settings picked over its pushed screen isn't Settings")
     }
 
     func testTheDrawersAccountSwitcherOpensTheAccountsMenu() {

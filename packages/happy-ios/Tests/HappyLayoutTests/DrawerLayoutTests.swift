@@ -60,6 +60,18 @@ final class DrawerLayoutTests: XCTestCase {
     }
 
     /// A flick decides; a slow release settles to the nearer end.
+    /// From inside: 40 from the leading edge and on; the strip before it
+    /// is the edge's, back on a pushed screen.
+    func testASwipeFromInsideStartsFortyFromTheLeadingEdge() {
+        XCTAssertFalse(DrawerLayout.startsInside(x: 0, width: 390))
+        XCTAssertFalse(DrawerLayout.startsInside(x: 39.5, width: 390))
+        XCTAssertTrue(DrawerLayout.startsInside(x: 40, width: 390))
+        XCTAssertTrue(DrawerLayout.startsInside(x: 389, width: 390))
+        XCTAssertFalse(DrawerLayout.startsInside(x: 360, width: 390, rightToLeft: true))
+        XCTAssertTrue(DrawerLayout.startsInside(x: 350, width: 390, rightToLeft: true))
+        XCTAssertTrue(DrawerLayout.startsInside(x: 0, width: 390, rightToLeft: true))
+    }
+
     func testLettingGoSettlesOpenOrShut() {
         XCTAssertTrue(DrawerLayout.settlesOpen(progress: 0.4, velocity: 600))
         XCTAssertFalse(DrawerLayout.settlesOpen(progress: 0.9, velocity: -600))

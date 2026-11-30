@@ -240,6 +240,73 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         capture(rig.window, "settings-plugins")
     }
 
+    /// A swipe from inside opens the drawer over a screen pushed on home
+    /// too (Steve, as Android's): from 40 in, and not on text or a list
+    /// that scrolls sideways. The edge stays back's, iOS 26's back swipe
+    /// from anywhere waits for the drawer's, and the drawer's waits for a
+    /// row's own swipe. Home picked over the pushed screen is home alone.
+    func testASwipeFromInsideOpensOverAPushedScreen() async throws {
+        let rig = try await rig()
+        try await settled(rig.navigation)
+        let drawer = try XCTUnwrap(PhoneDrawer.of(rig.navigation))
+        let host = try XCTUnwrap(rig.navigation.view)
+        XCTAssertTrue(drawer.canOpen)
+        XCTAssertTrue(drawer.canSwipeOpen)
+
+        let pushed = UIViewController()
+        pushed.view.backgroundColor = .systemBackground
+        let text = UITextView(frame: CGRect(x: 0, y: 200, width: 390, height: 100))
+        let sideways = UIScrollView(frame: CGRect(x: 0, y: 320, width: 390, height: 80))
+        sideways.contentSize = CGSize(width: 1000, height: 80)
+        let plain = UIView(frame: CGRect(x: 0, y: 420, width: 390, height: 100))
+        let row = UIView(frame: plain.bounds)
+        let rowSwipe = UIPanGestureRecognizer()
+        row.addGestureRecognizer(rowSwipe)
+        plain.addSubview(row)
+        [text, sideways, plain].forEach(pushed.view.addSubview)
+        rig.navigation.pushViewController(pushed, animated: false)
+        try await settled(rig.navigation)
+        XCTAssertFalse(drawer.canOpen, "☰ and the edge are the root's")
+        XCTAssertTrue(drawer.canSwipeOpen, "no swipe from inside over a pushed screen")
+
+        func point(_ x: CGFloat, on view: UIView) -> CGPoint {
+            CGPoint(x: x, y: view.convert(view.bounds, to: host).midY)
+        }
+        XCTAssertFalse(drawer.swipeStarts(at: point(12, on: plain), on: plain), "the edge's strip is back's")
+        XCTAssertFalse(drawer.swipeStarts(at: point(39, on: plain), on: plain), "the edge's strip is back's")
+        XCTAssertTrue(drawer.swipeStarts(at: point(40, on: plain), on: plain))
+        XCTAssertTrue(drawer.swipeStarts(at: point(200, on: row), on: row))
+        XCTAssertFalse(drawer.swipeStarts(at: point(200, on: text), on: text), "text selects and edits sideways")
+        XCTAssertFalse(drawer.swipeStarts(at: point(200, on: sideways), on: sideways), "a list that scrolls sideways")
+
+        XCTAssertEqual(rig.navigation.interactivePopGestureRecognizer?.isEnabled, true, "back from the edge")
+        if #available(iOS 26.0, *) {
+            let content = try XCTUnwrap(rig.navigation.interactiveContentPopGestureRecognizer)
+            XCTAssertTrue(drawer.gestureRecognizer(drawer.inside, shouldBeRequiredToFailBy: content), "iOS 26's swipe back waits for the drawer's")
+            XCTAssertFalse(drawer.gestureRecognizer(drawer.inside, shouldRequireFailureOf: content))
+        }
+        let edge = try XCTUnwrap(rig.navigation.interactivePopGestureRecognizer)
+        XCTAssertFalse(drawer.gestureRecognizer(drawer.inside, shouldRequireFailureOf: edge))
+        XCTAssertFalse(drawer.gestureRecognizer(drawer.inside, shouldBeRequiredToFailBy: edge))
+        XCTAssertTrue(drawer.gestureRecognizer(drawer.inside, shouldRequireFailureOf: rowSwipe), "a row's own swipe first")
+        XCTAssertTrue(drawer.gestureRecognizer(drawer.inside, shouldBeRequiredToFailBy: sideways.panGestureRecognizer), "scrolling waits")
+        XCTAssertFalse(drawer.gestureRecognizer(drawer.inside, shouldRequireFailureOf: sideways.panGestureRecognizer))
+
+        // Something presented over it: no drawer.
+        let sheet = UIViewController()
+        rig.navigation.present(sheet, animated: false)
+        XCTAssertFalse(drawer.canSwipeOpen)
+        sheet.dismiss(animated: false)
+        try await settled(rig.navigation)
+
+        // Home picked over the pushed screen: home alone, as it was.
+        drawer.select(try XCTUnwrap(drawer.list.rows.first { $0.id == Drawer.homeId }))
+        try await settled(rig.navigation)
+        XCTAssertEqual(rig.navigation.viewControllers.count, 1)
+        XCTAssertTrue(rig.navigation.viewControllers.first === rig.home)
+        XCTAssertEqual(drawer.shownId, Drawer.homeId)
+    }
+
     /// Pipelines the drawer made the root goes back to home once the
     /// account no longer has it; the call's home does the same from any place.
     func testHomeComesBackFromAPlace() async throws {

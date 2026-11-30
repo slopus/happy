@@ -775,7 +775,7 @@ final class PopGestureDelegate: NSObject, UIGestureRecognizerDelegate {
         return controller.children.contains(where: takesBackSwipe)
     }
 
-    private static func isScrollPan(_ gesture: UIGestureRecognizer) -> Bool {
+    static func isScrollPan(_ gesture: UIGestureRecognizer) -> Bool {
         if let scroll = gesture.view as? UIScrollView { return gesture === scroll.panGestureRecognizer }
         return (gesture.view?.superview as? UltraScrollView)?.contentView === gesture.view
     }
