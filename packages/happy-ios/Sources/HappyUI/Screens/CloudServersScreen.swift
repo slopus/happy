@@ -318,7 +318,11 @@ enum CloudScreens {
         guard signedIn.needsProfile else {
             await flow.readOnboarding(for: signedIn)
             let accounts = context.account
-            return (try await inTime(handle) { try await accounts.addServer(signedIn, open: open) }, open)
+            let shown = accounts.agentConnections.activeID
+            let id = try await inTime(handle) { try await accounts.addServer(signedIn, open: open) }
+            // The one already open: nothing changes under the flow, so it ends here.
+            if open, id == shown { finish(from: controller, opened: false) }
+            return (id, open)
         }
         guard isCurrent(controller), let navigation = controller.navigationController else { throw NameNeeded() }
         let suggested = await flow.suggestedName(for: signedIn)
