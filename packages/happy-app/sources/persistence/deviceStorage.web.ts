@@ -1,6 +1,14 @@
 import { WebStateDatabase, StorageConflictError, isRebuildableWebKey } from './webStateDatabase';
+import { isPublicStorage, markPublicStorage } from './publicStorageMode';
 let database: WebStateDatabase | undefined;
 let initializing: Promise<void> | undefined;
+const publicValues = new Map<string, string>();
+/** Shared transcript components may read preferences, but a public document
+ * must use defaults and document-local state, never the owner's database. */
+export function initializePublicStorage() {
+    if (database || initializing) throw new Error('Private browser storage is already initializing or initialized');
+    markPublicStorage();
+}
 const pending = new Map<string, Promise<void>>();
 const failed = new Map<string, { value: string | null; error: unknown }>();
 const optimistic = new Map<string, string | null>();
@@ -13,6 +21,7 @@ export const getWebStorageStatus = () => ({
     conflict: [...failed.values()].some(e => e.error instanceof StorageConflictError),
 });
 export async function initializeWebStorage() {
+    if (isPublicStorage()) throw new Error('A public document cannot initialize private browser storage');
     initializing ??= (async () => {
         const db = new WebStateDatabase(indexedDB, localStorage);
         try { await db.initialize(); } catch (error) { db.close(); throw error; }
@@ -52,16 +61,18 @@ export class MMKV {
     readonly id: string;
     constructor(config?: { id?: string }) { this.id = config?.id ?? 'mmkv.default'; }
     private key(key: string) { if (key.includes('\\')) throw new Error('Invalid storage key'); return `${this.id}\\${key}`; }
-    getString(key: string) { const full = this.key(key); return (optimistic.has(full) ? optimistic.get(full) : currentDatabase().get(full)) ?? undefined; }
+    getString(key: string) { const full = this.key(key); if (isPublicStorage()) return publicValues.get(full); return (optimistic.has(full) ? optimistic.get(full) : currentDatabase().get(full)) ?? undefined; }
     getBoolean(key: string) { const value = this.getString(key); return value === undefined ? undefined : value === 'true'; }
     getNumber(key: string) { const value = this.getString(key); return value === undefined ? undefined : Number(value); }
     contains(key: string) { return this.getString(key) !== undefined; }
-    set(key: string, value: string | number | boolean) { void persist(this.key(key), String(value)); }
-    delete(key: string) { void persist(this.key(key), null); }
+    set(key: string, value: string | number | boolean) { const full = this.key(key); if (isPublicStorage()) { publicValues.set(full, String(value)); return; } void persist(full, String(value)); }
+    delete(key: string) { const full = this.key(key); if (isPublicStorage()) { publicValues.delete(full); return; } void persist(full, null); }
     getAllKeys() {
+        if (isPublicStorage()) return [...publicValues.keys()].filter(key => key.startsWith(`${this.id}\\`)).map(key => key.slice(this.id.length + 1));
         return [...new Set([...currentDatabase().keys(), ...optimistic.keys()])].filter(key => key.startsWith(`${this.id}\\`) && this.getString(key.slice(this.id.length + 1)) !== undefined).map(key => key.slice(this.id.length + 1));
     }
     clearAll() {
+        if (isPublicStorage()) { for (const key of this.getAllKeys()) this.delete(key); return; }
         for (const key of this.getAllKeys()) optimistic.set(this.key(key), null);
         void persist(`${this.id}\\@clear`, null);
     }

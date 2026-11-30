@@ -1,4 +1,8 @@
-import { initializeWebStorage } from './deviceStorage.web';
+import { initializePublicStorage, initializeWebStorage } from './deviceStorage.web';
+export function bootstrapPublicStorage(start: () => void) {
+    initializePublicStorage();
+    start();
+}
 export function bootstrapStorage(start: () => void) {
     let active = false;
     const load = async () => {
