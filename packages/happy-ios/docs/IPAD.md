@@ -57,8 +57,8 @@ search and compose in the bottom toolbar. As the sidebar
 (`Sources/HappyUI/Tablet/SidebarChrome.swift`, laid out by
 `SidebarChromeLayout`):
 
-- **The header holds the account switcher alone**, and Happy CLI's filter
-  menu.
+- **The header holds the account switcher and the call** (once a computer
+  is linked), and Happy CLI's filter menu. Settings moves to the foot.
 - **Search is a field at the top of the list** (`SidebarSearchField`,
   `SidebarSearchLayout`), as Telegram's chat list keeps its own: it
   scrolls with the rows and fades as it passes under the bar. Typing does
