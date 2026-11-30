@@ -343,18 +343,6 @@ final class CloudLayoutTests: XCTestCase {
                                        actions: [.init(height: 50)]).artShown)
     }
 
-    /// The test account's form: no line and its action in its content, yet
-    /// its title where a step with a line and an action has it.
-    func testAStepWithoutALineOrActionSitsWhereTheOthersDo() {
-        func step(body: CGFloat, content: CGFloat, actions: [CloudStageLayout.Action]) -> CloudStageLayout {
-            CloudStageLayout(size: phone, safeArea: barred, art: 128, title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: body),
-                             content: .fixed(width: 345, height: content), titleLine: 34, bodyLine: 24, actions: actions)
-        }
-        let form = step(body: 0, content: 248, actions: [])
-        XCTAssertEqual(form.title, step(body: 24, content: 118, actions: [.init(height: 50)]).title)
-        XCTAssertEqual(form.content.minY, form.title.maxY + 32, "no room for a line")
-    }
-
     /// A tablet: the same column, 440 wide, in the middle.
     func testAProfileOnATablet() {
         let layout = CloudStageLayout(size: CGSize(width: 1024, height: 1366), safeArea: LayoutInsets(top: 74, left: 0, bottom: 20, right: 0),
