@@ -84,7 +84,8 @@ export async function getPublicSessionShare(credentials: AuthCredentials, sessio
 export async function createPublicSessionShareDraft(credentials: AuthCredentials, sessionId: string): Promise<Draft> {
     const response = await fetch(`${getServerUrl()}/v1/sessions/${encodeURIComponent(sessionId)}/share/drafts`, {
         method: 'POST',
-        headers: ownerHeaders(credentials),
+        headers: ownerHeaders(credentials, true),
+        body: JSON.stringify({}),
     });
     return expectJson(response, 'Create public session share draft');
 }

@@ -49,6 +49,10 @@ describe('apiPublicSessionShares', () => {
         for (const call of fetchMock.mock.calls) {
             expect(call[1].headers.Authorization).toBe('Bearer owner-token');
         }
+        // A proxy can forward a bodyless POST as chunked. Fastify still needs
+        // an explicit media type and a nonempty JSON document in that case.
+        expect(fetchMock.mock.calls[1][1].headers['Content-Type']).toBe('application/json');
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({});
         expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ snapshot });
         expect(fetchMock.mock.calls[3][1].method).toBe('DELETE');
     });
