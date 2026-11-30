@@ -1719,11 +1719,24 @@ change its wire behaviour on Android alone.
   (`ServerSignInState.Done.photoFailed`).
   Then the server's onboarding (`ui/gates/CloudOnboardingFlow.kt`,
   `OnboardingPlan`): desktop's walk step for step, its order, words and
-  progress bar, Back to the step before and Save and exit, but for what a
-  phone doesn't do: no server creation, profile and photo one step (the
+  progress bar, Back to the step before and Save and exit (a round ✕ in
+  the back's style, `CloudOnboardingTags.SAVE_EXIT`; Exit, `EXIT`, while a
+  step blocks), but for what a phone doesn't do: no server creation, profile and photo one step (the
   retired `avatar` and `adminBot` gates dropped), `computer` and the
   payment gates passed over, and the phone's own step Turn on
-  notifications. A joiner who walked a step ends in their Your Joy
+  notifications. Every step is raised (`CloudFrame(raised = true)`): a
+  128 scene 8 under the bar, the title and body at their gaps, the list
+  right under the body scrolling alone between it and the pinned actions,
+  faded at both; the bar and progress never hide. The AI step is desktop's
+  (`ui/gates/CloudAiProviders.kt`, CloudOnboardingProviderRows and
+  ProviderDialog): ChatGPT, Claude, xAI, Amazon Bedrock, Custom endpoint,
+  as `capabilities` offers them (Bedrock and Custom for providers.manage
+  only), each with its accounts counted from `GET /v0/cloud/providers`'
+  credentials (a custom endpoint from `/v0/config`'s providers with a
+  `protocol`), opening that provider's own bottom sheet: save line,
+  Connect with, its steps, then "<Provider> connected" with Add another
+  and Done. Continue is on once an account is or the gate is done.
+  `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it. A joiner who walked a step ends in their Your Joy
   (`ConversationApi.joyAgentId`, the active `joy` bot), never the Chief
   of Staff. The choice, sign-in, servers, onboarding and scanner stay
   upright on a phone (`PortraitOnPhone`); a tablet turns.

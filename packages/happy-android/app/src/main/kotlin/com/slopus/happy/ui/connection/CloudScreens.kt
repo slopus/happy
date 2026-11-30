@@ -62,6 +62,7 @@ import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.HappyDropdownMenu
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -177,8 +178,8 @@ object CloudTags {
     const val TERTIARY = "cloud.tertiary"
     const val NAME = "cloud.name"
     const val MENU = "cloud.menu"
-    /** The words at the bar's end ([CloudFrame]'s barAction). */
-    const val BAR_ACTION = "cloud.barAction"
+    /** The round ✕ at the bar's end ([CloudFrame]'s closeAction), where it names no tag of its own. */
+    const val CLOSE = "cloud.close"
     const val MEMBERS = "cloud.members"
     const val LEAVE = "cloud.leave"
     const val TEAMS = "cloud.teams"
@@ -247,6 +248,14 @@ object CloudSpec {
     val rowRadius = 20.dp
     val rowPadding = 16.dp
     val rowGap = 10.dp
+    /** A raised step's scene ([CloudFrame]'s raised): smaller, so more of its list shows. */
+    val raisedArt = 128.dp
+    /** A raised step's scene under the bar. */
+    val raisedLead = 8.dp
+    /** The bar the frame's back and ✕ sit in: Material's small top app bar. */
+    val barHeight = 64.dp
+    /** The most of a raised step's room its header keeps still; a taller one (large text) scrolls with the list. */
+    const val RAISED_HEADER_SHARE = 0.6f
     /** How far a pinned screen's words fade at an edge they scroll past. */
     val edgeFade = 32.dp
     /** A row's Join, desktop's 104. */
@@ -311,8 +320,12 @@ internal fun CloudFrame(
     notice: CloudNotice? = null,
     /** The bar's ⋮: what is done rarely, out of the way of the one action. */
     menu: List<CloudAction> = emptyList(),
-    /** Words at the bar's end (onboarding's Save and exit); the bar shows for it without [onBack]. */
-    barAction: CloudAction? = null,
+    /**
+     * A round ✕ at the bar's end, the back's look ([CloudAction.title] its
+     * content description): onboarding's Save and exit, or Exit. The bar
+     * shows for it without [onBack].
+     */
+    closeAction: CloudAction? = null,
     /** Over the title in [art]'s place, and staying while the keyboard is up: a picture to choose. */
     top: (@Composable () -> Unit)? = null,
     columnMaxWidth: Dp = CloudSpec.columnMaxWidth,
@@ -334,6 +347,13 @@ internal fun CloudFrame(
     scrollsOnlyContent: Boolean = false,
     /** Without [primary], its room is kept: a step whose action comes and goes in place. */
     keepsPrimaryRoom: Boolean = false,
+    /**
+     * With [pinActions], onboarding's steps: the scene ([CloudSpec.raisedArt])
+     * [CloudSpec.raisedLead] under the bar, the title and body at their gaps,
+     * and [content] right under the body, scrolling alone between it and the
+     * actions and fading at both. Never under the bar, which stays.
+     */
+    raised: Boolean = false,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     // Every Happy Cloud step holds a phone upright, as iOS's do.
@@ -398,7 +418,7 @@ internal fun CloudFrame(
             // The keyboard up: the scene gives its room to the field and the action, which must stay in view.
             if (art != null && !ime) {
                 var plays by rememberSaveable { mutableIntStateOf(1) }
-                Box(Modifier.height(CloudSpec.artSlot), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.height(if (raised) CloudSpec.raisedArt else CloudSpec.artSlot), contentAlignment = Alignment.TopCenter) {
                     SceneAnimation(
                         art,
                         plays,
@@ -407,7 +427,7 @@ internal fun CloudFrame(
                         modifier = if (onArtPress == null) Modifier else Modifier.pointerInput(onArtPress) {
                             awaitEachGesture { onArtPress(awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).uptimeMillis) }
                         },
-                        size = CloudSpec.art,
+                        size = if (raised) CloudSpec.raisedArt else CloudSpec.art,
                     )
                 }
                 Spacer(Modifier.height(CloudSpec.artGap - CloudSpec.gap))
@@ -453,7 +473,41 @@ internal fun CloudFrame(
         }
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
             val viewport = maxHeight
-            if (pinActions && scrollsOnlyContent) {
+            if (pinActions && raised) {
+                val scroll = rememberScrollState()
+                var headerHeight by remember { mutableIntStateOf(0) }
+                val room = viewport - CloudSpec.barHeight - CloudSpec.raisedLead - StartSpec.bottomPadding - RoundButtonSize.Large.height
+                val headerScrolls = with(LocalDensity.current) { headerHeight.toDp() } > room * CloudSpec.RAISED_HEADER_SHARE
+                val raisedHeader: @Composable (Modifier) -> Unit = { modifier ->
+                    Column(
+                        column.then(modifier).onSizeChanged { headerHeight = it.height },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(CloudSpec.gap),
+                        content = header,
+                    )
+                }
+                Column(
+                    Modifier.fillMaxSize().padding(top = CloudSpec.barHeight, bottom = StartSpec.bottomPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (!headerScrolls) raisedHeader(Modifier.padding(top = CloudSpec.raisedLead))
+                    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().fadedEdges(scroll)) {
+                        Column(
+                            Modifier.fillMaxWidth().verticalScroll(scroll).padding(top = if (headerScrolls) CloudSpec.raisedLead else CloudSpec.gap),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            // Larger than its share (large text), the header goes with the list, fading before the bar.
+                            if (headerScrolls) {
+                                raisedHeader(Modifier)
+                                Spacer(Modifier.height(CloudSpec.gap))
+                            }
+                            Column(column, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpec.gap), content = content)
+                        }
+                    }
+                    Spacer(Modifier.height(StartGallerySpec.margin))
+                    actions()
+                }
+            } else if (pinActions && scrollsOnlyContent) {
                 // The header where a step with a field and one action has
                 // it, whether or not an action shows; the content scrolls
                 // alone between it and the actions.
@@ -515,21 +569,14 @@ internal fun CloudFrame(
             }
         }
         // Clear: the gradient shows through the bar, as on the first screen's next one.
-        if (onBack != null || barAction != null) Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
+        if (onBack != null || closeAction != null) Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
             CompositionLocalProvider(LocalBarOnGlass provides true) {
                 val end: @Composable RowScope.() -> Unit = {
-                    if (barAction != null) {
-                        Text(
-                            barAction.title,
-                            style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold),
-                            color = text,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(percent = 50))
-                                .clickable(enabled = barAction.enabled, role = Role.Button, onClick = barAction.onClick)
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                                .testTag(CloudTags.BAR_ACTION),
-                        )
+                    if (closeAction != null) {
+                        // As the back is drawn (StackHeader's), so the two read as a pair.
+                        IconButton(onClick = closeAction.onClick, enabled = closeAction.enabled, modifier = Modifier.testTag(closeAction.tag ?: CloudTags.CLOSE)) {
+                            Icon(Ionicon.Close, 24.dp, LocalContentColor.current, contentDescription = closeAction.title)
+                        }
                     }
                     if (menu.isNotEmpty()) {
                         Box {
@@ -613,7 +660,7 @@ private fun Modifier.clearOfFades(below: Dp = 0.dp): Modifier {
 private const val IME_SETTLE = 350L
 
 /** One of a screen's actions: the primary at the bottom, or the quiet one under it. */
-internal class CloudAction(val title: String, val onClick: () -> Unit, val enabled: Boolean = true, val loading: Boolean = false)
+internal class CloudAction(val title: String, val onClick: () -> Unit, val enabled: Boolean = true, val loading: Boolean = false, val tag: String? = null)
 
 @Composable
 internal fun Spinner() {
@@ -1772,8 +1819,8 @@ internal fun CloudProfileScreen(
     onChoosePhoto: () -> Unit,
     onSubmit: (String) -> Unit,
     onBack: (() -> Unit)?,
-    /** Onboarding's Save and exit ([CloudFrame]'s barAction). */
-    barAction: CloudAction? = null,
+    /** Onboarding's Save and exit, or Exit ([CloudFrame]'s closeAction). */
+    closeAction: CloudAction? = null,
 ) {
     // The cursor after a suggested name, as iOS: ready to add to it or take it.
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(suggested.orEmpty().let { TextFieldValue(it, TextRange(it.length)) }) }
@@ -1803,7 +1850,7 @@ internal fun CloudProfileScreen(
         top = { ProfilePicturePicker(photo, seed, enabled = !saving, onChoosePhoto) },
         // Continue held above the keyboard, as onboarding's steps are.
         pinActions = true,
-        barAction = barAction,
+        closeAction = closeAction,
     ) {
         CloudNameField(
             field,

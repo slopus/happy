@@ -22,7 +22,6 @@
     <string name="cloud_onboarding_step_unknown">更多</string>
     <string name="cloud_onboarding_inference_title">连接你的 AI</string>
     <string name="cloud_onboarding_inference_body">使用你已付费的套餐，或 API 密钥。</string>
-    <string name="cloud_onboarding_connect_provider">连接提供方</string>
     <string name="cloud_onboarding_inference_not_allowed">你无法在这里连接提供方，请联系管理此服务器的人。</string>
     <string name="cloud_onboarding_plugins_title">连接你的工具</string>
     <string name="cloud_onboarding_plugins_body">插件让智能体能在团队已在使用的工具中工作。</string>

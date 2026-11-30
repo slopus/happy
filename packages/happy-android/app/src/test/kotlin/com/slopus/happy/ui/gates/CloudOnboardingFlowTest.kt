@@ -62,6 +62,22 @@ class CloudOnboardingFlowTest {
         rule.setHappyContent { CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", build(plan)) }
     }
 
+    private fun aiHost(
+        allowed: List<com.slopus.happy.agent.CloudDestination> = listOf(com.slopus.happy.agent.CloudDestination.Private, com.slopus.happy.agent.CloudDestination.Team),
+        connections: List<com.slopus.happy.agent.CloudConnection> = emptyList(),
+        added: MutableList<String> = mutableListOf(),
+    ) = InferenceHost(
+        providers = kotlinx.coroutines.flow.MutableStateFlow(com.slopus.happy.agent.CloudProvidersSource.State.Loaded(connections)),
+        capabilities = kotlinx.coroutines.flow.MutableStateFlow(com.slopus.happy.agent.CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true, claudeSignIn = true)),
+        customCount = kotlinx.coroutines.flow.MutableStateFlow(0),
+        allowed = allowed,
+        addCredential = { to, vendor, kind, _ -> added += "${to.id} $vendor $kind" },
+        signIn = { _, _, _ -> error("not asked") },
+        defineCustom = {},
+        saveBedrockRegion = {},
+        changed = { added += "changed" },
+    )
+
     private val profileDone = OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile)
 
     @Test
@@ -74,10 +90,10 @@ class CloudOnboardingFlowTest {
     @Test
     fun aRoleThatCantAddProvidersIsToldSo() {
         val inference = OnboardingGate("inference", Scope.Server, Requirement.Required, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))
-        show(CloudOnboarding(false, gates = listOf(inference))) { actions(it, inference = InferenceHost(offer = { error("not asked") }, custom = false, allowed = false, open = {})) }
+        show(CloudOnboarding(false, gates = listOf(inference))) { actions(it, inference = aiHost(allowed = emptyList())) }
         rule.onNodeWithText("Use a plan you already pay for, or an API key.").assertIsDisplayed()
-        rule.onNodeWithText("Connect a provider").performClick()
         rule.onNodeWithText("You can't connect providers here. Ask someone who manages this server.").assertIsDisplayed()
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertIsNotEnabled()
     }
 
     @Test

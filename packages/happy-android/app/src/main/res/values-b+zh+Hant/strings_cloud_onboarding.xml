@@ -22,7 +22,6 @@
     <string name="cloud_onboarding_step_unknown">更多</string>
     <string name="cloud_onboarding_inference_title">連接你的 AI</string>
     <string name="cloud_onboarding_inference_body">使用你已付費的方案，或 API 金鑰。</string>
-    <string name="cloud_onboarding_connect_provider">連接供應商</string>
     <string name="cloud_onboarding_inference_not_allowed">你無法在這裡連接供應商，請聯絡管理此伺服器的人。</string>
     <string name="cloud_onboarding_plugins_title">連接你的工具</string>
     <string name="cloud_onboarding_plugins_body">外掛程式讓代理程式能在團隊已在使用的工具中工作。</string>

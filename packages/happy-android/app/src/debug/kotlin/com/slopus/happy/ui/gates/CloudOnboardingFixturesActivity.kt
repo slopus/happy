@@ -17,7 +17,9 @@ import com.slopus.happy.onboarding.OnboardingGate.Scope
 import com.slopus.happy.onboarding.OnboardingGate.Status
 import com.slopus.happy.onboarding.OnboardingPlan
 import com.slopus.happy.ui.theme.HappyTheme
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Debug builds only: a Happy Cloud server's onboarding flow over an
@@ -28,7 +30,8 @@ import kotlinx.coroutines.delay
  * `unavailable`, `update` (a gate this app doesn't know), `team`
  * (teammates, notifications; with `--es invites ok|nomail|none` and
  * `--es push ok|denied|unsupported`). `--es require <gate id>` makes that
- * gate required and blocking. Start it with
+ * gate required and blocking. `--es ai chatgpt=2,claude=1` starts the AI
+ * step with those accounts. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.gates.CloudOnboardingFixturesActivity`.
  */
 class CloudOnboardingFixturesActivity : ComponentActivity() {
@@ -77,12 +80,7 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                         done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
                         skippable = plan.skippable,
                         leave = { leave(gate.id) },
-                        inference = InferenceHost(
-                            offer = { delay(400); com.slopus.happy.agent.CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true) },
-                            custom = true,
-                            allowed = true,
-                            open = { change("inference", Status.Done) },
-                        ),
+                        inference = remember { aiHost { change("inference", Status.Done) } },
                         plugins = PluginsHost(plugins, open = { key -> connect(key); change("plugins", Status.Done) }, refresh = {}),
                         teammates = TeammatesHost(
                             invite = { email ->
@@ -112,6 +110,78 @@ class CloudOnboardingFixturesActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    /** The AI step's server: `--es ai <provider>=<n>,…` (chatgpt, claude, xai, bedrock, custom) starts with that many accounts. */
+    private val accounts by lazy {
+        intent.getStringExtra("ai").orEmpty().split(",").mapNotNull { it.split("=").takeIf { p -> p.size == 2 } }
+            .associate { (id, n) -> id to (n.toIntOrNull() ?: 0) }.toMutableMap()
+    }
+    private val connections = kotlinx.coroutines.flow.MutableStateFlow<com.slopus.happy.agent.CloudProvidersSource.State>(com.slopus.happy.agent.CloudProvidersSource.State.Loading)
+    private val customs = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    private fun publish() {
+        val vendor = mapOf("chatgpt" to "codex", "claude" to "claude-code", "xai" to "grok", "bedrock" to "bedrock")
+        connections.value = com.slopus.happy.agent.CloudProvidersSource.State.Loaded(
+            listOf(
+                com.slopus.happy.agent.CloudConnection(
+                    "team", "Team", "team", "tenant", vendor.values.toList(), emptyList(), 0,
+                    vendor.flatMap { (id, v) -> List(accounts[id] ?: 0) { i -> com.slopus.happy.agent.CloudCredential("$id-$i", v, "api_key", null, true, "ready") } },
+                    true,
+                ),
+            ),
+        )
+        customs.value = accounts["custom"] ?: 0
+    }
+
+    private fun aiHost(connected: () -> Unit): InferenceHost {
+        publish()
+        fun add(id: String) {
+            accounts[id] = (accounts[id] ?: 0) + 1
+            publish()
+            connected()
+        }
+        val byVendor = mapOf("openai" to "chatgpt", "codex" to "chatgpt", "anthropic" to "claude", "claude-code" to "claude", "grok" to "xai", "bedrock" to "bedrock")
+        return InferenceHost(
+            providers = connections,
+            capabilities = kotlinx.coroutines.flow.MutableStateFlow(com.slopus.happy.agent.CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true, claudeSignIn = true)),
+            customCount = customs,
+            allowed = listOf(com.slopus.happy.agent.CloudDestination.Private, com.slopus.happy.agent.CloudDestination.Team),
+            addCredential = { _, vendor, _, _ -> delay(700); add(byVendor[vendor] ?: vendor) },
+            signIn = { vendor, _, _ -> FixtureSignIn(vendor) { add(byVendor[vendor] ?: vendor) } },
+            defineCustom = { delay(700); add("custom") },
+            saveBedrockRegion = {},
+            changed = {},
+        )
+    }
+
+    /** A plan's sign-in that waits on its code, and finishes a few seconds after it is shown (or the code is pasted). */
+    private inner class FixtureSignIn(private val vendor: String, private val finished: () -> Unit) : com.slopus.happy.agent.CloudSignInHandle {
+        private val state = kotlinx.coroutines.flow.MutableStateFlow<com.slopus.happy.agent.CloudSignInRun.State>(com.slopus.happy.agent.CloudSignInRun.State.Starting)
+        override val current = state
+        private val scope = kotlinx.coroutines.MainScope()
+        override fun start() {
+            scope.launch {
+                delay(600)
+                state.value = if (vendor == "openai") com.slopus.happy.agent.CloudSignInRun.State.Waiting("https://auth.openai.com/codex/device", "KX4R-9PQM", false)
+                else com.slopus.happy.agent.CloudSignInRun.State.Waiting("https://claude.ai/oauth/authorize", null, true)
+                if (vendor == "openai") {
+                    delay(8_000)
+                    state.value = com.slopus.happy.agent.CloudSignInRun.State.Done
+                    finished()
+                }
+            }
+        }
+        override fun sendCode(code: String) {
+            val waiting = state.value as? com.slopus.happy.agent.CloudSignInRun.State.Waiting ?: return
+            state.value = waiting.copy(sendingCode = true)
+            scope.launch {
+                delay(700)
+                state.value = com.slopus.happy.agent.CloudSignInRun.State.Done
+                finished()
+            }
+        }
+        override fun close() { scope.cancel() }
     }
 
     private val plugins = kotlinx.coroutines.flow.MutableStateFlow<com.slopus.happy.plugins.PluginsState>(com.slopus.happy.plugins.PluginsState.Loaded(snapshot(emptySet())))

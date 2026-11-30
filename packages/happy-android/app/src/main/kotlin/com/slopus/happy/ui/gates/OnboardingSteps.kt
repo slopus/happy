@@ -39,7 +39,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
-import com.slopus.happy.agent.CloudCapabilities
+import com.slopus.happy.agent.CloudProvidersSource
 import com.slopus.happy.onboarding.EmailAddress
 import com.slopus.happy.onboarding.OnboardingGate
 import com.slopus.happy.onboarding.TeamInvite
@@ -50,9 +50,7 @@ import com.slopus.happy.ui.components.Avatar
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.connection.CloudAction
-import com.slopus.happy.ui.connection.CloudAddChooser
 import com.slopus.happy.ui.connection.CloudField
-import com.slopus.happy.ui.connection.CloudProviderFlow
 import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.connection.CloudFrame
 import com.slopus.happy.ui.connection.NotePill
@@ -68,16 +66,6 @@ object OnboardingStepTags {
     fun plugin(id: String) = "cloudOnboarding.plugin.$id"
     fun sent(index: Int) = "cloudOnboarding.sent.$index"
 }
-
-/** The inference gate's way to a provider: what the server offers, and opening one of its flows. */
-class InferenceHost(
-    val offer: suspend () -> CloudCapabilities,
-    /** The person may define the team's own endpoint (providers.manage). */
-    val custom: Boolean,
-    /** The person's role lets them add a provider at all. */
-    val allowed: Boolean,
-    val open: (CloudProviderFlow) -> Unit,
-)
 
 /** The plugins gate's catalog, read as Plugins reads it, and opening a plugin's own page. */
 class PluginsHost(
@@ -129,51 +117,45 @@ private fun skipAction(actions: OnboardingActions, runner: Runner, gateId: Strin
 }
 
 /**
- * The inference gate: Connect a provider opens the chooser Settings ›
- * Inference has (ChatGPT, a Claude setup token, an OpenAI, Anthropic or
- * Grok key, the team's own endpoint), each flow pushed over this one; once
- * a connection is kept the server says the gate is done: Continue. Skip
- * for now while optional.
+ * The inference gate, desktop's AI step: the providers the server offers on
+ * the page under the llama ([AiProviderRows]), each with how many of its
+ * accounts are connected; a row or its Add another opens that provider's
+ * sheet ([AiProviderSheet]), never the chooser. After a connection the step
+ * stays for more accounts: Continue, on once an account is connected or the
+ * server says the gate is done, leaves it. Skip for now while optional.
  */
 @Composable
-internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions) {
+internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, server: String) {
     val host = actions.inference
     val runner = rememberRunner()
-    var offer by remember { mutableStateOf<CloudCapabilities?>(null) }
-    val couldnt = stringResource(R.string.cloud_onboarding_couldnt_check)
-    val notAllowed = stringResource(R.string.cloud_onboarding_inference_not_allowed)
+    val capabilities = host?.capabilities?.collectAsStateWithLifecycle()?.value
+    val state = host?.providers?.collectAsStateWithLifecycle()?.value
+    val custom = host?.customCount?.collectAsStateWithLifecycle()?.value ?: 0
+    val connections = (state as? CloudProvidersSource.State.Loaded)?.connections.orEmpty()
+    val providers = if (host == null || host.allowed.isEmpty()) emptyList() else aiProviders(capabilities, host.team)
+    val accounts = { provider: AiProvider -> aiAccounts(provider, connections, custom) }
+    val connected = providers.any { accounts(it) > 0 }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
     CloudFrame(
         pinActions = true,
+        raised = true,
         title = stringResource(R.string.cloud_onboarding_inference_title),
         onBack = actions.onBack,
-        barAction = exitAction(actions),
+        closeAction = exitAction(actions),
         body = stringResource(R.string.cloud_onboarding_inference_body),
         art = R.raw.state_llama,
-        primary = if (actions.done) continueAction(actions) else CloudAction(
-            stringResource(R.string.cloud_onboarding_connect_provider),
-            {
-                if (host == null || !host.allowed) runner.problem = notAllowed
-                else runner.run(0, couldnt) { offer = host.offer() }
-            },
-            enabled = runner.running == null,
-            loading = runner.running == 0,
-        ),
+        primary = CloudAction(stringResource(R.string.common_continue), actions.leave, enabled = (connected || actions.done) && runner.running == null),
         secondary = skipAction(actions, runner, gate.id),
     ) {
+        when {
+            host == null || host.allowed.isEmpty() -> NotePill(stringResource(R.string.cloud_onboarding_inference_not_allowed), null)
+            capabilities == null -> CircularProgressIndicator(color = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText, strokeWidth = 2.5.dp, modifier = Modifier.padding(8.dp))
+            else -> AiProviderRows(providers, accounts, onOpen = { open = it.name })
+        }
         Problem(runner.problem)
     }
-    val shown = offer
-    if (shown != null && host != null) {
-        CloudAddChooser(
-            capabilities = shown,
-            custom = host.custom,
-            onPick = { flow ->
-                offer = null
-                host.open(flow)
-            },
-            onDismiss = { offer = null },
-        )
-    }
+    val shown = open?.let { name -> AiProvider.entries.firstOrNull { it.name == name } }
+    if (shown != null && host != null) AiProviderSheet(shown, host, server, onDismiss = { open = null })
 }
 
 /** One row of the plugins gate: a plugin and whether it is connected. */
@@ -215,9 +197,10 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
     val github = plugins.plugins.any { it.id == "github" } || rows.any { it.id == "github" }
     CloudFrame(
         pinActions = true,
+        raised = true,
         title = stringResource(R.string.cloud_onboarding_plugins_title),
         onBack = actions.onBack,
-        barAction = exitAction(actions),
+        closeAction = exitAction(actions),
         body = stringResource(if (github) R.string.cloud_onboarding_plugins_body_github else R.string.cloud_onboarding_plugins_body),
         art = R.raw.state_wand,
         primary = when {
@@ -339,9 +322,10 @@ internal fun TeammatesStep(server: String, actions: OnboardingActions, gateId: S
     }
     CloudFrame(
         pinActions = true,
+        raised = true,
         title = stringResource(R.string.cloud_onboarding_teammates_title),
         onBack = actions.onBack,
-        barAction = exitAction(actions),
+        closeAction = exitAction(actions),
         body = stringResource(R.string.cloud_onboarding_teammates_body, server),
         art = R.raw.state_open_hands,
         primary = primary,
@@ -489,9 +473,10 @@ internal fun NotificationsStep(actions: OnboardingActions, gateId: String = "mob
     }
     CloudFrame(
         pinActions = true,
+        raised = true,
         title = stringResource(R.string.cloud_onboarding_notifications_title),
         onBack = actions.onBack,
-        barAction = exitAction(actions),
+        closeAction = exitAction(actions),
         body = stringResource(R.string.cloud_onboarding_notifications_body),
         art = R.raw.state_owl,
         primary = primary,

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_ai_custom">自訂端點</string>
+    <string name="cloud_ai_offer_chatgpt">你的 ChatGPT 方案，或 OpenAI API 金鑰</string>
+    <string name="cloud_ai_offer_claude">你的 Claude 方案，或 Anthropic API 金鑰</string>
+    <string name="cloud_ai_offer_xai">xAI API 金鑰，用於 Grok</string>
+    <string name="cloud_ai_offer_bedrock">AWS 金鑰，費用計入你的 AWS 帳戶</string>
+    <string name="cloud_ai_offer_custom">任何支援 OpenAI API 的伺服器</string>
+    <plurals name="cloud_ai_accounts">
+        <item quantity="other">%1$d 個帳戶</item>
+    </plurals>
+    <string name="cloud_ai_add_another">再新增一個</string>
+    <string name="cloud_ai_close">關閉</string>
+    <string name="cloud_ai_saved_team">已儲存到 %1$s，所有人都可以使用。</string>
+    <string name="cloud_ai_saved_private">私人。只有你可以使用。</string>
+    <string name="cloud_ai_saved_bedrock">為團隊儲存。Bedrock 僅限團隊使用。</string>
+    <string name="cloud_ai_keep_private">設為私人</string>
+    <string name="cloud_ai_share_team">與團隊共享</string>
+    <string name="cloud_ai_connect_with">連接方式</string>
+    <string name="cloud_ai_plan_chatgpt">ChatGPT 方案</string>
+    <string name="cloud_ai_plan_claude">Claude 方案</string>
+    <string name="cloud_ai_note_token">透過 Claude Code 產生的權杖使用你的 Claude 方案。</string>
+    <string name="cloud_ai_note_key">依代理的用量計入你的 %1$s 帳戶。</string>
+    <string name="cloud_ai_copy_code">複製此代碼</string>
+    <string name="cloud_ai_enter_at_openai">在 OpenAI 輸入</string>
+    <string name="cloud_ai_come_back">回到這裡</string>
+    <string name="cloud_ai_waiting_openai">正在等待 OpenAI，完成後會自動繼續。</string>
+    <string name="cloud_ai_sign_in_claude">在 Claude 登入</string>
+    <string name="cloud_ai_open_claude">開啟 Claude</string>
+    <string name="cloud_ai_paste_claude">貼上 Claude 顯示的代碼</string>
+    <string name="cloud_ai_claude_code">Claude 的代碼</string>
+    <string name="cloud_ai_claude_code_hint">你核准 Happy 後，Claude 會顯示它。</string>
+    <string name="cloud_ai_connect">連接</string>
+    <string name="cloud_ai_run_setup_token">在已登入 Claude Code 的地方執行</string>
+    <string name="cloud_ai_paste_token">貼上它輸出的權杖</string>
+    <string name="cloud_ai_token_hint">以 sk-ant-oat01 開頭。</string>
+    <string name="cloud_ai_key_hint">Happy 會在儲存前透過 %1$s 驗證金鑰。</string>
+    <string name="cloud_ai_get_key">在 %1$s 取得金鑰</string>
+    <string name="cloud_ai_add_key">新增金鑰</string>
+    <string name="cloud_ai_sign_with">簽署方式</string>
+    <string name="cloud_ai_bedrock_key">Bedrock API 金鑰</string>
+    <string name="cloud_ai_aws_keys">AWS 存取金鑰</string>
+    <string name="cloud_ai_access_key_id">存取金鑰 ID</string>
+    <string name="cloud_ai_secret_access_key">秘密存取金鑰</string>
+    <string name="cloud_ai_region">區域</string>
+    <string name="cloud_ai_region_hint">團隊的所有 Bedrock 金鑰都路由到此區域。</string>
+    <string name="cloud_ai_aws_hint">這些金鑰會在所填區域呼叫 Bedrock。</string>
+    <string name="cloud_ai_add_keys">新增金鑰</string>
+    <string name="cloud_ai_add_endpoint">新增端點</string>
+    <string name="cloud_ai_connected">%1$s 已連接</string>
+    <string name="cloud_ai_done_team">%1$s 的所有人現在都可以使用。</string>
+    <string name="cloud_ai_done_private">只有你可以使用。</string>
+    <string name="cloud_ai_done_detail">%1$s。%2$s</string>
+    <string name="cloud_ai_done">完成</string>
+    <string name="cloud_ai_note_plan_chatgpt">使用你已付費的 ChatGPT 方案，不需要金鑰。</string>
+    <string name="cloud_ai_note_plan_claude">使用你已付費的 Claude 方案，不需要金鑰。</string>
+</resources>

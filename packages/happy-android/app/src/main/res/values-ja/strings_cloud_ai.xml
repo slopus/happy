@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_ai_custom">カスタムエンドポイント</string>
+    <string name="cloud_ai_offer_chatgpt">ChatGPT のプラン、または OpenAI の API キー</string>
+    <string name="cloud_ai_offer_claude">Claude のプラン、または Anthropic の API キー</string>
+    <string name="cloud_ai_offer_xai">Grok 用の xAI API キー</string>
+    <string name="cloud_ai_offer_bedrock">AWS キー（AWS アカウントに請求）</string>
+    <string name="cloud_ai_offer_custom">OpenAI の API に対応した任意のサーバー</string>
+    <plurals name="cloud_ai_accounts">
+        <item quantity="other">%1$d 件のアカウント</item>
+    </plurals>
+    <string name="cloud_ai_add_another">別のアカウントを追加</string>
+    <string name="cloud_ai_close">閉じる</string>
+    <string name="cloud_ai_saved_team">%1$s に保存され、全員が使えます。</string>
+    <string name="cloud_ai_saved_private">非公開。あなただけが使えます。</string>
+    <string name="cloud_ai_saved_bedrock">チーム用に保存されます。Bedrock はチーム専用です。</string>
+    <string name="cloud_ai_keep_private">非公開にする</string>
+    <string name="cloud_ai_share_team">チームと共有</string>
+    <string name="cloud_ai_connect_with">接続方法</string>
+    <string name="cloud_ai_plan_chatgpt">ChatGPT プラン</string>
+    <string name="cloud_ai_plan_claude">Claude プラン</string>
+    <string name="cloud_ai_note_token">Claude Code が作成したトークンで Claude プランを使います。</string>
+    <string name="cloud_ai_note_key">エージェントの使用量に応じて %1$s アカウントに請求されます。</string>
+    <string name="cloud_ai_copy_code">このコードをコピー</string>
+    <string name="cloud_ai_enter_at_openai">OpenAI で入力</string>
+    <string name="cloud_ai_come_back">ここに戻る</string>
+    <string name="cloud_ai_waiting_openai">OpenAI を待っています。自動で完了します。</string>
+    <string name="cloud_ai_sign_in_claude">Claude でサインイン</string>
+    <string name="cloud_ai_open_claude">Claude を開く</string>
+    <string name="cloud_ai_paste_claude">Claude に表示されたコードを貼り付け</string>
+    <string name="cloud_ai_claude_code">Claude のコード</string>
+    <string name="cloud_ai_claude_code_hint">Happy を承認すると Claude に表示されます。</string>
+    <string name="cloud_ai_connect">接続</string>
+    <string name="cloud_ai_run_setup_token">Claude Code にサインインしている環境で実行</string>
+    <string name="cloud_ai_paste_token">表示されたトークンを貼り付け</string>
+    <string name="cloud_ai_token_hint">sk-ant-oat01 で始まります。</string>
+    <string name="cloud_ai_key_hint">Happy は保存前に %1$s でキーを確認します。</string>
+    <string name="cloud_ai_get_key">%1$s でキーを取得</string>
+    <string name="cloud_ai_add_key">キーを追加</string>
+    <string name="cloud_ai_sign_with">署名方法</string>
+    <string name="cloud_ai_bedrock_key">Bedrock API キー</string>
+    <string name="cloud_ai_aws_keys">AWS アクセスキー</string>
+    <string name="cloud_ai_access_key_id">アクセスキー ID</string>
+    <string name="cloud_ai_secret_access_key">シークレットアクセスキー</string>
+    <string name="cloud_ai_region">リージョン</string>
+    <string name="cloud_ai_region_hint">チームのすべての Bedrock キーはこのリージョンに送られます。</string>
+    <string name="cloud_ai_aws_hint">これらのキーは指定したリージョンで Bedrock を呼び出します。</string>
+    <string name="cloud_ai_add_keys">キーを追加</string>
+    <string name="cloud_ai_add_endpoint">エンドポイントを追加</string>
+    <string name="cloud_ai_connected">%1$s を接続しました</string>
+    <string name="cloud_ai_done_team">%1$s の全員が使えるようになりました。</string>
+    <string name="cloud_ai_done_private">あなただけが使えます。</string>
+    <string name="cloud_ai_done_detail">%1$s。%2$s</string>
+    <string name="cloud_ai_done">完了</string>
+    <string name="cloud_ai_note_plan_chatgpt">すでに支払っている ChatGPT プランを使います。キーは不要です。</string>
+    <string name="cloud_ai_note_plan_claude">すでに支払っている Claude プランを使います。キーは不要です。</string>
+</resources>

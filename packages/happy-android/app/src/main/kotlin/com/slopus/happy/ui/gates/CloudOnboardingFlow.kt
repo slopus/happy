@@ -83,7 +83,8 @@ import com.slopus.happy.agent.CloudProviders
 import com.slopus.happy.plugins.ClusterPlugins
 import com.slopus.happy.plugins.PluginsSource
 import com.slopus.happy.ui.connection.destinations
-import com.slopus.happy.ui.connection.openProviderFlow
+import com.slopus.happy.agent.CloudProvidersSource
+import com.slopus.happy.agent.CloudSignInRun
 import com.slopus.happy.ui.plugins.PluginRoute
 import com.slopus.happy.ui.page
 import com.slopus.happy.ui.NavMotion
@@ -117,6 +118,9 @@ import kotlinx.serialization.Serializable
 object CloudOnboardingTags {
     const val PROGRESS = "cloudOnboarding.progress"
     const val PROBLEM = "cloudOnboarding.problem"
+    /** The bar's ✕: Save and exit, or Exit (leaving the server) while a step blocks. */
+    const val SAVE_EXIT = "cloudOnboarding.saveExit"
+    const val EXIT = "cloudOnboarding.exit"
     fun screen(key: String) = "cloudOnboarding.screen.$key"
 }
 
@@ -414,14 +418,34 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
             skippable = shown.skippable,
             leave = { leave(current.id) },
             inference = current.takeIf { it.kind is OnboardingGate.Kind.Inference }?.let {
-                val allowed = destinations(session)
-                InferenceHost(
-                    offer = { CloudProviders.capabilities(client) },
-                    custom = CloudDestination.Team in allowed,
-                    allowed = allowed.isNotEmpty(),
-                    // The gate is the server's: the team's connection where the role lets it.
-                    open = { flow -> nav.openProviderFlow(connectionId, flow, CloudDestination.Team) },
-                )
+                val scope = rememberCoroutineScope()
+                val allowed = remember(session) { destinations(session) }
+                val providers = remember(session) {
+                    CloudProvidersSource(
+                        { CloudProviders.read(client) },
+                        { CloudProviders.signIns(client) },
+                        session.events,
+                        scope,
+                        readCustom = if (CloudDestination.Team in allowed) suspend { CloudProviders.customCount(client) } else null,
+                    )
+                }
+                remember(providers, allowed) {
+                    InferenceHost(
+                        providers = providers.connections,
+                        capabilities = providers.capabilities,
+                        customCount = providers.customCount,
+                        allowed = allowed,
+                        addCredential = { to, vendor, kind, secret -> CloudProviders.addCredential(client, CloudProviders.container(to, vendor), vendor, kind, secret) },
+                        signIn = { vendor, to, runScope -> CloudSignInRun(client, runScope, vendor, to) },
+                        defineCustom = { draft -> CloudProviders.defineCustom(client, draft) },
+                        saveBedrockRegion = { region -> CloudProviders.saveBedrockRegion(client, region) },
+                        // The connections, and the gate, which a first account completes.
+                        changed = {
+                            providers.retry()
+                            scope.launch { runCatching { source.check() } }
+                        },
+                    )
+                }
             },
             plugins = current.takeIf { it.kind is OnboardingGate.Kind.Plugins }?.let {
                 val scope = rememberCoroutineScope()
@@ -506,7 +530,7 @@ class OnboardingActions(
     val skippable: Boolean = false,
     /** Leaves the step on screen for the next one. */
     val leave: () -> Unit = {},
-    /** The inference gate's chooser; null while it isn't shown. */
+    /** The inference gate's providers; null while it isn't shown. */
     val inference: InferenceHost? = null,
     /** The plugins gate's catalog; null while it isn't shown. */
     val plugins: PluginsHost? = null,
@@ -516,10 +540,12 @@ class OnboardingActions(
     val notifications: NotificationsHost? = null,
 )
 
-/** Save and exit at the bar's end, or Exit while a step blocks. */
+/** The bar's round ✕: Save and exit, or Exit while a step blocks; each its own words for TalkBack and its own tag. */
 @Composable
-internal fun exitAction(actions: OnboardingActions): CloudAction? =
-    actions.exit?.let { CloudAction(stringResource(if (actions.leaves) R.string.cloud_onboarding_leave else R.string.cloud_onboarding_save_exit), it) }
+internal fun exitAction(actions: OnboardingActions): CloudAction? = actions.exit?.let {
+    if (actions.leaves) CloudAction(stringResource(R.string.cloud_onboarding_leave), it, tag = CloudOnboardingTags.EXIT)
+    else CloudAction(stringResource(R.string.cloud_onboarding_save_exit), it, tag = CloudOnboardingTags.SAVE_EXIT)
+}
 
 /**
  * Out of a server whose steps block the person (it does nothing for them
@@ -648,9 +674,10 @@ internal fun Notice(
     }
     CloudFrame(
         pinActions = true,
+        raised = true,
         title = title,
         onBack = actions.onBack,
-        barAction = exitAction(actions),
+        closeAction = exitAction(actions),
         body = body,
         art = art,
         primary = primary?.let { (label, act) -> CloudAction(label, { run(0, failure, act) }, enabled = running == null, loading = running == 0) },
@@ -664,7 +691,7 @@ internal fun Notice(
 private fun GateScreen(gate: OnboardingGate, onboarding: CloudOnboarding, server: String, seed: String, name: String?, actions: OnboardingActions) {
     when (gate.kind) {
         OnboardingGate.Kind.Profile -> ProfileStep(server, seed, name, actions)
-        is OnboardingGate.Kind.Inference -> InferenceStep(gate, actions)
+        is OnboardingGate.Kind.Inference -> InferenceStep(gate, actions, server)
         is OnboardingGate.Kind.Plugins -> PluginsStep(gate.kind, actions)
         is OnboardingGate.Kind.Teammates -> TeammatesStep(server, actions)
         is OnboardingGate.Kind.MobileApp -> NotificationsStep(actions)
@@ -708,7 +735,7 @@ private fun ProfileStep(server: String, seed: String, name: String?, actions: On
             }
         },
         onBack = actions.onBack,
-        barAction = exitAction(actions),
+        closeAction = exitAction(actions),
     )
 }
 

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Happy Cloud onboarding's AI step (ui/gates/CloudAiProviders.kt): the providers on the page and
+  each one's sheet. Words from desktop's CloudOnboardingProviderRows and CloudOnboardingProviderDialog.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="cloud_ai_custom">Custom endpoint</string>
+    <string name="cloud_ai_offer_chatgpt">Your ChatGPT plan, or an OpenAI API key</string>
+    <string name="cloud_ai_offer_claude">Your Claude plan, or an Anthropic API key</string>
+    <string name="cloud_ai_offer_xai">An xAI API key, for Grok</string>
+    <string name="cloud_ai_offer_bedrock">AWS keys, billed to your AWS account</string>
+    <string name="cloud_ai_offer_custom">Any server that speaks OpenAI’s API</string>
+    <plurals name="cloud_ai_accounts">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d accounts</item>
+    </plurals>
+    <string name="cloud_ai_add_another">Add another</string>
+    <string name="cloud_ai_close">Close</string>
+    <string name="cloud_ai_saved_team">Saved in %1$s for everyone to use.</string>
+    <string name="cloud_ai_saved_private">Private. Only you can use it.</string>
+    <string name="cloud_ai_saved_bedrock">Saved for the team. Bedrock is team only.</string>
+    <string name="cloud_ai_keep_private">Keep private</string>
+    <string name="cloud_ai_share_team">Share with team</string>
+    <string name="cloud_ai_connect_with">Connect with</string>
+    <string name="cloud_ai_plan_chatgpt">ChatGPT plan</string>
+    <string name="cloud_ai_plan_claude">Claude plan</string>
+    <string name="cloud_ai_note_token">Uses your Claude plan, through a token made by Claude Code.</string>
+    <string name="cloud_ai_note_key">Billed to your %1$s account for what agents use.</string>
+    <string name="cloud_ai_copy_code">Copy this code</string>
+    <string name="cloud_ai_enter_at_openai">Enter it at OpenAI</string>
+    <string name="cloud_ai_come_back">Come back here</string>
+    <string name="cloud_ai_waiting_openai">Waiting for OpenAI. This finishes by itself.</string>
+    <string name="cloud_ai_sign_in_claude">Sign in at Claude</string>
+    <string name="cloud_ai_open_claude">Open Claude</string>
+    <string name="cloud_ai_paste_claude">Paste the code Claude shows</string>
+    <string name="cloud_ai_claude_code">Code from Claude</string>
+    <string name="cloud_ai_claude_code_hint">Claude shows it after you approve Happy.</string>
+    <string name="cloud_ai_connect">Connect</string>
+    <string name="cloud_ai_run_setup_token">Run this where Claude Code is signed in</string>
+    <string name="cloud_ai_paste_token">Paste the token it prints</string>
+    <string name="cloud_ai_token_hint">It starts with sk-ant-oat01.</string>
+    <string name="cloud_ai_key_hint">Happy checks the key with %1$s before saving it.</string>
+    <string name="cloud_ai_get_key">Get a key at %1$s</string>
+    <string name="cloud_ai_add_key">Add key</string>
+    <string name="cloud_ai_sign_with">Sign with</string>
+    <string name="cloud_ai_bedrock_key">Bedrock API key</string>
+    <string name="cloud_ai_aws_keys">AWS access keys</string>
+    <string name="cloud_ai_access_key_id">Access key ID</string>
+    <string name="cloud_ai_secret_access_key">Secret access key</string>
+    <string name="cloud_ai_region">Region</string>
+    <string name="cloud_ai_region_hint">Every team Bedrock key routes to this region.</string>
+    <string name="cloud_ai_aws_hint">These keys call Bedrock in the region given.</string>
+    <string name="cloud_ai_add_keys">Add keys</string>
+    <string name="cloud_ai_add_endpoint">Add endpoint</string>
+    <string name="cloud_ai_connected">%1$s connected</string>
+    <string name="cloud_ai_done_team">Everyone on %1$s can use it now.</string>
+    <string name="cloud_ai_done_private">Only you can use it.</string>
+    <string name="cloud_ai_done_detail">%1$s. %2$s</string>
+    <string name="cloud_ai_done">Done</string>
+    <string name="cloud_ai_note_plan_chatgpt">Uses the ChatGPT plan you already pay for. No key needed.</string>
+    <string name="cloud_ai_note_plan_claude">Uses the Claude plan you already pay for. No key needed.</string>
+</resources>

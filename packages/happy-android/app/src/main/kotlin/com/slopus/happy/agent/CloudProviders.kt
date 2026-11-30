@@ -145,6 +145,8 @@ data class CloudCapabilities(
     val apiKeys: Boolean,
     val claudeSetupToken: Boolean,
     val codexSignIn: Boolean,
+    /** Claude's plan signed in on its page, its code pasted back (desktop's `claudeSignIn`). */
+    val claudeSignIn: Boolean = false,
 ) {
     companion object {
         fun parse(json: JsonObject?): CloudCapabilities? = json?.let {
@@ -152,6 +154,7 @@ data class CloudCapabilities(
                 apiKeys = it["apiKeys"].bool == true,
                 claudeSetupToken = it["claudeSetupToken"].bool == true,
                 codexSignIn = it["codexSignIn"].bool == true,
+                claudeSignIn = it["claudeSignIn"].bool == true,
             )
         }
 
@@ -160,8 +163,12 @@ data class CloudCapabilities(
             apiKeys = true,
             claudeSetupToken = false,
             codexSignIn = CloudProviders.CODEX in signIns,
+            claudeSignIn = CloudProviders.CLAUDE in signIns,
         )
     }
+
+    /** With Claude's plan offered where the server lists its sign-in, as desktop reads it. */
+    fun withSignIns(signIns: Set<String>): CloudCapabilities = copy(claudeSignIn = claudeSignIn || CloudProviders.CLAUDE in signIns)
 }
 
 /** `GET /v0/cloud/providers`: the connections, and what may be added where the server says. */
@@ -234,6 +241,10 @@ object CloudProviders {
     /** A Claude subscription's credentials, setup tokens among them. */
     const val CLAUDE_CODE = "claude-code"
     const val GROK = "grok"
+    /** Amazon Bedrock: a Bedrock API key, or AWS access keys ([AWS_KEYS]); the team's only. */
+    const val BEDROCK = "bedrock"
+    /** AWS access keys, sent as the JSON text of `{accessKeyId, secretAccessKey, region?}`. */
+    const val AWS_KEYS = "aws_keys"
     const val CODEX = "codex"
     const val CLAUDE = "claude"
 
@@ -280,6 +291,35 @@ object CloudProviders {
     } catch (e: AgentApiException) {
         if (e.status == 404 || e.status == 501) emptySet() else throw e
     }
+
+    /** AWS access keys as a credential's secret: the JSON text Happy Cloud reads them from. */
+    fun awsKeys(accessKeyId: String, secretAccessKey: String, region: String?): String = buildJsonObject {
+        put("accessKeyId", accessKeyId.trim())
+        put("secretAccessKey", secretAccessKey.trim())
+        region?.trim()?.takeIf { it.isNotEmpty() }?.let { put("region", it) }
+    }.toString()
+
+    /** The region every team Bedrock key routes to (`PATCH /v0/config`, providers.manage): team configuration, not part of a key. */
+    suspend fun saveBedrockRegion(client: AgentClient, region: String) {
+        refusals {
+            client.send("PATCH", "/v0/config", buildJsonObject {
+                put("providers", buildJsonObject { put(BEDROCK, buildJsonObject { put("region", region.trim()) }) })
+                put("mutationId", AgentClient.newId())
+            })
+        }
+    }
+
+    /**
+     * How many endpoints of the team's own the server keeps: the providers
+     * in `GET /v0/config` that name the protocol they speak (built-ins and
+     * an operator's endpoints name none), as desktop counts them.
+     */
+    suspend fun customCount(client: AgentClient): Int {
+        val providers = client.decode<JsonObject>("GET", "/v0/config")["providers"].obj ?: return 0
+        return providers.values.count { it.obj?.get("protocol").str in CUSTOM_PROTOCOLS }
+    }
+
+    private val CUSTOM_PROTOCOLS = setOf("openai_responses", "openai_chat", "anthropic_messages")
 
     /** The CLI a vendor signs in with: `codex` for ChatGPT, `claude` for Claude. */
     fun cli(vendor: String): String = if (vendor == OPENAI) CODEX else CLAUDE
@@ -387,6 +427,8 @@ class CloudProvidersSource(
     private val readSignIns: suspend () -> Set<String>,
     events: kotlinx.coroutines.flow.SharedFlow<AgentEvent>,
     private val scope: kotlinx.coroutines.CoroutineScope,
+    /** The team's own endpoints, counted ([CloudProviders.customCount]) with each read; none asked for when null. */
+    private val readCustom: (suspend () -> Int)? = null,
 ) {
     sealed interface State {
         data object Loading : State
@@ -403,6 +445,10 @@ class CloudProvidersSource(
     /** What may be added here; null until known. */
     val capabilities: kotlinx.coroutines.flow.StateFlow<CloudCapabilities?> = capabilityState
 
+    private val customState = kotlinx.coroutines.flow.MutableStateFlow(0)
+    /** How many endpoints of its own the team keeps, as last read ([readCustom]). */
+    val customCount: kotlinx.coroutines.flow.StateFlow<Int> = customState
+
     init {
         scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             events.collect { if (CloudProviders.changes(it)) reload() }
@@ -416,7 +462,7 @@ class CloudProvidersSource(
             } catch (_: Exception) {
                 emptySet()
             }
-            capabilityState.value = reported ?: CloudCapabilities.listed(listed.orEmpty())
+            capabilityState.value = (reported ?: CloudCapabilities.listed(listed.orEmpty())).withSignIns(listed.orEmpty())
         }
     }
 
@@ -425,10 +471,21 @@ class CloudProvidersSource(
     }
 
     private suspend fun reload() {
+        readCustom?.let { count ->
+            scope.launch {
+                try {
+                    customState.value = count()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Kept as last read.
+                }
+            }
+        }
         state.value = try {
             val list = read()
             reported = list.capabilities
-            (reported ?: listed?.let(CloudCapabilities::listed))?.let { capabilityState.value = it }
+            (reported?.withSignIns(listed.orEmpty()) ?: listed?.let(CloudCapabilities::listed))?.let { capabilityState.value = it }
             State.Loaded(list.connections)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -436,6 +493,14 @@ class CloudProvidersSource(
             state.value.takeIf { it is State.Loaded } ?: State.Failed
         }
     }
+}
+
+/** A subscription sign-in as a screen follows it ([CloudSignInRun]; a debug fixture has its own). */
+interface CloudSignInHandle {
+    val current: kotlinx.coroutines.flow.StateFlow<CloudSignInRun.State>
+    fun start()
+    fun sendCode(code: String)
+    fun close()
 }
 
 /**
@@ -451,7 +516,7 @@ class CloudSignInRun(
     private val pollMillis: Long = 3_000,
     /** Where leaving's cancel is sent from: it outlives [scope], which goes with the page. */
     private val leaving: kotlinx.coroutines.CoroutineScope = LEAVING,
-) {
+) : CloudSignInHandle {
     sealed interface State {
         data object Starting : State
         /** The code to enter at [url] (ChatGPT), or the page whose code is pasted here (Claude, [acceptsCode]). */
@@ -462,13 +527,13 @@ class CloudSignInRun(
     }
 
     private val state = kotlinx.coroutines.flow.MutableStateFlow<State>(State.Starting)
-    val current: kotlinx.coroutines.flow.StateFlow<State> = state
+    override val current: kotlinx.coroutines.flow.StateFlow<State> = state
     private val cli = CloudProviders.cli(vendor)
     private var operation: String? = null
     private var job: kotlinx.coroutines.Job? = null
 
     /** Starts it, or again after a failure. */
-    fun start() {
+    override fun start() {
         job?.cancel()
         state.value = State.Starting
         job = scope.launch {
@@ -499,7 +564,7 @@ class CloudSignInRun(
     }
 
     /** Claude's pasted code; what comes of it arrives as the sign-in goes on. */
-    fun sendCode(code: String) {
+    override fun sendCode(code: String) {
         val waiting = state.value as? State.Waiting ?: return
         if (code.isBlank() || waiting.sendingCode) return
         state.value = waiting.copy(sendingCode = true)
@@ -517,7 +582,7 @@ class CloudSignInRun(
     }
 
     /** Leaves it: one not yet finished is cancelled on the server. */
-    fun close() {
+    override fun close() {
         job?.cancel()
         val unfinished = operation != null && state.value !is State.Done && state.value !is State.Failed
         if (unfinished) leaving.launch {

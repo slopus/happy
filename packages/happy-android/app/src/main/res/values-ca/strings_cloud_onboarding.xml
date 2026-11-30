@@ -22,7 +22,6 @@
     <string name="cloud_onboarding_step_unknown">Més</string>
     <string name="cloud_onboarding_inference_title">Connecta la teva IA</string>
     <string name="cloud_onboarding_inference_body">Fes servir un pla que ja pagues o una clau d’API.</string>
-    <string name="cloud_onboarding_connect_provider">Connecta un proveïdor</string>
     <string name="cloud_onboarding_inference_not_allowed">Aquí no pots connectar proveïdors. Demana-ho a qui gestiona aquest servidor.</string>
     <string name="cloud_onboarding_plugins_title">Connecta les teves eines</string>
     <string name="cloud_onboarding_plugins_body">Els connectors permeten als agents treballar amb les eines que el teu equip ja fa servir.</string>

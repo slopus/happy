@@ -1,0 +1,295 @@
+package com.slopus.happy.ui.gates
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.agent.CloudCapabilities
+import com.slopus.happy.agent.CloudConnection
+import com.slopus.happy.agent.CloudCredential
+import com.slopus.happy.agent.CloudDestination
+import com.slopus.happy.agent.CloudProvidersSource
+import com.slopus.happy.agent.CloudSignInHandle
+import com.slopus.happy.agent.CloudSignInRun
+import com.slopus.happy.onboarding.CloudOnboarding
+import com.slopus.happy.onboarding.OnboardingGate
+import com.slopus.happy.onboarding.OnboardingGate.Kind
+import com.slopus.happy.onboarding.OnboardingGate.Requirement
+import com.slopus.happy.onboarding.OnboardingGate.Scope
+import com.slopus.happy.onboarding.OnboardingGate.Status
+import com.slopus.happy.onboarding.OnboardingPlan
+import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.PHONE_WIDTH
+import com.slopus.happy.ui.assertBox
+import com.slopus.happy.ui.assertDp
+import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.connection.CloudSpec
+import com.slopus.happy.ui.connection.CloudTags
+import com.slopus.happy.ui.node
+import com.slopus.happy.ui.setHappyContent
+import com.slopus.happy.ui.theme.HappyTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Onboarding's AI step: desktop's provider rows on the page, each provider's sheet, and the raised header every step shares. */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = PHONE)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CloudAiProvidersTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val asked = mutableListOf<String>()
+    private val everything = CloudCapabilities(apiKeys = true, claudeSetupToken = true, codexSignIn = true, claudeSignIn = true)
+    private val both = listOf(CloudDestination.Private, CloudDestination.Team)
+
+    private fun credential(id: String, vendor: String) = CloudCredential(id, vendor, "api_key", null, true, "ready")
+
+    private fun host(
+        connections: List<CloudConnection> = emptyList(),
+        capabilities: CloudCapabilities = everything,
+        allowed: List<CloudDestination> = both,
+        custom: Int = 0,
+        signIn: CloudSignInRun.State = CloudSignInRun.State.Waiting("https://auth.openai.com/codex/device", "KX4R-9PQM", false),
+    ) = InferenceHost(
+        providers = MutableStateFlow(CloudProvidersSource.State.Loaded(connections)),
+        capabilities = MutableStateFlow(capabilities),
+        customCount = MutableStateFlow(custom),
+        allowed = allowed,
+        addCredential = { to, vendor, kind, secret -> asked += "add ${to.id} $vendor $kind $secret" },
+        signIn = { vendor, to, _ ->
+            object : CloudSignInHandle {
+                override val current = MutableStateFlow(signIn)
+                override fun start() { asked += "signIn $vendor ${to.id}" }
+                override fun sendCode(code: String) { asked += "code $code" }
+                override fun close() {}
+            }
+        },
+        defineCustom = { asked += "custom ${it.id}" },
+        saveBedrockRegion = { asked += "region $it" },
+        changed = { asked += "changed" },
+    )
+
+    private val inference = OnboardingGate("inference", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Inference(emptyList(), freeModel = true))
+
+    private fun actions(plan: OnboardingPlan, inference: InferenceHost?) = OnboardingActions(
+        skip = { asked += "skip $it" },
+        check = { asked += "check" },
+        saveName = {},
+        savePhoto = {},
+        web = null,
+        onBack = { asked += "back" },
+        exit = { asked += "exit" },
+        leaves = plan.blocked,
+        done = plan.currentDone && plan.stance == OnboardingPlan.Stance.Act,
+        skippable = plan.skippable,
+        leave = { asked += "leave" },
+        inference = inference,
+    )
+
+    private fun step(gate: OnboardingGate, host: InferenceHost? = host()): @Composable () -> Unit = {
+        val onboarding = CloudOnboarding(false, gates = listOf(OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Done, kind = Kind.Profile), gate))
+        val plan = OnboardingPlan.of(onboarding, emptySet(), null)
+        CloudOnboardingFlow(onboarding, plan, "@acme", "acme", "Olga", actions(plan, host))
+    }
+
+    @Test
+    fun theRowsAreDesktopsInItsOrderAndWords() {
+        rule.setHappyContent { step(inference)() }
+        val rows = AiProvider.entries.map { rule.node(AiProviderTags.row(it)).bounds }
+        assertEquals(rows.sortedBy { it.top }, rows)
+        for (offer in listOf(
+            "Your ChatGPT plan, or an OpenAI API key",
+            "Your Claude plan, or an Anthropic API key",
+            "An xAI API key, for Grok",
+            "AWS keys, billed to your AWS account",
+            "Any server that speaks OpenAI’s API",
+        )) rule.onNodeWithText(offer).assertIsDisplayed()
+        // Continue waits for an account; Skip for now stays while the step is optional.
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertIsNotEnabled()
+        rule.onNodeWithText("Skip for now").assertIsDisplayed()
+    }
+
+    @Test
+    fun aRowIsAtLeast68WithA44MarkAnd8BetweenRows() {
+        rule.setHappyContent { step(inference)() }
+        val first = rule.node(AiProviderTags.row(AiProvider.ChatGpt)).bounds
+        val second = rule.node(AiProviderTags.row(AiProvider.Claude)).bounds
+        assertTrue("row height", first.bottom - first.top >= 68.dp - 0.34.dp)
+        assertDp("row gap", 8, second.top - first.bottom)
+        assertDp("row width", PHONE_WIDTH - 2 * 24, first.right - first.left)
+    }
+
+    @Test
+    fun onlyWhatTheServerOffersShowsAndBedrockAndCustomAreTheTeams() {
+        rule.setHappyContent { step(inference, host(capabilities = CloudCapabilities(apiKeys = false, claudeSetupToken = true, codexSignIn = false), allowed = listOf(CloudDestination.Private)))() }
+        rule.node(AiProviderTags.row(AiProvider.Claude)).assertIsDisplayed()
+        for (gone in listOf(AiProvider.ChatGpt, AiProvider.Xai, AiProvider.Bedrock, AiProvider.Custom)) {
+            assertEquals(gone.name, 0, rule.onAllNodesWithTag(AiProviderTags.row(gone), useUnmergedTree = true).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    fun countsAreTheServersCredentialsWithAddAnother() {
+        val team = CloudConnection("openai", "OpenAI", "team", "tenant", listOf("openai"), emptyList(), 1, listOf(credential("a", "openai")), true)
+        val mine = CloudConnection("private", "", "private", "tenant", listOf("codex", "anthropic"), emptyList(), 2, listOf(credential("b", "codex"), credential("c", "anthropic")), true)
+        // Happy (free) is not an account of the person's.
+        val free = CloudConnection("operator:openai", "Happy (free)", "team", "operator", listOf("openai"), emptyList(), 0, emptyList(), true)
+        rule.setHappyContent { step(inference, host(listOf(team, mine, free), custom = 3))() }
+        rule.onNodeWithText("2 accounts").assertIsDisplayed()
+        rule.onNodeWithText("1 account").assertIsDisplayed()
+        rule.onNodeWithText("3 accounts").assertIsDisplayed()
+        rule.node(AiProviderTags.addAnother(AiProvider.ChatGpt)).assertIsDisplayed()
+        rule.onNodeWithText("An xAI API key, for Grok").assertIsDisplayed()
+        rule.onNodeWithTag(CloudTags.PRIMARY).assertIsEnabled().performClick()
+        assertEquals(listOf("leave"), asked)
+    }
+
+    @Test
+    fun aKeySavedPrivatelyWithTheSwitchThenAddAnotherGivesTheFormAgain() {
+        rule.setHappyContent { step(inference)() }
+        rule.node(AiProviderTags.row(AiProvider.Xai)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Saved in @acme for everyone to use.").assertIsDisplayed()
+        rule.node(AiProviderTags.SAVE_SWITCH).performClick()
+        rule.onNodeWithText("Private. Only you can use it.").assertIsDisplayed()
+        // One way: no "Connect with".
+        assertEquals(0, rule.onAllNodesWithText("Connect with").fetchSemanticsNodes().size)
+        rule.node(AiProviderTags.FIELD).performTextInput("xai-123")
+        rule.node(AiProviderTags.SUBMIT).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("add private grok api_key xai-123", "changed"), asked)
+        rule.onNodeWithText("xAI connected").assertIsDisplayed()
+        rule.node(AiProviderTags.ANOTHER).performClick()
+        rule.waitForIdle()
+        rule.node(AiProviderTags.FIELD).assertIsDisplayed()
+    }
+
+    @Test
+    fun chatGptOpensOnItsPlanWithTheCodeAndAWayToAKey() {
+        rule.setHappyContent { step(inference)() }
+        rule.node(AiProviderTags.row(AiProvider.ChatGpt)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Connect with").assertIsDisplayed()
+        rule.node(AiProviderTags.CODE).assertIsDisplayed()
+        rule.onNodeWithText("Waiting for OpenAI. This finishes by itself.").assertIsDisplayed()
+        assertEquals(listOf("signIn openai team"), asked)
+        rule.node(AiProviderTags.way(AiWay.Key)).performClick()
+        rule.onNodeWithText("Billed to your OpenAI account for what agents use.").assertIsDisplayed()
+    }
+
+    @Test
+    fun bedrockIsTeamOnlyWithNoSwitch() {
+        rule.setHappyContent { step(inference)() }
+        rule.node(AiProviderTags.row(AiProvider.Bedrock)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Saved for the team. Bedrock is team only.").assertIsDisplayed()
+        assertEquals(0, rule.onAllNodesWithTag(AiProviderTags.SAVE_SWITCH, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun theHeaderSits8UnderTheBarWithA128SceneAndTheCloseIsAnX() {
+        rule.setHappyContent { step(inference)() }
+        // The bar 64, the scene 8 under it, 128, then the title at the frame's usual gap (its spacer between two of the column's).
+        val title = rule.node(CloudTags.TITLE).bounds
+        assertDp("title top", CloudSpec.barHeight + CloudSpec.raisedLead + CloudSpec.raisedArt + CloudSpec.artGap - CloudSpec.gap + CloudSpec.gap * 2, title.top)
+        val close = rule.node(CloudOnboardingTags.SAVE_EXIT).bounds
+        // The back's mirror: the same button at the bar's other end, on the back's line.
+        val back = rule.node(com.slopus.happy.ui.components.HeaderTags.LEFT).bounds
+        assertBox("close", close, PHONE_WIDTH.dp - (back.right - back.left) - back.left, back.top, back.right - back.left, back.bottom - back.top)
+        rule.onNodeWithContentDescription("Save and exit").performClick()
+        assertEquals(listOf("exit"), asked)
+        // The rows start under the body, never over it.
+        assertTrue(rule.node(AiProviderTags.row(AiProvider.ChatGpt)).bounds.top >= rule.onNodeWithText("Use a plan you already pay for, or an API key.").bounds.bottom)
+    }
+
+    // ---- Renders for review, written only when HAPPY_SHOTS_DIR is set ---------------------------
+
+    private val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File)
+
+    private fun shot(name: String, content: @Composable () -> Unit) {
+        assumeTrue(dir != null)
+        dir!!.mkdirs()
+        rule.setHappyContent { content() }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(2_000)
+        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private val accounts = listOf(
+        CloudConnection("private", "", "private", "tenant", listOf("codex"), emptyList(), 2, listOf(credential("a", "codex"), credential("b", "openai")), true),
+        CloudConnection("claude-code", "Claude", "team", "tenant", listOf("claude-code"), emptyList(), 1, listOf(credential("c", "claude-code")), true),
+    )
+
+    @Test
+    fun shotInference() = shot("1-inference") { step(inference, host(accounts))() }
+
+    @Test
+    fun shotPlugins() = shot("2-plugins") {
+        step(OnboardingGate("plugins", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Plugins(emptyList(), listOf("GitHub", "Browser Use", "Browserbase", "Cloudflare", "Linear", "Notion", "Slack").map { Kind.Plugins.Plugin(it.lowercase(), it, required = it == "GitHub", active = false) })))()
+    }
+
+    @Test
+    fun shotTeammates() = shot("3-teammates") { step(OnboardingGate("teammates", Scope.Server, Requirement.Optional, Status.Open, kind = Kind.Teammates(invited = false, members = 1)))() }
+
+    @Test
+    fun shotNotifications() = shot("4-notifications") { step(OnboardingGate("mobileApp", Scope.Member, Requirement.Optional, Status.Open, kind = Kind.MobileApp(false, null, null)))() }
+
+    /** The sheet as it lies over the step: the panel on a sheet's ground, since a capture of the root leaves the sheet's window out. */
+    private fun sheetShot(name: String, provider: AiProvider, host: InferenceHost) = shot(name) {
+        Box(Modifier.fillMaxSize()) {
+            step(inference, host)()
+            Box(Modifier.fillMaxSize().background(Color(0x52000000)))
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .background(HappyTheme.colors.surface),
+            ) {
+                Column {
+                    Spacer(Modifier.height(22.dp))
+                    AiProviderPanel(provider, host, "@acme", onBusy = {}, onClose = {})
+                }
+            }
+        }
+    }
+
+    @Test
+    fun shotSheetChatGpt() = sheetShot("5-sheet-chatgpt", AiProvider.ChatGpt, host(accounts))
+
+    @Test
+    fun shotSheetBedrock() = sheetShot("6-sheet-bedrock", AiProvider.Bedrock, host(accounts))
+}
