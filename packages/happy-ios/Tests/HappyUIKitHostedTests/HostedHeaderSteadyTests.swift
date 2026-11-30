@@ -105,7 +105,7 @@ final class HostedHeaderSteadyTests: XCTestCase {
         window.layoutIfNeeded()
         try await until { home.children.contains { $0 is SessionListViewController } }
         try await Task.sleep(for: .milliseconds(400))
-        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItem?.customView as? AccountSwitcherButton)
+        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItems?.last?.customView as? AccountSwitcherButton)
         let list = try XCTUnwrap(home.children.compactMap { $0 as? SessionListViewController }.first)
         let scroll = try XCTUnwrap((list.view as? UIScrollView) ?? Self.subviews(UIScrollView.self, in: list.view).first { $0.bounds.height > 200 })
 
@@ -238,7 +238,7 @@ final class HostedHeaderSteadyTests: XCTestCase {
         await sidebar.settle()
         try await Task.sleep(for: .milliseconds(200))
         window.layoutIfNeeded()
-        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItem?.customView as? AccountSwitcherButton)
+        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItems?.last?.customView as? AccountSwitcherButton)
         let name = switcher.nameLabel
         /// The switcher's width follows its title; its place doesn't.
         func frames() -> [CGRect] {

@@ -67,9 +67,9 @@ private final class DrawerCloud: AgentTransport, @unchecked Sendable {
     }
 }
 
-/// The iPhone's drawer (Steve): home lists the bots and tasks alone, its
-/// face in the bar opens the drawer, and the drawer lists Home, the places
-/// and the other Surfaces, Settings at its foot. A place becomes the root
+/// The iPhone's drawer (Steve): home lists the bots and tasks alone, ☰
+/// before its face in the bar opens the drawer, and the drawer lists Home,
+/// the places and the other Surfaces, Settings at its foot. A place becomes the root
 /// with ☰ where back would be, Settings as well, with Plugins last in its
 /// Agents group; Home comes back as it was. Pictures go to
 /// `.context/evidence/todos`.
@@ -146,9 +146,15 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         let homeList = try XCTUnwrap(Self.subview(SidebarList.self, in: rig.home.view))
         try await wait("home's bots and tasks") { self.drawn(homeList).contains("task:notes") }
         XCTAssertEqual(drawn(homeList), ["bot:happy", "direct:bots", "bot:research", "direct:tasks", "task:ship", "task:notes"])
-        // The face opens the drawer; the call is the bar's one other button, no settings.
-        XCTAssertEqual(rig.home.navigationItem.leftBarButtonItem?.customView?.accessibilityIdentifier, "account-switcher")
-        XCTAssertEqual(rig.home.navigationItem.leftBarButtonItem?.customView?.accessibilityLabel, Strings.Drawer.open)
+        // ☰ opens the drawer and the face after it the accounts' menu, which
+        // switches; the call is the bar's one other button, no settings.
+        let left = rig.home.navigationItem.leftBarButtonItems ?? []
+        XCTAssertEqual(left.map { $0.customView?.accessibilityIdentifier ?? $0.accessibilityIdentifier }, ["drawer-menu", "account-switcher"])
+        XCTAssertEqual(left.first?.accessibilityLabel, Strings.Drawer.open)
+        let face = try XCTUnwrap(left.last?.customView as? AccountSwitcherButton)
+        XCTAssertEqual(face.accessibilityLabel, Strings.AccountSwitcher.switcher)
+        XCTAssertTrue(face.showsMenuAsPrimaryAction)
+        XCTAssertNotNil(face.menu)
         XCTAssertFalse((rig.home.navigationItem.rightBarButtonItems ?? []).contains { $0.accessibilityIdentifier == "settings" })
         capture(rig.window, "drawer-home")
 

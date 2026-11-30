@@ -57,12 +57,17 @@ public struct AccountSwitcherLayout: Equatable, Sendable {
     public var chevron: CGRect
 
     /// Space left for the switcher after the navigation bar's margins,
-    /// its trailing actions and the glass the bar draws round the switcher.
-    /// Past two buttons (a Happy account's filter, voice and settings) each
-    /// more takes 64: closer, iOS folds them into a ⋯ menu while a status
-    /// widens the switcher (`HostedLinkTitleTests`).
-    public static func availableWidth(barWidth: CGFloat, safeArea: LayoutInsets, trailingItems: Int) -> CGFloat {
-        let actions = CGFloat(trailingItems) * 48 + CGFloat(max(0, trailingItems - 2)) * 16
+    /// the buttons before it (the phone's ☰), its trailing actions and the
+    /// glass the bar draws round the switcher. A button before it takes 64:
+    /// its own glass, 44, the bar's 12 to the switcher's, and 8 more the
+    /// bar wants clear of the trailing glass. With 56, an iPhone 12's bar
+    /// dropped the switcher once "Waiting for network…" widened it
+    /// (`HostedHeaderSteadyTests`). Past two trailing buttons (a Happy
+    /// account's filter, voice and settings) each more takes 64: closer,
+    /// iOS folds them into a ⋯ menu while a status widens the switcher
+    /// (`HostedLinkTitleTests`).
+    public static func availableWidth(barWidth: CGFloat, safeArea: LayoutInsets, leadingItems: Int = 0, trailingItems: Int) -> CGFloat {
+        let actions = CGFloat(leadingItems) * 64 + CGFloat(trailingItems) * 48 + CGFloat(max(0, trailingItems - 2)) * 16
         return max(0, barWidth - safeArea.left - safeArea.right - 32 - actions - 2 * Metrics.barGlassOutset)
     }
 

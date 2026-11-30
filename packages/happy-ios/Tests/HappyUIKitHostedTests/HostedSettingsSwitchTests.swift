@@ -392,7 +392,7 @@ final class HostedSettingsSwitchTests: XCTestCase {
     private func assertMounted(_ app: App, home: UIViewController, expected: String?, _ leg: String, line: UInt = #line) {
         XCTAssertTrue(home.isViewLoaded, "\(leg): the new home isn't loaded behind Settings", line: line)
         XCTAssertEqual(home.view.bounds.size, app.navigation.view.bounds.size, "\(leg): the new home isn't laid out", line: line)
-        let button = home.navigationItem.leftBarButtonItem?.customView as? AccountSwitcherButton
+        let button = home.navigationItem.leftBarButtonItems?.last?.customView as? AccountSwitcherButton
         XCTAssertEqual(button?.title, expected, "\(leg): the switcher isn't set", line: line)
         let pending = AvatarPlaceholderImages.pending(side: AccountSwitcher.menuPicture)
         let picture = button.flatMap { Mirror(reflecting: $0).children.first { $0.label == "pictureView" }?.value as? UIImageView }?.image
@@ -433,7 +433,7 @@ final class HostedSettingsSwitchTests: XCTestCase {
 
     private func frame(_ app: App, home: UIViewController, leaving: UIView, at time: CFTimeInterval) -> Frame {
         let bar = app.navigation.navigationBar
-        let own = home.navigationItem.leftBarButtonItem?.customView
+        let own = home.navigationItem.leftBarButtonItems?.last?.customView
         let button = Self.descendants(of: bar).first { $0 === own && $0.window != nil && !$0.isHidden } as? AccountSwitcherButton
         let pending = AvatarPlaceholderImages.pending(side: AccountSwitcher.menuPicture)
         let picture = button.flatMap { Mirror(reflecting: $0).children.first { $0.label == "pictureView" }?.value as? UIImageView }?.image

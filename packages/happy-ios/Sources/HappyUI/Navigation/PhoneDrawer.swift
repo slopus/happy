@@ -9,13 +9,14 @@ import UIKit
 /// places (Activity, Artifacts, a server's Plugins and Pipelines) and the
 /// chats and vaults the person is in, and Settings at its foot (`Drawer`).
 ///
-/// It opens from home's own face in the bar (`AccountSwitcher.onTap`), a
-/// place's ☰, and a swipe in from the edge on either; only ever over a
-/// root, so a pushed screen keeps its back swipe. Picking a place,
-/// Settings among them, makes its screen the stack's root in home's place
-/// (no push) and closes the drawer; what that screen opens is pushed over
-/// it, and back returns to it. Home is kept the while, so going back to it
-/// finds it as it was.
+/// It opens from ☰ in the bar (home's, beside its account, which switches;
+/// a place's, where back would be) and a swipe in from the edge on either;
+/// only ever over a root, so a pushed screen keeps its back swipe, as
+/// Gmail's and Outlook's do: back swipes home, and the next swipe opens the
+/// drawer. Picking a place, Settings among them, makes its screen the
+/// stack's root in home's place (no push) and closes the drawer; what that
+/// screen opens is pushed over it, and back returns to it. Home is kept the
+/// while, so going back to it finds it as it was.
 ///
 /// One per navigation stack (`attach`), holding the home it serves; a
 /// root that is neither (another account's home, Start) lets it go
@@ -151,10 +152,7 @@ final class PhoneDrawer: NSObject {
 
     /// A place's root wears this where a pushed screen has back.
     func menuItem() -> UIBarButtonItem {
-        let item = UIBarButtonItem(image: UIImage(systemName: "line.3.horizontal"), primaryAction: UIAction { [weak self] _ in self?.open() })
-        item.accessibilityLabel = Strings.Drawer.open
-        item.accessibilityIdentifier = "drawer-menu"
-        return item
+        HeaderBar.menuItem { [weak self] in self?.open() }
     }
 
     // MARK: Opening and closing

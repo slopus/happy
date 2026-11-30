@@ -94,14 +94,15 @@ final class HostedHeaderBarTests: XCTestCase {
         ListState(ids: sidebar.rows.map(\.id), offset: sidebar.contentOffsetY, inset: sidebar.contentInsets, frame: sidebar.frame)
     }
 
-    func testAgentHomeBarIsClearWithTheSwitcherAloneAtTheLeft() async throws {
+    /// The switcher at the left, after an iPhone's ☰ (its drawer's).
+    func testAgentHomeBarIsClearWithTheSwitcherAtTheLeft() async throws {
         let (window, _, home, _) = try await agentHome(style: .light)
         defer { window.isHidden = true }
         let item = home.navigationItem
         XCTAssertTrue(item.searchController === home.search.controller)
-        XCTAssertEqual(item.leftBarButtonItems?.count, 1)
-        XCTAssertEqual(item.leftBarButtonItem?.customView?.accessibilityIdentifier, "account-switcher")
-        let switcher = try XCTUnwrap(item.leftBarButtonItem?.customView)
+        let left = item.leftBarButtonItems?.map { $0.customView?.accessibilityIdentifier ?? $0.accessibilityIdentifier } ?? []
+        XCTAssertEqual(left, UIDevice.current.userInterfaceIdiom == .phone ? ["drawer-menu", "account-switcher"] : ["account-switcher"])
+        let switcher = try XCTUnwrap(item.leftBarButtonItems?.last?.customView)
         // The bar gives a custom item 36: the picture must sit inside it.
         for child in switcher.subviews where !child.isHidden {
             XCTAssertTrue(switcher.bounds.contains(child.frame), "\(child) is cut by the bar")
@@ -133,7 +134,7 @@ final class HostedHeaderBarTests: XCTestCase {
             // The header stays as it was: account and settings (an
             // iPhone's call, its settings the drawer's), while search is open.
             let outermost = UIDevice.current.userInterfaceIdiom == .phone ? "voice-call" : "settings"
-            XCTAssertEqual(home.navigationItem.leftBarButtonItem?.customView?.accessibilityIdentifier, "account-switcher")
+            XCTAssertEqual(home.navigationItem.leftBarButtonItems?.last?.customView?.accessibilityIdentifier, "account-switcher")
             XCTAssertEqual(home.navigationItem.rightBarButtonItems?.first?.accessibilityIdentifier, outermost)
             XCTAssertEqual(state(sidebar), before, "opening search moved home")
             let results = try XCTUnwrap(Self.subview(HomeSearchResultsView.self, in: home.view))
@@ -177,7 +178,7 @@ final class HostedHeaderBarTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(600))
             XCTAssertFalse(home.search.isActive)
             XCTAssertFalse(results.showsResults)
-            XCTAssertEqual(home.navigationItem.leftBarButtonItem?.customView?.accessibilityIdentifier, "account-switcher")
+            XCTAssertEqual(home.navigationItem.leftBarButtonItems?.last?.customView?.accessibilityIdentifier, "account-switcher")
             XCTAssertEqual(home.navigationItem.rightBarButtonItems?.first?.accessibilityIdentifier, outermost)
             XCTAssertEqual(state(sidebar), before, "closing search moved home")
             keep(window, "search-closed-\(name)")
@@ -252,7 +253,7 @@ final class HostedHeaderBarTests: XCTestCase {
         defer { window.isHidden = true }
         window.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(500))
-        XCTAssertEqual(home.navigationItem.leftBarButtonItem?.customView?.accessibilityIdentifier, "account-switcher")
+        XCTAssertEqual(home.navigationItem.leftBarButtonItems?.last?.customView?.accessibilityIdentifier, "account-switcher")
         // Read on screen from the left: filter, compose (when this home
         // composes), settings outermost. Named, so a test needs no label.
         let trailing = (home.navigationItem.rightBarButtonItems ?? []).reversed().compactMap(\.accessibilityIdentifier)

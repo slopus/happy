@@ -31,6 +31,18 @@ final class AccountSwitcherLayoutTests: XCTestCase {
         XCTAssertEqual(AccountSwitcherLayout.availableWidth(barWidth: 402, safeArea: .zero, trailingItems: 3), 202)
     }
 
+    /// The phone's agent home: ☰ before the switcher takes 64, its glass,
+    /// the gap to the switcher's and the room the bar keeps clear of the
+    /// call's glass. On an iPhone 12 the switcher starts at 76, not 20.
+    func testTheMenuButtonBeforeTheSwitcherTakesItsGlassAndGaps() {
+        let room = AccountSwitcherLayout.availableWidth(barWidth: 390, safeArea: .zero, leadingItems: 1, trailingItems: 1)
+        XCTAssertEqual(room, 238)
+        XCTAssertEqual(room, AccountSwitcherLayout.availableWidth(barWidth: 390, safeArea: .zero, trailingItems: 1) - 64)
+        let layout = AccountSwitcherLayout(title: CGSize(width: 400, height: 20), chevron: CGSize(width: 10, height: 6), maxWidth: room)
+        XCTAssertEqual(layout.size, CGSize(width: 238, height: 36))
+        XCTAssertEqual(layout.chevron, CGRect(x: 218, y: 15, width: 10, height: 6))
+    }
+
     func testFloatingSearchHasRoomForTheWholeLastRowAndGlass() {
         let layout = HomeBottomBarLayout(height: 874, safeBottom: 83, control: CGRect(x: 20, y: 800, width: 300, height: 38))
         XCTAssertEqual(layout.bottomInset, 86)

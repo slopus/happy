@@ -69,6 +69,15 @@ enum HeaderBar {
         CallBarButtonItem(start: start)
     }
 
+    /// ☰, which opens the phone's drawer (`PhoneDrawer`): beside home's
+    /// account, and where back would be on a place the drawer made the root.
+    static func menuItem(_ open: @escaping () -> Void) -> UIBarButtonItem {
+        let item = UIBarButtonItem(image: UIImage(systemName: "line.3.horizontal"), primaryAction: UIAction { _ in open() })
+        item.accessibilityLabel = Strings.Drawer.open
+        item.accessibilityIdentifier = "drawer-menu"
+        return item
+    }
+
     static func settingsItem(_ action: @escaping () -> Void) -> UIBarButtonItem {
         let item = UIBarButtonItem(image: .icon(.ionicons("settings-outline"), size: 22), primaryAction: UIAction { _ in action() })
         item.accessibilityLabel = Strings.openSettings

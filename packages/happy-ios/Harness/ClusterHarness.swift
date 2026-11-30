@@ -466,9 +466,14 @@ actor ClusterServer: AgentTransport {
 /// a bot's profile `-open bot:<id>`, its settings with `-edit`, typed into
 /// with `-append <text>` and saved with `-save`; new work `-open newwork`; notifications `-push granted|denied`
 /// (asked while unset), from a build the relay refuses (`-otherbuild`).
+/// `-accounts`: a second server, Globex, beside Acme, in the app's own
+/// window (`AppCoordinator`), so the switcher's menu switches between them;
+/// `-offline` with it says "Waiting for network…" in the switcher.
 @MainActor
 final class ClusterHarness {
     private var account: AccountController?
+    private var coordinator: AppCoordinator?
+    private var tourSwitcher: AccountSwitcher?
 
     init(window: HarnessWindow, arguments: [String]) {
         Task { await open(window: window, arguments: arguments) }
@@ -500,6 +505,21 @@ final class ClusterHarness {
                 signIn: ServerSignInRecord(method: HappyCloud.method(server: origin), grant: OAuthGrant(clientId: "harness"), userId: "steve"),
                 access: OAuthAccess(token: "harness", expiresAt: nil), name: "Acme")
             let context = AppContext(account: account, variant: .development, version: "cluster")
+            if arguments.contains("-accounts") {
+                let globex = HappyCloud.server(named: "globex")
+                _ = try await account.agentConnections.addServer(AgentOrigin(globex),
+                    signIn: ServerSignInRecord(method: HappyCloud.method(server: globex), grant: OAuthGrant(clientId: "harness"), userId: "steve"),
+                    access: OAuthAccess(token: "harness", expiresAt: nil), name: "Globex")
+                try await account.switchAccount(to: connection.id)
+                let coordinator = AppCoordinator(window: window, context: context)
+                self.coordinator = coordinator
+                coordinator.start()
+                if arguments.contains("-dark") { window.overrideUserInterfaceStyle = .dark }
+                // `-offline`: the header's longest status, "Waiting for network…".
+                if arguments.contains("-offline") { NetworkPath.shared.force(false) }
+                if arguments.contains("-tour") { await tour(window: window, context: context) }
+                return
+            }
             guard let session = Session.session(for: connection.id, context: context) else { return }
             let home = AgentHomeViewController(context: context, id: connection.id)
             let navigation = UINavigationController(rootViewController: home)
@@ -656,6 +676,65 @@ final class ClusterHarness {
         } catch {
             print("CLUSTER_HARNESS error: \(error)")
         }
+    }
+
+    /// `-accounts -tour`, for a device no UI test can drive (screenshots
+    /// of its screen are the pictures): ☰, the drawer's switcher and its
+    /// menu, switching to Globex through the menu's own action, a place,
+    /// the drawer over it and back to Acme, each a few seconds apart. It
+    /// says each step on stdout (`TOUR <step>`).
+    private func tour(window: UIWindow, context: AppContext) async {
+        func pause(_ seconds: Double = 2.5) async { try? await Task.sleep(for: .seconds(seconds)) }
+        func say(_ step: String) { print("TOUR \(step)") }
+        func phone() -> UINavigationController? { (window.rootViewController as? ShellViewController)?.phone }
+        func drawer() -> PhoneDrawer? { phone().flatMap(PhoneDrawer.of) }
+        func menu() { phone()?.viewControllers.first?.navigationItem.leftBarButtonItems?.first?.primaryAction?.performWithSender(nil, target: nil) }
+        func face(in view: UIView?) -> AccountSwitcherButton? {
+            guard let view else { return nil }
+            if let face = view as? AccountSwitcherButton { return face }
+            return view.subviews.lazy.compactMap { face(in: $0) }.first
+        }
+        func pick(_ name: String) {
+            guard let controller = phone() else { return }
+            // Kept: the switch it starts holds it weakly.
+            let switcher = AccountSwitcher(context: context, controller: controller)
+            tourSwitcher = switcher
+            let rows = switcher.menuElements().compactMap { ($0 as? UIMenu)?.children }.flatMap { $0 }.compactMap { $0 as? UIAction }
+            rows.first { $0.title == name }?.performWithSender(nil, target: nil)
+        }
+        await pause(4)
+        say("home acme")
+        await pause()
+        say("menu")
+        menu()
+        await pause()
+        say("drawer switcher menu")
+        let drawerFace = face(in: phone()?.view.subviews.first { $0.accessibilityIdentifier == "drawer" })
+        if #available(iOS 17.4, *) { drawerFace?.performPrimaryAction() }
+        await pause(3)
+        drawerFace?.contextMenuInteraction?.dismissMenu()
+        await pause(1)
+        say("switch globex")
+        pick("Globex")
+        await pause(3)
+        say("home globex, face menu")
+        let homeFace = phone()?.viewControllers.first?.navigationItem.leftBarButtonItems?.last?.customView as? AccountSwitcherButton
+        if #available(iOS 17.4, *) { homeFace?.performPrimaryAction() }
+        await pause(3)
+        homeFace?.contextMenuInteraction?.dismissMenu()
+        await pause(1)
+        say("menu, artifacts")
+        menu()
+        await pause()
+        if let drawer = drawer(), let row = drawer.list.rows.first(where: { $0.id == "direct:artifacts" }) { drawer.select(row) }
+        await pause()
+        say("menu over artifacts")
+        menu()
+        await pause()
+        say("switch acme")
+        pick("Acme")
+        await pause(3)
+        say("done")
     }
 
     /// Walks the onboarding flow over `home`, a step every two seconds:

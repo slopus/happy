@@ -234,7 +234,7 @@ final class HostedLinkTitleTests: XCTestCase {
         session.receive(status: .connected)
         session.receive(home: snapshot)
         content.applyConnection(snapshot)
-        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItem?.customView as? AccountSwitcherButton)
+        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItems?.last?.customView as? AccountSwitcherButton)
         try await until("live: the name") { home.headerState == .online && self.shows(switcher) == nil }
         try await Task.sleep(for: .milliseconds(700))
         // Settings, or on an iPhone, whose Settings is the drawer's, none.
@@ -404,7 +404,7 @@ final class HostedLinkTitleTests: XCTestCase {
         XCTAssertEqual(link.status, .connecting)
         link.receive(status: .connected)
         link.receive(catchingUp: false)
-        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItem?.customView as? AccountSwitcherButton)
+        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItems?.last?.customView as? AccountSwitcherButton)
         try await until("live: the name", 3) { home.headerState == .online && self.shows(switcher) == nil && switcher.titleLaneView.alpha == 1 }
         try await Task.sleep(for: .milliseconds(400))
         // Beside the sidebar (a tablet) home has no items at the right.
@@ -527,7 +527,7 @@ final class HostedLinkTitleTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         link.receive(status: .connected)
         link.receive(catchingUp: false)
-        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItem?.customView as? AccountSwitcherButton)
+        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItems?.last?.customView as? AccountSwitcherButton)
         try await until("live: the name", 3) { home.headerState == .online && self.idle(switcher) }
         try await Task.sleep(for: .milliseconds(500))
         let resting = try header(bar, switcher, items: [])

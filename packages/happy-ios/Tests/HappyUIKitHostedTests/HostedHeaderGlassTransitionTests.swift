@@ -81,7 +81,7 @@ final class HostedHeaderGlassTransitionTests: XCTestCase {
         sidebar.apply(Self.rows)
         await sidebar.settle()
         try await Task.sleep(for: .milliseconds(300))
-        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItem)
+        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItems?.last)
         XCTAssertEqual(switcher.customView?.accessibilityIdentifier, "account-switcher")
         XCTAssertFalse(switcher.hidesSharedBackground, "the switcher hides the bar's glass")
         XCTAssertEqual(Self.ownGlass(in: navigation.navigationBar, items: [home.navigationItem]), [], "at rest on home")

@@ -3,11 +3,12 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Home's left bar item, alone there on both homes: the active account's
-/// picture and name on one line, and a chevron. A tap opens the native
-/// menu: every account and agent connection (the active one ticked; another
-/// switches to it), then Connect (`AccountAdding.connect`: Happy Cloud or
-/// Local Happy). Adding or a failed switch leaves the active account as it was.
+/// Home's left bar item, after ☰ on a phone's agent home and alone there
+/// otherwise: the active account's picture and name on one line, and a
+/// chevron. A tap opens the native menu: every account and agent
+/// connection (the active one ticked; another switches to it), then
+/// Connect (`AccountAdding.connect`: Happy Cloud or Local Happy). Adding or
+/// a failed switch leaves the active account as it was.
 ///
 /// Every kind of account is one row in the menu: a legacy account, one made
 /// for a computer and an agent connection differ only in their name and
@@ -52,17 +53,6 @@ final class AccountSwitcher: NSObject {
     private var announcement: DispatchWorkItem?
     private lazy var menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.menuElements() ?? []) }])
 
-    /// On a phone's home, where the drawer holds the switching: a tap
-    /// opens the drawer (`PhoneDrawer`) and the face stays. Nil: a tap
-    /// opens the menu.
-    var onTap: (() -> Void)? {
-        didSet {
-            button.showsMenuAsPrimaryAction = onTap == nil
-            button.menu = onTap == nil ? menu : nil
-            describe()
-        }
-    }
-
     init(context: AppContext, controller: UIViewController) {
         self.context = context
         self.controller = controller
@@ -76,7 +66,6 @@ final class AccountSwitcher: NSObject {
         button.accessibilityIdentifier = "account-switcher"
         button.showsMenuAsPrimaryAction = true
         button.menu = menu
-        button.addAction(UIAction { [weak self] _ in self?.onTap?() }, for: .primaryActionTriggered)
         observation = context.account.observeAccounts { [weak self] _ in self?.show() }
         show()
     }
@@ -129,7 +118,7 @@ final class AccountSwitcher: NSObject {
     /// Steve".
     private func describe() {
         guard let active = current(in: context.account.accounts) else { return }
-        button.accessibilityLabel = onTap == nil ? Strings.AccountSwitcher.switcher : Strings.Drawer.open
+        button.accessibilityLabel = Strings.AccountSwitcher.switcher
         let status = Strings.HeaderStatus.title(link)
         button.accessibilityValue = [status, name(active)].compactMap { $0 }.joined(separator: ", ")
     }
@@ -163,6 +152,7 @@ final class AccountSwitcher: NSObject {
         button.maximumWidth = AccountSwitcherLayout.availableWidth(
             barWidth: navigation.navigationBar.bounds.width,
             safeArea: LayoutInsets(navigation.navigationBar.safeAreaInsets),
+            leadingItems: (controller.navigationItem.leftBarButtonItems ?? []).filter { $0 !== item }.count,
             trailingItems: controller.navigationItem.rightBarButtonItems?.count ?? 0
         )
     }

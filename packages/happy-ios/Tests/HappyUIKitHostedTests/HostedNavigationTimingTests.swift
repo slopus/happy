@@ -92,7 +92,7 @@ final class HostedNavigationTimingTests: XCTestCase {
             try await until {
                 guard let home = root as? LegacyHomeViewController,
                       home.children.contains(where: { $0 is SessionListViewController && $0.viewIfLoaded?.window === window }),
-                      home.navigationItem.leftBarButtonItem?.customView?.window === window else { return false }
+                      home.navigationItem.leftBarButtonItems?.last?.customView?.window === window else { return false }
                 if home.traitCollection.isSidebarColumn {
                     return home.bottomBar.window === window && !home.bottomBar.isHidden
                 }
