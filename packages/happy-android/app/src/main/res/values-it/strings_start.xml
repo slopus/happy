@@ -4,21 +4,24 @@
   catalogs. AndroidStringsTranslatedTest fails while one is missing here.
 -->
 <resources>
-    <string name="start_button">Inizia</string>
     <string name="start_connect">Connetti</string>
     <string name="start_more">Altro</string>
     <string name="start_enter_link">Inserisci link manualmente</string>
     <string name="start_enter_link_title">Inserisci link</string>
-    <string name="start_slide_happy_title">Qualsiasi modello. Il tuo team. Un\'unica app.</string>
-    <string name="start_slide_happy_body">Happy integra modelli, team e capacità di calcolo in un\'unica app open source.</string>
-    <string name="start_slide_team_title">Multiplayer per natura</string>
-    <string name="start_slide_team_body">Riunisci il tuo team in una sessione con ogni agente.</string>
     <string name="start_slide_mix_title">Un\'app. Ogni agente.</string>
     <string name="start_slide_mix_body">Lascia che Claude pianifichi, Codex costruisca e Grok revisioni, oppure eseguili fianco a fianco.</string>
     <string name="start_slide_open_title">Tuo da eseguire. Tuo da cambiare.</string>
-    <string name="start_slide_open_body">Eseguilo sul tuo hardware, nel tuo cloud o nel nostro.</string>
     <string name="start_install_choose">Scegli Link\u00A0Mobile\u00A0App durante la configurazione.</string>
     <string name="start_install_settings">Oppure vai su Settings\u00A0›\u00A0Mobile\u00A0access.</string>
     <string name="start_install_download">Scaricalo da %1$s</string>
     <string name="start_cloud">Usa Happy Cloud</string>
+    <string name="start_toggle_computer">Il mio computer</string>
+    <string name="start_cloud_action">Accedi a Happy\u00A0Cloud</string>
+    <string name="start_computer_action">Abbina il mio computer</string>
+    <string name="start_close">Chiudi</string>
+    <string name="start_slide_computer_title">Happy sul tuo computer</string>
+    <string name="start_slide_computer_body">I tuoi agenti girano sulla tua macchina, con i tuoi file e la tua configurazione.</string>
+    <string name="start_slide_pocket_title">In\u00A0tasca</string>
+    <string name="start_slide_pocket_body">Abbina questo telefono per seguire e guidare i tuoi agenti ovunque.</string>
+    <string name="start_slide_subscriptions_body">Open source, con gli abbonamenti che paghi già.</string>
 </resources>

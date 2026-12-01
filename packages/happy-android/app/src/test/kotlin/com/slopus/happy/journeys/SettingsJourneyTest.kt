@@ -1,5 +1,6 @@
 package com.slopus.happy.journeys
 
+import com.slopus.happy.ui.start.StartTags
 import android.content.Context
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasAnyAncestor
@@ -138,7 +139,7 @@ class SettingsJourneyTest {
         rule.node(com.slopus.happy.ui.settings.SettingsPageTags.REMOVE).performScrollTo().performClick()
         dialogButton("Выйти").performClick()
         // The language was the account's setting: the first screen is back in the device's, as after happy-app's reload.
-        rule.waitForText("Start")
+        rule.waitFor(StartTags.CONNECT)
         rule.waitUntil(10_000) { server.requestsTo("/v1/push-tokens/ExponentPushToken%5Bphone%5D").any { it.method == "DELETE" } }
         assertNull(tokens.load())
         assertNull(graph.store.profile())

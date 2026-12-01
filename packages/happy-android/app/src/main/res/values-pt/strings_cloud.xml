@@ -117,10 +117,5 @@
     <string name="cloud_last_used">Último usado</string>
     <string name="cloud_forget">Esquecer</string>
     <string name="cloud_forget_label">Esquecer %1$s</string>
-    <string name="connect_choice_title">Boas-vindas ao Happy</string>
-    <string name="connect_choice_body">Escolha como quer começar.</string>
-    <string name="connect_choice_cloud_subtitle">Sua equipe e os agentes dela, em um só espaço de trabalho</string>
-    <string name="connect_choice_cloud_tag">Beta</string>
-    <string name="connect_choice_local_subtitle">Seus agentes, no seu próprio computador</string>
-    <string name="connect_choice_local_action">Configurar o Local Happy</string>
+    <string name="cloud_welcome_body">Escolha como entrar.</string>
 </resources>

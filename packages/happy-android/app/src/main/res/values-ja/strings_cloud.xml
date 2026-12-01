@@ -117,10 +117,5 @@
     <string name="cloud_last_used">前回使用</string>
     <string name="cloud_forget">削除</string>
     <string name="cloud_forget_label">%1$s を削除</string>
-    <string name="connect_choice_title">Happy へようこそ</string>
-    <string name="connect_choice_body">始め方を選んでください。</string>
-    <string name="connect_choice_cloud_subtitle">チームとそのエージェントを、ひとつのワークスペースに</string>
-    <string name="connect_choice_cloud_tag">ベータ</string>
-    <string name="connect_choice_local_subtitle">あなたのエージェントを、自分のパソコンで</string>
-    <string name="connect_choice_local_action">Local Happy を設定</string>
+    <string name="cloud_welcome_body">サインイン方法を選んでください。</string>
 </resources>

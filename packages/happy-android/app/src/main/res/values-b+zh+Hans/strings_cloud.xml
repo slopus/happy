@@ -117,10 +117,5 @@
     <string name="cloud_last_used">上次使用</string>
     <string name="cloud_forget">忘记</string>
     <string name="cloud_forget_label">忘记 %1$s</string>
-    <string name="connect_choice_title">欢迎使用 Happy</string>
-    <string name="connect_choice_body">选择开始的方式。</string>
-    <string name="connect_choice_cloud_subtitle">你的团队及其智能体，尽在一个工作区</string>
-    <string name="connect_choice_cloud_tag">测试版</string>
-    <string name="connect_choice_local_subtitle">你的智能体，在你自己的电脑上</string>
-    <string name="connect_choice_local_action">设置 Local Happy</string>
+    <string name="cloud_welcome_body">选择登录方式。</string>
 </resources>

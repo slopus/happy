@@ -117,10 +117,5 @@
     <string name="cloud_last_used">Últim utilitzat</string>
     <string name="cloud_forget">Oblida</string>
     <string name="cloud_forget_label">Oblida %1$s</string>
-    <string name="connect_choice_title">Et donem la benvinguda a Happy</string>
-    <string name="connect_choice_body">Tria com vols començar.</string>
-    <string name="connect_choice_cloud_subtitle">El teu equip i els seus agents, en un sol espai de treball</string>
-    <string name="connect_choice_cloud_tag">Beta</string>
-    <string name="connect_choice_local_subtitle">Els teus agents, al teu propi ordinador</string>
-    <string name="connect_choice_local_action">Configura Local Happy</string>
+    <string name="cloud_welcome_body">Tria com vols iniciar la sessió.</string>
 </resources>

@@ -81,7 +81,7 @@ class UnlockFailedTest {
         start()
         rule.waitUntilAtLeastOneExists(hasTestTag(UnlockFailedTags.PAGE), 5_000)
         rule.onNodeWithText("Couldn't unlock your account").assertExists()
-        rule.onNodeWithText("Start").assertDoesNotExist()
+        rule.onNodeWithTag(StartTags.CONNECT).assertDoesNotExist()
 
         keystore.failing = false
         rule.onNodeWithText("Retry").performClick()
@@ -194,7 +194,7 @@ class UnlockFailedTest {
         rule.onNodeWithText("Remove from this phone").performClick()
         rule.onNodeWithText("Remove").performClick()
         rule.waitUntilDoesNotExist(hasTestTag(UnlockFailedTags.PAGE), 5_000)
-        rule.onNodeWithText("Start").assertExists()
+        rule.onNodeWithTag(StartTags.CONNECT).assertExists()
         assertEquals(null, rnItem)
     }
 

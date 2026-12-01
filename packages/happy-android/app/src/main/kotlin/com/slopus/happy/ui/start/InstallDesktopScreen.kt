@@ -152,7 +152,7 @@ fun InstallDesktopScreen(
                 // The slides' words and dots, unseen, keep their room: these words take it.
                 Box(contentAlignment = Alignment.TopCenter) {
                     Column(Modifier.fillMaxWidth()) {
-                        SlideWordsRoom(StartSlides, own = null, textColor = text, secondaryColor = secondary)
+                        SlideWordsRoom(ComputerSlides, own = null, textColor = text, secondaryColor = secondary)
                         Spacer(Modifier.height((if (compact) StartGallerySpec.dotsGapCompact else StartGallerySpec.dotsGap) + StartGallerySpec.dotTarget))
                     }
                     // A slide's title and line, in the slides' column.

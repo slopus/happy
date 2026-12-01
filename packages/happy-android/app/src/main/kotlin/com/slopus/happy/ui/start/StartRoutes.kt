@@ -1,6 +1,5 @@
 package com.slopus.happy.ui.start
 
-import com.slopus.happy.ui.connection.ConnectChoiceRoute
 import com.slopus.happy.ui.connection.LocalCloudConnect
 import androidx.activity.compose.ReportDrawn
 import androidx.compose.runtime.Composable
@@ -16,25 +15,28 @@ import com.slopus.happy.ui.connect.ConnectFlow
 import com.slopus.happy.ui.onboarding.DESKTOP_URL
 import kotlinx.serialization.Serializable
 
-/** Connect's Local Happy, or the first screen's Start with no Happy Cloud ([InstallDesktopScreen]). */
+/** The first screen's Pair my computer ([InstallDesktopScreen]). */
 @Serializable data object InstallDesktopRoute
 
 /**
- * The first screen: Start opens Connect's choice ([ConnectChoiceRoute]: Happy
- * Cloud filled, Local Happy outlined) while Happy Cloud is offered (Settings'
- * switch), else [InstallDesktopRoute] at once. The other ways in are that
- * screen's ⋮.
+ * The first screen: its toggle between Happy Cloud and My computer while
+ * Happy Cloud is offered (Settings' switch), and Start straight to the way
+ * chosen: Happy Cloud's sign-in ([LocalCloudConnect]) or
+ * [InstallDesktopRoute], whose ⋮ has the other ways in. Connect's is the
+ * same screen ([com.slopus.happy.ui.connection.Connect]).
  */
 @Composable
 @Suppress("UNUSED_PARAMETER")
-fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow) {
+fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: (() -> Unit)? = null) {
     // Nothing to read from disk: the first frame is the whole screen.
     ReportDrawn()
 
-    val cloud = LocalCloudConnect.current != null
+    val cloud = LocalCloudConnect.current
     StartScreen(
         connecting = add.isLoading,
-        onStart = { if (cloud) nav.navigate(ConnectChoiceRoute) else nav.navigate(InstallDesktopRoute) },
+        cloudOffered = cloud != null,
+        onStart = { way -> if (way == StartWay.Cloud && cloud != null) cloud() else nav.navigate(InstallDesktopRoute) },
+        onClose = onClose,
     )
 }
 

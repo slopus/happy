@@ -1,0 +1,62 @@
+package com.slopus.happy.ui.start
+
+import android.graphics.Bitmap
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.ui.PHONE
+import com.slopus.happy.connection.CloudAccountState
+import com.slopus.happy.ui.connection.CloudScreen
+import com.slopus.happy.ui.setHappyContent
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** The first screen's two sides, Connect's, and where Start goes, for review: written only when HAPPY_SHOTS_DIR is set. */
+@RunWith(AndroidJUnit4::class)
+@Config(qualifiers = PHONE)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class StartShots {
+    @get:Rule val rule = createComposeRule()
+    private val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File)
+
+    private fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
+        assumeTrue(dir != null)
+        dir!!.mkdirs()
+        // The scenes read ahead, as app start does: a held clock never waits for the IO read.
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        for (raw in (ComputerSlides + com.slopus.happy.ui.connection.CloudSlides).mapNotNull { (it.art as? StartSlide.Art.Scene)?.raw }) {
+            com.slopus.happy.ui.components.StateCompositions.get(context, raw)
+        }
+        rule.mainClock.autoAdvance = false
+        rule.setHappyContent(dark) { content() }
+        rule.mainClock.advanceTimeBy(3_000)
+        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun cloud() = shot("1-first-screen-cloud") { StartScreen(connecting = false, onStart = {}, cloudOffered = true) }
+    @Test fun computer() = shot("2-first-screen-computer") { StartScreen(connecting = false, onStart = {}, cloudOffered = true, initialWay = StartWay.Computer) }
+    @Test fun cloudDark() = shot("3-first-screen-dark", dark = true) { StartScreen(connecting = false, onStart = {}, cloudOffered = true) }
+    @Test fun connect() = shot("4-connect-add-server") { StartScreen(connecting = false, onStart = {}, cloudOffered = true, onClose = {}) }
+
+    @Test fun signIn() = shot("5-cloud-sign-in") {
+        CloudScreen(
+            state = CloudAccountState.SignedOut(), servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
+            onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},
+            onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, email = null, onOpenServer = {}, remembered = null, onForget = {},
+            onScanInvite = {}, onPasteInvite = {},
+        )
+    }
+
+    @Test fun pair() = shot("6-pair-computer") {
+        InstallDesktopScreen(scanning = false, customServerLabel = null, onBack = {}, onScan = {}, onOpenSite = {}, onEnterLink = {}, onRestore = {}, onServer = {})
+    }
+}

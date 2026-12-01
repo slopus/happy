@@ -4,21 +4,24 @@
   catalogs. AndroidStringsTranslatedTest fails while one is missing here.
 -->
 <resources>
-    <string name="start_button">Começar</string>
     <string name="start_connect">Conectar</string>
     <string name="start_more">Mais</string>
     <string name="start_enter_link">Inserir link manualmente</string>
     <string name="start_enter_link_title">Inserir link</string>
-    <string name="start_slide_happy_title">Qualquer modelo. Sua equipe. Um só app.</string>
-    <string name="start_slide_happy_body">O Happy integra modelos, equipes e computação em um único app de código aberto.</string>
-    <string name="start_slide_team_title">Multijogador por natureza</string>
-    <string name="start_slide_team_body">Reúna sua equipe em uma sessão com todos os agentes.</string>
     <string name="start_slide_mix_title">Um app. Todos os agentes.</string>
     <string name="start_slide_mix_body">Deixe o Claude planejar, o Codex construir e o Grok revisar, ou execute-os lado a lado.</string>
     <string name="start_slide_open_title">Seu para executar. Seu para mudar.</string>
-    <string name="start_slide_open_body">Execute-o no seu hardware, na sua nuvem ou na nossa.</string>
     <string name="start_install_choose">Escolha Link\u00A0Mobile\u00A0App durante a configuração.</string>
     <string name="start_install_settings">Ou vá em Settings\u00A0›\u00A0Mobile\u00A0access.</string>
     <string name="start_install_download">Baixe em %1$s</string>
     <string name="start_cloud">Usar o Happy Cloud</string>
+    <string name="start_toggle_computer">Meu computador</string>
+    <string name="start_cloud_action">Entrar no Happy\u00A0Cloud</string>
+    <string name="start_computer_action">Parear meu computador</string>
+    <string name="start_close">Fechar</string>
+    <string name="start_slide_computer_title">Happy no seu computador</string>
+    <string name="start_slide_computer_body">Seus agentes rodam na sua máquina, com seus arquivos e sua configuração.</string>
+    <string name="start_slide_pocket_title">No\u00A0seu\u00A0bolso</string>
+    <string name="start_slide_pocket_body">Pareie este telefone para acompanhar e conduzir seus agentes de qualquer lugar.</string>
+    <string name="start_slide_subscriptions_body">Código aberto, com as assinaturas que você já paga.</string>
 </resources>

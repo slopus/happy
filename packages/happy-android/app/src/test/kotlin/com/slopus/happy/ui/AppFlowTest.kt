@@ -1,5 +1,6 @@
 package com.slopus.happy.ui
 
+import com.slopus.happy.ui.start.StartTags
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -63,7 +64,7 @@ class AppFlowTest {
             secureStoreKeys = SoftwareKeys(),
             databaseName = null,
         )
-        // Happy Cloud off: Start opens the computer's way in, not Connect's choice.
+        // Happy Cloud off: no toggle, and Start pairs a computer.
         graph.happyCloud.set(false)
         rule.setContent { HappyApp(graph) }
     }
@@ -83,7 +84,7 @@ class AppFlowTest {
         rule.onNodeWithTag(com.slopus.happy.ui.settings.SettingsPageTags.REMOVE).performScrollTo().performClick()
         rule.onNode(hasText("Logout") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
 
-        rule.waitUntilAtLeastOneExists(hasText("Start"), 5_000)
+        rule.waitUntilAtLeastOneExists(hasTestTag(StartTags.CONNECT), 5_000)
         assertEquals(AuthState.SignedOut, graph.auth.state.value)
         assertNull(graph.store.profile())
     }
@@ -97,7 +98,7 @@ class AppFlowTest {
 
         // Start's ways in are the next screen's ⋮.
 
-        rule.onNodeWithText("Start").performClick()
+        rule.onNodeWithTag(StartTags.CONNECT).performClick()
 
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Restore Happy CLI account").performClick()
@@ -114,7 +115,7 @@ class AppFlowTest {
     @Test
     fun aWrongSecretKeyShowsTheError() {
         // Start's ways in are the next screen's ⋮.
-        rule.onNodeWithText("Start").performClick()
+        rule.onNodeWithTag(StartTags.CONNECT).performClick()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Restore Happy CLI account").performClick()
         rule.onNodeWithText("Use a secret key instead").performClick()
@@ -127,7 +128,7 @@ class AppFlowTest {
     /** A right key that can't reach the server says so, not that the key is wrong. */
     @Test
     fun aRestoreThatCannotReachTheServerSaysSoNotThatTheKeyIsWrong() {
-        rule.onNodeWithText("Start").performClick()
+        rule.onNodeWithTag(StartTags.CONNECT).performClick()
         rule.onNodeWithContentDescription("More").performClick()
         rule.onNodeWithText("Restore Happy CLI account").performClick()
         rule.onNodeWithText("Use a secret key instead").performClick()

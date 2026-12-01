@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.start
 
+import androidx.compose.ui.test.onNodeWithTag
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -112,7 +113,8 @@ class StartLayoutTest {
         val title = rule.node(StartGalleryTags.title(0)).bounds
         assertBox("title", title, 24.dp, art.bottom + 24.dp, (PHONE_WIDTH - 48).dp, title.height)
         val body = rule.node(StartGalleryTags.body(0)).bounds
-        assertDp("body 8 under the title", title.bottom + 8.dp, body.top)
+        // 8 under the tallest title's room: My computer's longest title runs two lines.
+        assertTrue("body 8 under the title, at least", body.top >= title.bottom + 8.dp - 0.34.dp)
         // Four dots, 24 targets, centred 24 under the tallest slide's words.
         val dots = rule.node(StartGalleryTags.DOTS).bounds
         assertBox("dots", dots, ((PHONE_WIDTH - 96) / 2f).dp, dots.top, 96.dp, 24.dp)
@@ -125,7 +127,7 @@ class StartLayoutTest {
     @Test
     fun startAndGetHelpAreAllThereIs() {
         show()
-        rule.onNodeWithText("Start").performClick()
+        rule.onNodeWithTag(StartTags.CONNECT).performClick()
         assertEquals(listOf("start"), taps)
         rule.onNodeWithContentDescription("More").assertDoesNotExist()
         rule.onNodeWithText("Enter link manually").assertDoesNotExist()

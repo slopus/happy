@@ -5,23 +5,27 @@
 -->
 <resources>
     <string name="start_logo" translatable="false">Happy</string>
-    <string name="start_button">Start</string>
     <string name="start_connect">Connect</string>
     <string name="start_more">More</string>
     <string name="start_enter_link">Enter link manually</string>
     <string name="start_enter_link_title">Enter Link</string>
-    <!-- happy-desktop's welcome deck (happyAgentWelcomeSlides.ts): its titles, each line cut to its first words. -->
-    <string name="start_slide_happy_title">Any\u00A0model. Your\u00A0team. One\u00A0app.</string>
-    <string name="start_slide_happy_body">Happy integrates models, teams, and compute into one open-source app.</string>
-    <string name="start_slide_team_title">Natively multiplayer</string>
-    <string name="start_slide_team_body">Bring your team into one session with every agent.</string>
     <string name="start_slide_mix_title">One\u00A0app. Every\u00A0agent.</string>
     <string name="start_slide_mix_body">Let Claude plan, Codex build, and Grok review\u2060—or run them side by side.</string>
     <string name="start_slide_open_title">Yours\u00A0to\u00A0run. Yours\u00A0to\u00A0change.</string>
-    <string name="start_slide_open_body">Run it on your hardware, in your cloud, or in ours.</string>
     <!-- The screen after Start (Kirill's words); Link Mobile App and Settings › Mobile access are desktop's own names. -->
     <string name="start_install_choose">Choose Link\u00A0Mobile\u00A0App during onboarding.</string>
     <string name="start_install_settings">Or go to Settings\u00A0›\u00A0Mobile\u00A0access.</string>
     <string name="start_install_download">Download from %1$s</string>
     <string name="start_cloud">Use Happy Cloud</string>
+    <!-- The toggle over Start (Happy Cloud is cloud_title) and the action Start takes for each. -->
+    <string name="start_toggle_computer">My computer</string>
+    <string name="start_cloud_action">Sign in to Happy\u00A0Cloud</string>
+    <string name="start_computer_action">Pair my computer</string>
+    <string name="start_close">Close</string>
+    <!-- My computer's slides (iOS computerSlides), with start_slide_mix_* and start_slide_open_title. -->
+    <string name="start_slide_computer_title">Happy on your\u00A0computer</string>
+    <string name="start_slide_computer_body">Your agents run on your own machine, with your files and setup.</string>
+    <string name="start_slide_pocket_title">In\u00A0your\u00A0pocket</string>
+    <string name="start_slide_pocket_body">Pair this phone to follow and steer your agents from anywhere.</string>
+    <string name="start_slide_subscriptions_body">Open source, with the subscriptions you already pay for.</string>
 </resources>

@@ -95,15 +95,16 @@ data class StartSlide(val art: Art, val title: Int, val body: Int) {
 }
 
 /**
- * happy-desktop's welcome deck (happyAgentWelcomeSlides.ts) without
- * "Secure and compliant", which desktop dropped: its logo, then its scenes
- * (alien-monster, llama, wand), the same Lottie files as desktop's.
+ * The first screen's toggle on My computer, as iOS's computerSlides: what
+ * running Happy on your own computer gives, as Happy Cloud's slides
+ * ([com.slopus.happy.ui.connection.CloudSlides]) say what it does. The TV,
+ * then desktop's scenes (llama, alien-monster, wand), the same Lottie files.
  */
-val StartSlides = listOf(
-    StartSlide(StartSlide.Art.Logo, R.string.start_slide_happy_title, R.string.start_slide_happy_body),
-    StartSlide(StartSlide.Art.Scene(R.raw.state_alien_monster), R.string.start_slide_team_title, R.string.start_slide_team_body),
+val ComputerSlides = listOf(
+    StartSlide(StartSlide.Art.Scene(R.raw.state_tv), R.string.start_slide_computer_title, R.string.start_slide_computer_body),
     StartSlide(StartSlide.Art.Scene(R.raw.state_llama), R.string.start_slide_mix_title, R.string.start_slide_mix_body),
-    StartSlide(StartSlide.Art.Scene(R.raw.state_wand), R.string.start_slide_open_title, R.string.start_slide_open_body),
+    StartSlide(StartSlide.Art.Scene(R.raw.state_alien_monster), R.string.start_slide_pocket_title, R.string.start_slide_pocket_body),
+    StartSlide(StartSlide.Art.Scene(R.raw.state_wand), R.string.start_slide_open_title, R.string.start_slide_subscriptions_body),
 )
 
 /** iOS's StartLayout.Metrics, in dp. */
@@ -175,7 +176,9 @@ fun StartGallery(
     art: Dp,
     compact: Boolean,
     modifier: Modifier = Modifier,
-    slides: List<StartSlide> = StartSlides,
+    slides: List<StartSlide> = ComputerSlides,
+    /** Slides that take turns with these in the same place (the toggle's other side's): their words keep their room, unseen. */
+    room: List<StartSlide> = emptyList(),
     /** Every press on a slide's art, with its time, watched and never consumed (Happy Cloud's welcome counts them). */
     /** How long a slide holds before the next: Happy Cloud's longer lines hold 12 s, as iOS's. */
     advanceMillis: Long = StartGallerySpec.ADVANCE_MILLIS,
@@ -248,12 +251,13 @@ fun StartGallery(
                     ),
                 )
                 Spacer(Modifier.height(artGap))
-                SlideWordsRoom(slides, own = page, textColor = textColor, secondaryColor = secondaryColor)
+                SlideWordsRoom(slides + room, own = page, textColor = textColor, secondaryColor = secondaryColor)
             }
         }
         Spacer(Modifier.height(dotsGap))
-        Row(Modifier.testTag(StartGalleryTags.DOTS), horizontalArrangement = Arrangement.Center) {
-            slides.forEachIndexed { index, slide ->
+        // One slide has no dots, but keeps their row.
+        Row(Modifier.height(StartGallerySpec.dotTarget).testTag(StartGalleryTags.DOTS), horizontalArrangement = Arrangement.Center) {
+            if (slides.size > 1) slides.forEachIndexed { index, slide ->
                 val current = index == pager.currentPage
                 val title = stringResource(slide.title)
                 Box(

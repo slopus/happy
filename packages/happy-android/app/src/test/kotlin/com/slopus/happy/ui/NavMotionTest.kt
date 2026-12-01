@@ -1,5 +1,6 @@
 package com.slopus.happy.ui
 
+import androidx.compose.ui.test.onNodeWithTag
 import android.provider.Settings
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.AnimationVector2D
@@ -99,7 +100,7 @@ class NavMotionTest {
 
     private fun show(direction: LayoutDirection = LayoutDirection.Ltr) {
         graph = AppGraph(context, clientId = "android/test", defaultServerUrl = server.url, secureStoreKeys = SoftwareKeys(), databaseName = null)
-        // Happy Cloud off: Start opens the computer's way in, not Connect's choice.
+        // Happy Cloud off: no toggle, and Start pairs a computer.
         graph.happyCloud.set(false)
         rule.setContent {
             events = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
@@ -112,7 +113,7 @@ class NavMotionTest {
     private fun pushServer() {
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
-        rule.onNodeWithText("Start").performClick()
+        rule.onNodeWithTag(StartTags.CONNECT).performClick()
         rule.mainClock.advanceTimeByFrame()
     }
 

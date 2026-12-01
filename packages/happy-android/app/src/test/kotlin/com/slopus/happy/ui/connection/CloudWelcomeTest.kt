@@ -91,7 +91,7 @@ class CloudWelcomeTest {
         rule.mainClock.autoAdvance = false
         repeat(times) {
             // Whichever slide shows: they move on by themselves while the presses go.
-            val shown = CloudSlides.indices.first { runCatching { rule.node(StartGalleryTags.art(it)).fetchSemanticsNode() }.isSuccess }
+            val shown = CloudWelcomeSlides.indices.first { runCatching { rule.node(StartGalleryTags.art(it)).fetchSemanticsNode() }.isSuccess }
             rule.node(StartGalleryTags.art(shown)).performClick()
             rule.mainClock.advanceTimeBy(apartMillis)
         }
@@ -99,24 +99,25 @@ class CloudWelcomeTest {
     }
 
     /**
-     * Desktop's five slides in its order, with its words (the first in Liquid
-     * Metal), then the accounts service's sign-in page's four buttons, in
-     * Android's order, Google first: Continue with Google, Sign in with
-     * Apple, Sign in with GitHub, Continue with email.
+     * Desktop's five slides in its order (the first in Liquid Metal) are the
+     * first screen's, on its toggle; the welcome holds one, Sign in to Happy
+     * Cloud, with no dots, then the accounts service's sign-in page's four
+     * buttons, in Android's order, Google first: Continue with Google, Sign
+     * in with Apple, Sign in with GitHub, Continue with email.
      */
     @Test
-    fun theWelcomeIsDesktopsSlidesThenTheFourWaysIn() {
+    fun theWelcomeIsOneSlideThenTheFourWaysIn() {
         assertEquals(StartSlide.Art.Cloud, CloudSlides[0].art)
         assertEquals(
             listOf(R.raw.state_robot, R.raw.state_closed_lock, R.raw.state_sparkles, R.raw.state_open_hands),
             CloudSlides.drop(1).map { (it.art as StartSlide.Art.Scene).raw },
         )
+        assertEquals(listOf(StartSlide.Art.Cloud), CloudWelcomeSlides.map { it.art })
         screen()
-        rule.onNodeWithText("Happy Cloud").assertExists()
-        rule.onNodeWithText("A hardened, high-performance control plane for your agents, hosted by Happy.").assertExists()
-        for (title in listOf("Built for lots of agents", "Programmable permissions", "No lock-in", "Private open source")) {
-            rule.onNodeWithContentDescription(title).assertExists()
-        }
+        rule.onNodeWithText("Sign in to Happy\u00A0Cloud").assertExists()
+        rule.onNodeWithText("Choose how you’d like to sign in.").assertExists()
+        rule.onNodeWithText("A hardened, high-performance control plane for your agents, hosted by Happy.").assertDoesNotExist()
+        rule.node(StartGalleryTags.dot(0)).assertDoesNotExist()
         val order = buttons.map { (tag, label) -> rule.node(tag).assert(hasAnyDescendant(hasText(label))).bounds }
         for (i in 1 until order.size) assertDp("${buttons[i].second} 12 under the one before", order[i - 1].bottom + 12.dp, order[i].top)
         // Under it, the last sign-in's row has its room whether or not there is one: 8, then a button's 44.
