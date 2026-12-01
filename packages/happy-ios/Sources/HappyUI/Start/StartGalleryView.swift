@@ -36,13 +36,20 @@ final class StartGalleryView: UIView, UIScrollViewDelegate {
         let body: String
     }
 
-    /// Desktop's art for each slide: its logo, then its scenes (👾, 🦙, 🪄).
-    static let arts: [Art] = [.logo, .scene(.alienMonster), .scene(.llama), .scene(.wand)]
+    /// The toggle's Happy Cloud: desktop's Cloud slides, the Happy Cloud
+    /// mark in liquid metal, then 🤖, 🔒, ✨, 👐.
+    static let cloudSlides: [Slide] = zip(
+        [Art.cloud, .scene(.robot), .scene(.closedLock), .scene(.sparkles), .scene(.openHands)],
+        Strings.CloudConnect.slides
+    ).map { Slide(art: $0, title: $1.title, body: $1.body) }
+    /// Their lines run to two or three: longer than the first screen's.
+    static let cloudInterval: TimeInterval = 12
 
-    /// The first screen's: desktop's welcome deck.
-    static var startSlides: [Slide] {
-        zip(arts, Strings.Start.slides).map { Slide(art: $0, title: $1.title, body: $1.body) }
-    }
+    /// The toggle's My computer: 📺, 🦙, 👾, 🪄.
+    static let computerSlides: [Slide] = zip(
+        [Art.scene(.tv), .scene(.llama), .scene(.alienMonster), .scene(.wand)],
+        Strings.Start.computerSlides
+    ).map { Slide(art: $0, title: $1.title, body: $1.body) }
 
     /// Desktop holds a slide 15 s for its longer words; a phone's are one
     /// line.
@@ -84,7 +91,7 @@ final class StartGalleryView: UIView, UIScrollViewDelegate {
     /// Whether it moves on by itself: never with Reduce Motion or VoiceOver.
     static var advances: Bool { !UIAccessibility.isReduceMotionEnabled && !UIAccessibility.isVoiceOverRunning }
 
-    init(slides: [Slide] = StartGalleryView.startSlides, interval: TimeInterval = StartGalleryView.advanceInterval) {
+    init(slides: [Slide] = StartGalleryView.computerSlides, interval: TimeInterval = StartGalleryView.advanceInterval) {
         pages = slides.map { Page(art: $0.art, title: $0.title, body: $0.body) }
         self.interval = interval
         super.init(frame: .zero)
@@ -129,7 +136,7 @@ final class StartGalleryView: UIView, UIScrollViewDelegate {
         let labels: [(title: StyledLabel, body: StyledLabel)]
         private let dots = UIPageControl()
 
-        init(slides: [Slide] = StartGalleryView.startSlides) {
+        init(slides: [Slide] = StartGalleryView.computerSlides) {
             labels = slides.map { (StartGalleryView.titleLabel($0.title), StartGalleryView.bodyLabel($0.body)) }
         }
 

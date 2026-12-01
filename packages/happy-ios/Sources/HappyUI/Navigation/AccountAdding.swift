@@ -19,13 +19,14 @@ enum AccountAdding {
         }
     }
 
-    /// The account menu's and Settings' Connect: Happy Cloud or Local
-    /// Happy, asked every time (`ConnectChoiceViewController`), full screen
-    /// with Close. While Happy Cloud isn't offered (Settings' switch, the
-    /// App Store app's default) there is nothing to choose: the scanner.
+    /// The account menu's and Settings' Connect: the first screen, its
+    /// toggle between Happy Cloud and the computer asked every time
+    /// (`StartViewController`), full screen with Close. While Happy Cloud
+    /// isn't offered (Settings' switch, the App Store app's default) there
+    /// is nothing to choose: the scanner.
     static func connect(context: AppContext, from controller: UIViewController) {
         guard HappyCloud.isOffered(in: context.variant) else { return begin(context: context, from: controller) }
-        present(ConnectChoiceViewController(context: context), context: context, from: controller)
+        present(StartViewController(context: context), context: context, from: controller)
     }
 
     /// Entering a link, restoring an account, and the relay server: the
@@ -84,13 +85,19 @@ enum AccountAdding {
     private static func present(_ first: UIViewController, context: AppContext, from controller: UIViewController) {
         context.account.beginAddingAccount()
         let navigation = CloudNavigationController(rootViewController: first)
-        // The flow's, not the welcome's: a welcome put back after the pass
-        // ends wears the same button.
-        first.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak navigation] _ in
+        let close = { [weak navigation] in
             context.account.cancelAddingAccount()
             navigation?.dismiss(animated: true)
-        })
-        first.navigationItem.leftBarButtonItem?.accessibilityIdentifier = "cloud-close"
+        }
+        // The first screen has no bar: Close is its own, on ?'s row.
+        if let start = first as? StartViewController {
+            start.onClose = close
+        } else {
+            // The flow's, not the welcome's: a welcome put back after the pass
+            // ends wears the same button.
+            first.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { _ in close() })
+            first.navigationItem.leftBarButtonItem?.accessibilityIdentifier = "cloud-close"
+        }
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
         navigation.modalPresentationStyle = .fullScreen
         controller.present(navigation, animated: true)

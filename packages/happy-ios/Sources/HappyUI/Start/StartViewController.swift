@@ -4,16 +4,22 @@ import HappyLayout
 import UIKit
 
 /// The first screen, shown while the phone has no Happy account and no
-/// agent connection; Android's (ui/start). No bar: Grain Gradient fills
-/// the window behind the status bar. ? at the top right is Get help, with
-/// the logotype, small, on its row; desktop's welcome slides
-/// (`StartGalleryView`) are in the middle; Start (48 above the bottom, as
-/// wide as its label) opens Connect's choice where Happy Cloud is offered
-/// (`ConnectChoiceViewController`: Happy Cloud filled, Local Happy outlined
-/// under it), else `InstallDesktopViewController` at once, which says to
-/// get Happy for the computer and scans its code, and whose ⋯ has the other
-/// self-hosted ways in. There is no Create account: a computer's code or
-/// Happy Cloud makes one. `StartLayout` places it all.
+/// agent connection; Android's (ui/start). It is also Connect's, from the
+/// account menu and Settings (`AccountAdding.connect`), presented with
+/// Close at the top left: one screen asks where agents run, however the
+/// person arrives. No bar: Grain Gradient fills the window behind the
+/// status bar. ? at the top right is Get help, with the logotype, small, on
+/// its row. Over Start is a toggle, Happy Cloud or My computer
+/// (`ConnectToggle`): it only chooses, changing the slides in the middle
+/// to that way's (Happy Cloud's, as desktop's Cloud deck says them, or
+/// what running on your computer gives) and Start's words to its next step:
+/// Sign in to Happy Cloud opens the sign-in (`CloudScreens.first`), whose
+/// welcome no longer repeats the slides; Pair my computer opens Open Happy
+/// on your computer and its scanner (`InstallDesktopViewController`), whose
+/// ⋯ has the other self-hosted ways in. Where Happy Cloud isn't offered
+/// there is no toggle: the computer's slides and Pair my computer. There
+/// is no Create account: a computer's code or Happy Cloud makes one.
+/// `StartLayout` places it all.
 ///
 /// The palette is Android's: deep blue and violet over near-black in dark
 /// mode, their pale tints over lavender white in light; every colour behind
@@ -35,28 +41,48 @@ final class StartViewController: UIViewController {
         }
     }
 
+    /// Where the agents run: the toggle's two halves, in its order.
+    enum Way: Int {
+        case cloud, computer
+    }
+
     private let context: AppContext
     private let gradient = GrainGradientView(palette: Colors.grain)
     private let scroll = UIScrollView()
     private let logo = UIImageView()
-    private let gallery = StartGalleryView()
-    private let start = RoundButton(title: Strings.Start.button)
-    /// ?, Get help, where ⋯ was: the other ways in are on the next screens.
+    /// Each way's slides, in one place, the chosen one's showing.
+    private let cloudGallery = StartGalleryView(slides: StartGalleryView.cloudSlides, interval: StartGalleryView.cloudInterval)
+    private let computerGallery = StartGalleryView(slides: StartGalleryView.computerSlides)
+    private let toggle = ConnectToggle(titles: [Strings.Start.toggleCloud, Strings.Start.toggleComputer],
+                                       identifiers: ["start-toggle-cloud", "start-toggle-computer"])
+    private let start = RoundButton(title: Strings.Start.cloudAction)
+    /// ?, Get help: the other ways in are on the next screens.
     private let help = UIButton(type: .system)
+    /// Close, where this is Connect's (`onClose`).
+    private let close = UIButton(type: .system)
+    private(set) var way: Way
+    /// Connect's Close: shown at the top left when set.
+    var onClose: (() -> Void)? {
+        didSet { close.isHidden = onClose == nil }
+    }
     private var offersCloud: Bool { HappyCloud.isOffered(in: context.variant) }
     /// The stack whose bar this screen hid. Replaced rather than pushed
     /// over (an account made from a link opened here), it has left the
     /// stack by the time it disappears, with no navigationController to
     /// give the bar back to, and the new home came without it.
     private weak var hidingBar: UINavigationController?
+    private var isShowing = false
 
-    init(context: AppContext) {
+    init(context: AppContext, way: Way = .cloud) {
         self.context = context
+        self.way = HappyCloud.isOffered(in: context.variant) ? way : .computer
         super.init(nibName: nil, bundle: nil)
         followsTextSize()
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    private var gallery: StartGalleryView { way == .cloud ? cloudGallery : computerGallery }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -75,7 +101,13 @@ final class StartViewController: UIViewController {
         scroll.addSubview(logo)
         start.accessibilityIdentifier = "start-button"
         start.onTap = { [weak self] in self?.next() }
-        scroll.addSubview(gallery)
+        cloudGallery.accessibilityIdentifier = "start-cloud-slides"
+        computerGallery.accessibilityIdentifier = "start-computer-slides"
+        scroll.addSubview(cloudGallery)
+        scroll.addSubview(computerGallery)
+        toggle.isHidden = !offersCloud
+        toggle.onChange = { [weak self] number in self?.choose(Way(rawValue: number) ?? .cloud) }
+        scroll.addSubview(toggle)
         scroll.addSubview(start)
         help.setImage(UIImage(systemName: "questionmark.circle", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)), for: .normal)
         help.tintColor = Colors.text
@@ -86,6 +118,15 @@ final class StartViewController: UIViewController {
             Alerts.help(on: self)
         }, for: .touchUpInside)
         view.addSubview(help)
+        close.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)), for: .normal)
+        close.tintColor = Colors.text
+        close.accessibilityLabel = Strings.Start.close
+        close.accessibilityIdentifier = "start-close"
+        close.isHidden = onClose == nil
+        close.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .touchUpInside)
+        view.addSubview(close)
+        toggle.choose(way.rawValue, animated: false)
+        show(way, animated: false)
         updateLogo()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateLogo() }
     }
@@ -101,13 +142,15 @@ final class StartViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        isShowing = true
         gallery.isRunning = true
-        // Happy Cloud's welcome, a choice away, opens on the liquid metal cloud.
+        // Happy Cloud's slides and its sign-in open on the liquid metal cloud.
         if offersCloud { LiquidMetalView.prepare() }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        isShowing = false
         gallery.isRunning = false
         // The screens it opens have their bar, and so does one that
         // takes its place.
@@ -119,20 +162,29 @@ final class StartViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let bounds = view.bounds
-        let layout = StartLayout(
-            size: bounds.size,
-            safeArea: LayoutInsets(view.safeAreaInsets),
-            button: start.layout(width: StartLayout.Metrics.buttonMinWidth).size,
-            slides: gallery.slides,
-            dots: gallery.dotsSize
-        )
+        let safeArea = LayoutInsets(view.safeAreaInsets)
+        let button = start.layout(width: StartLayout.Metrics.buttonMinWidth).size
+        let toggleHeight = offersCloud ? toggle.sizeThatFits(.zero).height : 0
+        // Both ways' slides keep the room of the tallest words, so the
+        // toggle moves nothing.
+        func layout(_ shown: StartGalleryView, _ other: StartGalleryView) -> StartLayout {
+            StartLayout(size: bounds.size, safeArea: safeArea, button: button, slides: shown.slides, room: offersCloud ? other.slides : [],
+                        dots: shown.dotsSize, toggle: toggleHeight)
+        }
+        let cloud = layout(cloudGallery, computerGallery)
+        let computer = layout(computerGallery, cloudGallery)
+        let shown = way == .cloud ? cloud : computer
         scroll.frame = bounds
-        scroll.contentSize = CGSize(width: bounds.width, height: view.safeAreaInsets.top + layout.contentHeight + view.safeAreaInsets.bottom)
-        logo.frame = layout.logo
-        gallery.setLayoutFrame(layout.gallery)
-        gallery.apply(layout)
-        start.frame = layout.button
-        help.frame = layout.help
+        scroll.contentSize = CGSize(width: bounds.width, height: view.safeAreaInsets.top + shown.contentHeight + view.safeAreaInsets.bottom)
+        logo.frame = shown.logo
+        cloudGallery.setLayoutFrame(cloud.gallery)
+        cloudGallery.apply(cloud)
+        computerGallery.setLayoutFrame(computer.gallery)
+        computerGallery.apply(computer)
+        toggle.setLayoutFrame(shown.toggle)
+        start.frame = shown.button
+        help.frame = shown.help
+        close.frame = shown.close
     }
 
     /// The light logotype on the dark gradient, the dark one on the light.
@@ -140,10 +192,36 @@ final class StartViewController: UIViewController {
         logo.image = UIImage.happy(traitCollection.userInterfaceStyle == .dark ? "logotype-light" : "logotype-dark")
     }
 
-    /// Happy Cloud or Local Happy, as Connect asks; with no Happy Cloud,
-    /// getting Happy for the computer, then its code.
+    /// The toggle chose `way`: its slides, from the first, and Start's words.
+    private func choose(_ way: Way) {
+        guard way != self.way else { return }
+        gallery.isRunning = false
+        self.way = way
+        show(way, animated: true)
+        gallery.show(0, animated: false)
+        gallery.isRunning = isShowing
+    }
+
+    private func show(_ way: Way, animated: Bool) {
+        start.title = way == .cloud ? Strings.Start.cloudAction : Strings.Start.computerAction
+        let animated = animated && !UIAccessibility.isReduceMotionEnabled
+        UIView.animate(withDuration: animated ? StartGalleryView.crossfade : 0) {
+            self.cloudGallery.alpha = way == .cloud ? 1 : 0
+            self.computerGallery.alpha = way == .computer ? 1 : 0
+        }
+        for gallery in [cloudGallery, computerGallery] {
+            let shown = gallery === self.gallery
+            gallery.isUserInteractionEnabled = shown
+            gallery.accessibilityElementsHidden = !shown
+        }
+        view.setNeedsLayout()
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+    }
+
+    /// The chosen way's next step: Happy Cloud's sign-in, or getting Happy
+    /// for the computer, then its code.
     private func next() {
-        let next: UIViewController = offersCloud ? ConnectChoiceViewController(context: context) : InstallDesktopViewController(context: context)
+        let next: UIViewController = way == .cloud ? CloudScreens.first(context: context) : InstallDesktopViewController(context: context)
         navigationController?.pushViewController(next, animated: true)
     }
 }

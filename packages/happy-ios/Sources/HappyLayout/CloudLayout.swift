@@ -130,44 +130,6 @@ public struct CloudRememberedLayout: Equatable, Sendable {
     }
 }
 
-/// One of the phone's two ways to connect (ConnectChoiceViewController),
-/// desktop's chooser card as a large button as wide as the column: the
-/// way's name with its tag after it (Happy Cloud's Beta), and its line
-/// under it, wrapping. The name is cut short before the tag ever is.
-public struct ConnectChoiceLayout: Equatable, Sendable {
-    public enum Metrics {
-        public static let paddingHorizontal: CGFloat = 20
-        public static let paddingVertical: CGFloat = 16
-        public static let tagGap: CGFloat = 8
-        public static let lineGap: CGFloat = 2
-        public static let cornerRadius: CGFloat = 20
-        /// Between Happy Cloud's and Local Happy's.
-        public static let gap: CGFloat = 12
-    }
-
-    public var height: CGFloat
-    public var title: CGRect
-    /// Zero without a tag.
-    public var tag: CGRect
-    public var subtitle: CGRect
-
-    /// `title` and `tag` are their own one-line sizes; `subtitle` is
-    /// measured at the words' width.
-    public init(width: CGFloat, title titleSize: CGSize, tag tagSize: CGSize = .zero, subtitle: Measurable) {
-        typealias M = Metrics
-        let inner = max(0, width - M.paddingHorizontal * 2)
-        let tagRoom = tagSize.width > 0 ? M.tagGap + ceil(tagSize.width) : 0
-        let titleHeight = ceil(titleSize.height)
-        title = CGRect(x: M.paddingHorizontal, y: M.paddingVertical, width: min(ceil(titleSize.width), max(0, inner - tagRoom)), height: titleHeight)
-        tag = tagSize.width > 0
-            ? CGRect(x: title.maxX + M.tagGap, y: (title.midY - ceil(tagSize.height) / 2).rounded(), width: ceil(tagSize.width), height: ceil(tagSize.height))
-            : .zero
-        let lines = subtitle.size(fitting: inner)
-        self.subtitle = CGRect(x: M.paddingHorizontal, y: title.maxY + M.lineGap, width: inner, height: ceil(lines.height))
-        height = self.subtitle.maxY + M.paddingVertical
-    }
-}
-
 /// One of Happy Cloud's steps after its welcome (CloudStageViewController):
 /// art, a title, a line, what the step holds, and its actions at the
 /// bottom, all in the slides' column (24 in from the safe area, at most

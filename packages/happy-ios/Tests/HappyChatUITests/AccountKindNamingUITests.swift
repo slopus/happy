@@ -47,13 +47,14 @@ final class AccountKindNamingUITests: XCTestCase {
         sleep(1)
         keep("kinds-switcher")
 
-        // Connect, Local Happy: the scanner, whose ⋯ names what only Happy CLI has.
+        // Connect, My computer: the scanner, whose ⋯ names what only Happy CLI has.
         app.buttons["Connect"].tap()
-        let local = app.descendants(matching: .any)["connect-local"]
+        let local = app.descendants(matching: .any)["start-toggle-computer"]
         if local.waitForExistence(timeout: 5) {
-            // The choice is all the way up before its row takes a tap.
+            // The screen is all the way up before its toggle takes a tap.
             sleep(1)
             local.tap()
+            app.buttons["start-button"].tap()
             let scan = app.descendants(matching: .any)["install-desktop-scan"]
             XCTAssertTrue(scan.waitForExistence(timeout: 10))
             scan.tap()

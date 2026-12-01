@@ -67,33 +67,40 @@ final class StartUITests: XCTestCase {
 
     private func pause(_ seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
 
-    /// Start asks what Connect asks: Happy Cloud, filled, then Local Happy.
+    /// The first screen asks what Connect asks: a toggle, Happy Cloud
+    /// chosen, whose halves change the slides and Start's words; Start
+    /// goes straight to that way's next step.
     func testPreviewStartsCloudWithoutOpeningTheComputerFlow() {
         let start = app.buttons["start-button"]
         XCTAssertTrue(start.waitForExistence(timeout: 20), "Run on a fresh preview install with no accounts")
-        XCTAssertFalse(app.buttons["start-cloud"].exists, "Happy Cloud is on the choice, not under Start")
+        let cloud = app.buttons["start-toggle-cloud"]
+        let local = app.buttons["start-toggle-computer"]
+        XCTAssertTrue(cloud.exists && local.exists, "no toggle over Start")
+        XCTAssertTrue(cloud.isSelected, "Happy Cloud is chosen first")
+        XCTAssertLessThan(cloud.frame.maxX, local.frame.minX + 1, "Happy Cloud comes first")
+        XCTAssertLessThan(cloud.frame.maxY, start.frame.minY, "the toggle is over Start")
+        XCTAssertEqual(start.label, "Sign in to Happy Cloud")
         capture("preview-start")
-
-        start.tap()
-        let cloud = app.buttons["connect-cloud"]
-        let local = app.buttons["connect-local"]
-        XCTAssertTrue(cloud.waitForExistence(timeout: 10), "Start opens Connect's choice")
-        XCTAssertLessThan(cloud.frame.maxY, local.frame.minY, "Happy Cloud comes first")
-        capture("preview-choice")
         for _ in 0..<2 {
-            cloud.tap()
+            start.tap()
             let welcome = app.buttons["cloud-github"]
             XCTAssertTrue(welcome.waitForExistence(timeout: 10))
             XCTAssertFalse(app.buttons["install-desktop-scan"].exists)
+            XCTAssertFalse(app.pageIndicators["start-dots"].exists, "the sign-in repeats no slides")
             capture("preview-cloud-welcome")
             let back = app.navigationBars.buttons.element(boundBy: 0)
             XCTAssertTrue(back.waitForExistence(timeout: 5))
             back.tap()
-            XCTAssertTrue(cloud.waitForExistence(timeout: 5))
-            XCTAssertTrue(cloud.isHittable)
+            XCTAssertTrue(start.waitForExistence(timeout: 5))
+            XCTAssertTrue(start.isHittable)
         }
 
         local.tap()
+        XCTAssertTrue(local.isSelected)
+        XCTAssertEqual(start.label, "Pair my computer")
+        XCTAssertTrue(app.staticTexts["Happy on your\u{00A0}computer"].waitForExistence(timeout: 2))
+        capture("preview-start-computer")
+        start.tap()
         XCTAssertTrue(app.buttons["install-desktop-scan"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Open Happy on your computer"].exists)
         capture("preview-computer-path")
@@ -103,22 +110,22 @@ final class StartUITests: XCTestCase {
         let start = app.buttons["start-button"]
         XCTAssertTrue(start.waitForExistence(timeout: 15), "no Start: the simulator has an account or a connection")
         XCTAssertFalse(app.navigationBars.firstMatch.exists, "the first screen has no bar")
-        // Happy Cloud is the choice Start opens, not under ⋯.
-        XCTAssertFalse(app.buttons["start-cloud"].exists, "Happy Cloud is on the choice, not under Start")
         pause(1)
         capture("1-start")
 
-        // The slides page by a swipe; the dots follow.
+        // My computer's slides page by a swipe; the dots follow.
+        let local = app.buttons["start-toggle-computer"]
+        if local.exists { local.tap() }
         let dots = app.pageIndicators["start-dots"]
-        XCTAssertTrue(dots.exists, "the slides have no dots")
+        XCTAssertTrue(dots.waitForExistence(timeout: 2), "the slides have no dots")
         XCTAssertEqual(dots.value as? String, "page 1 of 4")
-        app.staticTexts["Any\u{00A0}model. Your\u{00A0}team. One\u{00A0}app."].swipeLeft()
+        app.staticTexts["Happy on your\u{00A0}computer"].swipeLeft()
         // Its animation has played (about 3 s) and holds its last frame.
         pause(3.5)
         XCTAssertEqual(dots.value as? String, "page 2 of 4")
-        XCTAssertTrue(app.staticTexts["Natively multiplayer"].exists)
+        XCTAssertTrue(app.staticTexts["One\u{00A0}app. Every\u{00A0}agent."].exists)
         capture("1b-start-slide-2")
-        app.staticTexts["Natively multiplayer"].swipeLeft()
+        app.staticTexts["One\u{00A0}app. Every\u{00A0}agent."].swipeLeft()
         pause(3.5)
         capture("1c-start-slide-3")
 
@@ -136,14 +143,12 @@ final class StartUITests: XCTestCase {
         XCTAssertTrue(app.alerts["Get help"].waitForNonExistence(timeout: 5))
         pause(0.6)
 
-        // Start's choice, then Local Happy opens the step before the
-        // scanner, under a bar, whose ⋯ has the self-hosted ways in.
+        // Pair my computer opens the step before the scanner, under a
+        // bar, whose ⋯ has the self-hosted ways in.
+        XCTAssertEqual(start.label, "Pair my computer")
         start.tap()
-        let local = app.buttons["connect-local"]
-        XCTAssertTrue(local.waitForExistence(timeout: 5), "Start opens Connect's choice")
-        local.tap()
         let scan = app.buttons["install-desktop-scan"]
-        XCTAssertTrue(scan.waitForExistence(timeout: 5), "Local Happy opens Open Happy on your computer")
+        XCTAssertTrue(scan.waitForExistence(timeout: 5), "Pair my computer opens Open Happy on your computer")
         XCTAssertTrue(app.navigationBars.firstMatch.exists, "it has a bar")
         XCTAssertTrue(app.staticTexts["Open Happy on your computer"].exists)
         let site = app.links["install-desktop-site"]

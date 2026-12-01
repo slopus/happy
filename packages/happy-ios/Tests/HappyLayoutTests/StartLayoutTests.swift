@@ -168,3 +168,48 @@ final class StartLayoutTests: XCTestCase {
         XCTAssertEqual(layout.dots.size, .zero)
     }
 }
+
+final class StartLayoutToggleTests: XCTestCase {
+    private let phone = CGSize(width: 393, height: 852)
+    private let safe = LayoutInsets(top: 59, left: 0, bottom: 34, right: 0)
+    private let dots = CGSize(width: 120, height: 26)
+
+    private func slides(_ titleLines: Int, _ bodyLines: Int, count: Int = 4) -> [StartLayout.Slide] {
+        (0..<count).map { _ in
+            StartLayout.Slide(title: Measurable { CGSize(width: $0, height: CGFloat(titleLines) * 34) },
+                              body: Measurable { CGSize(width: $0, height: CGFloat(bodyLines) * 24) })
+        }
+    }
+
+    /// The toggle sits 16 over Start, as wide as it; Start keeps its place
+    /// and the slides centre in what is left over the toggle.
+    func testTheToggleSitsSixteenOverStartAsWideAsIt() {
+        let plain = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), slides: slides(1, 2), dots: dots)
+        let layout = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), slides: slides(1, 2), dots: dots, toggle: 48)
+        XCTAssertEqual(layout.button, plain.button)
+        XCTAssertEqual(layout.toggle, CGRect(x: 56.5, y: 650, width: 280, height: 48))
+        XCTAssertEqual(layout.button.minY - layout.toggle.maxY, 16)
+        XCTAssertEqual(layout.gallery.minY - layout.help.maxY, layout.toggle.minY - layout.gallery.maxY, accuracy: 0.001)
+        XCTAssertEqual(plain.toggle, .zero)
+    }
+
+    /// The other side's slides keep their words' room without being placed,
+    /// so both sides' galleries share one frame and the toggle moves nothing.
+    func testTheOtherSidesSlidesKeepTheirRoom() {
+        let cloud = slides(1, 3, count: 5), computer = slides(2, 2)
+        let a = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), slides: cloud, room: computer, dots: dots, toggle: 48)
+        let b = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), slides: computer, room: cloud, dots: dots, toggle: 48)
+        XCTAssertEqual(a.gallery, b.gallery)
+        XCTAssertEqual(a.titles.count, 5)
+        XCTAssertEqual(b.titles.count, 4)
+        // Two title lines' room, then three body lines'.
+        XCTAssertEqual(a.pager.height, 96 + 24 + 68 + 8 + 72)
+        XCTAssertEqual(a.bodies[0].minY, b.bodies[0].minY)
+    }
+
+    func testCloseMirrorsHelpAtTheTopLeft() {
+        let layout = StartLayout(size: phone, safeArea: LayoutInsets(top: 59, left: 10, bottom: 34, right: 10), button: CGSize(width: 120, height: 56))
+        XCTAssertEqual(layout.close, CGRect(x: 14, y: 63, width: 48, height: 48))
+        XCTAssertEqual(layout.close.midY, layout.help.midY)
+    }
+}

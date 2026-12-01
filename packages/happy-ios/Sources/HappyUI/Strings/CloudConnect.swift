@@ -32,18 +32,10 @@ extension Strings {
         /// A test account's sign-in.
         static let signInTitle = "Sign in"
 
-        /// The choice every add starts with on a phone, in the words of
-        /// desktop's Welcome chooser (happy-desktop
-        /// happyAgentWelcomeChoice.ts): Happy Cloud first, then Local Happy.
-        static let choiceTitle = "Welcome to Happy"
-        static let choiceBody = "Choose how you want to start."
-        static let cloudTitle = "Happy Cloud"
-        static let cloudTag = "Beta"
-        static let cloudSubtitle = "Your team and its agents, in one workspace"
-        static let cloudAction = "Connect to Happy Cloud"
-        static let localTitle = "Local Happy"
-        static let localSubtitle = "Your agents, on your own computer"
-        static let localAction = "Setup Local Happy"
+        /// The sign-in's one slide: the toggle on the first screen has
+        /// already said what Happy Cloud is.
+        static let welcomeTitle = "Sign in to Happy\u{00A0}Cloud"
+        static let welcomeBody = "Choose how you’d like to sign in."
 
         /// The way the last sign-in on this phone was made, and its email,
         /// which a tap on Forget drops.
