@@ -826,6 +826,7 @@ export async function runCodex(opts: {
         });
     });
     let thinking = false;
+    let lastCodexTurnFailed = false;
     let pending: { message: string; mode: EnhancedMode; isolate: boolean; hash: string; attachments?: PendingAttachment[]; localIds?: string[] } | null = null;
     let acceptedLocalIds: string[] | undefined;
     let currentTurnId: string | null = null;
@@ -841,6 +842,8 @@ export async function runCodex(opts: {
 
     const sendReady = () => {
         session.sendSessionEvent({ type: 'ready' });
+    };
+    const notifyDone = () => {
         try {
             api.push().sendSessionNotification({
                 kind: 'done',
@@ -1285,6 +1288,7 @@ export async function runCodex(opts: {
         }
 
         if (msg.type === 'task_started') {
+            lastCodexTurnFailed = false;
             if (!thinking) {
                 logger.debug('thinking started');
                 thinking = true;
@@ -1292,6 +1296,7 @@ export async function runCodex(opts: {
             }
         }
         if (msg.type === 'task_complete' || msg.type === 'turn_aborted') {
+            lastCodexTurnFailed = describeCodexFailure(msg) !== null;
             if (thinking) {
                 logger.debug('thinking completed');
                 thinking = false;
@@ -1837,6 +1842,7 @@ export async function runCodex(opts: {
         const sendImmediateCommandResponse = (responseText: string) => {
             // Local slash commands have their own Paws lifecycle, independent of
             // the native client's active turn. Complete it so staging can advance.
+            lastCodexTurnFailed = false;
             messageBuffer.addMessage(responseText, 'assistant');
             for (const envelope of immediateCodexCommandEnvelopes(responseText, acceptedLocalIds)) {
                 session.sendSessionProtocolMessage(envelope);
@@ -1846,6 +1852,8 @@ export async function runCodex(opts: {
                 queueSize: () => messageQueue.size(),
                 shouldExit,
                 sendReady,
+                notify: notifyDone,
+                failed: lastCodexTurnFailed,
             });
         };
 
@@ -1865,6 +1873,8 @@ export async function runCodex(opts: {
                 queueSize: () => messageQueue.size(),
                 shouldExit,
                 sendReady,
+                notify: notifyDone,
+                failed: lastCodexTurnFailed,
             });
             logActiveHandles('after-turn');
         };
@@ -1970,6 +1980,7 @@ export async function runCodex(opts: {
                     logger.debug('[Codex] Server-started turn aborted');
                 }
             } catch (error) {
+                lastCodexTurnFailed = true;
                 logger.warn('Error in codex session:', error);
                 sendStatusMessage(error instanceof Error ? error.message : 'Process exited unexpectedly');
             } finally {
@@ -2165,6 +2176,7 @@ export async function runCodex(opts: {
                             attachments: message.attachments,
                         });
                     } catch (error) {
+                        lastCodexTurnFailed = true;
                         logger.warn('Error in codex session:', error);
                         sendStatusMessage(error instanceof Error ? error.message : 'Process exited unexpectedly');
                     } finally {
@@ -2184,6 +2196,7 @@ export async function runCodex(opts: {
                     });
                 } catch (error) {
                     // Only actual errors reach here (process crash, connection failure, etc.)
+                    lastCodexTurnFailed = true;
                     logger.warn('Error in codex session:', error);
                     sendStatusMessage(error instanceof Error ? error.message : 'Process exited unexpectedly');
                 } finally {

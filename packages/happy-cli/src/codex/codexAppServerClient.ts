@@ -19,6 +19,7 @@ import { nativeCodexConfig, nativeCodexRequest } from '@/daemon/appDelegation/na
  */
 
 import { execFileSync, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
@@ -404,6 +405,7 @@ export class CodexAppServerClient {
     private pawsStartedTurnIds = new Set<string>();
     private pendingPawsTurnStart: {
         prompt: string;
+        nativeLifecycleObserved: boolean;
         deferredUserItems: Array<{
             content: unknown;
             itemId: unknown;
@@ -670,6 +672,7 @@ export class CodexAppServerClient {
         // request, before that request has supplied its own turnId.
         if (turnId && this.completedTurnIds.has(turnId)) return;
         if (turnId && this._turnId && turnId !== this._turnId) return;
+        if (this.pendingPawsTurnStart) this.pendingPawsTurnStart.nativeLifecycleObserved = true;
         this.flushTextStreams();
         this.clearTextStreams();
 
@@ -706,6 +709,7 @@ export class CodexAppServerClient {
         if (turnId && this.startedTurnIds.has(turnId)) {
             return;
         }
+        if (this.pendingPawsTurnStart) this.pendingPawsTurnStart.nativeLifecycleObserved = true;
         this.invalidatePredictions();
         if (turnId) {
             if (this._turnId !== turnId) this.clearTextStreams();
@@ -2187,7 +2191,8 @@ export class CodexAppServerClient {
         // We don't await completion here — the caller's event handler
         // tracks task_complete / turn_aborted.
         const defaultsAtStart = this.threadDefaults;
-        this.pendingPawsTurnStart = { prompt, deferredUserItems: [] };
+        const pendingStart = { prompt, deferredUserItems: [], nativeLifecycleObserved: this._turnId !== null };
+        this.pendingPawsTurnStart = pendingStart;
         try {
             const result = await this.request('turn/start', params) as { turn?: { id?: string | null } };
             // Native model overrides persist on the thread. Prefer a settings
@@ -2209,6 +2214,18 @@ export class CodexAppServerClient {
             }
         } catch (error) {
             this.settlePawsTurnStart(null, false);
+            if (error instanceof JsonRpcResponseError && error.method === 'turn/start'
+                && !pendingStart.nativeLifecycleObserved) {
+                // A rejected RPC has no native Turn to publish a terminal outcome.
+                // Give this accepted Paws input its own identity, never the last
+                // completed native turn or a concurrent turn observed meanwhile.
+                const rejectedTurnId = `paws-rejected-turn-${randomUUID()}`;
+                // Emit only Paws lifecycle; never mutate native turn identity.
+                this.eventHandler?.({ type: 'task_started', turn_id: rejectedTurnId });
+                this.eventHandler?.({
+                    type: 'turn_aborted', turn_id: rejectedTurnId, status: 'failed', error: error.message,
+                });
+            }
             throw error;
         }
     }
@@ -2705,6 +2722,7 @@ export class CodexAppServerClient {
                     const turnId = msg.turn_id ?? msg.turnId ?? null;
                     if (turnId && this.completedTurnIds.has(turnId)) return;
                     if (turnId && this._turnId && turnId !== this._turnId) return;
+                    if (this.pendingPawsTurnStart) this.pendingPawsTurnStart.nativeLifecycleObserved = true;
                 }
                 if (msg.type === 'user_message' && this.suppressPawsSteerEcho({
                     content: msg.content,

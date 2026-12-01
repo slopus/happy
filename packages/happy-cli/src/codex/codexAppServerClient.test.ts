@@ -2881,6 +2881,123 @@ describe('CodexAppServerClient sandbox integration', () => {
         await client.disconnect();
     });
 
+    it('records each rejected start as its own failed turn and keeps the worker usable', async () => {
+        let attempt = 0;
+        const proc = createMockProcess({
+            onRequest: (msg, stdout) => {
+                if (msg.method === 'thread/start' && msg.id != null) {
+                    setTimeout(() => pushJsonLine(stdout, { id: msg.id, result: {
+                        thread: { id: 'thread-rejected', path: '/tmp/thread-rejected' },
+                        model: 'gpt-test', modelProvider: 'openai', cwd: '/tmp/project',
+                        approvalPolicy: 'never', sandbox: { type: 'dangerFullAccess' }, reasoningEffort: null,
+                    } }), 0);
+                }
+                if (msg.method === 'turn/start' && msg.id != null) {
+                    const turn = ++attempt;
+                    setTimeout(() => {
+                        if (turn === 2 || turn === 3) {
+                            // A late duplicate from the preceding success must not own this rejection.
+                            pushJsonLine(stdout, { method: 'turn/completed', params: {
+                                threadId: 'thread-rejected', turn: { id: 'native-1', status: 'completed', error: null },
+                            } });
+                            pushJsonLine(stdout, { id: msg.id, error: {
+                                code: -32600, message: 'failed to load configuration: Operation not permitted (os error 1)',
+                            } });
+                        } else {
+                            pushJsonLine(stdout, { id: msg.id, result: { turn: { id: `native-${turn}` } } });
+                            pushJsonLine(stdout, { method: 'turn/completed', params: {
+                                threadId: 'thread-rejected', turn: { id: `native-${turn}`, status: 'completed', error: null },
+                            } });
+                        }
+                    }, 0);
+                }
+            },
+        });
+        mockSpawn.mockReturnValue(proc);
+        const { CodexAppServerClient } = await import('./codexAppServerClient');
+        const { mapCodexMcpMessageToSessionEnvelopes } = await import('./utils/sessionProtocolMapper');
+        const { applyPersistedTurnStatus } = await import('@/api/sessionTurnStatus');
+        const client = new CodexAppServerClient();
+        const envelopes: any[] = [];
+        let currentTurnId: string | null = null;
+        let state: any = {};
+        client.setEventHandler(event => {
+            const mapped = mapCodexMcpMessageToSessionEnvelopes(event, { currentTurnId, localIds: ['accepted-input'] });
+            currentTurnId = mapped.currentTurnId;
+            for (const envelope of mapped.envelopes) {
+                envelopes.push(envelope);
+                if (envelope.ev.t === 'turn-start' || envelope.ev.t === 'turn-end') {
+                    state = applyPersistedTurnStatus(state, { turnId: envelope.turn,
+                        status: envelope.ev.t === 'turn-start' ? 'running' : envelope.ev.status, updatedAt: envelope.time });
+                }
+            }
+        });
+        try {
+            await client.connect();
+            await client.startThread({ cwd: '/tmp/project', approvalPolicy: 'never', sandbox: 'danger-full-access' });
+            await expect(client.sendTurnAndWait('previous success')).resolves.toEqual({ aborted: false });
+            expect(state.turnStatus).toMatchObject({ status: 'completed', turnId: 'native-1' });
+            const failedIds: string[] = [];
+            for (const prompt of ['rejected input', 'another rejected input']) {
+                const before = envelopes.length;
+                await expect(client.sendTurnAndWait(prompt)).rejects.toThrow('turn/start: failed to load configuration');
+                const failed = envelopes.slice(before);
+                expect(failed.map(envelope => envelope.ev.t)).toEqual(['turn-start', 'turn-end']);
+                expect(failed[0]).toMatchObject({ ev: { t: 'turn-start', localIds: ['accepted-input'] } });
+                expect(failed[1]).toMatchObject({ id: `${failed[0].turn}:end`, turn: failed[0].turn,
+                    ev: { t: 'turn-end', status: 'failed' } });
+                expect(failed[0].id).toBe(`${failed[0].turn}:start`);
+                expect(failed[0].turn).not.toBe('native-1');
+                expect(state.turnStatus).toMatchObject({ status: 'failed', turnId: failed[0].turn });
+                expect(currentTurnId).toBeNull();
+                expect(client.turnId).toBeNull();
+                failedIds.push(failed[0].turn);
+            }
+            expect(new Set(failedIds).size).toBe(2);
+            await expect(client.sendTurnAndWait('followup success')).resolves.toEqual({ aborted: false });
+            expect(state.turnStatus).toMatchObject({ status: 'completed', turnId: 'native-4' });
+            expect(proc.kill).not.toHaveBeenCalled();
+        } finally { await client.disconnect(); }
+    });
+
+    it.each(['raw', 'legacy'] as const)('does not invent a rejected turn after %s native lifecycle arrives before the RPC error', async protocol => {
+        const proc = createMockProcess({
+            onRequest: (msg, stdout) => {
+                if (msg.method === 'thread/start' && msg.id != null) {
+                    setTimeout(() => pushJsonLine(stdout, { id: msg.id, result: {
+                        thread: { id: 'thread-race', path: '/tmp/thread-race' }, model: 'gpt-test', modelProvider: 'openai',
+                        cwd: '/tmp/project', approvalPolicy: 'never', sandbox: { type: 'dangerFullAccess' }, reasoningEffort: null,
+                    } }), 0);
+                }
+                if (msg.method === 'turn/start' && msg.id != null) {
+                    setTimeout(() => {
+                        if (protocol === 'raw') {
+                            pushJsonLine(stdout, { method: 'turn/started', params: { threadId: 'thread-race', turn: { id: 'native-race' } } });
+                            pushJsonLine(stdout, { method: 'turn/completed', params: { threadId: 'thread-race', turn: { id: 'native-race', status: 'failed', error: { message: 'native failure' } } } });
+                        } else {
+                            pushJsonLine(stdout, { method: 'codex/event', params: { msg: { type: 'task_started', turn_id: 'native-race' } } });
+                            pushJsonLine(stdout, { method: 'codex/event', params: { msg: { type: 'turn_aborted', turn_id: 'native-race', status: 'failed', error: { message: 'native failure' } } } });
+                        }
+                        pushJsonLine(stdout, { id: msg.id, error: { code: -32600, message: 'rejected after native failure' } });
+                    }, 0);
+                }
+            },
+        });
+        mockSpawn.mockReturnValue(proc);
+        const { CodexAppServerClient } = await import('./codexAppServerClient');
+        const client = new CodexAppServerClient();
+        const events: any[] = [];
+        client.setEventHandler(event => events.push(event));
+        try {
+            await client.connect();
+            await client.startThread({ cwd: '/tmp/project', approvalPolicy: 'never', sandbox: 'danger-full-access' });
+            await expect(client.sendTurnAndWait('racing input')).rejects.toThrow('rejected after native failure');
+            expect(events.filter(event => ['task_started', 'task_complete', 'turn_aborted'].includes(event.type)))
+                .toEqual([expect.objectContaining({ type: 'task_started', turn_id: 'native-race' }),
+                    expect.objectContaining({ type: 'turn_aborted', turn_id: 'native-race', status: 'failed' })]);
+        } finally { await client.disconnect(); }
+    });
+
     it('synthesizes task_started when turn/start succeeds without a lifecycle notification', async () => {
         const proc = createMockProcess({
             pid: 3006,
