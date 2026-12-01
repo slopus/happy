@@ -24,6 +24,7 @@ const adapterModifications = [
     '- Forward Studio failures to a Paws diagnostic event.',
     '- Disable the native export-preview feature that queries export status; Paws handles export requests.',
     '- Hide the native notes footer in the embedded presentation.',
+    '- Prepare video metadata without requiring offscreen originals to decode a frame (2026-12-02).',
     'These changes are applied to the in-memory browser bundle; installed runtime files remain unchanged.',
 ].join('\n');
 
@@ -148,6 +149,20 @@ export function publicStudioState(native: Record<string, unknown>): Record<strin
     return { ...Object.fromEntries(keys.filter(key => key in native).map(key => [key, native[key]])), styles: [] };
 }
 
+/** These detached videos only supply mediaDuration; visible playback owns frame decoding. */
+export function adaptNativeVideoMetadata(source: string): string {
+    const replacements = [
+        ['video.preload = "auto";', 'video.preload = "metadata";'],
+        ['video.removeEventListener("loadeddata", loaded)', 'video.removeEventListener("loadedmetadata", loaded)'],
+        ['video.addEventListener("loadeddata", loaded, { once: true });', 'video.addEventListener("loadedmetadata", loaded, { once: true });'],
+    ];
+    for (const [before] of replacements) {
+        if (source.split(before).length !== 2) throw new Error('Installed video metadata contract changed');
+    }
+    for (const [before, after] of replacements) source = source.replace(before, after);
+    return source;
+}
+
 export async function buildStudioBundle(native: NativeStudio): Promise<{ bytes: Buffer; sha256: string; uncompressedBytes: number }> {
     if (native.version !== '0.1.8') throw new Error('This editor adapter currently supports MotionHarness 0.1.8');
     const runtime = await installedRuntime(native.version);
@@ -171,6 +186,9 @@ export async function buildStudioBundle(native: NativeStudio): Promise<{ bytes: 
         build.onLoad({ filter: /.*/, namespace: 'paws-native' }, async args => ({ contents: (await readNativeResponse(args.path)).bytes.toString('utf8'), loader: 'js' }));
         // Native build CSS already includes both Studio and author styles.
         build.onLoad({ filter: /\.css$/ }, () => ({ contents: '', loader: 'css' }));
+        build.onLoad({ filter: /[/\\]core[/\\]dist[/\\]composition[/\\]resources\.js$/ }, async args => ({
+            contents: adaptNativeVideoMetadata(await readFile(args.path, 'utf8')), loader: 'js', resolveDir: resolve(args.path, '..'),
+        }));
         build.onLoad({ filter: /[/\\]studio[/\\]CompositionStudio\.js$/ }, async args => {
             let source = await readFile(args.path, 'utf8');
             const timer = 'const timer = setInterval(report, 100);\n        return () => clearInterval(timer);';

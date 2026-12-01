@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { buildStudioLicenseText } from './studioBundle';
+import { adaptNativeVideoMetadata, buildStudioLicenseText } from './studioBundle';
 
 const fixtures: string[] = [];
 afterEach(async () => { await Promise.all(fixtures.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
@@ -18,6 +18,26 @@ async function packageAt(root: string, name: string, version = '1.0.0', reposito
     await writeFile(join(path, 'LICENSE'), name + ' original license\n');
     return path;
 }
+
+const videoContract = [
+    'video.preload = "auto";',
+    'const cleanup = () => video.removeEventListener("loadeddata", loaded);',
+    'video.addEventListener("loadeddata", loaded, { once: true });',
+].join('\n');
+
+it('rejects changed or ambiguous installed metadata contracts instead of partially patching them', () => {
+    for (const source of [
+        '',
+        videoContract.replace('video.preload = "auto";', ''),
+        videoContract.replace('video.removeEventListener("loadeddata", loaded)', ''),
+        videoContract.replace('video.addEventListener("loadeddata", loaded, { once: true });', ''),
+        videoContract + '\n' + videoContract,
+    ]) expect(() => adaptNativeVideoMetadata(source)).toThrow('Installed video metadata contract changed');
+});
+
+it('rejects a previously adapted runtime rather than silently applying an incompatible adapter twice', () => {
+    expect(() => adaptNativeVideoMetadata(adaptNativeVideoMetadata(videoContract))).toThrow('Installed video metadata contract changed');
+});
 
 it('preserves installed notices and exact package versions in the existing license download text', async () => {
     const root = await runtime();
