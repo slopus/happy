@@ -35,6 +35,135 @@ extension Strings {
         static let inferenceBody = "Use a plan you already pay for, or an API key."
         static let connectProvider = "Connect a Provider"
         static let inferenceNotAllowed = "You can’t connect providers here. Ask someone who manages this server."
+        static let inferenceFailed = "Couldn’t read the providers."
+
+        /// The AI step's rows and each provider's sheet, in desktop's words
+        /// (CloudOnboardingProviderRows.tsx, CloudOnboardingProviderDialog.tsx).
+        enum Provider {
+            static func name(_ provider: ProviderRow.Provider) -> String {
+                switch provider {
+                case .chatGPT: "ChatGPT"
+                case .claude: "Claude"
+                case .xai: "xAI"
+                case .bedrock: "Amazon Bedrock"
+                case .custom: "Custom endpoint"
+                }
+            }
+            static func offer(_ provider: ProviderRow.Provider) -> String {
+                switch provider {
+                case .chatGPT: "Your ChatGPT plan, or an OpenAI API key"
+                case .claude: "Your Claude plan, or an Anthropic API key"
+                case .xai: "An xAI API key, for Grok"
+                case .bedrock: "AWS keys, billed to your AWS account"
+                case .custom: "Any server that speaks OpenAI’s API"
+                }
+            }
+            static func accounts(_ count: Int) -> String { count == 1 ? "1 account" : "\(count) accounts" }
+            static let addAnother = "Add another"
+            static let close = "Close"
+            static let done = "Done"
+
+            static func savedTeam(_ server: String) -> String { "Saved in \(server) for everyone to use." }
+            static let savedPrivate = "Private. Only you can use it."
+            static let savedBedrock = "Saved for the team. Bedrock is team only."
+            static let keepPrivate = "Keep private"
+            static let shareWithTeam = "Share with team"
+
+            static let connectWith = "Connect with"
+            /// Who bills a key, and where to make one.
+            static func keyVendor(_ provider: ProviderRow.Provider) -> String {
+                switch provider {
+                case .chatGPT: "OpenAI"
+                case .claude: "Anthropic"
+                case .xai: "xAI"
+                case .bedrock: "AWS"
+                case .custom: "your server"
+                }
+            }
+            static func wayLabel(_ provider: ProviderRow.Provider, _ way: ProviderRow.Way) -> String {
+                switch (way, provider) {
+                case (.plan, .chatGPT): "ChatGPT plan"
+                case (.plan, _): "\(name(provider)) plan"
+                case (.token, _): "Setup token"
+                case (.key, .bedrock): "AWS keys"
+                case (.key, .chatGPT): "OpenAI API key"
+                case (.key, .claude): "Anthropic API key"
+                case (.key, .xai): "xAI API key"
+                case (.key, _), (.endpoint, _): name(provider)
+                }
+            }
+            static func wayNote(_ provider: ProviderRow.Provider, _ way: ProviderRow.Way) -> String {
+                switch way {
+                case .plan: "Uses the \(wayLabel(provider, way)) you already pay for. No key needed."
+                case .token: "Uses your Claude plan, through a token made by Claude Code."
+                case .key, .endpoint: "Billed to your \(keyVendor(provider)) account for what agents use."
+                }
+            }
+            static func keyPlaceholder(_ provider: ProviderRow.Provider) -> String {
+                switch provider {
+                case .chatGPT: "sk-…"
+                case .claude: "sk-ant-…"
+                case .xai: "xai-…"
+                case .bedrock: "ABSK…"
+                case .custom: ""
+                }
+            }
+            static func keysURL(_ provider: ProviderRow.Provider) -> URL? {
+                switch provider {
+                case .chatGPT: URL(string: "https://platform.openai.com/api-keys")
+                case .claude: URL(string: "https://console.anthropic.com/settings/keys")
+                case .xai: URL(string: "https://console.x.ai")
+                case .bedrock: URL(string: "https://console.aws.amazon.com/bedrock")
+                case .custom: nil
+                }
+            }
+
+            // ChatGPT's plan.
+            static let copyCode = "Copy this code"
+            static let copy = "Copy"
+            static let copied = "Copied"
+            static let enterAtOpenAI = "Enter it at OpenAI"
+            static let copyAndOpen = "Copy code and open OpenAI"
+            static let comeBack = "Come back here"
+            static let waitingOpenAI = "Waiting for OpenAI. This finishes by itself."
+            static let tryAgain = "Try again"
+
+            // Claude's setup token.
+            static let runCommand = "Run this where Claude Code is signed in"
+            static let command = "claude setup-token"
+            static let pasteToken = "Paste the token it prints"
+            static let tokenPlaceholder = "sk-ant-oat01-…"
+            static let tokenHint = "It starts with sk-ant-oat01."
+            static let connect = "Connect"
+
+            // An API key.
+            static func keyHint(_ provider: ProviderRow.Provider) -> String { "Happy checks the key with \(keyVendor(provider)) before saving it." }
+            static let noKey = "No key yet?"
+            static func noKeyNote(_ provider: ProviderRow.Provider) -> String { "Create one on \(keyVendor(provider))’s API keys page, then paste it above." }
+            static func open(_ provider: ProviderRow.Provider) -> String { "Open \(keyVendor(provider))" }
+            static let addKey = "Add key"
+
+            // Bedrock.
+            static let signWith = "Sign with"
+            static let bedrockKey = "Bedrock API key"
+            static let awsKeys = "AWS access keys"
+            static let region = "Region"
+            static let regionPlaceholder = "us-east-1"
+            static let regionHint = "Every team Bedrock key routes to the region beside it."
+            static let accessKeyId = "Access key ID"
+            static let accessKeyPlaceholder = "AKIA…"
+            static let secretAccessKey = "Secret access key"
+            static let awsHint = "These keys call Bedrock in the region above."
+            static let addKeys = "Add keys"
+
+            // A custom endpoint.
+            static let addEndpoint = "Add endpoint"
+
+            static func connected(_ provider: ProviderRow.Provider) -> String { "\(name(provider)) connected" }
+            static func connectedDetail(_ provider: ProviderRow.Provider, _ way: ProviderRow.Way, team: Bool, server: String) -> String {
+                "\(wayLabel(provider, way)). " + (team ? "Everyone on \(server) can use it now." : "Only you can use it.")
+            }
+        }
 
         static let pluginsTitle = "Connect your tools"
         /// GitHub leads where the server offers it.

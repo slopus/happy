@@ -166,11 +166,25 @@ public struct CloudRememberedLayout: Equatable, Sendable {
 /// scrolls, between them and the actions (`listTop`). However long the
 /// list, the actions are in sight, and scrolled to its end the list stops
 /// 24 over them.
+///
+/// Onboarding's steps raise their header (`raised`): the art sits 8 under
+/// the bar rather than where the reference step is centred, the title and
+/// line follow at their gaps, and what the step holds starts 24 under the
+/// line, so a list shows more of itself. With the keyboard up, art the
+/// rest doesn't leave room for goes, a list's too. A raised list with less
+/// than `raisedListRoom` left for it under the header (very large text)
+/// takes the header with it as it scrolls (`headerScrolls`).
 public struct CloudStageLayout: Equatable, Sendable {
     public enum Metrics {
         public static let sidePadding: CGFloat = StartLayout.Metrics.sidePadding
         public static let columnMaxWidth: CGFloat = StartLayout.Metrics.columnMaxWidth
         public static let top: CGFloat = 24
+        /// A raised header's art under the bar.
+        public static let raisedTop: CGFloat = 8
+        /// Between a raised header's line and what the step holds.
+        public static let raisedContentGap: CGFloat = 24
+        /// The least room a raised list keeps under a fixed header.
+        public static let raisedListRoom: CGFloat = 160
         /// A step's list of short lines (the admin bot's points), in from the column's sides.
         public static let pointsInset: CGFloat = 12
         /// The most a person's text size grows the words in a pill of a
@@ -243,6 +257,9 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// With `pinsActions`, where the scrolled list starts to fade out under
     /// the line over it; zero without.
     public var listTop: CGFloat
+    /// A raised list too short under its header: the art, title and line
+    /// scroll with it, fading out under the bar (`listTop` is the bar's foot).
+    public var headerScrolls = false
 
     /// The column's width in a window this size: what the step's own parts
     /// and its actions are measured at.
@@ -258,10 +275,10 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// reference step is measured by them, and two of `bodyLine` are kept
     /// for the line. An empty `body` or `content` measures zero tall and
     /// takes no gap. `pinsActions` keeps the actions in place while the
-    /// rest scrolls.
+    /// rest scrolls; `raised` puts the header right under the bar.
     public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat? = nil, art side: CGFloat = 0, caption captionSize: CGSize = .zero,
                 title: Measurable, body: Measurable, content: Measurable, steadyBody: Measurable? = nil, steadyContent: Measurable? = nil,
-                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, actions: [Action]) {
+                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, raised: Bool = false, actions: [Action]) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         let column = Self.column(size: size, safeArea: safeArea)
@@ -281,7 +298,8 @@ public struct CloudStageLayout: Equatable, Sendable {
         var block = titleHeight
         let steadyBodyRoom = max(steadyBodyHeight, keptBodyRoom)
         if steadyBodyRoom > 0 { block += M.titleGap + steadyBodyRoom }
-        if steadyContentHeight > 0 { block += M.bodyGap + steadyContentHeight }
+        let contentGap = raised ? M.raisedContentGap : M.bodyGap
+        if steadyContentHeight > 0 { block += contentGap + steadyContentHeight }
         let actionsHeight = actions.enumerated().reduce(CGFloat(0)) { $0 + $1.element.height + ($1.offset > 0 ? $1.element.gap : 0) }
         // The reference step every step's art and title are placed by.
         var reference = titleLine + M.titleGap + bodyRoom + M.bodyGap + M.referenceContent
@@ -293,14 +311,14 @@ public struct CloudStageLayout: Equatable, Sendable {
         let minTop = safeArea.top + M.top
         let room = bottom - actionsHeight - M.actionsGap - minTop
         // With the keyboard up, art the rest doesn't leave room for goes.
-        artShown = artSlot > 0 && (keyboardTop == nil || pinsActions || room - block - artSlot - M.artGap >= 0)
+        artShown = artSlot > 0 && (keyboardTop == nil || pinsActions && !raised || room - block - artSlot - M.artGap >= 0)
         let slot = artShown ? artSlot : 0
         if slot > 0 { block += slot + M.artGap }
         // The reference centred over one action, wherever the keyboard has
         // put it; a taller block rises only as far as it must to fit.
         let referenceAction = actions.first?.height ?? RoundButtonMetrics.of(.large).height
-        let place = minTop + max(0, (bottom - referenceAction - M.actionsGap - minTop - reference) / 2)
-        var y = pinsActions ? place : min(place, minTop + max(0, room - block))
+        let place = raised ? safeArea.top + M.raisedTop : minTop + max(0, (bottom - referenceAction - M.actionsGap - minTop - reference) / 2)
+        var y = pinsActions || raised ? place : min(place, minTop + max(0, room - block))
 
         // Art that goes leaves over the title, fading.
         let artY = artShown ? y : y - artSlot - M.artGap
@@ -314,7 +332,7 @@ public struct CloudStageLayout: Equatable, Sendable {
         self.body = CGRect(x: x, y: y, width: column, height: bodyHeight)
         y += max(bodyHeight, keptBodyRoom)
         listTop = pinsActions ? y : 0
-        if contentHeight > 0 { y += M.bodyGap }
+        if contentHeight > 0 { y += contentGap }
         self.content = CGRect(x: x, y: y, width: column, height: contentHeight)
         y += contentHeight
 
@@ -327,6 +345,10 @@ public struct CloudStageLayout: Equatable, Sendable {
             top += action.height
         }
         self.actions = frames
+        if raised, pinsActions, (frames.first?.minY ?? bottom) - M.actionsGap - self.content.minY < M.raisedListRoom {
+            headerScrolls = true
+            listTop = safeArea.top
+        }
         pinnedInset = pinsActions ? edge + M.bottomPadding + actionsHeight + (actions.isEmpty ? 0 : M.actionsGap) : 0
         self.contentHeight = pinsActions ? max(size.height, y + pinnedInset) : max(size.height, top + edge + M.bottomPadding)
         keyboardInset = keyboardTop.map { max(0, size.height - $0 - edge) } ?? 0

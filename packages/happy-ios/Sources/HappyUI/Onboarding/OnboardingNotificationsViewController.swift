@@ -21,6 +21,7 @@ final class OnboardingNotificationsViewController: CloudStageViewController, Onb
         self.appStore = appStore
         super.init(context: context, scene: .owl, title: Strings.CloudOnboarding.notificationsTitle, body: Strings.CloudOnboarding.notificationsBody,
                    primary: Strings.CloudOnboarding.turnOnNotifications, secondary: optional ? Strings.CloudOnboarding.skip : nil)
+        raisesHeader = true
     }
 
     override func viewDidLoad() {

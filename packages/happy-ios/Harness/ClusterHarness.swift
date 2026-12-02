@@ -738,8 +738,9 @@ final class ClusterHarness {
     }
 
     /// Walks the onboarding flow over `home`, a step every two seconds:
-    /// `name:<name>` saves the profile, `custom` opens the custom provider's form and `fill` fills it (`-fill`),
-    /// `family:<kind>` picks a family in the open provider chooser,
+    /// `name:<name>` saves the profile, `provider:<id>` opens a provider's sheet from the AI step
+    /// (`custom` the custom endpoint's), `fill` fills a form (`-fill`), `type:<field>=<text>` types
+    /// into the open sheet's field, `sheet:<id>` taps its button, `sheetclose` closes it,
     /// `shot:<name>` keeps the window as `Documents/<name>.png` (a device),
     /// `photo` picks a profile picture, `plugin:<id>` opens a plugin from the
     /// plugins step, `install` and `setup:<method>` act on its page and
@@ -754,10 +755,15 @@ final class ClusterHarness {
                 profile.nameField.text.text = String(step.dropFirst("name:".count))
                 profile.edited()
                 await profile.submit()
-            } else if step == "custom", let inference = top as? OnboardingInferenceViewController {
-                inference.chooser.addCustom()
-            } else if step.hasPrefix("family:"), let chooser = (top?.presentedViewController as? UINavigationController)?.topViewController as? SettingsPageViewController {
-                chooser.tapRow("provider-family-\(step.dropFirst("family:".count))")
+            } else if step == "custom" || step.hasPrefix("provider:"), let inference = top as? OnboardingInferenceViewController {
+                inference.open(ProviderRow.Provider(rawValue: step == "custom" ? "custom" : String(step.dropFirst("provider:".count))) ?? .chatGPT)
+            } else if step.hasPrefix("type:"), let sheet = top?.presentedViewController as? OnboardingProviderSheetViewController {
+                let typed = step.dropFirst("type:".count).split(separator: "=", maxSplits: 1).map(String.init)
+                if typed.count == 2, let field = sheet.view.findView(identifier: "provider-sheet-\(typed[0])") as? UITextField { field.text = typed[1] }
+            } else if step.hasPrefix("sheet:"), let sheet = top?.presentedViewController as? OnboardingProviderSheetViewController {
+                (sheet.view.findView(identifier: "provider-sheet-\(step.dropFirst("sheet:".count))") as? UIControl)?.sendActions(for: .touchUpInside)
+            } else if step == "sheetclose", let sheet = top?.presentedViewController as? OnboardingProviderSheetViewController {
+                sheet.dismiss(animated: true)
             } else if step.hasPrefix("plugin:"), let plugins = top as? OnboardingPluginsViewController {
                 plugins.view.findButton(identifier: "onboarding-plugin-\(step.dropFirst("plugin:".count))")?.tapped()
             } else if step == "install", let page = top as? PluginViewController, let plugin = page.session.plugins.state.catalog?.plugin(page.pluginId) {
@@ -842,6 +848,12 @@ private extension UIView {
     func field(identifier: String) -> UITextField? {
         if let field = self as? UITextField, field.accessibilityIdentifier == identifier { return field }
         for child in subviews { if let found = child.field(identifier: identifier) { return found } }
+        return nil
+    }
+
+    func findView(identifier: String) -> UIView? {
+        if accessibilityIdentifier == identifier { return self }
+        for child in subviews { if let found = child.findView(identifier: identifier) { return found } }
         return nil
     }
 

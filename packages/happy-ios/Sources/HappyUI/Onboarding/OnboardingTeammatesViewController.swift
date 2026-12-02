@@ -40,6 +40,7 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
                    primary: Strings.CloudOnboarding.sendInvite, secondary: optional ? Strings.CloudOnboarding.skip : nil)
         // However many are sent, Send Invite and Continue stay in place.
         pinsActions = true
+        raisesHeader = true
     }
 
     /// The gate was done when the step came, or turned done on it.

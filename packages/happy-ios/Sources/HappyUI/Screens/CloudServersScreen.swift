@@ -796,6 +796,10 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
     /// actions stay in place around it (`CloudStageLayout`): a list that
     /// can be long. Set before the view loads.
     var pinsActions = false
+    /// The art right under the bar, the title and line after it, and what
+    /// the step holds right under them (`CloudStageLayout`'s `raised`):
+    /// onboarding's steps. What scrolls up fades before it reaches the bar.
+    var raisesHeader = false
     /// The body the block is centred by when the body changes (Connecting's
     /// failure); nil: the body as it is.
     var steadyBody: String? {
@@ -811,6 +815,8 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
     private var actionsTop: CGFloat?
     /// Where the scrolled list starts to fade under the line, with `pinsActions`.
     private var listTop: CGFloat = 0
+    /// The header scrolls with a raised list (very large text).
+    private var headerScrolls = false
 
     init(context: AppContext, scene: StateScene?, title: String, body: String, primary: String, secondary: String? = nil, secondaryDisplay: RoundButtonDisplay = .inverted,
          tertiary: String? = nil) {
@@ -1055,6 +1061,7 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
             steadyContent: Measurable { [unowned self] width in CGSize(width: width, height: steadyContentHeight(width: width)) },
             titleLine: titleLabel.lineHeight, bodyLine: bodyLabel.lineHeight,
             pinsActions: pinsActions,
+            raised: raisesHeader,
             actions: actions
         )
         scroll.frame = view.bounds
@@ -1067,6 +1074,10 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
             scrolledForKeyboard = .some(keyboard)
             if !scroll.isDragging { scroll.contentOffset.y = layout.keyboardOffset }
         }
+        // Very large text: a raised list's header scrolls with it.
+        let headerHost: UIView = pinsActions && !layout.headerScrolls ? view : scroll
+        for subview in [art, titleLabel, bodyLabel].compactMap({ $0 }) where subview.superview !== headerHost { headerHost.addSubview(subview) }
+        headerScrolls = layout.headerScrolls
         art?.setLayoutFrame(layout.art)
         art?.alpha = layout.artShown ? 1 : 0
         layoutArt(layout.art, caption: layout.caption, shown: layout.artShown)
@@ -1082,7 +1093,8 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
         if let secondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(frame) }
         if let tertiary, !tertiary.isHidden || keepsActionRoom, let frame = frames.popFirst() { tertiary.setLayoutFrame(frame) }
         actionsTop = pinsActions ? [primaryShown ? primary.frame : nil, secondary.flatMap { $0.isHidden ? nil : $0.frame }].compactMap { $0?.minY }.min() ?? size.height : nil
-        listTop = layout.listTop
+        // A raised step's whole scroll fades out under the bar.
+        listTop = pinsActions ? layout.listTop : view.safeAreaInsets.top
         placeFade()
         view.bringSubviewToFront(toast)
         toast.place(in: view.bounds, safeArea: view.safeAreaInsets)
@@ -1092,8 +1104,12 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
 
     /// Clear down to the line's foot, opaque from 24 under it; opaque down
     /// to 44 over the actions, clear from 12 over them. The mask rides the
-    /// scroll's bounds, so it stays put on screen.
+    /// scroll's bounds, so it stays put on screen. A raised step without
+    /// pinned actions is clear down to the bar and opaque from 8 under it.
+    /// The stops never cross, so a short room is clear rather than drawn
+    /// under the line.
     private func placeFade() {
+        let actionsTop = actionsTop ?? (raisesHeader ? scroll.bounds.height + 44 : nil)
         guard let actionsTop, scroll.bounds.height > 0 else {
             if scroll.layer.mask != nil { scroll.layer.mask = nil }
             return
@@ -1107,8 +1123,13 @@ class CloudStageViewController: UIViewController, CloudFlowScreen, CloudTyping, 
         }
         let height = scroll.bounds.height
         fade.frame = CGRect(origin: CGPoint(x: 0, y: scroll.contentOffset.y), size: scroll.bounds.size)
-        fade.locations = [0, listTop, listTop + 24, max(0, actionsTop - 44), max(0, actionsTop - 12), height]
-            .map { NSNumber(value: Double(min(1, max(0, $0 / height)))) }
+        let soft: CGFloat = pinsActions && !headerScrolls ? 24 : CloudStageLayout.Metrics.raisedTop
+        let stops = [0, listTop, listTop + soft, max(0, actionsTop - 44), max(0, actionsTop - 12), height]
+        var floor: CGFloat = 0
+        fade.locations = stops.map { stop in
+            floor = max(floor, min(height, max(0, stop)))
+            return NSNumber(value: Double(floor / height))
+        }
         CATransaction.commit()
     }
 }
@@ -2198,7 +2219,9 @@ enum CloudBrowser {
 /// check (`CloudServerRowLayout`). Onboarding's plugins step words its
 /// own (Set Up, Connected).
 final class CloudServerRow: UIView {
-    enum State { case join, joining, joined }
+    /// `opens`: a chevron in the button's place, the whole row its action
+    /// (onboarding's AI rows).
+    enum State { case join, joining, joined, opens }
 
     private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     let picture = UIImageView()
@@ -2207,6 +2230,7 @@ final class CloudServerRow: UIView {
     let subtitle = StyledLabel(style: TextStyle(.regular, size: 15, lineHeight: 20, maxScale: CloudStageLayout.Metrics.pillTextMaxScale), color: Palette.startTextSecondary, lines: 1)
     let join: RoundButton
     private let joined = UIButton(type: .system)
+    private let chevron = UIImageView(image: UIImage(systemName: "chevron.forward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)))
 
     var state: State = .join {
         didSet { apply() }
@@ -2247,7 +2271,9 @@ final class CloudServerRow: UIView {
         joined.tintColor = UIColor(Palette.startTextSecondary)
         joined.isUserInteractionEnabled = false
         joined.accessibilityLabel = done
-        for view in [glass, picture, title, subtitle, join, joined] as [UIView] { addSubview(view) }
+        chevron.tintColor = UIColor(Palette.startTextSecondary).withAlphaComponent(0.6)
+        chevron.contentMode = .center
+        for view in [glass, picture, title, subtitle, join, joined, chevron] as [UIView] { addSubview(view) }
         apply()
     }
 
@@ -2259,10 +2285,11 @@ final class CloudServerRow: UIView {
     }
 
     private func apply() {
-        join.isHidden = state == .joined
+        join.isHidden = state == .joined || state == .opens
         join.isLoading = state == .joining
         if let joinLabel { join.accessibilityLabel = joinLabel }
         joined.isHidden = state != .joined
+        chevron.isHidden = state != .opens
         setNeedsLayout()
     }
 
@@ -2270,7 +2297,11 @@ final class CloudServerRow: UIView {
         super.layoutSubviews()
         // Compact, the pill as wide as its words.
         let natural = ceil(join.label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 40)).width) + 2 * RoundButtonMetrics.of(.small).paddingHorizontal
-        let buttonSize = state == .joined ? joined.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 32)) : join.layout(width: compactButton ? natural : 0).size
+        let buttonSize = switch state {
+        case .joined: joined.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 32))
+        case .opens: CGSize(width: 16, height: 32)
+        case .join, .joining: join.layout(width: compactButton ? natural : 0).size
+        }
         let button = CGSize(width: buttonSize.width, height: max(32, buttonSize.height))
         let minButton = compactButton ? 0 : CloudServerRowLayout.Metrics.buttonWidth
         let lines = (title: title.lineHeight, subtitle: subtitle.lineHeight)
@@ -2291,6 +2322,7 @@ final class CloudServerRow: UIView {
         subtitle.setLayoutFrame(layout.subtitle)
         join.setLayoutFrame(layout.button)
         joined.setLayoutFrame(layout.button)
+        chevron.setLayoutFrame(layout.button)
     }
 }
 

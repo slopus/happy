@@ -984,7 +984,7 @@ final class HappyCloudUITests: XCTestCase {
     /// A fresh server's onboarding on a real deployment, gate by gate, as
     /// the server plans it: `TEST_RUNNER_LIVE_SERVER` is created (or, made
     /// before, joined) by the test account. The profile is named, the
-    /// admin bot keeps its name, the provider chooser is shown and closed,
+    /// admin bot keeps its name, ChatGPT's provider sheet is shown and closed,
     /// a plugin's page opened, nobody is invited, notifications are turned
     /// on through the system's prompt, and the finish opens the admin bot.
     /// Pictures of every step. The server is deleted only with
@@ -1052,18 +1052,16 @@ final class HappyCloudUITests: XCTestCase {
             case "onboarding-admin-bot":
                 primary.tap()
             case "onboarding-inference":
-                primary.tap()
-                let chatGPT = app.buttons["settings:provider-family-chatgpt"]
-                require(chatGPT.waitForExistence(timeout: 15), "no provider chooser")
+                let chatGPT = element("onboarding-provider-chatgpt")
+                require(chatGPT.waitForExistence(timeout: 15), "no provider rows")
                 Thread.sleep(forTimeInterval: 1)
-                capture(shot + "-chooser")
+                capture(shot + "-rows")
                 chatGPT.tap()
+                let close = element("provider-sheet-close")
+                require(close.waitForExistence(timeout: 10), "no ChatGPT sheet")
                 Thread.sleep(forTimeInterval: 1.5)
                 capture(shot + "-chatgpt")
-                // The sheet's own bars: the flow's Not Now is under them.
-                app.navigationBars["ChatGPT"].buttons.firstMatch.tap()
-                Thread.sleep(forTimeInterval: 1)
-                app.navigationBars["Add a provider"].buttons.firstMatch.tap()
+                close.tap()
                 Thread.sleep(forTimeInterval: 1.5)
                 require(secondary.exists, "the inference step is required here: no provider was connected")
                 secondary.tap()

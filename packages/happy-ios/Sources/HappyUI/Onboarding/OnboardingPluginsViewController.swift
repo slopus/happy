@@ -37,6 +37,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         super.init(context: context, scene: .wand, title: Strings.CloudOnboarding.pluginsTitle, body: Strings.CloudOnboarding.pluginsBody(github: github),
                    primary: Strings.CloudOnboarding.tryAgain, secondary: optional ? Strings.CloudOnboarding.skip : nil)
         pinsActions = true
+        raisesHeader = true
         keepsActionRoom = false
     }
 

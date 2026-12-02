@@ -211,6 +211,57 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(typing.content.maxY - end + 24, typing.actions[0].minY, "scrolled to its end, 24 over Continue")
     }
 
+    /// An onboarding step raises its header: the scene 8 under the bar, the
+    /// title and line at their gaps, and the list 24 under the line,
+    /// scrolling between it and the pinned actions, whatever its length.
+    func testARaisedStepsHeaderSitsUnderTheBar() {
+        func step(_ content: CGFloat) -> CloudStageLayout {
+            CloudStageLayout(size: phone, safeArea: barred, art: 128, title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48),
+                             content: .fixed(width: 345, height: content), bodyLine: 24, pinsActions: true, raised: true,
+                             actions: [.init(height: 50), .init(height: 44, gap: 4)])
+        }
+        let layout = step(400)
+        XCTAssertEqual(layout.art, CGRect(x: 132.5, y: 111, width: 128, height: 128))
+        XCTAssertTrue(layout.artShown)
+        XCTAssertEqual(layout.title, CGRect(x: 24, y: 271, width: 345, height: 34))
+        XCTAssertEqual(layout.body, CGRect(x: 24, y: 317, width: 345, height: 48))
+        XCTAssertEqual(layout.listTop, 365)
+        XCTAssertEqual(layout.content, CGRect(x: 24, y: 389, width: 345, height: 400))
+        XCTAssertEqual(layout.actions, [CGRect(x: 24, y: 704, width: 345, height: 50), CGRect(x: 24, y: 758, width: 345, height: 44)])
+        XCTAssertEqual(layout.pinnedInset, 34 + 16 + 98 + 24)
+        XCTAssertEqual(layout.contentHeight, 389 + 400 + 172)
+        XCTAssertFalse(layout.headerScrolls)
+        for list in [step(100), step(1200)] {
+            XCTAssertEqual(list.title, layout.title)
+            XCTAssertEqual(list.content.minY, layout.content.minY)
+            XCTAssertEqual(list.actions, layout.actions)
+        }
+    }
+
+    /// At a very large text size a raised list keeps too little room under
+    /// its header: the header scrolls with it, fading out under the bar.
+    func testAtVeryLargeTextARaisedHeaderScrollsWithItsList() {
+        let layout = CloudStageLayout(size: phone, safeArea: barred, art: 128, title: .fixed(width: 300, height: 120), body: .fixed(width: 300, height: 150),
+                                      content: .fixed(width: 345, height: 600), bodyLine: 30, pinsActions: true, raised: true, actions: [.init(height: 70)])
+        XCTAssertTrue(layout.headerScrolls)
+        XCTAssertEqual(layout.listTop, 103)
+        XCTAssertEqual(layout.art.minY, 111)
+        XCTAssertEqual(layout.actions, [CGRect(x: 24, y: 732, width: 345, height: 70)])
+    }
+
+    /// A raised step without a list (a notice): its status line 24 under
+    /// the line, its action where every step's rests.
+    func testARaisedStepWithoutAListKeepsItsActionAtTheBottom() {
+        let layout = CloudStageLayout(size: phone, safeArea: barred, art: 128, title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48),
+                                      content: .fixed(width: 345, height: 48), bodyLine: 24, raised: true, actions: [.init(height: 50)])
+        XCTAssertEqual(layout.art.minY, 103 + 8)
+        XCTAssertEqual(layout.title.minY, 271)
+        XCTAssertEqual(layout.content, CGRect(x: 24, y: 389, width: 345, height: 48))
+        XCTAssertEqual(layout.actions, [CGRect(x: 24, y: 752, width: 345, height: 50)])
+        XCTAssertEqual(layout.listTop, 0)
+        XCTAssertEqual(layout.contentHeight, 852)
+    }
+
     /// A phone on its side: the column stays inside the safe area.
     func testTheColumnKeepsInsideTheSafeArea() {
         let layout = CloudStageLayout(size: CGSize(width: 852, height: 393), safeArea: LayoutInsets(top: 32, left: 59, bottom: 21, right: 59),

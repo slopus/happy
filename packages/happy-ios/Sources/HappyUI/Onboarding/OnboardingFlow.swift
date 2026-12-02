@@ -7,9 +7,9 @@ import UIKit
 /// Cloud's gradient, one screen per step, desktop's steps in the server's
 /// order (`OnboardingPlan`, happy-desktop AppCloudOnboarding.tsx), its words
 /// and its moves: Back to the step before, Continue once a step is done,
-/// Skip for now on an optional one still open, and Save and exit while
-/// nothing holds the person. A progress bar under the status bar fills as
-/// steps are done. A phone passes over what is done on a computer (adding a
+/// Skip for now on an optional one still open, and Save and exit (an X)
+/// while nothing holds the person. A progress bar under the status bar
+/// fills as steps are done; it and the X stay put while a step scrolls. A phone passes over what is done on a computer (adding a
 /// computer, payment).
 ///
 /// It shows while a step is left, and again whenever one is (a gate made
@@ -179,9 +179,10 @@ final class OnboardingFlow {
         navigation?.progress.set(plan.sequence.count > 1 ? plan.progress : nil, animated: true)
     }
 
-    /// Back to the step before (desktop's Back) on all but the first; Save
-    /// and exit while nothing blocks the person, Exit (`leaveServer`) while
-    /// something does: never a step with no way out.
+    /// Back to the step before (desktop's Back) on all but the first; an X,
+    /// styled as Back is, for Save and exit while nothing blocks the
+    /// person, and for Exit (`leaveServer`) while something does: never a
+    /// step with no way out.
     @discardableResult
     private func dressed(_ screen: UIViewController, plan: OnboardingPlan) -> UIViewController {
         screen.navigationItem.hidesBackButton = true
@@ -199,11 +200,12 @@ final class OnboardingFlow {
         }
         let leaves = plan.blocked
         if screen.navigationItem.rightBarButtonItem?.accessibilityIdentifier != (leaves ? "onboarding-leave" : "onboarding-exit") {
-            let exit = UIBarButtonItem(title: leaves ? Strings.CloudOnboarding.leave : Strings.CloudOnboarding.exit, primaryAction: UIAction { [weak self] _ in
+            let exit = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { [weak self] _ in
                 guard let self else { return }
                 later = true
                 if leaves { leaveServer() } else { close() }
             })
+            exit.accessibilityLabel = leaves ? Strings.CloudOnboarding.leave : Strings.CloudOnboarding.exit
             exit.accessibilityIdentifier = leaves ? "onboarding-leave" : "onboarding-exit"
             screen.navigationItem.rightBarButtonItem = exit
         }
@@ -320,10 +322,13 @@ final class OnboardingFlow {
         switch gate.kind {
         case .profile:
             return profileScreen()
-        case .inference(let inference):
+        case .inference:
             let session = session
-            return OnboardingInferenceViewController(context: context, session: session, inference: inference,
-                                                     optional: optional) { _ = try? await session.readOnboarding() }
+            let screen = OnboardingInferenceViewController(context: context, session: session, handle: serverName, optional: optional) {
+                _ = try? await session.readOnboarding()
+            }
+            screen.released = { [weak self] in self?.leave(gate.id) }
+            return screen
         case .plugins(let plugins):
             let screen = OnboardingPluginsViewController(context: context, session: session, plugins: plugins, optional: optional)
             screen.released = { [weak self] in self?.leave(gate.id) }
@@ -543,12 +548,11 @@ final class OnboardingFlow {
 }
 
 /// The flow's navigation: a progress bar centred in the bar's place, kept
-/// across screens so it fills rather than jumps. It and Save and exit step
-/// aside while the screen on top is scrolled under them (a field's keyboard
-/// lifts the screen), so they never lie over the screen's picture.
+/// across screens so it fills rather than jumps. It stays while a step
+/// scrolls (what scrolls fades before the bar, `raisesHeader`), and steps
+/// aside only for a page pushed on a step, which has its own title there.
 final class OnboardingNavigationController: UINavigationController, UINavigationControllerDelegate, AccountAddingFlow {
     let progress = OnboardingProgressView()
-    private var scrolled: NSKeyValueObservation?
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { topOrientations }
 
@@ -559,15 +563,8 @@ final class OnboardingNavigationController: UINavigationController, UINavigation
     }
 
     func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
-        // A page pushed on a step (a provider's sign-in) has its own title there.
-        guard let scroll = (viewController as? CloudStageViewController)?.scroll else { scrolled = nil; return progress.setCovered(true) }
-        scrolled = scroll.observe(\.contentOffset, options: [.initial, .new]) { [weak self, weak viewController] scroll, _ in
-            MainActor.assumeIsolated {
-                let covered = scroll.contentOffset.y > 1
-                self?.progress.setCovered(covered)
-                viewController?.navigationItem.rightBarButtonItem?.isHidden = covered
-            }
-        }
+        // A page pushed on a step (a plugin's page) has its own title there.
+        progress.setAside(!(viewController is CloudStageViewController))
     }
 
     override func viewDidLayoutSubviews() {
@@ -585,8 +582,8 @@ final class OnboardingProgressView: UIView {
     static let size = CGSize(width: 96, height: 6)
     private let fill = UIView()
     private var fraction: Double?
-    /// The screen under it is scrolled up behind it.
-    private var covered = false
+    /// A page with its own title is under it.
+    private var aside = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -618,12 +615,12 @@ final class OnboardingProgressView: UIView {
         UIView.animate(withDuration: 0.45, delay: 0.1, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: [.beginFromCurrentState], animations: apply)
     }
 
-    private var shownAlpha: CGFloat { fraction == nil || covered ? 0 : 1 }
+    private var shownAlpha: CGFloat { fraction == nil || aside ? 0 : 1 }
 
-    /// Fades out while the screen is under it; only a change moves it.
-    func setCovered(_ covered: Bool) {
-        guard covered != self.covered else { return }
-        self.covered = covered
+    /// Fades out while a page with its own title is under it; only a change moves it.
+    func setAside(_ aside: Bool) {
+        guard aside != self.aside else { return }
+        self.aside = aside
         UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState]) { self.alpha = self.shownAlpha }
     }
 
@@ -676,6 +673,7 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
 
     init(context: AppContext, notice: Notice) {
         super.init(context: context, scene: notice.scene, title: notice.title, body: notice.body, primary: notice.primary, secondary: notice.secondary)
+        raisesHeader = true
     }
 
     override func viewDidLoad() {
