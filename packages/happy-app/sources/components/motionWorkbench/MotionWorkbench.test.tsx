@@ -8,14 +8,15 @@ const state = vi.hoisted(() => ({
     current: true, nonce: '', clients: [] as any[], session: {} as any, sessions: {} as Record<string, any>,
     machines: {} as Record<string, any>, machineBinding: null as { machineId: string; daemonStartedAt: number } | null,
     workspace: { reference: null as any, setReference: vi.fn() },
-    rpc: vi.fn(), queue: vi.fn(), link: vi.fn(), spawn: vi.fn(), hydrate: vi.fn(),
+    rpc: vi.fn(), queue: vi.fn(), link: vi.fn(), spawn: vi.fn(), hydrate: vi.fn(), openWait: null as Promise<void> | null,
+    generation: 'account-generation', serverUrl: 'https://paws.invalid',
 }));
 vi.mock('react-native', () => ({ View: 'View', ScrollView: 'ScrollView', ActivityIndicator: 'ActivityIndicator' }));
 vi.mock('react-native-unistyles', () => ({ useUnistyles: () => ({ theme: { dark: true, colors: { surface: 'surface', divider: 'divider', text: 'text', textSecondary: 'secondary', textDestructive: 'error' } } }) }));
 vi.mock('@/components/StyledText', () => ({ Text: 'Text' }));
 vi.mock('@/components/fileWorkspace/WorkspaceButton', () => ({ WorkspaceButton: 'WorkspaceButton' }));
-vi.mock('@/auth/accountRuntime', () => ({ accountRuntimeCurrent: () => state.current, getRuntimeAccountSelection: () => ({ key: 'account', scope: 'account-scope', generation: 'account-generation' }) }));
-vi.mock('@/sync/serverConfig', () => ({ getServerUrl: () => 'https://paws.invalid' }));
+vi.mock('@/auth/accountRuntime', () => ({ accountRuntimeCurrent: () => state.current, getRuntimeAccountSelection: () => ({ key: 'account', scope: 'account-scope', generation: state.generation }) }));
+vi.mock('@/sync/serverConfig', () => ({ getServerUrl: () => state.serverUrl }));
 vi.mock('@/utils/sessionUtils', () => ({ resolveSessionState: (session: any) => ({ isConnected: session?.connected !== false }), getSessionName: (session: any) => session.title ?? session.id }));
 vi.mock('@/sync/storage', () => ({ useSession: (id: string) => state.sessions[id], useMachine: (id: string) => state.machines[id], useAllSessions: () => Object.values(state.sessions), useSocketStatus: () => ({ status: 'connected' }), storage: { getState: () => ({ sessions: state.sessions }) } }));
 vi.mock('@/sync/motionWorkbench.web', () => ({ getMotionWorkbenchBindingMachine: () => state.machineBinding, motionWorkbenchRequest: state.rpc, MotionWorkbenchRpcError: class extends Error { code = 'STALE_REVIEW'; } }));
@@ -30,12 +31,13 @@ vi.mock('./studioClient.web', () => ({
     motionStudioFrameHtml: (_bundle: unknown, nonce: string) => { state.nonce = nonce; return '<html></html>'; },
     createStudioClient: (_session: string, _current: unknown, _rpc: unknown, options: any) => {
         const id = `00000000-0000-4000-8000-${String(state.clients.length + 1).padStart(12, '0')}`;
-        const client = { open: vi.fn(async () => ({ descriptor: { bindingId: id, state: { document: { title: 'Paws 宣传片' } } }, bundle: { licenseText: 'GPL' }, assets: [] })),
+        const client = { open: vi.fn(async () => { if (state.openWait) await state.openWait; return { descriptor: { bindingId: id, state: { document: { title: 'Paws 宣传片' } } }, bundle: { licenseText: 'GPL' }, assets: [] }; }),
             close: vi.fn(async () => true), getBindingId: () => id, state: vi.fn(), operation: vi.fn(), cacheScope: options?.cacheScope };
         state.clients.push(client); return client;
     },
 }));
 import { MotionWorkbench } from './MotionWorkbench.web';
+import { warmMotionProject } from './studioProjectStartup.web';
 
 const snapshot = { protocol: 1, engine: 'motionharness', projectPath: '/owned/movie', documentRevision: 7, buildId: 'build', markerVersion: 'markers', projectId: 'a'.repeat(64), snapshotHash: 'b'.repeat(64), markers: [{ id: 'note', requestVersion: 1, label: 'AI 标记', notes: '只改工程名' }] };
 let renderer: any;
@@ -45,7 +47,8 @@ const ports: any[] = [];
 const button = (testID: string) => renderer.root.findByProps({ testID });
 beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-    state.current = true; state.clients.length = 0; state.nonce = '';
+    state.current = true; state.clients.length = 0; state.nonce = ''; state.openWait = null;
+    state.generation = 'account-generation'; state.serverUrl = 'https://paws.invalid';
     state.machineBinding = null; state.machines = { machine: { active: true, metadata: { motionWorkbench: { version: 1, daemonStartedAt: 10 } }, daemonState: { status: 'running', startedAt: 10 } } };
     state.session = { id: 'session', title: 'Viewing conversation', connected: true, metadata: { path: '/owned', machineId: 'machine', flavor: 'codex', motionWorkbenchChanges: [] as any[] }, agentState: undefined };
     state.sessions = { session: state.session, selected: { id: 'selected', title: 'Chosen editing conversation', connected: true, metadata: { path: '/owned', machineId: 'machine' } } };
@@ -59,8 +62,8 @@ beforeEach(() => {
     vi.stubGlobal('window', { addEventListener: (_type: string, listener: (event: any) => void) => listeners.add(listener), removeEventListener: (_type: string, listener: (event: any) => void) => listeners.delete(listener) });
 });
 afterEach(async () => { if (renderer) await act(async () => renderer.unmount()); renderer = null; vi.unstubAllGlobals(); });
-async function mount(strict = false, onProjectTitleChange?: (title: string) => void) {
-    const view = <MotionWorkbench sessionId="session" projectPath="/owned/movie" visible onClose={() => {}} onProjectTitleChange={onProjectTitleChange} />;
+async function mount(strict = false, onProjectTitleChange?: (title: string) => void, onClose = () => {}) {
+    const view = <MotionWorkbench sessionId="session" projectPath="/owned/movie" visible onClose={onClose} onProjectTitleChange={onProjectTitleChange} />;
     await act(async () => { renderer = TestRenderer.create(strict ? <React.StrictMode>{view}</React.StrictMode> : view, { createNodeMock: (element: any) => element.type === 'iframe' ? { contentWindow: frameWindow } : null }); });
 }
 function connect(nonce = state.nonce, source = frameWindow) {
@@ -80,6 +83,90 @@ async function chooseTarget(id = 'selected') {
 async function openReview() { await act(async () => button('motion-review-open').props.onPress()); }
 
 describe('workbench ownership and AI submission', () => {
+    it('attaches the workbench to the resource preparation started after background authorization', async () => {
+        let finish!: () => void;
+        state.openWait = new Promise<void>(resolve => { finish = resolve; });
+        const preparing = warmMotionProject('session', '/owned/movie');
+        await Promise.resolve();
+        await mount();
+        expect(state.clients).toHaveLength(1); expect(state.clients[0].open).toHaveBeenCalledOnce();
+        await act(async () => { finish(); await preparing; });
+        await ready();
+        expect(JSON.stringify(renderer.toJSON())).not.toContain('motionWorkbench.loading');
+    });
+    it('continues one pending startup across leaving and returning to the same conversation', async () => {
+        let finish!: () => void;
+        state.openWait = new Promise<void>(resolve => { finish = resolve; });
+        await mount();
+        const first = state.clients[0];
+        expect(JSON.stringify(renderer.toJSON())).toContain('motionWorkbench.loading');
+        await act(async () => renderer.unmount()); renderer = null;
+        expect(first.close).not.toHaveBeenCalled();
+        await mount();
+        expect(state.clients).toHaveLength(1);
+        expect(first.open).toHaveBeenCalledOnce();
+        await act(async () => finish());
+        await ready();
+        expect(JSON.stringify(renderer.toJSON())).not.toContain('motionWorkbench.loading');
+        await act(async () => renderer.unmount()); renderer = null;
+        expect(first.close).toHaveBeenCalledOnce();
+    });
+    it('does not close another project that is still transferring in the background', async () => {
+        let finish!: () => void;
+        state.openWait = new Promise<void>(resolve => { finish = resolve; });
+        await mount(); const first = state.clients[0];
+        await act(async () => renderer.unmount()); renderer = null;
+        await act(async () => { renderer = TestRenderer.create(<MotionWorkbench sessionId="session" projectPath="/owned/other" visible onClose={() => {}} />); });
+        expect(state.rpc).not.toHaveBeenCalledWith('session', 'motionWorkbenchClose', { bindingId: first.getBindingId() });
+        expect(first.close).not.toHaveBeenCalled();
+        await act(async () => finish());
+        expect(first.close).toHaveBeenCalledOnce();
+    });
+    it('reports a full startup pool in the workspace instead of failing the React tree', async () => {
+        let finish!: () => void;
+        state.openWait = new Promise<void>(resolve => { finish = resolve; });
+        for (let index = 0; index < 5; index++) {
+            await act(async () => { renderer = TestRenderer.create(<MotionWorkbench sessionId="session" projectPath={'/owned/movie-' + index} visible onClose={() => {}} />); });
+            if (index < 4) { await act(async () => renderer.unmount()); renderer = null; }
+        }
+        expect(state.clients).toHaveLength(4);
+        expect(JSON.stringify(renderer.toJSON())).toContain('Too many film workspaces');
+        await act(async () => finish());
+        expect(state.clients.every(client => client.close.mock.calls.length === 1)).toBe(true);
+        await act(async () => button('motion-startup-retry').props.onPress());
+        expect(state.clients).toHaveLength(5);
+    });
+    it.each(['machine', 'root', 'generation', 'server'])('starts a new isolated owner after its %s changes while detached', async field => {
+        let finish!: () => void;
+        state.openWait = new Promise<void>(resolve => { finish = resolve; });
+        await mount(); const first = state.clients[0];
+        await act(async () => renderer.unmount()); renderer = null;
+        if (field === 'machine') state.session.metadata.machineId = 'another-machine';
+        if (field === 'root') state.session.metadata.path = '/another-root';
+        if (field === 'generation') state.generation = 'another-generation';
+        if (field === 'server') state.serverUrl = 'https://another.invalid';
+        await mount();
+        expect(state.clients).toHaveLength(2); expect(first.close).toHaveBeenCalledOnce();
+        expect(first.cacheScope.isCurrent()).toBe(false);
+        await act(async () => finish());
+        await ready();
+        expect(JSON.stringify(renderer.toJSON())).not.toContain('motionWorkbench.loading');
+    });
+    it('cancels an explicitly closed pending startup instead of reattaching to it later', async () => {
+        let finish!: () => void;
+        state.openWait = new Promise<void>(resolve => { finish = resolve; });
+        const closed = vi.fn();
+        await mount(false, undefined, closed); const first = state.clients[0];
+        first.close.mockResolvedValueOnce(false);
+        const close = renderer.root.findAllByType('WorkspaceButton').find((node: any) => node.props.label === 'fileWorkspace.close');
+        await act(async () => close.props.onPress());
+        expect(first.close).toHaveBeenCalledOnce();
+        expect(closed).toHaveBeenCalledOnce();
+        await act(async () => renderer.unmount()); renderer = null;
+        await mount(); expect(state.clients).toHaveLength(2);
+        expect(state.rpc).toHaveBeenCalledWith('session', 'motionWorkbenchClose', { bindingId: first.getBindingId() });
+        await act(async () => finish()); await ready();
+    });
     it('passes the same resource scope across reopen independently of mount and binding identities', async () => {
         await mount();
         const first = state.clients[0];

@@ -5,7 +5,7 @@ import TestRenderer from 'react-test-renderer';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AnnotatableFile, FileAnnotationControls, FileAnnotationPanel, FileAnnotationHint } from '@/components/annotations/MessageAnnotations';
 import { FileWorkspaceController } from './controller';
-const state = vi.hoisted(() => ({ skin: 'gingham', reduced: false, alert: vi.fn(), prepareMotionClose: vi.fn() }));
+const state = vi.hoisted(() => ({ skin: 'gingham', reduced: false, alert: vi.fn(), prepareMotionClose: vi.fn(), cancelMotionStartup: vi.fn() }));
 const theme = vi.hoisted(() => ({ dark: true, colors: {
     surface: '#101820', surfaceSelected: '#354550', surfacePressed: '#283640', divider: '#445566', text: '#ffffff', textSecondary: '#aabbcc', textLink: '#77aaff',
     desktopSkin: { readingSolid: '#151a21', readingCompact: 'rgba(21,26,33,0.70)', readingWide: 'rgba(21,26,33,0.51)' },
@@ -29,7 +29,7 @@ vi.mock('./WorkspaceMediaPreview', () => ({ WorkspaceMediaPreview: 'WorkspaceMed
 vi.mock('@/components/motionWorkbench/MotionWorkbench', async () => {
     const React = await import('react');
     return { MotionWorkbench: React.forwardRef((props: any, ref) => {
-        React.useImperativeHandle(ref, () => ({ prepareClose: state.prepareMotionClose }));
+        React.useImperativeHandle(ref, () => ({ prepareClose: state.prepareMotionClose, cancelStartup: state.cancelMotionStartup }));
         return React.createElement('MotionWorkbench', props);
     }) };
 });
@@ -51,6 +51,78 @@ beforeEach(async () => {
     controller = new FileWorkspaceController({ root: '/work', read: async () => ({ content: '# Base', hash: 'base' }), write: async () => ({ hash: 'saved' }) });
     await controller.open('a.md'); await controller.open('b.md'); await controller.open('c.md');
     maximized = false; expanded = true; state.reduced = false; state.skin = 'gingham'; state.alert.mockReset(); state.prepareMotionClose.mockReset().mockResolvedValue(true); toggleTree.mockReset(); openReference.mockReset();
+    state.cancelMotionStartup.mockReset().mockResolvedValue(undefined);
+});
+it.each(['code', 'tab', 'workspace', 'switch'])('waits for the pending film binding to close before the explicit %s action', async action => {
+    await controller.open('one/mh.json');
+    let renderer: any, finish!: () => void;
+    state.cancelMotionStartup.mockReturnValue(new Promise<void>(resolve => { finish = resolve; }));
+    await act(async () => { renderer = TestRenderer.create(<Harness />); });
+    await act(async () => {
+        if (action === 'code') renderer.root.findByProps({ label: 'fileWorkspace.code' }).props.onPress();
+        if (action === 'tab') renderer.root.findByProps({ label: 'fileWorkspace.closeTab: /work/one/mh.json' }).props.onPress();
+        if (action === 'workspace') renderer.root.findByProps({ label: 'fileWorkspace.close' }).props.onPress();
+        if (action === 'switch') await controller.open('two/mh.json');
+    });
+    expect(state.cancelMotionStartup).toHaveBeenCalledOnce();
+    expect(renderer.root.findByType('MotionWorkbench').props.projectPath).toBe('/work/one');
+    expect(controller.getSnapshot().open).toBe(true);
+    expect(controller.getSnapshot().tabs).toContain('/work/one/mh.json');
+    await act(async () => finish());
+    if (action === 'switch') expect(renderer.root.findByType('MotionWorkbench').props.projectPath).toBe('/work/two');
+    else expect(renderer.root.findAllByType('MotionWorkbench')).toHaveLength(0);
+    if (action === 'tab') expect(controller.getSnapshot().tabs).not.toContain('/work/one/mh.json');
+    if (action === 'workspace') expect(controller.getSnapshot().open).toBe(false);
+    act(() => renderer.unmount());
+});
+it.each(['code', 'switch'])('preserves the film UI when the explicit %s cancellation throws', async action => {
+    await controller.open('one/mh.json');
+    let renderer: any;
+    state.cancelMotionStartup.mockRejectedValue(new Error('Close failed'));
+    await act(async () => { renderer = TestRenderer.create(<Harness />); });
+    await act(async () => {
+        if (action === 'code') renderer.root.findByProps({ label: 'fileWorkspace.code' }).props.onPress();
+        else await controller.open('two/mh.json');
+    });
+    expect(renderer.root.findByType('MotionWorkbench').props).toMatchObject({ projectPath: '/work/one', visible: true });
+    expect(controller.getSnapshot().active).toBe('/work/one/mh.json');
+    expect(state.alert).toHaveBeenCalledWith('motionWorkbench.title', 'Close failed');
+    act(() => renderer.unmount());
+});
+it.each(['code', 'tab', 'workspace'])('ignores an older %s close result after another film is opened', async action => {
+    await controller.open('two/mh.json');
+    let renderer: any, finish!: () => void;
+    await act(async () => { renderer = TestRenderer.create(<Harness />); });
+    await act(async () => renderer.root.findByProps({ label: 'fileWorkspace.code' }).props.onPress());
+    await act(async () => controller.open('one/mh.json'));
+    state.cancelMotionStartup.mockReturnValue(new Promise<void>(resolve => { finish = resolve; }));
+    const opens: boolean[] = [];
+    const stop = controller.subscribe(() => opens.push(controller.getSnapshot().open));
+    await act(async () => {
+        const label = action === 'code' ? 'fileWorkspace.code' : action === 'tab' ? 'fileWorkspace.closeTab: /work/one/mh.json' : 'fileWorkspace.close';
+        renderer.root.findByProps({ label }).props.onPress();
+    });
+    await act(async () => controller.open('two/mh.json'));
+    await act(async () => renderer.root.findByProps({ testID: 'workspace-open-motion' }).props.onPress());
+    await act(async () => finish());
+    expect(controller.getSnapshot()).toMatchObject({ active: '/work/two/mh.json', open: true });
+    expect(renderer.root.findByType('MotionWorkbench').props).toMatchObject({ projectPath: '/work/two', visible: true });
+    if (action === 'tab') expect(controller.getSnapshot().tabs).toContain('/work/one/mh.json');
+    if (action === 'workspace') expect(opens).not.toContain(false);
+    stop();
+    act(() => renderer.unmount());
+});
+it('ignores an older close failure after a newer film workspace is ready', async () => {
+    await controller.open('one/mh.json');
+    let renderer: any, fail!: (error: Error) => void;
+    state.cancelMotionStartup.mockReturnValueOnce(new Promise<void>((_resolve, reject) => { fail = reject; }));
+    await act(async () => { renderer = TestRenderer.create(<Harness />); });
+    await act(async () => renderer.root.findByProps({ label: 'fileWorkspace.code' }).props.onPress());
+    await act(async () => controller.open('two/mh.json'));
+    await act(async () => fail(new Error('Obsolete close failure')));
+    expect(renderer.root.findByType('MotionWorkbench').props).toMatchObject({ projectPath: '/work/two', visible: true });
+    expect(state.alert).not.toHaveBeenCalled();
+    act(() => renderer.unmount());
 });
 it('opens a movie directly, follows its saved title, and keeps configuration code an explicit choice', async () => {
     await controller.open('movie/mh.json');

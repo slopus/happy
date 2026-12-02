@@ -4,16 +4,18 @@ import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
-    verifyMotion: vi.fn(), rightPanelAvailable: true,
+    generation: 0, serverUrl: 'https://fixture.test',
+    verifyMotion: vi.fn(), warmMotion: vi.fn(), rightPanelAvailable: true,
     machineReady: true, socket: 'connecting', uiOpen: true, uiTabs: ['/work/方案.md'], session: { metadata: { path: '/work', machineId: 'machine' }, agentState: { turnStatus: { status: 'completed', turnId: 'initial', updatedAt: 1 } } },
     reads: vi.fn(), writes: vi.fn(), artifacts: vi.fn(), persisted: {} as Record<string, unknown>, references: {} as Record<string, { path: string; hash: string; quote?: string } | null>, current: true, sessionLoaded: true,
 }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
 vi.mock('@/hooks/useDesktopWorkspaceLayout', () => ({ useDesktopWorkspaceLayout: () => ({ rightPanelAvailable: mocks.rightPanelAvailable }) }));
 vi.mock('@/components/motionWorkbench/verifyMotionProjectAccess', () => ({ verifyMotionProjectAccess: mocks.verifyMotion }));
-vi.mock('@/sync/storage', () => ({ useMachine: () => mocks.machineReady ? { metadata: {} } : null, useSession: () => mocks.sessionLoaded ? mocks.session : null, useSocketStatus: () => ({ status: mocks.socket }) }));
-vi.mock('@/auth/accountRuntime', () => ({ accountRuntimeCurrent: () => mocks.current, getRuntimeAccountSelection: () => ({ key: 'account' }) }));
-vi.mock('@/sync/serverConfig', () => ({ getServerUrl: () => 'https://fixture.test' }));
+vi.mock('@/components/motionWorkbench/studioProjectStartup', () => ({ warmMotionProject: mocks.warmMotion }));
+vi.mock('@/sync/storage', () => ({ storage: { getState: () => ({ sessions: new Proxy({}, { get: () => mocks.sessionLoaded ? mocks.session : undefined }) }) }, useMachine: () => mocks.machineReady ? { metadata: {} } : null, useSession: () => mocks.sessionLoaded ? mocks.session : null, useSocketStatus: () => ({ status: mocks.socket }) }));
+vi.mock('@/auth/accountRuntime', () => ({ accountRuntimeCurrent: () => mocks.current, getRuntimeAccountSelection: () => ({ key: 'account', scope: 'scope', generation: String(mocks.generation) }) }));
+vi.mock('@/sync/serverConfig', () => ({ getServerUrl: () => mocks.serverUrl }));
 vi.mock('@/sync/persistence', () => ({
     loadWorkspaceVersionOperations: () => ({}), saveWorkspaceVersionOperations: vi.fn(),
     loadFileWorkspaceUI: () => ({ tabs: mocks.uiTabs, active: mocks.uiTabs[0], open: mocks.uiOpen, width: 430 }), saveFileWorkspaceUI: vi.fn(),
@@ -33,12 +35,14 @@ function Probe() { value = useFileWorkspace()!; return null; }
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 function node() { return <SessionFileWorkspaceProvider sessionId="session"><Probe /></SessionFileWorkspaceProvider>; }
 beforeEach(() => {
+    mocks.generation++; mocks.serverUrl = 'https://fixture.test'; mocks.session.metadata.machineId = 'machine';
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     mocks.machineReady = true; mocks.socket = 'connecting'; mocks.uiOpen = true; mocks.uiTabs = ['/work/方案.md']; mocks.current = true; mocks.sessionLoaded = true; mocks.session.metadata.path = '/work'; mocks.session.agentState.turnStatus = { status: 'completed', turnId: 'initial', updatedAt: 1 };
     mocks.persisted = {}; mocks.references = {}; mocks.reads.mockReset().mockResolvedValue({ content: '# Base', hash: 'base' }); mocks.writes.mockReset().mockResolvedValue({ hash: 'saved' });
     mocks.artifacts.mockReset().mockResolvedValue([]);
     mocks.rightPanelAvailable = true;
     mocks.verifyMotion.mockReset().mockRejectedValue(new Error('fileWorkspace.rootUnavailable'));
+    mocks.warmMotion.mockReset().mockResolvedValue(undefined);
 });
 describe('workspace owner in real session lifecycle', () => {
     it('waits for machine hydration before restoring cached Task files', async () => {
@@ -347,7 +351,7 @@ it('opens named movie projects directly and rejects ungranted external directori
     mocks.socket = 'connected'; let renderer: any;
     await act(async () => { renderer = TestRenderer.create(node()); await tick(); });
     try {
-        await expect(value.openMotionProject!('/elsewhere/private')).rejects.toThrow('fileWorkspace.rootUnavailable');
+        await act(async () => { await expect(value.openMotionProject!('/elsewhere/private')).rejects.toThrow('fileWorkspace.rootUnavailable'); });
         expect(value.motionProjectRequest).toBeUndefined();
         expect(mocks.reads).not.toHaveBeenCalledWith('session', '/elsewhere/private/mh.json', expect.anything());
         await act(async () => { await value.openMotionProject!('/work/影片/'); });
@@ -390,7 +394,139 @@ it('does not open an external film after its workspace owner changes during vali
         await act(async () => { renderer.update(node()); await tick(); });
         await act(async () => { finish('/elsewhere/film'); await opening; });
         expect(value.motionProjectRequest).toBeUndefined();
+        expect(mocks.warmMotion).not.toHaveBeenCalled();
     } finally { await act(async () => { renderer.unmount(); }); }
+});
+
+it('keeps a film opening in its original session while the user visits another conversation', async () => {
+    mocks.socket = 'connected'; mocks.uiTabs = [];
+    let finish!: (path: string) => void;
+    mocks.verifyMotion.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    mocks.warmMotion.mockReturnValueOnce(new Promise(() => {}));
+    const render = (id: string) => <SessionFileWorkspaceProvider sessionId={id}><Probe /></SessionFileWorkspaceProvider>;
+    let renderer: any, opening!: Promise<boolean>;
+    await act(async () => { renderer = TestRenderer.create(render('one')); await tick(); });
+    try {
+        await act(async () => { opening = value.openMotionProject!('/elsewhere/film'); });
+        expect(value.motionProjectOpening).toBe(true);
+        await act(async () => { renderer.update(render('two')); await tick(); });
+        expect(value.motionProjectOpening).toBe(false); expect(value.motionProjectRequest).toBeUndefined();
+        await act(async () => { finish('/elsewhere/film'); expect(await opening).toBe(true); await tick(); });
+        expect(value.motionProjectRequest).toBeUndefined();
+        expect(mocks.warmMotion).toHaveBeenCalledExactlyOnceWith('one', '/elsewhere/film');
+        await act(async () => { renderer.update(render('one')); await tick(); });
+        expect(value.motionProjectOpening).toBe(false);
+        expect(value.motionProjectRequest).toMatchObject({ sessionId: 'one', projectPath: '/elsewhere/film' });
+        expect(mocks.verifyMotion).toHaveBeenCalledTimes(1);
+    } finally { await act(async () => renderer.unmount()); }
+});
+
+it('does not start a cancelled film intent after a pending validation returns', async () => {
+    mocks.socket = 'connected'; mocks.uiTabs = []; let renderer: any, opening!: Promise<boolean>, finish!: (path: string) => void;
+    mocks.verifyMotion.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    await act(async () => { renderer = TestRenderer.create(node()); await tick(); });
+    try {
+        await act(async () => { opening = value.openMotionProject!('/elsewhere/film'); });
+        await act(async () => value.closeMotionProject!());
+        await act(async () => { finish('/elsewhere/film'); expect(await opening).toBe(false); });
+        expect(value.motionProjectRequest).toBeUndefined(); expect(mocks.warmMotion).not.toHaveBeenCalled();
+    } finally { await act(async () => renderer.unmount()); }
+});
+
+it('cancels an old startup on an explicit project switch and waits for close before warming the next project', async () => {
+    mocks.socket = 'connected'; mocks.uiTabs = []; let renderer: any, finish!: () => void, opening!: Promise<boolean>, duplicate!: Promise<boolean>;
+    const close = new Promise<void>(resolve => { finish = resolve; });
+    const cancel = vi.fn(() => close);
+    await act(async () => { renderer = TestRenderer.create(node()); await tick(); });
+    try {
+        await act(async () => { await value.openMotionProject!('/work/one'); });
+        value.registerMotionLeaveGuard!(async () => true, cancel);
+        await act(async () => { expect(await value.prepareLeave!()).toBe(true); });
+        expect(cancel).not.toHaveBeenCalled();
+        await act(async () => { await value.openMotionProject!('/work/one'); });
+        expect(cancel).not.toHaveBeenCalled(); mocks.warmMotion.mockClear();
+        await act(async () => { opening = value.openMotionProject!('/work/two'); });
+        expect(cancel).toHaveBeenCalledTimes(1); expect(value.motionProjectOpening).toBe(true);
+        await act(async () => { duplicate = value.openMotionProject!('/work/two'); });
+        expect(cancel).toHaveBeenCalledTimes(1);
+        expect(mocks.warmMotion).not.toHaveBeenCalled();
+        await act(async () => { finish(); expect(await opening).toBe(true); expect(await duplicate).toBe(true); });
+        expect(mocks.warmMotion).toHaveBeenCalledExactlyOnceWith('session', '/work/two');
+        await act(async () => value.closeMotionProject!());
+        expect(cancel).toHaveBeenCalledTimes(2);
+    } finally { await act(async () => renderer.unmount()); }
+});
+
+it('keeps an explicit switch error visible and does not warm another project when old startup close fails', async () => {
+    mocks.socket = 'connected'; mocks.uiTabs = []; let renderer: any;
+    await act(async () => { renderer = TestRenderer.create(node()); await tick(); });
+    try {
+        await act(async () => { await value.openMotionProject!('/work/one'); });
+        value.registerMotionLeaveGuard!(async () => true, async () => { throw new Error('Close unavailable'); });
+        mocks.warmMotion.mockClear();
+        await act(async () => { await expect(value.openMotionProject!('/work/two')).rejects.toThrow('Close unavailable'); });
+        expect(value.motionProjectOpenError).toBe('Close unavailable'); expect(mocks.warmMotion).not.toHaveBeenCalled();
+    } finally { await act(async () => renderer.unmount()); }
+});
+
+it('restores pending film intent after unmount, deduplicates another click, and clears it on close', async () => {
+    mocks.socket = 'connected'; mocks.uiTabs = [];
+    let finish!: (path: string) => void;
+    mocks.verifyMotion.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    let renderer: any, first!: Promise<boolean>, second!: Promise<boolean>;
+    await act(async () => { renderer = TestRenderer.create(node()); await tick(); });
+    try {
+        await act(async () => { first = value.openMotionProject!('/elsewhere/film'); });
+        await act(async () => { renderer.unmount(); await tick(); });
+        await act(async () => { renderer = TestRenderer.create(node()); await tick(); });
+        expect(value.motionProjectOpening).toBe(true);
+        await act(async () => { second = value.openMotionProject!('/elsewhere/film'); });
+        expect(mocks.verifyMotion).toHaveBeenCalledTimes(1);
+        await act(async () => { finish('/elsewhere/film'); expect(await first).toBe(true); expect(await second).toBe(true); });
+        expect(value.motionProjectRequest?.projectPath).toBe('/elsewhere/film');
+        await act(async () => value.closeMotionProject!());
+        await act(async () => { renderer.unmount(); await tick(); renderer = TestRenderer.create(node()); await tick(); });
+        expect(value.motionProjectRequest).toBeUndefined(); expect(value.motionProjectOpening).toBe(false);
+    } finally { await act(async () => renderer.unmount()); }
+});
+
+it('retains a failed film-open message across remount and lets an explicit click retry', async () => {
+    mocks.socket = 'connected'; mocks.uiTabs = []; let renderer: any;
+    mocks.verifyMotion.mockRejectedValueOnce(new Error('Grant unavailable'));
+    await act(async () => { renderer = TestRenderer.create(node()); await tick(); });
+    try {
+        await act(async () => { await expect(value.openMotionProject!('/elsewhere/film')).rejects.toThrow('Grant unavailable'); });
+        await act(async () => { renderer.unmount(); await tick(); renderer = TestRenderer.create(node()); await tick(); });
+        expect(value.motionProjectOpenError).toBe('Grant unavailable'); expect(value.motionProjectOpening).toBe(false);
+        mocks.verifyMotion.mockResolvedValueOnce('/elsewhere/film');
+        await act(async () => { expect(await value.openMotionProject!('/elsewhere/film')).toBe(true); });
+        expect(value.motionProjectOpenError).toBeUndefined(); expect(value.motionProjectRequest?.projectPath).toBe('/elsewhere/film');
+    } finally { await act(async () => renderer.unmount()); }
+});
+
+it('verifies an expected project identity even when the film is inside the session root', async () => {
+    mocks.socket = 'connected'; mocks.uiTabs = []; let renderer: any;
+    mocks.verifyMotion.mockResolvedValue('/work/film');
+    await act(async () => { renderer = TestRenderer.create(node()); await tick(); });
+    try {
+        await act(async () => { expect(await value.openMotionProject!('/work/film', 'expected-project-id')).toBe(true); });
+        expect(mocks.verifyMotion).toHaveBeenCalledExactlyOnceWith('session', '/work/film', 'expected-project-id');
+        expect(value.motionProjectRequest?.projectPath).toBe('/work/film');
+    } finally { await act(async () => renderer.unmount()); }
+});
+
+it.each(['generation', 'server', 'machine', 'root'] as const)('does not restore a film intent after its %s owner changes', async changed => {
+    mocks.socket = 'connected'; mocks.uiTabs = []; let renderer: any;
+    await act(async () => { renderer = TestRenderer.create(node()); await tick(); });
+    try {
+        await act(async () => { await value.openMotionProject!('/work/film'); });
+        if (changed === 'generation') mocks.generation++;
+        if (changed === 'server') mocks.serverUrl = 'https://another.test';
+        if (changed === 'machine') mocks.session.metadata.machineId = 'another-machine';
+        if (changed === 'root') mocks.session.metadata.path = '/another-root';
+        await act(async () => { renderer.update(node()); await tick(); });
+        expect(value.motionProjectRequest).toBeUndefined(); expect(value.motionProjectOpening).toBe(false);
+    } finally { await act(async () => renderer.unmount()); }
 });
 
 it('does not switch film workspaces when the current editor blocks leaving', async () => {

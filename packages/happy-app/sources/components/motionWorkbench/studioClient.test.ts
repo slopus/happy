@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -20,6 +20,40 @@ const descriptor = (bindingId: string): MotionStudioOpen => ({ bindingId, projec
     state: { document: { revision: 1 } }, assets: [], bundle: { bytes: bytes.length, encoding: 'gzip', sha256: createHash('sha256').update(bytes).digest('hex') } });
 const part = (offset = 0, content = bytes) => ({ offset, totalBytes: content.length, dataBase64: content.toString('base64'), done: true });
 afterEach(() => vi.restoreAllMocks());
+
+function rangeFixture(source: Buffer, images: Buffer[] = []) {
+    type Range = { resourceId: string; offset: number; complete(corrupt?: boolean): void };
+    const pending: Range[] = [], requested: Array<{ resourceId: string; offset: number }> = [];
+    const contentById = new Map(images.map(image => ['asset:' + digest(image), image]));
+    let holding = true, inFlight = 0, peak = 0;
+    const rpc = rpcFixture(async (method, input) => {
+        if (method === 'motionWorkbenchOpen') return {
+            ...descriptor(MotionWorkbenchRequests.motionWorkbenchOpen.parse(input).bindingId!),
+            bundle: { bytes: source.length, encoding: 'gzip', sha256: digest(source) },
+            assets: images.map(image => ({ id: digest(image), mime: 'image/png', bytes: image.length })),
+        };
+        if (method === 'motionWorkbenchClose') return { closed: true };
+        if (method !== 'motionWorkbenchResource') throw new Error('Unexpected request');
+        const { resourceId, offset } = MotionWorkbenchRequests.motionWorkbenchResource.parse(input);
+        const content = resourceId === 'bundle' ? source : contentById.get(resourceId)!;
+        const response = { offset, totalBytes: content.length, dataBase64: content.subarray(offset, offset + 256 * 1024).toString('base64'), done: offset + 256 * 1024 >= content.length };
+        requested.push({ resourceId, offset });
+        // Let a small bundle finish so a test can hold only asset ranges.
+        if (!holding || (resourceId === 'bundle' && source.length < 256 * 1024)) return response;
+        peak = Math.max(peak, ++inFlight);
+        return new Promise(resolve => {
+            const range: Range = { resourceId, offset, complete(corrupt = false) {
+                const index = pending.indexOf(range); if (index === -1) return;
+                pending.splice(index, 1); inFlight--;
+                resolve(corrupt ? { ...response, offset: offset + 1 } : response);
+            } };
+            pending.push(range);
+        });
+    });
+    return { rpc, pending, requested, peak: () => peak,
+        release() { holding = false; for (const range of [...pending].reverse()) range.complete(); },
+    };
+}
 
 function warmFixture() {
     const cache = createStudioResourceCache();
@@ -54,6 +88,58 @@ function warmFixture() {
 }
 
 describe('isolated motion resource client', () => {
+    it('downloads several ranges of one bundle concurrently and assembles out-of-order replies', async () => {
+        const large = { ...bundle, script: randomBytes(1600 * 1024).toString('base64') };
+        const fixture = rangeFixture(gzipSync(JSON.stringify(large)));
+        const client = createStudioClient('session', () => true, fixture.rpc);
+        const opening = client.open('.');
+        try {
+            await vi.waitFor(() => expect(fixture.pending).toHaveLength(4));
+            expect(fixture.pending.map(range => range.offset)).toEqual([0, 262144, 524288, 786432]);
+        } finally { fixture.release(); }
+        const opened = await opening;
+        expect(opened.bundle).toEqual(large); expect(fixture.peak()).toBe(4);
+        await client.close();
+    });
+    it('primes a cold native asset once before requesting its remaining ranges concurrently', async () => {
+        const fixture = rangeFixture(bytes, [Buffer.alloc(6 * 262144, 7)]);
+        const client = createStudioClient('session', () => true, fixture.rpc);
+        const opening = client.open('/owned/project');
+        try {
+            await vi.waitFor(() => expect(fixture.pending.length).toBeGreaterThan(0));
+            expect(fixture.pending.map(range => range.offset)).toEqual([0]);
+            fixture.pending[0].complete();
+            await vi.waitFor(() => expect(fixture.pending).toHaveLength(4));
+            expect(fixture.pending.map(range => range.offset)).toEqual([262144, 524288, 786432, 1048576]);
+        } finally { fixture.release(); await opening; await client.close(); }
+    });
+    it('shares a bounded range budget across concurrent assets without losing any bytes', async () => {
+        const images = Array.from({ length: 5 }, (_, index) => Buffer.alloc(300 * 1024 + index, index + 1));
+        const fixture = rangeFixture(bytes, images);
+        const client = createStudioClient('session', () => true, fixture.rpc);
+        const opening = client.open('.');
+        try { await vi.waitFor(() => expect(fixture.pending).toHaveLength(4)); }
+        finally { fixture.release(); }
+        const opened = await opening;
+        expect(fixture.peak()).toBe(4);
+        expect(opened.assets.map(asset => Buffer.from(asset.bytes))).toEqual(images);
+        await client.close();
+    });
+    it('stops queued ranges after a corrupt parallel reply and never returns partial content', async () => {
+        const large = gzipSync(JSON.stringify({ ...bundle, script: randomBytes(1600 * 1024).toString('base64') }));
+        const fixture = rangeFixture(large);
+        const client = createStudioClient('session', () => true, fixture.rpc);
+        const opening = client.open('.');
+        const result = opening.then(() => undefined, error => error as Error);
+        try {
+            await vi.waitFor(() => expect(fixture.pending).toHaveLength(4));
+            fixture.pending[0].complete(true);
+            expect(await result).toMatchObject({ message: 'Invalid editor resource chunk' });
+        } finally { fixture.release(); }
+        await Promise.resolve(); await Promise.resolve();
+        expect(fixture.requested).toHaveLength(4);
+        await client.close();
+    });
     it('decodes verified content as data and releases the exact planned owner', async () => {
         const closed: unknown[] = [];
         const client = createStudioClient('session', () => true, rpcFixture(async (method, input) => {

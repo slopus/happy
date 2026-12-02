@@ -18,19 +18,13 @@ import { machineSpawnNewSession } from '@/sync/ops';
 import { sync } from '@/sync/sync';
 import { linkMotionProject } from './motionArtifactLinks.web';
 import { MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, type MotionWorkbenchSnapshot } from '@slopus/happy-wire';
-import { createStudioClient, motionStudioFrameHtml, type StudioAssetBytes } from './studioClient.web';
+import { motionStudioFrameHtml, type createStudioClient, type StudioAssetBytes } from './studioClient.web';
+import { attachMotionProjectStartup, motionStudioStorageKey, resourceOwnerOf } from './studioProjectStartup.web';
 import type { MotionWorkbenchHandle, MotionWorkbenchProps } from './types';
 
 const operationMessage = z.object({ id: z.number().int().positive().safe(), type: z.enum(['state', 'operation']), input: z.unknown() });
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 const liveOwners = new Map<string, object>();
-const resourceOwnerOf = (sessionId: string) => {
-    const account = getRuntimeAccountSelection(), metadata = storage.getState().sessions[sessionId]?.metadata;
-    return account && metadata?.machineId && metadata.path ? {
-        serverUrl: getServerUrl(), accountKey: account.key, accountScope: account.scope, accountGeneration: account.generation,
-        machineId: metadata.machineId, sessionRoot: metadata.path,
-    } : undefined;
-};
 
 export const MotionWorkbench = React.forwardRef<MotionWorkbenchHandle, MotionWorkbenchProps>(function MotionWorkbench(props, ref) {
     const [revision, setRevision] = React.useState(0);
@@ -101,14 +95,15 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
     const license = React.useRef('');
     const channelNonce = React.useRef('');
     const connectFrameRef = React.useRef<(incoming: MessagePort) => void>(() => {});
-    const storagePrefix = 'paws.motion.' + JSON.stringify([getServerUrl(), getRuntimeAccountSelection()?.key ?? 'legacy', sessionId]) + ':';
-    const storageKey = storagePrefix + projectPath;
+    const storageKey = motionStudioStorageKey(sessionId, projectPath);
     const resourceOwner = JSON.stringify(resourceOwnerOf(sessionId));
     const viewStorageKey = 'paws.motion.view.' + JSON.stringify([getServerUrl(), getRuntimeAccountSelection()?.key, session?.metadata?.machineId, projectPath]);
     const iframe = React.useRef<HTMLIFrameElement>(null);
     const port = React.useRef<MessagePort | null>(null);
     const initial = React.useRef<{ state: Record<string, unknown>; assets: StudioAssetBytes[] } | null>(null);
     const client = React.useRef<ReturnType<typeof createStudioClient> | null>(null);
+    const startup = React.useRef<{ cancel(): Promise<void> } | null>(null);
+    const cancelStartup = React.useCallback(() => startup.current?.cancel() ?? Promise.resolve(), []);
     const owner = React.useRef<object | null>(null);
     const controls = React.useRef(new Map<number, { resolve(value: boolean): void; timer: ReturnType<typeof setTimeout> }>());
     const controlSequence = React.useRef(0);
@@ -144,28 +139,20 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
         liveOwners.set(storageKey, token);
         if (!globalThis.crypto?.randomUUID || !globalThis.crypto.subtle) { setPhase('error'); setError(t('motionWorkbench.unavailable')); liveOwners.delete(storageKey); return; }
         channelNonce.current = crypto.randomUUID();
-        const scope = resourceOwnerOf(sessionId);
-        const next = createStudioClient(sessionId, current, motionWorkbenchRequest, { cacheScope: scope && {
-            ...scope, isCurrent: () => accountRuntimeCurrent() && JSON.stringify(resourceOwnerOf(sessionId)) === resourceOwner,
-        } }); client.current = next;
+        let lease: ReturnType<typeof attachMotionProjectStartup>;
+        try { lease = attachMotionProjectStartup(sessionId, projectPath); } catch (failure) {
+            liveOwners.delete(storageKey);
+            setError(messageOf(failure)); setPhase('error');
+            return () => { if (owner.current === token) owner.current = null; };
+        }
+        client.current = lease.client; startup.current = lease;
         const ready = (event: MessageEvent) => {
             if (!current() || event.source !== iframe.current?.contentWindow || event.data?.type !== 'paws-motion-frame-ready' || event.data.nonce !== channelNonce.current || event.ports.length !== 1) return;
             connectFrameRef.current(event.ports[0]);
         };
         window.addEventListener('message', ready);
         void (async () => {
-            // React StrictMode can clean up before this microtask; do not open a duplicate sidecar.
-            await Promise.resolve(); if (!current()) return;
-            const stale = Array.from({ length: sessionStorage.length }, (_, index) => sessionStorage.key(index)).filter((key): key is string => !!key && key.startsWith(storagePrefix));
-            for (const key of stale) {
-                if (key !== storageKey && liveOwners.has(key)) continue;
-                const old = sessionStorage.getItem(key);
-                if (old && z.string().uuid().safeParse(old).success) await motionWorkbenchRequest(sessionId, 'motionWorkbenchClose', { bindingId: old });
-                if (!current()) return;
-                if (sessionStorage.getItem(key) === old) sessionStorage.removeItem(key);
-            }
-            sessionStorage.setItem(storageKey, next.getBindingId());
-            const result = await next.open(projectPath);
+            const result = await lease.result;
             if (!current()) return;
             acceptTitle(result.descriptor.state);
             initial.current = { state: result.descriptor.state, assets: result.assets };
@@ -179,9 +166,10 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
             port.current?.postMessage({ type: 'dispose' }); port.current?.close(); port.current = null;
             for (const control of controls.current.values()) { clearTimeout(control.timer); control.resolve(false); }
             controls.current.clear(); initial.current = null;
-            void next.close().then(closed => { if (closed) { try { if (sessionStorage.getItem(storageKey) === next.getBindingId()) sessionStorage.removeItem(storageKey); } catch { /* Preserve a failed cleanup key for the next explicit open. */ } } });
+            if (startup.current === lease) startup.current = null;
+            lease.detach();
         };
-    }, [sessionId, projectPath, storagePrefix, storageKey, resourceOwner, acceptTitle]);
+    }, [sessionId, projectPath, storageKey, resourceOwner, acceptTitle]);
 
     const connectFrame = React.useCallback((incoming: MessagePort) => {
         const frame = iframe.current?.contentWindow, data = initial.current;
@@ -251,7 +239,7 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
         finally { reloading.current = false; }
     }, [prepareClose, onReload]);
     reloadRef.current = reload;
-    React.useImperativeHandle(ref, () => ({ prepareClose }), [prepareClose]);
+    React.useImperativeHandle(ref, () => ({ prepareClose, cancelStartup }), [prepareClose, cancelStartup]);
     const machineBinding = getMotionWorkbenchBindingMachine(sessionId, bindingId);
     const machineCapability = MotionMachineCapabilitySchema.safeParse(machine?.metadata?.motionWorkbench);
     const machineChanges = machineBinding && machineBinding.machineId === session?.metadata?.machineId
@@ -431,11 +419,15 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
             <Text numberOfLines={1} style={{ flex: 1, color: theme.colors.text, fontSize: 13 }}>{projectTitle ? `${projectTitle} · ` : ''}{t('motionWorkbench.title')}</Text>
             {queued && <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.textSecondary, fontSize: 12 }}>{t('motionWorkbench.queued')}</Text>}
             {sourceChanged && <Button label={t('motionWorkbench.reopen')} testID="motion-reopen" disabled={working} onPress={() => { void reload(); }} />}
+            {phase === 'error' && <Button label={t('common.retry')} testID="motion-startup-retry" disabled={working || !connected} onPress={() => { void reload(); }} />}
             <Button label={t('motionWorkbench.annotations')} testID="motion-review-open" disabled={phase !== 'ready' || working || !connected} onPress={() => { void loadReview(); }} />
             <Button label={t('motionWorkbench.export')} icon="download-outline" disabled={phase !== 'ready' || working || !connected || sourceChanged || !targetId} onPress={() => { void exportWithAi(); }} />
             <Button label={t('motionWorkbench.license')} icon="information-circle-outline" compact disabled={phase !== 'ready'} onPress={downloadLicense} />
             <Button label={t('fileWorkspace.refresh')} compact icon="refresh-outline" disabled={phase !== 'ready' || !connected} onPress={() => port.current?.postMessage({ type: 'refresh' })} />
-            <Button label={t('fileWorkspace.close')} compact icon="close-outline" onPress={() => { void prepareClose().then(ready => { if (ready) onClose(); }); }} />
+            <Button label={t('fileWorkspace.close')} compact icon="close-outline" onPress={() => {
+                void prepareClose().then(async ready => { if (ready) { await cancelStartup(); onClose(); } })
+                    .catch(failure => { if (owner.current) { setError(messageOf(failure)); setPhase('error'); } });
+            }} />
         </View>
         {!connected && <Text accessibilityLiveRegion="polite" style={{ padding: 8, color: theme.colors.textSecondary }}>{t('motionWorkbench.offline')}</Text>}
         {!!error && <Text accessibilityRole="alert" selectable style={{ padding: 8, color: theme.colors.textDestructive }}>{error}</Text>}

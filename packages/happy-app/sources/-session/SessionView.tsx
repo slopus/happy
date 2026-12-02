@@ -913,9 +913,24 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const directMotionRef = React.useRef<MotionWorkbenchHandle | null>(null);
     const activeDirectMotion = React.useRef(directMotionProject);
     activeDirectMotion.current = directMotionProject;
+    const closeDirectMotionProject = React.useCallback(async () => {
+        const closingRequest = activeDirectMotion.current;
+        try {
+            await directMotionRef.current?.cancelStartup?.();
+            if (activeDirectMotion.current !== closingRequest) return false;
+            fileWorkspace?.closeMotionProject?.();
+            return true;
+        } catch (error) {
+            Modal.alert(t('motionWorkbench.title'), error instanceof Error ? error.message : String(error));
+            return false;
+        }
+    }, [fileWorkspace?.closeMotionProject]);
     React.useEffect(() => {
         if (!directMotionProject) return;
-        return fileWorkspace?.registerMotionLeaveGuard?.(() => directMotionRef.current?.prepareClose() ?? Promise.resolve(true));
+        return fileWorkspace?.registerMotionLeaveGuard?.(
+            () => directMotionRef.current?.prepareClose() ?? Promise.resolve(true),
+            () => directMotionRef.current?.cancelStartup?.(),
+        );
     }, [directMotionProject?.id, directMotionProject?.projectPath, fileWorkspace?.registerMotionLeaveGuard]);
     const desktopRightPanelPresentation = getDesktopRightPanelPresentation({
         available: desktopRightPanelAvailable,
@@ -1295,9 +1310,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                 if (desktopRightPanelAvailable) {
                     if (showDesktopRightPanel) {
                         if (directMotionProject) {
-                            void (fileWorkspace?.prepareLeave?.() ?? Promise.resolve(true)).then(ready => {
-                                if (!ready) return;
-                                fileWorkspace?.closeMotionProject?.();
+                            void (fileWorkspace?.prepareLeave?.() ?? Promise.resolve(true)).then(async ready => {
+                                if (!ready || !await closeDirectMotionProject()) return;
                                 subagentInspector?.close();
                                 setDesktopRightPanelCollapsed(true);
                             });
@@ -1570,9 +1584,9 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         : null;
     if (props.embedded) {
         const delegatedPanel = subagentSelection?.kind === 'role-detail' || subagentSelection?.kind === 'agent-roles' || subagentSelection?.kind === 'delegated-task';
-        const closeMotion = () => {
+        const closeMotion = async () => {
             if (!directMotionProject || activeDirectMotion.current !== directMotionProject) return;
-            fileWorkspace?.closeMotionProject?.();
+            if (!await closeDirectMotionProject()) return;
             subagentInspector?.close();
         };
         const panel = directMotionProject ? <MotionWorkbench ref={directMotionRef} sessionId={sessionId}
@@ -1597,7 +1611,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
             sessionId={sessionId}
             projectPath={directMotionProject.projectPath}
             visible
-            onClose={() => { fileWorkspace?.closeMotionProject?.(); setRightDrawerOpen(false); }}
+            onClose={async () => { if (await closeDirectMotionProject()) setRightDrawerOpen(false); }}
         /> : subagentSelection ? inspectorPanel : (
             <SessionRightPanelContent
                 composerHandleRef={sessionComposerHandleRef}
@@ -1615,9 +1629,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                 onOpenChange={(nextOpen) => {
                     if (nextOpen) setInfoPanelOpen(false);
                     if (!nextOpen && directMotionProject) {
-                        void (fileWorkspace?.prepareLeave?.() ?? Promise.resolve(true)).then(ready => {
-                            if (!ready) return;
-                            fileWorkspace?.closeMotionProject?.();
+                        void (fileWorkspace?.prepareLeave?.() ?? Promise.resolve(true)).then(async ready => {
+                            if (!ready || !await closeDirectMotionProject()) return;
                             subagentInspector?.close();
                             setRightDrawerOpen(false);
                         });
@@ -1767,7 +1780,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                             sessionId={sessionId}
                             projectPath={directMotionProject.projectPath}
                             visible
-                            onClose={() => { fileWorkspace?.closeMotionProject?.(); setRightDrawerOpen(false); }}
+                            onClose={async () => { if (await closeDirectMotionProject()) setRightDrawerOpen(false); }}
                         />
                     </DesktopRightPanelFrame> : subagentSelection ? <DesktopRightPanelFrame surfaceColor={desktopPaneSurface} panelLabel={compactPanelLabel}>{inspectorPanel}</DesktopRightPanelFrame> : <DesktopRightPanel
                         activeTab={desktopPanelMode}

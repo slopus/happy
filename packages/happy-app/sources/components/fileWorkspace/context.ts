@@ -21,10 +21,12 @@ export type FileWorkspaceContextValue = {
     requestMotionAssociation?: () => void;
     consumeMotionAssociationRequest?: (id: number) => boolean;
     motionAssociationRequest?: { id: number; sessionId: string };
-    openMotionProject?: (projectPath: string) => Promise<boolean>;
+    openMotionProject?: (projectPath: string, expectedProjectId?: string) => Promise<boolean>;
     motionProjectRequest?: MotionProjectRequest;
+    motionProjectOpening?: boolean;
+    motionProjectOpenError?: string;
     closeMotionProject?: () => void;
-    registerMotionLeaveGuard?: (guard: () => Promise<boolean>) => () => void;
+    registerMotionLeaveGuard?: (guard: () => Promise<boolean>, cancelStartup?: () => Promise<void> | void) => () => void;
     prepareLeave?: () => Promise<boolean>;
     chatWidth: number; chatWidthCustomized?: boolean; setChatWidth: (width: number) => void;
     maximized: boolean; setMaximized: (value: boolean) => void;

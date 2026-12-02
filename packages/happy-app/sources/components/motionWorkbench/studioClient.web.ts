@@ -14,6 +14,8 @@ export type StudioCacheScope = {
 type StudioClientOptions = { cacheScope?: StudioCacheScope; resourceCache?: StudioResourceCache };
 const bundleSchema = z.object({ script: z.string().min(1), css: z.string(), licenseText: z.string(), runtimeVersion: z.literal('0.1.8') });
 const nativeAssetSchema = z.object({ reference: z.object({ $asset: z.string() }), mime: z.string(), bytes: z.number() });
+const CHUNK_BYTES = 256 * 1024;
+const MAX_RESOURCE_REQUESTS = 4;
 const bufferOf = (bytes: Uint8Array): ArrayBuffer => { const buffer = new ArrayBuffer(bytes.length); new Uint8Array(buffer).set(bytes); return buffer; };
 async function hash(bytes: Uint8Array): Promise<string> {
     return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bufferOf(bytes))), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -30,6 +32,17 @@ export function createStudioClient(sessionId: string, isCurrent: () => boolean, 
         if (options.cacheScope && !options.cacheScope.isCurrent()) { cached?.invalidate(); throw new Error('Motion project owner changed'); }
         if (closed || !isCurrent()) throw new Error('Motion project owner changed');
     };
+    let resourceRequests = 0;
+    const resourceWaiters: Array<() => void> = [];
+    async function withResourceSlot(work: () => Promise<void>) {
+        if (resourceRequests < MAX_RESOURCE_REQUESTS) resourceRequests++;
+        else await new Promise<void>(resolve => resourceWaiters.push(resolve));
+        try { await work(); }
+        finally {
+            const next = resourceWaiters.shift();
+            if (next) next(); else resourceRequests--;
+        }
+    }
     async function resource(resourceId: string, bytes: number, expectedHash: string, mediaType: string): Promise<Uint8Array> {
         active();
         if (!descriptor || bytes < 0 || bytes > 64 * 1024 * 1024) throw new Error('Invalid editor resource');
@@ -42,16 +55,32 @@ export function createStudioClient(sessionId: string, isCurrent: () => boolean, 
             cached?.remove(resourceKey);
         }
         const output = new Uint8Array(bytes);
-        // Known content length bounds this transfer. There are no status queries or retries.
-        for (let offset = 0; offset < bytes;) {
-            active();
-            const chunk = await rpc(sessionId, 'motionWorkbenchResource', { bindingId: descriptor.bindingId, resourceId, offset });
-            active();
-            const decoded = Uint8Array.from(atob(chunk.dataBase64), character => character.charCodeAt(0));
-            if (chunk.offset !== offset || chunk.totalBytes !== bytes || decoded.length === 0 || decoded.length > 256 * 1024 || offset + decoded.length > bytes
-                || chunk.done !== (offset + decoded.length === bytes)) throw new Error('Invalid editor resource chunk');
-            output.set(decoded, offset); offset += decoded.length;
-        }
+        let nextOffset = 0, failed = false;
+        const transfer = (offset: number) => withResourceSlot(async () => {
+            if (failed) return;
+            try {
+                active();
+                const chunk = await rpc(sessionId, 'motionWorkbenchResource', { bindingId: descriptor!.bindingId, resourceId, offset });
+                active();
+                if (failed) return;
+                const decoded = Uint8Array.from(atob(chunk.dataBase64), character => character.charCodeAt(0));
+                if (chunk.offset !== offset || chunk.totalBytes !== bytes || decoded.length !== Math.min(CHUNK_BYTES, bytes - offset)
+                    || chunk.done !== (offset + decoded.length === bytes)) throw new Error('Invalid editor resource chunk');
+                output.set(decoded, offset);
+            } catch (error) { failed = true; throw error; }
+        });
+        // The execution host fills its whole-asset cache on the first range.
+        // Wait for that range so older hosts do not read/hash the same cold asset four times.
+        if (resourceId !== 'bundle' && bytes > 0) { await transfer(0); nextOffset = CHUNK_BYTES; }
+        // Fixed native ranges can arrive out of order. All assets share one request budget.
+        // Known content length bounds this transfer; there are no status queries or retries.
+        await Promise.all(Array.from({ length: Math.min(MAX_RESOURCE_REQUESTS, Math.ceil(bytes / CHUNK_BYTES)) }, async () => {
+            for (;;) {
+                const offset = nextOffset; nextOffset += CHUNK_BYTES;
+                if (failed || offset >= bytes) return;
+                await transfer(offset);
+            }
+        }));
         if (await hash(output) !== expectedHash) throw new Error('Editor resource integrity failed');
         active(); cached?.putVerified(resourceKey, output);
         return output;

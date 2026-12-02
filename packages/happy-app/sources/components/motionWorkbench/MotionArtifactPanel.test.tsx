@@ -37,7 +37,7 @@ it.each(['summary', 'library'] as const)('does not scan or associate an ordinary
  await act(async () => button('motion-artifacts-open').props.onPress()); expect(button('motion-candidate:' + movie.projectId)).toBeDefined(); expect(state.link).not.toHaveBeenCalled(); expect(state.open).not.toHaveBeenCalled();
 });
 it('opens a verified candidate without selecting or associating it', async () => {
- await library(); await act(async () => button('motion-candidate-open:' + movie.projectId).props.onPress()); expect(state.open).toHaveBeenCalledExactlyOnceWith(movie.projectPath); expect(state.link).not.toHaveBeenCalled(); expect(state.setReference).not.toHaveBeenCalled();
+ await library(); state.rpc.mockClear(); await act(async () => button('motion-candidate-open:' + movie.projectId).props.onPress()); expect(state.open).toHaveBeenCalledExactlyOnceWith(movie.projectPath, movie.projectId); expect(state.rpc).not.toHaveBeenCalled(); expect(state.link).not.toHaveBeenCalled(); expect(state.setReference).not.toHaveBeenCalled();
 });
 it('labels the open action as the direct film workspace entry', async () => {
  await library(); expect(button('motion-candidate-open:' + movie.projectId).props.label).toBe('打开影片工程机');
@@ -68,9 +68,21 @@ it('unlinks after confirmation and clears only the matching current target', asy
  state.session.metadata.motionProjectLinks = [linked]; await mount(); await act(async () => button('motion-artifact-unlink:' + movie.projectId).props.onPress()); expect(state.unlink).toHaveBeenCalledExactlyOnceWith('session', movie.projectId); expect(state.open).not.toHaveBeenCalled();
  const update = state.setReference.mock.calls[0][0]; expect(update({ motion: { projectId: movie.projectId } })).toBeNull(); const other = { motion: { projectId: 'c'.repeat(64) } }; expect(update(other)).toBe(other);
 });
-it('does not open after its conversation changes during validation', async () => {
- await library(); let finish!: (value: unknown) => void; state.rpc.mockReturnValueOnce(new Promise(done => { finish = done; })); act(() => { button('motion-candidate-open:' + movie.projectId).props.onPress(); });
- state.sessionId = 'other'; await act(async () => renderer.update(<MotionArtifactPanel sessionId="other" />)); await act(async () => { finish(movie); }); expect(state.open).not.toHaveBeenCalled();
+it('hands off startup immediately and ignores its old completion in another conversation', async () => {
+ await library(); let finish!: (value: boolean) => void; state.open.mockReturnValueOnce(new Promise(done => { finish = done; })); act(() => { button('motion-candidate-open:' + movie.projectId).props.onPress(); });
+ expect(state.open).toHaveBeenCalledExactlyOnceWith(movie.projectPath, movie.projectId);
+ state.sessionId = 'other'; await act(async () => renderer.update(<MotionArtifactPanel sessionId="other" />)); await act(async () => { finish(true); }); expect(state.open).toHaveBeenCalledTimes(1);
+ expect(button('motion-artifacts-open').props.expanded).toBe(false);
+});
+it('shows startup feedback immediately on a linked film before validation finishes', async () => {
+ state.session.metadata.motionProjectLinks = [linked]; await mount();
+ let finish!: (value: boolean) => void; state.open.mockReturnValueOnce(new Promise(done => { finish = done; }));
+ await act(async () => { button('motion-artifact-open:' + movie.projectId).props.onPress(); });
+ expect(renderer.root.findAllByType('ActivityIndicator')).toHaveLength(1);
+ expect(JSON.stringify(renderer.toJSON())).toContain('motionWorkbench.loading');
+ expect(button('motion-artifact-open:' + movie.projectId).props.disabled).toBe(true);
+ await act(async () => finish(true));
+ expect(renderer.root.findAllByType('ActivityIndicator')).toHaveLength(0);
 });
 it('disables the generic entry while the execution session is offline', async () => { state.online = false; await mount(); expect(button('motion-artifacts-open').props.disabled).toBe(true); expect(state.rpc).not.toHaveBeenCalled(); });
 

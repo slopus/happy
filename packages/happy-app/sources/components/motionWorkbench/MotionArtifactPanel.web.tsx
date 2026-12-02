@@ -43,6 +43,7 @@ export function MotionArtifactPanel({ sessionId, mode = 'summary', onCreateProje
     const scopeRef = React.useRef(scope); scopeRef.current = scope;
     const mounted = React.useRef(false), sequence = React.useRef(0), working = React.useRef(false);
     const [open, setOpen] = React.useState(false), [busy, setBusy] = React.useState(false);
+    const [openingFilm, setOpeningFilm] = React.useState(false);
     const [error, setError] = React.useState(''), [notice, setNotice] = React.useState('');
     const [query, setQuery] = React.useState('');
     const [projectPath, setProjectPath] = React.useState('');
@@ -65,15 +66,15 @@ export function MotionArtifactPanel({ sessionId, mode = 'summary', onCreateProje
         && scopeRef.current === owner && accountRuntimeCurrent();
     React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; sequence.current++; }; }, []);
     React.useEffect(() => {
-        sequence.current++; working.current = false; setOpen(false); setBusy(false); setError(''); setNotice(''); setQuery(''); setProjectPath(''); setProjects([]); setTruncated(false);
+        sequence.current++; working.current = false; setOpen(false); setBusy(false); setOpeningFilm(false); setError(''); setNotice(''); setQuery(''); setProjectPath(''); setProjects([]); setTruncated(false);
     }, [scope]);
-    const perform = async (operation: (id: number, owner: string) => Promise<void>) => {
+    const perform = async (operation: (id: number, owner: string) => Promise<void>, film = false) => {
         if (working.current || !connectedRef.current || !accountRuntimeCurrent()) return;
-        working.current = true; setBusy(true); setError(''); setNotice('');
+        working.current = true; setBusy(true); setOpeningFilm(film); setError(''); setNotice('');
         const id = ++sequence.current, owner = scope;
         try { await operation(id, owner); }
         catch (failure) { if (current(id, owner)) setError(errorMessage(failure)); }
-        finally { if (current(id, owner)) { working.current = false; setBusy(false); } }
+        finally { if (current(id, owner)) { working.current = false; setBusy(false); setOpeningFilm(false); } }
     };
     const load = () => perform(async (id, owner) => {
         const result = await motionWorkbenchRequest(sessionId, 'motionWorkbenchList', {});
@@ -97,20 +98,18 @@ export function MotionArtifactPanel({ sessionId, mode = 'summary', onCreateProje
     }, [workspace?.motionAssociationRequest, sessionId, scope, mode]);
     // The film drawer also works when the persistent desktop file panel is unavailable.
     if (!workspace || workspace.readOnly || !sessionId || !root || !workspace.openMotionProject) return null;
-    const close = () => { sequence.current++; working.current = false; setOpen(false); setBusy(false); setError(''); };
+    const close = () => { sequence.current++; working.current = false; setOpen(false); setBusy(false); setOpeningFilm(false); setError(''); };
     const openLibrary = () => { setOpen(true); void load(); };
     const openProject = (project: Pick<MotionProject, 'projectId' | 'projectPath' | 'title'>) => perform(async (id, owner) => {
-        const verified = await motionWorkbenchRequest(sessionId, 'motionWorkbenchRegister', { projectPath: project.projectPath });
-        if (!current(id, owner) || !connectedRef.current) return;
-        if (verified.projectId !== project.projectId) throw new Error(copy('工程身份已变化，请刷新列表。', 'The project identity changed. Refresh the list.'));
-        const opened = await workspaceRef.current?.openMotionProject?.(verified.projectPath);
+        // The workspace owns validation and startup so navigation cannot discard the request.
+        const opened = await workspaceRef.current?.openMotionProject?.(project.projectPath, project.projectId);
         if (!current(id, owner)) return;
         if (opened === false) {
             setNotice(copy('当前影片工作台有未保存内容，已取消切换。', 'The current film workspace has unsaved changes, so the switch was cancelled.'));
             return;
         }
         setOpen(false);
-    });
+    }, true);
     const link = (project: MotionProject) => perform(async (id, owner) => {
         const external = !resolveSessionFilePath(filePath(project.projectPath), session?.metadata?.path ?? root)?.withinSessionRoot;
         const verified = await motionWorkbenchRequest(sessionId, 'motionWorkbenchRegister', { projectPath: project.projectPath, ...(external ? { allowExternal: true as const } : {}) });
@@ -167,8 +166,13 @@ export function MotionArtifactPanel({ sessionId, mode = 'summary', onCreateProje
         onCreateProject();
     };
     const statusContent = <>
+        {(busy || workspace.motionProjectOpening) && <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <ActivityIndicator color={theme.colors.textSecondary} />
+            <Text style={{ fontSize: 12, color: theme.colors.textSecondary }}>{t(openingFilm || workspace.motionProjectOpening ? 'motionWorkbench.loading' : 'common.loading')}</Text>
+        </View>}
         {!connected && <Text accessibilityLiveRegion="polite" style={{ fontSize: 12, color: theme.colors.textSecondary }}>{t('motionWorkbench.offline')}</Text>}
         {!!error && <Text accessibilityRole="alert" selectable style={{ fontSize: 12, color: theme.colors.textDestructive }}>{error}</Text>}
+        {!error && !!workspace.motionProjectOpenError && <Text accessibilityRole="alert" selectable style={{ fontSize: 12, color: theme.colors.textDestructive }}>{workspace.motionProjectOpenError}</Text>}
         {!!notice && <Text accessibilityLiveRegion="polite" style={{ fontSize: 12, color: theme.colors.textSecondary }}>{notice}</Text>}
     </>;
     const filtered = candidates.projects.filter(project => `${project.title}\n${project.projectPath}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
@@ -179,7 +183,6 @@ export function MotionArtifactPanel({ sessionId, mode = 'summary', onCreateProje
         <Button label={copy('授权并关联此工程', 'Grant access and associate project')} icon="link-outline" disabled={busy || !connected || !projectPath.trim()} testID="motion-artifacts-associate-path" onPress={() => { void associatePath(); }} />
         <TextInput accessibilityLabel={t('motionWorkbench.searchProjects')} placeholder={t('motionWorkbench.searchProjects')} value={query} onChangeText={setQuery}
             placeholderTextColor={theme.colors.input.placeholder} style={{ ...Typography.default(), padding: 10, borderRadius: 8, backgroundColor: theme.colors.input.background, color: theme.colors.input.text, borderWidth: 1, borderColor: theme.colors.divider }} />
-        {busy && <ActivityIndicator color={theme.colors.textSecondary} />}
         <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 8 }}>
             {filtered.map(project => {
                 const associated = links.some(value => value.projectId === project.projectId);
