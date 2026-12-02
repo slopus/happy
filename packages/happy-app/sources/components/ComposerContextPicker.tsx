@@ -9,7 +9,7 @@ import { usePlugins } from '@/hooks/usePlugins';
 import { getSessionName } from '@/utils/sessionUtils';
 import { resolvePluginText } from './plugins/pluginText';
 import { searchFiles, type FileItem } from '@/sync/suggestionFile';
-import { t } from '@/text';
+import { getCurrentLanguage, t } from '@/text';
 import type { KeyPressEvent } from './MultiTextInput';
 import type { DelegationRole } from '@slopus/happy-wire';
 import { CodingAgentIcon } from './codingAgents/CodingAgentIcon';
@@ -22,6 +22,7 @@ type Props = {
     ownerRef?: React.RefObject<View | null>;
     sessionId?: string;
     canManageRoles?: boolean;
+    canAssociateMotionProject?: boolean;
     onSelect: (item: ContextItem) => void;
     onPickFiles?: () => void;
     onClose: (restoreFocus?: boolean) => void;
@@ -97,6 +98,7 @@ export const ComposerContextPicker = React.forwardRef<ComposerContextPickerHandl
     const items = React.useMemo(() => {
         const all: ContextItem[] = [];
         if (props.onPickFiles) all.push({ id: 'upload', category: 'files', title: t('composerContext.files'), detail: t('composerContext.uploadHint'), text: '', icon: 'attach-outline', action: 'upload' });
+        if (Platform.OS === 'web' && props.sessionId && props.canAssociateMotionProject) all.push({ id: 'associate-motion-project', category: 'files', title: getCurrentLanguage().startsWith('zh') ? '关联影片工程' : 'Associate film project', detail: '', text: '', icon: 'film-outline', action: 'associate-motion-project' });
         all.push(...files.map(file => ({ id: `file:${file.fullPath}`, category: 'files' as const, title: file.fileName, detail: file.filePath, text: `@${file.fullPath}`, icon: file.fileType === 'folder' ? 'folder-outline' as const : 'document-text-outline' as const })));
         // Keep management reachable even for accounts with many saved roles.
         all.push(...filterContextItems(roleItems, 'agents', props.query).slice(0, props.query.trim() ? 20 : 8));
@@ -110,7 +112,7 @@ export const ComposerContextPicker = React.forwardRef<ComposerContextPickerHandl
         }
         all.push(...sessionItems);
         return filterContextItems(all, 'all', props.query).slice(0, props.query.trim() ? 60 : 30);
-    }, [files, roleItems, pluginItems, siteItems, sessionItems, props.onPickFiles, props.canManageRoles, props.query]);
+    }, [files, roleItems, pluginItems, siteItems, sessionItems, props.onPickFiles, props.canManageRoles, props.canAssociateMotionProject, props.sessionId, props.query]);
     const previewHeight = Platform.OS === 'android' && !props.query.trim()
         ? groups.reduce((height, group) => {
             const count = items.filter(item => item.category === group).length;

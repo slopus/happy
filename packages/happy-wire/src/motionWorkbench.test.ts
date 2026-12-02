@@ -20,6 +20,14 @@ it('bounds the project library and keeps discovery scoped to an empty session re
     expect(MotionProjectListSchema.safeParse({ projects: Array(101).fill(project), truncated: true }).success).toBe(false);
 });
 
+it('accepts the external grant only on explicit registration, never on read or open requests', () => {
+    expect(MotionWorkbenchRequests.motionWorkbenchRegister.parse({ projectPath: '/external/film', allowExternal: true })).toEqual({ projectPath: '/external/film', allowExternal: true });
+    expect(MotionWorkbenchRequests.motionWorkbenchRegister.safeParse({ projectPath: '/external/film', allowExternal: false }).success).toBe(false);
+    for (const schema of [MotionWorkbenchRequests.motionWorkbenchInspect, MotionWorkbenchRequests.motionWorkbenchOpen]) {
+        expect(schema.safeParse({ projectPath: '/external/film', allowExternal: true }).success).toBe(false);
+    }
+});
+
 describe('motion review binding', () => {
     it('preserves frame, region and semantic object context', () => {
         const parsed = MotionWorkbenchSnapshotSchema.parse(snapshot);

@@ -51,6 +51,7 @@ import { resolveComposerPrimaryAction } from './composerPrimaryAction';
 import { useComposerAbortConfirmation } from '@/hooks/useComposerAbortConfirmation';
 import { DiscussionModeButton, type DiscussionModeButtonProps } from './DiscussionModeButton';
 import { useComposerSurface } from '@/hooks/useComposerSurface';
+import { useFileWorkspace } from './fileWorkspace/context';
 
 interface MessageComposerProps {
     // Drives layout differences between the home compose box and the in-session
@@ -749,6 +750,10 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
     const [contextFromButton, setContextFromButton] = React.useState(false);
     const [dismissedContext, setDismissedContext] = React.useState<string | null>(null);
     const contextPickerRef = React.useRef<ComposerContextPickerHandle>(null);
+    const fileWorkspace = useFileWorkspace();
+    const canAssociateMotionProject = Platform.OS === 'web' && isSession && !!props.sessionId
+        && fileWorkspace?.sessionId === props.sessionId && !fileWorkspace.readOnly
+        && !!fileWorkspace.root && !!fileWorkspace.requestMotionAssociation;
     const mentionWord = findActiveWord(inputState.text, inputState.selection, ['@']);
     const contextIdentity = `${inputState.text}\u0000${inputState.selection.start}:${inputState.selection.end}`;
     const contextOpen = contextFromButton || (!!mentionWord && dismissedContext !== contextIdentity);
@@ -758,6 +763,13 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
         if (restoreFocus) inputRef.current?.focus();
     }, [contextIdentity]);
     const selectContext = React.useCallback((item: ContextItem) => {
+        if (item.action === 'associate-motion-project') {
+            if (!contextFromButton || !canAssociateMotionProject) return;
+            setContextFromButton(false);
+            setDismissedContext(contextIdentity);
+            fileWorkspace?.requestMotionAssociation?.();
+            return;
+        }
         if (item.action === 'manage-roles') {
             setContextFromButton(false);
             setDismissedContext(contextIdentity);
@@ -786,7 +798,7 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
         input.setTextAndSelection(result, { start: cursor, end: cursor });
         input.focus();
         hapticsLight();
-    }, [inputState.selection, contextIdentity, props.onManageDelegationRoles]);
+    }, [inputState.selection, contextIdentity, props.onManageDelegationRoles, contextFromButton, canAssociateMotionProject, fileWorkspace?.requestMotionAssociation]);
 
     const removeReference = React.useCallback((reference: ComposerReference) => {
         referencesRef.current = referencesRef.current.filter(r => r.kind !== reference.kind || r.id !== reference.id);
@@ -1239,6 +1251,7 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
                             query={mentionWord?.activeWord.slice(1) ?? ''}
                             sessionId={props.sessionId}
                             canManageRoles={!!props.onManageDelegationRoles}
+                            canAssociateMotionProject={contextFromButton && canAssociateMotionProject}
                             onSelect={selectContext}
                             onPickFiles={props.onPickImages}
                             onClose={closeContext}

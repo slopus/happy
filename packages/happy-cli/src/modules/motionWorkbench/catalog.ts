@@ -1,13 +1,17 @@
 /** Project discovery never launches an engine. The private index stores paths, not an editable document copy. */
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { mkdir, open, opendir, realpath, rename, unlink, writeFile } from 'node:fs/promises';
-import { join, relative, isAbsolute } from 'node:path';
+import { lstat, mkdir, open, opendir, realpath, rename, unlink, writeFile } from 'node:fs/promises';
+import { join, relative, isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
 import { MotionProjectSchema, type MotionProject } from '@slopus/happy-wire';
 import { configuration } from '@/configuration';
+import { MotionWorkbenchError } from './errors';
+import { ArtifactError, withMachineLock } from '../artifacts/files';
 
 const registration = z.object({ projectPath: z.string().min(1).max(4096), lastOpenedAt: z.number().nonnegative().optional() }).strict();
+const grantSchema = z.object({ version: z.literal(1), projectPath: z.string().min(1).max(4096), dev: z.string().regex(/^\d+$/), ino: z.string().regex(/^\d+$/) }).strict();
+const MAX_EXTERNAL_PROJECTS = 100;
 const ignored = new Set(['node_modules', '.git', '.tmp', '.expo', '.next', '.cache', 'dist', 'build', 'target', 'vendor']);
 type ResolveProject = (directory: string, projectPath: string) => Promise<string>;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -35,8 +39,58 @@ export function createMotionProjectCatalog(directory: string, resolveProject: Re
         const storage = join(storageDirectory ?? join(configuration.happyHomeDir, 'motion-projects'), hash(JSON.stringify([configuration.serverUrl, root])));
         return { root, storage };
     }
-    async function describe(root: string, projectPath: string, lastOpenedAt?: number): Promise<MotionProject> {
-        const project = await resolveProject(root, projectPath);
+    async function identity(project: string) {
+        // A grant names one real directory, never a symlink or a subtree capability.
+        if (await realpath(project) !== project) throw new MotionWorkbenchError('PROJECT_NOT_ALLOWED', 'Choose the real motion-project directory, not a linked path.');
+        const stat = await lstat(project, { bigint: true });
+        if (!stat.isDirectory() || stat.isSymbolicLink()) throw new MotionWorkbenchError('PROJECT_NOT_ALLOWED', 'The motion-project directory changed.');
+        return { dev: stat.dev.toString(), ino: stat.ino.toString() };
+    }
+    async function resolveRegistered(root: string, storage: string, projectPath: string): Promise<string> {
+        try { return await resolveProject(root, projectPath); }
+        catch (error) {
+            if (!(error instanceof MotionWorkbenchError) || error.code !== 'PROJECT_NOT_ALLOWED') throw error;
+            const requested = resolve(root, projectPath);
+            try {
+                const grant = grantSchema.parse(await jsonFile(join(storage, 'grants', hash(requested) + '.json'), 8192));
+                if (grant.projectPath !== requested) throw error;
+                const current = await identity(requested);
+                if (grant.dev !== current.dev || grant.ino !== current.ino) throw error;
+                return await resolveProject(requested, requested);
+            } catch { throw error; }
+        }
+    }
+    async function authorize(root: string, storage: string, projectPath: string): Promise<string> {
+        try { return await resolveProject(root, projectPath); }
+        catch (error) {
+            if (!(error instanceof MotionWorkbenchError) || error.code !== 'PROJECT_NOT_ALLOWED') throw error;
+        }
+        const project = resolve(root, projectPath), current = await identity(project);
+        await resolveProject(project, project); // Still require a supported, non-linked Pro configuration.
+        const grants = join(storage, 'grants');
+        await mkdir(grants, { recursive: true, mode: 0o700 });
+        // Reuse the process-identity lock, including dead-owner recovery. No wait or polling.
+        try {
+            await withMachineLock(grants, async () => {
+                const file = join(grants, hash(project) + '.json'), temporary = file + '.' + randomUUID() + '.tmp';
+                try {
+                    let count = 0, replacing = false;
+                    for await (const entry of await opendir(grants)) {
+                        if (entry.name === hash(project) + '.json') replacing = true;
+                        if (/^[a-f0-9]{64}\.json$/.test(entry.name) && ++count > MAX_EXTERNAL_PROJECTS) break;
+                    }
+                    if (count >= MAX_EXTERNAL_PROJECTS && !replacing) throw new MotionWorkbenchError('PROJECT_NOT_ALLOWED', 'This workspace already has 100 explicitly registered external projects.');
+                    await writeFile(temporary, JSON.stringify({ version: 1, projectPath: project, ...current }), { mode: 0o600, flag: 'wx' });
+                    await rename(temporary, file);
+                } finally { await unlink(temporary).catch(() => {}); }
+            });
+        } catch (error) {
+            if (error instanceof ArtifactError) throw new MotionWorkbenchError('BUSY', 'Another motion-project registration is running or its owner cannot be verified.');
+            throw error;
+        }
+        return resolveRegistered(root, storage, project);
+    }
+    async function describe(project: string, lastOpenedAt?: number): Promise<MotionProject> {
         let title = project.split('/').filter(Boolean).pop() || 'MotionHarness', modifiedAt = 0;
         try {
             const doc = z.object({ title: z.string().optional() }).parse(await jsonFile(join(project, 'document.json'), 2 * 1024 * 1024));
@@ -58,9 +112,14 @@ export function createMotionProjectCatalog(directory: string, resolveProject: Re
         } catch (error) { await unlink(temporary).catch(() => {}); throw error; }
     }
     return {
-        async register(projectPath: string, opened = false) {
+        async resolve(projectPath: string) {
             const { root, storage } = await locations();
-            const project = await describe(root, projectPath, opened ? Date.now() : undefined);
+            return resolveRegistered(root, storage, projectPath);
+        },
+        async register(projectPath: string, opened = false, allowExternal = false) {
+            const { root, storage } = await locations();
+            const path = await (allowExternal ? authorize(root, storage, projectPath) : resolveRegistered(root, storage, projectPath));
+            const project = await describe(path, opened ? Date.now() : undefined);
             await remember(storage, project.projectPath, project.lastOpenedAt);
             return project;
         },
@@ -74,7 +133,7 @@ export function createMotionProjectCatalog(directory: string, resolveProject: Re
                     if (!entry.isFile() || !/^[a-f0-9]{64}\.json$/.test(entry.name)) continue;
                     try {
                         const item = registration.parse(await jsonFile(join(storage, entry.name), 8192));
-                        const project = await describe(root, item.projectPath, item.lastOpenedAt);
+                        const project = await describe(await resolveRegistered(root, storage, item.projectPath), item.lastOpenedAt);
                         projects.set(project.projectPath, project);
                     } catch { /* Missing/invalid/out-of-scope registrations cannot authorize an open. */ }
                 }
@@ -99,7 +158,7 @@ export function createMotionProjectCatalog(directory: string, resolveProject: Re
                 } catch { truncated = true; continue; }
                 if (hasConfig) {
                     try {
-                        const item = await describe(root, current.path, projects.get(current.path)?.lastOpenedAt);
+                        const item = await describe(await resolveProject(root, current.path), projects.get(current.path)?.lastOpenedAt);
                         projects.set(item.projectPath, item); await remember(storage, item.projectPath, item.lastOpenedAt);
                     } catch { /* Non-Pro and invalid projects are not editable by this adapter. */ }
                     continue;

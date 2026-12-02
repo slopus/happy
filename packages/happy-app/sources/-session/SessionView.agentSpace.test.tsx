@@ -27,9 +27,18 @@ vi.mock('@/components/ReadingWidthRail', () => ({ ReadingWidthRail: 'ReadingWidt
 // Workspace identity/RPC fencing is exercised by SessionWorkspaceLink's own tests.
 vi.mock('@/components/goalBoard/SessionWorkspaceLink', () => ({ SessionWorkspaceLink: 'SessionWorkspaceLink' }));
 vi.mock('@/components/delegation/DelegationPanel', () => ({ DelegationAssistantBar: 'DelegationAssistantBar', DelegationInspectorPanel: 'DelegationInspectorPanel' }));
+vi.mock('@/components/motionWorkbench/MotionArtifactPanel', () => ({ MotionArtifactPanel: 'MotionArtifactPanel' }));
+vi.mock('@/components/motionWorkbench/MotionWorkbench', async () => {
+    const ReactModule = await import('react');
+    return { MotionWorkbench: ReactModule.forwardRef((props: any, ref: any) => {
+        ReactModule.useImperativeHandle(ref, () => ({ prepareClose: mocks.motionPrepareClose }));
+        return ReactModule.createElement('MotionWorkbench', props);
+    }) };
+});
 
 const mocks = vi.hoisted(() => ({
     closePanel: vi.fn(),
+    motionPrepareClose: vi.fn(),
     zenMode: false,
     nativeBack: null as (() => boolean) | null,
     toggleLayoutRightSidebar: vi.fn(),
@@ -551,6 +560,7 @@ describe('SessionView Agent-space boundary', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        mocks.motionPrepareClose.mockResolvedValue(true);
         mocks.selectedImages = [];
         mocks.annotations = [];
         mocks.stagingSnapshot = { messages: [], barriers: {} };
@@ -633,6 +643,71 @@ describe('SessionView Agent-space boundary', () => {
         });
         return workspace;
     }
+
+    it.each([false, true])('keeps one Web film-association request host in ordinary and project conversations (embedded=%s)', async embedded => {
+        mocks.isDataReady = true; mocks.platformOS = 'web';
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<FileWorkspaceContext.Provider value={syntheticWorkspace() as any}>
+            <SessionView id="session-1" embedded={embedded} />
+        </FileWorkspaceContext.Provider>); });
+        expect(renderer.root.findAllByType('MotionArtifactPanel')).toHaveLength(1);
+        expect(renderer.root.findByType('MotionArtifactPanel').props).toMatchObject({ sessionId: 'session-1', mode: 'request' });
+        expect(mocks.stageSessionMessage).not.toHaveBeenCalled();
+        act(() => renderer.unmount());
+    });
+
+    it.each(['android', 'ios'])('does not mount a film-association request host on %s', async platform => {
+        mocks.isDataReady = true; mocks.platformOS = platform;
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<SessionView id="session-1" embedded />); });
+        expect(renderer.root.findAllByType('MotionArtifactPanel')).toHaveLength(0);
+        act(() => renderer.unmount());
+    });
+
+    it('opens a project film in the embedded host and honors its close guard without replacing the conversation', async () => {
+        mocks.isDataReady = true; mocks.platformOS = 'web';
+        let guard: (() => Promise<boolean>) | undefined;
+        const workspace = { ...syntheticWorkspace(), motionProjectRequest: { id: 1, sessionId: 'session-1', projectPath: '/elsewhere/film' } as any,
+            registerMotionLeaveGuard: vi.fn((callback: () => Promise<boolean>) => { guard = callback; return () => { guard = undefined; }; }),
+            prepareLeave: vi.fn(() => guard?.() ?? Promise.resolve(true)), closeMotionProject: vi.fn() };
+        workspace.closeMotionProject.mockImplementation(() => { workspace.motionProjectRequest = undefined; });
+        const render = () => <FileWorkspaceContext.Provider value={{ ...workspace } as any}><SessionView id="session-1" embedded projectTaskContext /></FileWorkspaceContext.Provider>;
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(render()); });
+        const composer = renderer.root.findByType('MessageComposer');
+        expect(renderer.root.findByType('RightSwipePanelHost').props).toMatchObject({ open: true, enabled: true, fullWidth: true, panelAccessibilityLabel: 'motionWorkbench.title' });
+        expect(renderer.root.findByType('MotionWorkbench').props).toMatchObject({ sessionId: 'session-1', projectPath: '/elsewhere/film', visible: true });
+        expect(workspace.registerMotionLeaveGuard).toHaveBeenCalledOnce();
+        mocks.motionPrepareClose.mockResolvedValueOnce(false);
+        await act(async () => renderer.root.findByType('RightSwipePanelHost').props.onOpenChange(false));
+        expect(workspace.closeMotionProject).not.toHaveBeenCalled();
+        expect(renderer.root.findByType('RightSwipePanelHost').props.open).toBe(true);
+        await act(async () => renderer.root.findByType('RightSwipePanelHost').props.onOpenChange(false));
+        expect(workspace.closeMotionProject).toHaveBeenCalledOnce();
+        await act(async () => renderer.update(render()));
+        expect(renderer.root.findByType('RightSwipePanelHost').props.open).toBe(false);
+        expect(renderer.root.findByType('MessageComposer')).toBe(composer);
+        expect(mocks.clearDraft).not.toHaveBeenCalled(); expect(mocks.stageSessionMessage).not.toHaveBeenCalled();
+        expect(mocks.routerNavigate).not.toHaveBeenCalled();
+        act(() => renderer.unmount());
+    });
+
+    it('does not close a newer embedded film after an older close confirmation resolves', async () => {
+        mocks.isDataReady = true; mocks.platformOS = 'web';
+        let finish!: (ready: boolean) => void;
+        const workspace = { ...syntheticWorkspace(), motionProjectRequest: { id: 1, sessionId: 'session-1', projectPath: '/elsewhere/film' },
+            prepareLeave: vi.fn(() => new Promise<boolean>(resolve => { finish = resolve; })), closeMotionProject: vi.fn() };
+        const render = () => <FileWorkspaceContext.Provider value={{ ...workspace } as any}><SessionView id="session-1" embedded /></FileWorkspaceContext.Provider>;
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(render()); });
+        act(() => renderer.root.findByType('RightSwipePanelHost').props.onOpenChange(false));
+        workspace.motionProjectRequest = { id: 2, sessionId: 'session-1', projectPath: '/elsewhere/new-film' };
+        await act(async () => renderer.update(render()));
+        await act(async () => finish(true));
+        expect(workspace.closeMotionProject).not.toHaveBeenCalled();
+        expect(renderer.root.findByType('MotionWorkbench').props.projectPath).toBe('/elsewhere/new-film');
+        act(() => renderer.unmount());
+    });
 
     async function mountRecoveryView(editor: ReturnType<typeof syntheticEditor>, workspace: ReturnType<typeof syntheticWorkspace>) {
         let renderer: any;

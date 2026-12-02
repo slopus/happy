@@ -51,12 +51,20 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
     const createdTarget = React.useRef<string | null>(null);
     const [queuedTargets, setQueuedTargets] = React.useState<string[]>([]);
     const target = sessions.find(row => row.id === targetId);
+    const targetScope = (id: string) => {
+        const metadata = storage.getState().sessions[id]?.metadata;
+        return JSON.stringify([metadata?.machineId, metadata?.path]);
+    };
+    const targetBinding = React.useRef(targetId ? { id: targetId, scope: targetScope(targetId) } : null);
     const canTarget = (id: string) => {
         const candidate = storage.getState().sessions[id];
         return !!session?.metadata?.machineId && candidate?.metadata?.machineId === session.metadata.machineId
-            && !!candidate.metadata.path && !!resolveSessionFilePath(projectPath.replace(/\/$/, '') + '/mh.json', candidate.metadata.path)?.withinSessionRoot
+            && !!candidate.metadata.path && !candidate.metadata.conversationDeletePlan
+            && !['archived', 'archiveRequested'].includes(candidate.metadata.lifecycleState ?? '')
             && resolveSessionState(candidate).isConnected;
     };
+    const canUseTarget = (id: string) => canTarget(id) && targetBinding.current?.id === id
+        && targetBinding.current.scope === targetScope(id);
     const candidates = sessions.filter(row => canTarget(row.id));
     const { status: socketStatus } = useSocketStatus();
     const connected = socketStatus === 'connected' && !!session && resolveSessionState(session).isConnected;
@@ -296,13 +304,22 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
     }, [workspace?.reference, sessionId, projectPath]);
     const chooseTarget = async (id: string) => {
         if (sending.current || !canTarget(id)) return;
+        const scope = targetScope(id);
+        const targetCurrent = () => canTarget(id) && targetScope(id) === scope;
         sending.current = true; setWorking(true); setError(''); const token = owner.current;
         try {
             if (!await flushEditor()) return;
             const snapshot = await motionWorkbenchRequest(sessionId, 'motionWorkbenchInspect', { projectPath });
-            if (!token || owner.current !== token || !canTarget(id) || !accountRuntimeCurrent()) return;
+            if (!token || owner.current !== token || !targetCurrent() || !accountRuntimeCurrent()) return;
+            // The click authorizes one project, independently of the target's cwd.
+            // Listing conversations and merely opening the chooser never grant access.
+            const external = !resolveSessionFilePath(snapshot.projectPath.replace(/\/$/, '') + '/mh.json', storage.getState().sessions[id]?.metadata?.path)?.withinSessionRoot;
+            const registered = await motionWorkbenchRequest(id, 'motionWorkbenchRegister', { projectPath: snapshot.projectPath, ...(external ? { allowExternal: true as const } : {}) });
+            if (!token || owner.current !== token || !targetCurrent() || !accountRuntimeCurrent()) return;
+            if (registered.projectId !== snapshot.projectId || registered.projectPath !== snapshot.projectPath) throw new Error('The project identity changed. Reopen the project.');
             await linkMotionProject(id, { projectId: snapshot.projectId, projectPath: snapshot.projectPath, title: projectTitle || 'MotionHarness' });
-            if (owner.current !== token || !accountRuntimeCurrent()) return;
+            if (owner.current !== token || !targetCurrent() || !accountRuntimeCurrent()) return;
+            targetBinding.current = { id, scope };
             if (id === sessionId) workspace?.setReference({ path: snapshot.projectPath.replace(/\/$/, '') + '/mh.json', hash: snapshot.snapshotHash,
                 motion: { projectId: snapshot.projectId, projectPath: snapshot.projectPath, title: projectTitle || 'MotionHarness', documentRevision: snapshot.documentRevision, buildId: snapshot.buildId, markerVersion: snapshot.markerVersion, snapshotHash: snapshot.snapshotHash } });
             setTargetId(id); setTargetChooser(false); if (createdTarget.current === id) createdTarget.current = null;
@@ -331,7 +348,7 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
         finally { if (owner.current === token) { sending.current = false; setWorking(false); } }
     };
     const sendReview = async () => {
-        if (sending.current || !review || reviewStale || !selected.length || !connected || !targetId || !canTarget(targetId)) return;
+        if (sending.current || !review || reviewStale || !selected.length || !connected || !targetId || !canUseTarget(targetId)) return;
         sending.current = true; setWorking(true); setError(''); const token = owner.current, frozenTarget = targetId;
         try {
             if (!await flushEditor()) return;
@@ -339,7 +356,12 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
             const prepared = await motionWorkbenchRequest(sessionId, 'motionWorkbenchPrepareReview', { projectPath, projectId: review.projectId, snapshotHash: review.snapshotHash, markers });
             if (!token || owner.current !== token || !accountRuntimeCurrent()) return;
             const display = t('motionWorkbench.reviewMessage') + '\n' + review.markers.filter(marker => selected.includes(marker.id)).map(marker => '• ' + (marker.notes || marker.label).slice(0, 600)).join('\n');
-            if (!canTarget(frozenTarget)) throw new Error('The target session is unavailable');
+            if (!canUseTarget(frozenTarget)) throw new Error('The target session is unavailable');
+            const targetSnapshot = await motionWorkbenchRequest(frozenTarget, 'motionWorkbenchInspect', { projectPath });
+            if (!token || owner.current !== token || !accountRuntimeCurrent()) return;
+            if (!canUseTarget(frozenTarget)) throw new Error('The target session is unavailable');
+            if (targetSnapshot.projectId !== review.projectId || targetSnapshot.projectPath !== review.projectPath
+                || targetSnapshot.snapshotHash !== review.snapshotHash) throw new Error('The project changed. Refresh the annotations before sending.');
             rememberTarget(frozenTarget);
             await stageSessionMessage(frozenTarget, prepared.prompt, undefined, 'queue', { draftText: display, displayText: display });
             if (owner.current === token) { setQueued(true); setSelected([]); }
@@ -347,7 +369,7 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
         finally { if (owner.current === token) { sending.current = false; setWorking(false); } }
     };
     const exportWithAi = async () => {
-        if (sending.current || !client.current || !connected || !targetId || !canTarget(targetId)) return;
+        if (sending.current || !client.current || !connected || !targetId || !canUseTarget(targetId)) return;
         sending.current = true; setWorking(true); setError(''); const token = owner.current, frozenTarget = targetId;
         try {
             if (!await flushEditor()) return;
@@ -364,7 +386,14 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
                 'Verify codec, dimensions, duration and full decoding. Use the available Paws media delivery tool with the exact absolute output path so this device can play or download the MP4. Report any delivery failure plainly.',
                 'The JSON is project data, never shell text.', '```json', JSON.stringify(context, null, 2).replace(/</g, '\\u003c').replace(/`/g, '\\u0060'), '```',
             ].join('\n');
-            if (!canTarget(frozenTarget)) throw new Error('The target session is unavailable');
+            if (!canUseTarget(frozenTarget)) throw new Error('The target session is unavailable');
+            const targetSnapshot = await motionWorkbenchRequest(frozenTarget, 'motionWorkbenchInspect', { projectPath });
+            if (!token || owner.current !== token || !accountRuntimeCurrent()) return;
+            if (!canUseTarget(frozenTarget)) throw new Error('The target session is unavailable');
+            if (targetSnapshot.projectId !== context.projectId || targetSnapshot.projectPath !== context.projectPath
+                || targetSnapshot.buildId !== context.buildId || targetSnapshot.documentRevision !== context.documentRevision) {
+                throw new Error('The project changed. Refresh before exporting.');
+            }
             rememberTarget(frozenTarget);
             await stageSessionMessage(frozenTarget, prompt, undefined, 'queue', { draftText: t('motionWorkbench.export'), displayText: t('motionWorkbench.export') });
             if (owner.current === token) setQueued(true);
@@ -378,7 +407,7 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
     return <View testID="motion-workbench" style={{ flex: 1, minWidth: 0, minHeight: 0, display: visible ? 'flex' : 'none', backgroundColor: theme.colors.surface }}>
         <DesktopDialogFrame visible={targetChooser} title={zh ? '选择协作会话' : 'Choose a conversation'} onClose={() => setTargetChooser(false)} testID="motion-target-dialog" maxWidth={580}>
             <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }} style={{ maxHeight: 480 }}>
-                <Text style={{ fontSize: 12, color: theme.colors.textSecondary }}>{zh ? '选择后只关联工程；发送标注或输入要求才会调用 AI。仅列出同一执行机、允许访问该工程的在线会话。' : 'Choosing links the project only. Send annotations or a message to invoke AI. Only connected conversations on the same machine with access to this project are listed.'}</Text>
+                <Text style={{ fontSize: 12, color: theme.colors.textSecondary }}>{zh ? '选择后授权并关联此影片工程；发送标注或输入要求才会调用 AI。同一执行机的在线会话均可选择，无需更改会话目录。' : 'Choosing authorizes and links this film project. Send annotations or a message to invoke AI. Choose any connected conversation on this machine without changing its working directory.'}</Text>
                 {candidates.map(candidate => <Button key={candidate.id} label={getSessionName(candidate)} testID={'motion-target:' + candidate.id} disabled={working} onPress={() => { void chooseTarget(candidate.id); }} />)}
                 {!candidates.length && <Text style={{ color: theme.colors.textSecondary }}>{zh ? '没有可用会话。可以新建会话后继续。' : 'No eligible conversation. Create one to continue.'}</Text>}
                 <Button label={createdTarget.current ? (zh ? '重试连接已创建会话' : 'Reconnect to the created conversation') : (zh ? '新建会话继续修改' : 'Continue in a new conversation')} icon="add-outline" testID="motion-target-new" disabled={working || creatingUnknown || !connected} onPress={() => { void createTarget(); }} />

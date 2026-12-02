@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TestRenderer from 'react-test-renderer';
 
 const mocks = vi.hoisted(() => ({
-    suggestions: [] as any[], hapticsLight: vi.fn(), liveText: '', write: vi.fn(), width: 390, hasGit: false, platformOS: 'ios', enterToSend: false,
+    suggestions: [] as any[], hapticsLight: vi.fn(), liveText: '', write: vi.fn(), width: 390, hasGit: false, platformOS: 'ios', enterToSend: false, workspace: null as any,
 }));
 
 vi.mock('react-native', async () => {
@@ -119,12 +119,13 @@ vi.mock('react-native-unistyles', () => {
 });
 
 import { MessageComposer } from './MessageComposer';
+import { FileWorkspaceContext } from './fileWorkspace/context';
 
 describe('MessageComposer unified context entry', () => {
     let renderer: any;
-    beforeEach(() => { vi.clearAllMocks(); mocks.liveText = ''; mocks.width = 390; mocks.hasGit = false; mocks.platformOS = 'ios'; mocks.enterToSend = false; (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; });
+    beforeEach(() => { vi.clearAllMocks(); mocks.liveText = ''; mocks.width = 390; mocks.hasGit = false; mocks.platformOS = 'ios'; mocks.enterToSend = false; mocks.workspace = null; (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; });
     afterEach(() => { if (renderer) act(() => renderer.unmount()); });
-    const mount = (props: any = {}) => act(() => { renderer = TestRenderer.create(<MessageComposer mode="home" initialValue="" placeholder="Message" onSend={vi.fn()} {...props} />); });
+    const mount = (props: any = {}) => act(() => { renderer = TestRenderer.create(<FileWorkspaceContext.Provider value={mocks.workspace}><MessageComposer mode="home" initialValue="" placeholder="Message" onSend={vi.fn()} {...props} /></FileWorkspaceContext.Provider>); });
     const input = () => renderer.root.findByType('MultiTextInput');
     const type = (text: string, cursor = text.length) => act(() => {
         mocks.liveText = text;
@@ -132,6 +133,33 @@ describe('MessageComposer unified context entry', () => {
         input().props.onChangeText(text);
     });
     const menu = () => renderer.root.findByType('ComposerContextPicker');
+    it('opens film association from + without changing the draft, sending, or switching its session', () => {
+        mocks.platformOS = 'web';
+        const associate = vi.fn(), send = vi.fn(), change = vi.fn(), newSession = vi.fn();
+        mocks.workspace = { sessionId: 's', root: '/work', requestMotionAssociation: associate };
+        mount({ mode: 'session', sessionId: 's', onSend: send, onChangeText: change, onNewSession: newSession });
+        type('Keep this unfinished sentence');
+        change.mockClear(); mocks.write.mockClear();
+        act(() => renderer.root.findByProps({ testID: 'composer-context-trigger' }).props.onPress());
+        expect(menu().props.canAssociateMotionProject).toBe(true);
+        act(() => menu().props.onSelect({ action: 'associate-motion-project', text: '' }));
+        expect(associate).toHaveBeenCalledExactlyOnceWith();
+        expect(mocks.liveText).toBe('Keep this unfinished sentence');
+        expect(mocks.write).not.toHaveBeenCalled(); expect(change).not.toHaveBeenCalled();
+        expect(send).not.toHaveBeenCalled(); expect(newSession).not.toHaveBeenCalled();
+        expect(renderer.root.findAllByType('ComposerContextPicker')).toHaveLength(0);
+    });
+    it.each(['android', 'ios', 'home', 'other-session', 'read-only', 'mention'])('does not route a film-association action from an unsupported %s composer state', state => {
+        mocks.platformOS = state === 'android' || state === 'ios' ? state : 'web';
+        const associate = vi.fn();
+        mocks.workspace = { sessionId: state === 'other-session' ? 'other' : 's', root: '/work', readOnly: state === 'read-only', requestMotionAssociation: associate };
+        mount({ mode: state === 'home' ? 'home' : 'session', sessionId: 's' });
+        if (state === 'mention') type('@film');
+        else act(() => renderer.root.findByProps({ testID: 'composer-context-trigger' }).props.onPress());
+        expect(menu().props.canAssociateMotionProject).toBe(false);
+        act(() => menu().props.onSelect({ action: 'associate-motion-project', text: '' }));
+        expect(associate).not.toHaveBeenCalled(); expect(mocks.write).not.toHaveBeenCalled();
+    });
     it('keeps ordinary send and the explicit new-session action independently clickable', () => {
         mocks.platformOS = 'web';
         const send = vi.fn();

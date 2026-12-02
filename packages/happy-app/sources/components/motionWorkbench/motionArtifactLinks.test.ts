@@ -14,7 +14,7 @@ beforeEach(() => {
  state.update.mockReset().mockImplementation(async (_id, metadata, version, update, _retries, assertCurrent) => { assertCurrent(); const next = update(metadata); assertCurrent(); return { metadata: next, version: version + 1 }; });
 });
 it('loads only explicit valid references belonging to the selected workspace', () => {
- expect(loadMotionLinks({ motionProjectLinks: [link(), link('b', '/another'), { ...link('c'), projectPath: '/outside/film' }, { broken: true }] }, '/work/')).toEqual([link()]);
+ expect(loadMotionLinks({ motionProjectLinks: [link(), link('b', '/another'), { ...link('c'), projectPath: '/outside/film' }, { broken: true }] }, '/work/')).toEqual([link(), { ...link('c'), projectPath: '/outside/film' }]);
  expect(loadMotionLinks({ path: '/work' }, '/work')).toEqual([]);
 });
 it('merges encrypted CAS retries without deleting another device fields or references', async () => {
@@ -47,9 +47,20 @@ it('does not replace a newer received metadata version with a delayed response',
  state.update.mockImplementation(async (_id, metadata, _version, update) => { const next = update(metadata); state.sessions.session = { ...state.sessions.session, metadataVersion: 9, metadata: { ...metadata, newer: true } }; return { metadata: next, version: 2 }; });
  await linkMotionProject('session', project()); expect(state.apply).not.toHaveBeenCalled(); expect(state.sessions.session.metadata.newer).toBe(true);
 });
-it('rejects sibling and traversal references before writing metadata', async () => {
- await expect(linkMotionProject('session', { ...project(), projectPath: '/work-sibling/film' })).rejects.toThrow('inside');
- await expect(linkMotionProject('session', { ...project(), projectPath: '/work/../outside' })).rejects.toThrow('inside'); expect(state.apply).not.toHaveBeenCalled();
+it('keeps an explicitly verified project outside the conversation directory after metadata reload', async () => {
+ const external = { ...project(), projectPath: '/work-sibling/film' };
+ await linkMotionProject('session', external);
+ expect(loadMotionLinks(JSON.parse(JSON.stringify(state.sessions.session.metadata)), '/work')).toEqual([{ ...external, workspaceRoot: '/work', linkedAt: expect.any(Number) }]);
+});
+it('supports absolute Windows project paths independently of the conversation directory', async () => {
+ state.sessions.session.metadata.path = 'C:\\work';
+ const external = { ...project(), projectPath: 'D:\\films\\movie' };
+ await linkMotionProject('session', external);
+ expect(loadMotionLinks(state.sessions.session.metadata, 'C:/work')).toEqual([{ ...external, workspaceRoot: 'C:\\work', linkedAt: expect.any(Number) }]);
+});
+it.each(['/work/../outside', '/work/./movie', 'relative/movie', '../movie', '\\movie', 'C:movie', 'D:\\films\\..\\private', '/work/\u0000movie'])('rejects unsafe project reference %s before writing metadata', async projectPath => {
+ await expect(linkMotionProject('session', { ...project(), projectPath })).rejects.toThrow('absolute');
+ expect(state.update).not.toHaveBeenCalled(); expect(state.apply).not.toHaveBeenCalled();
 });
 it('keeps the original association timestamp when its title changes', async () => {
  state.sessions.session.metadata.motionProjectLinks = [link()]; await linkMotionProject('session', { ...project(), title: 'Renamed' }); expect(loadMotionLinks(state.sessions.session.metadata)).toEqual([{ ...link(), title: 'Renamed' }]);

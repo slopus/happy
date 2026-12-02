@@ -22,11 +22,10 @@ const MAX_SESSION_MOTION_LINKS = 20;
 const limitError = () => new Error('A conversation can reference at most 20 film projects.');
 const locks = new Map<string, { lock: AsyncLock; users: number }>();
 const pathKey = (path: string) => path.replaceAll('\\', '/').replace(/\/+$/, '') || '/';
-function inside(root: string, path: string): boolean {
-    const canonicalRoot = pathKey(root), canonicalPath = pathKey(path);
-    if (!/^(\/|[A-Za-z]:\/)/.test(canonicalRoot) || !/^(\/|[A-Za-z]:\/)/.test(canonicalPath)) return false;
-    if (canonicalPath.split('/').some(part => part === '.' || part === '..')) return false;
-    return canonicalPath === canonicalRoot || canonicalPath.startsWith(canonicalRoot === '/' ? '/' : canonicalRoot + '/');
+function absolutePath(path: string): boolean {
+    const canonicalPath = pathKey(path);
+    return !path.includes('\0') && (path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path) || /^\\\\[^\\]+\\[^\\]+(?:\\|$)/.test(path))
+        && !canonicalPath.split('/').some(part => part === '.' || part === '..');
 }
 function allLinks(metadata: unknown): MotionArtifactLink[] {
     const rows = (metadata as { motionProjectLinks?: unknown } | null | undefined)?.motionProjectLinks;
@@ -34,7 +33,7 @@ function allLinks(metadata: unknown): MotionArtifactLink[] {
     const unique = new Map<string, MotionArtifactLink>();
     for (const row of rows.slice(0, MAX_SESSION_MOTION_LINKS)) {
         const parsed = linkSchema.safeParse(row);
-        if (!parsed.success || !inside(parsed.data.workspaceRoot, parsed.data.projectPath)) continue;
+        if (!parsed.success || !absolutePath(parsed.data.workspaceRoot) || !absolutePath(parsed.data.projectPath)) continue;
         const link = parsed.data;
         unique.set(JSON.stringify([pathKey(link.workspaceRoot), link.projectId]), link);
     }
@@ -104,8 +103,10 @@ async function updateLinks(sessionId: string, updater: (links: MotionArtifactLin
 }
 export async function linkMotionProject(sessionId: string, project: Pick<MotionProject, 'projectId' | 'projectPath' | 'title'>): Promise<MotionArtifactLink> {
     const verified = projectSchema.parse(project), linkedAt = Date.now();
+    // A reference records user intent; only execution-side project grants permit access.
+    if (!absolutePath(verified.projectPath)) throw new Error('Choose a project with a safe absolute path.');
     const links = await updateLinks(sessionId, (current, root) => {
-        if (!inside(root, verified.projectPath)) throw new Error('Choose a project inside this conversation workspace.');
+        if (!absolutePath(root)) throw new Error('The conversation needs a safe absolute workspace path.');
         const prior = current.find(link => pathKey(link.workspaceRoot) === pathKey(root) && link.projectId === verified.projectId);
         const next: MotionArtifactLink = { ...prior, ...verified, linkedAt: prior?.linkedAt ?? linkedAt, workspaceRoot: root };
         return [...current.filter(link => !(pathKey(link.workspaceRoot) === pathKey(root)

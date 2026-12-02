@@ -11,7 +11,7 @@ async function setup() {
     const root = join(base, 'workspace'), project = join(root, '影片 project'), outside = join(base, 'outside');
     await mkdir(project, { recursive: true }); await mkdir(outside);
     for (const directory of [project, outside]) await writeFile(join(directory, 'mh.json'), JSON.stringify({ version: 3, projectType: 'pro', runtimeVersion: 1, entry: 'src/project.ts' }));
-    return { root, project, outside };
+    return { base, root, project, outside };
 }
 const native = (project: string) => ({
     revision: 31, buildId: 'build-a', markers: [{ id: 'm1', label: '抬起卡片', requestVersion: 2, timeSpace: 'project', start: 2.5 }],
@@ -27,6 +27,20 @@ describe('session-bound motion project', () => {
         expect(await handlers.list({})).toMatchObject({ ok: true, value: { truncated: false, projects: [{ projectPath: project, title: 'Paws 宣传片' }] } });
         expect(await handlers.register({ projectPath: project })).toMatchObject({ ok: true, value: { projectPath: project } });
         expect(await handlers.register({ projectPath: outside })).toMatchObject({ ok: false, error: { code: 'PROJECT_NOT_ALLOWED' } });
+    });
+    it('allows explicit external registration and revalidates it for inspection and review after restart', async () => {
+        const { base, root, outside } = await setup(), catalogDirectory = join(base, 'catalog');
+        const executable = join(base, 'mock-mh.cjs');
+        await writeFile(executable, '#!/usr/bin/env node\nconst project = process.argv[process.argv.indexOf("--project") + 1]; console.log(JSON.stringify({ revision: 1, buildId: "build", markers: [{ id: "marker", requestVersion: 1, label: "test" }], markerSnapshot: { project, version: "markers", complete: true } }));', { mode: 0o755 });
+        const first = createMotionWorkbenchHandlers(root, executable, catalogDirectory);
+        expect(await first.register({ projectPath: outside, allowExternal: false })).toMatchObject({ ok: false, error: { code: 'INVALID_REQUEST' } });
+        expect(await first.inspect({ projectPath: outside })).toMatchObject({ ok: false, error: { code: 'PROJECT_NOT_ALLOWED' } });
+        expect(await first.register({ projectPath: outside, allowExternal: true })).toMatchObject({ ok: true, value: { projectPath: outside } });
+        const handlers = createMotionWorkbenchHandlers(root, executable, catalogDirectory);
+        const inspected = await handlers.inspect({ projectPath: outside });
+        expect(inspected.ok).toBe(true); if (!inspected.ok) throw new Error(JSON.stringify(inspected));
+        expect(await handlers.prepareReview({ projectPath: outside, projectId: inspected.value.projectId, snapshotHash: inspected.value.snapshotHash, markers: [{ id: 'marker', requestVersion: 1 }] })).toMatchObject({ ok: true });
+        expect(await handlers.inspect({ projectPath: outside, allowExternal: true })).toMatchObject({ ok: false, error: { code: 'INVALID_REQUEST' } });
     });
     it('resolves an existing Unicode project inside the workspace', async () => {
         const { root, project } = await setup();

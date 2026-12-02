@@ -1,7 +1,8 @@
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
+import { configuration } from '@/configuration';
 import { createMotionProjectCatalog } from './catalog';
 import { resolveMotionProject } from './bridge';
 
@@ -51,4 +52,69 @@ it('caps discovery and explicitly reports a partial list', async () => {
     const { root, catalog } = await fixture();
     for (let n = 0; n < 101; n++) await movie(join(root, String(n)), `影片 ${n}`);
     const result = await catalog.list(); expect(result.projects).toHaveLength(100); expect(result.truncated).toBe(true);
+});
+
+it('persists an explicit external project grant without granting its siblings or children', async () => {
+    const { base, root, storage, catalog } = await fixture();
+    const outside = join(base, 'external'), sibling = join(base, 'another'), child = join(outside, 'child');
+    await movie(outside, '外部影片'); await movie(sibling, '另一个影片'); await movie(child, '子工程');
+    await expect(catalog.resolve(outside)).rejects.toMatchObject({ code: 'PROJECT_NOT_ALLOWED' });
+    const before = await readFile(join(outside, 'document.json'), 'utf8');
+    expect(await catalog.register(outside, false, true)).toMatchObject({ projectPath: outside, title: '外部影片' });
+    const reopened = createMotionProjectCatalog(root, resolveMotionProject, storage);
+    expect(await reopened.resolve(outside)).toBe(outside);
+    expect((await reopened.list()).projects).toEqual([expect.objectContaining({ projectPath: outside })]);
+    for (const path of [sibling, child]) await expect(reopened.resolve(path)).rejects.toMatchObject({ code: 'PROJECT_NOT_ALLOWED' });
+    const otherRoot = join(base, 'different-workspace'); await mkdir(otherRoot);
+    await expect(createMotionProjectCatalog(otherRoot, resolveMotionProject, storage).resolve(outside)).rejects.toMatchObject({ code: 'PROJECT_NOT_ALLOWED' });
+    expect(await readFile(join(outside, 'document.json'), 'utf8')).toBe(before);
+});
+it('rejects linked paths, a retargeted external directory and replacement directory identities', async () => {
+    const { base, catalog } = await fixture();
+    const outside = join(base, 'external'), other = join(base, 'other'), alias = join(base, 'linked');
+    await movie(outside, '原影片'); await movie(other, '另一个影片');
+    await symlink(outside, alias);
+    await expect(catalog.register(alias, false, true)).rejects.toMatchObject({ code: 'PROJECT_NOT_ALLOWED' });
+    await catalog.register(outside, false, true);
+    await rename(outside, outside + '-old'); await symlink(other, outside);
+    await expect(catalog.resolve(outside)).rejects.toMatchObject({ code: 'PROJECT_NOT_ALLOWED' });
+    await rm(outside); await movie(outside, '替换工程');
+    await expect(catalog.resolve(outside)).rejects.toMatchObject({ code: 'PROJECT_NOT_ALLOWED' });
+    expect((await catalog.list()).projects).toEqual([]);
+    // A new explicit selection may authorize the replacement, never an automatic read.
+    await catalog.register(outside, false, true);
+    expect(await catalog.resolve(outside)).toBe(outside);
+});
+it('does not authorize unsupported external projects or accept an ordinary index row as a grant', async () => {
+    const { base, storage, catalog } = await fixture();
+    const outside = join(base, 'external'); await movie(outside, '错误类型');
+    await writeFile(join(outside, 'mh.json'), '{"version":3,"projectType":"standard"}');
+    await expect(catalog.register(outside, false, true)).rejects.toMatchObject({ code: 'PROJECT_NOT_FOUND' });
+    await writeFile(join(outside, 'mh.json'), '{"version":3,"projectType":"pro"}');
+    await catalog.list();
+    await expect(catalog.resolve(outside)).rejects.toMatchObject({ code: 'PROJECT_NOT_ALLOWED' });
+    // No grant was persisted by the failed validation.
+    expect(await readdir(storage).catch(() => [])).toEqual([]);
+});
+
+it('keeps external grants in the exact server namespace', async () => {
+    const { base, catalog } = await fixture(), outside = join(base, 'external');
+    await movie(outside, '跨服务器测试'); await catalog.register(outside, false, true);
+    const original = Object.getOwnPropertyDescriptor(configuration, 'serverUrl')!;
+    try {
+        Object.defineProperty(configuration, 'serverUrl', { ...original, value: 'https://another-server.invalid' });
+        await expect(catalog.resolve(outside)).rejects.toMatchObject({ code: 'PROJECT_NOT_ALLOWED' });
+    } finally { Object.defineProperty(configuration, 'serverUrl', original); }
+    expect(await catalog.resolve(outside)).toBe(outside);
+});
+it('bounds external grants and allows refreshing an already granted project at capacity', async () => {
+    const { base, storage, catalog } = await fixture(), external = join(base, 'external');
+    await movie(external, '第一个工程'); await catalog.register(external, false, true);
+    const folder = join(storage, (await readdir(storage))[0], 'grants');
+    // Fill the bounded namespace without creating or opening unrelated engines.
+    for (let index = 0; index < 99; index++) await writeFile(join(folder, index.toString(16).padStart(64, '0') + '.json'), '{}');
+    const extra = join(base, 'extra'); await movie(extra, '超出上限');
+    await expect(catalog.register(extra, false, true)).rejects.toMatchObject({ code: 'PROJECT_NOT_ALLOWED' });
+    expect(await catalog.register(external, false, true)).toMatchObject({ projectPath: external });
+    expect((await readdir(folder)).filter(name => /^[a-f0-9]{64}\.json$/.test(name))).toHaveLength(100);
 });

@@ -9,12 +9,14 @@ import { z } from 'zod';
 import {
     MOTION_WORKBENCH_LIMITS, MOTION_WORKBENCH_PROTOCOL,
     MotionReviewMarkerSchema, MotionWorkbenchInspectRequestSchema, MotionWorkbenchReviewRequestSchema,
-    MotionWorkbenchSnapshotSchema, prepareMotionReviewPrompt,
-    type MotionWorkbenchErrorCode, type MotionWorkbenchResult, type MotionWorkbenchSnapshot,
+    MotionWorkbenchSnapshotSchema, MotionWorkbenchRequests, prepareMotionReviewPrompt,
+    type MotionWorkbenchResult, type MotionWorkbenchSnapshot,
 } from '@slopus/happy-wire';
 import type { RpcHandlerManager } from '@/api/rpc/RpcHandlerManager';
 import { motionHarnessExecutable } from './executable';
 import { createMotionProjectCatalog } from './catalog';
+import { MotionWorkbenchError } from './errors';
+export { MotionWorkbenchError } from './errors';
 
 const execute = promisify(execFile);
 const nativeSnapshotSchema = z.object({
@@ -27,10 +29,6 @@ const nativeSnapshotSchema = z.object({
 });
 const projectConfigSchema = z.object({ version: z.literal(3), projectType: z.literal('pro') });
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
-
-export class MotionWorkbenchError extends Error {
-    constructor(readonly code: MotionWorkbenchErrorCode, message: string) { super(message); }
-}
 
 function inside(root: string, path: string): boolean {
     const child = relative(root, path);
@@ -85,8 +83,8 @@ export function normalizeMotionHarnessSnapshot(projectPath: string, input: unkno
     } catch { throw new MotionWorkbenchError('INVALID_SNAPSHOT', 'The editor did not return a complete, versioned marker snapshot.'); }
 }
 
-async function inspectMotionProject(directory: string, projectPath: string, executable?: string): Promise<MotionWorkbenchSnapshot> {
-    const project = await resolveMotionProject(directory, projectPath);
+async function inspectMotionProject(resolveProject: (path: string) => Promise<string>, projectPath: string, executable?: string): Promise<MotionWorkbenchSnapshot> {
+    const project = await resolveProject(projectPath);
     let stdout: string;
     try {
         ({ stdout } = await execute(executable || await motionHarnessExecutable(), ['marker', 'list', '--project', project, '--output-format', 'json'], {
@@ -100,7 +98,7 @@ async function inspectMotionProject(directory: string, projectPath: string, exec
         if (failure.killed) throw new MotionWorkbenchError('ENGINE_TIMEOUT', 'The editor request timed out. Inspect the engine before trying again.');
         throw new MotionWorkbenchError('ENGINE_FAILURE', 'The editor request failed. No annotation was changed by Paws.');
     }
-    if (await resolveMotionProject(directory, projectPath) !== project) {
+    if (await resolveProject(projectPath) !== project) {
         throw new MotionWorkbenchError('PROJECT_NOT_ALLOWED', 'The project binding changed during the request.');
     }
     try { return normalizeMotionHarnessSnapshot(project, JSON.parse(stdout)); }
@@ -126,14 +124,14 @@ export function createMotionWorkbenchHandlers(directory: string, executable?: st
     }
     return {
         list: (input: unknown) => run(async () => { z.object({}).strict().parse(input); return catalog.list(); }),
-        register: (input: unknown) => run(async () => { const request = MotionWorkbenchInspectRequestSchema.parse(input); return catalog.register(request.projectPath); }),
+        register: (input: unknown) => run(async () => { const request = MotionWorkbenchRequests.motionWorkbenchRegister.parse(input); return catalog.register(request.projectPath, false, request.allowExternal === true); }),
         inspect: (input: unknown) => run(async () => {
             const request = MotionWorkbenchInspectRequestSchema.parse(input);
-            return inspectMotionProject(directory, request.projectPath, executable);
+            return inspectMotionProject(catalog.resolve, request.projectPath, executable);
         }),
         prepareReview: (input: unknown) => run(async () => {
             const request = MotionWorkbenchReviewRequestSchema.parse(input);
-            const snapshot = await inspectMotionProject(directory, request.projectPath, executable);
+            const snapshot = await inspectMotionProject(catalog.resolve, request.projectPath, executable);
             try { return { snapshot, prompt: prepareMotionReviewPrompt(snapshot, request) }; }
             catch { throw new MotionWorkbenchError('STALE_REVIEW', 'The project or selected instructions changed. Refresh before sending them to AI.'); }
         }),

@@ -49,7 +49,7 @@ export function createMotionEditor(directory: string, options: {
     async function bound(input: { bindingId: string }): Promise<Binding> {
         const binding = bindings.get(input.bindingId);
         if (!binding || disposed) throw new EditorError('BINDING_NOT_FOUND', 'Reopen this motion project in the current session.');
-        if (await resolveMotionProject(directory, binding.root) !== binding.root) throw new EditorError('PROJECT_NOT_ALLOWED', 'The project binding changed.');
+        if (await catalog.resolve(binding.root) !== binding.root) throw new EditorError('PROJECT_NOT_ALLOWED', 'The project binding changed.');
         return binding;
     }
     function publishState(binding: Binding, input: unknown): Record<string, unknown> {
@@ -81,7 +81,7 @@ export function createMotionEditor(directory: string, options: {
             const pending = { id, cancelled: false, done, finish }; pendingOpen = pending;
             opening = true;
             try {
-                const root = await resolveMotionProject(directory, request.projectPath);
+                const root = await catalog.resolve(request.projectPath);
                 if (pending.cancelled || disposed) throw new EditorError('BINDING_NOT_FOUND', 'Editor opening was cancelled.');
                 const { stdout } = await execute(options.executable || await motionHarnessExecutable(), ['open', '--project', root, '--output-format', 'json'], {
                     cwd: root, encoding: 'utf8', timeout: 60000, maxBuffer: 1024 * 1024, windowsHide: true,

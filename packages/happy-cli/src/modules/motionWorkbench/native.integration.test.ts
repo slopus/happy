@@ -1,7 +1,7 @@
 /** Opt-in native test: unpack into a fresh disposable project, never edit the input archive. */
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -62,6 +62,30 @@ describe.skipIf(!executable || !archivePath)('installed MotionHarness review rou
             editor.dispose(); foreign.dispose();
             await execute(executable, ['close', '--project', project], options).catch(() => {});
             await rm(root, { recursive: true, force: true });
+        }
+    }, 120000);
+    it('opens and inspects an explicitly granted sibling project from a separate workspace', async () => {
+        if (!executable || !archivePath) throw new Error('Native fixture settings missing');
+        const base = await realpath(await mkdtemp(join(tmpdir(), 'paws-external-studio-')));
+        const workspace = join(base, 'workspace'), project = join(base, 'project'), catalogDirectory = join(base, 'index');
+        await mkdir(workspace);
+        const options = { cwd: base, env: { ...process.env, MH_NO_BROWSER: '1', MH_NO_UPDATE_NOTIFIER: '1' }, timeout: 30000, maxBuffer: 1024 * 1024 };
+        const editor = createMotionEditor(workspace, { executable, catalogDirectory });
+        try {
+            await execute(executable, ['unpack', await realpath(archivePath), project], options);
+            expect(await editor.open({ projectPath: project })).toMatchObject({ ok: false, error: { code: 'PROJECT_NOT_ALLOWED' } });
+            const handlers = createMotionWorkbenchHandlers(workspace, executable, catalogDirectory);
+            expect(await handlers.register({ projectPath: project, allowExternal: true })).toMatchObject({ ok: true, value: { projectPath: project } });
+            const opened = await editor.open({ projectPath: project });
+            expect(opened.ok).toBe(true); if (!opened.ok) throw new Error(JSON.stringify(opened));
+            expect(opened.value.projectPath).toBe(project);
+            expect(await editor.state({ bindingId: opened.value.bindingId })).toMatchObject({ ok: true });
+            expect(await handlers.inspect({ projectPath: project })).toMatchObject({ ok: true, value: { projectPath: project } });
+            expect(await editor.close({ bindingId: opened.value.bindingId })).toEqual({ ok: true, value: { closed: true } });
+        } finally {
+            editor.dispose();
+            await execute(executable, ['close', '--project', project], options).catch(() => {});
+            await rm(base, { recursive: true, force: true });
         }
     }, 120000);
     it('reads a real annotation, prepares without saving and rejects an edited instruction', async () => {

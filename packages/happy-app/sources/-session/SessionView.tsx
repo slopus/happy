@@ -85,6 +85,7 @@ import { AllFilesDiffView } from '@/components/AllFilesDiffView';
 import { FileViewPanel } from '@/components/FileViewPanel';
 import { SessionRightPanelContent } from '@/components/agents/SessionAgentSpaceBoundary';
 import { MotionWorkbench } from '@/components/motionWorkbench/MotionWorkbench';
+import { MotionArtifactPanel } from '@/components/motionWorkbench/MotionArtifactPanel';
 import type { MotionWorkbenchHandle } from '@/components/motionWorkbench/types';
 import { prefetchPierreDiff } from '@/components/diff/PierreDiffView';
 import { GitFileStatus } from '@/sync/gitStatusFiles';
@@ -907,12 +908,15 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         return () => { cancelled = true; cancelAnimationFrame(frame); };
     }, [sessionId, paintOwnerEpoch, routeOwner]);
     const canShowFilePanel = desktopRightPanelAvailable && (fileDiffsSidebarEnabled || !!fileWorkspace?.enabled);
-    const directMotionProject = Platform.OS === 'web' && !props.embedded ? fileWorkspace?.motionProjectRequest : undefined;
+    const directMotionProject = Platform.OS === 'web' && fileWorkspace?.motionProjectRequest?.sessionId === sessionId
+        ? fileWorkspace.motionProjectRequest : undefined;
     const directMotionRef = React.useRef<MotionWorkbenchHandle | null>(null);
+    const activeDirectMotion = React.useRef(directMotionProject);
+    activeDirectMotion.current = directMotionProject;
     React.useEffect(() => {
         if (!directMotionProject) return;
         return fileWorkspace?.registerMotionLeaveGuard?.(() => directMotionRef.current?.prepareClose() ?? Promise.resolve(true));
-    }, [directMotionProject?.projectPath, fileWorkspace?.registerMotionLeaveGuard]);
+    }, [directMotionProject?.id, directMotionProject?.projectPath, fileWorkspace?.registerMotionLeaveGuard]);
     const desktopRightPanelPresentation = getDesktopRightPanelPresentation({
         available: desktopRightPanelAvailable,
         collapsed: roleDetailOpen ? false : desktopRightPanelCollapsed,
@@ -1411,6 +1415,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
 
     const mainContent = (
         <>
+            {Platform.OS === 'web' && <MotionArtifactPanel sessionId={sessionId} mode="request" />}
             {/* Status bar shadow for landscape mode */}
             {!taskConversation && isLandscape && deviceType === 'phone' && (
                 <View style={{
@@ -1565,9 +1570,23 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         : null;
     if (props.embedded) {
         const delegatedPanel = subagentSelection?.kind === 'role-detail' || subagentSelection?.kind === 'agent-roles' || subagentSelection?.kind === 'delegated-task';
-        return <RightSwipePanelHost enabled={!!delegatedPanel} gestureEnabled={false} fullWidth
-            open={!!delegatedPanel} onOpenChange={open => { if (!open) subagentInspector?.close(); }} panelContent={inspectorPanel}
-            openAccessibilityLabel={t('delegation.assistants')} closeAccessibilityLabel={t('common.back')} panelAccessibilityLabel={compactPanelLabel}>
+        const closeMotion = () => {
+            if (!directMotionProject || activeDirectMotion.current !== directMotionProject) return;
+            fileWorkspace?.closeMotionProject?.();
+            subagentInspector?.close();
+        };
+        const panel = directMotionProject ? <MotionWorkbench ref={directMotionRef} sessionId={sessionId}
+            projectPath={directMotionProject.projectPath} visible onClose={closeMotion} /> : inspectorPanel;
+        return <RightSwipePanelHost enabled={!!directMotionProject || !!delegatedPanel} gestureEnabled={false} fullWidth
+            open={!!directMotionProject || !!delegatedPanel} onOpenChange={open => {
+                if (open) return;
+                if (directMotionProject) {
+                    void (fileWorkspace?.prepareLeave?.() ?? directMotionRef.current?.prepareClose() ?? Promise.resolve(true))
+                        .then(ready => { if (ready) closeMotion(); });
+                } else subagentInspector?.close();
+            }} panelContent={panel}
+            openAccessibilityLabel={directMotionProject ? t('motionWorkbench.title') : t('delegation.assistants')}
+            closeAccessibilityLabel={t('common.back')} panelAccessibilityLabel={directMotionProject ? t('motionWorkbench.title') : compactPanelLabel}>
             <View style={{ flex: 1, minWidth: 0, minHeight: 0 }} onLayout={event => setDesktopMainWidth(Math.round(event.nativeEvent.layout.width))}>{mainContent}</View>
         </RightSwipePanelHost>;
     }

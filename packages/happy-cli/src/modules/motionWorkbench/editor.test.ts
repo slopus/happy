@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createMotionEditor } from './editor';
+import { createMotionWorkbenchHandlers } from './bridge';
 import { publicStudioState } from './studioBundle';
 
 const fixtures: string[] = [];
@@ -23,6 +24,21 @@ describe('editor lifecycle and host boundary', () => {
         const { root, project } = await fixture();
         const editor = createMotionEditor(project, { executable: '/does-not-exist/mh' });
         expect(await editor.open({ projectPath: root })).toMatchObject({ ok: false, error: { code: 'PROJECT_NOT_ALLOWED' } }); editor.dispose();
+    });
+    it('reuses an explicit external grant when a new editor instance opens the project', async () => {
+        const { root, project } = await fixture();
+        const workspace = join(root, 'workspace'), catalogDirectory = join(root, 'private-index'); await mkdir(workspace);
+        const executable = join(root, 'mock-engine.cjs'), receipt = join(root, 'engine-called');
+        await writeFile(executable, '#!/usr/bin/env node\nrequire("node:fs").writeFileSync(' + JSON.stringify(receipt) + ', process.argv[process.argv.indexOf("--project") + 1]); process.exit(1);', { mode: 0o755 });
+        const before = createMotionEditor(workspace, { executable, catalogDirectory });
+        expect(await before.open({ projectPath: project })).toMatchObject({ ok: false, error: { code: 'PROJECT_NOT_ALLOWED' } }); before.dispose();
+        const handlers = createMotionWorkbenchHandlers(workspace, executable, catalogDirectory);
+        expect(await handlers.register({ projectPath: project, allowExternal: true })).toMatchObject({ ok: true });
+        const editor = createMotionEditor(workspace, { executable, catalogDirectory });
+        try {
+            expect(await editor.open({ projectPath: project })).toMatchObject({ ok: false, error: { code: 'ENGINE_FAILURE' } });
+            expect(await (await import('node:fs/promises')).readFile(receipt, 'utf8')).toBe(project);
+        } finally { editor.dispose(); }
     });
     it('rejects browser-supplied endpoints and unowned resource bindings', async () => {
         const { root } = await fixture(); const editor = createMotionEditor(root);

@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Platform } from 'react-native';
 import { useDesktopWorkspaceLayout } from '@/hooks/useDesktopWorkspaceLayout';
+import { verifyMotionProjectAccess } from '@/components/motionWorkbench/verifyMotionProjectAccess';
 import { useSession, useSocketStatus, useMachine } from '@/sync/storage';
 import { accountRuntimeCurrent, getRuntimeAccountSelection } from '@/auth/accountRuntime';
 import { getServerUrl } from '@/sync/serverConfig';
@@ -77,13 +78,18 @@ function FileWorkspaceOwner({ sessionId, root, enabled, scope, binding, children
     const [locationRequest, setLocationRequest] = React.useState<FileWorkspaceContextValue['locationRequest']>();
     const [motionRequest, setMotionRequest] = React.useState<FileWorkspaceContextValue['motionRequest']>();
     const [motionProjectRequest, setMotionProjectRequest] = React.useState<FileWorkspaceContextValue['motionProjectRequest']>();
+    const [motionAssociationRequest, setMotionAssociationRequest] = React.useState<FileWorkspaceContextValue['motionAssociationRequest']>();
+    const pendingMotionAssociation = React.useRef<FileWorkspaceContextValue['motionAssociationRequest']>(undefined);
     const motionProjectSequence = React.useRef(0);
+    const motionAssociationSequence = React.useRef(0);
     const motionRequestSession = React.useRef(sessionId);
     React.useEffect(() => {
         if (motionRequestSession.current === sessionId) return;
         motionRequestSession.current = sessionId;
         setMotionRequest(undefined);
         setMotionProjectRequest(undefined);
+        pendingMotionAssociation.current = undefined;
+        setMotionAssociationRequest(undefined);
     }, [sessionId]);
     const leaveGuard = React.useRef<(() => Promise<boolean>) | null>(null);
     const registerMotionLeaveGuard = React.useCallback((guard: () => Promise<boolean>) => {
@@ -199,13 +205,35 @@ function FileWorkspaceOwner({ sessionId, root, enabled, scope, binding, children
     const openMotionProject = React.useCallback(async (projectPath: string) => {
         if (!sessionId || binding?.readOnly) return false;
         const resolved = resolveSessionFilePath(projectPath.replace(/\/$/, '') + '/mh.json', root);
-        if (!resolved?.withinSessionRoot) throw new Error(t('fileWorkspace.rootUnavailable'));
-        if (!await prepareLeave()) return false;
+        if (!resolved) throw new Error(t('fileWorkspace.rootUnavailable'));
         const normalizedProjectPath = resolved.absolutePath.replace(/\/mh\.json$/, '');
+        const token = lifetime.current;
+        const isCurrent = () => !!token && lifetime.current === token && transportSession.current === sessionId && accountRuntimeCurrent();
+        if (!isCurrent()) return false;
+        if (!resolved.withinSessionRoot) {
+            if (Platform.OS !== 'web' || await verifyMotionProjectAccess(sessionId, normalizedProjectPath) !== normalizedProjectPath) {
+                throw new Error(t('fileWorkspace.rootUnavailable'));
+            }
+        }
+        if (!isCurrent() || !await prepareLeave() || !isCurrent()) return false;
         controller.setOpen(false);
         setMotionProjectRequest({ id: ++motionProjectSequence.current, sessionId, projectPath: normalizedProjectPath });
         return true;
     }, [sessionId, binding?.readOnly, root, controller, prepareLeave]);
     const closeMotionProject = React.useCallback(() => setMotionProjectRequest(undefined), []);
-    return <FileWorkspaceContext.Provider value={{ sessionId, readOnly: binding?.readOnly, readBytes: binding?.readBytes, openRequestId, locationRequest, motionRequest, openMotionProject, motionProjectRequest, closeMotionProject, registerMotionLeaveGuard, prepareLeave, versions, versionSnapshot, restoreVersion, draftCacheError: draftCacheError || referenceCacheError, enabled, root, controller, snapshot, reference, setReference, openReference, chatWidth, chatWidthCustomized, setChatWidth, maximized, setMaximized }}>{children}</FileWorkspaceContext.Provider>;
+    const requestMotionAssociation = React.useCallback(() => {
+        if (Platform.OS !== 'web' || !sessionId || !root || binding?.readOnly || !lifetime.current
+            || transportSession.current !== sessionId || !accountRuntimeCurrent()) return;
+        const request = { id: ++motionAssociationSequence.current, sessionId };
+        pendingMotionAssociation.current = request;
+        setMotionAssociationRequest(request);
+    }, [sessionId, root, binding?.readOnly]);
+    const consumeMotionAssociationRequest = React.useCallback((id: number) => {
+        if (pendingMotionAssociation.current?.id !== id || pendingMotionAssociation.current.sessionId !== sessionId
+            || transportSession.current !== sessionId || !lifetime.current || !accountRuntimeCurrent()) return false;
+        pendingMotionAssociation.current = undefined;
+        setMotionAssociationRequest(undefined);
+        return true;
+    }, [sessionId]);
+    return <FileWorkspaceContext.Provider value={{ sessionId, readOnly: binding?.readOnly, readBytes: binding?.readBytes, openRequestId, locationRequest, motionRequest, requestMotionAssociation, consumeMotionAssociationRequest, motionAssociationRequest, openMotionProject, motionProjectRequest, closeMotionProject, registerMotionLeaveGuard, prepareLeave, versions, versionSnapshot, restoreVersion, draftCacheError: draftCacheError || referenceCacheError, enabled, root, controller, snapshot, reference, setReference, openReference, chatWidth, chatWidthCustomized, setChatWidth, maximized, setMaximized }}>{children}</FileWorkspaceContext.Provider>;
 }

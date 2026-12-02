@@ -86,7 +86,8 @@ export const MotionProjectListSchema = z.object({ projects: z.array(MotionProjec
 
 export const MotionWorkbenchRequests = {
     motionWorkbenchList: z.object({}).strict(),
-    motionWorkbenchRegister: MotionWorkbenchInspectRequestSchema,
+    // Only explicit registration can grant access to one project outside the session root.
+    motionWorkbenchRegister: MotionWorkbenchInspectRequestSchema.extend({ allowExternal: z.literal(true).optional() }).strict(),
     motionWorkbenchInspect: MotionWorkbenchInspectRequestSchema,
     motionWorkbenchPrepareReview: MotionWorkbenchReviewRequestSchema,
     motionWorkbenchOpen: MotionWorkbenchInspectRequestSchema.extend({ bindingId: bindingId.optional() }).strict(),

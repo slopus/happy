@@ -4,11 +4,13 @@ import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
+    verifyMotion: vi.fn(), rightPanelAvailable: true,
     machineReady: true, socket: 'connecting', uiOpen: true, uiTabs: ['/work/方案.md'], session: { metadata: { path: '/work', machineId: 'machine' }, agentState: { turnStatus: { status: 'completed', turnId: 'initial', updatedAt: 1 } } },
     reads: vi.fn(), writes: vi.fn(), artifacts: vi.fn(), persisted: {} as Record<string, unknown>, references: {} as Record<string, { path: string; hash: string; quote?: string } | null>, current: true, sessionLoaded: true,
 }));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
-vi.mock('@/hooks/useDesktopWorkspaceLayout', () => ({ useDesktopWorkspaceLayout: () => ({ rightPanelAvailable: true }) }));
+vi.mock('@/hooks/useDesktopWorkspaceLayout', () => ({ useDesktopWorkspaceLayout: () => ({ rightPanelAvailable: mocks.rightPanelAvailable }) }));
+vi.mock('@/components/motionWorkbench/verifyMotionProjectAccess', () => ({ verifyMotionProjectAccess: mocks.verifyMotion }));
 vi.mock('@/sync/storage', () => ({ useMachine: () => mocks.machineReady ? { metadata: {} } : null, useSession: () => mocks.sessionLoaded ? mocks.session : null, useSocketStatus: () => ({ status: mocks.socket }) }));
 vi.mock('@/auth/accountRuntime', () => ({ accountRuntimeCurrent: () => mocks.current, getRuntimeAccountSelection: () => ({ key: 'account' }) }));
 vi.mock('@/sync/serverConfig', () => ({ getServerUrl: () => 'https://fixture.test' }));
@@ -35,6 +37,8 @@ beforeEach(() => {
     mocks.machineReady = true; mocks.socket = 'connecting'; mocks.uiOpen = true; mocks.uiTabs = ['/work/方案.md']; mocks.current = true; mocks.sessionLoaded = true; mocks.session.metadata.path = '/work'; mocks.session.agentState.turnStatus = { status: 'completed', turnId: 'initial', updatedAt: 1 };
     mocks.persisted = {}; mocks.references = {}; mocks.reads.mockReset().mockResolvedValue({ content: '# Base', hash: 'base' }); mocks.writes.mockReset().mockResolvedValue({ hash: 'saved' });
     mocks.artifacts.mockReset().mockResolvedValue([]);
+    mocks.rightPanelAvailable = true;
+    mocks.verifyMotion.mockReset().mockRejectedValue(new Error('fileWorkspace.rootUnavailable'));
 });
 describe('workspace owner in real session lifecycle', () => {
     it('waits for machine hydration before restoring cached Task files', async () => {
@@ -339,7 +343,7 @@ it('preserves positions on repeated file opens without creating colon-suffixed t
     await act(async () => { renderer.unmount(); });
 });
 
-it('opens named movie projects directly in the film workspace and rejects directories outside its root', async () => {
+it('opens named movie projects directly and rejects ungranted external directories', async () => {
     mocks.socket = 'connected'; let renderer: any;
     await act(async () => { renderer = TestRenderer.create(node()); await tick(); });
     try {
@@ -353,6 +357,39 @@ it('opens named movie projects directly in the film workspace and rejects direct
         expect(value.motionProjectRequest).toEqual({ id: 1, sessionId: 'session', projectPath: '/work/影片' });
         await act(async () => { await value.openMotionProject!('/work/影片'); });
         expect(value.motionProjectRequest?.id).toBe(2);
+    } finally { await act(async () => { renderer.unmount(); }); }
+});
+
+it.each([true, false])('opens a granted external film without widening file write access (persistent panel: %s)', async persistentPanel => {
+    mocks.socket = 'connected'; mocks.rightPanelAvailable = persistentPanel; mocks.uiTabs = [];
+    mocks.verifyMotion.mockResolvedValue('/elsewhere/film');
+    let renderer: any;
+    await act(async () => { renderer = TestRenderer.create(node()); await tick(); });
+    try {
+        expect(value.enabled).toBe(persistentPanel);
+        await act(async () => { await value.openMotionProject!('/elsewhere/film'); });
+        expect(mocks.verifyMotion).toHaveBeenCalledExactlyOnceWith('session', '/elsewhere/film');
+        expect(value.motionProjectRequest?.projectPath).toBe('/elsewhere/film');
+        expect(mocks.session.metadata.path).toBe('/work');
+        await act(async () => { await value.openReference('/elsewhere/private.md'); });
+        if (persistentPanel) expect(value.snapshot.documents['/elsewhere/private.md'].readOnly).toBe(true);
+        else expect(mocks.reads).not.toHaveBeenCalled();
+        expect(mocks.writes).not.toHaveBeenCalled();
+    } finally { await act(async () => { renderer.unmount(); }); }
+});
+
+it('does not open an external film after its workspace owner changes during validation', async () => {
+    mocks.socket = 'connected'; mocks.uiTabs = [];
+    let finish!: (path: string) => void;
+    mocks.verifyMotion.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    let renderer: any, opening: Promise<boolean>;
+    await act(async () => { renderer = TestRenderer.create(node()); await tick(); });
+    try {
+        await act(async () => { opening = value.openMotionProject!('/elsewhere/film'); });
+        mocks.session.metadata.path = '/different-workspace';
+        await act(async () => { renderer.update(node()); await tick(); });
+        await act(async () => { finish('/elsewhere/film'); await opening; });
+        expect(value.motionProjectRequest).toBeUndefined();
     } finally { await act(async () => { renderer.unmount(); }); }
 });
 
@@ -380,4 +417,56 @@ it('does not hand a direct movie workspace request to a different conversation i
         expect(value.sessionId).toBe('two');
         expect(value.motionProjectRequest).toBeUndefined();
     } finally { await act(async () => { renderer.unmount(); }); }
+});
+
+it.each([true, false])('requests film association without opening files or changing context (persistent panel: %s)', async persistentPanel => {
+    mocks.socket = 'connected'; mocks.rightPanelAvailable = persistentPanel; mocks.uiTabs = [];
+    let renderer: any;
+    await act(async () => { renderer = TestRenderer.create(node()); await tick(); });
+    try {
+        const snapshot = value.snapshot;
+        expect(value.motionAssociationRequest).toBeUndefined();
+        await act(async () => value.requestMotionAssociation!());
+        expect(value.motionAssociationRequest).toEqual({ id: 1, sessionId: 'session' });
+        expect(value.snapshot).toBe(snapshot); expect(value.motionProjectRequest).toBeUndefined();
+        expect(mocks.reads).not.toHaveBeenCalled(); expect(mocks.writes).not.toHaveBeenCalled(); expect(mocks.verifyMotion).not.toHaveBeenCalled();
+        await act(async () => value.requestMotionAssociation!());
+        expect(value.motionAssociationRequest).toEqual({ id: 2, sessionId: 'session' });
+        expect(mocks.session.metadata.path).toBe('/work');
+    } finally { await act(async () => renderer.unmount()); }
+});
+
+it('clears association intent on session switch and ignores its former session callback', async () => {
+    mocks.socket = 'connected'; mocks.uiTabs = [];
+    const binding = { root: '/work', scope: 'shared-project', machineId: 'machine', readBytes: vi.fn(), readText: vi.fn(), writeText: vi.fn() };
+    const render = (id: string) => <SessionFileWorkspaceProvider sessionId={id} binding={binding}><Probe /></SessionFileWorkspaceProvider>;
+    let renderer: any;
+    await act(async () => { renderer = TestRenderer.create(render('one')); await tick(); });
+    try {
+        const staleRequest = value.requestMotionAssociation!;
+        await act(async () => staleRequest());
+        expect(value.motionAssociationRequest?.sessionId).toBe('one');
+        await act(async () => { renderer.update(render('two')); await tick(); });
+        expect(value.motionAssociationRequest).toBeUndefined();
+        await act(async () => staleRequest());
+        expect(value.motionAssociationRequest).toBeUndefined();
+        await act(async () => value.requestMotionAssociation!());
+        expect(value.motionAssociationRequest?.sessionId).toBe('two');
+    } finally { await act(async () => renderer.unmount()); }
+});
+
+it('consumes an association intent exactly once in the provider so remounts cannot replay it', async () => {
+ mocks.socket = 'connected'; mocks.uiTabs = []; let renderer: any;
+ await act(async () => { renderer = TestRenderer.create(node()); await tick(); });
+ try {
+  await act(async () => value.requestMotionAssociation!());
+  const first = value.motionAssociationRequest!;
+  await act(async () => { expect(value.consumeMotionAssociationRequest!(first.id)).toBe(true); });
+  expect(value.motionAssociationRequest).toBeUndefined();
+  expect(value.consumeMotionAssociationRequest!(first.id)).toBe(false);
+  await act(async () => renderer.update(node()));
+  expect(value.motionAssociationRequest).toBeUndefined();
+  await act(async () => value.requestMotionAssociation!());
+  expect(value.motionAssociationRequest!.id).toBeGreaterThan(first.id);
+ } finally { await act(async () => renderer.unmount()); }
 });

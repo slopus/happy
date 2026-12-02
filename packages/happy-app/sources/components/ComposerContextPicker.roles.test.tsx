@@ -15,7 +15,7 @@ vi.mock('@/utils/sessionUtils', () => ({ getSessionName: (session: any) => sessi
 vi.mock('./plugins/pluginText', () => ({ resolvePluginText: () => '' }));
 vi.mock('@/sync/suggestionFile', () => ({ searchFiles: async () => [] }));
 vi.mock('./codingAgents/CodingAgentIcon', () => ({ CodingAgentIcon: 'CodingAgentIcon' }));
-vi.mock('@/text', () => ({ t: (key: string, args?: { id: string }) => args ? `${key}:${args.id}` : key }));
+vi.mock('@/text', () => ({ getCurrentLanguage: () => 'zh-Hans', t: (key: string, args?: { id: string }) => args ? `${key}:${args.id}` : key }));
 import { ComposerContextPicker } from './ComposerContextPicker';
 import { clearFirstSubmissionScope, setFirstSubmissionScope } from '@/sync/firstSubmissionScope';
 const role = { id: 'writer-42', name: 'Technical writer', description: 'Write documentation', agent: 'antigravity', model: 'Neon', autoDelegate: false, createdAt: 1, updatedAt: 1 };
@@ -34,6 +34,19 @@ describe('Add menu role choices', () => {
             if (renderer) renderer.update(node); else renderer = TestRenderer.create(node); });
     };
     const row = () => renderer.root.findByProps({ testID: `composer-context-item-agent-role:${role.id}` });
+    it('offers one explicit film-association action in the supported Web Add menu', async () => {
+        const onSelect = vi.fn(), onPickFiles = vi.fn();
+        await act(async () => { renderer = TestRenderer.create(<ComposerContextPicker query="" sessionId="parent" canAssociateMotionProject onSelect={onSelect} onPickFiles={onPickFiles} onClose={vi.fn()} />); });
+        const item = renderer.root.findByProps({ testID: 'composer-context-item-associate-motion-project' });
+        act(() => item.props.onPress());
+        expect(onSelect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: 'associate-motion-project', title: '关联影片工程', text: '', icon: 'film-outline' }));
+        expect(onPickFiles).not.toHaveBeenCalled();
+    });
+    it.each(['android', 'ios'])('keeps the film-association menu action out of %s', async platform => {
+        mocks.platformOS = platform;
+        await act(async () => { renderer = TestRenderer.create(<ComposerContextPicker query="" sessionId="parent" canAssociateMotionProject onSelect={vi.fn()} onClose={vi.fn()} />); });
+        expect(renderer.root.findAllByProps({ testID: 'composer-context-item-associate-motion-project' })).toHaveLength(0);
+    });
     it('reads once on open and inserts an exact ID without starting work', async () => {
         const onSelect = vi.fn(); await render('parent', onSelect);
         expect(mocks.list).toHaveBeenCalledExactlyOnceWith('parent');

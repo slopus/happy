@@ -17,6 +17,10 @@ export type FileWorkspaceContextValue = {
     reference: FileReference | null; setReference: React.Dispatch<React.SetStateAction<FileReference | null>>;
     openReference: (path: string) => Promise<void>;
     motionRequest?: { id: number; sessionId: string; path: string };
+    /** Explicit Add-menu intent; opens the existing chooser without modifying a draft. */
+    requestMotionAssociation?: () => void;
+    consumeMotionAssociationRequest?: (id: number) => boolean;
+    motionAssociationRequest?: { id: number; sessionId: string };
     openMotionProject?: (projectPath: string) => Promise<boolean>;
     motionProjectRequest?: MotionProjectRequest;
     closeMotionProject?: () => void;

@@ -3,16 +3,16 @@ import { act } from 'react';
 // @ts-expect-error react-test-renderer has no declarations.
 import TestRenderer from 'react-test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const state = vi.hoisted(() => ({ current: true, online: true, sessionId: 'session', rpc: vi.fn(), open: vi.fn(), files: vi.fn(), setReference: vi.fn(), link: vi.fn(), unlink: vi.fn(), confirm: vi.fn(), session: { metadata: { machineId: 'machine', path: '/work', motionProjectLinks: [] as any[] } } }));
+const state = vi.hoisted(() => ({ current: true, online: true, workspaceEnabled: true, otherSessions: [] as any[], associationRequest: undefined as any, consume: vi.fn(), sessionId: 'session', rpc: vi.fn(), open: vi.fn(), files: vi.fn(), setReference: vi.fn(), link: vi.fn(), unlink: vi.fn(), confirm: vi.fn(), session: { metadata: { machineId: 'machine', path: '/work', motionProjectLinks: [] as any[] } } }));
 vi.mock('react-native', () => ({ View: 'View', ScrollView: 'ScrollView', ActivityIndicator: 'ActivityIndicator', TextInput: 'TextInput' }));
 vi.mock('react-native-unistyles', () => ({ useUnistyles: () => ({ theme: { colors: { text: 'text', textSecondary: 'secondary', textDestructive: 'error', divider: 'divider', surface: 'surface', input: { background: 'input', text: 'text' } } } }) }));
 vi.mock('@/components/StyledText', () => ({ Text: 'Text' }));
 vi.mock('@/components/DesktopDialogFrame', () => ({ DesktopDialogFrame: ({ visible, ...props }: any) => visible ? React.createElement('Dialog', props) : null }));
 vi.mock('@/components/fileWorkspace/WorkspaceButton', () => ({ WorkspaceButton: 'Button' }));
-vi.mock('@/components/fileWorkspace/context', () => ({ useFileWorkspace: () => ({ sessionId: state.sessionId, root: '/work', enabled: true, openMotionProject: state.open, openReference: state.files, setReference: state.setReference }) }));
+vi.mock('@/components/fileWorkspace/context', () => ({ useFileWorkspace: () => ({ sessionId: state.sessionId, motionAssociationRequest: state.associationRequest, consumeMotionAssociationRequest: state.consume, root: '/work', enabled: state.workspaceEnabled, openMotionProject: state.open, openReference: state.files, setReference: state.setReference }) }));
 vi.mock('@/auth/accountRuntime', () => ({ accountRuntimeCurrent: () => state.current, getRuntimeAccountSelection: () => ({ key: 'account', generation: 'g1' }) }));
 vi.mock('@/sync/serverConfig', () => ({ getServerUrl: () => 'https://paws.test' }));
-vi.mock('@/sync/storage', () => ({ useSession: () => state.session, useSocketStatus: () => ({ status: state.online ? 'connected' : 'disconnected' }), storage: { getState: () => ({ sessions: { [state.sessionId]: state.session } }) } }));
+vi.mock('@/sync/storage', () => ({ useSession: () => state.session, useAllSessions: () => state.otherSessions, useSocketStatus: () => ({ status: state.online ? 'connected' : 'disconnected' }), storage: { getState: () => ({ sessions: { [state.sessionId]: state.session } }) } }));
 vi.mock('@/utils/sessionUtils', () => ({ resolveSessionState: () => ({ isConnected: true }) }));
 vi.mock('@/sync/motionWorkbench.web', () => ({ motionWorkbenchRequest: state.rpc }));
 vi.mock('./motionArtifactLinks.web', () => ({ loadMotionLinks: (metadata: any) => metadata?.motionProjectLinks ?? [], linkMotionProject: state.link, unlinkMotionProject: state.unlink }));
@@ -24,12 +24,12 @@ const movie = { projectId: 'a'.repeat(64), projectPath: '/work/film', title: 'Na
 const linked = { ...movie, workspaceRoot: '/work', linkedAt: 1 };
 let renderer: any;
 beforeEach(() => {
- (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; state.current = true; state.online = true; state.sessionId = 'session'; state.session = { metadata: { machineId: 'machine', path: '/work', motionProjectLinks: [] } };
+ (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true; state.current = true; state.online = true; state.workspaceEnabled = true; state.otherSessions = []; state.associationRequest = undefined; state.consume.mockReset().mockImplementation((id: number) => { if (state.associationRequest?.id !== id) return false; state.associationRequest = undefined; return true; }); state.sessionId = 'session'; state.session = { metadata: { machineId: 'machine', path: '/work', motionProjectLinks: [] } };
  state.rpc.mockReset().mockImplementation(async (_session, method) => method === 'motionWorkbenchList' ? { projects: [movie], truncated: false } : method === 'motionWorkbenchInspect' ? { ...movie, documentRevision: 7, buildId: 'build', markerVersion: 'markers', snapshotHash: 'b'.repeat(64) } : movie);
  state.open.mockReset().mockResolvedValue(undefined); state.files.mockReset().mockResolvedValue(undefined); state.setReference.mockReset(); state.link.mockReset().mockResolvedValue(linked); state.unlink.mockReset().mockResolvedValue(undefined); state.confirm.mockReset().mockResolvedValue(true);
 });
 afterEach(async () => { if (renderer) await act(async () => renderer.unmount()); renderer = null; });
-async function mount(mode: 'summary' | 'library' = 'summary') { await act(async () => { renderer = TestRenderer.create(<MotionArtifactPanel sessionId={state.sessionId} mode={mode} />); }); }
+async function mount(mode: 'summary' | 'library' | 'request' = 'summary') { await act(async () => { renderer = TestRenderer.create(<MotionArtifactPanel sessionId={state.sessionId} mode={mode} />); }); }
 const button = (id: string) => renderer.root.findByProps({ testID: id });
 async function library() { await mount('library'); await act(async () => button('motion-artifacts-open').props.onPress()); }
 it.each(['summary', 'library'] as const)('does not scan or associate an ordinary conversation on %s mount', async mode => {
@@ -73,3 +73,87 @@ it('does not open after its conversation changes during validation', async () =>
  state.sessionId = 'other'; await act(async () => renderer.update(<MotionArtifactPanel sessionId="other" />)); await act(async () => { finish(movie); }); expect(state.open).not.toHaveBeenCalled();
 });
 it('disables the generic entry while the execution session is offline', async () => { state.online = false; await mount(); expect(button('motion-artifacts-open').props.disabled).toBe(true); expect(state.rpc).not.toHaveBeenCalled(); });
+
+it('explicitly grants and associates an external project without opening or selecting it', async () => {
+ const outside = { ...movie, projectPath: '/other-project/film' };
+ await library();
+ await act(async () => button('motion-artifacts-project-path').props.onChangeText(outside.projectPath));
+ expect(state.rpc).not.toHaveBeenCalledWith('session', 'motionWorkbenchRegister', expect.anything());
+ state.rpc.mockResolvedValueOnce(outside);
+ await act(async () => button('motion-artifacts-associate-path').props.onPress());
+ expect(state.rpc).toHaveBeenLastCalledWith('session', 'motionWorkbenchRegister', { projectPath: outside.projectPath, allowExternal: true });
+ expect(state.link).toHaveBeenCalledExactlyOnceWith('session', outside);
+ expect(state.open).not.toHaveBeenCalled(); expect(state.setReference).not.toHaveBeenCalled();
+ expect(button('motion-artifacts-project-path').props.value).toBe('');
+});
+it('shows failed external authorization without associating a project', async () => {
+ await library(); await act(async () => button('motion-artifacts-project-path').props.onChangeText('/other/film'));
+ state.rpc.mockRejectedValueOnce(new Error('Project authorization failed'));
+ await act(async () => button('motion-artifacts-associate-path').props.onPress());
+ expect(state.link).not.toHaveBeenCalled(); expect(state.open).not.toHaveBeenCalled();
+ expect(JSON.stringify(renderer.toJSON())).toContain('Project authorization failed');
+ expect(button('motion-artifacts-project-path').props.value).toBe('/other/film');
+});
+it.each(['relative/film', '/other/../film'])('rejects an ambiguous project path %s before authorization', async path => {
+ await library(); await act(async () => button('motion-artifacts-project-path').props.onChangeText(path));
+ state.rpc.mockClear(); await act(async () => button('motion-artifacts-associate-path').props.onPress());
+ expect(state.rpc).not.toHaveBeenCalled(); expect(state.link).not.toHaveBeenCalled();
+});
+it('ignores an external authorization result after switching conversations', async () => {
+ await library(); await act(async () => button('motion-artifacts-project-path').props.onChangeText('/other/film'));
+ let finish!: (value: unknown) => void; state.rpc.mockReturnValueOnce(new Promise(done => { finish = done; }));
+ await act(async () => { void button('motion-artifacts-associate-path').props.onPress(); });
+ state.sessionId = 'other'; await act(async () => renderer.update(<MotionArtifactPanel sessionId="other" />));
+ await act(async () => { finish({ ...movie, projectPath: '/other/film' }); });
+ expect(state.link).not.toHaveBeenCalled(); expect(state.open).not.toHaveBeenCalled();
+});
+
+it('keeps the film entry available in the narrow Web drawer without enabling the persistent file panel', async () => {
+ state.workspaceEnabled = false; await library();
+ expect(button('motion-artifacts-associate-path')).toBeDefined();
+ expect(button('motion-candidate:' + movie.projectId)).toBeDefined();
+ expect(renderer.root.findAllByProps({ testID: 'motion-artifacts-files' })).toHaveLength(0);
+});
+
+it('offers known same-machine films without scanning other workspaces or authorizing on browse', async () => {
+ const other = { ...linked, projectId: 'c'.repeat(64), projectPath: '/other-workspace/film', workspaceRoot: '/other-workspace', title: 'Other film' };
+ state.otherSessions = [{ metadata: { machineId: 'machine', motionProjectLinks: [other] } }, { metadata: { machineId: 'different-machine', motionProjectLinks: [{ ...other, projectId: 'd'.repeat(64) }] } }];
+ await library();
+ expect(button('motion-candidate:' + other.projectId)).toBeDefined();
+ expect(renderer.root.findAllByProps({ testID: 'motion-candidate:' + 'd'.repeat(64) })).toHaveLength(0);
+ expect(state.rpc).toHaveBeenCalledExactlyOnceWith('session', 'motionWorkbenchList', {});
+ expect(state.link).not.toHaveBeenCalled();
+ state.rpc.mockResolvedValueOnce(other);
+ await act(async () => button('motion-artifact-link:' + other.projectId).props.onPress());
+ expect(state.rpc).toHaveBeenLastCalledWith('session', 'motionWorkbenchRegister', { projectPath: other.projectPath, allowExternal: true });
+ expect(state.link).toHaveBeenCalledExactlyOnceWith('session', other);
+ expect(button('motion-candidate-open:' + other.projectId)).toBeDefined();
+});
+it('opens the existing association dialog once for the current conversation add-menu request', async () => {
+ await mount('request'); state.associationRequest = { id: 1, sessionId: 'session' };
+ await act(async () => renderer.update(<MotionArtifactPanel sessionId="session" mode="request" />));
+ expect(button('motion-artifacts-dialog')).toBeDefined();
+ expect(state.rpc).toHaveBeenCalledExactlyOnceWith('session', 'motionWorkbenchList', {});
+ await act(async () => button('motion-artifacts-dialog').props.onClose());
+ await act(async () => renderer.update(<MotionArtifactPanel sessionId="session" mode="request" />));
+ expect(renderer.toJSON()).toBeNull();
+ expect(state.rpc).toHaveBeenCalledTimes(1);
+});
+it('ignores add-menu requests belonging to another conversation', async () => {
+ state.associationRequest = { id: 1, sessionId: 'other' }; await mount('request');
+ expect(renderer.toJSON()).toBeNull(); expect(state.rpc).not.toHaveBeenCalled();
+});
+
+it('does not replay a consumed association request after closing and remounting the host', async () => {
+ state.associationRequest = { id: 1, sessionId: 'session' }; await mount('request');
+ expect(state.consume).toHaveBeenCalledExactlyOnceWith(1);
+ expect(button('motion-artifacts-dialog')).toBeDefined();
+ await act(async () => button('motion-artifacts-dialog').props.onClose());
+ await act(async () => renderer.unmount()); renderer = null;
+ await mount('request');
+ expect(renderer.toJSON()).toBeNull(); expect(state.rpc).toHaveBeenCalledTimes(1);
+});
+it('keeps root-contained registration compatible with existing workers', async () => {
+ await library(); await act(async () => button('motion-artifact-link:' + movie.projectId).props.onPress());
+ expect(state.rpc).toHaveBeenLastCalledWith('session', 'motionWorkbenchRegister', { projectPath: movie.projectPath });
+});

@@ -49,7 +49,7 @@ beforeEach(() => {
     state.sessions = { session: state.session, selected: { id: 'selected', title: 'Chosen editing conversation', connected: true, metadata: { path: '/owned', machineId: 'machine' } } };
     state.workspace.reference = null; state.workspace.setReference.mockReset().mockImplementation((reference: any) => { state.workspace.reference = typeof reference === 'function' ? reference(state.workspace.reference) : reference; });
     state.link.mockReset().mockResolvedValue(undefined); state.spawn.mockReset(); state.hydrate.mockReset().mockResolvedValue(true);
-    state.rpc.mockReset().mockImplementation(async (_session, method) => method === 'motionWorkbenchInspect' ? snapshot : method === 'motionWorkbenchPrepareReview' ? { prompt: 'verified instructions' } : { closed: true });
+    state.rpc.mockReset().mockImplementation(async (_session, method) => method === 'motionWorkbenchInspect' || method === 'motionWorkbenchRegister' ? snapshot : method === 'motionWorkbenchPrepareReview' ? { prompt: 'verified instructions' } : { closed: true });
     state.queue.mockReset().mockResolvedValue(undefined); listeners.clear(); ports.length = 0;
     const storage = new Map<string, string>();
     vi.stubGlobal('sessionStorage', { get length() { return storage.size; }, key: (i: number) => [...storage.keys()][i] ?? null,
@@ -132,7 +132,7 @@ describe('workbench ownership and AI submission', () => {
         expect(state.queue).not.toHaveBeenCalled(); expect(button('motion-review-send').props.disabled).toBe(false);
         expect(JSON.stringify(renderer.toJSON())).toContain('Chosen editing conversation');
     });
-    it('lists only connected same-machine conversations whose root contains the actual project', async () => {
+    it('lists connected same-machine conversations in any directory without granting access on discovery', async () => {
         state.sessions.child = { id: 'child', metadata: { path: '/owned/movie', machineId: 'machine' } };
         state.sessions.sibling = { id: 'sibling', metadata: { path: '/owned-sibling', machineId: 'machine' } };
         state.sessions.outside = { id: 'outside', metadata: { path: '/elsewhere', machineId: 'machine' } };
@@ -140,8 +140,78 @@ describe('workbench ownership and AI submission', () => {
         state.sessions.offline = { id: 'offline', connected: false, metadata: { path: '/owned', machineId: 'machine' } };
         await mount(); await ready(); await act(async () => button('motion-target-choose').props.onPress());
         const ids = renderer.root.findAllByType('WorkspaceButton').map((node: any) => node.props.testID).filter((id: unknown) => typeof id === 'string' && id.startsWith('motion-target:'));
-        expect(ids.sort()).toEqual(['motion-target:child', 'motion-target:selected', 'motion-target:session']);
+        expect(ids.sort()).toEqual(['motion-target:child', 'motion-target:outside', 'motion-target:selected', 'motion-target:session', 'motion-target:sibling']);
+        expect(state.rpc.mock.calls.filter(([, method]) => method === 'motionWorkbenchRegister')).toEqual([]);
         expect(state.queue).not.toHaveBeenCalled();
+    });
+    it('authorizes only the exact project in the chosen different-directory conversation before linking', async () => {
+        state.sessions.selected.metadata.path = '/another-workspace';
+        await mount(); await ready(); await chooseTarget();
+        expect(state.rpc).toHaveBeenCalledWith('selected', 'motionWorkbenchRegister', { projectPath: '/owned/movie', allowExternal: true });
+        expect(state.rpc.mock.invocationCallOrder.at(-1)).toBeLessThan(state.link.mock.invocationCallOrder[0]);
+        expect(state.link).toHaveBeenCalledExactlyOnceWith('selected', { projectId: snapshot.projectId, projectPath: '/owned/movie', title: 'Paws 宣传片' });
+        expect(state.queue).not.toHaveBeenCalled();
+        await openReview(); await act(async () => button('motion-review-send').props.onPress());
+        expect(state.queue).toHaveBeenCalledExactlyOnceWith('selected', 'verified instructions', undefined, 'queue', expect.any(Object));
+    });
+    it.each(['failure', 'identity'])('does not associate or send when explicit project authorization returns %s', async reason => {
+        state.rpc.mockImplementation(async (_session, method) => {
+            if (method === 'motionWorkbenchRegister') {
+                if (reason === 'failure') throw new Error('Project access unavailable');
+                return { ...snapshot, projectId: 'c'.repeat(64) };
+            }
+            return snapshot;
+        });
+        await mount(); await ready(); await chooseTarget();
+        expect(state.link).not.toHaveBeenCalled(); expect(state.queue).not.toHaveBeenCalled();
+        expect(button('motion-target-dialog')).toBeDefined();
+    });
+    it.each(['machine', 'root', 'account'])('does not link a late grant after its target %s changes', async reason => {
+        let finish!: (value: unknown) => void;
+        state.rpc.mockImplementation(async (_session, method) => method === 'motionWorkbenchRegister'
+            ? new Promise(done => { finish = done; }) : snapshot);
+        await mount(); await ready();
+        await act(async () => button('motion-target-choose').props.onPress());
+        act(() => button('motion-target:selected').props.onPress());
+        await act(async () => {});
+        expect(finish).toEqual(expect.any(Function));
+        if (reason === 'machine') state.sessions.selected.metadata.machineId = 'another-machine';
+        if (reason === 'root') state.sessions.selected.metadata.path = '/changed-workspace';
+        if (reason === 'account') state.current = false;
+        await act(async () => finish(snapshot));
+        expect(state.link).not.toHaveBeenCalled(); expect(state.queue).not.toHaveBeenCalled();
+    });
+    it.each(['revoked', 'changed-version', 'changed-project'])('does not queue when the target project is %s at send time', async reason => {
+        await mount(); await ready(); await chooseTarget(); await openReview();
+        state.rpc.mockImplementation(async (sessionId, method) => {
+            if (sessionId === 'selected' && method === 'motionWorkbenchInspect') {
+                if (reason === 'revoked') throw new Error('Project access revoked');
+                return reason === 'changed-version' ? { ...snapshot, snapshotHash: 'c'.repeat(64) }
+                    : { ...snapshot, projectId: 'c'.repeat(64), projectPath: '/other/movie' };
+            }
+            return method === 'motionWorkbenchPrepareReview' ? { prompt: 'verified instructions' } : snapshot;
+        });
+        await act(async () => button('motion-review-send').props.onPress());
+        expect(state.rpc).toHaveBeenCalledWith('selected', 'motionWorkbenchInspect', { projectPath: '/owned/movie' });
+        expect(state.queue).not.toHaveBeenCalled();
+    });
+    it.each(['current', 'revoked', 'changed-version'])('revalidates the target project before AI export: %s', async result => {
+        await mount(); await ready(); await chooseTarget();
+        const client = state.clients.at(-1);
+        client.getDescriptor = () => ({ projectId: snapshot.projectId, projectPath: snapshot.projectPath });
+        client.state.mockResolvedValue({ value: { document: { revision: snapshot.documentRevision, settings: { width: 1080, height: 1920 } }, buildId: snapshot.buildId }, assets: [] });
+        state.rpc.mockClear().mockImplementation(async (id, method) => {
+            if (id === 'selected' && method === 'motionWorkbenchInspect') {
+                if (result === 'revoked') throw new Error('Project access revoked');
+                return result === 'changed-version' ? { ...snapshot, buildId: 'new-build' } : snapshot;
+            }
+            return snapshot;
+        });
+        const exportButton = renderer.root.findAllByType('WorkspaceButton').find((node: any) => node.props.label === 'motionWorkbench.export');
+        await act(async () => exportButton.props.onPress());
+        expect(state.rpc).toHaveBeenCalledExactlyOnceWith('selected', 'motionWorkbenchInspect', { projectPath: '/owned/movie' });
+        if (result === 'current') expect(state.queue).toHaveBeenCalledExactlyOnceWith('selected', expect.stringContaining(snapshot.projectId), undefined, 'queue', expect.any(Object));
+        else expect(state.queue).not.toHaveBeenCalled();
     });
     it('keeps the chosen session and prepared prompt frozen when the current view is hidden or its input target changes', async () => {
         await mount(); await ready(); await chooseTarget(); await openReview();
