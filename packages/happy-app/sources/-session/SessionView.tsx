@@ -10,7 +10,9 @@ import { useSessionAgentComposer } from '@/hooks/useSessionAgentComposer';
 import { WorkspaceDirectoryTree } from '@/components/fileWorkspace/WorkspaceDirectoryTree';
 import { SessionFileWorkspaceProvider } from '@/components/fileWorkspace/SessionFileWorkspaceProvider';
 import { FileWorkspace, FileWorkspaceResizeHandle } from '@/components/fileWorkspace/FileWorkspace';
+import { WorkspaceButton } from '@/components/fileWorkspace/WorkspaceButton';
 import { getWorkspaceChatWidth, getWorkspaceChatMaximumWidth, workspaceChatMinWidth } from '@/components/fileWorkspace/documentPresentation';
+import { getMotionWorkspaceLayout } from './motionWorkspaceLayout';
 import { useFileWorkspace } from '@/components/fileWorkspace/context';
 import { buildFileContextMessage } from '@/components/fileWorkspace/fileContext';
 import { FileReferencePill } from '@/components/fileWorkspace/FileReferencePill';
@@ -922,6 +924,11 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const directMotionProject = Platform.OS === 'web' && fileWorkspace?.motionProjectRequest?.sessionId === sessionId
         ? fileWorkspace.motionProjectRequest : undefined;
     const directMotionRef = React.useRef<MotionWorkbenchHandle | null>(null);
+    const [motionChatCollapsed, setMotionChatCollapsed] = React.useState<boolean>();
+    const [motionChatWidth, setMotionChatWidth] = React.useState<number>();
+    React.useEffect(() => { setMotionChatCollapsed(undefined); setMotionChatWidth(undefined); }, [directMotionProject?.sessionId, directMotionProject?.projectPath]);
+    const desktopMotionWorkspace = !!directMotionProject && desktopRightPanelAvailable && !props.embedded;
+    const fileWorkspaceOpen = !directMotionProject && !!fileWorkspace?.enabled && fileWorkspace.snapshot.open;
     const activeDirectMotion = React.useRef(directMotionProject);
     activeDirectMotion.current = directMotionProject;
     const closeDirectMotionProject = React.useCallback(async () => {
@@ -948,7 +955,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         collapsed: roleDetailOpen ? false : desktopRightPanelCollapsed,
         zenMode: roleDetailOpen ? false : zenMode,
     });
-    const showDesktopRightPanel = !props.embedded && (!!directMotionProject || desktopRightPanelPresentation === 'expanded');
+    const showDesktopRightPanel = !props.embedded && desktopRightPanelPresentation === 'expanded' && (!directMotionProject || !!subagentSelection);
 
     React.useEffect(() => {
         if (responsiveRightPanelMode === 'persistent' || !isDataReady || !session) {
@@ -962,6 +969,13 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const rightPanelWidth = desktopRightPanelAvailable
         ? Math.max(layoutRightPanelWidth, layoutRightPanelExpandedWidth)
         : 0;
+    const motionLayout = getMotionWorkspaceLayout(
+        Math.max(0, (workspaceRowWidth || windowWidth - (desktopLeftSidebarVisible ? desktopLeftSidebarWidth : 0)) - (showDesktopRightPanel ? rightPanelWidth : 0)),
+        motionChatWidth ?? (fileWorkspace?.chatWidthCustomized ? fileWorkspace.chatWidth : 430),
+        motionChatCollapsed,
+    );
+    const workspaceChatWidth = desktopMotionWorkspace ? motionLayout.chatWidth : getWorkspaceChatWidth(fileWorkspace?.chatWidth ?? 430, workspaceRowWidth, showDesktopRightPanel ? rightPanelWidth : 0);
+    const workspaceChatMaximumWidth = desktopMotionWorkspace ? motionLayout.chatMaximumWidth : getWorkspaceChatMaximumWidth(workspaceRowWidth, showDesktopRightPanel ? rightPanelWidth : 0);
 
     // Animate diff sidebar width.
     //
@@ -1219,7 +1233,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         || session?.metadata?.host
         || null;
     const showChip = isDataReady && !!session;
-    const splitFileHeader = !!fileWorkspace?.enabled && fileWorkspace.snapshot.open && (desktopMainWidth || fileWorkspace.chatWidth) < 700;
+    const splitFileHeader = (fileWorkspaceOpen || desktopMotionWorkspace) && (desktopMainWidth || workspaceChatWidth) < 700;
     const fileHeaderTopInset = splitFileHeader ? 40 : 0;
     const compactSessionHeader = splitFileHeader || shouldUseCompactSessionHeader({ isTablet, windowWidth });
     const sessionOrganization = sidebarOrganization.sessions[sessionId] ?? { listId: null, tagIds: [] };
@@ -1307,7 +1321,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const rightPanelToggleLabel = desktopRightPanelAvailable ? desktopPanelLabel : compactPanelLabel;
     const rightPanelToggleExpanded = desktopRightPanelAvailable ? showDesktopRightPanel : rightDrawerOpen;
     const rightPanelToggleButton = (
-        (desktopRightPanelAvailable && desktopRightPanelPresentation !== 'zen')
+        (desktopRightPanelAvailable && desktopRightPanelPresentation !== 'zen' && (!directMotionProject || !!subagentSelection))
         || compactRightDrawerAvailable
     ) ? (
         <DesktopRightPanelToggleButton
@@ -1320,14 +1334,6 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                 if (roleDetailOpen) { if (!closeTemporaryConversationPanel()) closeRoleDetail(); return; }
                 if (desktopRightPanelAvailable) {
                     if (showDesktopRightPanel) {
-                        if (directMotionProject) {
-                            void (fileWorkspace?.prepareLeave?.() ?? Promise.resolve(true)).then(async ready => {
-                                if (!ready || !await closeDirectMotionProject()) return;
-                                subagentInspector?.close();
-                                setDesktopRightPanelCollapsed(true);
-                            });
-                            return;
-                        }
                         subagentInspector?.close();
                     }
                     setDesktopRightPanelCollapsed(showDesktopRightPanel);
@@ -1638,7 +1644,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                 closeAccessibilityLabel={t('desktopWorkspace.hidePanel', { panel: compactPanelLabel })}
                 enabled={isDataReady && !!session}
                 gestureEnabled={false}
-                fullWidth={subagentSelection !== null}
+                fullWidth={!!directMotionProject || subagentSelection !== null}
                 mode={responsiveRightPanelMode === 'edge-handle' ? 'edge-handle' : 'drawer-toggle'}
                 onOpenChange={(nextOpen) => {
                     if (nextOpen) setInfoPanelOpen(false);
@@ -1690,14 +1696,11 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
         }] : []),
     ];
 
-    const workspaceChatWidth = getWorkspaceChatWidth(fileWorkspace?.chatWidth ?? 430, workspaceRowWidth, showDesktopRightPanel ? rightPanelWidth : 0);
-    const workspaceChatMaximumWidth = getWorkspaceChatMaximumWidth(workspaceRowWidth, showDesktopRightPanel ? rightPanelWidth : 0);
-
     // Desktop layout: chat + one independently collapsible capability panel.
     // File browsing is a tab in that panel, so enabling it never removes quick
     // prompts or creates a fourth column.
     return (
-        <View onLayout={event => {
+        <View testID="desktop-workspace-row" onLayout={event => {
             const width = Math.round(event.nativeEvent.layout.width);
             setWorkspaceRowWidth(current => current === width ? current : width);
         }} style={{ flex: 1, flexDirection: 'row', backgroundColor: dreamskin ? 'transparent' : theme.colors.groupped.background }}>
@@ -1708,8 +1711,8 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                 }}
                 style={[
                     workspaceStyles.desktopMain,
-                    fileWorkspace?.enabled && fileWorkspace.snapshot.open && { flexGrow: 0, flexShrink: 0, flexBasis: workspaceChatWidth, width: workspaceChatWidth, minWidth: workspaceChatMinWidth },
-                    fileWorkspace?.enabled && fileWorkspace.snapshot.open && fileWorkspace.maximized && { display: 'none' },
+                    (fileWorkspaceOpen || desktopMotionWorkspace) && { flexGrow: 0, flexShrink: 0, flexBasis: workspaceChatWidth, width: workspaceChatWidth, minWidth: workspaceChatMinWidth },
+                    ((fileWorkspaceOpen && fileWorkspace?.maximized) || (desktopMotionWorkspace && motionLayout.chatCollapsed)) && { display: 'none' },
                     dreamskin && { backgroundColor: 'transparent' },
                     // Web-only: isolate the chat subtree's layout from the
                     // parent flex-row so right-panel layout work stays local.
@@ -1755,7 +1758,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                     </DesktopPresenceTransition>
                 </View>
             </View>
-            {fileWorkspace?.enabled && fileWorkspace.snapshot.open && <>
+            {fileWorkspaceOpen && fileWorkspace && <>
                 {!fileWorkspace.maximized && <FileWorkspaceResizeHandle width={desktopMainWidth || workspaceChatWidth} maximumWidth={workspaceChatMaximumWidth} />}
                 <FileWorkspace sessionId={sessionId} fileTreeExpanded={showDesktopRightPanel} onToggleFileTree={() => {
                     subagentInspector?.close();
@@ -1763,6 +1766,18 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                     setSidebarMode('allFiles');
                     toggleLayoutRightSidebar();
                 }} />
+            </>}
+            {desktopMotionWorkspace && directMotionProject && <>
+                {!motionLayout.chatCollapsed && <FileWorkspaceResizeHandle width={workspaceChatWidth} maximumWidth={workspaceChatMaximumWidth} onWidthChange={setMotionChatWidth} />}
+                <View testID="desktop-motion-workbench-panel" style={[workspaceStyles.desktopMotionWorkspace, desktopPaneSurface && { backgroundColor: desktopPaneSurface }]}>
+                    <View style={workspaceStyles.motionWorkspaceHeader}>
+                        <Text style={{ flex: 1, fontSize: 13, color: theme.colors.text }}>{t('motionWorkbench.title')}</Text>
+                        <WorkspaceButton testID="desktop-motion-toggle-chat" label={t(motionLayout.chatCollapsed ? 'fileWorkspace.restore' : 'fileWorkspace.maximize')}
+                            icon={motionLayout.chatCollapsed ? 'contract-outline' : 'expand-outline'} onPress={() => setMotionChatCollapsed(!motionLayout.chatCollapsed)} />
+                    </View>
+                    <MotionWorkbench ref={directMotionRef} sessionId={sessionId} projectPath={directMotionProject.projectPath} visible
+                        onClose={async () => { if (await closeDirectMotionProject()) setRightDrawerOpen(false); }} />
+                </View>
             </>}
             <Animated.View
                 {...(Platform.OS === 'web' ? { inert: showDesktopRightPanel ? undefined : true } as any : {})}
@@ -1788,15 +1803,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
                     ]}
                     testID="desktop-right-panel-motion"
                 >
-                    {directMotionProject ? <DesktopRightPanelFrame surfaceColor={desktopPaneSurface} panelLabel={t('motionWorkbench.title')} testID="desktop-motion-workbench-panel">
-                        <MotionWorkbench
-                            ref={directMotionRef}
-                            sessionId={sessionId}
-                            projectPath={directMotionProject.projectPath}
-                            visible
-                            onClose={async () => { if (await closeDirectMotionProject()) setRightDrawerOpen(false); }}
-                        />
-                    </DesktopRightPanelFrame> : subagentSelection ? <DesktopRightPanelFrame surfaceColor={desktopPaneSurface} panelLabel={compactPanelLabel}>{inspectorPanel}</DesktopRightPanelFrame> : <DesktopRightPanel
+                    {subagentSelection ? <DesktopRightPanelFrame surfaceColor={desktopPaneSurface} panelLabel={compactPanelLabel}>{inspectorPanel}</DesktopRightPanelFrame> : <DesktopRightPanel
                         activeTab={desktopPanelMode}
                         collapseAccessibilityLabel={t('desktopWorkspace.hidePanel', {
                             panel: desktopPanelLabel,
@@ -3149,6 +3156,21 @@ const workspaceStyles = StyleSheet.create((theme) => ({
     desktopPanelClip: {
         minWidth: 0,
         alignSelf: 'stretch',
+    },
+    desktopMotionWorkspace: {
+        flex: 1,
+        minWidth: 0,
+        minHeight: 0,
+        borderRadius: 20,
+        overflow: 'hidden',
+        backgroundColor: theme.colors.surface,
+    },
+    motionWorkspaceHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        padding: 8,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: theme.colors.divider,
     },
     desktopPanel: {
         flex: 1,

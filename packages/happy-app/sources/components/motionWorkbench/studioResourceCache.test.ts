@@ -36,12 +36,30 @@ describe('studio immutable byte cache limits and owner leases', () => {
         expect(a.get('a1')).toBeUndefined();
         expect(a.get('a2')).toEqual(value()); expect(b.get('b0')).toEqual(value()); expect(b.get('b1')).toEqual(value());
     });
-    it('expires bytes on use without extending their lifetime on a hit', () => {
+    it('keeps bytes during active editing and expires them only after the last lease has been idle', () => {
         let time = 0;
         const cache = createStudioResourceCache({ ttlMs: 100 }, () => time), owner = cache.acquire('owner', () => true);
-        owner.putVerified('asset', value(1)); time = 99;
-        expect(owner.get('asset')).toEqual(value(1)); time = 100;
-        expect(owner.get('asset')).toBeUndefined();
+        owner.putVerified('asset', value(1)); time = 1000; cache.prune();
+        expect(owner.get('asset')).toEqual(value(1)); owner.release();
+        time = 1099;
+        const reopened = cache.acquire('owner', () => true);
+        expect(reopened.get('asset')).toEqual(value(1)); reopened.release();
+        time = 1198;
+        const recent = cache.acquire('owner', () => true);
+        expect(recent.get('asset')).toEqual(value(1)); recent.release();
+        time = 1298;
+        recent.release(); // Repeated cleanup cannot restart the idle retention window.
+        expect(cache.acquire('owner', () => true).get('asset')).toBeUndefined();
+    });
+    it('revokes one stale actor without clearing bytes used by another actor in the same project', () => {
+        const cache = createStudioResourceCache(); let firstCurrent = true;
+        const first = cache.acquire('project', () => firstCurrent), second = cache.acquire('project', () => true);
+        first.putVerified('asset', value(1)); firstCurrent = false; cache.prune();
+        expect(first.get('asset')).toBeUndefined(); expect(second.get('asset')).toEqual(value(1));
+        firstCurrent = true; first.putVerified('asset', value(9)); first.remove('asset'); first.invalidate();
+        expect(second.get('asset')).toEqual(value(1));
+        second.release(); expect(second.get('asset')).toBeUndefined();
+        expect(cache.acquire('project', () => true).get('asset')).toEqual(value(1));
     });
     it('bounds empty owner records and rejects late writes from evicted leases', () => {
         const cache = createStudioResourceCache({ owners: 2 });
@@ -50,7 +68,7 @@ describe('studio immutable byte cache limits and owner leases', () => {
         old.putVerified('late', value(1));
         expect(cache.acquire('old', () => true).get('late')).toBeUndefined();
     });
-    it('invalidates old account bytes and never lets an old lease replace the next owner', () => {
+    it('never lets a revoked actor overwrite or clear a current actor and rejects writes after a global clear', () => {
         const cache = createStudioResourceCache(); let current = true;
         const old = cache.acquire('owner', () => current); old.putVerified('asset', value(1));
         current = false;

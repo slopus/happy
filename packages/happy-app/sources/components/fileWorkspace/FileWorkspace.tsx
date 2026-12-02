@@ -248,7 +248,7 @@ export function FileWorkspace({ sessionId, fileTreeExpanded, onToggleFileTree, f
     </View>;
 }
 
-export function FileWorkspaceResizeHandle({ width, maximumWidth }: { width: number; maximumWidth: number }) {
+export function FileWorkspaceResizeHandle({ width, maximumWidth, onWidthChange }: { width: number; maximumWidth: number; onWidthChange?: (width: number) => void }) {
     const workspace = useFileWorkspace();
     const { theme } = useUnistyles();
     const start = React.useRef<{ x: number; width: number; pointerId: number } | null>(null);
@@ -256,7 +256,7 @@ export function FileWorkspaceResizeHandle({ width, maximumWidth }: { width: numb
     const [focused, setFocused] = React.useState(false);
     const [dragging, setDragging] = React.useState(false);
     if (!workspace || Platform.OS !== 'web') return null;
-    const resize = (value: number) => workspace.setChatWidth(Math.max(workspaceChatMinWidth, Math.min(maximumWidth, value)));
+    const resize = (value: number) => (onWidthChange ?? workspace.setChatWidth)(Math.max(workspaceChatMinWidth, Math.min(maximumWidth, value)));
     return React.createElement('div', {
         role: 'separator', tabIndex: 0, 'aria-label': t('fileWorkspace.resize'), 'aria-orientation': 'vertical',
         'aria-valuemin': workspaceChatMinWidth, 'aria-valuemax': maximumWidth, 'aria-valuenow': width,

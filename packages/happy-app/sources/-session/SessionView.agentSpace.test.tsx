@@ -709,6 +709,103 @@ describe('SessionView Agent-space boundary', () => {
         act(() => renderer.unmount());
     });
 
+    it('allocates the main desktop workspace to a film while preserving the mounted conversation and panel preferences', async () => {
+        mocks.isDataReady = true; mocks.platformOS = 'web'; mocks.isTablet = true; mocks.windowWidth = 1600;
+        mocks.sessionMessages = [{ kind: 'agent-text', id: 'message-one', localId: null, createdAt: 1, text: 'Keep this conversation' }];
+        const workspace = { ...syntheticWorkspace(), motionProjectRequest: undefined as any,
+            closeMotionProject: vi.fn(), setChatWidth: vi.fn() };
+        workspace.closeMotionProject.mockImplementation(() => { workspace.motionProjectRequest = undefined; });
+        const render = () => <FileWorkspaceContext.Provider value={{ ...workspace } as any}><SessionView id="session-1" /></FileWorkspaceContext.Provider>;
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(render()); });
+        const chat = renderer.root.findByType('ChatList'), composer = renderer.root.findByType('MessageComposer');
+        workspace.motionProjectRequest = { id: 1, sessionId: 'session-1', projectPath: '/elsewhere/film' };
+        await act(async () => renderer.update(render()));
+        const stage = renderer.root.findByProps({ testID: 'desktop-motion-workbench-panel' });
+        expect([stage.props.style].flat(Infinity)).toContainEqual(expect.objectContaining({ flex: 1, minWidth: 0 }));
+        expect(renderer.root.findByProps({ testID: 'desktop-right-panel-motion' }).findAllByType('MotionWorkbench')).toHaveLength(0);
+        expect(renderer.root.findAllByProps({ testID: 'desktop-right-panel-toggle-button' })).toHaveLength(0);
+        await act(async () => renderer.root.findByType('FileWorkspaceResizeHandle').props.onWidthChange(460));
+        expect([renderer.root.findByProps({ testID: 'desktop-workspace-main' }).props.style].flat(Infinity)).toContainEqual(expect.objectContaining({ width: 460 }));
+        expect(workspace.setChatWidth).not.toHaveBeenCalled(); expect(workspace.chatWidth).toBe(500);
+        const studio = renderer.root.findByType('MotionWorkbench');
+        await act(async () => renderer.root.findByProps({ testID: 'desktop-motion-toggle-chat' }).props.onPress());
+        const chatStyles = [renderer.root.findByProps({ testID: 'desktop-workspace-main' }).props.style].flat(Infinity).filter(Boolean);
+        expect(chatStyles).toContainEqual({ display: 'none' });
+        expect(renderer.root.findByType('MotionWorkbench')).toBe(studio);
+        await act(async () => renderer.root.findByProps({ testID: 'desktop-motion-toggle-chat' }).props.onPress());
+        expect([renderer.root.findByProps({ testID: 'desktop-workspace-main' }).props.style].flat(Infinity).filter(Boolean)).not.toContainEqual({ display: 'none' });
+        await act(async () => studio.props.onClose());
+        await act(async () => renderer.update(render()));
+        expect(renderer.root.findByType('ChatList')).toBe(chat); expect(renderer.root.findByType('MessageComposer')).toBe(composer);
+        expect(mocks.setDesktopRightPanelCollapsed).not.toHaveBeenCalled(); expect(mocks.clearDraft).not.toHaveBeenCalled();
+        expect(mocks.stageSessionMessage).not.toHaveBeenCalled();
+        act(() => renderer.unmount());
+    });
+
+    it('temporarily uses the full available film width on a smaller desktop and restores the existing conversation on demand', async () => {
+        mocks.isDataReady = true; mocks.platformOS = 'web'; mocks.isTablet = true; mocks.windowWidth = 1100;
+        mocks.sessionMessages = [{ kind: 'agent-text', id: 'message-one', localId: null, createdAt: 1, text: 'Keep reading position' }];
+        const workspace = { ...syntheticWorkspace(), motionProjectRequest: { id: 1, sessionId: 'session-1', projectPath: '/elsewhere/film' } };
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<FileWorkspaceContext.Provider value={workspace as any}><SessionView id="session-1" /></FileWorkspaceContext.Provider>); });
+        const chat = renderer.root.findByType('ChatList'), studio = renderer.root.findByType('MotionWorkbench');
+        expect([renderer.root.findByProps({ testID: 'desktop-workspace-main' }).props.style].flat(Infinity)).toContainEqual({ display: 'none' });
+        expect(renderer.root.findByProps({ testID: 'desktop-motion-workbench-panel' }).findByType('MotionWorkbench')).toBe(studio);
+        await act(async () => renderer.root.findByProps({ testID: 'desktop-motion-toggle-chat' }).props.onPress());
+        expect([renderer.root.findByProps({ testID: 'desktop-workspace-main' }).props.style].flat(Infinity).filter(Boolean)).not.toContainEqual({ display: 'none' });
+        expect(renderer.root.findByType('ChatList')).toBe(chat); expect(renderer.root.findByType('MotionWorkbench')).toBe(studio);
+        act(() => renderer.unmount());
+    });
+
+    it('does not inherit a maximized file pane or its wide chat allocation when opening a film', async () => {
+        mocks.isDataReady = true; mocks.platformOS = 'web'; mocks.isTablet = true; mocks.windowWidth = 1600;
+        const workspace = { ...syntheticWorkspace(), enabled: true, maximized: true, chatWidth: 1200, chatWidthCustomized: true, closeMotionProject: vi.fn(),
+            snapshot: { open: true, active: '/synthetic/readme.md', tabs: [], documents: {} },
+            motionProjectRequest: { id: 1, sessionId: 'session-1', projectPath: '/elsewhere/film' } as any };
+        workspace.closeMotionProject.mockImplementation(() => { workspace.motionProjectRequest = undefined; });
+        const render = () => <FileWorkspaceContext.Provider value={{ ...workspace } as any}><SessionView id="session-1" /></FileWorkspaceContext.Provider>;
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(render()); });
+        const main = () => [renderer.root.findByProps({ testID: 'desktop-workspace-main' }).props.style].flat(Infinity).filter(Boolean);
+        expect(main()).not.toContainEqual({ display: 'none' });
+        expect(main()).toContainEqual(expect.objectContaining({ width: 486, minWidth: 310 }));
+        expect(renderer.root.findAllByType('FileWorkspace')).toHaveLength(0);
+        expect(workspace.maximized).toBe(true); expect(workspace.chatWidth).toBe(1200);
+        await act(async () => renderer.root.findByType('MotionWorkbench').props.onClose());
+        await act(async () => renderer.update(render()));
+        expect(renderer.root.findByType('FileWorkspace')).toBeDefined();
+        expect(main()).toContainEqual({ display: 'none' });
+        expect(workspace.maximized).toBe(true); expect(workspace.chatWidth).toBe(1200);
+        act(() => renderer.unmount());
+    });
+
+    it('closes an auxiliary desktop inspector without closing the film in the main workspace', async () => {
+        mocks.isDataReady = true; mocks.platformOS = 'web'; mocks.isTablet = true; mocks.windowWidth = 1600;
+        mocks.sessionMessages = [{ kind: 'agent-text', id: 'message-one', localId: null, createdAt: 1, text: 'Conversation' }];
+        const workspace = { ...syntheticWorkspace(), motionProjectRequest: { id: 1, sessionId: 'session-1', projectPath: '/elsewhere/film' }, closeMotionProject: vi.fn() };
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<FileWorkspaceContext.Provider value={workspace as any}><SessionView id="session-1" /></FileWorkspaceContext.Provider>); });
+        const studio = renderer.root.findByType('MotionWorkbench');
+        act(() => mocks.openSubagent?.({ kind: 'role-detail', id: 'role:writer', roleId: 'writer', machineId: 'm1', title: 'Writer', status: 'completed' }));
+        expect(renderer.root.findByType('RoleDetailPanel')).toBeDefined();
+        act(() => renderer.root.findByProps({ testID: 'desktop-right-panel-toggle-button' }).props.onPress());
+        expect(renderer.root.findAllByType('RoleDetailPanel')).toHaveLength(0);
+        expect(renderer.root.findByType('MotionWorkbench')).toBe(studio);
+        expect(workspace.closeMotionProject).not.toHaveBeenCalled();
+        act(() => renderer.unmount());
+    });
+
+    it('uses the full compact Web drawer for the film while keeping the conversation beneath it', async () => {
+        mocks.isDataReady = true; mocks.platformOS = 'web'; mocks.isTablet = true; mocks.windowWidth = 960;
+        const workspace = { ...syntheticWorkspace(), motionProjectRequest: { id: 1, sessionId: 'session-1', projectPath: '/elsewhere/film' } };
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<FileWorkspaceContext.Provider value={workspace as any}><SessionView id="session-1" /></FileWorkspaceContext.Provider>); });
+        expect(renderer.root.findByType('RightSwipePanelHost').props).toMatchObject({ open: true, fullWidth: true });
+        expect(renderer.root.findByType('MessageComposer')).toBeDefined();
+        act(() => renderer.unmount());
+    });
+
     async function mountRecoveryView(editor: ReturnType<typeof syntheticEditor>, workspace: ReturnType<typeof syntheticWorkspace>) {
         let renderer: any;
         await act(async () => {
@@ -2565,5 +2662,5 @@ describe('SessionView Agent-space boundary', () => {
 
 // File workspace transport/ownership is covered in its dedicated tests and real App fixture.
 vi.mock('@/components/fileWorkspace/SessionFileWorkspaceProvider', () => ({ SessionFileWorkspaceProvider: ({ children }: { children: React.ReactNode }) => children }));
-vi.mock('@/components/fileWorkspace/FileWorkspace', () => ({ FileWorkspace: (props: any) => React.createElement('FileWorkspace', props), FileWorkspaceResizeHandle: () => null }));
+vi.mock('@/components/fileWorkspace/FileWorkspace', () => ({ FileWorkspace: (props: any) => React.createElement('FileWorkspace', props), FileWorkspaceResizeHandle: (props: any) => React.createElement('FileWorkspaceResizeHandle', props) }));
 vi.mock('@/components/fileWorkspace/WorkspaceDirectoryTree', () => ({ WorkspaceDirectoryTree: () => null }));

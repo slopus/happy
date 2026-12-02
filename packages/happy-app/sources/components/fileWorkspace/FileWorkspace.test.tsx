@@ -346,6 +346,16 @@ it('keeps the resize cue visible through a captured drag and clears cancelled ge
     act(() => renderer.unmount());
 });
 
+it('lets a companion workspace resize independently of the saved file split', () => {
+    const setChatWidth = vi.fn(), onWidthChange = vi.fn();
+    let renderer: any;
+    act(() => { renderer = TestRenderer.create(<FileWorkspaceContext.Provider value={{ setChatWidth } as any}><FileWorkspaceResizeHandle width={430} maximumWidth={614} onWidthChange={onWidthChange} /></FileWorkspaceContext.Provider>); });
+    act(() => renderer.root.findByProps({ role: 'separator' }).props.onKeyDown({ key: 'ArrowRight', preventDefault() {} }));
+    expect(onWidthChange).toHaveBeenCalledExactlyOnceWith(446);
+    expect(setChatWidth).not.toHaveBeenCalled();
+    act(() => renderer.unmount());
+});
+
 it('binds Markdown annotations to the saved file and disables them for unsaved content', () => {
     let renderer: any;
     act(() => { renderer = TestRenderer.create(<Harness />); });

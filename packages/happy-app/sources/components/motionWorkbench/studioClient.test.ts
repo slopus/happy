@@ -55,8 +55,7 @@ function rangeFixture(source: Buffer, images: Buffer[] = []) {
     };
 }
 
-function warmFixture() {
-    const cache = createStudioResourceCache();
+function warmFixture(cache = createStudioResourceCache()) {
     const scope: StudioCacheScope = { serverUrl: 'https://paws.invalid', accountKey: 'account', accountScope: 'account-scope', accountGeneration: 'generation',
         machineId: 'machine', sessionRoot: '/owned', isCurrent: () => true };
     const image = Buffer.from('immutable picture bytes');
@@ -222,19 +221,69 @@ describe('warm studio reopen', () => {
         expect(fixture.resources.at(-1)).toBe('bundle'); expect(fixture.resources).toHaveLength(4);
         expect(opened.bundle.licenseText).toBe('Updated license'); await third.close();
     });
-    it.each(['serverUrl', 'accountKey', 'accountScope', 'accountGeneration', 'machineId', 'sessionRoot'] as const)('does not share bytes across %s', async field => {
+    it.each(['serverUrl', 'accountKey', 'accountScope', 'accountGeneration', 'machineId'] as const)('does not share bytes across %s', async field => {
         const { fixture, client } = warmFixture();
         const first = client(); await first.open('/owned/project'); await first.close();
         const next = client({ [field]: 'different-owner' }); await next.open('/owned/project');
         expect(fixture.resources).toHaveLength(4); await next.close();
     });
-    it.each(['session', 'request-path', 'canonical-project'] as const)('does not share bytes across another %s', async kind => {
+    it.each(['session', 'session-root', 'request-alias'] as const)('reuses verified bytes after fresh authorization through another %s', async kind => {
         const { fixture, client } = warmFixture();
         const first = client(); await first.open('/owned/project'); await first.close();
-        if (kind === 'canonical-project') fixture.projectPath = '/owned/other';
-        const next = client({}, kind === 'session' ? 'another-session' : 'session');
-        await next.open(kind === 'request-path' ? '/owned/alias' : '/owned/project');
+        fixture.revision = 2;
+        const next = client(kind === 'session-root' ? { sessionRoot: '/another-workspace' } : {}, kind === 'session' ? 'another-session' : 'session');
+        const reopened = await next.open(kind === 'request-alias' ? '/owned/alias' : '/owned/project');
+        expect(fixture.resources).toHaveLength(2); expect(fixture.opens).toHaveLength(2);
+        expect(next.getBindingId()).not.toBe(first.getBindingId());
+        expect(reopened.descriptor.state).toMatchObject({ document: { revision: 2 } });
+        expect(Buffer.from(reopened.assets[0].bytes)).toEqual(fixture.image); await next.close();
+    });
+    it('keeps resources isolated between different canonical projects', async () => {
+        const { fixture, client } = warmFixture();
+        const first = client(); await first.open('/owned/project'); await first.close();
+        fixture.projectPath = '/owned/other';
+        const next = client(); await next.open('/owned/other');
         expect(fixture.resources).toHaveLength(4); await next.close();
+    });
+    it('does not let the first session owner invalidate another authorized session resources', async () => {
+        const { fixture, client } = warmFixture(); let firstCurrent = true;
+        const first = client({ isCurrent: () => firstCurrent }, 'first'); await first.open('/owned/project');
+        const second = client({}, 'second'); await second.open('/owned/project');
+        expect(fixture.resources).toHaveLength(2);
+        firstCurrent = false; await first.close();
+        const third = client({}, 'third'); await third.open('/owned/project');
+        expect(fixture.resources).toHaveLength(2);
+        await second.close(); await third.close();
+    });
+    it('keeps an actively edited project warm beyond its TTL and expires it after a real idle interval', async () => {
+        let time = 0;
+        const { fixture, client } = warmFixture(createStudioResourceCache({ ttlMs: 100 }, () => time));
+        const first = client(); await first.open('/owned/project'); time = 1000; await first.close();
+        const second = client(); await second.open('/owned/project');
+        expect(fixture.resources).toHaveLength(2); await second.close();
+        time = 1100;
+        const third = client(); await third.open('/owned/project');
+        expect(fixture.resources).toHaveLength(4); await third.close();
+    });
+    it.each(['open-failure', 'close-failure', 'normal'] as const)('releases its cache lease once through %s and repeated close', async kind => {
+        const { fixture, client, rpc, cache } = warmFixture();
+        const release = vi.fn(), acquire = cache.acquire.bind(cache);
+        vi.spyOn(cache, 'acquire').mockImplementation((...args) => {
+            const lease = acquire(...args);
+            return { ...lease, release() { release(); lease.release(); } };
+        });
+        const transport = rpcFixture(async (method, input) => {
+            if (method === 'motionWorkbenchClose' && kind === 'close-failure') throw new Error('Close unavailable');
+            return rpc('session', method, input as never);
+        });
+        if (kind === 'open-failure') fixture.source = gzipSync(JSON.stringify({ ...bundle, runtimeVersion: 'invalid' }));
+        const current = client({}, 'session', () => true, transport);
+        if (kind === 'open-failure') {
+            await expect(current.open('/owned/project')).rejects.toThrow();
+            expect(release).toHaveBeenCalledTimes(1);
+        } else await current.open('/owned/project');
+        expect(await current.close()).toBe(kind !== 'close-failure');
+        await current.close(); expect(release).toHaveBeenCalledTimes(1);
     });
     it('does not enable shared caching without an explicit complete scope', async () => {
         const { fixture, rpc, cache, client } = warmFixture();
@@ -265,7 +314,7 @@ describe('warm studio reopen', () => {
         const { fixture, client, rpc } = warmFixture();
         const first = client(); await first.open('/owned/project'); await first.close();
         fixture.denied = true;
-        const denied = client(); await expect(denied.open('/owned/project')).rejects.toThrow('Access denied'); await denied.close(); fixture.denied = false;
+        const denied = client({}, 'unauthorized-session'); await expect(denied.open('/owned/project')).rejects.toThrow('Access denied'); await denied.close(); fixture.denied = false;
         for (const field of ['bindingId', 'projectId'] as const) {
             const altered = rpcFixture(async (method, input) => {
                 const result = await rpc('session', method, input as never);
@@ -344,7 +393,7 @@ describe('warm studio reopen', () => {
         const first = client({ isCurrent: () => account });
         await expect(first.open('/owned/project')).rejects.toThrow('owner changed'); await first.close();
         vi.restoreAllMocks();
-        const next = client(); await next.open('/owned/project');
+        const next = client({ accountGeneration: 'next-generation' }); await next.open('/owned/project');
         expect(fixture.resources).toHaveLength(warm ? 4 : 3); await next.close();
     });
 });

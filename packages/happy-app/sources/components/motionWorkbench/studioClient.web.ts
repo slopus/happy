@@ -8,7 +8,7 @@ export type StudioAssetBytes = { id: string; mime: string; bytes: ArrayBuffer };
 export type StudioBundle = { script: string; css: string; licenseText: string; runtimeVersion: string };
 export type StudioCacheScope = {
     serverUrl: string; accountKey: string; accountScope: string; accountGeneration: string; machineId: string; sessionRoot: string;
-    // Account validity is independent of the mounted editor. Closing an editor keeps reusable bytes.
+    // This actor guard includes its session workspace. Resource identity is canonical and shared.
     isCurrent(): boolean;
 };
 type StudioClientOptions = { cacheScope?: StudioCacheScope; resourceCache?: StudioResourceCache };
@@ -28,8 +28,9 @@ export function createStudioClient(sessionId: string, isCurrent: () => boolean, 
     cache.prune();
     const plannedBindingId = crypto.randomUUID();
     const assets = new Map<string, StudioAssetBytes>();
+    const releaseCached = () => { const lease = cached; cached = undefined; lease?.release(); };
     const active = () => {
-        if (options.cacheScope && !options.cacheScope.isCurrent()) { cached?.invalidate(); throw new Error('Motion project owner changed'); }
+        if (options.cacheScope && !options.cacheScope.isCurrent()) { releaseCached(); throw new Error('Motion project owner changed'); }
         if (closed || !isCurrent()) throw new Error('Motion project owner changed');
     };
     let resourceRequests = 0;
@@ -111,36 +112,38 @@ export function createStudioClient(sessionId: string, isCurrent: () => boolean, 
     }
     return {
         async open(projectPath: string) {
-            active();
-            started = true;
-            // Always authorize a new binding and read current state/manifests, even on a warm reopen.
-            const opened = MotionStudioOpenSchema.parse(await rpc(sessionId, 'motionWorkbenchOpen', { projectPath, bindingId: plannedBindingId }));
-            if (opened.bindingId !== plannedBindingId) throw new Error('Editor binding does not match this owner');
-            if (closed || !isCurrent()) { void rpc(sessionId, 'motionWorkbenchClose', { bindingId: plannedBindingId }).catch(() => {}); active(); }
-            const projectId = await hash(new TextEncoder().encode(JSON.stringify(['motionharness', opened.projectPath])));
-            active();
-            if (projectId !== opened.projectId) throw new Error('Editor project identity does not match its path');
-            descriptor = opened;
-            const scope = options.cacheScope;
-            if (scope && [scope.serverUrl, scope.accountKey, scope.accountScope, scope.accountGeneration, scope.machineId, scope.sessionRoot].every(value => !!value)) {
-                cached = cache.acquire(JSON.stringify([scope.serverUrl, scope.accountKey, scope.accountScope, scope.accountGeneration,
-                    scope.machineId, scope.sessionRoot, sessionId, projectPath, opened.projectPath, opened.projectId, opened.runtimeVersion]), scope.isCurrent);
-            }
-            const compressed = await resource('bundle', opened.bundle.bytes, opened.bundle.sha256, opened.bundle.encoding);
-            const reader = new Blob([bufferOf(compressed)]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
-            const chunks: Uint8Array[] = []; let size = 0;
             try {
-                for (;;) {
-                    const chunk = await reader.read(); if (chunk.done) break;
-                    size += chunk.value.length; if (size > 24 * 1024 * 1024) throw new Error('Editor bundle exceeds its decompression limit');
-                    chunks.push(chunk.value);
+                active();
+                started = true;
+                // Always authorize a new binding and read current state/manifests, even on a warm reopen.
+                const opened = MotionStudioOpenSchema.parse(await rpc(sessionId, 'motionWorkbenchOpen', { projectPath, bindingId: plannedBindingId }));
+                if (opened.bindingId !== plannedBindingId) throw new Error('Editor binding does not match this owner');
+                if (closed || !isCurrent()) { void rpc(sessionId, 'motionWorkbenchClose', { bindingId: plannedBindingId }).catch(() => {}); active(); }
+                const projectId = await hash(new TextEncoder().encode(JSON.stringify(['motionharness', opened.projectPath])));
+                active();
+                if (projectId !== opened.projectId) throw new Error('Editor project identity does not match its path');
+                descriptor = opened;
+                const scope = options.cacheScope;
+                if (scope && [scope.serverUrl, scope.accountKey, scope.accountScope, scope.accountGeneration, scope.machineId, scope.sessionRoot].every(value => !!value)) {
+                    cached = cache.acquire(JSON.stringify([scope.serverUrl, scope.accountKey, scope.accountScope, scope.accountGeneration,
+                        scope.machineId, opened.projectPath, opened.projectId, opened.runtimeVersion]), scope.isCurrent);
                 }
-            } finally { await reader.cancel().catch(() => {}); }
-            const bytes = new Uint8Array(size); let offset = 0;
-            for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-            const bundle = bundleSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
-            const loaded = await loadAssets(opened.assets.map(asset => ({ reference: { $asset: asset.id }, mime: asset.mime, bytes: asset.bytes })));
-            active(); return { descriptor: opened, bundle, assets: loaded };
+                const compressed = await resource('bundle', opened.bundle.bytes, opened.bundle.sha256, opened.bundle.encoding);
+                const reader = new Blob([bufferOf(compressed)]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+                const chunks: Uint8Array[] = []; let size = 0;
+                try {
+                    for (;;) {
+                        const chunk = await reader.read(); if (chunk.done) break;
+                        size += chunk.value.length; if (size > 24 * 1024 * 1024) throw new Error('Editor bundle exceeds its decompression limit');
+                        chunks.push(chunk.value);
+                    }
+                } finally { await reader.cancel().catch(() => {}); }
+                const bytes = new Uint8Array(size); let offset = 0;
+                for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+                const bundle = bundleSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
+                const loaded = await loadAssets(opened.assets.map(asset => ({ reference: { $asset: asset.id }, mime: asset.mime, bytes: asset.bytes })));
+                active(); return { descriptor: opened, bundle, assets: loaded };
+            } catch (error) { releaseCached(); throw error; }
         },
         async state() {
             active(); if (!descriptor) throw new Error('Editor is not open');
@@ -157,7 +160,7 @@ export function createStudioClient(sessionId: string, isCurrent: () => boolean, 
         getBindingId: () => plannedBindingId,
         async close() {
             if (closed) return true; closed = true; assets.clear();
-            if (options.cacheScope && !options.cacheScope.isCurrent()) cached?.invalidate();
+            releaseCached();
             if (!started) return true;
             try { await rpc(sessionId, 'motionWorkbenchClose', { bindingId: plannedBindingId }); return true; } catch { return false; }
         },
