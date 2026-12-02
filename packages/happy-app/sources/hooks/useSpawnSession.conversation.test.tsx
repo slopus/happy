@@ -11,13 +11,14 @@ const mocks = vi.hoisted(() => ({
     prepare: vi.fn(), reserve: vi.fn(), releaseReservation: vi.fn(), claim: vi.fn(), release: vi.fn(), commit: vi.fn(),
     prepareContext: vi.fn(), prepareRuntime: vi.fn(), preview: vi.fn(), scope: vi.fn(), attachContext: vi.fn(), spawn: vi.fn(), spawnConversation: vi.fn(), cancelConversation: vi.fn(), online: vi.fn(), hydrate: vi.fn(),
     sessions: {} as Record<string, any>, settings: {} as any,
-    send: vi.fn(), project: vi.fn(), confirmDelivery: vi.fn(), navigate: vi.fn(), alert: vi.fn(),
+    send: vi.fn(), project: vi.fn(), confirmDelivery: vi.fn(), navigate: vi.fn(), alert: vi.fn(), setPermission: vi.fn(), account: vi.fn(),
 }));
 vi.mock('@/sync/conversationSwitch', () => ({
     prepareConversationSwitch: mocks.prepare, claimConversationSwitch: mocks.claim,
     releaseConversationSwitch: mocks.release, commitConversationSwitch: mocks.commit,
     reserveConversationSwitch: mocks.reserve, releaseConversationSwitchReservation: mocks.releaseReservation,
 }));
+vi.mock('@/auth/accountRuntime', () => ({ assertAccountRuntime: mocks.account }));
 vi.mock('@/sync/sessionContextHandoff', () => ({
     prepareSessionContinuationContext: mocks.prepareContext, attachSessionContinuationContext: mocks.attachContext,
     buildPortableContextPreview: mocks.preview,
@@ -28,7 +29,7 @@ vi.mock('@/sync/sessionStartupTrace', () => ({ traceStartup: vi.fn() }));
 vi.mock('@/sync/sessionStartupTraceRuntime', () => ({ sessionStartupTraceRuntime: {
     begin: vi.fn(() => 'trace'), bindSession: vi.fn(), cancel: vi.fn(),
 } }));
-vi.mock('@/sync/ops', () => ({ machineSpawnNewSession: mocks.spawn, machineSpawnConversationSession: mocks.spawnConversation, machineCancelConversationLaunch: mocks.cancelConversation, sessionPrepareConversation: mocks.prepareRuntime }));
+vi.mock('@/sync/ops', () => ({ machineSpawnNewSession: mocks.spawn, machineSpawnConversationSession: mocks.spawnConversation, machineCancelConversationLaunch: mocks.cancelConversation, sessionPrepareConversation: mocks.prepareRuntime, sessionSetPermissionMode: mocks.setPermission }));
 vi.mock('@/utils/machineUtils', () => ({ isMachineOnline: mocks.online }));
 vi.mock('@/sync/sync', () => ({ sync: {
     ensureSessionHydrated: mocks.hydrate, sendMessage: mocks.send,
@@ -37,6 +38,7 @@ vi.mock('@/sync/sync', () => ({ sync: {
 vi.mock('@/sync/storage', () => ({ storage: { getState: () => ({
     sessions: mocks.sessions,
     settings: mocks.settings,
+    applySessions: (sessions: any[]) => sessions.forEach(session => { mocks.sessions[session.id] = session; }),
     updateSessionPermissionMode: vi.fn(), updateSessionModelMode: vi.fn(),
     updateSessionEffortLevel: vi.fn(), updateSessionFastMode: vi.fn(),
 }) } }));
@@ -81,11 +83,60 @@ beforeEach(() => {
     mocks.hydrate.mockResolvedValue(true); mocks.send.mockResolvedValue({ type: 'queued', sessionId: 'target', localIds: ['prompt-1'] });
     mocks.project.mockResolvedValue(true); mocks.confirmDelivery.mockResolvedValue(undefined);
     mocks.prepareRuntime.mockResolvedValue(undefined);
+    mocks.setPermission.mockResolvedValue(true);
     vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('same-conversation handoff lifetimes', () => {
+    it('prepares the empty AGY core used by Agent-space entry, and rejects account freeze after its ACK', async () => {
+        mocks.sessions.target = { id: 'target', metadata: { flavor: 'antigravity', hostPid: 123, machineId: 'machine', path: '/project' } };
+        const hook = renderHook();
+        await act(async () => { expect(await hook.current().spawnSession({ ...args, prompt: '', continueInCurrentConversation: false,
+            continuationSourceSessionId: undefined, permissionMode: 'bypassPermissions' })).toMatchObject({ type: 'success', sessionId: 'target' }); });
+        expect(mocks.sessions.target.metadata.acpPermissionMode).toBe('bypassPermissions');
+        mocks.setPermission.mockImplementationOnce(async () => { mocks.account.mockImplementation(() => { throw new Error('Account frozen'); }); return true; });
+        await act(async () => { expect(await hook.current().spawnSession({ ...args, prompt: '', continueInCurrentConversation: false,
+            continuationSourceSessionId: undefined, permissionMode: 'default' })).toMatchObject({ type: 'error', sessionId: 'target' }); });
+        expect(mocks.sessions.target.metadata.acpPermissionMode).toBe('bypassPermissions');
+        expect(mocks.send).not.toHaveBeenCalled(); hook.unmount();
+    });
+    it.each(['bypassPermissions', 'default'])('applies an empty independent AGY launch policy before navigation (%s)', async permissionMode => {
+        mocks.sessions.target = { id: 'target', metadata: { flavor: 'antigravity', hostPid: 123, machineId: 'machine', path: '/project' } };
+        const ack = deferred<boolean>(); mocks.setPermission.mockReturnValueOnce(ack.promise);
+        const hook = renderHook(); let operation!: Promise<boolean>;
+        await act(async () => { operation = hook.current().spawn({ ...args, prompt: '', continueInCurrentConversation: false,
+            continuationSourceSessionId: undefined, permissionMode }); });
+        expect(mocks.setPermission).toHaveBeenCalledExactlyOnceWith('target', permissionMode);
+        expect(mocks.navigate).not.toHaveBeenCalled(); expect(mocks.send).not.toHaveBeenCalled();
+        await act(async () => { ack.resolve(true); expect(await operation).toBe(true); });
+        expect(mocks.sessions.target.metadata.acpPermissionMode).toBe(permissionMode);
+        expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('target');
+        expect(mocks.send).not.toHaveBeenCalled(); hook.unmount();
+    });
+    it('retains the same empty candidate for an explicit retry when its launch policy is not acknowledged', async () => {
+        mocks.sessions.target = { id: 'target', metadata: { flavor: 'antigravity', hostPid: 123, machineId: 'machine', path: '/project' } };
+        mocks.setPermission.mockResolvedValueOnce(false);
+        const hook = renderHook();
+        await act(async () => { expect(await hook.current().spawn({ ...args, prompt: '', continueInCurrentConversation: false,
+            continuationSourceSessionId: undefined, permissionMode: 'bypassPermissions' })).toBe(false); });
+        expect(mocks.navigate).not.toHaveBeenCalled(); expect(mocks.send).not.toHaveBeenCalled();
+        expect(hook.current().hydrationError).toEqual({ sessionId: 'target' });
+        await act(async () => { expect(await hook.current().retryHydration()).toBe(true); });
+        expect(mocks.spawn).toHaveBeenCalledOnce(); expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith('target');
+        expect(mocks.setPermission).toHaveBeenCalledTimes(2); hook.unmount();
+    });
+    it('does not navigate an empty AGY candidate whose worker changed while applying its permission', async () => {
+        mocks.sessions.target = { id: 'target', metadata: { flavor: 'antigravity', hostPid: 123, machineId: 'machine', path: '/project' } };
+        mocks.setPermission.mockImplementationOnce(async () => {
+            mocks.sessions.target = { ...mocks.sessions.target, metadata: { ...mocks.sessions.target.metadata, hostPid: 456 } };
+            return true;
+        });
+        const hook = renderHook();
+        await act(async () => { expect(await hook.current().spawn({ ...args, prompt: '', continueInCurrentConversation: false,
+            continuationSourceSessionId: undefined, permissionMode: 'bypassPermissions' })).toBe(false); });
+        expect(mocks.navigate).not.toHaveBeenCalled(); expect(mocks.send).not.toHaveBeenCalled(); hook.unmount();
+    });
     it('rejects an unavailable inherited permission default before changing the original conversation', async () => {
         mocks.settings = { agentDefaultOverrides: { codex: { permissionMode: 'safe-yolo' } } };
         const hook = renderHook();

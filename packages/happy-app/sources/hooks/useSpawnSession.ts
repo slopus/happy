@@ -1,5 +1,6 @@
 import { prepareConversationSwitch, reserveConversationSwitch, releaseConversationSwitchReservation, claimConversationSwitch, commitConversationSwitch, releaseConversationSwitch, type ConversationSwitch, type ConversationSwitchReservation } from '@/sync/conversationSwitch';
 import * as React from 'react';
+import { assertAccountRuntime } from '@/auth/accountRuntime';
 import { randomUUID } from 'expo-crypto';
 import { portableNativeSourceIdentity } from '@slopus/happy-wire';
 import { Modal } from '@/modal';
@@ -8,7 +9,7 @@ import { sync, type LocalMessageQueueReceipt } from '@/sync/sync';
 import { storage } from '@/sync/storage';
 import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import { isTaskPermissionModeSelectable } from '@/utils/taskPermissionModes';
-import { machineSpawnNewSession, machineSpawnConversationSession, machineCancelConversationLaunch, sessionPrepareConversation, type SpawnSessionResult } from '@/sync/ops';
+import { machineSpawnNewSession, machineSpawnConversationSession, machineCancelConversationLaunch, sessionPrepareConversation, sessionSetPermissionMode, type SpawnSessionResult } from '@/sync/ops';
 import { resolveAbsolutePath } from '@/utils/pathUtils';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { useNavigateToSession } from '@/hooks/useNavigateToSession';
@@ -157,6 +158,32 @@ export function configureSpawnedSession(sessionId: string, args: Pick<SpawnSessi
     }
 }
 
+/** Empty AGY sessions have no first message to apply their launch permission. */
+async function configureEmptyAntigravitySession(sessionId: string, args: SpawnSessionArgs, isCurrent: () => boolean): Promise<void> {
+    if (args.agent !== 'antigravity' || args.continueInCurrentConversation || args.prompt || args.images?.length) return;
+    assertAccountRuntime();
+    if (!isCurrent()) throw new Error('Antigravity launch is no longer current');
+    const worker = storage.getState().sessions[sessionId]?.metadata;
+    if (worker?.flavor !== 'antigravity' || worker.machineId !== args.machineId
+        || typeof worker.hostPid !== 'number' || !Number.isSafeInteger(worker.hostPid) || worker.hostPid <= 0) {
+        throw new Error('Antigravity launch worker is unavailable');
+    }
+    const mode = args.permissionMode
+        ?? resolveAgentDefaultConfig(storage.getState().settings?.agentDefaultOverrides, 'antigravity').permissionMode;
+    if (mode !== 'default' && mode !== 'bypassPermissions') throw new Error('Unsupported Antigravity launch permission');
+    const identity = [worker.hostPid, worker.machineId, worker.path];
+    if (!await sessionSetPermissionMode(sessionId, mode)) throw new Error('Antigravity launch permission was not acknowledged');
+    assertAccountRuntime();
+    if (!isCurrent()) throw new Error('Antigravity launch is no longer current');
+    const currentSession = storage.getState().sessions[sessionId];
+    const current = currentSession?.metadata;
+    if (!currentSession || !current || current.flavor !== 'antigravity' || current.hostPid !== identity[0]
+        || current.machineId !== identity[1] || current.path !== identity[2] || current.conversationDeletePlan
+        || ['archived', 'archiveRequested'].includes(current.lifecycleState ?? '')) throw new Error('Antigravity launch worker changed');
+    // Mirror only the ACK, as the existing picker does. Native publication can arrive later.
+    storage.getState().applySessions([{ ...currentSession, metadata: { ...current, acpPermissionMode: mode } }]);
+}
+
 /**
  * Inline session spawn used by the compose-first home. The non-navigating core
  * resolves/spawns/configures a session, while `spawn` preserves the existing
@@ -250,6 +277,9 @@ export function useSpawnSession() {
                         traceWebStartupStage(startupTrace, 'web.session.hydrated', result.sessionId);
                         if (!mountedRef.current) return { type: 'cancelled' };
                         configureSpawnedSession(result.sessionId, args);
+                        try { await configureEmptyAntigravitySession(result.sessionId, args, () => mountedRef.current); }
+                        catch (error) { return { type: 'error', sessionId: result.sessionId,
+                            message: error instanceof Error ? error.message : 'Antigravity launch permission failed' }; }
                         return { type: 'success', sessionId: result.sessionId, nativeResume: result.nativeResume };
                     }
                     case 'requestToApproveDirectoryCreation': {
@@ -565,6 +595,8 @@ export function useSpawnSession() {
             traceWebStartupStage(pending.trace, 'web.session.hydrated', pending.sessionId);
             if (!pending.configured) {
                 configureSpawnedSession(pending.sessionId, pending.args);
+                await configureEmptyAntigravitySession(pending.sessionId, pending.args,
+                    () => mountedRef.current && pendingHydration.current === pending);
                 pending.configured = true;
             }
             if (!mountedRef.current || pendingHydration.current !== pending) return false;

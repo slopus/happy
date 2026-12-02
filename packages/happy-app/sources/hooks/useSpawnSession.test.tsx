@@ -926,3 +926,4 @@ describe('same-conversation spawn', () => {
 });
 
 });
+vi.mock('@/auth/accountRuntime', () => ({ assertAccountRuntime: () => {} }));
