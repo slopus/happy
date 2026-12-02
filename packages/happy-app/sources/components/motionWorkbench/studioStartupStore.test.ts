@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createStudioStartupStore } from './studioStartupStore.web';
 
 function fixture(maxEntries?: number) {
@@ -99,4 +99,15 @@ describe('project startup lifetime', () => {
         const returned = f.store.attach('private-owner', { ...f.options, async open() { return 'reconnected'; } });
         expect(await returned.result).toBe('reconnected'); expect(returned.client).not.toBe(first.client); returned.detach();
     });
+});
+
+it('cancels only its own viewer while an accepted queued film still holds the startup', async () => {
+ const store = createStudioStartupStore<any, string>();
+ const client = { close: vi.fn(async () => true) };
+ const options = { isCurrent: () => true, create: () => client, open: async () => 'ready' };
+ const visible = store.attach('film', options), queued = store.attach('film', options);
+ await visible.result; await visible.cancel();
+ expect(client.close).not.toHaveBeenCalled(); expect(store.has('film')).toBe(true);
+ queued.detach(); await Promise.resolve(); await Promise.resolve();
+ expect(client.close).toHaveBeenCalledOnce();
 });

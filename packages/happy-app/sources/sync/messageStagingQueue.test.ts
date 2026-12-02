@@ -344,3 +344,16 @@ describe('prepared context payload retry identity', () => {
         expect(restored.getSnapshot().messages[0].text).toBe('raw references');
     });
 });
+
+it('persists the accepted film in its turn barrier until completion after transport acknowledgement', async () => {
+ const t = setup();
+ const fileReference = { path: '/work/film/mh.json', hash: 'hash', motion: { projectPath: '/work/film' } } as any;
+ await t.queue.enqueue({ id: 'film-request', sessionId: 's', text: 'edit film', fileReference, modeMeta: {} });
+ t.update({ state: 'completed', terminal: true }); await tick();
+ expect(t.queue.getSnapshot().messages).toHaveLength(0);
+ expect(t.queue.getSnapshot().barriers.s).toMatchObject({ motionProjectPath: '/work/film' });
+ t.update({ state: 'running', turnId: 'new' }); await tick();
+ expect(t.queue.getSnapshot().barriers.s).toMatchObject({ motionProjectPath: '/work/film' });
+ t.update({ state: 'completed', turnId: 'new', terminal: true }); await tick();
+ expect(t.queue.getSnapshot().barriers.s).toBeUndefined();
+});

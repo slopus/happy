@@ -1,6 +1,6 @@
 import type { createStudioClient } from './studioClient.web';
 
-type Closeable = { close(): Promise<boolean> };
+type Closeable = { close(): Promise<boolean>; onBindingLost?(listener: (message: string) => void): () => void };
 type Options<Client, Result> = {
     isCurrent(): boolean;
     create(isCurrent: () => boolean): Client;
@@ -19,12 +19,12 @@ export function createStudioStartupStore<Client extends Closeable, Result>(maxEn
     if (!Number.isSafeInteger(maxEntries) || maxEntries <= 0) throw new Error('Invalid studio startup limit');
     type Entry = {
         key: string; client: Client; result: Promise<Result>; options: Options<Client, Result>;
-        viewers: Set<object>; settled: boolean; closed: boolean; closing?: Promise<void>;
+        viewers: Set<object>; settled: boolean; closed: boolean; closing?: Promise<void>; unsubscribe?: () => void;
     };
     const entries = new Map<string, Entry>();
     const dispose = (entry: Entry) => {
         if (entry.closing) return entry.closing;
-        entry.closed = true;
+        entry.closed = true; entry.unsubscribe?.();
         if (entries.get(entry.key) === entry) entries.delete(entry.key);
         entry.closing = Promise.resolve().then(() => entry.client.close()).then(closed => {
             // Local cancellation still completes when remote cleanup is unavailable.
@@ -59,6 +59,7 @@ export function createStudioStartupStore<Client extends Closeable, Result>(maxEn
                     created.settled = true; void dispose(created).catch(() => {}); throw failure;
                 });
                 entries.set(key, created); entry = created;
+                created.unsubscribe = client.onBindingLost?.(() => { void dispose(created).catch(() => {}); });
             }
             const owned = entry, viewer = {};
             owned.viewers.add(viewer);
@@ -68,7 +69,10 @@ export function createStudioStartupStore<Client extends Closeable, Result>(maxEn
                     owned.viewers.delete(viewer);
                     if (!owned.options.isCurrent() || (!owned.viewers.size && owned.settled)) void dispose(owned).catch(() => {});
                 },
-                cancel() { return dispose(owned); },
+                cancel() {
+                    owned.viewers.delete(viewer);
+                    return owned.viewers.size && owned.options.isCurrent() ? Promise.resolve() : dispose(owned);
+                },
             };
         },
     };

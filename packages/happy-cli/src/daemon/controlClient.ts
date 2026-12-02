@@ -10,6 +10,7 @@ import { configuration } from '@/configuration';
 import type { CodexEffort } from '@/modules/common/registerCommonHandlers';
 import { DelegationRequestSchema, DelegationResponseSchema, type DelegationAction, type DelegationResponse } from '@slopus/happy-wire';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
+import { motionContextControlProof, motionContextToolError, type MotionProjectLocalRequest, type MotionProjectActivity } from '@/modules/motionWorkbench/contextTools';
 import { projectCanvasControlProof } from './projectCanvasLocal';
 import { canvasToolError, type ProjectCanvasLocalRequest } from '@/modules/goalBoard/projectCanvasTools';
 
@@ -78,6 +79,21 @@ export async function callDaemonProjectCanvas(request: ProjectCanvasLocalRequest
   const result = await daemonPost('/project-canvas', request, 120_000, 'PawsCanvas ' + projectCanvasControlProof(credentials.token));
   const parsed = CallToolResultSchema.safeParse(result);
   return parsed.success ? parsed.data : canvasToolError(new Error(result?.error || 'Project canvas daemon is unavailable'));
+}
+
+export async function callDaemonMotionProjectContext(request: MotionProjectLocalRequest) {
+  const credentials = await readCredentials();
+  if (!credentials) return motionContextToolError(new Error('Sign in to the local Paws account first'));
+  const result = await daemonPost('/motion-project-context', request, 90_000, 'PawsMotion ' + motionContextControlProof(credentials.token));
+  const parsed = CallToolResultSchema.safeParse(result);
+  return parsed.success ? parsed.data : motionContextToolError(new Error(result?.error || 'Update the local Paws daemon to read film context'));
+}
+
+export async function notifyDaemonMotionActivity(request: MotionProjectActivity): Promise<void> {
+  const credentials = await readCredentials();
+  if (!credentials) return;
+  const result = await daemonPost('/motion-project-activity', request, 10_000, 'PawsMotion ' + motionContextControlProof(credentials.token));
+  if (result?.updated !== true) throw new Error('Film task activity was not acknowledged');
 }
 
 const SESSION_STARTED_RETRY_TIMEOUT_MS = 3000;

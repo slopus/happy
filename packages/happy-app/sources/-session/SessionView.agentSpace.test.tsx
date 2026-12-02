@@ -820,6 +820,28 @@ describe('SessionView Agent-space boundary', () => {
         return renderer;
     }
 
+    it.each(['ordinary', 'agent-switch'] as const)('keeps the selected film reference across two accepted %s submissions', async destination => {
+        mocks.isDataReady = true; mocks.platformOS = 'web';
+        const editor = syntheticEditor('First film request');
+        const workspace = syntheticWorkspace();
+        const reference = { path: '/synthetic/film/mh.json', hash: 'b'.repeat(64), motion: { projectId: 'a'.repeat(64), projectPath: '/synthetic/film', title: 'Selected film', documentRevision: 7, buildId: 'build-7', markerVersion: 'markers', snapshotHash: 'b'.repeat(64) } };
+        workspace.reference = reference;
+        const renderer = await mountRecoveryView(editor, workspace);
+        for (const prompt of ['First film request', 'Second film request']) {
+            editor.text = prompt;
+            if (destination === 'agent-switch') {
+                const submission = await mocks.agentComposerArgs.readSubmission();
+                expect(submission.prompt).toContain('/synthetic/film');
+                await act(async () => submission.onQueued());
+            } else {
+                await act(async () => renderer.root.findByType('MessageComposer').props.onSend());
+            }
+            expect(workspace.reference).toEqual(reference);
+        }
+        if (destination === 'ordinary') expect(mocks.stageSessionMessage).toHaveBeenCalledTimes(2);
+        act(() => renderer.unmount());
+    });
+
     function syntheticManualRecovery() {
         const message = {
             id: 'synthetic-switch-draft', sessionId: 'session-1', text: 'Synthetic model-only prepared context',

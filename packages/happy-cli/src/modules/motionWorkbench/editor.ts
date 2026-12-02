@@ -5,12 +5,14 @@ import { watch, type FSWatcher } from 'node:fs';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import {
-    MotionStudioOpenSchema, MotionWorkbenchRequests,
-    type MotionStudioOpen, type MotionWorkbenchResult, type MotionWorkbenchErrorCode,
+    MotionStudioOpenSchema, MotionWorkbenchRequests, MotionEditorViewSchema,
+    type MotionStudioOpen, type MotionWorkbenchResult, type MotionWorkbenchErrorCode, type MotionEditorView,
 } from '@slopus/happy-wire';
 import type { RpcHandlerManager } from '@/api/rpc/RpcHandlerManager';
 import { resolveMotionProject, MotionWorkbenchError } from './bridge';
 import { createMotionProjectCatalog } from './catalog';
+import { openNativeStudio } from './nativeSession';
+import { attachNativeStudioLease, createBindingDeadline } from './lifecycle';
 import { motionHarnessExecutable } from './executable';
 import { buildStudioBundle, publicStudioState, readNativeResponse, NativeStudioRequestError, type NativeStudio } from './studioBundle';
 
@@ -24,7 +26,7 @@ const editRoutes = new Set(['rename', 'instance/rename', 'camera', 'audio', 'aud
     'layer-order', 'visibility', 'preview/ack', 'preview/capture', 'studio/preferences', 'checkpoints/create', 'checkpoints/restore']);
 type Binding = {
     id: string; root: string; native: NativeStudio; bundle: Buffer; descriptor: MotionStudioOpen;
-    resources: Map<string, Buffer>; sequence: number; watcher: FSWatcher; pendingChange?: ReturnType<typeof setTimeout>; busy: boolean;
+    view?: MotionEditorView; viewObservedAt?: number; nativeLease?: Awaited<ReturnType<typeof attachNativeStudioLease>>; deadline?: ReturnType<typeof createBindingDeadline>; resources: Map<string, Buffer>; sequence: number; watcher: FSWatcher; pendingChange?: ReturnType<typeof setTimeout>; busy: boolean;
 };
 class EditorError extends Error {
     constructor(readonly code: MotionWorkbenchErrorCode, message: string) { super(message); }
@@ -37,19 +39,40 @@ const stateSchema = z.object({ projectDirectory: z.string(), document: z.object(
 
 export function createMotionEditor(directory: string, options: {
     executable?: string; onChange?: (bindingId: string, sequence: number) => void; catalogDirectory?: string;
+    onExpired?: (bindingId: string) => void; leaseDurationMs?: number; canStop?: (bindingId: string, projectPath: string) => Promise<void>;
 } = {}) {
     const catalog = createMotionProjectCatalog(directory, resolveMotionProject, options.catalogDirectory);
     const bindings = new Map<string, Binding>();
     let opening = false, disposed = false;
+    const knownContextRoots = new Set<string>();
+    let workActive = false, workGeneration = 0;
+    const workViews = new Map<string, Promise<Awaited<ReturnType<typeof attachNativeStudioLease>>>>();
+    async function protectWork(root: string, native?: NativeStudio) {
+        if (!workActive || workViews.has(root)) return;
+        if (workViews.size >= 4) throw new EditorError('BUSY', 'Too many films are active in this AI task.');
+        const generation = workGeneration;
+        const connection = native ?? await openNativeStudio(root, options.executable);
+        if (!workActive || generation !== workGeneration || disposed || workViews.has(root)) return;
+        const lease = attachNativeStudioLease(connection, { onLost: () => { if (workViews.get(root) === lease) workViews.delete(root); } });
+        workViews.set(root, lease);
+        try {
+            const active = await lease;
+            if (!workActive || generation !== workGeneration || disposed) { if (workViews.get(root) === lease) workViews.delete(root); await active.release(); }
+        } catch (error) { if (workViews.get(root) === lease) workViews.delete(root); throw error; }
+    }
     let pendingOpen: { id: string; cancelled: boolean; done: Promise<void>; finish(): void } | undefined;
     function close(binding: Binding) {
-        binding.watcher.close(); clearTimeout(binding.pendingChange); binding.resources.clear(); bindings.delete(binding.id);
-        // Native sessions may also be open in the user's own Studio; never close them here.
+        binding.watcher.close(); clearTimeout(binding.pendingChange); binding.deadline?.dispose(); binding.resources.clear();
+        if (bindings.get(binding.id) === binding) bindings.delete(binding.id);
+        // Releasing this viewer lets the native host manage its shared30minute idle clock.
+        // Never stop a shared project merely because one Paws binding closes.
+        return binding.nativeLease?.release().catch(() => {});
     }
     async function bound(input: { bindingId: string }): Promise<Binding> {
         const binding = bindings.get(input.bindingId);
         if (!binding || disposed) throw new EditorError('BINDING_NOT_FOUND', 'Reopen this motion project in the current session.');
         if (await catalog.resolve(binding.root) !== binding.root) throw new EditorError('PROJECT_NOT_ALLOWED', 'The project binding changed.');
+        binding.deadline?.retain();
         return binding;
     }
     function publishState(binding: Binding, input: unknown): Record<string, unknown> {
@@ -83,22 +106,11 @@ export function createMotionEditor(directory: string, options: {
             try {
                 const root = await catalog.resolve(request.projectPath);
                 if (pending.cancelled || disposed) throw new EditorError('BINDING_NOT_FOUND', 'Editor opening was cancelled.');
-                const { stdout } = await execute(options.executable || await motionHarnessExecutable(), ['open', '--project', root, '--output-format', 'json'], {
-                    cwd: root, encoding: 'utf8', timeout: 60000, maxBuffer: 1024 * 1024, windowsHide: true,
-                    env: { ...process.env, MH_NO_BROWSER: '1', MH_NO_UPDATE_NOTIFIER: '1' },
-                });
+                const native = await openNativeStudio(root, options.executable);
                 if (pending.cancelled || disposed) throw new EditorError('BINDING_NOT_FOUND', 'Editor opening was cancelled.');
-                const opened = z.object({ sessionUrl: z.string(), directory: z.string() }).parse(JSON.parse(stdout));
-                const url = new URL(opened.sessionUrl);
-                if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.username || url.password || opened.directory !== root) throw new Error('Invalid native endpoint');
-                const html = (await readNativeResponse(url.href)).bytes.toString('utf8');
-                const meta = (name: string) => html.match(new RegExp(`name="${name}" content="([^"]+)"`))?.[1];
-                const base = meta('mh-base'), api = meta('mh-api'), version = meta('mh-version');
-                if (!base || !/^\/s\/[a-zA-Z0-9_-]+$/.test(base) || api !== base + '/api' || !version) throw new Error('Unsupported native endpoint');
-                if (version !== '0.1.8') throw new EditorError('UNSUPPORTED', 'The embedded adapter currently supports MotionHarness 0.1.8.');
-                const state = stateSchema.parse(JSON.parse((await readNativeResponse(url.origin + api + '/state')).bytes.toString('utf8')));
-                if (state.projectDirectory !== root) throw new Error('Native project mismatch');
-                const native = { origin: url.origin, base, api, version, state };
+                const { base, version } = native;
+                const state = stateSchema.parse(native.state);
+                native.state = state;
                 const bundle = await buildStudioBundle(native);
                 if (pending.cancelled || disposed) throw new EditorError('BINDING_NOT_FOUND', 'Editor opening was cancelled.');
                 const descriptor = MotionStudioOpenSchema.parse({ bindingId: id, projectId: createHash('sha256').update(JSON.stringify(['motionharness', root])).digest('hex'),
@@ -126,6 +138,10 @@ export function createMotionEditor(directory: string, options: {
                     const latest = stateSchema.parse(JSON.parse((await readNativeResponse(native.origin + native.api + '/state')).bytes.toString('utf8')));
                     if (latest.buildId !== state.buildId || latest.generation !== state.generation) throw new EditorError('CONFLICT', 'Source changed while loading the editor. Reopen the project.');
                     publishState(binding, latest);
+                    const expire = () => { if (bindings.get(id) !== binding) return; void close(binding); options.onExpired?.(id); };
+                    binding.nativeLease = await attachNativeStudioLease(native, { onLost: expire });
+                    if (request.leaseProtocol === 1) binding.deadline = createBindingDeadline(expire, options.leaseDurationMs);
+                    await protectWork(root, native);
                     if (disposed || pending.cancelled) throw new EditorError('BINDING_NOT_FOUND', 'Editor opening was cancelled.');
                 } catch (error) { close(binding); throw error; }
                 return descriptor;
@@ -182,15 +198,78 @@ export function createMotionEditor(directory: string, options: {
                 return visible;
             } finally { if (editing) binding.busy = false; }
         }),
+        view: (input: unknown) => run(async () => {
+            const request = MotionWorkbenchRequests.motionWorkbenchView.parse(input);
+            const binding = await bound(request);
+            binding.view = request.view ?? undefined;
+            binding.viewObservedAt = request.view ? Date.now() : undefined;
+            if (request.view) await binding.nativeLease?.update(request.view);
+            return { recorded: true as const };
+        }),
+        context: (input: unknown) => run(async () => {
+            const request = MotionWorkbenchRequests.motionWorkbenchContext.parse(input);
+            const root = await catalog.resolve(request.projectPath);
+            if (disposed) throw new EditorError('BINDING_NOT_FOUND', 'The motion-project owner has closed.');
+            const { stdout } = await execute(options.executable || await motionHarnessExecutable(), ['inspect', '--project', root, '--view', 'full', '--output-format', 'json'], {
+                cwd: root, encoding: 'utf8', timeout: 30000, maxBuffer: 4 * 1024 * 1024, windowsHide: true,
+                env: { ...process.env, MH_NO_BROWSER: '1', MH_NO_UPDATE_NOTIFIER: '1' },
+            });
+            if (disposed || await catalog.resolve(root) !== root) throw new EditorError('PROJECT_NOT_ALLOWED', 'The project identity changed while reading its context.');
+            const native = stateSchema.parse(JSON.parse(stdout));
+            if (native.projectDirectory !== root) throw new EditorError('PROJECT_NOT_ALLOWED', 'The native context returned another project.');
+            knownContextRoots.delete(root); knownContextRoots.add(root);
+            if (knownContextRoots.size > 4) knownContextRoots.delete(knownContextRoots.values().next().value!);
+            const candidate = [...bindings.values()].filter(binding => binding.root === root && !!request.bindingId && binding.id === request.bindingId)
+                .sort((a, b) => (b.viewObservedAt ?? 0) - (a.viewObservedAt ?? 0))[0];
+            await protectWork(root, candidate?.native);
+            const view = candidate?.view;
+            const matches = view && (!view.buildId || view.buildId === native.buildId) && (view.documentRevision === undefined || view.documentRevision === native.document.revision);
+            return { state: publicStudioState(native), view: matches ? view : null, observedAt: matches ? candidate.viewObservedAt ?? null : null };
+        }),
+        activity: (active: boolean, allowedProjects?: readonly string[]) => run(async () => {
+            if (workActive === active) return { updated: true as const };
+            workActive = active; workGeneration++;
+            if (active) {
+                const roots = new Set([...knownContextRoots, ...[...bindings.values()].map(binding => binding.root)]);
+                for (const root of roots) if (!allowedProjects || allowedProjects.includes(root)) {
+                    await protectWork(root, [...bindings.values()].find(binding => binding.root === root)?.native);
+                }
+            }
+            else {
+                const leases = [...workViews.values()]; workViews.clear();
+                await Promise.all(leases.map(async lease => (await lease).release().catch(() => {})));
+            }
+            return { updated: true as const };
+        }),
+        retain: (input: unknown) => run(async () => {
+            const request = MotionWorkbenchRequests.motionWorkbenchRetain.parse(input);
+            const binding = bindings.get(request.bindingId);
+            if (!binding || disposed) throw new EditorError('BINDING_NOT_FOUND', 'Reopen this motion project in the current session.');
+            // Existing in-memory connection only. No filesystem, catalog or state queries.
+            binding.deadline?.retain();
+            return { retained: true as const };
+        }),
+        stop: (input: unknown) => run(async () => {
+            await bound(MotionWorkbenchRequests.motionWorkbenchStop.parse(input));
+            // Native0.1.8 close can disconnect a viewer that joined after any precheck.
+            // Only the native idle policy has the atomic ownership/work guard needed here.
+            throw new EditorError('UNSUPPORTED', 'Immediate stop is unavailable in MotionHarness0.1.8. Release this window; the film stops after its last viewer and task leave and it is idle for30minutes.');
+        }),
         close: (input: unknown) => run(async () => {
             const request = MotionWorkbenchRequests.motionWorkbenchClose.parse(input);
             const pending = pendingOpen?.id === request.bindingId ? pendingOpen : undefined;
             if (pending) pending.cancelled = true;
-            const binding = bindings.get(request.bindingId); if (binding) close(binding);
+            const binding = bindings.get(request.bindingId); if (binding) await close(binding);
             await pending?.done;
             return { closed: true as const };
         }),
-        dispose() { disposed = true; if (pendingOpen) pendingOpen.cancelled = true; for (const binding of bindings.values()) close(binding); },
+        dispose() {
+            disposed = true; workActive = false; workGeneration++;
+            if (pendingOpen) pendingOpen.cancelled = true;
+            for (const binding of bindings.values()) void close(binding);
+            for (const lease of workViews.values()) void lease.then(view => view.release()).catch(() => {});
+            workViews.clear();
+        },
     };
 }
 
@@ -198,6 +277,9 @@ export function registerMotionEditorHandlers(manager: Pick<RpcHandlerManager, 'r
     const editor = createMotionEditor(directory, options);
     manager.registerHandler('motionWorkbenchOpen', editor.open);
     manager.registerHandler('motionWorkbenchState', editor.state);
+    manager.registerHandler('motionWorkbenchView', editor.view);
+    manager.registerHandler('motionWorkbenchRetain', editor.retain);
+    manager.registerHandler('motionWorkbenchStop', editor.stop);
     manager.registerHandler('motionWorkbenchResource', editor.resource);
     manager.registerHandler('motionWorkbenchOperation', editor.operation);
     manager.registerHandler('motionWorkbenchClose', editor.close);

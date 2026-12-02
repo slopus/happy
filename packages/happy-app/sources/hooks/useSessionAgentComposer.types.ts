@@ -4,7 +4,7 @@ import type { ConversationSwitchDraft } from '@/sync/messageStagingQueueRuntime'
 export type SessionAgentComposerArgs = {
     session: Session;
     base: SessionComposerModeSelectorConfig;
-    readSubmission: () => ConversationSwitchDraft & { onPreserved?: () => void | Promise<void>; onQueued?: () => void | Promise<void> };
+    readSubmission: () => SessionAgentSubmission | Promise<SessionAgentSubmission>;
     flushDraft: () => void;
 };
 export type SessionAgentComposer = {
@@ -18,3 +18,5 @@ export type SessionAgentComposer = {
     submitInChat: () => Promise<boolean>;
     submitNewSession: () => Promise<boolean>;
 };
+
+export type SessionAgentSubmission = ConversationSwitchDraft & { onPreserved?: () => void | Promise<void>; onQueued?: () => void | Promise<void> };

@@ -46,7 +46,7 @@ export function canSendStagedMessageNow(message: Pick<StagedMessage, 'text' | 'a
     return !busy || (session.supportsSteer === true && !!session.turnId && !message.text.trimStart().startsWith('/') && !message.text.startsWith(DISCUSSION_INSTRUCTIONS));
 }
 
-type TurnBarrier = { turnId?: string; sawRunning: boolean; messageId?: string };
+type TurnBarrier = { turnId?: string; sawRunning: boolean; messageId?: string; motionProjectPath?: string };
 export type StagingSnapshot = {
     messages: StagedMessage[];
     barriers: Record<string, TurnBarrier>;
@@ -167,7 +167,7 @@ export function createMessageStagingQueue(deps: {
             if (guide && (message.text.startsWith(DISCUSSION_INSTRUCTIONS) || !active?.supportsSteer || !active.turnId)) throw new Error('Native steering unavailable');
             // Native steering joins the existing turn. Its completion releases
             // the barrier; it does not produce another turn/started event.
-            await commit(state => ({ ...state, barriers: { ...state.barriers, [sid]: { turnId: active?.turnId, sawRunning: guide, messageId: message.id } } }));
+            await commit(state => ({ ...state, barriers: { ...state.barriers, [sid]: { turnId: active?.turnId, sawRunning: guide, messageId: message.id, ...(message.fileReference?.motion?.projectPath ? { motionProjectPath: message.fileReference.motion.projectPath } : {}) } } }));
             barrierCreated = true;
             if (guide) await deps.steer(delivery, active!.turnId!);
             else await deps.send(delivery, async transportEnvelope => {

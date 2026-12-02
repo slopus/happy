@@ -1,3 +1,4 @@
+import { fileWorkspaceScope } from './workspaceScope';
 import * as React from 'react';
 import { Platform } from 'react-native';
 import { useDesktopWorkspaceLayout } from '@/hooks/useDesktopWorkspaceLayout';
@@ -16,7 +17,8 @@ import { VersionController, type RestoreSelection } from './versionController';
 import { FileWorkspaceController, type FileWorkspaceIO } from './controller';
 import { EventRefreshQueue } from './eventRefreshQueue';
 import { readWorkspaceText, writeWorkspaceText } from './fileIO';
-import { FileWorkspaceContext, type FileReference, type FileWorkspaceContextValue } from './context';
+import { FileWorkspaceContext, type FileReference, type FileWorkspaceContextValue, type MotionSelectionIntent } from './context';
+import { refreshMotionReference } from './motionReferenceContext';
 import { motionProjectIntentStore } from './motionProjectIntentStore';
 
 export type FileWorkspaceBinding = {
@@ -31,7 +33,7 @@ export function SessionFileWorkspaceProvider({ sessionId, binding, children }: {
     const root = binding?.root ?? session?.metadata?.path ?? '';
     const { rightPanelAvailable } = useDesktopWorkspaceLayout();
     const enabled = !!binding || (Platform.OS === 'web' && rightPanelAvailable);
-    const scope = JSON.stringify([getServerUrl(), getRuntimeAccountSelection()?.key ?? 'legacy', binding?.machineId ?? session?.metadata?.machineId ?? sessionId, root, binding?.scope ?? sessionId]);
+    const scope = fileWorkspaceScope(sessionId, root, binding?.machineId ?? session?.metadata?.machineId, binding?.scope);
     return <FileWorkspaceOwner key={scope} {...{ sessionId, root, enabled, scope, binding }}>{children}</FileWorkspaceOwner>;
 }
 function FileWorkspaceOwner({ sessionId, root, enabled, scope, binding, children }: { sessionId: string; root: string; enabled: boolean; scope: string; binding?: FileWorkspaceBinding; children: React.ReactNode }) {
@@ -67,11 +69,17 @@ function FileWorkspaceOwner({ sessionId, root, enabled, scope, binding, children
     }), [controller, versions, binding?.readOnly]);
     const [draftCacheError, setDraftCacheError] = React.useState(false);
     const [referenceCacheError, setReferenceCacheError] = React.useState(false);
-    const [reference, setReference] = React.useState<FileReference | null>(() => {
+    const [reference, updateReference] = React.useState<FileReference | null>(() => {
         const saved = loadFileWorkspaceReference(scope);
         const resolved = saved && resolveSessionFilePath(saved.path, root);
         return saved && resolved && (resolved.withinSessionRoot || !binding) ? { ...saved, path: resolved.absolutePath } : null;
     });
+    const referenceValue = React.useRef(reference);
+    const commitReference = React.useCallback((next: React.SetStateAction<FileReference | null>) => {
+        const value = typeof next === 'function' ? next(referenceValue.current) : next;
+        if (value === referenceValue.current) return false;
+        referenceValue.current = value; updateReference(value); return true;
+    }, []);
     const [chatWidth, updateChatWidth] = React.useState(initial.width);
     const [chatWidthCustomized, setChatWidthCustomized] = React.useState(initial.widthCustomized ?? false);
     const setChatWidth = React.useCallback((width: number) => { updateChatWidth(width); setChatWidthCustomized(true); }, []);
@@ -92,6 +100,14 @@ function FileWorkspaceOwner({ sessionId, root, enabled, scope, binding, children
             && !!activeSession && activeSession.metadata?.path === intentSessionPath && activeSession.metadata?.machineId === intentSessionMachine
             && !activeSession.metadata?.conversationDeletePlan && !['archived', 'archiveRequested'].includes(activeSession.metadata?.lifecycleState ?? '');
     }, [intentAccount, sessionId, intentSessionPath, intentSessionMachine]);
+    const setReference = React.useCallback<React.Dispatch<React.SetStateAction<FileReference | null>>>(next => {
+        if (commitReference(next)) motionProjectIntentStore.invalidateSelection(motionIntentKey);
+    }, [motionIntentKey, commitReference]);
+    const beginMotionSelection = React.useCallback((): MotionSelectionIntent => {
+        const ownsSelection = motionProjectIntentStore.beginSelection(motionIntentKey);
+        const isCurrent = () => ownsSelection() && intentCurrent();
+        return { isCurrent, setReference(next) { if (isCurrent()) commitReference(next); } };
+    }, [motionIntentKey, intentCurrent, commitReference]);
     const subscribeMotionIntent = React.useCallback((listener: () => void) => motionProjectIntentStore.subscribe(motionIntentKey, listener), [motionIntentKey]);
     const readMotionIntent = React.useCallback(() => motionProjectIntentStore.getSnapshot(motionIntentKey), [motionIntentKey]);
     const motionIntent = React.useSyncExternalStore(subscribeMotionIntent, readMotionIntent, readMotionIntent);
@@ -218,20 +234,23 @@ function FileWorkspaceOwner({ sessionId, root, enabled, scope, binding, children
         setOpenRequestId(value => value + 1);
         try { await controller.open(resolved.absolutePath); } catch (error) { Modal.alert(t('fileWorkspace.title'), error instanceof Error && error.message === 'FILE_WORKSPACE_TAB_LIMIT' ? t('fileWorkspace.tooManyTabs') : String(error)); }
     }, [controller, enabled, root, sessionId, restoration, binding]);
-    const openMotionProject = React.useCallback(async (projectPath: string, expectedProjectId?: string) => {
+    const openMotionProject = React.useCallback(async (projectPath: string, expectedProjectId?: string, selected?: MotionSelectionIntent) => {
         if (!sessionId || binding?.readOnly) return false;
+        const selection = selected;
+        if (selection && !selection.isCurrent()) return false;
+        if (!selection) motionProjectIntentStore.invalidateSelection(motionIntentKey);
         const resolved = resolveSessionFilePath(projectPath.replace(/\/$/, '') + '/mh.json', root);
         if (!resolved) throw new Error(t('fileWorkspace.rootUnavailable'));
         const normalizedProjectPath = resolved.absolutePath.replace(/\/mh\.json$/, '');
         const token = lifetime.current;
-        const isCurrent = () => !!token && lifetime.current === token && transportSession.current === sessionId && accountRuntimeCurrent();
+        const isCurrent = () => !!token && lifetime.current === token && transportSession.current === sessionId && accountRuntimeCurrent() && (!selection || selection.isCurrent());
         if (!isCurrent() || !await prepareLeave() || !isCurrent()) return false;
         const previousProject = motionProjectIntentStore.getSnapshot(motionIntentKey).request?.projectPath;
         const cancelStartup = leaveGuard.current?.cancelStartup;
         const cancelPrevious = previousProject !== normalizedProjectPath ? cancelStartup : undefined;
         controller.setOpen(false);
         return motionProjectIntentStore.open(motionIntentKey, {
-            sessionId, projectPath: normalizedProjectPath, expectedProjectId, isCurrent: intentCurrent,
+            sessionId, projectPath: normalizedProjectPath, expectedProjectId, isCurrent: selection ? () => intentCurrent() && selection.isCurrent() : intentCurrent,
             beforeVerify: cancelPrevious,
             async verify() {
                 if (resolved.withinSessionRoot && expectedProjectId === undefined) return;
@@ -243,8 +262,9 @@ function FileWorkspaceOwner({ sessionId, root, enabled, scope, binding, children
             },
             onVerified() { if (Platform.OS === 'web') void warmMotionProject(sessionId, normalizedProjectPath).catch(() => {}); },
         });
-    }, [sessionId, binding?.readOnly, root, controller, prepareLeave, motionIntentKey, intentCurrent]);
+    }, [sessionId, binding?.readOnly, root, controller, prepareLeave, motionIntentKey, intentCurrent, beginMotionSelection]);
     const closeMotionProject = React.useCallback(() => {
+        motionProjectIntentStore.invalidateSelection(motionIntentKey);
         motionProjectIntentStore.close(motionIntentKey);
         if (transportSession.current !== sessionId) return;
         const cancelStartup = leaveGuard.current?.cancelStartup;
@@ -264,5 +284,17 @@ function FileWorkspaceOwner({ sessionId, root, enabled, scope, binding, children
         setMotionAssociationRequest(undefined);
         return true;
     }, [sessionId]);
-    return <FileWorkspaceContext.Provider value={{ sessionId, readOnly: binding?.readOnly, readBytes: binding?.readBytes, openRequestId, locationRequest, motionRequest, requestMotionAssociation, consumeMotionAssociationRequest, motionAssociationRequest, openMotionProject, motionProjectRequest, motionProjectOpening: motionIntent.opening, motionProjectOpenError: motionIntent.error, closeMotionProject, registerMotionLeaveGuard, prepareLeave, versions, versionSnapshot, restoreVersion, draftCacheError: draftCacheError || referenceCacheError, enabled, root, controller, snapshot, reference, setReference, openReference, chatWidth, chatWidthCustomized, setChatWidth, maximized, setMaximized }}>{children}</FileWorkspaceContext.Provider>;
+    const motionContextReaders = React.useRef(new Map<string, () => Promise<string | false>>());
+    const registerMotionContextReader = React.useCallback((projectPath: string, reader: () => Promise<string | false>) => {
+        motionContextReaders.current.set(projectPath, reader);
+        return () => { if (motionContextReaders.current.get(projectPath) === reader) motionContextReaders.current.delete(projectPath); };
+    }, []);
+    const prepareMotionContext = React.useCallback((reference: FileReference) => {
+        const token = lifetime.current;
+        return refreshMotionReference(sessionId, reference, {
+            isCurrent: () => !!token && lifetime.current === token && transportSession.current === sessionId && intentCurrent(),
+            readView: reference.motion ? motionContextReaders.current.get(reference.motion.projectPath) : undefined,
+        });
+    }, [sessionId, intentCurrent]);
+    return <FileWorkspaceContext.Provider value={{ sessionId, readOnly: binding?.readOnly, readBytes: binding?.readBytes, openRequestId, locationRequest, motionRequest, requestMotionAssociation, consumeMotionAssociationRequest, motionAssociationRequest, beginMotionSelection, openMotionProject, motionProjectRequest, motionProjectOpening: motionIntent.opening, motionProjectOpenError: motionIntent.error, closeMotionProject, registerMotionLeaveGuard, prepareLeave, prepareMotionContext, registerMotionContextReader, versions, versionSnapshot, restoreVersion, draftCacheError: draftCacheError || referenceCacheError, enabled, root, controller, snapshot, reference, setReference, openReference, chatWidth, chatWidthCustomized, setChatWidth, maximized, setMaximized }}>{children}</FileWorkspaceContext.Provider>;
 }

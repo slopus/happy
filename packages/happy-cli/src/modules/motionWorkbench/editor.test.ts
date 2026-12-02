@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import { mkdtemp, mkdir, writeFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -54,4 +55,41 @@ describe('editor lifecycle and host boundary', () => {
         expect(await opening).toMatchObject({ ok: false, error: { code: 'BINDING_NOT_FOUND' } });
         expect(await editor.state({ bindingId })).toMatchObject({ ok: false, error: { code: 'BINDING_NOT_FOUND' } }); editor.dispose();
     });
+});
+
+describe('fresh saved project context', () => {
+    it('reads a new native document for every request and never exposes native host fields', async () => {
+        const { root, project } = await fixture();
+        const statePath = join(root, 'native-state.json'), executable = join(root, 'context-engine.cjs');
+        const nativeState = (revision: number) => ({ projectDirectory: project, document: { revision, instances: { root: {} }, settings: {}, rootInstanceId: 'root' }, schema: {}, buildId: 'build-' + revision, generation: String(revision), styles: [], assets: [], studioSessions: [{ private: true }], projectEntry: '/native/private' });
+        await writeFile(statePath, JSON.stringify(nativeState(1)));
+        await writeFile(executable, '#!/usr/bin/env node\nprocess.stdout.write(require("node:fs").readFileSync(' + JSON.stringify(statePath) + '));', { mode: 0o755 });
+        const editor = createMotionEditor(root, { executable });
+        try {
+            const first = await editor.context({ projectPath: project });
+            expect(first).toMatchObject({ ok: true, value: { state: { document: { revision: 1 } }, view: null, observedAt: null } });
+            await writeFile(statePath, JSON.stringify(nativeState(2)));
+            const second = await editor.context({ projectPath: project });
+            expect(second).toMatchObject({ ok: true, value: { state: { document: { revision: 2 } }, view: null } });
+            if (second.ok) { expect(second.value.state.studioSessions).toBeUndefined(); expect(second.value.state.projectEntry).toBeUndefined(); }
+            expect(await editor.context({ projectPath: root + '-outside' })).toMatchObject({ ok: false });
+        } finally { editor.dispose(); }
+    });
+    it('rejects view events without an owned live editor binding', async () => {
+        const { root } = await fixture(); const editor = createMotionEditor(root);
+        expect(await editor.view({ bindingId: '00000000-0000-4000-8000-000000000001', view: { playback: { time: 6.5 } } })).toMatchObject({ ok: false, error: { code: 'BINDING_NOT_FOUND' } });
+        editor.dispose();
+    });
+});
+
+it('reports an unsupported installed native runtime without calling it a project failure', async () => {
+ const { root, project } = await fixture();
+ const server = createServer((_request, response) => response.end('<meta name="mh-base" content="/s/test"><meta name="mh-api" content="/s/test/api"><meta name="mh-version" content="0.1.9">'));
+ await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+ const address = server.address() as { port: number };
+ const executable = join(root, 'unsupported-engine.cjs');
+ await writeFile(executable, '#!/usr/bin/env node\nprocess.stdout.write(' + JSON.stringify(JSON.stringify({ sessionUrl: `http://127.0.0.1:${address.port}/s/test`, directory: project })) + ');', { mode: 0o755 });
+ const editor = createMotionEditor(root, { executable });
+ try { expect(await editor.open({ projectPath: project })).toMatchObject({ ok: false, error: { code: 'UNSUPPORTED' } }); }
+ finally { editor.dispose(); await new Promise<void>((done, fail) => server.close(error => error ? fail(error) : done())); }
 });

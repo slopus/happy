@@ -1,6 +1,9 @@
 import { createArtifactRuntime } from '@/modules/artifacts/runtime';
 import { registerArtifactHandlers } from '@/modules/artifacts/rpc';
 import { registerMotionWorkbenchHandlers } from '@/modules/motionWorkbench/bridge';
+import { createMotionActivityReporter, motionActivityIsBusy } from '@/modules/motionWorkbench/activity';
+import { notifyDaemonMotionActivity } from '@/daemon/controlClient';
+import { readMotionProjectContext } from '@/modules/motionWorkbench/projectContext';
 import { registerMotionEditorHandlers } from '@/modules/motionWorkbench/editor';
 import { runArtifactTurn } from '@/modules/artifacts/turn';
 import { logger } from '@/ui/logger'
@@ -184,7 +187,12 @@ export class ApiSessionClient extends EventEmitter {
         activeSubagents: new Set<string>(),
     };
     private goalBoardController: { dispose(): void };
-    private motionEditor: { dispose(): void };
+    private motionEditor: ReturnType<typeof registerMotionEditorHandlers>;
+    private motionActivityEnabled = false;
+    private motionActivity = createMotionActivityReporter(async busy => {
+        await this.motionEditor?.activity(busy, this.metadata?.motionProjectLinks?.map(link => link.projectPath) ?? []);
+        await notifyDaemonMotionActivity({ sessionId: this.sessionId, busy, workerPid: process.pid });
+    });
     private goalBoardSnapshotSequence = 0;
     private goalBoardClosed = false;
     private lastSeq = 0;
@@ -260,12 +268,13 @@ export class ApiSessionClient extends EventEmitter {
         });
         registerArtifactHandlers(this.rpcHandlerManager, this.artifactRuntime.getStore, this.metadata.path);
         registerCommonHandlers(this.rpcHandlerManager, this.metadata.path, this.artifactRuntime.supported && artifactIdentity && this.metadata.machineId ? this.artifactRuntime.getStore : undefined);
-        registerMotionWorkbenchHandlers(this.rpcHandlerManager, this.metadata.path);
+        const motionHandlers = registerMotionWorkbenchHandlers(this.rpcHandlerManager, this.metadata.path);
         this.motionEditor = registerMotionEditorHandlers(this.rpcHandlerManager, this.metadata.path, {
             onChange: (bindingId, sequence) => this.updateMetadata(metadata => ({ ...metadata,
                 motionWorkbenchChanges: [...(metadata.motionWorkbenchChanges ?? []).filter(change => change.bindingId !== bindingId), { bindingId, sequence }].slice(-2),
             })),
         });
+        this.rpcHandlerManager.registerHandler('motionWorkbenchContext', input => readMotionProjectContext(motionHandlers, this.motionEditor!, input, () => this.metadata?.motionProjectLinks));
         this.goalBoardController = registerGoalBoardHandlers(this.rpcHandlerManager, this.metadata.path, {
             homeDirectory: this.metadata.homeDir,
             initialFeaturePath: this.metadata.goalBoard?.featurePath,
@@ -1351,6 +1360,9 @@ export class ApiSessionClient extends EventEmitter {
                     this.agentState = answer.agentState ? decrypt(this.encryptionKey, this.encryptionVariant, decodeBase64(answer.agentState)) : null;
                     this.agentStateVersion = answer.version;
                     logger.debug('Agent state updated', { version: answer.version, wireBytes });
+                    const observed = this.agentState ?? updated;
+                    if (this.metadata?.motionProjectLinks?.length) this.motionActivityEnabled = true;
+                    if (this.motionActivityEnabled) this.motionActivity.report(motionActivityIsBusy(observed));
                     this.scheduledRunTracker.waitingForInput(Object.keys(this.agentState?.requests ?? {}).length > 0, this.agentState?.turnStatus?.turnId);
                     this.delegationReporter?.waitingForInput(Object.keys(this.agentState?.requests ?? {}).length > 0, this.activeRootTurnId);
                 } else if (answer.result === 'version-mismatch') {

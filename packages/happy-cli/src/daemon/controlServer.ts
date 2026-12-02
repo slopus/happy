@@ -14,6 +14,7 @@ import type { CodexEffort, SpawnSessionOptions, SpawnSessionResult } from '@/mod
 
 import { independentTaskSchema, delegationContextSchema, type DelegationContext, type IndependentTask, type IndependentTaskResult } from './independentSessions';
 import { DelegationRequestSchema, type DelegationRequest, type DelegationResponse } from '@slopus/happy-wire';
+import type { createMotionContextControlHandler, createMotionActivityControlHandler } from '@/modules/motionWorkbench/contextTools';
 import type { createProjectCanvasControlHandler } from './projectCanvasLocal';
 
 const codexEffortSchema = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
@@ -23,6 +24,8 @@ export function startDaemonControlServer({
   launchIndependentSession,
   delegation,
   projectCanvas,
+  motionProjectContext,
+  motionProjectActivity,
   stopSession,
   spawnSession,
   requestShutdown,
@@ -32,6 +35,8 @@ export function startDaemonControlServer({
   launchIndependentSession?: (parentSessionId: string, task: IndependentTask, context?: DelegationContext) => Promise<IndependentTaskResult>;
   delegation?: (request: DelegationRequest, context?: DelegationContext) => Promise<DelegationResponse>;
   projectCanvas?: ReturnType<typeof createProjectCanvasControlHandler>;
+  motionProjectContext?: ReturnType<typeof createMotionContextControlHandler>;
+  motionProjectActivity?: ReturnType<typeof createMotionActivityControlHandler>;
   stopSession: (sessionId: string) => boolean;
   spawnSession: (options: SpawnSessionOptions) => Promise<SpawnSessionResult>;
   requestShutdown: () => void;
@@ -49,6 +54,16 @@ export function startDaemonControlServer({
 
     if (projectCanvas) app.post('/project-canvas', { bodyLimit: 2 * 1024 * 1024 }, async (request, reply) => {
       const { status, result } = await projectCanvas(request.headers.authorization, request.body);
+      return reply.code(status).send(result);
+    });
+
+    if (motionProjectContext) app.post('/motion-project-context', { bodyLimit: 64 * 1024 }, async (request, reply) => {
+      const { status, result } = await motionProjectContext(request.headers.authorization, request.body);
+      return reply.code(status).send(result);
+    });
+
+    if (motionProjectActivity) app.post('/motion-project-activity', { bodyLimit: 16 * 1024 }, async (request, reply) => {
+      const { status, result } = await motionProjectActivity(request.headers.authorization, request.body);
       return reply.code(status).send(result);
     });
 

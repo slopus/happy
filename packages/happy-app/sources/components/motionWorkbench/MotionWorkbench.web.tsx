@@ -12,17 +12,17 @@ import { stageSessionMessage } from '@/sync/messageStagingQueueRuntime';
 import { storage, useAllSessions, useMachine, useSession, useSocketStatus } from '@/sync/storage';
 import { getCurrentLanguage, t } from '@/text';
 import { DesktopDialogFrame } from '@/components/DesktopDialogFrame';
-import { useFileWorkspace } from '@/components/fileWorkspace/context';
+import { useFileWorkspace, type FileReference } from '@/components/fileWorkspace/context';
 import { resolveSessionFilePath } from '@/utils/sessionFileLinks';
 import { machineSpawnNewSession } from '@/sync/ops';
 import { sync } from '@/sync/sync';
 import { linkMotionProject } from './motionArtifactLinks.web';
-import { MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, type MotionWorkbenchSnapshot } from '@slopus/happy-wire';
+import { MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionEditorViewSchema, type MotionWorkbenchSnapshot } from '@slopus/happy-wire';
 import { motionStudioFrameHtml, type createStudioClient, type StudioAssetBytes } from './studioClient.web';
 import { attachMotionProjectStartup, motionStudioStorageKey, resourceOwnerOf } from './studioProjectStartup.web';
 import type { MotionWorkbenchHandle, MotionWorkbenchProps } from './types';
 
-const operationMessage = z.object({ id: z.number().int().positive().safe(), type: z.enum(['state', 'operation']), input: z.unknown() });
+const operationMessage = z.object({ id: z.number().int().positive().safe(), type: z.enum(['state', 'operation', 'view']), input: z.unknown() });
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 const liveOwners = new Map<string, object>();
 
@@ -42,6 +42,7 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
     const zh = getCurrentLanguage().startsWith('zh');
     const [targetId, setTargetId] = React.useState<string | null>(workspace?.reference?.motion?.projectPath === projectPath ? sessionId : null);
     const [targetChooser, setTargetChooser] = React.useState(false);
+    const [actionsOpen, setActionsOpen] = React.useState(false);
     const [creatingUnknown, setCreatingUnknown] = React.useState(false);
     const createdTarget = React.useRef<string | null>(null);
     const [queuedTargets, setQueuedTargets] = React.useState<string[]>([]);
@@ -116,6 +117,10 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
             controls.current.set(id, { resolve, timer }); port.current!.postMessage({ type: 'prepare-close', id });
         });
     }, []);
+    React.useEffect(() => workspace?.registerMotionContextReader?.(projectPath, async () => {
+        if (!await flushEditor()) return false;
+        return client.current?.getBindingId() ?? false;
+    }), [projectPath, workspace?.registerMotionContextReader, flushEditor]);
     const loadReview = React.useCallback(async () => {
         if (sending.current || !accountRuntimeCurrent() || !connected) return;
         sending.current = true; setWorking(true); setError(''); setReviewOpen(true); setQueued(false);
@@ -146,6 +151,9 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
             return () => { if (owner.current === token) owner.current = null; };
         }
         client.current = lease.client; startup.current = lease;
+        const lost = lease.client.onBindingLost?.(message => {
+            if (current()) { setPhase('error'); setError(message); port.current?.postMessage({ type: 'connection', connected: false }); }
+        });
         const ready = (event: MessageEvent) => {
             if (!current() || event.source !== iframe.current?.contentWindow || event.data?.type !== 'paws-motion-frame-ready' || event.data.nonce !== channelNonce.current || event.ports.length !== 1) return;
             connectFrameRef.current(event.ports[0]);
@@ -162,11 +170,12 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
         return () => {
             if (owner.current === token) owner.current = null;
             if (liveOwners.get(storageKey) === token) liveOwners.delete(storageKey);
-            window.removeEventListener('message', ready);
+            window.removeEventListener('message', ready); lost?.();
             port.current?.postMessage({ type: 'dispose' }); port.current?.close(); port.current = null;
             for (const control of controls.current.values()) { clearTimeout(control.timer); control.resolve(false); }
             controls.current.clear(); initial.current = null;
             if (startup.current === lease) startup.current = null;
+            void lease.client.view?.(null).catch(() => {});
             lease.detach();
         };
     }, [sessionId, projectPath, storageKey, resourceOwner, acceptTitle]);
@@ -208,19 +217,32 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
                 const view = z.object({ playback: z.object({ time: z.number().finite().nonnegative() }) }).safeParse(raw.value);
                 savedTime.current = view.success ? view.data.playback.time : undefined;
                 if (savedTime.current !== undefined) { try { localStorage.setItem(viewStorageKey, JSON.stringify(savedTime.current)); } catch {} }
-                controls.current.delete(raw.id); clearTimeout(pending.timer); pending.resolve(true); return;
+                try {
+                    const context = MotionEditorViewSchema.safeParse(raw.value);
+                    if (context.success) await client.current?.view?.(context.data);
+                    if (owner.current !== token || !accountRuntimeCurrent()) return;
+                    controls.current.delete(raw.id); clearTimeout(pending.timer); pending.resolve(true);
+                } catch (failure) {
+                    controls.current.delete(raw.id); clearTimeout(pending.timer); pending.resolve(false); setError(messageOf(failure));
+                }
+                return;
             }
             const parsed = operationMessage.safeParse(raw); if (!parsed.success) return;
             if (!connectedRef.current || requests >= 8) { incoming.postMessage({ type: 'result', id: parsed.data.id, error: t('motionWorkbench.offline') }); return; }
             requests++;
             try {
-                const result = parsed.data.type === 'state' ? await client.current!.state() : await client.current!.operation(parsed.data.input);
+                const result = parsed.data.type === 'state' ? await client.current!.state() : parsed.data.type === 'view'
+                    ? (await client.current!.view(MotionEditorViewSchema.parse(parsed.data.input)), { value: { recorded: true } })
+                    : await client.current!.operation(parsed.data.input);
                 if (owner.current === token) { acceptTitle(result.value); incoming.postMessage({ type: 'result', id: parsed.data.id, ...result }); }
             } catch (failure) {
-                if (owner.current === token) incoming.postMessage({ type: 'result', id: parsed.data.id, error: messageOf(failure) });
+                if (owner.current === token) {
+                    incoming.postMessage({ type: 'result', id: parsed.data.id, error: messageOf(failure) });
+                    if (failure instanceof MotionWorkbenchRpcError && ['BINDING_NOT_FOUND', 'UNAVAILABLE'].includes(failure.code)) { setError(messageOf(failure)); setPhase('error'); }
+                }
             } finally { requests--; }
         };
-        incoming.postMessage({ type: 'paws-motion-connect', ...data, theme: theme.dark ? 'dark' : 'light' });
+        incoming.postMessage({ type: 'paws-motion-connect', ...data, viewProtocol: 1, theme: theme.dark ? 'dark' : 'light' });
         initial.current = null;
     }, [theme.dark, acceptTitle, resumeTime, viewStorageKey]);
     connectFrameRef.current = connectFrame;
@@ -297,7 +319,11 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
     }, [connected, phase]);
 
     React.useEffect(() => {
-        if (targetId === sessionId && workspace && workspace.reference?.motion?.projectPath !== projectPath) setTargetId(null);
+        const currentProject = workspace?.reference?.motion?.projectPath === projectPath;
+        if (currentProject && targetId === null && canTarget(sessionId)) {
+            targetBinding.current = { id: sessionId, scope: targetScope(sessionId) };
+            setTargetId(sessionId);
+        } else if (targetId === sessionId && workspace && !currentProject) setTargetId(null);
     }, [workspace?.reference, sessionId, projectPath]);
     const chooseTarget = async (id: string) => {
         if (sending.current || !canTarget(id)) return;
@@ -344,6 +370,11 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
         } catch (failure) { if (owner.current === token) setError(messageOf(failure)); }
         finally { if (owner.current === token) { sending.current = false; setWorking(false); } }
     };
+    const referenceFor = (snapshot: MotionWorkbenchSnapshot): FileReference => ({
+        path: snapshot.projectPath.replace(/\/$/, '') + '/mh.json', hash: snapshot.snapshotHash,
+        motion: { projectId: snapshot.projectId, projectPath: snapshot.projectPath, title: projectTitle || 'MotionHarness',
+            documentRevision: snapshot.documentRevision, buildId: snapshot.buildId, markerVersion: snapshot.markerVersion, snapshotHash: snapshot.snapshotHash },
+    });
     const sendReview = async () => {
         if (sending.current || !review || reviewStale || !selected.length || !connected || !targetId || !canUseTarget(targetId)) return;
         sending.current = true; setWorking(true); setError(''); const token = owner.current, frozenTarget = targetId;
@@ -360,7 +391,7 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
             if (targetSnapshot.projectId !== review.projectId || targetSnapshot.projectPath !== review.projectPath
                 || targetSnapshot.snapshotHash !== review.snapshotHash) throw new Error('The project changed. Refresh the annotations before sending.');
             rememberTarget(frozenTarget);
-            await stageSessionMessage(frozenTarget, prepared.prompt, undefined, 'queue', { draftText: display, displayText: display });
+            await stageSessionMessage(frozenTarget, prepared.prompt, undefined, 'queue', { draftText: display, displayText: display, fileReference: referenceFor(targetSnapshot) });
             if (owner.current === token) { setQueued(true); setSelected([]); }
         } catch (failure) { if (owner.current === token) { setError(messageOf(failure)); if (failure instanceof MotionWorkbenchRpcError && failure.code === 'STALE_REVIEW') setReviewStale(true); } }
         finally { if (owner.current === token) { sending.current = false; setWorking(false); } }
@@ -392,8 +423,22 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
                 throw new Error('The project changed. Refresh before exporting.');
             }
             rememberTarget(frozenTarget);
-            await stageSessionMessage(frozenTarget, prompt, undefined, 'queue', { draftText: t('motionWorkbench.export'), displayText: t('motionWorkbench.export') });
+            await stageSessionMessage(frozenTarget, prompt, undefined, 'queue', { draftText: t('motionWorkbench.export'), displayText: t('motionWorkbench.export'), fileReference: referenceFor(targetSnapshot) });
             if (owner.current === token) setQueued(true);
+        } catch (failure) { if (owner.current === token) setError(messageOf(failure)); }
+        finally { if (owner.current === token) { sending.current = false; setWorking(false); } }
+    };
+    const stopFilmService = async () => {
+        if (sending.current || !connected || phase !== 'ready' || !bindingId) return;
+        setActionsOpen(false); sending.current = true; setWorking(true); setError('');
+        const token = owner.current;
+        try {
+            if (!await flushEditor() || !token || owner.current !== token || !accountRuntimeCurrent()) return;
+            const current = storage.getState();
+            const related = Object.values(current.sessions).filter(row => row.id === sessionId || queuedTargets.includes(row.id));
+            if (related.some(row => current.pendingMessageSessionIds?.has(row.id) || (row.agentState?.queuedMessages ?? 0) > 0 || row.agentState?.turnStatus?.status === 'running')) throw new Error(zh ? '影片还有 AI 任务正在执行或排队，请等任务结束后再停止。' : 'This film still has an active AI task. Wait for it to finish.');
+            await motionWorkbenchRequest(sessionId, 'motionWorkbenchClose', { bindingId });
+            if (owner.current === token && accountRuntimeCurrent()) onClose();
         } catch (failure) { if (owner.current === token) setError(messageOf(failure)); }
         finally { if (owner.current === token) { sending.current = false; setWorking(false); } }
     };
@@ -402,6 +447,12 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
         const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'MotionHarness-Studio-0.1.8-GPL-3.0.txt'; anchor.click(); URL.revokeObjectURL(url);
     };
     return <View testID="motion-workbench" style={{ flex: 1, minWidth: 0, minHeight: 0, display: visible ? 'flex' : 'none', backgroundColor: theme.colors.surface }}>
+        <DesktopDialogFrame visible={actionsOpen} title={zh ? '影片操作' : 'Film actions'} onClose={() => setActionsOpen(false)} testID="motion-actions-dialog" maxWidth={460}>
+            <View style={{ padding: 16, gap: 12 }}>
+                <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>{zh ? '释放本窗口占用并关闭工作台，保留影片、导出和会话引用。最后一个查看者与任务离开后，影片空闲30分钟自动停止。' : 'Release this window and close its workbench, preserving the film, exports and reference. The film stops after its last viewer and task leave and it is idle for30minutes.'}</Text>
+                <Button label={zh ? '释放当前影片占用' : 'Release this film view'} testID="motion-service-stop" disabled={working || !connected || phase !== 'ready'} onPress={() => { void stopFilmService(); }} />
+            </View>
+        </DesktopDialogFrame>
         <DesktopDialogFrame visible={targetChooser} title={zh ? '选择协作会话' : 'Choose a conversation'} onClose={() => setTargetChooser(false)} testID="motion-target-dialog" maxWidth={580}>
             <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }} style={{ maxHeight: 480 }}>
                 <Text style={{ fontSize: 12, color: theme.colors.textSecondary }}>{zh ? '选择后授权并关联此影片工程；发送标注或输入要求才会调用 AI。同一执行机的在线会话均可选择，无需更改会话目录。' : 'Choosing authorizes and links this film project. Send annotations or a message to invoke AI. Choose any connected conversation on this machine without changing its working directory.'}</Text>
@@ -417,6 +468,7 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', padding: 8, gap: 6, borderBottomWidth: 1, borderColor: theme.colors.divider, flexWrap: 'wrap' }}>
             <Text numberOfLines={1} style={{ flex: 1, color: theme.colors.text, fontSize: 13 }}>{projectTitle ? `${projectTitle} · ` : ''}{t('motionWorkbench.title')}</Text>
+            <Button label={zh ? '更多' : 'More'} testID="motion-actions-open" disabled={working || phase !== 'ready'} onPress={() => setActionsOpen(true)} />
             {queued && <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.textSecondary, fontSize: 12 }}>{t('motionWorkbench.queued')}</Text>}
             {sourceChanged && <Button label={t('motionWorkbench.reopen')} testID="motion-reopen" disabled={working} onPress={() => { void reload(); }} />}
             {phase === 'error' && <Button label={t('common.retry')} testID="motion-startup-retry" disabled={working || !connected} onPress={() => { void reload(); }} />}

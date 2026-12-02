@@ -1,3 +1,4 @@
+import { transferMotionReference } from '@/components/motionWorkbench/transferMotionReference';
 import { prepareConversationSwitch, reserveConversationSwitch, releaseConversationSwitchReservation, claimConversationSwitch, commitConversationSwitch, releaseConversationSwitch, type ConversationSwitch, type ConversationSwitchReservation } from '@/sync/conversationSwitch';
 import * as React from 'react';
 import { assertAccountRuntime } from '@/auth/accountRuntime';
@@ -54,6 +55,7 @@ export interface SpawnSessionArgs {
     sidebarListId?: string | null;
     /** Carry complete, retrievable history when explicitly changing Agent/connection. */
     continuationSourceSessionId?: string;
+    motionReference?: import('@/components/fileWorkspace/context').FileReference;
     /** Private, account-scoped role-config context; never a target model override. */
     roleConfigurationId?: string;
 }
@@ -71,6 +73,7 @@ type PendingHydration = {
     queued: boolean;
     receipt?: LocalMessageQueueReceipt;
     configured: boolean;
+    motionTransferred?: boolean;
     handoff?: { sourceId: string; context?: PreparedSessionContinuationContext; coverage?: NonNullable<NativeResume>['coverage']; nativeResume?: NativeResume; attached: boolean };
     onQueued?: () => void | Promise<void>;
     conversation?: ConversationSwitch & { claimed?: boolean; committed?: boolean; sendingStarted?: boolean };
@@ -386,6 +389,18 @@ export function useSpawnSession() {
         if (!mountedRef.current || pendingHydration.current !== pending) {
             if (pending.conversation?.claimed && !pending.conversation.sendingStarted) await releaseConversationSwitch(pending.conversation);
             return false;
+        }
+        if (pending.args.motionReference && pending.args.continuationSourceSessionId && !pending.queued && !pending.motionTransferred) {
+            try {
+                const transferred = await transferMotionReference(pending.args.continuationSourceSessionId, pending.sessionId,
+                    pending.args.motionReference, pending.args.prompt, () => mountedRef.current && pendingHydration.current === pending);
+                if (!mountedRef.current || pendingHydration.current !== pending) return false;
+                pending.args.prompt = transferred.prompt; pending.args.motionReference = transferred.reference;
+                pending.motionTransferred = true;
+            } catch (error) {
+                if (pending.conversation) await cancelUnsentCandidate(pending);
+                throw error;
+            }
         }
         let assertPrepared: (() => void) | undefined;
         if (!pending.queued) {

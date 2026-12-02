@@ -397,3 +397,31 @@ describe('warm studio reopen', () => {
         expect(fixture.resources).toHaveLength(warm ? 4 : 3); await next.close();
     });
 });
+
+it('negotiates lease support and continues connection renewal after one transient network failure', async () => {
+ let renewals = 0; const inputs: any[] = [];
+ const rpc = rpcFixture(async (method, input) => {
+  if (method === 'motionWorkbenchOpen') { inputs.push(input); return descriptor(MotionWorkbenchRequests.motionWorkbenchOpen.parse(input).bindingId!); }
+  if (method === 'motionWorkbenchResource') return part();
+  if (method === 'motionWorkbenchClose') return { closed: true };
+  if (method === 'motionWorkbenchRetain') { if (++renewals === 1) throw new Error('Temporary network failure'); return { retained: true }; }
+  throw new Error('Unexpected business query');
+ });
+ vi.useFakeTimers();
+ const client = createStudioClient('session', () => true, rpc); await client.open('/owned/project');
+ try { await vi.advanceTimersByTimeAsync(45000); expect(renewals).toBe(3); expect(inputs[0].leaseProtocol).toBe(1); }
+ finally { await client.close(); vi.useRealTimers(); }
+});
+it('notifies owners once when a retained binding is definitively gone', async () => {
+ const rpc = rpcFixture(async (method, input) => {
+  if (method === 'motionWorkbenchOpen') return descriptor(MotionWorkbenchRequests.motionWorkbenchOpen.parse(input).bindingId!);
+  if (method === 'motionWorkbenchResource') return part();
+  if (method === 'motionWorkbenchClose') return { closed: true };
+  throw Object.assign(new Error('Binding has expired'), { code: 'BINDING_NOT_FOUND' });
+ });
+ vi.useFakeTimers();
+ const client = createStudioClient('session', () => true, rpc); await client.open('/owned/project');
+ const lost = vi.fn(); const unsubscribe = client.onBindingLost(lost);
+ try { await vi.advanceTimersByTimeAsync(45000); expect(lost).toHaveBeenCalledExactlyOnceWith('Binding has expired'); }
+ finally { unsubscribe(); await client.close(); vi.useRealTimers(); }
+});

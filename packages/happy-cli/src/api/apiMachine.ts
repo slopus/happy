@@ -8,6 +8,7 @@ import { createCodingAgentService } from '@/environment/codingAgentService';
 import { createArtifactRuntime, authorizeArtifactRoot, watchArtifactChanges, artifactAccountScope } from '@/modules/artifacts/runtime';
 import { registerProjectGoalHandlers, type ProjectGoalDependencies } from '@/modules/goalBoard/projectService';
 import { projectGoalChangeState } from './projectGoalChangeState';
+import { motionContextToolError, type MotionProjectLocalRequest, type MotionProjectActivity } from '@/modules/motionWorkbench/contextTools';
 import { invokeBoundProjectCanvas } from '@/daemon/projectCanvasLocal';
 import type { ProjectCanvasLocalRequest } from '@/modules/goalBoard/projectCanvasTools';
 import { registerArtifactHandlers } from '@/modules/artifacts/rpc';
@@ -176,6 +177,18 @@ export class ApiMachineClient {
     async invokeProjectCanvas(request: ProjectCanvasLocalRequest, session?: Pick<Metadata, 'path' | 'goalBoard'>) {
         if (!this.projectGoals) throw new Error('Project canvas is unavailable on this machine');
         return invokeBoundProjectCanvas(this.projectGoals, request, session);
+    }
+    async invokeMotionProjectActivity(request: MotionProjectActivity) {
+        if (!this.motionWorkbench) return { updated: false };
+        const result = await this.motionWorkbench.activity(request);
+        return result.ok ? { updated: true } : { updated: false, error: result.error.message };
+    }
+    async invokeMotionProjectContext(request: MotionProjectLocalRequest) {
+        if (!this.motionWorkbench) return motionContextToolError(new Error('The machine film context service is unavailable. Reconnect the Paws daemon.'));
+        const result = await this.motionWorkbench.handle({ sessionId: request.sessionId, method: 'motionWorkbenchContext',
+            input: { projectPath: request.projectPath, ...(request.bindingId ? { bindingId: request.bindingId } : {}) } });
+        return result.ok ? { content: [{ type: 'text' as const, text: JSON.stringify(result.value) }] }
+            : motionContextToolError(new Error(result.error.message));
     }
     private resumeSessionHandler: ((sessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }) => Promise<SpawnSessionResult>) | null = null;
     private reconnectInterval: NodeJS.Timeout | null = null;

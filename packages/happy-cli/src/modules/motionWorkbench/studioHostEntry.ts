@@ -18,7 +18,7 @@ function call(type,input){
   });
 }
 function createSession(initial,assetUrls){
-  let snapshot={state:initial,connection:'connected',save:{pending:0,phase:'idle'}}, disposed=false;
+  let snapshot={state:initial,connection:'connected',save:{pending:0,phase:'idle'}}, disposed=false, editorContext;
   const listeners=new Set(),views=new Set();
   const notify=change=>{if(disposed)return;snapshot=Object.freeze({...snapshot,...change});for(const f of listeners)f();};
   const accept=value=>{
@@ -44,14 +44,23 @@ function createSession(initial,assetUrls){
       assetUrl:reference=>{const url=assetUrls[reference.$asset];if(!url)throw new Error('Project asset is unavailable');return url;},
       downloadProject:async()=>{throw new Error('Use the Paws project download action');},exportArtifactUrl:()=>'',
     },
-    context:()=>[...views][0]?.read(),
+    context:()=>editorContext??[...views][0]?.read(),
+    setContext:value=>{editorContext=value;},
     disconnect:()=>notify({connection:'disconnected'}),
     dispose(){disposed=true;transport.close();listeners.clear();views.clear();},
   };
 }
 function mount(data){
   if(project||closed)return;
-  let studioTheme=data.theme||'dark';
+  let studioTheme=data.theme||'dark',lastViewSignature;
+  const onContextChange=value=>{
+    project?.setContext(value);
+    if(data.viewProtocol!==1)return;
+    const view={revision:value.revision,buildId:value.buildId,documentRevision:value.documentRevision,generation:value.generation,playback:{time:value.playback.time,playing:value.playback.playing},selection:value.selection};
+    const signature=JSON.stringify([view.revision,view.buildId,view.documentRevision,view.selection,view.playback.playing,view.playback.playing?null:view.playback.time]);
+    if(signature===lastViewSignature)return;lastViewSignature=signature;
+    void call('view',view).catch(error=>port?.postMessage({type:'error',message:String(error)}));
+  };
   port.onmessage=async event=>{
     const message=event.data;
     if(message.type==='result'){
@@ -72,7 +81,7 @@ function mount(data){
   const observer=new MutationObserver(()=>{if(document.querySelector('[data-testid="composition-stage"]')){observer.disconnect();port.postMessage({type:'ready'});}});
   observer.observe(document.getElementById('root'),{childList:true,subtree:true});
   function renderStudio(){root.render(React.createElement(Studio,{project,hostVersion:'Paws / MotionHarness 0.1.8',theme:studioTheme,locale:'zh-CN',
-    ref:value=>{handle=value;},hostActions:()=>React.createElement('button',{type:'button',onClick:()=>port.postMessage({type:'review-request'})},'交给 Paws AI'),
+    ref:value=>{handle=value;},onContextChange,hostActions:()=>React.createElement('button',{type:'button',onClick:()=>port.postMessage({type:'review-request'})},'交给 Paws AI'),
   }));}
   renderStudio();
 }

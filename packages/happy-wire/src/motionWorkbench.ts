@@ -78,8 +78,27 @@ export type MotionProject = z.infer<typeof MotionProjectSchema>;
 export const MotionProjectLinkSchema = MotionProjectSchema.pick({ projectId: true, projectPath: true, title: true }).extend({
     linkedAt: z.number().nonnegative(), workspaceRoot: z.string().min(1).max(4096),
 }).passthrough();
+/** Bounded UI data only. Native endpoints, documents and arbitrary frame globals are excluded. */
+export const MotionEditorViewSchema = z.object({
+    revision: revision.optional(), buildId: id.optional(), documentRevision: revision.optional(), generation: id.optional(),
+    playback: z.object({ time: z.number().finite().nonnegative(), playing: z.boolean().optional() }),
+    selection: z.object({
+        instances: z.array(id).max(200).default([]),
+        keys: z.array(z.record(z.string().max(128), z.unknown())).max(200).default([]),
+        markers: z.array(z.object({ id, occurrenceTime: z.number().finite().nonnegative().optional() })).max(200).default([]),
+    }).optional(),
+}).superRefine((value, context) => {
+    if (JSON.stringify(value).length > 32768) context.addIssue({ code: 'custom', message: 'Editor view context exceeds its size limit' });
+});
+export type MotionEditorView = z.infer<typeof MotionEditorViewSchema>;
+export const MotionProjectContextSchema = z.object({
+    snapshot: MotionWorkbenchSnapshotSchema, state: studioState,
+    view: MotionEditorViewSchema.nullable(), observedAt: z.number().finite().nonnegative().nullable(),
+}).strict();
+export type MotionProjectContext = z.infer<typeof MotionProjectContextSchema>;
 export const MotionProjectReferenceSchema = MotionProjectSchema.pick({ projectId: true, projectPath: true, title: true }).extend({
     documentRevision: revision, buildId: id, markerVersion: id, snapshotHash: hash,
+    editorBindingId: bindingId.optional(), view: MotionEditorViewSchema.nullable().optional(), observedAt: z.number().finite().nonnegative().nullable().optional(),
 }).strict();
 export type MotionProjectReference = z.infer<typeof MotionProjectReferenceSchema>;
 export const MotionProjectListSchema = z.object({ projects: z.array(MotionProjectSchema).max(100), truncated: z.boolean() }).strict();
@@ -89,11 +108,15 @@ export const MotionWorkbenchRequests = {
     // Only explicit registration can grant access to one project outside the session root.
     motionWorkbenchRegister: MotionWorkbenchInspectRequestSchema.extend({ allowExternal: z.literal(true).optional() }).strict(),
     motionWorkbenchInspect: MotionWorkbenchInspectRequestSchema,
+    motionWorkbenchContext: MotionWorkbenchInspectRequestSchema.extend({ bindingId: bindingId.optional(), leaseProtocol: z.literal(1).optional() }).strict(),
+    motionWorkbenchView: z.object({ bindingId, view: MotionEditorViewSchema.nullable() }).strict(),
     motionWorkbenchPrepareReview: MotionWorkbenchReviewRequestSchema,
-    motionWorkbenchOpen: MotionWorkbenchInspectRequestSchema.extend({ bindingId: bindingId.optional() }).strict(),
+    motionWorkbenchOpen: MotionWorkbenchInspectRequestSchema.extend({ bindingId: bindingId.optional(), leaseProtocol: z.literal(1).optional() }).strict(),
     motionWorkbenchState: z.object({ bindingId }).strict(),
     motionWorkbenchResource: z.object({ bindingId, resourceId: z.string().regex(/^(bundle|asset:[a-f0-9]{64})$/), offset: z.number().int().nonnegative().safe() }).strict(),
     motionWorkbenchOperation: z.object({ bindingId, route: z.string().min(1).max(256), body: z.record(z.string(), z.unknown()).optional() }).strict(),
+    motionWorkbenchRetain: z.object({ bindingId }).strict(),
+    motionWorkbenchStop: z.object({ bindingId }).strict(),
     motionWorkbenchClose: z.object({ bindingId }).strict(),
 } as const;
 
@@ -109,15 +132,17 @@ const machineRequest = <K extends keyof typeof MotionWorkbenchRequests>(method: 
 /** The daemon derives cwd and authority from a fresh owned session, never from this command. */
 export const MotionMachineRequestSchema = z.discriminatedUnion('method', [
     machineRequest('motionWorkbenchList'), machineRequest('motionWorkbenchRegister'),
-    machineRequest('motionWorkbenchInspect'), machineRequest('motionWorkbenchPrepareReview'),
+    machineRequest('motionWorkbenchInspect'), machineRequest('motionWorkbenchContext'), machineRequest('motionWorkbenchView'), machineRequest('motionWorkbenchPrepareReview'),
     machineRequest('motionWorkbenchOpen'), machineRequest('motionWorkbenchState'),
-    machineRequest('motionWorkbenchResource'), machineRequest('motionWorkbenchOperation'), machineRequest('motionWorkbenchClose'),
+    machineRequest('motionWorkbenchResource'), machineRequest('motionWorkbenchOperation'), machineRequest('motionWorkbenchRetain'), machineRequest('motionWorkbenchStop'), machineRequest('motionWorkbenchClose'),
 ]);
 export type MotionMachineRequest = z.infer<typeof MotionMachineRequestSchema>;
 export const MotionWorkbenchResponses = {
     motionWorkbenchList: MotionProjectListSchema,
     motionWorkbenchRegister: MotionProjectSchema,
     motionWorkbenchInspect: MotionWorkbenchSnapshotSchema,
+    motionWorkbenchContext: MotionProjectContextSchema,
+    motionWorkbenchView: z.object({ recorded: z.literal(true) }).strict(),
     motionWorkbenchPrepareReview: z.object({
         snapshot: MotionWorkbenchSnapshotSchema,
         prompt: z.string().min(1).max(2 * MOTION_WORKBENCH_LIMITS.snapshotBytes),
@@ -126,6 +151,8 @@ export const MotionWorkbenchResponses = {
     motionWorkbenchState: studioState,
     motionWorkbenchResource: z.object({ offset: z.number().int().nonnegative(), totalBytes: z.number().int().nonnegative(), dataBase64: z.string().max(350000), done: z.boolean() }).strict(),
     motionWorkbenchOperation: z.unknown(),
+    motionWorkbenchRetain: z.object({ retained: z.literal(true) }).strict(),
+    motionWorkbenchStop: z.object({ stopped: z.literal(true) }).strict(),
     motionWorkbenchClose: z.object({ closed: z.literal(true) }).strict(),
 } as const;
 

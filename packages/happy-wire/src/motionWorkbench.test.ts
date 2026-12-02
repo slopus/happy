@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    MotionWorkbenchReviewRequestSchema, MotionWorkbenchSnapshotSchema,
+    MotionWorkbenchReviewRequestSchema, MotionWorkbenchSnapshotSchema, MotionEditorViewSchema,
     MotionWorkbenchRequests, MotionProjectListSchema, MotionMachineRequestSchema, MotionMachineSessionChangeSchema, MotionMachineCapabilitySchema,
     prepareMotionReviewPrompt, selectMotionReviewMarkers, type MotionWorkbenchSnapshot,
 } from './motionWorkbench';
@@ -79,4 +79,13 @@ it('validates only the finite machine Motion envelope and never accepts a caller
     expect(MotionMachineCapabilitySchema.safeParse({ version: 1, daemonStartedAt: 0 }).success).toBe(false);
     expect(MotionMachineSessionChangeSchema.safeParse({ sessionId: 'existing-session', bindingId: '00000000-0000-4000-8000-000000000001', sequence: 1 }).success).toBe(true);
     expect(MotionMachineSessionChangeSchema.safeParse({ bindingId: '00000000-0000-4000-8000-000000000001', sequence: 1 }).success).toBe(false);
+});
+
+it('bounds live editor selection and keeps view updates tied to an owned binding', () => {
+ const view = { playback: { time: 6.5, playing: false }, selection: { instances: ['hero'], keys: [], markers: [{ id: 'marker-1' }] }, buildId: 'build-a', documentRevision: 31 };
+ expect(MotionEditorViewSchema.parse({ ...view, privateNativeUrl: 'not-forwarded' })).toEqual(view);
+ expect(MotionEditorViewSchema.safeParse({ ...view, playback: { time: Infinity } }).success).toBe(false);
+ expect(MotionEditorViewSchema.safeParse({ ...view, selection: { ...view.selection, instances: Array(201).fill('hero') } }).success).toBe(false);
+ expect(MotionMachineRequestSchema.safeParse({ sessionId: 'owned', method: 'motionWorkbenchView', input: { bindingId: '00000000-0000-4000-8000-000000000001', view } }).success).toBe(true);
+ expect(MotionMachineRequestSchema.safeParse({ sessionId: 'owned', method: 'motionWorkbenchView', input: { projectPath: '/outside', view } }).success).toBe(false);
 });

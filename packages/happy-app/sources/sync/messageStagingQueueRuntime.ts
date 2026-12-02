@@ -1,3 +1,4 @@
+import { observeMotionQueue } from '@/components/motionWorkbench/motionQueueLifetime';
 import { prepareRoleConfigurationSessionMessage } from './roleConfigurationHandoff';
 import { discussionMessage, discussionModeMeta } from './discussionMode';
 import { parseComposerDraft, composerReferenceDisplay } from './composerReferences';
@@ -119,6 +120,7 @@ export const messageStagingQueue = createMessageStagingQueue({
 // both staged messages (including failures) and submission barriers visible.
 messageStagingQueue.subscribe(() => {
     const snapshot = messageStagingQueue.getSnapshot();
+    observeMotionQueue(snapshot);
     storage.getState().applyPendingMessageSessions(new Set([
         ...snapshot.messages.filter(message => !message.manualRecovery).map(message => message.sessionId), ...Object.keys(snapshot.barriers),
     ]));

@@ -606,3 +606,26 @@ it('consumes an association intent exactly once in the provider so remounts cann
   expect(value.motionAssociationRequest!.id).toBeGreaterThan(first.id);
  } finally { await act(async () => renderer.unmount()); }
 });
+
+it('invalidates every entry point selection when another selection or workspace close wins', async () => {
+ let renderer: any; await act(async () => { renderer = TestRenderer.create(node()); });
+ try {
+  const first = value.beginMotionSelection!(), second = value.beginMotionSelection!();
+  expect(first.isCurrent()).toBe(false); expect(second.isCurrent()).toBe(true);
+  await act(async () => value.closeMotionProject!()); expect(second.isCurrent()).toBe(false);
+  const third = value.beginMotionSelection!();
+  await act(async () => value.setReference({ path: '/work/other.md', hash: 'newer' }));
+  expect(third.isCurrent()).toBe(false);
+  expect(await value.openMotionProject!('/work/film', undefined, third)).toBe(false);
+  expect(mocks.verifyMotion).not.toHaveBeenCalled();
+ } finally { await act(async () => renderer.unmount()); }
+});
+
+it('does not cancel a newer film selection when an old attachment cleanup leaves the reference unchanged', async () => {
+ let renderer: any; await act(async () => { renderer = TestRenderer.create(node()); });
+ try {
+  const selection = value.beginMotionSelection!();
+  await act(async () => value.setReference(current => current));
+  expect(selection.isCurrent()).toBe(true);
+ } finally { await act(async () => renderer.unmount()); }
+});

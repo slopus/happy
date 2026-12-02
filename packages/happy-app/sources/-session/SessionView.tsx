@@ -14,7 +14,7 @@ import { WorkspaceButton } from '@/components/fileWorkspace/WorkspaceButton';
 import { getWorkspaceChatWidth, getWorkspaceChatMaximumWidth, workspaceChatMinWidth } from '@/components/fileWorkspace/documentPresentation';
 import { getMotionWorkspaceLayout } from './motionWorkspaceLayout';
 import { useFileWorkspace } from '@/components/fileWorkspace/context';
-import { buildFileContextMessage } from '@/components/fileWorkspace/fileContext';
+import { buildFileContextMessage, prepareFileContextMessage } from '@/components/fileWorkspace/fileContext';
 import { FileReferencePill } from '@/components/fileWorkspace/FileReferencePill';
 import { AgentContentView } from '@/components/AgentContentView';
 import { MessageComposer } from '@/components/MessageComposer';
@@ -2128,9 +2128,11 @@ function SessionViewLoaded({
             const liveMessage = composer?.getMessage() ?? '';
             const annotated = prepareAnnotatedMessage(sessionId, liveMessage);
             const submittedReference = fileWorkspace?.reference;
-            const fileMessage = buildFileContextMessage(annotated.text, submittedReference ?? null);
             const submittedImages = selectedImagesRef.current;
-            return { prompt: fileMessage.text, images: submittedImages, draftText: liveMessage,
+            const completeSubmission = (fileMessage: ReturnType<typeof buildFileContextMessage>) => {
+                if (!accountRuntimeCurrent() || getActiveAccountKey() !== account || sync.getCredentials() !== credentials
+                    || composerHandleRef.current !== composer) throw new Error('The conversation owner changed before preparing the message.');
+                return { prompt: fileMessage.text, images: submittedImages, draftText: liveMessage,
                 ...(annotated.annotations.length ? { displayText: annotated.displayText, annotations: annotated.annotations, annotationReview: annotated.annotationReview } : {}),
                 ...(fileMessage.fileReference ? { fileReference: fileMessage.fileReference } : {}),
                 onPreserved: () => retireEditedRecovery(submittedRecovery),
@@ -2139,7 +2141,7 @@ function SessionViewLoaded({
                         || composerHandleRef.current !== composer) return;
                     let cleanupFailed = false;
                     try { annotated.commit(); } catch { cleanupFailed = true; }
-                    if (fileMessage.fileReference) fileWorkspace?.setReference(current => current === submittedReference ? null : current);
+                    if (fileMessage.fileReference && !fileMessage.fileReference.motion) fileWorkspace?.setReference(current => current === submittedReference ? null : current);
                     if (composerHandleRef.current === composer) {
                         if (composer?.getMessage() === liveMessage) composer.clearMessage();
                         for (const attachment of submittedImages) removeImage(attachment.id);
@@ -2147,7 +2149,11 @@ function SessionViewLoaded({
                     setFollowLatestRequest(value => value + 1);
                     if (cleanupFailed) Modal.alert(t('messageAnnotations.submitted'), t('messageAnnotations.cleanupError'));
                 },
+                };
             };
+            return submittedReference?.motion && fileWorkspace?.prepareMotionContext
+                ? prepareFileContextMessage(annotated.text, submittedReference, fileWorkspace.prepareMotionContext).then(completeSubmission)
+                : completeSubmission(buildFileContextMessage(annotated.text, submittedReference ?? null));
         },
     });
 
@@ -2205,16 +2211,19 @@ function SessionViewLoaded({
         const liveMessage = composer?.getMessage() ?? '';
         const annotated = prepareAnnotatedMessage(sessionId, liveMessage);
         const submittedReference = fileWorkspace?.reference;
-        const fileMessage = buildFileContextMessage(annotated.text, submittedReference ?? null);
-        const submittedText = prepareThinkingMessage(sessionId, fileMessage.text);
         if (annotated.text.trim() || selectedImages.length > 0) {
             const attachments = selectedImages.length > 0 ? selectedImages : undefined;
             sendInFlight.current = true;
             void (async () => {
+                let fileMessage: Awaited<ReturnType<typeof prepareFileContextMessage>>;
                 try {
                     // CLI slash commands are handled between turns, rather
                     // than inserted literally into the model's current turn.
                     try {
+                        fileMessage = await prepareFileContextMessage(annotated.text, submittedReference ?? null, fileWorkspace?.prepareMotionContext);
+                        if (!accountRuntimeCurrent() || getActiveAccountKey() !== account || sync.getCredentials() !== credentials
+                            || composerHandleRef.current !== composer) return;
+                        const submittedText = prepareThinkingMessage(sessionId, fileMessage.text);
                         const stageDelivery = annotated.text.trimStart().startsWith('/') ? 'queue' : delivery;
                         if (fileMessage.fileReference || annotated.annotations.length || submittedText !== fileMessage.text) await stageSessionMessage(sessionId, submittedText, attachments, stageDelivery, {
                             draftText: liveMessage,
@@ -2230,7 +2239,7 @@ function SessionViewLoaded({
                     }
                     if (!accountRuntimeCurrent() || getActiveAccountKey() !== account || sync.getCredentials() !== credentials
                         || composerHandleRef.current !== composer) return;
-                    if (fileMessage.fileReference) fileWorkspace?.setReference(current => current === submittedReference ? null : current);
+                    if (fileMessage.fileReference && !fileMessage.fileReference.motion) fileWorkspace?.setReference(current => current === submittedReference ? null : current);
                     let cleanupFailed = false;
                     try { annotated.commit(); } catch { cleanupFailed = true; }
                     if (Platform.OS === 'web') setFollowLatestRequest(value => value + 1);

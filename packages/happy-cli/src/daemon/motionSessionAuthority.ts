@@ -11,7 +11,7 @@ export function createMotionSessionResolver(options: {
     machineId: string;
     serverUrl: string;
     retained(id: string): Retained | undefined;
-    read(id: string): Promise<{ id: string; metadata: MotionMachineSession['metadata'] }>;
+    read(id: string): Promise<{ id: string; metadata: MotionMachineSession['metadata']; agentState?: MotionMachineSession['agentState'] }>;
 }): ((id: string) => Promise<MotionMachineSession>) & { currentAuthority(id: string): string | undefined } {
     const authority = (id: string) => {
         const retained = options.retained(id);

@@ -138,10 +138,11 @@ export function createMotionWorkbenchHandlers(directory: string, executable?: st
     };
 }
 
-export function registerMotionWorkbenchHandlers(manager: Pick<RpcHandlerManager, 'registerHandler'>, directory: string): void {
+export function registerMotionWorkbenchHandlers(manager: Pick<RpcHandlerManager, 'registerHandler'>, directory: string) {
     const handlers = createMotionWorkbenchHandlers(directory);
     manager.registerHandler('motionWorkbenchList', handlers.list);
     manager.registerHandler('motionWorkbenchRegister', handlers.register);
     manager.registerHandler('motionWorkbenchInspect', handlers.inspect);
     manager.registerHandler('motionWorkbenchPrepareReview', handlers.prepareReview);
+    return handlers;
 }

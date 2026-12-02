@@ -26,8 +26,9 @@ import { PreviewWorkspaceRegistry } from "@/previews/previewWorkspace";
 import { startCloudflarePreview } from '@/previews/cloudflarePreview';
 import { SessionPreviewSlots, type SessionPreviewStatus } from '@/previews/sessionPreviewSlots';
 
-import { callDaemonProjectCanvas, launchDelegationDaemonSession, launchIndependentDaemonSession } from '@/daemon/controlClient';
+import { callDaemonMotionProjectContext, callDaemonProjectCanvas, launchDelegationDaemonSession, launchIndependentDaemonSession } from '@/daemon/controlClient';
 import { PROJECT_CANVAS_MCP_TOOLS, registerProjectCanvasTools, type ProjectCanvasLocalRequest } from '@/modules/goalBoard/projectCanvasTools';
+import { registerMotionProjectContextTool, motionContextToolError, type MotionProjectContextInput } from '@/modules/motionWorkbench/contextTools';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { independentTaskSchema, type DelegationContext, type IndependentTask, type IndependentTaskResult } from '@/daemon/independentSessions';
 import { AgentRolesInputSchema, DelegateTaskInputSchema, DelegatedTaskTargetInputSchema, type DelegationAction, type DelegationResponse } from '@slopus/happy-wire';
@@ -40,6 +41,7 @@ type HappyMcpHandlers = {
     portableContext: (name: PortableContextToolName, args: Record<string, unknown>) => Promise<CallToolResult>;
     startSession: (task: IndependentTask) => Promise<IndependentTaskResult>;
     delegation: (action: DelegationAction) => Promise<DelegationResponse>;
+    motionProjectContext?: (input: MotionProjectContextInput) => Promise<CallToolResult>;
     projectCanvas: (command: ProjectCanvasLocalRequest['command']) => Promise<CallToolResult>;
     browserSessionId: string;
     changeTitle: (title: string) => Promise<{ success: boolean; error?: string }>;
@@ -178,6 +180,7 @@ function createMcpServer(handlers: HappyMcpHandlers): McpServer {
     });
 
     registerProjectCanvasTools(mcp, handlers.projectCanvas, true);
+    registerMotionProjectContextTool(mcp, handlers.motionProjectContext ?? (async () => motionContextToolError(new Error('The film context service is unavailable'))));
     registerPortableContextTools(mcp, handlers.portableContext);
 
     mcp.registerTool('change_title', {
@@ -420,6 +423,7 @@ export async function startHappyServer(
         portableContext: (name, args) => name === 'thread_read'
             ? client.readPortableContext(PortableThreadReadSchema.parse(args))
             : client.readPortableContextAttachment(PortableThreadAttachmentSchema.parse(args)),
+        motionProjectContext: input => callDaemonMotionProjectContext({ sessionId: client.sessionId, ...input }),
         projectCanvas: command => callDaemonProjectCanvas({ sessionId: client.sessionId, command }),
         startSession: task => launchIndependentDaemonSession(client.sessionId, task, options?.delegationContext?.()),
         delegation: async action => {
@@ -614,6 +618,7 @@ export async function startHappyServer(
             'start_session',
             ...DELEGATION_MCP_TOOL_NAMES,
             ...PROJECT_CANVAS_MCP_TOOLS,
+            'motion_project_context',
             ...PORTABLE_CONTEXT_TOOL_NAMES,
             'change_title',
             'send_image',

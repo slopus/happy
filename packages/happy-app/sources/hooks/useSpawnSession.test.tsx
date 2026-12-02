@@ -14,6 +14,7 @@ import { sessionStartupTraceRuntime } from '@/sync/sessionStartupTraceRuntime';
 import TestRenderer from 'react-test-renderer';
 
 const mocks = vi.hoisted(() => ({
+    transferFilm: vi.fn(),
     randomUUID: vi.fn(() => '00000000-0000-4000-8000-000000000001'),
     traceStartup: vi.fn(),
     runtimeEvents: [] as Array<{ stage: string; sessionId?: string }>,
@@ -42,6 +43,8 @@ const mocks = vi.hoisted(() => ({
     releaseConversation: vi.fn(),
     reserveConversation: vi.fn(), releaseConversationReservation: vi.fn(),
 }));
+
+vi.mock('@/components/motionWorkbench/transferMotionReference', () => ({ transferMotionReference: mocks.transferFilm }));
 
 vi.mock('@/sync/conversationSwitch', () => ({ prepareConversationSwitch: mocks.prepareConversation, claimConversationSwitch: mocks.claimConversation, commitConversationSwitch: mocks.commitConversation, releaseConversationSwitch: mocks.releaseConversation,
     reserveConversationSwitch: mocks.reserveConversation, releaseConversationSwitchReservation: mocks.releaseConversationReservation }));
@@ -194,6 +197,7 @@ describe('useSpawnSession', () => {
         mocks.sendMessage.mockResolvedValue({ type: 'queued', sessionId: 'session-1', localIds: ['local-1'] });
         mocks.awaitLocalMessageProjection.mockReset().mockResolvedValue(true);
         mocks.confirm.mockResolvedValue(false);
+        mocks.transferFilm.mockReset();
         mocks.prepareHandoff.mockReset().mockResolvedValue('Saved conversation: ORCHID-7392');
         mocks.attachHandoff.mockReset().mockResolvedValue(undefined);
         mocks.prepareConversation.mockReset().mockResolvedValue('source');
@@ -232,6 +236,20 @@ describe('useSpawnSession', () => {
         expect(mocks.sendMessage).toHaveBeenCalledWith('session-1', 'What was the code?', expect.any(Object));
         expect(mocks.machineSpawnNewSession).toHaveBeenCalledWith(expect.objectContaining({ agent: 'antigravity' }));
         hook.unmount();
+    });
+
+    it('transfers the film to the actual successor before sending the first prompt', async () => {
+        const order: string[] = [];
+        const motionReference = { path: '/external/film/mh.json', hash: 'hash', motion: { projectPath: '/external/film' } } as any;
+        mocks.transferFilm.mockImplementationOnce(async (source, target, ref, _prompt, current) => {
+            expect(source).toBe('source'); expect(target).toBe('session-1'); expect(ref).toBe(motionReference); expect(current()).toBe(true);
+            order.push('film'); return { prompt: 'target-owned context', reference: motionReference };
+        });
+        mocks.sendMessage.mockImplementationOnce(async (_id, text) => { order.push('send'); expect(text).toBe('target-owned context'); return { type: 'queued', sessionId: 'session-1', localIds: ['local-1'] }; });
+        const hook = renderHook();
+        try { await act(async () => { expect(await hook.current().spawn({ ...args, continuationSourceSessionId: 'source', motionReference })).toBe(true); }); }
+        finally { hook.unmount(); }
+        expect(order).toEqual(['film', 'send']);
     });
 
     it('fails before spawning when source history cannot be read', async () => {

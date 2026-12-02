@@ -42,6 +42,7 @@ import { createProjectGoalRuntime } from './projectGoalRuntime';
 import { createMotionSessionResolver } from './motionSessionAuthority';
 import { projectConversationIndexScope } from './projectConversationIndex';
 import { startDaemonControlServer } from './controlServer';
+import { createMotionContextControlHandler, createMotionActivityControlHandler, type MotionProjectLocalRequest, type MotionProjectActivity } from '@/modules/motionWorkbench/contextTools';
 import { createProjectCanvasControlHandler } from './projectCanvasLocal';
 import type { ProjectCanvasLocalRequest } from '@/modules/goalBoard/projectCanvasTools';
 import { statSync } from 'fs';
@@ -1218,6 +1219,9 @@ export async function startDaemon(): Promise<void> {
         logger.debug(`[DAEMON RUN] Removing exited process PID ${pid} from tracking`);
       }
       pidToTrackedSession.delete(pid);
+      if (session?.happySessionId && ![...pidToTrackedSession.values()].some(row => row.happySessionId === session.happySessionId)) {
+        void forwardMotionProjectActivity({ sessionId: session.happySessionId, busy: false, workerPid: pid }).catch(() => {});
+      }
       if (session?.happySessionId) {
         void delegationRuntime?.workerExited(session.happySessionId)
           .catch(() => logger.debug('[DELEGATION] Worker exit receipt could not be reconciled'));
@@ -1231,6 +1235,8 @@ export async function startDaemon(): Promise<void> {
     // Start control server
     const { port: controlPort, stop: stopControlServer } = await startDaemonControlServer({
       projectCanvas: createProjectCanvasControlHandler(credentials.token, request => forwardProjectCanvas(request)),
+      motionProjectContext: createMotionContextControlHandler(credentials.token, request => forwardMotionProjectContext(request)),
+      motionProjectActivity: createMotionActivityControlHandler(credentials.token, request => forwardMotionProjectActivity(request)),
       delegation: (request, context) => {
         if (!delegationRuntime) throw new Error('The delegation coordinator is still starting');
         return delegationRuntime.handle(request, context);
@@ -1306,6 +1312,8 @@ export async function startDaemon(): Promise<void> {
 
     // Create realtime machine session
     const apiMachine = api.machineSyncClient(machine);
+    function forwardMotionProjectActivity(request: MotionProjectActivity) { return apiMachine.invokeMotionProjectActivity(request); }
+    function forwardMotionProjectContext(request: MotionProjectLocalRequest) { return apiMachine.invokeMotionProjectContext(request); }
     function forwardProjectCanvas(request: ProjectCanvasLocalRequest) {
       const metadata = 'sessionId' in request ? findTrackedSessionById(request.sessionId)?.happySessionMetadataFromLocalWebhook : undefined;
       return apiMachine.invokeProjectCanvas(request, metadata);

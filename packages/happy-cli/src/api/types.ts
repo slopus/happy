@@ -1,4 +1,4 @@
-import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema } from '@slopus/happy-wire';
+import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema } from '@slopus/happy-wire';
 import type { DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2 } from '@slopus/happy-wire';
 import type { PortableContextDescriptor, PortableContextBoundary } from '@slopus/happy-wire';
 import { z } from 'zod'
@@ -394,6 +394,7 @@ export type Metadata = {
   goalBoard?: GoalBoardBinding;
   goalBoardSnapshot?: GoalBoardSnapshot;
   motionWorkbenchChanges?: Array<{ bindingId: string; sequence: number }>;
+  motionProjectLinks?: Array<z.infer<typeof MotionProjectLinkSchema>>;
   goalBoardTaskSessions?: Record<string, string>;
   application?: { appId: string; bindingId: string };
   /**

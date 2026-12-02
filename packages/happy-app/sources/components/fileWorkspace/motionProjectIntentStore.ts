@@ -14,6 +14,18 @@ const empty: MotionProjectIntentSnapshot = { opening: false };
 /** Tab-runtime intent only. It retains no document, native binding or authorization grant. */
 export function createMotionProjectIntentStore(limit = 64) {
     const intents = new Map<string, Intent>();
+    const selections = new Map<string, { generation: number }>();
+    const selectionOwner = (key: string) => {
+        let owner = selections.get(key);
+        if (!owner) {
+            if (selections.size >= limit * 2) {
+                const oldest = selections.keys().next().value!;
+                selections.get(oldest)!.generation++; selections.delete(oldest);
+            }
+            owner = { generation: 0 }; selections.set(key, owner);
+        }
+        return owner;
+    };
     const listeners = new Map<string, Set<() => void>>();
     let sequence = 0;
     const notify = (key: string) => { for (const listener of listeners.get(key) ?? []) listener(); };
@@ -24,6 +36,11 @@ export function createMotionProjectIntentStore(limit = 64) {
         while (intents.size >= limit) remove(intents.keys().next().value!);
     }
     return {
+        beginSelection(key: string) {
+            const owner = selectionOwner(key), generation = ++owner.generation;
+            return () => owner.generation === generation;
+        },
+        invalidateSelection(key: string) { selectionOwner(key).generation++; },
         getSnapshot(key: string): MotionProjectIntentSnapshot {
             const intent = intents.get(key);
             return intent && current(intent) ? intent.snapshot : empty;
