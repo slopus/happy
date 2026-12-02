@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     MotionWorkbenchReviewRequestSchema, MotionWorkbenchSnapshotSchema,
-    MotionWorkbenchRequests, MotionProjectListSchema,
+    MotionWorkbenchRequests, MotionProjectListSchema, MotionMachineRequestSchema, MotionMachineSessionChangeSchema, MotionMachineCapabilitySchema,
     prepareMotionReviewPrompt, selectMotionReviewMarkers, type MotionWorkbenchSnapshot,
 } from './motionWorkbench';
 
@@ -67,4 +67,16 @@ describe('motion review binding', () => {
         expect(snapshot.markers[0].completion).toBeUndefined();
         expect(prompt).toContain('Preparing or sending this request does not complete');
     });
+});
+
+it('validates only the finite machine Motion envelope and never accepts a caller cwd', () => {
+    const request = { sessionId: 'existing-session', method: 'motionWorkbenchRegister', input: { projectPath: '/external/movie', allowExternal: true } };
+    expect(MotionMachineRequestSchema.parse(request)).toEqual(request);
+    for (const changed of [{ cwd: '/outside' }, { sessionId: '../session' }, { method: 'spawnSession' }, { input: { ...request.input, cwd: '/outside' } }]) {
+        expect(MotionMachineRequestSchema.safeParse({ ...request, ...changed }).success).toBe(false);
+    }
+    expect(MotionMachineCapabilitySchema.safeParse({ version: 1, daemonStartedAt: 1 }).success).toBe(true);
+    expect(MotionMachineCapabilitySchema.safeParse({ version: 1, daemonStartedAt: 0 }).success).toBe(false);
+    expect(MotionMachineSessionChangeSchema.safeParse({ sessionId: 'existing-session', bindingId: '00000000-0000-4000-8000-000000000001', sequence: 1 }).success).toBe(true);
+    expect(MotionMachineSessionChangeSchema.safeParse({ bindingId: '00000000-0000-4000-8000-000000000001', sequence: 1 }).success).toBe(false);
 });

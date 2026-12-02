@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { createMotionWorkbenchHandlers, resolveMotionProject } from './bridge';
 import { createMotionProjectCatalog } from './catalog';
 import { createMotionEditor } from './editor';
+import { createMotionMachineHost } from './machineHost';
+import { MotionStudioOpenSchema } from '@slopus/happy-wire';
 import { gunzipSync } from 'node:zlib';
 import { z } from 'zod';
 
@@ -84,6 +86,41 @@ describe.skipIf(!executable || !archivePath)('installed MotionHarness review rou
             expect(await editor.close({ bindingId: opened.value.bindingId })).toEqual({ ok: true, value: { closed: true } });
         } finally {
             editor.dispose();
+            await execute(executable, ['close', '--project', project], options).catch(() => {});
+            await rm(base, { recursive: true, force: true });
+        }
+    }, 120000);
+    it('serves an existing running conversation through the machine host with isolated ownership and real file events', async () => {
+        if (!executable || !archivePath) throw new Error('Native fixture settings missing');
+        const base = await realpath(await mkdtemp(join(tmpdir(), 'paws-machine-studio-')));
+        const workspace = join(base, 'workspace'), replacement = join(base, 'replacement'), project = join(base, 'project');
+        await mkdir(workspace); await mkdir(replacement);
+        const options = { cwd: base, env: { ...process.env, MH_NO_BROWSER: '1', MH_NO_UPDATE_NOTIFIER: '1' }, timeout: 30000, maxBuffer: 1024 * 1024 };
+        let directory = workspace, publish!: (value: unknown) => void;
+        const changed = new Promise(resolve => { publish = resolve; });
+        const bindingId = '00000000-0000-4000-8000-000000000099';
+        const host = createMotionMachineHost({ machineId: 'machine', catalogDirectory: join(base, 'account-private'), executable, currentAuthority: () => 'retained-native-key',
+            resolveSession: async id => ({ id, authority: 'retained-native-key', metadata: { machineId: 'machine', path: directory }, agentState: { turnStatus: { status: 'running' } } }),
+            onChange: change => { if (change.sessionId === 'legacy-running-session' && change.bindingId === bindingId) publish(change); },
+        });
+        const call = (method: string, input: unknown) => host.handle({ sessionId: 'legacy-running-session', method, input });
+        try {
+            await execute(executable, ['unpack', await realpath(archivePath), project], options);
+            expect(await call('motionWorkbenchRegister', { projectPath: project, allowExternal: true })).toMatchObject({ ok: true });
+            const opened = await call('motionWorkbenchOpen', { projectPath: project, bindingId });
+            expect(opened.ok).toBe(true); if (!opened.ok) throw new Error(JSON.stringify(opened));
+            const descriptor = MotionStudioOpenSchema.parse(opened.value), document = descriptor.state.document as { revision: number };
+            expect(await host.handle({ sessionId: 'different-session', method: 'motionWorkbenchState', input: { bindingId } })).toMatchObject({ ok: false, error: { code: 'BINDING_NOT_FOUND' } });
+            expect(await call('motionWorkbenchState', { bindingId })).toMatchObject({ ok: true });
+            expect(await call('motionWorkbenchResource', { bindingId, resourceId: 'bundle', offset: 0 })).toMatchObject({ ok: true, value: { offset: 0 } });
+            expect(await call('motionWorkbenchOperation', { bindingId, route: 'rename', body: { title: 'Machine-owned edit', expectedRevision: document.revision, expectedBuildId: descriptor.state.buildId } })).toMatchObject({ ok: true });
+            expect(await Promise.race([changed, new Promise((_, reject) => { const timer = setTimeout(() => reject(new Error('No machine-owned file event')), 3000); timer.unref(); })])).toMatchObject({ sessionId: 'legacy-running-session', bindingId, sequence: expect.any(Number) });
+            directory = replacement;
+            expect(await call('motionWorkbenchOperation', { bindingId, route: 'rename', body: { title: 'Must not cross a workspace generation' } })).toMatchObject({ ok: false, error: { code: 'PROJECT_NOT_ALLOWED' } });
+            expect(JSON.parse(await readFile(join(project, 'document.json'), 'utf8')).title).toBe('Machine-owned edit');
+            expect(await call('motionWorkbenchClose', { bindingId })).toEqual({ ok: true, value: { closed: true } });
+        } finally {
+            host.dispose();
             await execute(executable, ['close', '--project', project], options).catch(() => {});
             await rm(base, { recursive: true, force: true });
         }

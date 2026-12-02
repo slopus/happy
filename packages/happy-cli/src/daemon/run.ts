@@ -39,6 +39,7 @@ import type { PersistedSession } from '@/persistence';
 import { cleanupDaemonState, isDaemonRunningCurrentlyInstalledHappyVersion, stopDaemon } from './controlClient';
 import { createIndependentSessionLauncher, independentTaskMessage } from './independentSessions';
 import { createProjectGoalRuntime } from './projectGoalRuntime';
+import { createMotionSessionResolver } from './motionSessionAuthority';
 import { projectConversationIndexScope } from './projectConversationIndex';
 import { startDaemonControlServer } from './controlServer';
 import { createProjectCanvasControlHandler } from './projectCanvasLocal';
@@ -1691,8 +1692,12 @@ export async function startDaemon(): Promise<void> {
       }),
     });
 
+    const motionSessionResolver = createMotionSessionResolver({ machineId, serverUrl: configuration.serverUrl,
+      retained: findTrackedSessionById, read: readConversationSnapshot });
     // Set RPC handlers
     apiMachine.setRPCHandlers({
+      resolveMotionSession: motionSessionResolver,
+      getMotionSessionAuthority: motionSessionResolver.currentAuthority,
       delegation: request => delegationRuntime!.handle(request),
       delegationRoles: request => delegationRuntime!.handleRoles(request),
       delegationConnected: () => delegationRuntime?.republish(),

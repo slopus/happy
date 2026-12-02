@@ -11,6 +11,7 @@ import { projectGoalChangeState } from './projectGoalChangeState';
 import { invokeBoundProjectCanvas } from '@/daemon/projectCanvasLocal';
 import type { ProjectCanvasLocalRequest } from '@/modules/goalBoard/projectCanvasTools';
 import { registerArtifactHandlers } from '@/modules/artifacts/rpc';
+import { createMotionMachineHost, type MotionMachineSession } from '@/modules/motionWorkbench/machineHost';
 import type { NativeSessionHooks } from '@/daemon/appDelegation/nativeSessionRuntime';
 /**
  * WebSocket client for machine/daemon communication with Happy server
@@ -126,6 +127,8 @@ interface DaemonToServerEvents {
 }
 
 type MachineRpcHandlers = {
+    resolveMotionSession?: (sessionId: string) => Promise<MotionMachineSession>;
+    getMotionSessionAuthority?: (sessionId: string) => string | undefined;
     delegation?: (request: DelegationRequest) => Promise<DelegationResponse>;
     delegationRoles?: (request: MachineDelegationRolesRequest) => Promise<DelegationResponse>;
     delegationConnected?: () => void;
@@ -168,6 +171,7 @@ export class ApiMachineClient {
     private artifactWatcher: { dispose(): void };
     private getArtifactStore: () => Promise<import('@/modules/artifacts/store').ArtifactStore>;
     private projectGoals: ReturnType<typeof registerProjectGoalHandlers> | undefined;
+    private motionWorkbench: ReturnType<typeof createMotionMachineHost> | undefined;
 
     async invokeProjectCanvas(request: ProjectCanvasLocalRequest, session?: Pick<Metadata, 'path' | 'goalBoard'>) {
         if (!this.projectGoals) throw new Error('Project canvas is unavailable on this machine');
@@ -261,7 +265,28 @@ export class ApiMachineClient {
         refreshCodexUsage,
         refreshCodexAccountQuota,
         projectGoals,
+        resolveMotionSession,
+        getMotionSessionAuthority,
     }: MachineRpcHandlers) {
+        this.motionWorkbench?.dispose();
+        this.motionWorkbench = undefined;
+        if (this.rpcHandlerManager.hasHandler('motion-workbench')) this.rpcHandlerManager.unregisterHandler('motion-workbench');
+        if (resolveMotionSession && getMotionSessionAuthority) {
+            const host = createMotionMachineHost({
+                machineId: this.machine.id,
+                catalogDirectory: join(configuration.happyHomeDir, 'motion-machine-projects', artifactAccountScope(this.machine.encryptionKey, configuration.serverUrl, this.machine.id)),
+                resolveSession: resolveMotionSession,
+                currentAuthority: getMotionSessionAuthority,
+                onChange: async change => {
+                    if (this.motionWorkbench !== host || !this.socket?.connected) return;
+                    await this.updateDaemonState(state => ({ ...state, status: state?.status ?? 'running',
+                        motionWorkbenchChanges: [...(state?.motionWorkbenchChanges ?? []).filter(row => row.sessionId !== change.sessionId || row.bindingId !== change.bindingId), change].slice(-32) }));
+                },
+            });
+            this.motionWorkbench = host;
+            this.rpcHandlerManager.registerHandler('motion-workbench', input => host.handle(input));
+        }
+        if (this.socket?.connected) void this.advertiseMotionWorkbench().catch(error => logger.debug('[API MACHINE] Failed to advertise motion workspace:', error));
         this.delegationAvailable = !!delegation;
         this.delegationRolesAvailable = !!delegationRoles;
         this.delegationConnected = delegationConnected;
@@ -579,6 +604,16 @@ export class ApiMachineClient {
         });
     }
 
+    private async advertiseMotionWorkbench(expectedEpoch = this.machine.daemonState?.startedAt): Promise<void> {
+        if (!this.socket?.connected || !expectedEpoch) return;
+        const host = this.motionWorkbench;
+        await this.updateMachineMetadata(metadata => {
+            if (this.motionWorkbench !== host || this.machine.daemonState?.startedAt !== expectedEpoch) return metadata ?? this.machine.metadata;
+            return { ...(metadata ?? this.machine.metadata), motionWorkbench: host && this.rpcHandlerManager.hasHandler('motion-workbench')
+                ? { version: 1, daemonStartedAt: expectedEpoch } : undefined };
+        });
+    }
+
     private syncResumeSessionRpcRegistration(): void {
         const method = 'resume-happy-session';
 
@@ -765,14 +800,15 @@ export class ApiMachineClient {
                 pid: process.pid,
                 httpPort: this.machine.daemonState?.httpPort,
                 startedAt,
-            })).then(() => {
+            })).then(async () => {
                 // Persisted metadata can outlive an upgrade. Bind its capability
                 // to the connection that registered the current canvas handlers.
-                if (!this.projectGoals || !this.socket.connected || this.machine.daemonState?.startedAt !== startedAt) return;
-                return this.updateMachineMetadata(metadata => ({
+                if (!this.socket.connected || this.machine.daemonState?.startedAt !== startedAt) return;
+                if (this.projectGoals) await this.updateMachineMetadata(metadata => ({
                     ...(metadata ?? this.machine.metadata),
                     projectCanvas: { version: 1, daemonStartedAt: startedAt, previewReceipts: true },
                 }));
+                await this.advertiseMotionWorkbench(startedAt);
             }).catch(error => logger.debug('[API MACHINE] Failed to publish daemon state or canvas capability:', error));
 
             this.rpcHandlerManager.onSocketConnect(this.socket);
@@ -922,6 +958,8 @@ export class ApiMachineClient {
         this.scheduledRunner?.stop();
         logger.debug('[API MACHINE] Shutting down');
         this.artifactWatcher.dispose();
+        this.motionWorkbench?.dispose();
+        this.motionWorkbench = undefined;
         this.projectGoals?.dispose();
         this.stopAppChatWorker?.();
         this.stopAppChatWorker = null;

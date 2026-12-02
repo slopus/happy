@@ -78,6 +78,14 @@ PC Web 可从会话「＋ → 关联影片工程」按需打开选择器，能�
 
 ## 接口与限制
 
+### 运行中旧 worker 的兼容
+
+机器发布 `motionWorkbench { version: 1, daemonStartedAt }` 且对应连接状态就绪时，Web 通过既有机器加密 RPC 的 `motion-workbench` 访问影片；daemon 从保留的会话密钥与新鲜快照确定真实工作目录，不接收客户端目录。旧 Agent worker 继续执行，不需要为关联影片而恢复、停止或新建线程。
+
+机器控制器、编辑器绑定及授权索引按账号和会话隔离，修改前重新核对所有者；状态和分块资源使用已验证绑定并检查保留身份，不为每块资源重复读取云端快照。机器文件事件通过有界 daemonState 通知当前绑定。无机器能力的旧环境保留原会话 RPC。
+
+Open 前固定并保存绑定的运输和连接世代；重连后明确要求重新打开，不通过换路由自动重发修改。Close 沿原运输清理，历史只存 UUID 的 worker 绑定不会被猜测迁到机器运输。详细边界与验收见[运行中旧会话兼容](../validation/motion-existing-worker-bridge.md)。
+
 共享协议：`packages/happy-wire/src/motionWorkbench.ts`。CLI：`modules/motionWorkbench/`。Web：`components/motionWorkbench/` 与 `sync/motionWorkbench.web.ts`。
 
 | 加密会话 RPC | 行为 |

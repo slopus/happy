@@ -24,6 +24,12 @@ const {
     mockLoggerDebug: vi.fn(),
 }));
 
+const motionHost = vi.hoisted(() => ({ handle: vi.fn(), dispose: vi.fn(), options: null as any }));
+vi.mock('@/modules/motionWorkbench/machineHost', () => ({ createMotionMachineHost: (options: any) => {
+    motionHost.options = options;
+    return { handle: motionHost.handle, dispose: motionHost.dispose };
+} }));
+
 vi.mock('socket.io-client', () => ({
     io: mockIo
 }));
@@ -237,6 +243,62 @@ describe('ApiMachineClient socket reconnection', () => {
     afterEach(() => {
         vi.useRealTimers();
         vi.restoreAllMocks();
+    });
+
+    it('registers the machine motion transport before advertising its current connection epoch', async () => {
+        const machine = makeMachine(), client = new ApiMachineClient('fake-token', machine);
+        const spawn = vi.fn(), stop = vi.fn();
+        const update = vi.spyOn(client, 'updateMachineMetadata').mockImplementation(async handler => { machine.metadata = handler(machine.metadata); });
+        vi.spyOn(client, 'updateDaemonState').mockImplementation(async handler => { machine.daemonState = handler(machine.daemonState); });
+        client.setRPCHandlers({ spawnSession: spawn, stopSession: stop, requestShutdown: vi.fn(),
+            resolveMotionSession: vi.fn(), getMotionSessionAuthority: () => 'owned' });
+        expect(machine.metadata.motionWorkbench).toBeUndefined();
+        const input = { sessionId: 'old-running-worker', method: 'motionWorkbenchRegister', input: { projectPath: '/other/film', allowExternal: true } };
+        motionHost.handle.mockResolvedValueOnce({ ok: true, value: { projectPath: '/other/film' } });
+        expect(await rpcHandlers.get('motion-workbench')!(input)).toMatchObject({ ok: true });
+        expect(motionHost.handle).toHaveBeenCalledWith(input);
+        client.connect(); mockSocket.connected = true; emitSocketEvent('connect');
+        try {
+            await vi.waitFor(() => expect(machine.metadata.motionWorkbench).toEqual({ version: 1, daemonStartedAt: machine.daemonState?.startedAt }));
+            const registration = mockSocket.emit.mock.calls.findIndex(([event, body]: any[]) => event === 'rpc-register' && body.method.endsWith(':motion-workbench'));
+            expect(registration).toBeGreaterThanOrEqual(0);
+            expect(mockSocket.emit.mock.invocationCallOrder[registration]).toBeLessThan(update.mock.invocationCallOrder[0]);
+            expect(spawn).not.toHaveBeenCalled(); expect(stop).not.toHaveBeenCalled();
+        } finally { client.shutdown(); }
+        expect(motionHost.dispose).toHaveBeenCalledOnce();
+    });
+
+    it('keeps motion notices bounded and stops publishing after its host is disposed', async () => {
+        const machine = makeMachine(), client = new ApiMachineClient('fake-token', machine);
+        machine.daemonState = { status: 'running', startedAt: 1, goalProjectRevision: 'preserve' };
+        vi.spyOn(client, 'updateMachineMetadata').mockImplementation(async handler => { machine.metadata = handler(machine.metadata); });
+        const updates = vi.spyOn(client, 'updateDaemonState').mockImplementation(async handler => { machine.daemonState = handler(machine.daemonState); });
+        client.connect(); mockSocket.connected = true;
+        client.setRPCHandlers({ spawnSession: vi.fn(), stopSession: vi.fn(), requestShutdown: vi.fn(),
+            resolveMotionSession: vi.fn(), getMotionSessionAuthority: () => 'owned' });
+        const change = motionHost.options.onChange;
+        for (let index = 0; index < 35; index++) await change({ sessionId: 'old-running-worker',
+            bindingId: '00000000-0000-4000-8000-' + String(index).padStart(12, '0'), sequence: 1 });
+        expect(machine.daemonState.motionWorkbenchChanges).toHaveLength(32);
+        expect(machine.daemonState.goalProjectRevision).toBe('preserve');
+        const last = machine.daemonState.motionWorkbenchChanges!.at(-1)!;
+        await change({ ...last, sequence: 2 });
+        expect(machine.daemonState.motionWorkbenchChanges).toHaveLength(32);
+        expect(machine.daemonState.motionWorkbenchChanges!.at(-1)?.sequence).toBe(2);
+        const count = updates.mock.calls.length;
+        client.shutdown(); await change({ ...last, sequence: 3 });
+        expect(updates).toHaveBeenCalledTimes(count);
+    });
+
+    it('does not retain a persisted motion capability without installed handlers', async () => {
+        const machine = makeMachine(), client = new ApiMachineClient('fake-token', machine);
+        machine.metadata.motionWorkbench = { version: 1, daemonStartedAt: 1 };
+        vi.spyOn(client, 'updateMachineMetadata').mockImplementation(async handler => { machine.metadata = handler(machine.metadata); });
+        vi.spyOn(client, 'updateDaemonState').mockImplementation(async handler => { machine.daemonState = handler(machine.daemonState); });
+        client.connect(); mockSocket.connected = true; emitSocketEvent('connect');
+        try { await vi.waitFor(() => expect(machine.metadata.motionWorkbench).toBeUndefined()); }
+        finally { client.shutdown(); }
+        expect(rpcHandlers.has('motion-workbench')).toBe(false);
     });
 
     it('publishes an installed Antigravity catalog on connect and preserves concurrent machine edits', async () => {

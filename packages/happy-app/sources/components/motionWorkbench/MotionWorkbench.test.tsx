@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
     current: true, nonce: '', clients: [] as any[], session: {} as any, sessions: {} as Record<string, any>,
+    machines: {} as Record<string, any>, machineBinding: null as { machineId: string; daemonStartedAt: number } | null,
     workspace: { reference: null as any, setReference: vi.fn() },
     rpc: vi.fn(), queue: vi.fn(), link: vi.fn(), spawn: vi.fn(), hydrate: vi.fn(),
 }));
@@ -16,8 +17,8 @@ vi.mock('@/components/fileWorkspace/WorkspaceButton', () => ({ WorkspaceButton: 
 vi.mock('@/auth/accountRuntime', () => ({ accountRuntimeCurrent: () => state.current, getRuntimeAccountSelection: () => ({ key: 'account', scope: 'account-scope', generation: 'account-generation' }) }));
 vi.mock('@/sync/serverConfig', () => ({ getServerUrl: () => 'https://paws.invalid' }));
 vi.mock('@/utils/sessionUtils', () => ({ resolveSessionState: (session: any) => ({ isConnected: session?.connected !== false }), getSessionName: (session: any) => session.title ?? session.id }));
-vi.mock('@/sync/storage', () => ({ useSession: (id: string) => state.sessions[id], useAllSessions: () => Object.values(state.sessions), useSocketStatus: () => ({ status: 'connected' }), storage: { getState: () => ({ sessions: state.sessions }) } }));
-vi.mock('@/sync/motionWorkbench.web', () => ({ motionWorkbenchRequest: state.rpc, MotionWorkbenchRpcError: class extends Error { code = 'STALE_REVIEW'; } }));
+vi.mock('@/sync/storage', () => ({ useSession: (id: string) => state.sessions[id], useMachine: (id: string) => state.machines[id], useAllSessions: () => Object.values(state.sessions), useSocketStatus: () => ({ status: 'connected' }), storage: { getState: () => ({ sessions: state.sessions }) } }));
+vi.mock('@/sync/motionWorkbench.web', () => ({ getMotionWorkbenchBindingMachine: () => state.machineBinding, motionWorkbenchRequest: state.rpc, MotionWorkbenchRpcError: class extends Error { code = 'STALE_REVIEW'; } }));
 vi.mock('@/sync/messageStagingQueueRuntime', () => ({ stageSessionMessage: state.queue }));
 vi.mock('@/text', () => ({ t: (key: string) => key, getCurrentLanguage: () => 'zh-Hans' }));
 vi.mock('@/components/DesktopDialogFrame', () => ({ DesktopDialogFrame: ({ visible, ...props }: any) => visible ? React.createElement('Dialog', props) : null }));
@@ -45,6 +46,7 @@ const button = (testID: string) => renderer.root.findByProps({ testID });
 beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     state.current = true; state.clients.length = 0; state.nonce = '';
+    state.machineBinding = null; state.machines = { machine: { active: true, metadata: { motionWorkbench: { version: 1, daemonStartedAt: 10 } }, daemonState: { status: 'running', startedAt: 10 } } };
     state.session = { id: 'session', title: 'Viewing conversation', connected: true, metadata: { path: '/owned', machineId: 'machine', flavor: 'codex', motionWorkbenchChanges: [] as any[] }, agentState: undefined };
     state.sessions = { session: state.session, selected: { id: 'selected', title: 'Chosen editing conversation', connected: true, metadata: { path: '/owned', machineId: 'machine' } } };
     state.workspace.reference = null; state.workspace.setReference.mockReset().mockImplementation((reference: any) => { state.workspace.reference = typeof reference === 'function' ? reference(state.workspace.reference) : reference; });
@@ -270,6 +272,42 @@ describe('workbench ownership and AI submission', () => {
         expect(port.postMessage).toHaveBeenCalledWith({ type: 'refresh' });
         expect(button('motion-review-send').props.disabled).toBe(true); expect(JSON.stringify(renderer.toJSON())).toContain('motionWorkbench.reviewChanged');
         await act(async () => button('motion-review-open').props.onPress()); expect(button('motion-review-send').props.disabled).toBe(false);
+    });
+    it('refreshes only the matching machine generation, conversation and binding without replaying unrelated notices', async () => {
+        state.machineBinding = { machineId: 'machine', daemonStartedAt: 10 };
+        await mount(); const port = await ready(); await openReview();
+        const bindingId = state.clients.at(-1).getBindingId();
+        const update = async (events: unknown[]) => {
+            state.machines.machine.daemonState.motionWorkbenchChanges = events;
+            await act(async () => renderer.update(<MotionWorkbench sessionId="session" projectPath="/owned/movie" visible onClose={() => {}} />));
+        };
+        await update([{ sessionId: 'another-session', bindingId, sequence: 1 }, { sessionId: 'session', bindingId: '00000000-0000-4000-8000-999999999999', sequence: 2 }]);
+        expect(port.postMessage).not.toHaveBeenCalledWith({ type: 'refresh' });
+        await update([{ sessionId: 'session', bindingId, sequence: 3 }]);
+        expect(port.postMessage.mock.calls.filter(([message]: any[]) => message.type === 'refresh')).toHaveLength(1);
+        expect(JSON.stringify(renderer.toJSON())).toContain('motionWorkbench.reviewChanged');
+        await update([{ sessionId: 'session', bindingId, sequence: 3 }]);
+        state.machines.machine.metadata.motionWorkbench.daemonStartedAt = 20;
+        await update([{ sessionId: 'session', bindingId, sequence: 4 }]);
+        expect(port.postMessage.mock.calls.filter(([message]: any[]) => message.type === 'refresh')).toHaveLength(1);
+    });
+    it('keeps session-routed editors on session notices after machine support appears', async () => {
+        await mount(); const port = await ready();
+        const bindingId = state.clients.at(-1).getBindingId();
+        state.machines.machine.daemonState.motionWorkbenchChanges = [{ sessionId: 'session', bindingId, sequence: 10 }];
+        await act(async () => renderer.update(<MotionWorkbench sessionId="session" projectPath="/owned/movie" visible onClose={() => {}} />));
+        expect(port.postMessage).not.toHaveBeenCalledWith({ type: 'refresh' });
+        state.session.metadata.motionWorkbenchChanges = [{ bindingId, sequence: 1 }];
+        await act(async () => renderer.update(<MotionWorkbench sessionId="session" projectPath="/owned/movie" visible onClose={() => {}} />));
+        expect(port.postMessage).toHaveBeenCalledWith({ type: 'refresh' });
+    });
+    it('ignores oversized machine invalidation envelopes and worker notices for a machine-routed editor', async () => {
+        state.machineBinding = { machineId: 'machine', daemonStartedAt: 10 };
+        await mount(); const port = await ready(); const bindingId = state.clients.at(-1).getBindingId();
+        state.machines.machine.daemonState.motionWorkbenchChanges = Array(33).fill({ sessionId: 'session', bindingId, sequence: 10 });
+        state.session.metadata.motionWorkbenchChanges = [{ bindingId, sequence: 20 }];
+        await act(async () => renderer.update(<MotionWorkbench sessionId="session" projectPath="/owned/movie" visible onClose={() => {}} />));
+        expect(port.postMessage).not.toHaveBeenCalledWith({ type: 'refresh' });
     });
     it('never queues a prepared review after the account runtime has changed', async () => {
         await mount(); await ready(); await chooseTarget(); await openReview();

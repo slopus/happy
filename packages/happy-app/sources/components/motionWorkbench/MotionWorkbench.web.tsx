@@ -7,9 +7,9 @@ import { WorkspaceButton as Button } from '@/components/fileWorkspace/WorkspaceB
 import { accountRuntimeCurrent, getRuntimeAccountSelection } from '@/auth/accountRuntime';
 import { getServerUrl } from '@/sync/serverConfig';
 import { getSessionName, resolveSessionState } from '@/utils/sessionUtils';
-import { motionWorkbenchRequest, MotionWorkbenchRpcError } from '@/sync/motionWorkbench.web';
+import { getMotionWorkbenchBindingMachine, motionWorkbenchRequest, MotionWorkbenchRpcError } from '@/sync/motionWorkbench.web';
 import { stageSessionMessage } from '@/sync/messageStagingQueueRuntime';
-import { storage, useAllSessions, useSession, useSocketStatus } from '@/sync/storage';
+import { storage, useAllSessions, useMachine, useSession, useSocketStatus } from '@/sync/storage';
 import { getCurrentLanguage, t } from '@/text';
 import { DesktopDialogFrame } from '@/components/DesktopDialogFrame';
 import { useFileWorkspace } from '@/components/fileWorkspace/context';
@@ -17,7 +17,7 @@ import { resolveSessionFilePath } from '@/utils/sessionFileLinks';
 import { machineSpawnNewSession } from '@/sync/ops';
 import { sync } from '@/sync/sync';
 import { linkMotionProject } from './motionArtifactLinks.web';
-import type { MotionWorkbenchSnapshot } from '@slopus/happy-wire';
+import { MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, type MotionWorkbenchSnapshot } from '@slopus/happy-wire';
 import { createStudioClient, motionStudioFrameHtml, type StudioAssetBytes } from './studioClient.web';
 import type { MotionWorkbenchHandle, MotionWorkbenchProps } from './types';
 
@@ -42,6 +42,7 @@ export const MotionWorkbench = React.forwardRef<MotionWorkbenchHandle, MotionWor
 const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkbenchProps & { resumeTime?: number; onReload(time?: number): void }>(function MotionWorkbenchOwner({ sessionId, projectPath, visible, onClose, onReload, onProjectTitleChange, resumeTime }, ref) {
     const { theme } = useUnistyles();
     const session = useSession(sessionId);
+    const machine = useMachine(session?.metadata?.machineId ?? '');
     const workspace = useFileWorkspace();
     const sessions = useAllSessions();
     const zh = getCurrentLanguage().startsWith('zh');
@@ -251,7 +252,15 @@ const MotionWorkbenchOwner = React.forwardRef<MotionWorkbenchHandle, MotionWorkb
     }, [prepareClose, onReload]);
     reloadRef.current = reload;
     React.useImperativeHandle(ref, () => ({ prepareClose }), [prepareClose]);
-    const invalidation = session?.metadata?.motionWorkbenchChanges?.find(change => change.bindingId === bindingId)?.sequence ?? 0;
+    const machineBinding = getMotionWorkbenchBindingMachine(sessionId, bindingId);
+    const machineCapability = MotionMachineCapabilitySchema.safeParse(machine?.metadata?.motionWorkbench);
+    const machineChanges = machineBinding && machineBinding.machineId === session?.metadata?.machineId
+        && machineCapability.success && machineCapability.data.daemonStartedAt === machineBinding.daemonStartedAt
+        && machine?.daemonState?.status === 'running' && machine.daemonState?.startedAt === machineBinding.daemonStartedAt
+        ? z.array(MotionMachineSessionChangeSchema).max(32).safeParse(machine?.daemonState?.motionWorkbenchChanges) : null;
+    const invalidation = machineBinding
+        ? (machineChanges?.success ? machineChanges.data.find(change => change.sessionId === sessionId && change.bindingId === bindingId)?.sequence : 0) ?? 0
+        : session?.metadata?.motionWorkbenchChanges?.find(change => change.bindingId === bindingId)?.sequence ?? 0;
     const previousInvalidation = React.useRef(0);
     React.useEffect(() => {
         if (!port.current || invalidation <= previousInvalidation.current) return;

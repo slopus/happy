@@ -1,4 +1,4 @@
-import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema } from '@slopus/happy-wire';
+import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema } from '@slopus/happy-wire';
 import type { DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2 } from '@slopus/happy-wire';
 import type { PortableContextDescriptor, PortableContextBoundary } from '@slopus/happy-wire';
 import { z } from 'zod'
@@ -135,6 +135,7 @@ export const MachineMetadataSchema = z.object({
   delegation: z.literal(1).optional(),
   delegationRoles: z.literal(1).optional(),
   scheduledTasks: z.literal(1).optional(),
+  motionWorkbench: MotionMachineCapabilitySchema.optional(),
   projectCanvas: z.object({ version: z.number().int().positive(), daemonStartedAt: z.number().int().positive(), previewReceipts: z.literal(true).optional() }).optional(),
   host: z.string(),
   platform: z.string(),
@@ -237,6 +238,7 @@ export const DaemonStateSchema = z.object({
       z.string() // Forward compatibility
     ]).optional(),
   artifactChanges: z.array(ArtifactChangedSchema).max(64).optional(),
+  motionWorkbenchChanges: z.array(MotionMachineSessionChangeSchema).max(32).optional(),
   goalProjectRevision: z.string().optional(),
   goalProjectCanvasChange: z.object({ token: z.string().min(1), change: GoalProjectCanvasChangeNoticeSchema }).strict().optional(),
   codexUsage: CodexUsageSnapshotSchema.optional(),

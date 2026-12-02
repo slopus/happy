@@ -96,6 +96,24 @@ export const MotionWorkbenchRequests = {
     motionWorkbenchOperation: z.object({ bindingId, route: z.string().min(1).max(256), body: z.record(z.string(), z.unknown()).optional() }).strict(),
     motionWorkbenchClose: z.object({ bindingId }).strict(),
 } as const;
+
+const motionSessionId = z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/);
+export const MotionMachineCapabilitySchema = z.object({
+    version: z.literal(1), daemonStartedAt: z.number().int().positive().safe(),
+}).strict();
+export const MotionMachineSessionChangeSchema = MotionWorkbenchChangeSchema.extend({ sessionId: motionSessionId }).strict();
+export type MotionMachineSessionChange = z.infer<typeof MotionMachineSessionChangeSchema>;
+const machineRequest = <K extends keyof typeof MotionWorkbenchRequests>(method: K) => z.object({
+    sessionId: motionSessionId, method: z.literal(method), input: MotionWorkbenchRequests[method],
+}).strict();
+/** The daemon derives cwd and authority from a fresh owned session, never from this command. */
+export const MotionMachineRequestSchema = z.discriminatedUnion('method', [
+    machineRequest('motionWorkbenchList'), machineRequest('motionWorkbenchRegister'),
+    machineRequest('motionWorkbenchInspect'), machineRequest('motionWorkbenchPrepareReview'),
+    machineRequest('motionWorkbenchOpen'), machineRequest('motionWorkbenchState'),
+    machineRequest('motionWorkbenchResource'), machineRequest('motionWorkbenchOperation'), machineRequest('motionWorkbenchClose'),
+]);
+export type MotionMachineRequest = z.infer<typeof MotionMachineRequestSchema>;
 export const MotionWorkbenchResponses = {
     motionWorkbenchList: MotionProjectListSchema,
     motionWorkbenchRegister: MotionProjectSchema,
