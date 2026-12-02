@@ -286,11 +286,14 @@ win:
   Paper's Grain Gradient (AGSL port, Apache-2.0, attribution in
   `GrainGradient.kt`) behind everything, edge to edge; the logotype
   centred on the top row, Get help (a ? opening `GetHelpAlert`, iOS's four
-  links) where a ⋮ would be, and no ⋮ (Steve); one centred "Start" that opens
-  the next screen, which scans, 48 above the bottom inset; while Happy Cloud
-  is offered (Settings' switch), "Use Happy Cloud" under it, the quiet text action, as
-  wide, 12 under Start with 24 kept above the bottom inset, Start rising to
-  make room (iOS StartLayout). The code is routed
+  links) where a ⋮ would be, and no ⋮ (Steve); one centred Start, 48 above
+  the bottom inset, that goes the way chosen: Pair my computer opens the
+  next screen, which scans; while Happy Cloud is offered (the build,
+  PostHog's flag, ten taps on this screen or Settings' switch; see "Happy
+  Cloud"), a toggle 16 over Start, as wide, chooses between Happy Cloud
+  (Sign in to Happy Cloud) and My computer (`ConnectToggle`, iOS
+  StartLayout); where Happy Cloud can arrive its place is kept while it is
+  hidden. The code is routed
   (`ConnectKind.Add`): `happy://terminal?` creates a Happy account and
   approves that terminal in one step (`AuthRepository.createAccount`'s
   `prepare`; a failed approval keeps no account; a code whose key isn't
@@ -1418,13 +1421,29 @@ change its wire behaviour on Android alone.
   Servers live under
   one domain, `BuildConfig.HAPPY_CLOUD_BASE` (`happy-clusters.com`; `HAPPY_CLOUD_BASE` or
   `-Phappy.cloudBase`): the server named `acme` is `https://acme.BASE`.
-  Every build has it, and offers its ways in (Use Happy Cloud, the account
-  menu's +) only while Settings' Happy Cloud switch is on
-  (`config/HappyCloudSetting`, Kirill): this phone's own, never synced. Its
-  value is an override over the build's default (`HappyCloud.offeredByDefault`:
-  on in `debug` and `preview`, off in `release` and `bench`), kept in prefs
-  `happy-cloud` only once the switch is turned, so a phone that never turns
-  it follows each build's default. The switch is a card above Privacy on
+  Every build has it, and offers its ways in (the first screen's toggle,
+  the account menu's +) only while Happy Cloud is offered
+  (`config/HappyCloudSetting`, Kirill, iOS's `HappyCloud.isOffered`): this
+  phone's own, never synced. It is offered when any of three says so: the
+  build's default (`HappyCloud.offeredByDefault`: on in `debug` and
+  `preview`, off in `release` and `bench`); PostHog's
+  `happy-cloud-onboarding` flag for this install (`FeatureFlags`, which
+  `AppGraph` passes to `HappyCloudSetting.remote`; asked by analytics with
+  its consent each time the app comes to the front, the first screen
+  included, in memory for the launch, off while analytics is or in a build
+  that doesn't ask); or this phone's override, kept in prefs `happy-cloud`
+  only once something turns it: ten taps on the first screen while Happy
+  Cloud isn't offered (`turnOnFromStart`; each within two seconds of the
+  last, Settings › Version's `MultiClick`; a tap on a control doesn't
+  count), or Settings' switch. The tenth tap gives a Confirm haptic and a
+  "Happy Cloud is on" toast (`start_cloud_turned_on`), and the toggle
+  fades in on My computer in the place the first screen keeps for it
+  (with both ways' words' room) wherever Happy Cloud can arrive, so nothing
+  else moves (`StartCloudTapsTest`); once it shows the taps do nothing
+  more. A phone that never turns the override follows each build's
+  default and the flag. The switch shows whether Happy Cloud is offered
+  and turning it writes the override either way: its off wins over the
+  build and the flag, and clears what the taps turned on. The switch is a card above Privacy on
   both kinds of Settings, in developer mode only (ten taps on Version), and
   nowhere else: outside developer mode no card, footer or search result,
   never on Start or in onboarding. Entering or leaving developer mode

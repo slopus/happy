@@ -93,17 +93,39 @@ All three are compiled into the app (`HappyCloud.accounts`,
 The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
-- **Where.** "Use Happy Cloud", a text action under the first screen's
-  Start, and "Connect to Happy Cloud" in the account switcher's menu (the
-  list of accounts and servers, under Add) and in Settings
-  (`AccountAdding.connectToCloud`). Not in any ⋯: the first screen has
-  none, and the next screens' and the scanner's ⋯ hold the self-hosted
-  ways in only. Only while Settings' Happy Cloud switch is on
-  (`HappyCloud.isOffered`, Kirill): this phone's own, never synced. Its
-  value is an override over the build's default (`isOfferedByDefault`: on
-  in development and preview, off in production), kept in UserDefaults
-  `happy-cloud` only once the switch is turned, so a phone that never turns
-  it follows each build's default. While off, none of these entries show,
+- **Where.** The first screen's toggle over Start, Happy Cloud or My
+  computer (`StartViewController`, `ConnectToggle`), and "Connect to Happy
+  Cloud" in the account switcher's menu (the list of accounts and
+  servers, under Add) and in Settings (`AccountAdding.connectToCloud`).
+  Not in any ⋯: the first screen has none, and the next screens' and the
+  scanner's ⋯ hold the self-hosted ways in only. Only while Happy Cloud is
+  offered (`HappyCloud.isOffered`, Kirill): this phone's own, never
+  synced. It is offered when any of three says so:
+  - the build's default (`isOfferedByDefault`: on in development and
+    preview, off in production);
+  - PostHog's `happy-cloud-onboarding` flag for this install (project
+    202516), asked by HappyAnalytics in the same `/flags` request as the
+    migration card's (`FeatureFlagAsk`), when consent allows it and each
+    time the app comes back, and held in memory for the launch
+    (`FeatureFlag.cloudOnboarding`). It follows analytics' rules
+    (docs/product-analytics.md): a release build with a key, every
+    account allowing analytics; with analytics off, or in a debug build,
+    it reads as off;
+  - this phone's override in UserDefaults `happy-cloud`, kept only once
+    something turns it: ten taps on the first screen while Happy Cloud
+    isn't offered (`HappyCloud.turnOnFromStart`), each within two seconds
+    of the last, as Settings › Version's (`MultiClickCounter`); or
+    Settings' switch. A tap on a control (Start, ?, the dots) doesn't
+    count. The tenth gives a success haptic, VoiceOver says "Happy Cloud
+    is on", and the toggle fades in, on My computer, in the place the
+    first screen keeps for it (`StartLayout` is always given the toggle
+    and both ways' words), so nothing else moves. Once the toggle shows
+    the taps do nothing more. The first screen also follows the flag as
+    it arrives. The Cloud welcome's own ten taps on its mark (its test
+    account) are on the next screen and unchanged.
+
+  A phone that never turns the override follows each build's default and
+  the flag. While Happy Cloud isn't offered, none of these entries show,
   and that is all it does (Kirill): it hides the ways in, never protects.
   A Cloud flow reached anyway opens and works: a signed-out cloud server's
   Sign In, an invite link that reaches the app, a `servers` settings link,
@@ -114,6 +136,9 @@ split contract (v1, frozen 2026-11-15).
   card above Privacy in Settings, in developer mode only (ten taps on
   Version), and nowhere else: outside developer mode no card, footer or
   search result (home's search included), never on Start or in onboarding.
+  It shows whether Happy Cloud is offered, and turning it writes the
+  override either way: its off wins over the build and the flag, and
+  clears what the first screen's taps turned on.
   Entering or leaving developer mode changes nothing but whether it shows.
   While developer mode is on, About's footer opens with a line saying so
   and that ten more taps on Version turn it off

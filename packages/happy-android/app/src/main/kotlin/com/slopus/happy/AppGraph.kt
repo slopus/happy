@@ -449,7 +449,10 @@ class AppGraph(
         AnalyticsBuild(debug = BuildConfig.DEBUG, buildType = BuildConfig.BUILD_TYPE, postHogKey = BuildConfig.POSTHOG_KEY, version = BuildConfig.VERSION_NAME),
     )
     /** PostHog's flags for this install, as analytics last heard them; none in a build that doesn't ask. */
-    val featureFlags = FeatureFlags()
+    val featureFlags = FeatureFlags().also { flags ->
+        // Happy Cloud's flag offers its ways in, the first screen's included, as soon as it is heard.
+        scope.launch { flags.on.collect { happyCloud.remote(FeatureFlags.HAPPY_CLOUD_ONBOARDING in it) } }
+    }
     /** This phone's own analytics switch, apart from each Happy account's (Settings › Data and Storage). */
     val analyticsSwitch = AnalyticsSwitch(context.getSharedPreferences(AnalyticsSwitch.PREFS_NAME, Context.MODE_PRIVATE))
 

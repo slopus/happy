@@ -28,6 +28,9 @@ extension Strings {
         public static let toggleComputer = "My computer"
         public static let cloudAction = "Sign in to Happy Cloud"
         public static let computerAction = "Pair my computer"
+        /// Said (VoiceOver) as ten taps on the first screen turn Happy
+        /// Cloud on.
+        public static let cloudTurnedOn = "Happy Cloud is on"
 
         /// The toggle's My computer: what running Happy on your own
         /// computer gives, as the cloud's slides say what Happy Cloud does.

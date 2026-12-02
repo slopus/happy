@@ -20,7 +20,8 @@ import kotlinx.serialization.Serializable
 
 /**
  * The first screen: its toggle between Happy Cloud and My computer while
- * Happy Cloud is offered (Settings' switch), and Start straight to the way
+ * Happy Cloud is offered (the build, PostHog's flag, the first screen's ten
+ * taps or Settings' switch), and Start straight to the way
  * chosen: Happy Cloud's sign-in ([LocalCloudConnect]) or
  * [InstallDesktopRoute], whose ⋮ has the other ways in. Connect's is the
  * same screen ([com.slopus.happy.ui.connection.Connect]).
@@ -37,6 +38,8 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
         cloudOffered = cloud != null,
         onStart = { way -> if (way == StartWay.Cloud && cloud != null) cloud() else nav.navigate(InstallDesktopRoute) },
         onClose = onClose,
+        // Ten taps turn Happy Cloud on, where the build has it ([com.slopus.happy.config.HappyCloudSetting.turnOnFromStart]).
+        onTurnOnCloud = graph.happyCloud::turnOnFromStart.takeIf { graph.cloudAccount != null },
     )
 }
 

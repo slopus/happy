@@ -38,7 +38,7 @@ final class DesktopMigrationTests: XCTestCase {
         XCTAssertNil(DesktopMigrationCard.path(account, serverAgent: true, flag: false, defaults: defaults))
         XCTAssertEqual(DesktopMigrationCard.path(account, serverAgent: false, flag: true, defaults: defaults), .desktop)
         XCTAssertEqual(DesktopMigrationCard.path(account, serverAgent: true, flag: true, defaults: defaults), .agentConnection)
-        let flag = MigrationNoteFlag()
+        let flag = FeatureFlag(key: FeatureFlag.migrationNoteKey)
         flag.isAnswering = true
         XCTAssertFalse(flag.isOn(optedOut: false))
         flag.store(true)

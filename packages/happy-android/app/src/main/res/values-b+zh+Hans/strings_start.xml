@@ -16,6 +16,7 @@
     <string name="start_install_download">从 %1$s 下载</string>
     <string name="start_cloud">使用 Happy Cloud</string>
     <string name="start_toggle_computer">我的电脑</string>
+    <string name="start_cloud_turned_on">Happy Cloud 已开启</string>
     <string name="start_cloud_action">登录 Happy\u00A0Cloud</string>
     <string name="start_computer_action">配对我的电脑</string>
     <string name="start_close">关闭</string>

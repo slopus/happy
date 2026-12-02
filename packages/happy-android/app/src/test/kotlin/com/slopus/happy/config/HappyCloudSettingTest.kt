@@ -32,4 +32,30 @@ class HappyCloudSettingTest {
         HappyCloudSetting(prefs, default = false).set(true)
         assertTrue(HappyCloudSetting(prefs, default = false).enabled.value)
     }
+
+    /** PostHog's flag offers it in a build that doesn't, and keeps nothing; the switch's off wins over it. */
+    @Test
+    fun theFlagOffersItUntilTheSwitchSaysOff() {
+        val setting = HappyCloudSetting(prefs, default = false)
+        setting.remote(true)
+        assertTrue(setting.enabled.value)
+        assertTrue("the flag keeps nothing", prefs.all.isEmpty())
+        setting.remote(false)
+        assertFalse(setting.enabled.value)
+        setting.remote(true)
+        setting.set(false)
+        assertFalse("the switch's off wins", setting.enabled.value)
+    }
+
+    /** Ten taps on the first screen turn it on for good, until the switch turns it off, which clears them. */
+    @Test
+    fun theTapsAreKeptUntilTheSwitchTurnsItOff() {
+        HappyCloudSetting(prefs, default = false).turnOnFromStart()
+        val next = HappyCloudSetting(prefs, default = false)
+        assertTrue("kept past the launch", next.enabled.value)
+        next.set(false)
+        assertFalse(HappyCloudSetting(prefs, default = false).enabled.value)
+        next.turnOnFromStart()
+        assertTrue("the taps turn it on again", HappyCloudSetting(prefs, default = false).enabled.value)
+    }
 }

@@ -34,7 +34,7 @@ final class HomeRendererHarness {
         // The migration card shows only for `-desktopCard`, so the tests
         // that drive home without it see home as it was; its PostHog flag
         // is on then, unless `-migrationFlag off`.
-        MigrationNoteFlag.shared.fixedAnswer = option("-desktopCard") != nil && option("-migrationFlag") != "off"
+        FeatureFlag.migrationNote.fixedAnswer = option("-desktopCard") != nil && option("-migrationFlag") != "off"
         for path in [MigrationPath.desktop, .agentConnection] {
             if option("-desktopCard") == nil {
                 DesktopMigrationCard.close(path)

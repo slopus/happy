@@ -4,19 +4,20 @@ import XCTest
 @testable import HappyCore
 import HappyWire
 
-/// The migration card's PostHog flag, which only analytics asks for: asked
-/// for this install's random id, one answer in memory for every account,
-/// and the card hidden unless it was yes while analytics may ask.
+/// PostHog's flags, which only analytics asks for: both of the app's in one
+/// request, for this install's random id, one answer each in memory for
+/// every account, and each off unless it was yes while analytics may ask.
 @MainActor
-final class MigrationFlagTests: XCTestCase {
+final class FeatureFlagAskTests: XCTestCase {
     private let route = "POST /flags"
 
-    /// A release build's analytics, with the accounts' settings read.
-    private func started(_ http: HTTPTransport, flag: MigrationNoteFlag, flagKey: String? = "phc_test",
+    /// A release build's analytics, with the accounts' settings read. Once
+    /// they are read it asks by itself.
+    private func started(_ http: HTTPTransport, flags: [FeatureFlag], flagKey: String? = "phc_test",
                          consent: AnalyticsConsent = AnalyticsConsent(storage: InMemoryKeyValueStore()),
                          accounts: [String: Bool]? = [:]) -> Analytics {
         let analytics = Analytics()
-        analytics.flag = flag
+        analytics.flags = flags
         analytics.start(.init(destination: .init(apiKey: "phc_test"), transport: http, storage: InMemoryKeyValueStore(), variant: .production,
                               appVersion: "2.0.0", osVersion: OperatingSystemVersion(majorVersion: 26, minorVersion: 1, patchVersion: 3),
                               deviceClass: .phone, flagKey: flagKey), consent: consent)
@@ -24,11 +25,17 @@ final class MigrationFlagTests: XCTestCase {
         return analytics
     }
 
+    private func started(_ http: HTTPTransport, flag: FeatureFlag, flagKey: String? = "phc_test",
+                         consent: AnalyticsConsent = AnalyticsConsent(storage: InMemoryKeyValueStore()),
+                         accounts: [String: Bool]? = [:]) -> Analytics {
+        started(http, flags: [flag], flagKey: flagKey, consent: consent, accounts: accounts)
+    }
+
     /// One ask, with the analytics that made it kept until the answer is in:
     /// the ask holds it weakly, as the app's own does.
-    private func ask(_ http: HTTPTransport, flag: MigrationNoteFlag) async {
+    private func ask(_ http: HTTPTransport, flag: FeatureFlag) async {
         let analytics = started(http, flag: flag)
-        await analytics.refreshMigrationFlag(accountOptedOut: false)?.value
+        await analytics.refreshFlags()?.value
         withExtendedLifetime(analytics) {}
     }
 
@@ -38,22 +45,28 @@ final class MigrationFlagTests: XCTestCase {
         return http
     }
 
-    private func on(_ enabled: Bool) -> String {
-        #"{"flags":{"direct-connection-migration-note":{"key":"direct-connection-migration-note","enabled":\#(enabled),"variant":null}},"errorsWhileComputingFlags":false}"#
+    private func migration() -> FeatureFlag { FeatureFlag(key: FeatureFlag.migrationNoteKey) }
+    private func cloud() -> FeatureFlag { FeatureFlag(key: FeatureFlag.cloudOnboardingKey) }
+
+    private func on(_ enabled: Bool, cloud: Bool? = nil) -> String {
+        let cloudFlag = cloud.map { #","happy-cloud-onboarding":{"key":"happy-cloud-onboarding","enabled":\#($0),"variant":null}"# } ?? ""
+        return #"{"flags":{"direct-connection-migration-note":{"key":"direct-connection-migration-note","enabled":\#(enabled),"variant":null}\#(cloudFlag)},"errorsWhileComputingFlags":false}"#
     }
 
     /// The flag on for this install shows the card. PostHog is asked with
     /// the id analytics sends, never an account's, and nothing else.
     func testFlagOnShowsTheCardAndIsAskedForTheInstall() async throws {
-        let flag = MigrationNoteFlag()
+        let flag = migration()
         let http = answering(on(true))
-        let analytics = started(http, flag: flag)
+        let analytics = started(http, flag: flag, accounts: nil)
         XCTAssertFalse(flag.isOn(optedOut: false), "shown before PostHog answered")
-        await analytics.refreshMigrationFlag(accountOptedOut: false)?.value
+        analytics.consent.settle([:], since: analytics.consent.revisions)
+        await analytics.refreshFlags()?.value
         XCTAssertTrue(flag.isOn(optedOut: false))
         XCTAssertFalse(flag.isOn(optedOut: true), "an account that opted out never sees it")
 
         let request = try XCTUnwrap(http.requests(route).first)
+        XCTAssertEqual(http.requests(route).count, 1, "asked once, as consent allowed it")
         XCTAssertEqual(request.url.host, "us.i.posthog.com")
         XCTAssertEqual(request.query("v"), "2")
         let body = try request.jsonBody([String: JSONValue].self)
@@ -64,10 +77,41 @@ final class MigrationFlagTests: XCTestCase {
         XCTAssertEqual(Set(body.keys), ["api_key", "distinct_id", "flag_keys_to_evaluate"])
     }
 
+    /// The app's flags go in one request, and each takes its own answer:
+    /// Happy Cloud's is asked before any account is open.
+    func testBothFlagsAreAskedInOneRequest() async throws {
+        let note = migration(), offer = cloud()
+        let http = answering(on(false, cloud: true))
+        let analytics = started(http, flags: [note, offer])
+        await analytics.refreshFlags()?.value
+        XCTAssertFalse(note.isOn(optedOut: false))
+        XCTAssertTrue(offer.isOn(optedOut: false))
+        XCTAssertEqual(http.requests(route).count, 1)
+        let body = try XCTUnwrap(http.requests(route).first).jsonBody([String: JSONValue].self)
+        XCTAssertEqual(body["flag_keys_to_evaluate"], .array([.string("direct-connection-migration-note"), .string("happy-cloud-onboarding")]))
+        XCTAssertEqual(FeatureFlag.all.map(\.key), ["direct-connection-migration-note", "happy-cloud-onboarding"])
+    }
+
+    /// Coming back to the app asks again; an ask on its way is the one
+    /// returned, never a second.
+    func testComingBackAsksAgainOneAtATime() async {
+        let flag = cloud()
+        let http = answering(on(false, cloud: true))
+        let analytics = started(http, flag: flag)
+        let first = analytics.refreshFlags()
+        XCTAssertNotNil(first)
+        await first?.value
+        XCTAssertEqual(http.requests(route).count, 1)
+        analytics.appBecameActive()
+        await analytics.refreshFlags()?.value
+        XCTAssertEqual(http.requests(route).count, 2)
+        XCTAssertTrue(flag.isOn(optedOut: false))
+    }
+
     /// Off, or missing from a whole answer, hides the card, a yes before
     /// included.
     func testFlagOffHidesTheCard() async {
-        let flag = MigrationNoteFlag()
+        let flag = migration()
         flag.store(true)
         await ask(answering(on(false)), flag: flag)
         XCTAssertFalse(flag.isOn(optedOut: false))
@@ -79,7 +123,7 @@ final class MigrationFlagTests: XCTestCase {
     /// Unknown stays hidden; a failure, a refusal or a flag PostHog
     /// couldn't compute keeps the last answer.
     func testFailuresKeepTheLastAnswer() async {
-        let flag = MigrationNoteFlag()
+        let flag = migration()
         let failing = FakeHTTP()
         failing.on(route) { _ in throw URLError(.notConnectedToInternet) }
         await ask(failing, flag: flag)
@@ -97,32 +141,44 @@ final class MigrationFlagTests: XCTestCase {
     }
 
     /// Nothing is asked before the accounts are read, for an account that
-    /// opted out, or while anyone here has; opting out drops the answer.
+    /// opted out, or while anyone here has.
     func testOptedOutOrUnreadAsksNothing() async {
-        let flag = MigrationNoteFlag()
+        let flag = migration()
         let http = answering(on(true))
-        XCTAssertNil(started(http, flag: flag, accounts: nil).refreshMigrationFlag(accountOptedOut: false))
+        XCTAssertNil(started(http, flag: flag, accounts: nil).refreshFlags())
         XCTAssertFalse(flag.isOn(optedOut: false), "nothing counts before the accounts are read")
-        XCTAssertNil(started(http, flag: flag).refreshMigrationFlag(accountOptedOut: true))
+        XCTAssertNil(started(http, flag: flag, accounts: ["someone": true]).refreshFlags())
+        XCTAssertNil(started(http, flag: flag, accounts: nil).refreshFlags(accountOptedOut: true))
 
         let consent = AnalyticsConsent(storage: InMemoryKeyValueStore())
+        consent.setDeviceOptOut(true)
         let analytics = started(http, flag: flag, consent: consent)
         flag.store(true)
-        consent.setDeviceOptOut(true)
-        XCTAssertNil(flag.answer, "an opt-out drops the answer")
-        XCTAssertNil(analytics.refreshMigrationFlag(accountOptedOut: false))
+        XCTAssertNil(analytics.refreshFlags())
         XCTAssertFalse(flag.isOn(optedOut: false))
         XCTAssertTrue(http.requests.isEmpty)
+    }
+
+    /// An opt-out drops the answer.
+    func testAnOptOutDropsTheAnswer() async {
+        let flag = cloud()
+        let consent = AnalyticsConsent(storage: InMemoryKeyValueStore())
+        let analytics = started(answering(on(false, cloud: true)), flag: flag, consent: consent)
+        await analytics.refreshFlags()?.value
+        XCTAssertTrue(flag.isOn(optedOut: false))
+        consent.setDeviceOptOut(true)
+        XCTAssertNil(flag.answer, "an opt-out drops the answer")
+        XCTAssertFalse(flag.isOn(optedOut: false))
     }
 
     /// Opted out after the ask was made but before it went: nothing is
     /// sent, and opted back in, the next ask goes.
     func testAnOptOutBeforeTheAskGoesSendsNothing() async {
-        let flag = MigrationNoteFlag()
+        let flag = migration()
         let http = answering(on(true))
         let consent = AnalyticsConsent(storage: InMemoryKeyValueStore())
         let analytics = started(http, flag: flag, consent: consent)
-        let asking = analytics.refreshMigrationFlag(accountOptedOut: false)
+        let asking = analytics.refreshFlags()
         XCTAssertNotNil(asking)
         consent.setDeviceOptOut(true)
         await asking?.value
@@ -131,18 +187,18 @@ final class MigrationFlagTests: XCTestCase {
 
         consent.setDeviceOptOut(false)
         await analytics.settle()
-        await analytics.refreshMigrationFlag(accountOptedOut: false)?.value
+        await analytics.refreshFlags()?.value
         XCTAssertEqual(http.requests(route).count, 1, "the dropped ask let go")
         XCTAssertEqual(flag.answer, true)
     }
 
     /// An answer that comes back after an opt-out is dropped.
     func testAnAnswerAfterAnOptOutIsDropped() async {
-        let flag = MigrationNoteFlag()
+        let flag = migration()
         let gated = GatedHTTP(status: 200, body: on(true))
         let consent = AnalyticsConsent(storage: InMemoryKeyValueStore())
         let analytics = started(gated, flag: flag, consent: consent)
-        let asking = analytics.refreshMigrationFlag(accountOptedOut: false)
+        let asking = analytics.refreshFlags()
         await gated.started(1)
         consent.setDeviceOptOut(true)
         gated.release()
@@ -152,29 +208,37 @@ final class MigrationFlagTests: XCTestCase {
     }
 
     /// A debug run, a test or a harness (no flag key), and a build without
-    /// a destination, ask nothing; the card stays hidden, as in a build
+    /// a destination, ask nothing; every flag stays off, as in a build
     /// without analytics at all.
-    func testABuildThatMayNotAskKeepsTheCardHidden() async {
-        let flag = MigrationNoteFlag()
+    func testABuildThatMayNotAskKeepsTheFlagsOff() async {
+        let flag = migration()
         let http = answering(on(true))
-        XCTAssertNil(started(http, flag: flag, flagKey: nil).refreshMigrationFlag(accountOptedOut: false))
+        XCTAssertNil(started(http, flag: flag, flagKey: nil).refreshFlags())
         let nothing = Analytics()
-        nothing.flag = flag
+        nothing.flags = [flag]
         nothing.start(nil, consent: AnalyticsConsent(storage: InMemoryKeyValueStore()))
-        XCTAssertNil(nothing.refreshMigrationFlag(accountOptedOut: false))
+        XCTAssertNil(nothing.refreshFlags())
         XCTAssertTrue(http.requests.isEmpty)
         flag.store(true)
         XCTAssertFalse(flag.isOn(optedOut: false))
-        XCTAssertFalse(MigrationNoteFlag().isOn(optedOut: false), "nothing asks: a build without analytics")
+        XCTAssertFalse(migration().isOn(optedOut: false), "nothing asks: a build without analytics")
     }
 
     /// PostHog's v1 answer, a variant name counting as on; and a key xtool
     /// left unexpanded is no key.
     func testTheOlderAnswerAndTheKey() {
-        XCTAssertEqual(MigrationFlagAsk.answer(status: 200, body: Data(#"{"featureFlags":{"direct-connection-migration-note":true}}"#.utf8)), true)
-        XCTAssertEqual(MigrationFlagAsk.answer(status: 200, body: Data(#"{"featureFlags":{"direct-connection-migration-note":"test"}}"#.utf8)), true)
-        XCTAssertEqual(MigrationFlagAsk.answer(status: 200, body: Data(#"{"featureFlags":{"direct-connection-migration-note":false}}"#.utf8)), false)
-        XCTAssertEqual(MigrationFlagAsk.answer(status: 200, body: Data(#"{"featureFlags":{}}"#.utf8)), false)
+        let keys = [FeatureFlag.migrationNoteKey, FeatureFlag.cloudOnboardingKey]
+        func answer(_ body: String) -> [String: Bool]? { FeatureFlagAsk.answer(keys: keys, status: 200, body: Data(body.utf8)) }
+        XCTAssertEqual(answer(#"{"featureFlags":{"direct-connection-migration-note":true}}"#),
+                       ["direct-connection-migration-note": true, "happy-cloud-onboarding": false])
+        XCTAssertEqual(answer(#"{"featureFlags":{"happy-cloud-onboarding":"test"}}"#),
+                       ["direct-connection-migration-note": false, "happy-cloud-onboarding": true])
+        XCTAssertEqual(answer(#"{"featureFlags":{"direct-connection-migration-note":false}}"#),
+                       ["direct-connection-migration-note": false, "happy-cloud-onboarding": false])
+        XCTAssertEqual(answer(#"{"featureFlags":{}}"#), ["direct-connection-migration-note": false, "happy-cloud-onboarding": false])
+        XCTAssertEqual(answer(#"{"flags":{"happy-cloud-onboarding":{"enabled":true}},"errorsWhileComputingFlags":true}"#),
+                       ["happy-cloud-onboarding": true], "the one PostHog couldn't compute keeps its last answer")
+        XCTAssertNil(answer(#"{}"#))
         XCTAssertNil(Analytics.validKey("$(HAPPY_POSTHOG_API_KEY)"))
         XCTAssertNil(Analytics.validKey(" "))
         XCTAssertEqual(Analytics.validKey("phc_abc"), "phc_abc")

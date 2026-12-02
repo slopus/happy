@@ -164,13 +164,17 @@ Definitions:
   deletes the queue, the throttle, the dedupe set and the install id at
   once, without waiting for a request on its way. If the switch can't be
   written down, Settings says so.
-- The migration card's PostHog flag (`direct-connection-migration-note`)
-  is asked for by HappyAnalytics alone, with the same install UUID as
-  `distinct_id` and the same rules: a release build with a key, every
-  account allowing analytics. Flag targeting is per install, not per
-  account. The answer is kept in memory for the launch;
-  HappyCore's `MigrationNoteFlag` only holds it, and without
-  HappyAnalytics the card never shows.
+- PostHog's flags, the migration card's (`direct-connection-migration-note`)
+  and Happy Cloud's (`happy-cloud-onboarding`, which offers its ways in on
+  top of the build's default, docs/SERVER-SIGN-IN.md "Happy Cloud"), are
+  asked for by HappyAnalytics alone, in one `/flags` request naming both
+  (`flag_keys_to_evaluate`), with the same install UUID as `distinct_id`
+  and the same rules: a release build with a key, every account allowing
+  analytics. It asks once that allows it (before any account, on the
+  first screen, too) and each time the app comes back. Flag targeting is
+  per install, not per account. The answers are kept in memory for the
+  launch and dropped on an opt-out; HappyCore's `FeatureFlag` only holds
+  them, and without HappyAnalytics every flag reads as off.
 - Crashes and hangs come from MetricKit at the next launch. Of each, the
   exception type and signal (mapped to `reason`) and the build that
   crashed are read. Of a crash, also its signature (`CrashSignature`):
@@ -224,8 +228,8 @@ app's own types. Paths are under `packages/happy-ios`.
      and `Analytics.shared.teamServerSignInFailed`.
    - `HappyUI/Screens/SessionChangesScreen.swift` and
      `HappyUI/Agents/WorkspaceChangesViewController.swift`: `Analytics.shared.diffLoadFailed`.
-   - `HappyUI/Screens/SessionListScreens.swift`: `Analytics.shared.refreshMigrationFlag`.
-     `refreshMigrationFlag()`, its `didBecomeActiveNotification` observer
+   - `HappyUI/Screens/SessionListScreens.swift`: `Analytics.shared.refreshFlags`.
+     `refreshFlags()`, its `didBecomeActiveNotification` observer
      and its call in `apply` then do nothing and can go too.
    - `HappyUI/Agents/ChatViewController.swift`: `Analytics.shared.failureCardShown`
      with `reportFailures()`, `reportFailure(_:)`, its `didBecomeActiveNotification`
@@ -265,8 +269,9 @@ can stay or go:
 - The alert's words: `Strings.SettingsAccount.analyticsNotSaved` and its
   `native.settingsAccount.analyticsNotSaved` key in every language in
   `HappyCore/Localization/NativeTranslations.swift`.
-- `HappyCore/Home/MigrationNoteFlag.swift`, which holds the answer and,
-  with nothing asking, hides the card; and the retired
+- `HappyCore/Settings/FeatureFlag.swift`, which holds the answers and,
+  with nothing asking, reads every flag as off (the card hidden, Happy
+  Cloud the build's default or the phone's override); and the retired
   `posthog.direct-connection-migration-note` key in `LocalSettings`, which
   deletes what older builds kept.
 - What the screens hand over: `PairingStart` and `LegacyPairingResult`
@@ -321,12 +326,16 @@ can stay or go:
   turning either switch back on is refused, and said, so the stored
   setting stays off and a restart can't bring the old id back. If either
   switch can't be written down, its screen says so.
-- The migration card's PostHog flag (`direct-connection-migration-note`)
-  is asked for by `:analytics` alone, with the same install UUID as
-  `distinct_id` and the same consent, each time the app comes to the
-  front. The answer is kept in memory for the launch; the app's
-  `FeatureFlags` only holds it, and without the module the card never
-  shows.
+- PostHog's flags are asked for by `:analytics` alone, with the same
+  install UUID as `distinct_id` and the same consent, each time the app
+  comes to the front (the first screen included, before any account).
+  The app reads two: the migration card's
+  (`direct-connection-migration-note`) and Happy Cloud's
+  (`happy-cloud-onboarding`, which offers its ways in on top of the
+  build's default, `HappyCloudSetting.remote`). The answer is kept in
+  memory for the launch; the app's `FeatureFlags` only holds it, and
+  without the module every flag reads as off: the card never shows and
+  Happy Cloud is the build's default or the phone's own override.
 - Crashes, native crashes, hangs and failed starts come from the system's
   `ApplicationExitInfo` at the next start. Only the reason, the importance,
   the status (a native crash's `signal`) and the version that crashed are
@@ -450,8 +459,10 @@ can stay or go:
 - `Settings.analyticsOptOut(element)`, `HappyStore.effectiveSettingsOrThrow`
   and `strictDocument`, `SettingsRepository.document`, and the result
   `SettingsRepository.change` returns.
-- `config/FeatureFlags.kt`, which holds the flag answer and, with nothing
-  setting it, hides the migration card, and the deletion of the retired
+- `config/FeatureFlags.kt`, which holds the flag answers and, with nothing
+  setting them, hides the migration card and leaves Happy Cloud to the
+  build's default and the phone's override (`AppGraph` passes
+  `happy-cloud-onboarding` to `HappyCloudSetting.remote`), and the deletion of the retired
   `feature-flags` prefs in `AppGraph`.
 - `DataStorageScreen`'s `analytics` and `onAnalytics` parameters, its
   `DataStorageTags.ANALYTICS*` tags, and the `settings_analytics_not_saved`

@@ -16,6 +16,7 @@
     <string name="start_install_download">Descárgalo desde %1$s</string>
     <string name="start_cloud">Usar Happy Cloud</string>
     <string name="start_toggle_computer">Mi ordenador</string>
+    <string name="start_cloud_turned_on">Happy Cloud está activado</string>
     <string name="start_cloud_action">Inicia sesión en Happy\u00A0Cloud</string>
     <string name="start_computer_action">Vincular mi ordenador</string>
     <string name="start_close">Cerrar</string>

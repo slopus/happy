@@ -62,6 +62,7 @@ fun ConnectToggle(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val dark = HappyTheme.colors.dark
     val ink = if (dark) StartSpec.darkText else StartSpec.lightText
@@ -101,7 +102,7 @@ fun ConnectToggle(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(track)
-                        .selectable(selected = chosen, role = Role.RadioButton) {
+                        .selectable(selected = chosen, enabled = enabled, role = Role.RadioButton) {
                             if (!chosen) {
                                 haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                 onSelect(index)

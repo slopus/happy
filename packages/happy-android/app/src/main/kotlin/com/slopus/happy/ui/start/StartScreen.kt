@@ -1,7 +1,9 @@
 package com.slopus.happy.ui.start
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,6 +39,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -54,6 +62,7 @@ import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.connection.CloudSlides
 import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.onboarding.GetHelpAlert
+import com.slopus.happy.ui.settings.MultiClick
 import com.slopus.happy.ui.theme.HappyTheme
 
 object StartTags {
@@ -133,12 +142,19 @@ object StartSpec {
  *                  ([ComputerSlides]), each keeping the other's words' room
  *                  so the toggle moves nothing
  *   toggle         [ConnectToggle], as wide as Start, 16 over it; only
- *                  while Happy Cloud is offered ([cloudOffered])
+ *                  while Happy Cloud is offered ([cloudOffered]). Where it
+ *                  can arrive ([onTurnOnCloud]) its place and the words'
+ *                  room are kept while it is hidden, so it fades in and
+ *                  nothing else moves
  *   Start          centred across, as wide as its label (at least 280),
  *                  48 above the bottom inset: Sign in to Happy Cloud or
  *                  Pair my computer, [onStart] with the way chosen
  *
- * A tap on the toggle only chooses; Start moves on. If it all outgrows the
+ * A tap on the toggle only chooses; Start moves on. While Happy Cloud isn't
+ * offered, ten taps on the screen, each within two seconds of the last
+ * (Settings › Version's [MultiClick]), call [onTurnOnCloud]: a haptic and a
+ * toast confirm, and the toggle fades in on My computer. A tap on a control
+ * doesn't count; once the toggle shows, the taps do nothing more. If it all outgrows the
  * window (large text, a phone on its side) it scrolls, 16 kept above and
  * below the slides.
  */
@@ -150,11 +166,28 @@ fun StartScreen(
     cloudOffered: Boolean = false,
     initialWay: StartWay = StartWay.Cloud,
     onClose: (() -> Unit)? = null,
+    onTurnOnCloud: (() -> Unit)? = null,
 ) {
     val dark = HappyTheme.colors.dark
     val tint = if (dark) StartSpec.darkText else StartSpec.lightText
-    var chosen by rememberSaveable { mutableStateOf(initialWay) }
+    // Happy Cloud arriving later finds My computer chosen, so the slides stay.
+    var chosen by rememberSaveable { mutableStateOf(if (cloudOffered) initialWay else StartWay.Computer) }
     val way = if (cloudOffered) chosen else StartWay.Computer
+    // The toggle's place is kept wherever Happy Cloud can arrive.
+    val keepsToggle = cloudOffered || onTurnOnCloud != null
+    val toggleAlpha by animateFloatAsState(if (cloudOffered) 1f else 0f, tween(StartGallerySpec.CROSSFADE_MILLIS * 2), label = "toggle")
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val turnedOn = stringResource(R.string.start_cloud_turned_on)
+    val taps = remember { MultiClick(required = 10) }
+    val tapToTurnOn = if (cloudOffered || onTurnOnCloud == null) Modifier else Modifier.pointerInput(onTurnOnCloud) {
+        detectTapGestures {
+            if (!taps.click()) return@detectTapGestures
+            onTurnOnCloud()
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            android.widget.Toast.makeText(context, turnedOn, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     Box(modifier = modifier.fillMaxSize()) {
         GrainGradient(
             palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette,
@@ -165,6 +198,7 @@ fun StartScreen(
                 .fillMaxSize()
                 // Bars and cutout, never the keyboard: nothing here takes text, so a dialog's keyboard leaves it still.
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+                .then(tapToTurnOn)
                 .testTag(StartTags.CONTENT),
         ) {
             val viewport = maxHeight
@@ -200,7 +234,7 @@ fun StartScreen(
                         compact = compact,
                         slides = if (shown == StartWay.Cloud) CloudSlides else ComputerSlides,
                         room = when {
-                            !cloudOffered -> emptyList()
+                            !keepsToggle -> emptyList()
                             shown == StartWay.Cloud -> ComputerSlides
                             else -> CloudSlides
                         },
@@ -210,13 +244,16 @@ fun StartScreen(
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.height(StartGallerySpec.margin))
                 Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.bottomPadding)) {
-                    if (cloudOffered) {
+                    if (keepsToggle) {
+                        // Hidden, it keeps its place, unseen, unheard and untouchable.
+                        val hidden = if (cloudOffered) Modifier else Modifier.clearAndSetSemantics {}
                         ConnectToggle(
                             labels = listOf(stringResource(R.string.cloud_title), stringResource(R.string.start_toggle_computer)),
                             tags = listOf(StartTags.TOGGLE_CLOUD, StartTags.TOGGLE_COMPUTER),
                             selected = way.ordinal,
                             onSelect = { chosen = StartWay.entries[it] },
-                            modifier = Modifier.testTag(StartTags.TOGGLE),
+                            modifier = Modifier.testTag(StartTags.TOGGLE).then(hidden).alpha(toggleAlpha),
+                            enabled = cloudOffered,
                         )
                         Spacer(Modifier.height(ConnectToggleSpec.gap))
                     }

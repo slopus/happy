@@ -19,12 +19,21 @@ import UIKit
 /// ⋯ has the other self-hosted ways in. Where Happy Cloud isn't offered
 /// there is no toggle: the computer's slides and Pair my computer. There
 /// is no Create account: a computer's code or Happy Cloud makes one.
-/// `StartLayout` places it all.
+/// `StartLayout` places it all, keeping the toggle's place and both ways'
+/// words' room even while it is hidden, so Happy Cloud arriving moves
+/// nothing.
+///
+/// Happy Cloud arrives here while the screen shows: PostHog's
+/// `happy-cloud-onboarding` answering yes (`FeatureFlag.cloudOnboarding`),
+/// or ten taps on the screen, each within two seconds of the last, as
+/// Settings › Version's (`HappyCloud.turnOnFromStart`), which a haptic and
+/// VoiceOver confirm. The toggle fades in on My computer; once it shows the
+/// taps do nothing more.
 ///
 /// The palette is Android's: deep blue and violet over near-black in dark
 /// mode, their pale tints over lavender white in light; every colour behind
 /// the text keeps it at WCAG AA or better.
-final class StartViewController: UIViewController {
+final class StartViewController: UIViewController, UIGestureRecognizerDelegate {
     enum Colors {
         static let grain = GrainPalette(
             back: dynamic(0x06050F, 0xF4F2FF),
@@ -72,6 +81,12 @@ final class StartViewController: UIViewController {
     /// give the bar back to, and the new home came without it.
     private weak var hidingBar: UINavigationController?
     private var isShowing = false
+    /// Ten taps anywhere but a control turn Happy Cloud on.
+    private let taps = UITapGestureRecognizer()
+    private var tapCount = MultiClickCounter()
+    private var flagObservation: AccountsObservation?
+    /// Whether the toggle shows, as last laid out.
+    private var showsCloud = false
 
     init(context: AppContext, way: Way = .cloud) {
         self.context = context
@@ -105,7 +120,8 @@ final class StartViewController: UIViewController {
         computerGallery.accessibilityIdentifier = "start-computer-slides"
         scroll.addSubview(cloudGallery)
         scroll.addSubview(computerGallery)
-        toggle.isHidden = !offersCloud
+        showsCloud = offersCloud
+        toggle.isHidden = !showsCloud
         toggle.onChange = { [weak self] number in self?.choose(Way(rawValue: number) ?? .cloud) }
         scroll.addSubview(toggle)
         scroll.addSubview(start)
@@ -127,6 +143,11 @@ final class StartViewController: UIViewController {
         view.addSubview(close)
         toggle.choose(way.rawValue, animated: false)
         show(way, animated: false)
+        taps.addTarget(self, action: #selector(tapped))
+        taps.cancelsTouchesInView = false
+        taps.delegate = self
+        view.addGestureRecognizer(taps)
+        flagObservation = FeatureFlag.cloudOnboarding.observe { [weak self] in self?.updateOffer() }
         updateLogo()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateLogo() }
     }
@@ -164,11 +185,12 @@ final class StartViewController: UIViewController {
         let bounds = view.bounds
         let safeArea = LayoutInsets(view.safeAreaInsets)
         let button = start.layout(width: StartLayout.Metrics.buttonMinWidth).size
-        let toggleHeight = offersCloud ? toggle.sizeThatFits(.zero).height : 0
-        // Both ways' slides keep the room of the tallest words, so the
-        // toggle moves nothing.
+        // The toggle's place is kept while it is hidden, and both ways'
+        // slides keep the room of the tallest words, so neither the toggle
+        // nor Happy Cloud arriving moves anything.
+        let toggleHeight = toggle.sizeThatFits(.zero).height
         func layout(_ shown: StartGalleryView, _ other: StartGalleryView) -> StartLayout {
-            StartLayout(size: bounds.size, safeArea: safeArea, button: button, slides: shown.slides, room: offersCloud ? other.slides : [],
+            StartLayout(size: bounds.size, safeArea: safeArea, button: button, slides: shown.slides, room: other.slides,
                         dots: shown.dotsSize, toggle: toggleHeight)
         }
         let cloud = layout(cloudGallery, computerGallery)
@@ -216,6 +238,54 @@ final class StartViewController: UIViewController {
         }
         view.setNeedsLayout()
         UIAccessibility.post(notification: .layoutChanged, argument: nil)
+    }
+
+    /// Happy Cloud offered or not, as it is now: the toggle fades in, or
+    /// goes with the cloud's way if that was chosen. Nothing else moves.
+    private func updateOffer() {
+        guard isViewLoaded, offersCloud != showsCloud else { return }
+        showsCloud = offersCloud
+        if !showsCloud, way == .cloud {
+            toggle.choose(Way.computer.rawValue, animated: false)
+            choose(.computer)
+        }
+        if showsCloud {
+            toggle.alpha = 0
+            toggle.isHidden = false
+            LiquidMetalView.prepare()
+        }
+        let animated = !UIAccessibility.isReduceMotionEnabled
+        UIView.animate(withDuration: animated ? StartGalleryView.crossfade : 0, animations: {
+            self.toggle.alpha = self.showsCloud ? 1 : 0
+        }, completion: { _ in
+            self.toggle.isHidden = !self.showsCloud
+            self.toggle.alpha = 1
+        })
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+    }
+
+    /// A tap on the screen, not on a control: the tenth in a row turns
+    /// Happy Cloud on while it isn't offered.
+    @objc func tapped() {
+        guard !offersCloud, tapCount.click(at: Date()) else { return }
+        HappyCloud.turnOnFromStart()
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        updateOffer()
+        UIAccessibility.post(notification: .announcement, argument: Strings.Start.cloudTurnedOn)
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        var view = touch.view
+        while let current = view, current !== self.view {
+            if current is UIControl || current === toggle { return false }
+            view = current.superview
+        }
+        return true
+    }
+
+    /// The slides' own taps (a scene's replay) still count.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
     }
 
     /// The chosen way's next step: Happy Cloud's sign-in, or getting Happy

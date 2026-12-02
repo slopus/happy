@@ -144,11 +144,11 @@ final class SessionListViewController: UIViewController {
         nativeUpdateObservation = NativeUpdateCheck.shared.observe { [weak self] in
             self?.updateBanners()
         }
-        migrationFlagObservation = MigrationNoteFlag.shared.observe { [weak self] in
+        migrationFlagObservation = FeatureFlag.migrationNote.observe { [weak self] in
             self?.updateBanners()
         }
         // The card's flag, asked again each time the app comes back.
-        NotificationCenter.default.addObserver(self, selector: #selector(refreshMigrationFlag), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshFlags), name: UIApplication.didBecomeActiveNotification, object: nil)
         registerForTraitChanges([UITraitDisplayScale.self, UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
             self.requestTextEnvironment()
         }
@@ -191,7 +191,7 @@ final class SessionListViewController: UIViewController {
         // Asked once the settings say whether the person opted out.
         if !hasModel || next.analyticsOptOut != previous.analyticsOptOut {
             hasModel = true
-            refreshMigrationFlag()
+            refreshFlags()
         }
         if next.offline != previous.offline || next.hasServerAgent != previous.hasServerAgent || next.analyticsOptOut != previous.analyticsOptOut { updateBanners() }
         return changeset.touchedRows
@@ -248,11 +248,11 @@ final class SessionListViewController: UIViewController {
         var environment: HomeTextEnvironment
     }
 
-    /// The migration card's PostHog flag, for this install; never
+    /// PostHog's flags (the migration card's among them), for this install; never
     /// asked for someone who opted out of analytics, here or on this device.
-    @objc private func refreshMigrationFlag() {
+    @objc private func refreshFlags() {
         guard hasModel, context.account.session === session else { return }
-        Analytics.shared.refreshMigrationFlag(accountOptedOut: model.analyticsOptOut)
+        Analytics.shared.refreshFlags(accountOptedOut: model.analyticsOptOut)
     }
 
     /// HomeListHeader.tsx: the offline plaque, then the update banner,
@@ -272,7 +272,7 @@ final class SessionListViewController: UIViewController {
             migration: DesktopMigrationCard.path(
                 context.account,
                 serverAgent: model.hasServerAgent,
-                flag: MigrationNoteFlag.shared.isOn(optedOut: model.analyticsOptOut)
+                flag: FeatureFlag.migrationNote.isOn(optedOut: model.analyticsOptOut)
             )
         )
         guard state != bannerState else { return }

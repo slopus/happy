@@ -467,6 +467,7 @@ final class SignInRequiredTests: XCTestCase {
     /// Settings' Happy Cloud switch: until turned, the build's default (on
     /// in development and preview, off in the App Store app), with nothing
     /// kept; then what the person chose, in every build.
+    @MainActor
     func testHappyCloudIsOfferedByItsSwitch() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "HappyCloudSwitchTests"))
         defaults.removePersistentDomain(forName: "HappyCloudSwitchTests")
@@ -477,6 +478,34 @@ final class SignInRequiredTests: XCTestCase {
         XCTAssertEqual(AppVariant.allCases.filter { HappyCloud.isOffered(in: $0, defaults: defaults) }, AppVariant.allCases)
         HappyCloud.setOffered(false, defaults: defaults)
         XCTAssertEqual(AppVariant.allCases.filter { HappyCloud.isOffered(in: $0, defaults: defaults) }, [])
+    }
+
+    /// PostHog's `happy-cloud-onboarding` and the first screen's ten taps
+    /// offer it in the App Store app too; the switch's off wins over both,
+    /// and clears what the taps turned on.
+    @MainActor
+    func testHappyCloudIsOfferedByTheFlagOrTheTaps() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "HappyCloudFlagTests"))
+        defaults.removePersistentDomain(forName: "HappyCloudFlagTests")
+        defer { defaults.removePersistentDomain(forName: "HappyCloudFlagTests") }
+        let flag = FeatureFlag(key: FeatureFlag.cloudOnboardingKey)
+        XCTAssertFalse(HappyCloud.isOffered(in: .production, defaults: defaults, flag: flag))
+        flag.store(true)
+        XCTAssertFalse(HappyCloud.isOffered(in: .production, defaults: defaults, flag: flag), "a yes no one may ask for is off")
+        flag.isAnswering = true
+        XCTAssertTrue(HappyCloud.isOffered(in: .production, defaults: defaults, flag: flag))
+        XCTAssertNil(defaults.object(forKey: HappyCloud.offeredKey), "the flag keeps nothing")
+        flag.store(false)
+        XCTAssertFalse(HappyCloud.isOffered(in: .production, defaults: defaults, flag: flag))
+
+        HappyCloud.turnOnFromStart(defaults: defaults)
+        XCTAssertTrue(HappyCloud.isOffered(in: .production, defaults: defaults, flag: flag))
+        XCTAssertTrue(HappyCloud.isOffered(in: .production, defaults: defaults, flag: FeatureFlag(key: FeatureFlag.cloudOnboardingKey)), "kept past the launch")
+        HappyCloud.setOffered(false, defaults: defaults)
+        flag.store(true)
+        XCTAssertFalse(HappyCloud.isOffered(in: .production, defaults: defaults, flag: flag), "the switch's off wins")
+        HappyCloud.turnOnFromStart(defaults: defaults)
+        XCTAssertTrue(HappyCloud.isOffered(in: .production, defaults: defaults, flag: flag), "the taps turn it on again")
     }
 
     /// The account signs in at the accounts origin for an identity token

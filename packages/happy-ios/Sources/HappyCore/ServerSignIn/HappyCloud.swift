@@ -64,26 +64,38 @@ public enum HappyCloud {
                     refreshUrl: api + "/token", clientId: "happy", scope: "happy", resource: server + "/")
     }
 
-    /// Settings' Happy Cloud switch: whether the app shows Happy Cloud's
-    /// ways in (the Connect choice, from Start or the account menu). It
-    /// only hides them: a Cloud flow reached anyway (a server's Sign In, an
-    /// invite link, a settings link) opens and works, and signing out stays.
-    /// This phone's own, never an account's or a server's. An
-    /// override over the build's default (`isOfferedByDefault`), kept only
-    /// once the switch is turned, so a phone that never turns it follows
-    /// each build's default. Servers already on the phone keep working
-    /// either way.
-    public static func isOffered(in variant: AppVariant, defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: offeredKey) as? Bool ?? isOfferedByDefault(in: variant)
+    /// Whether the app shows Happy Cloud's ways in (the Connect choice,
+    /// from Start or the account menu). It only hides them: a Cloud flow
+    /// reached anyway (a server's Sign In, an invite link, a settings link)
+    /// opens and works, and signing out stays. Offered when any of these
+    /// says so: the build's default (`isOfferedByDefault`), PostHog's
+    /// `happy-cloud-onboarding` flag for this install (`flag`, in memory for
+    /// the launch, off while analytics is), or this phone's own override,
+    /// which ten taps on the first screen turn on (`turnOnFromStart`). Settings'
+    /// switch, in developer mode, writes that override either way, and its
+    /// off wins over the other two. Never an account's or a server's. Kept
+    /// only once the switch or the taps turn it, so a phone that never does
+    /// follows each build's default. Servers already on the phone keep
+    /// working either way.
+    @MainActor
+    public static func isOffered(in variant: AppVariant, defaults: UserDefaults = .standard, flag: FeatureFlag = .cloudOnboarding) -> Bool {
+        defaults.object(forKey: offeredKey) as? Bool ?? (isOfferedByDefault(in: variant) || flag.isOn(optedOut: false))
     }
 
     /// Until the switch is turned: on in development and preview builds,
     /// off in the App Store app.
     public static func isOfferedByDefault(in variant: AppVariant) -> Bool { variant != .production }
 
-    /// The switch's own change: the one place the override is written.
+    /// The switch's own change. Off also clears what the first screen's
+    /// taps turned on: they wrote the same override.
     public static func setOffered(_ on: Bool, defaults: UserDefaults = .standard) {
         defaults.set(on, forKey: offeredKey)
+    }
+
+    /// Ten taps on the first screen while Happy Cloud isn't offered: on
+    /// from now on, on this phone, until Settings' switch turns it off.
+    public static func turnOnFromStart(defaults: UserDefaults = .standard) {
+        setOffered(true, defaults: defaults)
     }
 
     static let offeredKey = "happy-cloud"

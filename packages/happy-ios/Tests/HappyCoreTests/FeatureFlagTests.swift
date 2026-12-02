@@ -2,13 +2,13 @@ import Foundation
 @testable import HappyCore
 import XCTest
 
-/// The migration card's flag as the core keeps it: an answer in memory,
+/// A PostHog flag as the core keeps it (the migration card's here): an answer in memory,
 /// which counts only while something may ask PostHog (the analytics
-/// module), so a build without analytics never shows the card.
+/// module), so in a build without analytics every flag is off.
 @MainActor
-final class MigrationNoteFlagTests: XCTestCase {
+final class FeatureFlagTests: XCTestCase {
     func testAYesCountsOnlyWhileSomethingAsks() {
-        let flag = MigrationNoteFlag()
+        let flag = FeatureFlag(key: FeatureFlag.migrationNoteKey)
         flag.store(true)
         XCTAssertFalse(flag.isOn(optedOut: false), "nothing asks, as in a build without analytics")
         flag.isAnswering = true
@@ -19,14 +19,14 @@ final class MigrationNoteFlagTests: XCTestCase {
     }
 
     func testAHarnessAnswerNeedsNoAsk() {
-        let flag = MigrationNoteFlag()
+        let flag = FeatureFlag(key: FeatureFlag.migrationNoteKey)
         flag.fixedAnswer = true
         XCTAssertTrue(flag.isOn(optedOut: false))
         XCTAssertFalse(flag.isOn(optedOut: true))
     }
 
     func testObserversHearAnAnswerAndTheAskGoingAway() {
-        let flag = MigrationNoteFlag()
+        let flag = FeatureFlag(key: FeatureFlag.migrationNoteKey)
         var heard = 0
         let observation = flag.observe { heard += 1 }
         flag.isAnswering = true

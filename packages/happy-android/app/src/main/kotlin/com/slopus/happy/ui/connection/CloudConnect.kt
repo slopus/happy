@@ -99,7 +99,8 @@ import kotlinx.serialization.Serializable
 /**
  * Happy Cloud's way in, provided at the app's root: Connect's choice (from the
  * first screen's Start or the account menu); null while
- * Settings' Happy Cloud switch is off ([com.slopus.happy.config.HappyCloudSetting])
+ * Happy Cloud isn't offered (the build, PostHog's flag, the first screen's taps
+ * and Settings' switch, [com.slopus.happy.config.HappyCloudSetting])
  * or the build has no Happy Cloud, and both are left out. The switch only hides
  * ways in (Kirill): a Cloud flow reached anyway (an invite link, a settings
  * link, a server's sign-in) opens and works.

@@ -58,9 +58,10 @@ public final class Analytics {
     public var now: () -> Date = Date.init
 
     private(set) var engine: AnalyticsEngine?
-    /// The migration card's flag, which only this module asks PostHog for.
-    var flag = MigrationNoteFlag.shared
-    private(set) var flagAsk: MigrationFlagAsk?
+    /// PostHog's flags (the migration card's, Happy Cloud's), which only
+    /// this module asks for.
+    var flags: [FeatureFlag] = FeatureFlag.all
+    private(set) var flagAsk: FeatureFlagAsk?
     var flagAsking: Task<Void, Never>?
     private var fixed: [String: JSONValue] = [:]
     private var opened = false
@@ -88,7 +89,7 @@ public final class Analytics {
         self.consent = consent
         guard let setup else { return }
         engine = AnalyticsEngine(destination: setup.destination, transport: setup.transport, storage: setup.storage)
-        flagAsk = setup.flagKey.map { MigrationFlagAsk(apiKey: $0, transport: setup.transport) }
+        flagAsk = setup.flagKey.map { FeatureFlagAsk(apiKey: $0, keys: flags.map(\.key), transport: setup.transport) }
         fixed = [
             "client": .word(AnalyticsEvent.AnalyticsClient.ios),
             "app_version": AnalyticsSchema.version(setup.appVersion).map(JSONValue.string) ?? .string("0.0.0"),
@@ -153,6 +154,8 @@ public final class Analytics {
             if consent.isSettled { recordOpened(cold: cold) } else { waitingOpen = cold }
         }
         if recording != nil { startTicker() }
+        // PostHog's flags, asked again each time the app comes back.
+        refreshFlags()
     }
 
     private func recordOpened(cold: Bool) {
@@ -201,7 +204,7 @@ public final class Analytics {
     func isCurrent(_ generation: Int) -> Bool { self.generation == generation && recording != nil }
 
     private func consentChanged() {
-        updateFlag()
+        updateFlags()
         guard let engine else { return }
         if consent.isOptedOut {
             stop(engine)
@@ -218,6 +221,9 @@ public final class Analytics {
         }
         // Back on while the app is in front: the flushes start again.
         if foreground { startTicker() }
+        // The flags, as soon as consent allows: the first screen reads
+        // Happy Cloud's before any account is open.
+        refreshFlags()
     }
 
     /// Opted out: the observers stop, everything handed on so far is
@@ -230,7 +236,7 @@ public final class Analytics {
         opening = [:]
         flagAsking?.cancel()
         flagAsking = nil
-        flag.store(nil)
+        for flag in flags { flag.store(nil) }
         Happenings.observe(nil)
         ConnectionWatch.shared.reset()
         generation += 1
