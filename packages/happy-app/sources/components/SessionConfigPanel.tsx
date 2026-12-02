@@ -808,6 +808,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             agentType: s.agentType,
             setAgentType: s.setAgentType,
             permissionMode: s.permissionMode,
+            permissionSelection: s.permissionSelection,
             setPermissionMode: s.setPermissionMode,
             modelMode: s.modelMode,
             useMagpie: s.useMagpie,
@@ -1163,6 +1164,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             resolveNewSessionModeSelection({
                 agent: selectedAgent,
                 permissionMode: draft.permissionMode,
+                permissionSelection: draft.permissionSelection,
                 modelMode: draft.modelMode,
                 effortLevel: draft.effortLevel,
                 modelSelection: useMagpie ? { agent: 'codex', defaultValue: resolveAgentDefaultConfig(agentDefaultOverrides, 'codex').modelMode } : draft.modelSelection,
@@ -1171,7 +1173,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                 modelOptions: modelModes,
                 effortMetadata: effectiveModelMetadata,
             })
-        ), [agentDefaultOverrides, draft.effortLevel, draft.modelMode, draft.modelSelection, draft.effortSelection, draft.permissionMode, effectiveModelMetadata, modelModes, selectedAgent, useMagpie]);
+        ), [agentDefaultOverrides, draft.effortLevel, draft.modelMode, draft.modelSelection, draft.effortSelection, draft.permissionMode, draft.permissionSelection, effectiveModelMetadata, modelModes, selectedAgent, useMagpie]);
 
         // CLI automatic is an explicit reset even after a concrete catalog arrives.
         const currentModel = selectedAgent === 'antigravity' && resolvedModeSelection.modelMode !== 'default'
@@ -1539,7 +1541,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             getSelection: () => ({
                 ...(explicitCodexMissing || antigravitySelectionUnavailable || (selectedAgent === 'claude' && draft.modelMode && !modelModes.some(model => model.key === draft.modelMode))
                     ? { modelUnavailable: true } : {}),
-                permissionKey: currentPermission?.key === 'default' ? undefined : currentPermission?.key,
+                permissionKey: currentPermission?.key,
                 modelKey: currentModelKey === 'default' ? undefined : currentModelKey,
                 effortKey: selectedAgent === 'antigravity' ? resolvedModeSelection.effortLevel : selectedAgent === 'codex' && !effectiveModelMetadata?.models?.length ? null
                     : selectedAgent === 'codex' && resolvedModeSelection.effortLevel === 'default' ? 'default'

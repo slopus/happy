@@ -119,6 +119,7 @@ vi.mock('react-native-unistyles', () => {
 });
 
 import { MessageComposer } from './MessageComposer';
+import { ComposerAgentAction } from './ComposerAgentAction';
 import { FileWorkspaceContext } from './fileWorkspace/context';
 
 describe('MessageComposer unified context entry', () => {
@@ -226,6 +227,16 @@ describe('MessageComposer unified context entry', () => {
         act(() => { sendButton.props.onPress(); newButton.props.onPress(); });
         expect(send).not.toHaveBeenCalled();
         expect(newSession).not.toHaveBeenCalled();
+    });
+    it.each(['in-chat', 'new-session'])('only animates the requested action while keeping both locked (%s)', sendingAction => {
+        mocks.platformOS = 'web';
+        mount({ mode: 'session', sessionId: 's', newSessionAgent: 'antigravity', onNewSession: vi.fn(), isSending: true, sendingAction });
+        const send = renderer.root.findByProps({ testID: 'message-composer-send-button' });
+        const create = renderer.root.findByProps({ testID: 'message-composer-new-session-button' });
+        expect(send.props.disabled).toBe(true); expect(create.props.disabled).toBe(true);
+        expect(send.findAllByType('ActivityIndicator')).toHaveLength(sendingAction === 'in-chat' ? 1 : 0);
+        const action = create.findByType(ComposerAgentAction);
+        expect(action.props.busy).toBe(sendingAction === 'new-session');
     });
     it('dismisses slash suggestions on outside and Escape without changing draft, and reopens after typing', () => {
         mocks.suggestions = [{ key: 'compact', text: '/compact', component: () => null }];

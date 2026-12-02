@@ -1,6 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
 
 describe('useNewSessionDraft', () => {
+    it('persists an explicit Antigravity confirmation choice and retains it across draft reconstruction', async () => {
+        vi.resetModules();
+        vi.doMock('@/sync/storage', () => ({ storage: { getState: () => ({ settings: { agentDefaultOverrides: {} } }) } }));
+        vi.doMock('@/sync/persistence', () => ({ loadNewSessionDraft: () => null, saveNewSessionDraft: vi.fn() }));
+        const { createNewSessionDraftStore } = await import('./useNewSessionDraft');
+        let saved: any;
+        const draft = createNewSessionDraftStore(null, value => { saved = value; });
+        draft.getState().setAgentType('antigravity');
+        draft.getState().setPermissionMode('default');
+        expect(saved).toMatchObject({ permissionMode: 'default', permissionSelection: { agent: 'antigravity', defaultValue: 'bypassPermissions' } });
+        const restored = createNewSessionDraftStore(saved, () => {});
+        expect(restored.getState().permissionSelection).toEqual(saved.permissionSelection);
+        restored.getState().setAgentType('codex');
+        expect(restored.getState().permissionSelection).toBeUndefined();
+    });
     it('restores model, effort and Fast together after leaving and recreating the screen', async () => {
         vi.resetModules();
         vi.doMock('@/sync/storage', () => ({ storage: { getState: () => ({ settings: { agentDefaultOverrides: {} } }) } }));

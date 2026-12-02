@@ -40,7 +40,7 @@ const codeAgentDefaults: Record<AgentKey, AgentDefaultConfig> = {
     codex: { permissionMode: 'yolo', modelMode: 'gpt-6.1-sol', effortLevel: 'medium' },
     gemini: { permissionMode: 'default', modelMode: 'gemini-2.5-pro', effortLevel: null },
     opencode: { permissionMode: 'default', modelMode: 'sub2api/gpt-5.5', effortLevel: null },
-    antigravity: { permissionMode: 'default', modelMode: 'default', effortLevel: null },
+    antigravity: { permissionMode: 'bypassPermissions', modelMode: 'default', effortLevel: null },
     openclaw: { permissionMode: 'default', modelMode: 'default', effortLevel: null },
 };
 

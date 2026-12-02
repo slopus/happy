@@ -33,7 +33,7 @@ const mocks = vi.hoisted(() => ({
     cliAvailability: { codex: true } as Record<string, boolean>,
     draftStore: null as any,
     configuredAgents: { mac: ['codex', 'claude'], 'other-mac': ['codex'] } as Record<string, string[]>,
-    agentDefaultOverrides: {} as Record<string, { modelMode?: string; effortLevel?: string }>,
+    agentDefaultOverrides: {} as Record<string, { permissionMode?: string; modelMode?: string; effortLevel?: string }>,
 }));
 
 vi.mock('./DesktopSettingsModal', () => ({ useDesktopSettingsModal: () => ({ openRoute: mocks.openSettingsRoute }) }));
@@ -156,9 +156,13 @@ vi.mock('@/hooks/useNewSessionDraft', async () => {
         setMachineId: (selectedMachineId: string) => set({ selectedMachineId }),
         setPath: mocks.setPath,
         setAgentType: (agentType: string) => {
-            if (agentType !== get().agentType) set({ agentType, modelSelection: undefined, effortSelection: undefined });
+            if (agentType !== get().agentType) set({ agentType, permissionSelection: undefined, modelSelection: undefined, effortSelection: undefined });
         },
-        setPermissionMode: (permissionMode: string) => { mocks.setPermissionMode(permissionMode); set({ permissionMode }); },
+        setPermissionMode: (permissionMode: string) => {
+            mocks.setPermissionMode(permissionMode);
+            const agent = get().agentType;
+            set({ permissionMode, permissionSelection: agent === 'antigravity' ? { agent, defaultValue: resolveAgentDefaultConfig(mocks.agentDefaultOverrides, agent).permissionMode } : undefined });
+        },
         setModelMode: (modelMode: string, useMagpie?: boolean) => {
             mocks.setModelMode(modelMode);
             const agent = get().agentType;
@@ -945,6 +949,7 @@ describe('SessionConfigPanel composer layout', () => {
     });
 
     it('resets a source Claude grant when the regular Agent picker creates an agy draft', async () => {
+        mocks.agentDefaultOverrides = { antigravity: { permissionMode: 'default' } };
         mocks.cliAvailability.claude = true;
         mocks.cliAvailability.antigravity = true;
         mocks.configuredAgents.mac = ['claude', 'antigravity'];
@@ -957,6 +962,7 @@ describe('SessionConfigPanel composer layout', () => {
     });
 
     it('also resets source permissions when machine availability automatically falls back to agy', async () => {
+        mocks.agentDefaultOverrides = { antigravity: { permissionMode: 'default' } };
         mocks.cliAvailability.antigravity = true;
         mocks.configuredAgents.mac = ['antigravity'];
         mocks.draftStore.setState({ agentType: 'claude', permissionMode: 'bypassPermissions', modelMode: 'default' });
@@ -966,6 +972,7 @@ describe('SessionConfigPanel composer layout', () => {
     });
 
     it('requires an explicit risk confirmation before a new agy draft can select full access', async () => {
+        mocks.agentDefaultOverrides = { antigravity: { permissionMode: 'default' } };
         mocks.cliAvailability.antigravity = true;
         mocks.configuredAgents.mac = ['antigravity'];
         mocks.draftStore.setState({ agentType: 'antigravity', permissionMode: 'default', modelMode: 'default' });
@@ -975,6 +982,21 @@ describe('SessionConfigPanel composer layout', () => {
         await act(async () => { await renderer.root.findByProps({ testID: 'session-composer-permission-option-full-access' }).props.onPress(); });
         expect(mocks.confirm).toHaveBeenCalledTimes(1);
         expect(mocks.draftStore.getState().permissionMode).toBe('default');
+    });
+
+    it('retains an explicit agy confirmation selection in the launch receipt and after remount', async () => {
+        mocks.cliAvailability.antigravity = true;
+        mocks.configuredAgents.mac = ['antigravity'];
+        mocks.draftStore.setState({ agentType: 'antigravity', permissionMode: 'default', modelMode: 'default' });
+        const ref = React.createRef<any>();
+        await act(async () => { renderer = TestRenderer.create(<SessionConfigPanel ref={ref} layout="composer" />); });
+        expect(ref.current.getSelection().permissionKey).toBe('bypassPermissions');
+        act(() => renderer.root.findByProps({ testID: 'session-composer-permission-trigger' }).props.onPress());
+        await act(async () => { await renderer.root.findByProps({ testID: 'session-composer-permission-option-confirm' }).props.onPress(); });
+        expect(ref.current.getSelection().permissionKey).toBe('default');
+        act(() => renderer.unmount());
+        await act(async () => { renderer = TestRenderer.create(<SessionConfigPanel ref={ref} layout="composer" />); });
+        expect(ref.current.getSelection().permissionKey).toBe('default');
     });
 
     it('scopes both the picker and send selection to the machine account binding', async () => {

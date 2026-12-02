@@ -26,6 +26,7 @@ export interface NewSessionDraftState {
     modelMode: string;
     useMagpie?: boolean;
     effortLevel: string | null;
+    permissionSelection?: DraftModeSelection;
     modelSelection?: DraftModeSelection;
     effortSelection?: DraftModeSelection;
     fastMode: boolean;
@@ -55,6 +56,7 @@ export function newSessionDraftSnapshot(state: NewSessionDraftState): NewSession
         modelMode: state.modelMode,
         useMagpie: state.useMagpie,
         effortLevel: state.effortLevel,
+        permissionSelection: state.permissionSelection,
         modelSelection: state.modelSelection,
         effortSelection: state.effortSelection,
         fastMode: state.fastMode,
@@ -77,6 +79,7 @@ export function createNewSessionDraftStore(initial: NewSessionDraft | null, save
     modelMode: initial?.modelMode ?? 'default',
     useMagpie: initial?.useMagpie,
     effortLevel: initial?.effortLevel ?? null,
+    permissionSelection: initial?.permissionSelection,
     modelSelection: initial?.modelSelection,
     effortSelection: initial?.effortSelection,
     fastMode: initial?.fastMode ?? false,
@@ -88,10 +91,17 @@ export function createNewSessionDraftStore(initial: NewSessionDraft | null, save
         ...(id !== get().selectedMachineId && get().useMagpie ? { useMagpie: undefined, modelMode: 'default', modelSelection: undefined, fastMode: false } : {}) }); persist(get()); },
     setPath: (path) => { set({ selectedPath: path, worktreeKey: null }); persist(get()); },
     setAgentType: (agent) => {
-        if (agent !== get().agentType) set({ agentType: agent, modelSelection: undefined, effortSelection: undefined, useMagpie: undefined });
+        if (agent !== get().agentType) set({ agentType: agent, permissionSelection: undefined, modelSelection: undefined, effortSelection: undefined, useMagpie: undefined });
         persist(get());
     },
-    setPermissionMode: (mode) => { set({ permissionMode: mode }); persist(get()); },
+    setPermissionMode: (mode) => {
+        const agent = get().agentType;
+        const defaults = resolveAgentDefaultConfig(storage.getState().settings.agentDefaultOverrides, agent);
+        // Antigravity's literal `default` is a confirmation policy, while a
+        // legacy unmarked draft still means follow the configured default.
+        set({ permissionMode: mode, permissionSelection: agent === 'antigravity' ? { agent, defaultValue: defaults.permissionMode } : undefined });
+        persist(get());
+    },
     setModelMode: (mode, useMagpie) => {
         const agent = get().agentType;
         const defaults = resolveAgentDefaultConfig(storage.getState().settings.agentDefaultOverrides, agent);

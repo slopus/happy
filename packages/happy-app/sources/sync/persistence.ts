@@ -41,6 +41,7 @@ export interface NewSessionDraft {
     useMagpie?: boolean;
     effortLevel: string | null;
     /** Only explicit choices carry a default snapshot; legacy values follow current defaults. */
+    permissionSelection?: DraftModeSelection;
     modelSelection?: DraftModeSelection;
     effortSelection?: DraftModeSelection;
     fastMode?: boolean;
@@ -355,6 +356,7 @@ export function loadNewSessionDraft(): NewSessionDraft | null {
             ...(agentType === 'codex' && parsed.useMagpie === true ? { useMagpie: true } : {}),
             effortLevel,
             ...(readDraftModeSelection(parsed.modelSelection) ? { modelSelection: readDraftModeSelection(parsed.modelSelection)! } : {}),
+            ...(readDraftModeSelection(parsed.permissionSelection) ? { permissionSelection: readDraftModeSelection(parsed.permissionSelection)! } : {}),
             ...(readDraftModeSelection(parsed.effortSelection) ? { effortSelection: readDraftModeSelection(parsed.effortSelection)! } : {}),
             fastMode: parsed.fastMode === true,
             sessionType,

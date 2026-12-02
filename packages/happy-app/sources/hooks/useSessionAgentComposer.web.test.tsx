@@ -25,6 +25,17 @@ function mount(source = session) { act(() => { renderer = TestRenderer.create(<H
 function Harness({ source }: any) { value = useSessionAgentComposer({ session: source, base, readSubmission: () => ({ ...mocks.submissionContext, prompt: mocks.prompt, images: mocks.images, onQueued: mocks.queued }), flushDraft: mocks.flush });return null; }
 beforeEach(() => { renderer?.unmount(); vi.clearAllMocks(); mocks.spawn.mockReset(); mocks.preserve.mockReset(); mocks.recoveryAccepted.mockReset(); mocks.recoveryFailed.mockReset(); mocks.sending=false;mocks.hydrationError=null;mocks.images=[];mocks.sessions=[];mocks.bindings=[];mocks.magpieCatalog=null;mocks.prompt='keep this draft';mocks.submissionContext={};mocks.settings.agentDefaultOverrides={};mocks.spawn.mockResolvedValue(true); mocks.recoveryAccepted.mockResolvedValue(true); mocks.preserve.mockResolvedValue({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); });
 describe('Web composer Agent staging', () => {
+ it.each([true, false])('shows only the active destination as busy (inChat=%s)', async inChat => {
+  let release!: () => void;
+  mocks.spawn.mockImplementationOnce(() => new Promise<boolean>(resolve => { release = () => resolve(true); }));
+  mount(); act(() => value.modeSelector.agentSwitcher.onSelect('claude'));
+  let operation!: Promise<boolean>;
+  await act(async () => { operation = inChat ? value.submitInChat() : value.submitNewSession(); });
+  expect(value.sending).toBe(true);
+  expect(value.sendingAction).toBe(inChat ? 'in-chat' : 'new-session');
+  await act(async () => { release(); await operation; });
+  expect(value.sendingAction).toBeNull(); expect(value.sending).toBe(false);
+ });
  it('persists the full manual recovery snapshot and never starts a switch after its source remounts while storage is pending', async () => {
   let release!: (receipt: any) => void;
   mocks.preserve.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
@@ -224,10 +235,11 @@ describe('Web composer Agent staging', () => {
    mount();
    act(() => value.modeSelector.agentSwitcher.onSelect('antigravity'));
    expect(value.pendingAgent).toBe('antigravity');
+   expect(value.permissionSelector.currentMode).toBe('bypassPermissions');
    expect(value.modeSelector.modelOptions.map((model: any) => model.key)).toEqual(['gemini-4-neon']);
    await act(async () => value.submit());
    expect(mocks.spawn).toHaveBeenCalledWith(expect.objectContaining({ agent: 'antigravity',
-    modelMode: 'gemini-4-neon', continuationSourceSessionId: 's' }), false, expect.any(Function));
+    permissionMode: 'bypassPermissions', modelMode: 'gemini-4-neon', continuationSourceSessionId: 's' }), false, expect.any(Function));
    expect(mocks.update).not.toHaveBeenCalled();
   } finally { mocks.settings.codingAgentMachines = configured; }
  });

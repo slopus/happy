@@ -3,6 +3,7 @@ import { useRoleConfigurationReturn } from '@/hooks/useRoleConfigurationReturn';
 import { RoleConfigurationReturnButton } from '@/components/delegation/RoleConfigurationReturnButton';
 import { getConversationSessionChain, hasConversationClaim, resolveConversationRootSessionId, resolveConversationSessionId } from '@/sync/conversationSession';
 import { recoverConversationSwitch, repairCommittedConversationMembership } from '@/sync/conversationSwitch';
+import { isConversationSwitchActive, subscribeConversationSwitchActivity } from '@/sync/conversationSwitchActivity';
 import { useAgyConfig } from '@/hooks/useAgyConfig';
 import { useSessionAttachmentDraft } from '@/hooks/useSessionAttachmentDraft';
 import { useSessionAgentComposer } from '@/hooks/useSessionAgentComposer';
@@ -651,6 +652,8 @@ export const SessionView = React.memo((props: SessionViewProps) => {
     const [failed, setFailed] = React.useState(false);
     const [retry, setRetry] = React.useState(0);
     const [recovering, setRecovering] = React.useState(false);
+    const switchActive = React.useSyncExternalStore(subscribeConversationSwitchActivity,
+        () => isConversationSwitchActive(rootId, root?.metadata?.conversationSwitch?.sourceSessionId ?? ''), () => false);
     const [validation, setValidation] = React.useState<{ rootId: string; loading: boolean }>({ rootId: '', loading: false });
     const inFlight = React.useRef<string | null>(null);
     const generation = React.useRef(0);
@@ -700,6 +703,7 @@ export const SessionView = React.memo((props: SessionViewProps) => {
     if (session && isRetiredSession(session)) return <Redirect href="/bots" />;
     const pending = root?.metadata?.conversationSwitch;
     const retrySwitch = async () => {
+        if (recovering || isConversationSwitchActive(rootId, pending?.sourceSessionId ?? '')) return;
         setRecovering(true);
         try { await recoverConversationSwitch(rootId); }
         catch (error) { Modal.alert(t('common.error'), error instanceof Error ? error.message : t('common.retry')); }
@@ -716,21 +720,28 @@ export const SessionView = React.memo((props: SessionViewProps) => {
         </View>
     );
     const effectiveId = currentId ?? props.id;
-    const contentProps = { ...props, id: effectiveId, conversationSessionIds: chain ?? [effectiveId] };
+    const conversationNotice = pending ? <CenteredInputWidth horizontalPadding={16}>
+        <View testID="conversation-switch-pending" accessibilityLiveRegion="polite"
+            style={{ marginVertical: 8, padding: 10, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: theme.colors.surface }}>
+            {(switchActive || recovering) && <ActivityIndicator size="small" color={theme.colors.textSecondary} />}
+            <Text style={{ color: theme.colors.textSecondary, flex: 1, fontSize: 13, lineHeight: 20 }}>{t('session.agentSwitchPending')}</Text>
+            {!switchActive && <Pressable accessibilityRole="button" accessibilityLabel={t('common.retry')}
+                accessibilityState={{ disabled: recovering, busy: recovering }} disabled={recovering} onPress={() => { void retrySwitch(); }}
+                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ paddingHorizontal: 10, paddingVertical: 6,
+                    borderRadius: 8, backgroundColor: pressed || hovered ? theme.colors.surfacePressed : theme.colors.surface })}>
+                <Text style={{ color: theme.colors.textLink, fontSize: 13 }}>{t('common.retry')}</Text>
+            </Pressable>}
+        </View>
+    </CenteredInputWidth> : null;
+    const contentProps = { ...props, id: effectiveId, conversationSessionIds: chain ?? [effectiveId], conversationNotice };
     return <View testID={`session-route-${effectiveId}`} style={{ flex: 1 }}>
-        {pending && <View testID="conversation-switch-pending" style={{ padding: 12, flexDirection: 'row', gap: 12, backgroundColor: theme.colors.surface }}>
-            <Text style={{ color: theme.colors.textSecondary, flex: 1 }}>{t('session.agentSwitchPending')}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('common.retry')} disabled={recovering} onPress={() => { void retrySwitch(); }}>
-                <Text style={{ color: theme.colors.text }}>{t('common.retry')}</Text>
-            </Pressable>
-        </View>}
         <SubagentInspectorProvider sessionId={effectiveId}>
             {props.embedded ? <SessionViewContent key={effectiveId} {...contentProps} /> : <SessionFileWorkspaceProvider sessionId={effectiveId}><SessionViewContent key={effectiveId} {...contentProps} /></SessionFileWorkspaceProvider>}
         </SubagentInspectorProvider>
     </View>;
 });
 
-type SessionViewContentProps = SessionViewProps & { conversationSessionIds: readonly string[] };
+type SessionViewContentProps = SessionViewProps & { conversationSessionIds: readonly string[]; conversationNotice?: React.ReactNode };
 
 const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const sessionId = props.id;
@@ -1481,6 +1492,9 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
 
             {/* Content based on state */}
             <View nativeID={`session-route-${sessionId}`} testID="session-content" style={{ flex: 1, minHeight: 0, paddingTop: showSessionHeader ? safeArea.top + headerHeight + fileHeaderTopInset : 0 }}>
+                <DesktopReadingWidthContext.Provider value={props.fullWidth ? desktopMainWidth || layout.maxWidth : dreamskin ? desktopReadingWidth : layout.maxWidth}>
+                    {props.conversationNotice}
+                </DesktopReadingWidthContext.Provider>
                 {!hideEmbeddedHeader && !taskConversation && !showSessionHeader && (goalParentAction || workspaceLink) && <View testID="goal-board-parent-floating-action" pointerEvents="box-none"
                     style={{ position: 'absolute', top: safeArea.top + 8, right: safeArea.right + 8, zIndex: 2, flexDirection: 'row', gap: 4 }}>
                     {goalParentAction}{workspaceLink}
@@ -2395,6 +2409,7 @@ function SessionViewLoaded({
             onNewSession={agentComposer?.pendingAgent ? () => { void agentComposer.submitNewSession(); } : undefined}
             newSessionAgent={agentComposer?.pendingAgent}
             isSending={agentComposer?.sending}
+            sendingAction={agentComposer?.sendingAction}
             isSendDisabled={agyConfig.busy || Boolean(agentComposer?.pendingAgent && agentComposer.disabled)}
             onQueue={!agentComposer?.pendingAgent && isTaskRunning ? handleSend : undefined}
             sendLabel={agentComposer?.pendingAgent ? t('agentInput.switchInConversation') : isTaskRunning ? t('messageQueue.enqueueSend') : undefined}

@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error react-test-renderer does not publish declarations.
 import TestRenderer from 'react-test-renderer';
 import { SessionView } from './SessionView';
+import { beginConversationSwitchActivity } from '@/sync/conversationSwitchActivity';
 import { messageStagingQueue } from '@/sync/messageStagingQueueRuntime';
 import { initializeMessageStagingPersistence } from '@/sync/messageStagingQueuePersistence';
 import { Modal } from '@/modal';
@@ -1140,6 +1141,24 @@ describe('SessionView deep-link hydration', () => {
             expect(renderer.root.findByType('MessageComposer').props.sessionId).toBe('agent-c');
             expect(mocks.openSession.mock.calls.some(call => call[0] === 'root')).toBe(false);
         } finally { act(() => renderer?.unmount()); }
+    });
+    it('keeps switch feedback inside the main column and offers recovery only after the local operation settles', async () => {
+        mocks.messagesLoaded = true;
+        mocks.session = { id: 'root', seq: 1, active: true, activeAt: 10, createdAt: 1, updatedAt: 10,
+            metadataVersion: 1, agentState: null, agentStateVersion: 0, thinking: false, thinkingAt: 0,
+            metadata: { path: '/test', machineId: 'machine', host: 'test',
+                conversationSwitch: { id: 'request', sourceSessionId: 'root' } } };
+        const finish = beginConversationSwitchActivity('root', 'root');
+        let renderer: any;
+        try {
+            await act(async () => { renderer = TestRenderer.create(<SessionView id="root" />); });
+            const content = renderer.root.findByProps({ testID: 'session-content' });
+            const notice = content.findByProps({ testID: 'conversation-switch-pending' });
+            expect(notice.findAllByType('Pressable').some((button: any) => button.props.accessibilityLabel === 'common.retry')).toBe(false);
+            act(() => finish());
+            expect(content.findByProps({ testID: 'conversation-switch-pending' })
+                .findAllByType('Pressable').some((button: any) => button.props.accessibilityLabel === 'common.retry')).toBe(true);
+        } finally { finish(); act(() => renderer?.unmount()); }
     });
     function strippedConversation() {
         const base = { seq: 1, active: true, activeAt: 10, createdAt: 1, updatedAt: 10, metadataVersion: 1, agentState: null, agentStateVersion: 0, thinking: false, thinkingAt: 0 };

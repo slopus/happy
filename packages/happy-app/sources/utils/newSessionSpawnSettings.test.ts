@@ -3,6 +3,11 @@ import { resolveNewSessionSpawnSettings } from './newSessionSpawnSettings';
 import { resolveMessageModeMeta } from '@/sync/messageMeta';
 
 describe('resolveNewSessionSpawnSettings', () => {
+    it('passes the literal confirmation mode from the live selector instead of replacing it with full access', () => {
+        expect(resolveNewSessionSpawnSettings({ draftWorktreeKey: null,
+            resolvedModes: { permissionMode: 'bypassPermissions' },
+            liveSelection: { permissionKey: 'default', worktreeKey: '__none__', fastMode: false } }).permissionMode).toBe('default');
+    });
     it('preserves a live default model and its native connection instead of restoring a stale draft', () => {
         expect(resolveNewSessionSpawnSettings({ draftWorktreeKey: null,
             resolvedModes: { modelMode: 'deepseek/DeepSeek-V4.1-Flash' },

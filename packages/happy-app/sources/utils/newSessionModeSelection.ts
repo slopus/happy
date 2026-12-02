@@ -101,6 +101,7 @@ export function resolveNewSessionModeSelection(args: {
     modelMode: string | null | undefined;
     effortLevel: string | null | undefined;
     agentDefaultOverrides: AgentDefaultOverrides | null | undefined;
+    permissionSelection?: DraftModeSelection;
     modelSelection?: DraftModeSelection;
     effortSelection?: DraftModeSelection;
     modelOptions?: ModeOption[];
@@ -118,14 +119,16 @@ export function resolveNewSessionModeSelection(args: {
     const draftModel = explicitModel ? modelMode : null;
     const draftEffort = explicitEffort ? effortLevel : null;
     const permissionOptions = getKnownPermissionModes(agent, identityTranslate);
+    const explicitPermission = args.permissionSelection?.agent === agent
+        && args.permissionSelection.defaultValue === effectiveDefaults.permissionMode;
     const modelOptions = args.modelOptions ?? getHardcodedModelModes(agent, identityTranslate);
 
     const resolvedPermissionMode = resolveSelectionKey({
         draftKey: permissionMode,
         fallbackKey: effectiveDefaults.permissionMode,
         codeDefaultKey: codeDefaults.permissionMode,
-        followDraftKeys: ['default'],
-        followCodeDefault: true,
+        followDraftKeys: explicitPermission ? [] : ['default'],
+        followCodeDefault: !explicitPermission,
         options: permissionOptions,
     });
 

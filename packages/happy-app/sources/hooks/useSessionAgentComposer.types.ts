@@ -12,6 +12,7 @@ export type SessionAgentComposer = {
     permissionSelector?: import("@/hooks/useSessionTaskPermission").SessionTaskPermissionController;
     pendingAgent: string | null;
     sending: boolean;
+    sendingAction: 'in-chat' | 'new-session' | null;
     disabled: boolean;
     submit: () => Promise<boolean>;
     submitInChat: () => Promise<boolean>;

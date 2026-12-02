@@ -18,6 +18,7 @@ import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import type { Metadata } from '@/sync/storageTypes';
 import type { SessionAgentComposerArgs, SessionAgentComposer } from './useSessionAgentComposer.types';
 import { preserveConversationSwitchDraft } from '@/sync/messageStagingQueueRuntime';
+import { beginConversationSwitchActivity } from '@/sync/conversationSwitchActivity';
 
 const agents: { key: NewSessionAgentType; label: string }[] = [
     { key: 'codex', label: 'Codex' }, { key: 'claude', label: 'Claude Code' },
@@ -96,6 +97,7 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
     const spawn = useSpawnSession();
     const attemptRef = React.useRef<object | null>(null);
     const [preparing, setPreparing] = React.useState(false);
+    const [sendingAction, setSendingAction] = React.useState<'in-chat' | 'new-session' | null>(null);
     const lifecycle = React.useRef({ scope, mounted: true });
     if (lifecycle.current.scope !== scope) lifecycle.current = { scope, mounted: true };
     React.useEffect(() => {
@@ -118,6 +120,10 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
         const owner = lifecycle.current;
         attemptRef.current = attempt;
         setPreparing(true);
+        setSendingAction(continueInCurrentConversation ? 'in-chat' : 'new-session');
+        const finishActivity = continueInCurrentConversation
+            ? beginConversationSwitchActivity(session.metadata?.conversationRootSessionId ?? session.id, session.id)
+            : () => {};
         let recovery: Awaited<ReturnType<typeof preserveConversationSwitchDraft>> | undefined;
         let acknowledged = false;
         try {
@@ -164,11 +170,12 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
                 if (currentOwner) await submission.onQueued?.();
             } : args.flushDraft);
         } finally {
+            finishActivity();
             if (recovery && !acknowledged) {
                 try { await recovery.failed(); } catch { /* A restored pending copy stays manual. */ }
             }
             if (attemptRef.current === attempt) attemptRef.current = null;
-            if (owner.mounted && lifecycle.current === owner) setPreparing(false);
+            if (owner.mounted && lifecycle.current === owner) { setPreparing(false); setSendingAction(null); }
         }
     };
     const submitInChat = () => submitWithDestination(true);
@@ -230,7 +237,7 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
             base.onModelChange(key);
         }
     };
-    return { pendingAgent: pending ? selected : null, sending: preparing || spawn.sending, disabled,
+    return { pendingAgent: pending ? selected : null, sending: preparing || spawn.sending, sendingAction, disabled,
         submit: submitNewSession,
         submitInChat,
         submitNewSession,

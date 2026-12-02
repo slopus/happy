@@ -675,6 +675,7 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
         const resolvedModes = resolveNewSessionModeSelection({
             agent: spawnAgent,
             permissionMode: draft.permissionMode,
+            permissionSelection: draft.permissionSelection,
             modelMode: draft.modelMode,
             effortLevel: draft.effortLevel,
             modelSelection: draft.modelSelection,

@@ -116,6 +116,7 @@ interface MessageComposerProps {
     blockSend?: boolean;
     isSendDisabled?: boolean;
     isSending?: boolean;
+    sendingAction?: 'in-chat' | 'new-session' | null;
     minHeight?: number;
     zenMode?: boolean;
     /** Optional controls rendered at the leading edge of the composer's footer. */
@@ -560,6 +561,8 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
         hasPayload,
     });
     const isAbortAction = primaryAction === 'abort';
+    const sendingNewSession = Boolean(props.isSending && props.sendingAction === 'new-session');
+    const sendingMessage = Boolean(props.isSending && !sendingNewSession);
     const canPressSendButton = !props.isSending
         && !props.isSendDisabled
         && !isSendBlocked
@@ -1154,7 +1157,7 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
                                         style={[
                                             styles.sendButton,
                                             hoveredAction === 'new-session' && styles.sendButtonHovered,
-                                            !props.isSending && !props.isSendDisabled && !isSendBlocked
+                                            (sendingNewSession || (!props.isSending && !props.isSendDisabled && !isSendBlocked))
                                                 ? styles.sendButtonActive : styles.sendButtonInactive,
                                             getComposerAgentActionStyle(props.newSessionAgent, t('sidebar.newSession')),
                                         ]}
@@ -1172,7 +1175,8 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
                                             disabled={Boolean(props.isSending || props.isSendDisabled || isSendBlocked)}
                                             style={({ pressed }) => ({ width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1 })}
                                         >
-                                            <ComposerAgentAction agent={props.newSessionAgent} label={t('sidebar.newSession')} busy={props.isSending}
+                                            <ComposerAgentAction agent={props.newSessionAgent} label={t('sidebar.newSession')} busy={sendingNewSession}
+                                                color={theme.colors.button.composer.tint}
                                                 fallback={<ActivityIndicator size="small" color={theme.colors.button.composer.tint} />} />
                                             <ComposerTooltip testID="composer-new-session-tooltip" label={t('sidebar.newSession')} visible={hoveredAction === 'new-session' || focusedAction === 'new-session'} />
                                         </Pressable>
@@ -1186,7 +1190,7 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
                                     style={[
                                         styles.sendButton,
                                         hoveredAction === 'send' && styles.sendButtonHovered,
-                                        (isAbortAction || isAbortConfirmationArmed || canPressSendButton || props.isSending)
+                                        (isAbortAction || isAbortConfirmationArmed || canPressSendButton || sendingMessage)
                                             ? styles.sendButtonActive
                                             : styles.sendButtonInactive,
                                     ]}
@@ -1224,7 +1228,7 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
                                             : !canPressSendButton}
                                     >
                                         {((isAbortAction || isAbortConfirmationArmed) && isAborting)
-                                            || (!isAbortAction && !isAbortConfirmationArmed && props.isSending) ? (
+                                            || (!isAbortAction && !isAbortConfirmationArmed && sendingMessage) ? (
                                             <ActivityIndicator
                                                 size="small"
                                                 color={theme.colors.button.composer.tint}

@@ -8,6 +8,7 @@ import { sessionUpdateMetadata } from './ops';
 import { assertPortableContextSourceScope, buildPortableContextPreview } from './portableContext';
 import type { Metadata } from './storageTypes';
 import { hasConversationClaim, resolveConversationRootSessionId } from './conversationSession';
+import { uploadPortableContextChunks } from './uploadPortableContextChunks';
 
 export { assertPortableContextSourceScope, buildPortableContextPreview } from './portableContext';
 export type PreparedSessionContinuationContext = {
@@ -147,15 +148,12 @@ export async function attachSessionContinuationContext(targetId: string, sourceI
     await awaitPortableContextCapability(targetId, assertCurrent);
     const text = JSON.stringify(prepared.archive);
     const snapshotId = prepared.archive.snapshot.id;
-    const chunks = Math.ceil(text.length / 48000);
-    for (let index = 0; index < chunks; index++) {
-        assertCurrent();
+    const chunks = await uploadPortableContextChunks(text, async (index, chunk) => {
         const result = await apiSocket.sessionRPC<{ success: boolean }, object>(targetId, 'portable-context-upload', {
-            action: 'append', snapshotId, index, chunk: text.slice(index * 48000, (index + 1) * 48000),
+            action: 'append', snapshotId, index, chunk,
         });
-        assertCurrent();
         if (!result?.success) throw new Error('portable-context-upload-failed');
-    }
+    }, assertCurrent);
     const result = await apiSocket.sessionRPC<{ success: boolean; descriptor?: PortableContextDescriptor }, object>(targetId, 'portable-context-upload', {
         action: 'commit', snapshotId, chunks, sha256: prepared.sha256,
     });

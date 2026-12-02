@@ -29,6 +29,7 @@ describe('retired new-session drafts', () => {
         const draft = { input: 'coding draft', selectedMachineId: 'machine', selectedPath: '/saved', agentType,
             permissionMode: 'yolo', modelMode: 'gpt-6.1-sol', effortLevel: 'high', fastMode: false,
             modelSelection: { agent: agentType, defaultValue: 'gpt-6-astra' },
+            permissionSelection: { agent: agentType, defaultValue: 'bypassPermissions' },
             effortSelection: { agent: agentType, defaultValue: 'ultra' },
             sessionType: 'simple' as const, worktreeKey: null, updatedAt: 1 };
         saveNewSessionDraft(draft);
