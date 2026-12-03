@@ -37,7 +37,27 @@ function concat(iv: Uint8Array, ciphertextWithTag: ArrayBuffer): Uint8Array {
 }
 
 function split(bundle: Uint8Array): { iv: Uint8Array; ciphertext: Uint8Array } {
-    return { iv: bundle.slice(0, IV_LEN), ciphertext: bundle.slice(IV_LEN) };
+    return { iv: bundle.subarray(0, IV_LEN), ciphertext: bundle.subarray(IV_LEN) };
+}
+
+/** Keep the imported key scoped to its session encryptor, never a global map. */
+export function createAESGCMStringDecryptor(key64: string): (data: Uint8Array) => Promise<string | null> {
+    let keyPromise: Promise<CryptoKey> | undefined;
+    return async (data) => {
+        try {
+            // Concurrent batches share the in-flight import as well as its result.
+            const key = await (keyPromise ??= importKey(key64, 'decrypt'));
+            const { iv, ciphertext } = split(data);
+            const plaintext = await crypto.subtle.decrypt(
+                { name: ALGO, iv: iv as BufferSource },
+                key,
+                ciphertext as BufferSource,
+            );
+            return new TextDecoder().decode(plaintext);
+        } catch {
+            return null;
+        }
+    };
 }
 
 export async function encryptAESGCMString(data: string, key64: string): Promise<string> {
@@ -53,14 +73,7 @@ export async function encryptAESGCMString(data: string, key64: string): Promise<
 
 export async function decryptAESGCMString(data: string, key64: string): Promise<string | null> {
     try {
-        const key = await importKey(key64, 'decrypt');
-        const { iv, ciphertext } = split(decodeBase64(data));
-        const plaintext = await crypto.subtle.decrypt(
-            { name: ALGO, iv: iv as BufferSource },
-            key,
-            ciphertext as BufferSource,
-        );
-        return new TextDecoder().decode(plaintext);
+        return await createAESGCMStringDecryptor(key64)(decodeBase64(data));
     } catch {
         return null;
     }
@@ -74,6 +87,6 @@ export async function encryptAESGCM(data: Uint8Array, key64: string): Promise<Ui
 }
 
 export async function decryptAESGCM(data: Uint8Array, key64: string): Promise<Uint8Array | null> {
-    const result = await decryptAESGCMString(encodeBase64(data), key64);
+    const result = await createAESGCMStringDecryptor(key64)(data);
     return result ? encodeUTF8(result) : null;
 }

@@ -11,6 +11,12 @@ export async function decryptAESGCMString(data: string, key64: string): Promise<
     return res;
 }
 
+// The native bridge accepts Base64 strings; the Web platform module consumes
+// these already decoded bytes directly without changing the combined format.
+export function createAESGCMStringDecryptor(key64: string): (data: Uint8Array) => Promise<string | null> {
+    return (data) => decryptAESGCMString(encodeBase64(data), key64);
+}
+
 export async function encryptAESGCM(data: Uint8Array, key64: string): Promise<Uint8Array> {
     const encrypted = (await crypto.encryptAsyncAES(decodeUTF8(data), key64)).trim();
     return decodeBase64(encrypted);

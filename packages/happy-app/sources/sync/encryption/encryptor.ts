@@ -2,7 +2,7 @@ import { decryptBox, decryptSecretBox, encryptBox, encryptSecretBox } from "@/en
 import { encodeBase64, decodeBase64 } from "@/encryption/base64";
 import sodium from '@/encryption/libsodium.lib';
 import { decodeUTF8, encodeUTF8 } from "@/encryption/text";
-import { decryptAESGCMString, encryptAESGCMString } from "@/encryption/aes";
+import { createAESGCMStringDecryptor, encryptAESGCMString } from "@/encryption/aes";
 
 //
 // IMPORTANT: Right now there is a bug in the AES implementation and it works only with a normal strings converted to Uint8Array. 
@@ -81,10 +81,12 @@ export class BoxEncryption implements Encryptor, Decryptor {
 export class AES256Encryption implements Encryptor, Decryptor {
     private readonly secretKey: Uint8Array;
     private readonly secretKeyB64: string;
+    private readonly decryptString: (data: Uint8Array) => Promise<string | null>;
 
     constructor(secretKey: Uint8Array) {
         this.secretKey = secretKey;
         this.secretKeyB64 = encodeBase64(secretKey);
+        this.decryptString = createAESGCMStringDecryptor(this.secretKeyB64);
     }
 
     async encrypt(data: any[]): Promise<Uint8Array[]> {
@@ -113,7 +115,7 @@ export class AES256Encryption implements Encryptor, Decryptor {
                 if (item[0] !== 0) {
                     return null;
                 }
-                const decryptedString = await decryptAESGCMString(encodeBase64(item.slice(1)), this.secretKeyB64);
+                const decryptedString = await this.decryptString(item.subarray(1));
                 if (!decryptedString) {
                     return null;
                 }

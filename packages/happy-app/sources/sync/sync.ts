@@ -33,7 +33,7 @@ import { storage } from './storage';
 import { isRetiredSession } from './retiredSessions';
 import { ApiEphemeralUpdateSchema, ApiMessage, ApiUpdateContainerSchema, type ApiSessionSnapshot, type ApiUpdate } from './apiTypes';
 import type { ApiEphemeralActivityUpdate } from './apiTypes';
-import { Session, Machine, type Metadata } from './storageTypes';
+import { Session, Machine, type Metadata, type DecryptedMessage } from './storageTypes';
 import { InvalidateSync } from '@/utils/sync';
 import { ActivityUpdateAccumulator } from './reducer/activityUpdateAccumulator';
 import { randomUUID } from 'expo-crypto';
@@ -230,6 +230,12 @@ async function fetchMessagePageWithDeadline(path: string): Promise<{
 }
 
 type SessionOpenResolution = 'ready' | 'not-found';
+type HistoryDecryptedRow = { wire: ApiMessage; value: DecryptedMessage };
+function sameHistoryWire(left: ApiMessage, right: ApiMessage): boolean {
+    return left.id === right.id && left.seq === right.seq && left.localId === right.localId
+        && left.createdAt === right.createdAt && left.updatedAt === right.updatedAt
+        && left.content.t === right.content.t && left.content.c === right.content.c;
+}
 function memoryHistoryPage(current: HistoryWindow | undefined, page: V3GetSessionMessagesResponse,
     direction: 'older' | 'newer' | 'latest', limit = 300): HistoryWindow {
     const combined = direction === 'latest' ? page.messages : [...(current?.messages ?? []), ...page.messages];
@@ -242,11 +248,17 @@ function memoryHistoryPage(current: HistoryWindow | undefined, page: V3GetSessio
     };
 }
 const historyNavigationWindowLimit = () => Platform.OS === 'web' ? WEB_HISTORY_MAX_MESSAGES : 300;
-function retainMissingHistoryRows(window: HistoryWindow, current: HistoryWindow | undefined): HistoryWindow {
+function retainMissingHistoryRows(window: HistoryWindow, current: HistoryWindow | undefined, newerTargetSeq = 0): HistoryWindow {
     if (!current) return window;
+    // Live output may advertise a gap without appending its raw row. Retain
+    // that fact until navigation actually covers the known newer tail.
+    const preserveNewerGap = (candidate: HistoryWindow): HistoryWindow => !current.isAtLatest && current.hasMoreNewer
+        && (candidate.isAtLatest || !candidate.hasMoreNewer)
+        && (candidate.newestSeq ?? 0) < Math.max((current.newestSeq ?? 0) + 1, newerTargetSeq)
+        ? { ...candidate, hasMoreNewer: true, isAtLatest: false } : candidate;
     const knownSeqs = new Set(window.messages.map(message => message.seq));
     const missing = current.messages.filter(message => !knownSeqs.has(message.seq));
-    if (missing.length === 0) return window;
+    if (missing.length === 0) return preserveNewerGap(window);
     const overlaps = current.messages.some(message => knownSeqs.has(message.seq));
     // A restored reading window and a separately fetched latest window can be
     // two disconnected islands. Flattening them into one HistoryWindow lies
@@ -258,10 +270,10 @@ function retainMissingHistoryRows(window: HistoryWindow, current: HistoryWindow 
     const messages = [...window.messages, ...missing].sort((a, b) => a.seq - b.seq);
     const extendsOlder = (current.oldestSeq ?? Infinity) < (window.oldestSeq ?? Infinity);
     const extendsNewer = (current.newestSeq ?? 0) > (window.newestSeq ?? 0);
-    return { ...window, messages, oldestSeq: messages[0]?.seq ?? null, newestSeq: messages.at(-1)?.seq ?? null,
+    return preserveNewerGap({ ...window, messages, oldestSeq: messages[0]?.seq ?? null, newestSeq: messages.at(-1)?.seq ?? null,
         hasMoreOlder: extendsOlder ? current.hasMoreOlder : window.hasMoreOlder,
         hasMoreNewer: extendsNewer ? current.hasMoreNewer : window.hasMoreNewer,
-        isAtLatest: extendsNewer ? current.isAtLatest : window.isAtLatest };
+        isAtLatest: extendsNewer ? current.isAtLatest : window.isAtLatest });
 }
 type SessionOpenPromise = Promise<SessionOpenResolution>;
 type SessionRouteOperation = {
@@ -508,12 +520,18 @@ class Sync {
     private localHistory: LocalHistory | null = null;
     private historyPrefetch = new SessionHistoryPrefetch();
     private historyWindows = new Map<string, HistoryWindow>();
+    // Only the committed, bounded Web window is retained. A replay cannot seed
+    // a different key/account owner or leave rejected/stale plaintext cached.
+    private historyReplayCache = new Map<string, {
+        encryption: NonNullable<ReturnType<Encryption['getSessionEncryption']>>;
+        rows: Map<string, HistoryDecryptedRow>;
+    }>();
     // Session envelopes have their own IDs; reducer realID is not necessarily
     // the outer server wire ID used by history sequences and reading anchors.
     private historyWireProvenance = new Map<string, Map<string, string>>();
     private memoryReadingStates = new Map<string, ReadingState>();
     private historyWindowLoads = new Map<string, Promise<void>>();
-    private historyBoundaryLoadingTokens = new Map<string, { isCurrent: () => boolean }>();
+    private historyBoundaryLoadingTokens = new Map<string, { direction: 'older' | 'newer' | 'latest'; isCurrent: () => boolean; ownsProjection: () => boolean }>();
     private changesInFlight: Promise<void> | null = null;
     private changesSupported: boolean | null = null;
     // Native warm snapshots are bounded, not an atomic history database. Replay
@@ -756,6 +774,7 @@ class Sync {
         this.localHistory = Platform.OS === 'web' && this.sessionWarmCacheAccountKey
             ? await openLocalHistory(this.sessionWarmCacheAccountKey) : null;
         this.historyWindows.clear();
+        this.historyReplayCache.clear();
         this.historyWireProvenance.clear();
         this.memoryReadingStates.clear();
         this.changesSupported = null;
@@ -843,6 +862,7 @@ class Sync {
         this.localHistory = null;
         for (const id of [...this.historyWindows.keys()]) this.releaseSessionMessageCache(id);
         this.historyWindows.clear();
+        this.historyReplayCache.clear();
         this.historyWireProvenance.clear();
         this.memoryReadingStates.clear();
         await clearing;
@@ -934,47 +954,91 @@ class Sync {
             || (Platform.OS === 'web' && options.retainCurrentWebRows === true);
         const normalized: NormalizedMessage[] = [];
         const normalizedWireIds = new Map<NormalizedMessage, string>();
-        let pending = window.messages;
-        while (true) {
-            if (pending.length > 0) {
+        let replayRows: Map<string, HistoryDecryptedRow> | undefined;
+        if (Platform.OS === 'web') {
+            const cached = this.historyReplayCache.get(id);
+            const reusable = cached?.encryption === encryption ? cached.rows : undefined;
+            const decoded = new Map<string, HistoryDecryptedRow>();
+            while (true) {
+                if (!owner.isCurrent() || this.encryption.getSessionEncryption(id) !== encryption) return false;
+                if (retainCurrentRows) {
+                    const current = this.historyWindows.get(id);
+                    window = options.retainCurrentRows === true && window.messages.length === 0
+                        && current?.isAtLatest === true ? current : retainMissingHistoryRows(window, current,
+                            Math.max(this.pendingHistoryTargets.get(id) ?? 0, storage.getState().sessions[id]?.seq ?? 0));
+                }
+                // Reject a full protected viewport before doing crypto, and
+                // only decrypt rows that can actually reach the projection.
+                // Keep the raw candidate intact: input during an async decrypt
+                // may move the viewport outside this first selected interval.
+                const bounded = boundHistoryWindow(window, { ...options,
+                    protectedRange: options.viewport?.() ?? options.protectedRange });
+                const pending: ApiMessage[] = [];
+                for (const wire of bounded.messages) {
+                    const hit = decoded.get(wire.id) ?? reusable?.get(wire.id);
+                    if (hit && sameHistoryWire(hit.wire, wire)) decoded.set(wire.id, hit);
+                    else pending.push(wire);
+                }
+                if (pending.length === 0) {
+                    window = bounded;
+                    replayRows = new Map(window.messages.map(wire => [wire.id, decoded.get(wire.id)!]));
+                    break;
+                }
                 const decrypted = await encryption.createDetached().decryptMessages(pending);
                 if (!owner.isCurrent() || this.encryption.getSessionEncryption(id) !== encryption) return false;
                 if (decrypted.length !== pending.length || decrypted.some(message => !message || message.content === null)) {
                     throw new Error('history-window-decrypt-failed');
                 }
-                normalized.push(...decrypted.flatMap(message => {
-                    const value = message && normalizeRawMessage(message.id, message.localId, message.createdAt, message.content);
-                    if (value && message) normalizedWireIds.set(value, message.id);
-                    return value ? [value] : [];
-                }));
+                pending.forEach((wire, index) => decoded.set(wire.id, { wire, value: decrypted[index]! }));
+                // Re-sample both the live window and current viewport after
+                // every await before selecting any additional required rows.
             }
-            if (!retainCurrentRows) break;
-            const current = this.historyWindows.get(id);
-            // An empty initial server page and its concurrently appended live
-            // tail have no overlap by definition. The explicit initial-replay
-            // retention contract owns that tail, so it is not a disconnected
-            // historical island.
-            const retained = options.retainCurrentRows === true && window.messages.length === 0
-                && current?.isAtLatest === true ? current : retainMissingHistoryRows(window, current);
-            if (retained === window) break;
-            const knownSeqs = new Set(window.messages.map(message => message.seq));
-            const retainedSeqs = new Set(retained.messages.map(message => message.seq));
-            if (!window.messages.every(message => retainedSeqs.has(message.seq))) {
-                // Retention can deliberately select the already-visible
-                // historical island instead of a disconnected replacement.
-                // Discard normalized rows from that rejected island before
-                // replaying the retained window.
-                normalized.length = 0;
-                knownSeqs.clear();
+            for (const { wire, value: message } of replayRows.values()) {
+                const value = normalizeRawMessage(message.id, message.localId, message.createdAt, message.content);
+                if (value) { normalized.push(value); normalizedWireIds.set(value, wire.id); }
             }
-            window = retained;
-            pending = window.messages.filter(message => !knownSeqs.has(message.seq));
+        } else {
+            let pending = window.messages;
+            while (true) {
+                if (pending.length > 0) {
+                    const decrypted = await encryption.createDetached().decryptMessages(pending);
+                    if (!owner.isCurrent() || this.encryption.getSessionEncryption(id) !== encryption) return false;
+                    if (decrypted.length !== pending.length || decrypted.some(message => !message || message.content === null)) {
+                        throw new Error('history-window-decrypt-failed');
+                    }
+                    normalized.push(...decrypted.flatMap(message => {
+                        const value = message && normalizeRawMessage(message.id, message.localId, message.createdAt, message.content);
+                        if (value && message) normalizedWireIds.set(value, message.id);
+                        return value ? [value] : [];
+                    }));
+                }
+                if (!retainCurrentRows) break;
+                const current = this.historyWindows.get(id);
+                // An empty initial server page and its concurrently appended live
+                // tail have no overlap by definition. The explicit initial-replay
+                // retention contract owns that tail, so it is not a disconnected
+                // historical island.
+                const retained = options.retainCurrentRows === true && window.messages.length === 0
+                    && current?.isAtLatest === true ? current : retainMissingHistoryRows(window, current,
+                            Math.max(this.pendingHistoryTargets.get(id) ?? 0, storage.getState().sessions[id]?.seq ?? 0));
+                if (retained === window) break;
+                const knownSeqs = new Set(window.messages.map(message => message.seq));
+                const retainedSeqs = new Set(retained.messages.map(message => message.seq));
+                if (!window.messages.every(message => retainedSeqs.has(message.seq))) {
+                    // Retention can deliberately select the already-visible
+                    // historical island instead of a disconnected replacement.
+                    // Discard normalized rows from that rejected island before
+                    // replaying the retained window.
+                    normalized.length = 0;
+                    knownSeqs.clear();
+                }
+                window = retained;
+                pending = window.messages.filter(message => !knownSeqs.has(message.seq));
+            }
         }
         // A capacity deferral must leave the current projection and live queue
         // untouched. Sample the viewport after every asynchronous decrypt.
-        if (Platform.OS === 'web') window = boundHistoryWindow(window, { ...options,
-            protectedRange: options.viewport?.() ?? options.protectedRange });
-        else if (options.retainCurrentRows === true && window.messages.length > historyNavigationWindowLimit()) {
+        if (Platform.OS !== 'web' && options.retainCurrentRows === true && window.messages.length > historyNavigationWindowLimit()) {
             const messages = window.messages.slice(-historyNavigationWindowLimit());
             window = { ...window, messages, oldestSeq: messages[0]?.seq ?? null,
                 newestSeq: messages.at(-1)?.seq ?? null, hasMoreOlder: true };
@@ -1007,6 +1071,7 @@ class Sync {
         const projected = reducer(state, normalized, window.isAtLatest ? storage.getState().sessions[id]?.agentState : null);
         const messages = projected.messages.sort((a, b) => b.createdAt - a.createdAt);
         this.historyWindows.set(id, window);
+        if (replayRows) this.historyReplayCache.set(id, { encryption, rows: replayRows });
         this.sessionMessageFrontiers.set(id, { latestSeq: window.newestSeq ?? 0, olderBeforeSeq: window.oldestSeq,
             hasMoreOlder: window.hasMoreOlder });
         this.sessionCachedMessageSeqs.set(id, new Set(window.messages.map(message => message.seq)));
@@ -1042,7 +1107,7 @@ class Sync {
             const cacheOwner = this.captureHistoryOwner(id);
             const cacheGeneration = this.sessionMessageCacheGenerations.get(id) ?? {};
             this.sessionMessageCacheGenerations.set(id, cacheGeneration);
-            const loadingToken = { isCurrent: (): boolean => cacheOwner.isCurrent()
+            const loadingToken = { direction, ownsProjection: () => owner.isCurrent(), isCurrent: (): boolean => cacheOwner.isCurrent()
                 && this.sessionMessageCacheGenerations.get(id) === cacheGeneration
                 && this.historyBoundaryLoadingTokens.get(id) === loadingToken };
             this.historyBoundaryLoadingTokens.set(id, loadingToken);
@@ -1577,6 +1642,7 @@ class Sync {
         if (this.sessionRouteOwnership.ownsSession(sessionId)) sessionTextStream.activate(null);
         if (this.sessionRouteOwnership.ownsSession(sessionId)) this.historyPrefetch.stop();
         this.historyWindows.delete(sessionId);
+        this.historyReplayCache.delete(sessionId);
         this.historyWireProvenance.delete(sessionId);
         this.memoryReadingStates.delete(sessionId);
         this.historyWindowLoads.delete(sessionId);
@@ -5345,8 +5411,31 @@ class Sync {
                             if (Platform.OS === 'web' && (messages.length > WEB_HISTORY_MAX_MESSAGES
                                 || historyWindowBytes(appended) > WEB_HISTORY_MAX_BYTES)) {
                                 const sid = updateData.body.sid;
+                                const durableMessage = lastMessage;
+                                const deferToNavigation = (): boolean => {
+                                    const navigation = this.historyBoundaryLoadingTokens.get(sid);
+                                    const current = this.historyWindows.get(sid);
+                                    const activeNavigation = navigation?.direction !== 'latest'
+                                        && navigation?.isCurrent() && navigation.ownsProjection();
+                                    // Re-check after the reading-state await too. Navigation
+                                    // may have started AND committed while IndexedDB ran,
+                                    // leaving no token but a different authoritative window.
+                                    if (!activeNavigation && current === historyWindow) return false;
+                                    if (current && ((current.newestSeq ?? 0) < incomingSeq || !current.isAtLatest)) {
+                                        this.historyWindows.set(sid, { ...current, hasMoreNewer: true, isAtLatest: false });
+                                        storage.setState(state => ({ sessionMessages: { ...state.sessionMessages,
+                                            [sid]: { ...state.sessionMessages[sid], hasMoreNewer: true, isAtLatest: false },
+                                        } }));
+                                    }
+                                    // The receipt is persisted/server-reloadable, so do not
+                                    // grow memory or replay a stale tail over the reader.
+                                    sessionTextStream.observeDurable(sid, [durableMessage]);
+                                    return true;
+                                };
+                                if (deferToNavigation()) return;
                                 const reading = await this.readSessionReadingState(sid);
                                 assertCurrent();
+                                if (deferToNavigation()) return;
                                 // Apply this live event once for thinking/usage/permissions;
                                 // replay below only replaces the displayed projection.
                                 this.enqueueMessages(sid, [lastMessage], incomingSeq);

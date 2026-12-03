@@ -618,6 +618,7 @@ describe('message visibility synchronization', () => {
         syncForTest.sessionWarmCacheAccountKey = null;
         syncForTest.localHistory = null;
         syncForTest.historyWindows = new Map();
+        syncForTest.historyReplayCache = new Map();
         syncForTest.historyWindowLoads = new Map();
         syncForTest.historyBoundaryLoadingTokens = new Map();
         syncForTest.pendingHistoryTargets = new Map();
@@ -1660,52 +1661,126 @@ describe('message visibility synchronization', () => {
         expect(mocks.apiRequest).not.toHaveBeenCalled();
     }, 20000);
 
-    it('does not let a stale Web older projection overwrite a concurrent realtime row', async () => {
+    it('keeps explicit Web history navigation authoritative when realtime would compact its latest tail', async () => {
         globalThis.indexedDB = new IDBFactory();
         globalThis.IDBKeyRange = IDBKeyRange;
         Platform.OS = 'web';
-        const encryption = installSession('web-older-race');
-        const history = await openLocalHistory('server|web-older-race');
+        const id = 'web-older-race';
+        const encryption = installSession(id);
+        const history = (await openLocalHistory('server|web-older-race'))!;
+        await history.commitPage(id, { direction: 'older', boundary: 2147483647,
+            messages: Array.from({ length: 600 }, (_, i) => apiMessage(i + 1)), hasMore: false });
         syncForTest.localHistory = history;
-        const lease = syncForTest.sessionMessageLoadGate.enter('web-older-race');
-        const currentMessages = Array.from({ length: 1_100 }, (_, i) => apiMessage(i + 101));
-        await syncForTest.applyHistoryWindow('web-older-race', {
-            messages: currentMessages, oldestSeq: 101, newestSeq: 1_200,
-            hasMoreOlder: true, hasMoreNewer: false, isAtLatest: true,
+        const lease = syncForTest.sessionMessageLoadGate.enter(id);
+        await syncForTest.applyHistoryWindow(id, {
+            messages: Array.from({ length: 500 }, (_, i) => apiMessage(i + 101)),
+            oldestSeq: 101, newestSeq: 600, hasMoreOlder: true, hasMoreNewer: false, isAtLatest: true,
         }, syncForTest.sessionMessageLoadGate.begin(lease));
-        vi.spyOn(history!, 'readOlderPage').mockResolvedValue({
-            direction: 'older', boundary: 101,
-            messages: Array.from({ length: 100 }, (_, i) => apiMessage(i + 1)), hasMore: false,
-        });
-        const expanded = deferred<HistoryWindow>();
-        vi.spyOn(history!, 'readWindow').mockReturnValueOnce(expanded.promise);
         const decryptStarted = deferred<void>();
         const resumeDecrypt = deferred<void>();
         encryption.decryptMessages.mockImplementationOnce(async (messages: ApiMessage[]) => {
             decryptStarted.resolve();
             await resumeDecrypt.promise;
-            return messages.map((message: ApiMessage) => ({
-                id: message.id, localId: message.localId, createdAt: message.createdAt,
-                content: rawText(`fetched-${message.seq}`),
-            }));
+            return messages.map((message: ApiMessage) => ({ id: message.id, localId: message.localId,
+                createdAt: message.createdAt, content: rawText(`fetched-${message.seq}`) }));
         });
-
-        const loading = syncForTest.loadOlderMessages('web-older-race');
-        await vi.waitFor(() => expect(history!.readWindow).toHaveBeenCalledOnce());
-        expanded.resolve({
-            messages: Array.from({ length: 1_000 }, (_, i) => apiMessage(i + 1)),
-            oldestSeq: 1, newestSeq: 1_000, hasMoreOlder: false, hasMoreNewer: true, isAtLatest: false,
-        });
+        // A sparse visible turn may retain more than the soft 500-row budget.
+        // The old projection + requested older page fit the unchanged hard caps.
+        const loading = syncForTest.loadOlderMessages(id, () => ({ firstSeq: 101, lastSeq: 600 }));
         await decryptStarted.promise;
-        await syncForTest.handleUpdate(newMessageUpdate('web-older-race', 1_201));
+        const operation = syncForTest.sessionMessageLoadGate.currentOperation(lease);
+        await syncForTest.handleUpdate(newMessageUpdate(id, 601));
+        await syncForTest.handleUpdate(newMessageUpdate(id, 602));
+        expect(syncForTest.sessionMessageLoadGate.isCurrent(operation)).toBe(true);
+        expect(syncForTest.historyWindows.get(id)).toMatchObject({ oldestSeq: 101, newestSeq: 600,
+            isAtLatest: false, hasMoreNewer: true });
         resumeDecrypt.resolve();
         await loading;
 
-        const after = syncForTest.historyWindows.get('web-older-race');
-        expect(after.messages.map((message: ApiMessage) => message.seq))
-            .toEqual(Array.from({ length: 400 }, (_, i) => i + 802));
-        expect(after).toMatchObject({ hasMoreOlder: true, hasMoreNewer: false, isAtLatest: true });
+        const after = syncForTest.historyWindows.get(id);
+        expect(after.oldestSeq).toBeLessThan(101);
+        expect(after.newestSeq).toBe(600);
+        expect(after).toMatchObject({ hasMoreOlder: false, hasMoreNewer: true, isAtLatest: false });
+        expect(mocks.state.sessionMessages[id].olderError).toBeFalsy();
+        expect(mocks.state.sessionMessages[id].isLoadingOlder).toBe(false);
+        expect((await history.readNewerPage(id, 600))?.messages.map(row => row.seq)).toEqual([601, 602]);
+        // The deferred output is recoverable through the ordinary latest action.
+        await sync.jumpToLatestMessages(id);
+        expect(syncForTest.historyWindows.get(id)).toMatchObject({ newestSeq: 602, isAtLatest: true,
+            hasMoreNewer: false });
+        expect(mocks.state.sessionMessages[id].messages.map((row: any) => sync.getMessageWireSeq(id, row.id)))
+            .toEqual(expect.arrayContaining([601, 602]));
     }, 20000);
+
+    it('allows live Web compaction during a latest verification rather than treating it as history navigation', async () => {
+        Platform.OS = 'web';
+        const id = 'web-latest-verification-compaction';
+        installSession(id);
+        syncForTest.localHistory = null;
+        const lease = syncForTest.sessionMessageLoadGate.enter(id);
+        await syncForTest.applyHistoryWindow(id, {
+            messages: Array.from({ length: 500 }, (_, i) => apiMessage(i + 1)),
+            oldestSeq: 1, newestSeq: 500, hasMoreOlder: false, hasMoreNewer: false, isAtLatest: true,
+        }, syncForTest.sessionMessageLoadGate.begin(lease));
+        syncForTest.historyBoundaryLoadingTokens.set(id, { direction: 'latest', isCurrent: () => true });
+        await syncForTest.handleUpdate(newMessageUpdate(id, 501));
+        const after = syncForTest.historyWindows.get(id);
+        expect(after.messages).toHaveLength(400);
+        expect(after).toMatchObject({ newestSeq: 501, isAtLatest: true, hasMoreNewer: false });
+        expect(mocks.state.sessionMessages[id].messages.map((row: any) => sync.getMessageWireSeq(id, row.id)))
+            .toContain(501);
+    });
+
+    it.each(['pending', 'committed'] as const)('preserves %s history navigation that starts while live compaction reads its anchor', async phase => {
+        globalThis.indexedDB = new IDBFactory(); globalThis.IDBKeyRange = IDBKeyRange;
+        Platform.OS = 'web';
+        const id = `late-history-navigation-${phase}`;
+        const encryption = installSession(id);
+        const history = (await openLocalHistory(`server|${id}`))!;
+        await history.commitPage(id, { direction: 'older', boundary: 2147483647,
+            messages: Array.from({ length: 600 }, (_, i) => apiMessage(i + 1)), hasMore: false });
+        syncForTest.localHistory = history;
+        const lease = syncForTest.sessionMessageLoadGate.enter(id);
+        await syncForTest.applyHistoryWindow(id, { messages: Array.from({ length: 500 }, (_, i) => apiMessage(i + 101)),
+            oldestSeq: 101, newestSeq: 600, hasMoreOlder: true, hasMoreNewer: false, isAtLatest: true },
+            syncForTest.sessionMessageLoadGate.begin(lease));
+        const readingStarted = deferred<void>(); const reading = deferred<undefined>();
+        vi.spyOn(syncForTest, 'readSessionReadingState').mockImplementationOnce(() => {
+            readingStarted.resolve(); return reading.promise;
+        });
+        const live = syncForTest.handleUpdate(newMessageUpdate(id, 601));
+        await readingStarted.promise;
+        const decryptStarted = deferred<void>(); const decrypt = deferred<void>();
+        encryption.decryptMessages.mockImplementationOnce(async (rows: ApiMessage[]) => {
+            decryptStarted.resolve(); await decrypt.promise;
+            return rows.map(row => ({ ...row, content: rawText(`fetched-${row.seq}`) }));
+        });
+        const loading = syncForTest.loadOlderMessages(id, () => ({ firstSeq: 101, lastSeq: 600 }));
+        await decryptStarted.promise;
+        const operation = syncForTest.sessionMessageLoadGate.currentOperation(lease);
+        if (phase === 'committed') { decrypt.resolve(); await loading; }
+        const navigated = syncForTest.historyWindows.get(id);
+        reading.resolve(undefined); await live;
+        expect(syncForTest.sessionMessageLoadGate.isCurrent(operation)).toBe(true);
+        expect(syncForTest.historyWindows.get(id).oldestSeq).toBe(navigated.oldestSeq);
+        if (phase === 'pending') { decrypt.resolve(); await loading; }
+        expect(syncForTest.historyWindows.get(id).oldestSeq).toBeLessThan(101);
+        expect(mocks.state.sessionMessages[id].olderError).toBeFalsy();
+        await sync.jumpToLatestMessages(id);
+        expect(syncForTest.historyWindows.get(id)).toMatchObject({ newestSeq: 601, isAtLatest: true });
+    });
+
+    it('does not prioritize a superseded history token over a live threshold crossing', async () => {
+        Platform.OS = 'web'; const id = 'stale-history-token'; installSession(id);
+        const lease = syncForTest.sessionMessageLoadGate.enter(id);
+        await syncForTest.applyHistoryWindow(id, { messages: Array.from({ length: 500 }, (_, i) => apiMessage(i + 1)),
+            oldestSeq: 1, newestSeq: 500, hasMoreOlder: false, hasMoreNewer: false, isAtLatest: true },
+            syncForTest.sessionMessageLoadGate.begin(lease));
+        syncForTest.historyBoundaryLoadingTokens.set(id, { direction: 'older', isCurrent: () => true, ownsProjection: () => false });
+        await syncForTest.handleUpdate(newMessageUpdate(id, 501));
+        expect(syncForTest.historyWindows.get(id).messages).toHaveLength(400);
+        expect(syncForTest.historyWindows.get(id)).toMatchObject({ newestSeq: 501, isAtLatest: true });
+    });
 
     it('does not let a stale Web forward projection overwrite a concurrent realtime row', async () => {
         globalThis.indexedDB = new IDBFactory();
@@ -1765,9 +1840,54 @@ describe('message visibility synchronization', () => {
         expect(window.messages.length).toBeLessThanOrEqual(5000);
     }, 20000);
 
-    it('keeps the existing projection on capacity deferral and advances on explicit continuation', async () => {
+    it('decrypts only retained Web history rows and reuses the committed overlap', async () => {
+        Platform.OS = 'web';
+        const encryption = installSession('bounded-replay');
+        const lease = syncForTest.sessionMessageLoadGate.enter('bounded-replay');
+        const window = (count: number): HistoryWindow => ({
+            messages: Array.from({ length: count }, (_, i) => apiMessage(i + 1)),
+            oldestSeq: 1, newestSeq: count, hasMoreOlder: false, hasMoreNewer: false, isAtLatest: true,
+        });
+        await syncForTest.applyHistoryWindow('bounded-replay', window(1000), syncForTest.sessionMessageLoadGate.begin(lease));
+        expect(encryption.decryptMessages.mock.calls.flatMap(([rows]: [ApiMessage[]]) => rows.map(row => row.seq)))
+            .toEqual(Array.from({ length: 500 }, (_, i) => i + 501));
+        encryption.decryptMessages.mockClear();
+        await syncForTest.applyHistoryWindow('bounded-replay', window(1001), syncForTest.sessionMessageLoadGate.begin(lease));
+        expect(encryption.decryptMessages.mock.calls.flatMap(([rows]: [ApiMessage[]]) => rows.map(row => row.seq)))
+            .toEqual([1001]);
+        expect(syncForTest.historyWindows.get('bounded-replay').messages).toHaveLength(500);
+        encryption.decryptMessages.mockClear();
+        await syncForTest.applyHistoryWindow('bounded-replay', window(1000), syncForTest.sessionMessageLoadGate.begin(lease));
+        // A row that left the committed window must not live in an unbounded
+        // plaintext history cache just because it was visited earlier.
+        expect(encryption.decryptMessages.mock.calls.flatMap(([rows]: [ApiMessage[]]) => rows.map(row => row.seq)))
+            .toEqual([501]);
+    });
+
+    it('does not reuse decrypted history across encryption owners or changed ciphertext', async () => {
+        Platform.OS = 'web';
+        const id = 'replay-identity';
+        const first = installSession(id);
+        const lease = syncForTest.sessionMessageLoadGate.enter(id);
+        const window = (cipher: string): HistoryWindow => ({ messages: [apiMessage(1, cipher)],
+            oldestSeq: 1, newestSeq: 1, hasMoreOlder: false, hasMoreNewer: false, isAtLatest: true });
+        await syncForTest.applyHistoryWindow(id, window('first'), syncForTest.sessionMessageLoadGate.begin(lease));
+        first.decryptMessages.mockClear();
+        await syncForTest.applyHistoryWindow(id, window('changed'), syncForTest.sessionMessageLoadGate.begin(lease));
+        expect(first.decryptMessages).toHaveBeenCalledOnce();
+        const replacement = installSession(id);
+        await syncForTest.applyHistoryWindow(id, window('changed'), syncForTest.sessionMessageLoadGate.begin(lease));
+        expect(replacement.decryptMessages).toHaveBeenCalledOnce();
+        syncForTest.releaseSessionMessageCache(id);
+        const nextLease = syncForTest.sessionMessageLoadGate.enter(id);
+        replacement.decryptMessages.mockClear();
+        await syncForTest.applyHistoryWindow(id, window('changed'), syncForTest.sessionMessageLoadGate.begin(nextLease));
+        expect(replacement.decryptMessages).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the existing projection on capacity deferral without decrypting and advances on explicit continuation', async () => {
         globalThis.indexedDB = new IDBFactory(); globalThis.IDBKeyRange = IDBKeyRange;
-        Platform.OS = 'web'; installSession('viewport-capacity');
+        Platform.OS = 'web'; const encryption = installSession('viewport-capacity');
         const history = await openLocalHistory('server|viewport-capacity');
         const first = apiMessage(1, 'x'.repeat(4 * 1024 * 1024));
         await history!.commitPage('viewport-capacity', { direction: 'older', boundary: 2147483647,
@@ -1777,7 +1897,9 @@ describe('message visibility synchronization', () => {
         await syncForTest.applyHistoryWindow('viewport-capacity', { messages: [first], oldestSeq: 1, newestSeq: 1,
             hasMoreOlder: false, hasMoreNewer: true, isAtLatest: false }, syncForTest.sessionMessageLoadGate.begin(lease));
         const before = mocks.state.sessionMessages['viewport-capacity'].messages;
+        encryption.decryptMessages.mockClear();
         await syncForTest.loadNewerMessages('viewport-capacity', () => ({ firstSeq: 1, lastSeq: 1 }));
+        expect(encryption.decryptMessages).not.toHaveBeenCalled();
         expect(mocks.state.sessionMessages['viewport-capacity'].messages).toBe(before);
         expect(mocks.state.sessionMessages['viewport-capacity'].newerError).toBe('history-window-capacity');
         expect(syncForTest.historyWindows.get('viewport-capacity').newestSeq).toBe(1);
