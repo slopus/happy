@@ -113,6 +113,90 @@ describe('durable conversation submission owner', () => {
         expect(queue.getSnapshot()[0].remote?.status).toBe('preparing');
     });
 
+    it('keeps completion authoritative when a resume is queued behind its unfinished journal write', async () => {
+        const saving = deferred(), release = deferred(); let hold = false;
+        const run = vi.fn(async () => {}), settle = vi.fn(async () => {});
+        const queue = createConversationSubmissionQueue({ load: async () => [{ ...job(), request: request(), status: 'accepted' }],
+            current: () => true, run, settle, save: async jobs => {
+                if (hold && jobs[0].status === 'completed') { hold = false; saving.resolve(); await release.promise; }
+            } });
+        await queue.initialize(); await drain(); run.mockClear(); hold = true;
+        const completed = queue.observe(state('completed', 5)); await saving.promise;
+        const resumed = queue.resume(requestId); await drain(); release.resolve();
+        await Promise.all([completed, resumed]); await drain();
+        expect(queue.getSnapshot()[0]).toMatchObject({ status: 'completed', settled: true,
+            remote: { status: 'completed', deliveryConfirmed: true } });
+        expect(queue.findPending(job().rootId)).toBeUndefined();
+        expect(run).not.toHaveBeenCalled(); expect(settle).toHaveBeenCalledOnce();
+    });
+
+    it('ignores a late operation patch after its terminal receipt has settled', async () => {
+        const entered = deferred(), release = deferred();
+        const queue = createConversationSubmissionQueue({ load: async () => [{ ...job(), request: request(), status: 'unknown' }],
+            save: async () => {}, current: () => true, settle: async () => {},
+            run: async (_job, patch) => { entered.resolve(); await release.promise; await patch({ status: 'unknown' }); } });
+        await queue.initialize(); await entered.promise;
+        await queue.observe(state('completed', 5)); await drain();
+        expect(queue.getSnapshot()[0].settled).toBe(true);
+        release.resolve(); await drain();
+        expect(queue.getSnapshot()[0]).toMatchObject({ status: 'completed', settled: true });
+    });
+
+    it('does not invoke failure cleanup when completion wins ahead of a queued rejection patch', async () => {
+        const entered = deferred(), reject = deferred(), saving = deferred(), release = deferred();
+        let hold = true;
+        const failed = vi.fn(async () => {}), settle = vi.fn(async () => {});
+        const queue = createConversationSubmissionQueue({ load: async () => [{ ...job(), request: request(), status: 'unknown' }],
+            current: () => true, failed, settle, save: async jobs => {
+                if (hold && jobs[0].status === 'completed') { hold = false; saving.resolve(); await release.promise; }
+            }, run: async () => { entered.resolve(); await reject.promise;
+                throw Object.assign(new Error('late rejection'), { submissionRejected: true }); } });
+        await queue.initialize(); await entered.promise;
+        const completed = queue.observe(state('completed', 5)); await saving.promise;
+        reject.resolve(); await drain(); release.resolve();
+        await completed; await drain();
+        expect(queue.getSnapshot()[0]).toMatchObject({ status: 'completed', settled: true });
+        expect(failed).not.toHaveBeenCalled(); expect(settle).toHaveBeenCalledOnce();
+    });
+
+    it.each(['completed', 'failed', 'cancelled'] as const)('repairs a persisted accepted projection of a %s receipt without running another operation', async status => {
+        let disk: ConversationSubmissionJob[] = [{ ...job(), request: request(), status: 'accepted', remote: state(status, 5) }];
+        const run = vi.fn(async () => {}), settle = vi.fn(async () => {}), failed = vi.fn(async () => {});
+        const queue = createConversationSubmissionQueue({ load: async () => disk,
+            save: async jobs => { disk = JSON.parse(JSON.stringify(jobs)); }, current: () => true, run, settle, failed });
+        await queue.initialize(); await drain();
+        const local = status === 'completed' ? 'completed' : 'failed';
+        expect(queue.getSnapshot()[0]).toMatchObject({ status: local });
+        expect(disk[0]).toMatchObject({ status: local, remote: { status, revision: 5 } });
+        expect(run).not.toHaveBeenCalled();
+        if (status === 'completed') {
+            expect(disk[0].settled).toBe(true); expect(settle).toHaveBeenCalledOnce(); expect(failed).not.toHaveBeenCalled();
+            expect(queue.findPending(job().rootId)).toBeUndefined();
+        } else { expect(failed).toHaveBeenCalledOnce(); expect(settle).not.toHaveBeenCalled(); }
+    });
+
+    it('ignores a higher-revision nonterminal receipt while completed settlement is still pending', async () => {
+        const entered = deferred(), release = deferred();
+        const queue = createConversationSubmissionQueue({ load: async () => [{ ...job(), request: request(), status: 'accepted' }],
+            save: async () => {}, current: () => true, run: async () => {},
+            settle: async () => { entered.resolve(); await release.promise; } });
+        await queue.initialize(); await drain();
+        await queue.observe(state('completed', 5)); await entered.promise;
+        await queue.observe(state('preparing', 6));
+        expect(queue.getSnapshot()[0]).toMatchObject({ status: 'completed', remote: { status: 'completed', revision: 5 } });
+        release.resolve(); await drain(); expect(queue.getSnapshot()[0].settled).toBe(true);
+    });
+
+    it.each(['failed', 'cancelled'] as const)('keeps %s terminal but still accepts a later exact delivery proof', async status => {
+        const queue = createConversationSubmissionQueue({ load: async () => [{ ...job(), request: request(), status: 'failed', remote: state(status, 5) }],
+            save: async () => {}, current: () => true, run: async () => {}, settle: async () => {} });
+        await queue.initialize(); await drain();
+        await queue.observe(state('accepted', 6));
+        expect(queue.getSnapshot()[0]).toMatchObject({ status: 'failed', remote: { status, revision: 5 } });
+        await queue.observe(state('completed', 7)); await drain();
+        expect(queue.getSnapshot()[0]).toMatchObject({ status: 'completed', settled: true, remote: { revision: 7 } });
+    });
+
     it('rejects capacity before accepting another job and retains every unfinished receipt', async () => {
         const existing = Array.from({ length: 100 }, (_, index) => ({ ...job(`request-${index}`), status: 'failed' as const }));
         const save = vi.fn(async () => {});

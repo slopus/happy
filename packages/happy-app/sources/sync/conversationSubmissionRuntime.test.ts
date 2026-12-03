@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import type { SpawnSessionArgs } from '@/hooks/useSpawnSession';
 import type { QueueConversationInputRequest } from '@slopus/happy-wire';
+import { resolveRunningSessionTurnModes } from '@/utils/runningSessionTurnModes';
 // @ts-expect-error react-test-renderer has no declarations in this workspace.
 import TestRenderer from 'react-test-renderer';
 
@@ -151,7 +152,8 @@ beforeEach(() => {
             source: session('source', { conversationRootSessionId: 'root', continuationOfSessionId: 'root' }),
             target: session('target', { hostPid: 123, conversationRootSessionId: 'root', continuationOfSessionId: 'source' }) },
         machines: { machine }, settings: {}, socketStatus: 'connected', applyPendingMessageSessions: vi.fn(),
-        updateSessionPermissionMode: vi.fn(), updateSessionModelMode: vi.fn(), updateSessionEffortLevel: vi.fn(), updateSessionFastMode: vi.fn(),
+        ...Object.fromEntries(['PermissionMode', 'ModelMode', 'EffortLevel', 'FastMode'].map(name => [`updateSession${name}`,
+            vi.fn((id: string, value: unknown) => { mocks.state.sessions[id][name[0].toLowerCase() + name.slice(1)] = value; })])),
     };
     mocks.spawn.mockResolvedValue({ type: 'success', sessionId: 'target' });
     mocks.dispatch.mockImplementation(async (_id, request) => request.action === 'read'
@@ -180,6 +182,155 @@ afterEach(() => {
 });
 
 describe('durable conversation submission through the real App adapter and spawner', () => {
+    it.each(['high', 'xhigh'])('keeps the latest pending preference %s after pointer publication without changing any submitted turn', async finalEffort => {
+        const blocked = deferred<{ type: 'success'; sessionId: string }>(); mocks.spawn.mockReturnValueOnce(blocked.promise);
+        mocks.state.sessions.target.metadata.models = [{ code: 'first-model', value: 'First', supportedEffortLevels: ['low', 'high', 'xhigh', 'ultra'] }];
+        const value = await runtime(); await submit(value, { ...args(), effortLevel: 'ultra' });
+        await vi.waitFor(() => expect(mocks.spawn).toHaveBeenCalledOnce());
+        await value.updatePendingConversationSubmissionPreferences('source', { effortLevel: 'low' });
+        await value.appendPendingConversationSubmission('source', { prompt: 'Low follower' }, { effort: 'low' });
+        await value.updatePendingConversationSubmissionPreferences('source', { effortLevel: 'high' });
+        await value.appendPendingConversationSubmission('source', { prompt: 'High follower' }, { effort: 'high' });
+        blocked.resolve({ type: 'success', sessionId: 'target' });
+        await vi.waitFor(() => expect(value.getConversationSubmissions()[0].status).toBe('accepted'));
+        const request = JSON.stringify(value.getConversationSubmissions()[0].request);
+        expect(mocks.state.sessions.target.effortLevel).toBe('high');
+        // A picker edit after the last follower is still the next-turn choice.
+        if (finalEffort === 'xhigh') await value.updatePendingConversationSubmissionPreferences('source', { effortLevel: 'xhigh' });
+        expect(mocks.state.sessions.target.effortLevel).toBe(finalEffort);
+        const job = value.getConversationSubmissions()[0];
+        expect(JSON.parse(journals()[0].raw)[0].desiredPreferences.effortLevel).toBe(finalEffort);
+        expect(job.args.effortLevel).toBe('ultra'); expect(JSON.stringify(job.request)).toBe(request);
+        expect(job.request!.configuration.effort).toBe('ultra');
+        expect(job.followers.map(follower => follower.modeMeta.effort)).toEqual(['low', 'high']);
+        expect(mocks.seal.mock.calls[0][2].modeMeta.effort).toBe('ultra');
+        mocks.state.sessions.target.state = 'running';
+        mocks.state.sessions.target.agentState.turnStatus = { status: 'running', turnId: 'first' };
+        delete mocks.state.sessions.root.metadata.conversationSwitch;
+        mocks.state.sessions.root.metadata.conversationActiveSessionId = 'target';
+        mocks.state.machines.machine = { ...machine, daemonState: { conversationInputDispatches: [response(job.request!, 'completed', 2).submission] } };
+        publish(); await vi.waitFor(() => expect(value.getConversationSubmissions()[0].settled).toBe(true));
+        const picker = resolveRunningSessionTurnModes({ session: mocks.state.sessions.target, agentDefaultOverrides: {}, translate: key => key });
+        expect(picker.effortLevel?.key).toBe(finalEffort);
+        expect(mocks.deliver).not.toHaveBeenCalled();
+    });
+    it('updates the ready target synchronously and preserves a newer target choice when publication wins a journal save', async () => {
+        const value = await runtime(); await submit(value, { ...args(), effortLevel: 'ultra' });
+        await vi.waitFor(() => expect(value.getConversationSubmissions()[0].status).toBe('accepted'));
+        const persistence = await import('./messageStagingQueuePersistence'); const save = persistence.saveConversationSubmissionJobs;
+        const entered = deferred(), release = deferred(); let held = false;
+        vi.spyOn(persistence, 'saveConversationSubmissionJobs').mockImplementation(async jobs => {
+            await save(jobs);
+            if (!held && (jobs as any[])[0].desiredPreferences?.effortLevel === 'high') { held = true; entered.resolve(); await release.promise; }
+        });
+        const change = value.updatePendingConversationSubmissionPreferences('source', { effortLevel: 'high' });
+        expect(mocks.state.sessions.target.effortLevel).toBe('high');
+        await entered.promise;
+        const job = value.getConversationSubmissions()[0];
+        delete mocks.state.sessions.root.metadata.conversationSwitch;
+        mocks.state.sessions.root.metadata.conversationActiveSessionId = 'target';
+        // This is now the ordinary target picker, which must win forever.
+        mocks.state.updateSessionEffortLevel('target', 'xhigh');
+        mocks.state.machines.machine = { ...machine, daemonState: { conversationInputDispatches: [response(job.request!, 'completed', 2).submission] } };
+        publish(); release.resolve(); await change;
+        await vi.waitFor(() => expect(value.getConversationSubmissions()[0].settled).toBe(true));
+        expect(mocks.state.sessions.target.effortLevel).toBe('xhigh');
+        value.clearConversationSubmissions(); await value.initializeConversationSubmissions();
+        expect(mocks.state.sessions.target.effortLevel).toBe('xhigh');
+        expect(value.getConversationSubmissions()[0].preferenceHandoff?.applied).toBe(true);
+    });
+    it('hands off model, permission and Fast changes as preferences while retaining the first native intent', async () => {
+        const value = await runtime(); await submit(value, { ...args(), effortLevel: 'ultra' });
+        await vi.waitFor(() => expect(value.getConversationSubmissions()[0].status).toBe('accepted'));
+        const request = JSON.stringify(value.getConversationSubmissions()[0].request);
+        await value.updatePendingConversationSubmissionPreferences('source', { modelMode: 'second-model', permissionMode: 'read-only', fastMode: true });
+        expect(mocks.state.sessions.target).toMatchObject({ modelMode: 'second-model', permissionMode: 'read-only', fastMode: true, effortLevel: 'ultra' });
+        expect(value.getConversationSubmissions()[0].args).toMatchObject({ modelMode: 'first-model', permissionMode: 'yolo', effortLevel: 'ultra' });
+        expect(JSON.stringify(value.getConversationSubmissions()[0].request)).toBe(request);
+        expect(value.getConversationSubmissions()[0].desiredPreferences).toMatchObject({ modelMode: 'second-model', permissionMode: 'read-only', fastMode: true });
+    });
+    it('fences an old preference flush after clear and same-runtime credential reinitialization', async () => {
+        const value = await runtime(); const { staging } = await submit(value, { ...args(), effortLevel: 'ultra' });
+        await vi.waitFor(() => expect(value.getConversationSubmissions()[0].status).toBe('accepted'));
+        const persistence = await import('./messageStagingQueuePersistence'); const save = persistence.saveConversationSubmissionJobs;
+        const entered = deferred(), release = deferred(); let held = false;
+        vi.spyOn(persistence, 'saveConversationSubmissionJobs').mockImplementation(async jobs => {
+            await save(jobs);
+            if (!held && (jobs as any[])[0]?.desiredPreferences?.effortLevel === 'high') { held = true; entered.resolve(); await release.promise; }
+        });
+        const change = value.updatePendingConversationSubmissionPreferences('source', { effortLevel: 'high' });
+        const rejected = expect(change).rejects.toThrow('owner changed');
+        await entered.promise;
+        await staging.clearMessageStagingQueue(); mocks.credentials = { token: 'synthetic-new-owner' };
+        mocks.state.updateSessionEffortLevel('target', 'ultra');
+        await value.initializeConversationSubmissions(); const stored = journals();
+        release.resolve(); await rejected;
+        expect(mocks.state.sessions.target.effortLevel).toBe('ultra');
+        expect(value.getConversationSubmissions()).toEqual([]); expect(journals()).toEqual(stored);
+    });
+    it.each(['matching', 'advanced'])('verifies restored unfinished preference scope against a fresh %s root', async authority => {
+        const original = await runtime(); await submit(original, { ...args(), effortLevel: 'ultra' });
+        await vi.waitFor(() => expect(original.getConversationSubmissions()[0].status).toBe('accepted'));
+        const journal = journals()[0], jobs = JSON.parse(journal.raw), job = jobs[0];
+        job.desiredPreferences = { ...job.preferenceHandoff.current, effortLevel: 'high' };
+        job.preferenceHandoff.current = job.desiredPreferences; delete job.preferenceHandoff.applied;
+        mocks.stores.get(journal.namespace)!.set('conversation-submission-jobs-v1', JSON.stringify(jobs));
+        original.clearConversationSubmissions();
+        delete mocks.state.sessions.root.metadata.conversationSwitch;
+        const { sync } = await import('./sync');
+        vi.spyOn(sync, 'refreshConversationSession').mockImplementation(async id => {
+            if (id === 'root') {
+                if (authority === 'matching') mocks.state.sessions.root.metadata.conversationSwitch = {
+                    id: job.id, sourceSessionId: 'source', targetSessionId: 'target' };
+                else mocks.state.sessions.root.metadata.conversationActiveSessionId = 'other-target';
+            }
+            return true;
+        });
+        await original.initializeConversationSubmissions();
+        expect(mocks.state.sessions.target.effortLevel).toBe(authority === 'matching' ? 'high' : 'ultra');
+        expect(original.getConversationSubmissions()[0].preferenceHandoff?.applied).toBe(true);
+    });
+    it.each(['root', 'target'])('retains an unfinished handoff when the fresh %s read fails and recovers on a real action', async unavailable => {
+        const value = await runtime(); await submit(value, { ...args(), effortLevel: 'ultra' });
+        await vi.waitFor(() => expect(value.getConversationSubmissions()[0].status).toBe('accepted'));
+        const journal = journals()[0], jobs = JSON.parse(journal.raw), job = jobs[0];
+        job.desiredPreferences = { ...job.preferenceHandoff.current, effortLevel: 'high' };
+        job.preferenceHandoff.current = job.desiredPreferences; delete job.preferenceHandoff.applied;
+        mocks.stores.get(journal.namespace)!.set('conversation-submission-jobs-v1', JSON.stringify(jobs));
+        value.clearConversationSubmissions();
+        const { sync } = await import('./sync'); let fresh = false;
+        const read = vi.spyOn(sync, 'refreshConversationSession').mockImplementation(async id => fresh || id !== unavailable);
+        mocks.state.updateSessionEffortLevel.mockClear();
+        await value.initializeConversationSubmissions();
+        await vi.waitFor(() => expect(value.getConversationSubmissions()[0].status).toBe('accepted'));
+        // The cached root still owns this exact target. Neither load nor later
+        // run/status journal commits may use it after the failed fresh read.
+        expect(mocks.state.sessions.target.effortLevel).toBe('ultra');
+        expect(mocks.state.updateSessionEffortLevel).not.toHaveBeenCalled();
+        expect(value.getConversationSubmissions()[0].preferenceHandoff?.applied).not.toBe(true);
+        expect(value.getConversationSubmissions()[0].request).toEqual(job.request);
+        const reads = read.mock.calls.length;
+        fresh = true;
+        if (unavailable === 'root') await value.resumeConversationSubmissions(job.id);
+        else { mocks.state.sessions.root.metadataVersion = 2; publish(); }
+        await vi.waitFor(() => expect(value.getConversationSubmissions()[0].preferenceHandoff?.applied).toBe(true));
+        expect(mocks.state.sessions.target.effortLevel).toBe('high');
+        expect(read.mock.calls.length).toBe(reads + 2);
+        expect(mocks.spawn).toHaveBeenCalledOnce(); expect(mocks.seal).toHaveBeenCalledOnce();
+    });
+    it.each(['root', 'account'])('does not project a pending preference after %s authority changes', async boundary => {
+        const value = await runtime(); await submit(value, { ...args(), effortLevel: 'ultra' });
+        await vi.waitFor(() => expect(value.getConversationSubmissions()[0].status).toBe('accepted'));
+        if (boundary === 'root') {
+            delete mocks.state.sessions.root.metadata.conversationSwitch;
+            mocks.state.sessions.root.metadata.conversationActiveSessionId = 'other-target';
+            await value.updatePendingConversationSubmissionPreferences('source', { effortLevel: 'high' });
+        } else {
+            mocks.credentials = { token: 'synthetic-replaced-credentials' };
+            await expect(value.updatePendingConversationSubmissionPreferences('source', { effortLevel: 'high' })).rejects.toThrow('owner changed');
+        }
+        expect(mocks.state.sessions.target.effortLevel).toBe('ultra');
+    });
     it('accepts locally before a 20-second spawn and survives source-route replacement', async () => {
         const blocked = deferred<{ type: 'success'; sessionId: string }>();
         mocks.spawn.mockReturnValue(blocked.promise);
@@ -297,6 +448,22 @@ describe('durable conversation submission through the real App adapter and spawn
         expect(value.getConversationSubmissions()[0].status).toBe('accepted');
         expect(mocks.dispatch.mock.calls.map(([, request]) => request.action)).toEqual(['enqueue', 'read']);
         expect(mocks.spawn).toHaveBeenCalledOnce(); expect(mocks.seal).toHaveBeenCalledOnce();
+    });
+    it('naturally settles a restored accepted job with a completed receipt and releases the composer switch lock', async () => {
+        const value = await runtime(); const { staging, recovery } = await submit(value);
+        await vi.waitFor(() => expect(value.getConversationSubmissions()[0].status).toBe('accepted'));
+        const journal = journals()[0], jobs = JSON.parse(journal.raw), job = jobs[0];
+        job.remote = response(job.request, 'completed', 2).submission;
+        mocks.stores.get(journal.namespace)!.set('conversation-submission-jobs-v1', JSON.stringify(jobs));
+        value.clearConversationSubmissions(); mocks.dispatch.mockClear();
+        delete mocks.state.sessions.root.metadata.conversationSwitch;
+        mocks.state.sessions.root.metadata.conversationActiveSessionId = 'target';
+        await value.initializeConversationSubmissions();
+        await vi.waitFor(() => expect(value.getConversationSubmissions()[0].settled).toBe(true));
+        expect(value.getConversationSubmissions()[0].status).toBe('completed');
+        for (const id of ['root', 'source', 'target']) expect(value.getPendingConversationSubmission(id)).toBeUndefined();
+        expect(staging.messageStagingQueue.getSnapshot().messages.some(message => message.id === recovery.id)).toBe(false);
+        expect(mocks.dispatch).not.toHaveBeenCalled(); expect(mocks.spawn).toHaveBeenCalledOnce(); expect(mocks.seal).toHaveBeenCalledOnce();
     });
 
     it('waits for a missing machine on cold restoration and resumes from its arrival event', async () => {

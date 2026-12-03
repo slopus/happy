@@ -6,7 +6,7 @@ import TestRenderer from 'react-test-renderer';
 import { useSessionAgentComposer } from './useSessionAgentComposer.web';
 vi.mock('./useMagpieModelCatalog', () => ({ useMagpieModelCatalog: () => ({ catalog: mocks.magpieCatalog, refresh: vi.fn() }) }));
 const mocks = vi.hoisted(() => ({ spawn: vi.fn(), retry: vi.fn(), sending: false, hydrationError: null as any, flush: vi.fn(), update: vi.fn(),
-    preserve: vi.fn(), jobs: [] as any[], durable: vi.fn(), append: vi.fn(), recoveryAccepted: vi.fn(), recoveryFailed: vi.fn(), submissionContext: {} as any,
+    preserve: vi.fn(), jobs: [] as any[], durable: vi.fn(), append: vi.fn(), preferences: vi.fn(async (_id: string, _value: any) => {}), recoveryAccepted: vi.fn(), recoveryFailed: vi.fn(), submissionContext: {} as any,
     images: [] as any[], sessions: [] as any[], bindings: [] as any[], magpieCatalog: null as any, alert: vi.fn(), queued: vi.fn(), prompt: 'keep this draft',
     settings: { codingAgentMachines: { m: ['codex', 'claude', 'opencode'] }, agentDefaultOverrides: {} } as any,
     machine: { id: 'm', active: true, activeAt: Date.now(), metadata: { homeDir: '/tmp', cliAvailability: { codex: true, claude: true, opencode: true, antigravity: true } } },
@@ -20,6 +20,7 @@ vi.mock('@/sync/conversationSubmissionRuntime', () => ({
  supportsDurableConversationSubmission: (args: any) => ['codex', 'antigravity'].includes(args.agent) && args.machine?.metadata?.conversationInputDispatch === 1,
  submitConversationSubmission: (...args: any[]) => mocks.durable(...args),
  appendPendingConversationSubmission: (...args: any[]) => mocks.append(...args),
+ updatePendingConversationSubmissionPreferences: (...args: any[]) => mocks.preferences(args[0], args[1]),
 }));
 vi.mock('@/sync/messageStagingQueueRuntime', () => ({ preserveConversationSwitchDraft: (...args: any[]) => mocks.preserve(...args) }));
 vi.mock('@/modal', () => ({ Modal: { alert: mocks.alert, confirm: vi.fn().mockResolvedValue(true) } }));
@@ -31,6 +32,36 @@ function mount(source = session) { act(() => { renderer = TestRenderer.create(<H
 function Harness({ source }: any) { value = useSessionAgentComposer({ session: source, base, readSubmission: () => ({ ...mocks.submissionContext, prompt: mocks.prompt, images: mocks.images, onQueued: mocks.queued }), flushDraft: mocks.flush });return null; }
 beforeEach(() => { renderer?.unmount(); vi.clearAllMocks(); mocks.jobs=[]; mocks.durable.mockReset().mockResolvedValue(undefined); mocks.append.mockReset().mockResolvedValue(true); delete (mocks.machine.metadata as any).conversationInputDispatch; mocks.spawn.mockReset(); mocks.preserve.mockReset(); mocks.recoveryAccepted.mockReset(); mocks.recoveryFailed.mockReset(); mocks.sending=false;mocks.hydrationError=null;mocks.images=[];mocks.sessions=[];mocks.bindings=[];mocks.magpieCatalog=null;mocks.prompt='keep this draft';mocks.submissionContext={};mocks.settings.agentDefaultOverrides={};mocks.spawn.mockResolvedValue(true); mocks.recoveryAccepted.mockResolvedValue(true); mocks.preserve.mockResolvedValue({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); });
 describe('Web composer Agent staging', () => {
+ it('persists pending picker changes without sending and restores the last desired preference on remount', async () => {
+  mocks.jobs = [{ id: 'pending', rootId: 's', sourceId: 's', status: 'accepted', followers: [],
+   args: { agent: 'codex', modelMode: 'gpt-6.1-sol', effortLevel: 'ultra', permissionMode: 'read-only' },
+   desiredPreferences: { modelMode: 'gpt-6.1-sol', effortLevel: 'high', permissionMode: 'read-only', fastMode: true } }];
+  mocks.sessions = [{ id: 'catalog', activeAt: 1, metadata: { machineId: 'm', flavor: 'codex', currentModelCode: 'gpt-6.1-sol',
+   models: [{ code: 'gpt-6.1-sol', value: 'Sol', serviceTiers: [{ id: 'priority', name: 'Fast' }] }], thoughtLevels: ['low', 'high', 'xhigh', 'ultra'].map(code => ({ code, value: code })) } }];
+  const source = { ...session, metadata: { ...session.metadata, flavor: 'claude' } }; mount(source);
+  expect(value.modeSelector.effort.key).toBe('high');
+  act(() => value.modeSelector.onEffortChange('xhigh'));
+  expect(value.modeSelector.effort.key).toBe('xhigh');
+  expect(value.modeSelector.model.key).toBe('gpt-6.1-sol'); expect(value.modeSelector.fastMode).toBe(true);
+  expect(value.permissionSelector.currentMode).toBe('read-only');
+  expect(mocks.preferences).toHaveBeenLastCalledWith('s', { effortLevel: 'xhigh' });
+  expect(mocks.append).not.toHaveBeenCalled(); expect(mocks.durable).not.toHaveBeenCalled();
+  mocks.jobs[0].desiredPreferences.effortLevel = 'xhigh'; act(() => renderer.unmount()); mount(source);
+  expect(value.modeSelector.effort.key).toBe('xhigh'); expect(mocks.jobs[0].args.effortLevel).toBe('ultra');
+ });
+ it('preserves a restored pending Magpie effort and permission when changing only its model', async () => {
+  mocks.jobs = [{ id: 'pending', rootId: 's', sourceId: 's', status: 'accepted', followers: [],
+   args: { agent: 'codex', magpieModel: 'gateway-a', modelMode: 'gateway-a', effortLevel: 'ultra', permissionMode: 'yolo' },
+   desiredPreferences: { modelMode: 'gateway-a', effortLevel: 'high', permissionMode: 'read-only', fastMode: false } }];
+  mocks.magpieCatalog = { modelsUpdatedAt: 1, models: ['gateway-a', 'gateway-b'].map(code => ({ code, value: code, supportedEffortLevels: ['low', 'high', 'ultra'] })) };
+  mount({ ...session, metadata: { ...session.metadata, flavor: 'claude' } });
+  act(() => value.modeSelector.onModelChange('magpie::gateway-b'));
+  expect(value.modeSelector.model.key).toBe('magpie::gateway-b'); expect(value.modeSelector.effort.key).toBe('high');
+  expect(value.permissionSelector.currentMode).toBe('read-only');
+  await act(async () => { expect(await value.submitInChat()).toBe(true); });
+  expect(mocks.append).toHaveBeenCalledWith('s', expect.anything(), expect.objectContaining({ model: 'gateway-b', effort: 'high', permissionMode: 'read-only' }));
+  expect(mocks.preferences).toHaveBeenLastCalledWith('s', { modelMode: 'gateway-b', fastMode: false });
+ });
  it('returns after durable local acceptance and keeps the manual backup until actual daemon delivery', async () => {
   (mocks.machine.metadata as any).conversationInputDispatch = 1;
   mocks.preserve.mockResolvedValue({ id: 'owned-backup', accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed });

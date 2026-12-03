@@ -7,7 +7,7 @@ import { isMachineOnline } from '@/utils/machineUtils';
 import { resolveAgentDefaultConfig } from './agentDefaults';
 import { beginConversationSwitchActivity } from './conversationSwitchActivity';
 import { getConversationSessionChain, resolveConversationRootSessionId } from './conversationSession';
-import { createConversationSubmissionQueue, type ConversationSubmissionJob } from './conversationSubmissionQueue';
+import { createConversationSubmissionQueue, conversationSubmissionPreferences, type ConversationSubmissionJob, type ConversationSubmissionPreferences } from './conversationSubmissionQueue';
 import { settleDeliveredConversationSubmission } from './conversationSubmissionSettlement';
 import { initializeMessageStagingQueue, messageStagingQueue, preserveConversationSwitchDraft, type ConversationSwitchDraft } from './messageStagingQueueRuntime';
 import { loadConversationSubmissionJobs, saveConversationSubmissionJobs } from './messageStagingQueuePersistence';
@@ -16,6 +16,7 @@ import { machineQueueConversationInput } from './ops';
 import { storage } from './storage';
 import { sync } from './sync';
 
+const preferencesSchema = z.object({ permissionMode: z.string().nullable(), modelMode: z.string().nullable(), effortLevel: z.string().nullable(), fastMode: z.boolean() });
 const jobSchema = z.object({ version: z.literal(1), id: z.string().uuid(), rootId: z.string().min(1), sourceId: z.string().min(1),
     recoveryId: z.string().min(1), args: z.object({ machineId: z.string().min(1), agent: z.enum(['codex', 'antigravity']),
         prompt: z.string(), path: z.string().nullable(), continuationSourceSessionId: z.string().min(1), continueInCurrentConversation: z.literal(true),
@@ -23,6 +24,8 @@ const jobSchema = z.object({ version: z.literal(1), id: z.string().uuid(), rootI
         targetId: z.string().optional(), nativeResume: z.unknown().optional() }).optional(),
     request: QueueConversationInputRequestSchema.optional(), remote: ConversationSubmissionStateSchema.optional(),
     status: z.enum(['local', 'preparing', 'unknown', 'accepted', 'failed', 'completed']),
+    desiredPreferences: preferencesSchema.optional(), preferenceHandoff: z.object({ targetId: z.string(), previous: preferencesSchema,
+        current: preferencesSchema, applied: z.literal(true).optional() }).optional(),
     followers: z.array(z.object({ recoveryId: z.string(), modeMeta: z.record(z.string(), z.unknown()) })), settled: z.literal(true).optional(),
 }).superRefine((job, context) => {
     const recordMatches = (record: { requestId: string; rootId: string; sourceId: string; targetId?: string }) =>
@@ -42,11 +45,63 @@ let owner: { account: ReturnType<typeof getRuntimeAccountSelection>; credentials
 const current = () => !!owner && accountRuntimeCurrent() && owner.account === getRuntimeAccountSelection() && owner.credentials === sync.getCredentials();
 const activities = new Map<string, () => void>();
 const controllers = new Map<string, { dispose(): void }>();
+const unverifiedPreferenceScopes = new Set<string>();
+const preferenceScopeVerifications = new Map<string, Promise<void>>();
 const ensureActivity = (job: ConversationSubmissionJob) => {
     if (!activities.has(job.id)) activities.set(job.id, beginConversationSwitchActivity(job.rootId, job.sourceId));
 };
 const finishActivity = (id: string) => { activities.get(id)?.(); activities.delete(id); };
 function assertCurrent() { if (!current()) throw new Error('Conversation submission owner changed'); }
+
+/** Local next-turn preferences have separate authority from the frozen native
+ * startup and message envelopes. An applied handoff can never run again. */
+function applyPreferenceHandoff(job: ConversationSubmissionJob, rejectChangedScope = true): boolean {
+    const handoff = job.preferenceHandoff, record = job.request?.record;
+    if (!handoff || handoff.applied || !record || handoff.targetId !== record.targetId || !current() || unverifiedPreferenceScopes.has(job.id)) return false;
+    const state = storage.getState(), root = state.sessions[job.rootId]?.metadata;
+    const target = state.sessions[handoff.targetId], metadata = target?.metadata;
+    if (!root || !metadata) return false;
+    const pending = root.conversationSwitch;
+    const owns = pending ? pending.id === job.id && pending.sourceSessionId === job.sourceId && pending.targetSessionId === handoff.targetId
+        && (root.conversationActiveSessionId ?? job.rootId) === job.sourceId
+        : root.conversationActiveSessionId === handoff.targetId;
+    if (!owns || root.conversationDeletePlan || metadata.conversationDeletePlan
+        || [root.lifecycleState, metadata.lifecycleState].some(value => ['archived', 'archiveRequested'].includes(value ?? ''))
+        || root.machineId !== job.args.machineId || metadata.machineId !== job.args.machineId
+        || metadata.conversationRootSessionId !== job.rootId || metadata.continuationOfSessionId !== job.sourceId
+        || metadata.path !== job.args.path || root.path !== job.args.path
+        || metadata.portableContext?.id !== job.request!.contextId || metadata.portableContext.sha256 !== job.request!.contextSha256) {
+        if (rejectChangedScope) { handoff.applied = true; return true; }
+        return false;
+    }
+    const same = (left: ConversationSubmissionPreferences, right: ConversationSubmissionPreferences) =>
+        left.permissionMode === right.permissionMode && left.modelMode === right.modelMode
+        && left.effortLevel === right.effortLevel && left.fastMode === right.fastMode;
+    const selected = conversationSubmissionPreferences(target);
+    // A newer ordinary target selection revokes this old pending handoff.
+    if (same(selected, handoff.previous) || same(selected, handoff.current)) {
+        if (!same(selected, handoff.current)) {
+            assertCurrent();
+            state.updateSessionPermissionMode(handoff.targetId, handoff.current.permissionMode);
+            state.updateSessionModelMode(handoff.targetId, handoff.current.modelMode);
+            state.updateSessionEffortLevel(handoff.targetId, handoff.current.effortLevel);
+            state.updateSessionFastMode(handoff.targetId, handoff.current.fastMode);
+        }
+    }
+    handoff.applied = true; return true;
+}
+
+async function saveJobsWithPreferences(jobs: ConversationSubmissionJob[]) {
+    const taskOwner = owner, generation = runtimeGeneration;
+    const assertSaveCurrent = () => {
+        assertCurrent();
+        if (owner !== taskOwner || runtimeGeneration !== generation) throw new Error('Conversation submission owner changed');
+    };
+    assertSaveCurrent(); await saveConversationSubmissionJobs(jobs); assertSaveCurrent();
+    if (jobs.map(job => applyPreferenceHandoff(job)).some(Boolean)) {
+        await saveConversationSubmissionJobs(jobs); assertSaveCurrent();
+    }
+}
 
 const queue = createConversationSubmissionQueue({
     current,
@@ -62,6 +117,24 @@ const queue = createConversationSubmissionQueue({
         // overwrite it with a filtered list or silently choose a legacy spawn.
         if (!parsed.success) throw new Error('Conversation submission journal requires recovery');
         const jobs = parsed.data as unknown as ConversationSubmissionJob[];
+        const pendingPreferences = jobs.filter(job => job.preferenceHandoff && !job.preferenceHandoff.applied);
+        if (pendingPreferences.length) {
+            // Warm snapshots can predate both reservation and context attach.
+            // Only a fresh scope can permanently reject an unfinished handoff.
+            const loadOwner = owner;
+            for (const job of pendingPreferences) {
+                unverifiedPreferenceScopes.add(job.id);
+                const fresh = await (async () => {
+                    try { return await sync.refreshConversationSession(job.rootId)
+                        && await sync.refreshConversationSession(job.preferenceHandoff!.targetId); }
+                    catch { return false; }
+                })();
+                assertCurrent();
+                if (generation !== runtimeGeneration || owner !== loadOwner) throw new Error('Conversation submission owner changed');
+                if (fresh) { unverifiedPreferenceScopes.delete(job.id); applyPreferenceHandoff(job, true); }
+            }
+            await saveJobsWithPreferences(jobs);
+        }
         for (const job of jobs) if (!job.settled && job.status !== 'failed') {
             if (generation !== runtimeGeneration) throw new Error('Conversation submission owner changed');
             ensureActivity(job);
@@ -70,13 +143,15 @@ const queue = createConversationSubmissionQueue({
         }
         return jobs;
     },
-    async save(jobs) { assertCurrent(); await saveConversationSubmissionJobs(jobs); assertCurrent(); },
+    save: saveJobsWithPreferences,
     async run(job, patch) {
         const taskOwner = owner, generation = runtimeGeneration;
         const assertRunCurrent = () => { assertCurrent(); if (owner !== taskOwner || generation !== runtimeGeneration) throw new Error('Conversation submission owner changed'); };
         assertRunCurrent(); ensureActivity(job);
         const send = async (request: NonNullable<ConversationSubmissionJob['request']>) => {
             assertRunCurrent();
+            await queue.preparePreferences(job.id, request.record.targetId);
+            await queue.flushPreferences(); assertRunCurrent();
             const response = await machineQueueConversationInput(job.args.machineId, request, () => {
                 try { assertRunCurrent(); return true; } catch { return false; }
             });
@@ -225,6 +300,28 @@ const queue = createConversationSubmissionQueue({
     },
 });
 
+/** A foreground/reconnect, changed scope or explicit Retry gets one fresh read.
+ * An unavailable read never falls back to warm-cache preference authority. */
+function verifyPreferenceScope(id: string): Promise<void> {
+    const existing = preferenceScopeVerifications.get(id);
+    if (existing) return existing;
+    if (!unverifiedPreferenceScopes.has(id) || !current()) return Promise.resolve();
+    const taskOwner = owner, generation = runtimeGeneration;
+    const verification = Promise.resolve().then(async () => {
+        const job = queue.getSnapshot().find(value => value.id === id);
+        if (!job?.preferenceHandoff || job.preferenceHandoff.applied) return;
+        const fresh = await sync.refreshConversationSession(job.rootId)
+            && await sync.refreshConversationSession(job.preferenceHandoff.targetId);
+        assertCurrent();
+        if (owner !== taskOwner || runtimeGeneration !== generation) throw new Error('Conversation submission owner changed');
+        if (!fresh) return;
+        unverifiedPreferenceScopes.delete(id);
+        await queue.replayPreferences(id);
+    }).finally(() => { if (preferenceScopeVerifications.get(id) === verification) preferenceScopeVerifications.delete(id); });
+    preferenceScopeVerifications.set(id, verification);
+    return verification;
+}
+
 let initialization: Promise<void> | undefined;
 export function initializeConversationSubmissions() {
     const generation = runtimeGeneration;
@@ -232,16 +329,32 @@ export function initializeConversationSubmissions() {
         if (generation !== runtimeGeneration || !current()) return;
         let connection = storage.getState().socketStatus;
         const readiness = new Map<string, string>();
+        const preferenceScopes = new Map<string, string>();
+        const preferenceScopeOf = (job: ConversationSubmissionJob, state: ReturnType<typeof storage.getState>) => {
+            const root = state.sessions[job.rootId], target = state.sessions[job.preferenceHandoff?.targetId ?? ''];
+            return JSON.stringify([root?.metadataVersion, root?.metadata?.conversationSwitch, root?.metadata?.conversationActiveSessionId,
+                target?.metadataVersion, target?.metadata?.portableContext, target?.metadata?.conversationRootSessionId, target?.metadata?.continuationOfSessionId]);
+        };
         const readinessOf = (job: ConversationSubmissionJob, state: ReturnType<typeof storage.getState>) => JSON.stringify([
             !!state.machines[job.args.machineId], state.machines[job.args.machineId]?.active, state.machines[job.args.machineId]?.metadata?.conversationInputDispatch,
             !!state.sessions[job.sourceId]?.metadata, !!state.sessions[job.rootId]?.metadata,
             job.checkpoint?.targetId ? state.sessions[job.checkpoint.targetId]?.metadata?.hostPid : null,
         ]);
-        for (const job of queue.getSnapshot()) readiness.set(job.id, readinessOf(job, storage.getState()));
+        for (const job of queue.getSnapshot()) {
+            readiness.set(job.id, readinessOf(job, storage.getState()));
+            preferenceScopes.set(job.id, preferenceScopeOf(job, storage.getState()));
+        }
         unsubscribeStorage = storage.subscribe(state => {
             if (generation !== runtimeGeneration) return;
             if (!current()) { clearConversationSubmissions(); return; }
             for (const job of queue.getSnapshot()) {
+                if (job.preferenceHandoff && !job.preferenceHandoff.applied) {
+                    const nextScope = preferenceScopeOf(job, state), previousScope = preferenceScopes.get(job.id);
+                    preferenceScopes.set(job.id, nextScope);
+                    if (unverifiedPreferenceScopes.has(job.id)) {
+                        if (previousScope !== nextScope) void verifyPreferenceScope(job.id).catch(() => {});
+                    } else void queue.replayPreferences(job.id).catch(() => {});
+                }
                 if (job.settled) continue;
                 const nextReadiness = readinessOf(job, state);
                 const previousReadiness = readiness.get(job.id); readiness.set(job.id, nextReadiness);
@@ -255,7 +368,7 @@ export function initializeConversationSubmissions() {
                     }
                 }
             }
-            if (state.socketStatus === 'connected' && connection !== 'connected') void queue.resume().catch(() => {});
+            if (state.socketStatus === 'connected' && connection !== 'connected') void resumeConversationSubmissions().catch(() => {});
             connection = state.socketStatus;
         });
     });
@@ -263,7 +376,30 @@ export function initializeConversationSubmissions() {
 
 export const subscribeConversationSubmissions = queue.subscribe;
 export const getConversationSubmissions = queue.getSnapshot;
-export const resumeConversationSubmissions = (id?: string) => queue.resume(id);
+export const resumeConversationSubmissions = async (id?: string) => {
+    await initializeConversationSubmissions();
+    await Promise.all([...unverifiedPreferenceScopes].filter(value => !id || value === id).map(value => verifyPreferenceScope(value).catch(() => {})));
+    await queue.resume(id);
+};
+export async function updatePendingConversationSubmissionPreferences(sessionId: string, change: Partial<ConversationSubmissionPreferences>) {
+    // Match ordinary picker timing once startup configuration is complete.
+    // While this exact source reservation is still ours, update the private
+    // target synchronously so pointer publication cannot expose its old mode
+    // during an asynchronous journal write. The serialized durable merge below
+    // remains independent of the immutable first-turn command.
+    const visible = getPendingConversationSubmission(sessionId), handoff = visible?.preferenceHandoff;
+    const state = storage.getState(), pending = visible && state.sessions[visible.rootId]?.metadata?.conversationSwitch;
+    if (visible && !visible.settled && visible.status !== 'failed' && handoff && pending?.id === visible.id
+        && pending.sourceSessionId === visible.sourceId && pending.targetSessionId === handoff.targetId) {
+        const previous = conversationSubmissionPreferences(state.sessions[handoff.targetId] ?? {});
+        applyPreferenceHandoff({ ...visible, preferenceHandoff: { targetId: handoff.targetId,
+            previous, current: conversationSubmissionPreferences({ ...previous, ...change }) } });
+    }
+    await initializeConversationSubmissions(); assertCurrent();
+    const job = getPendingConversationSubmission(sessionId);
+    if (!job) throw new Error('Conversation submission changed');
+    await queue.updatePreferences(job.id, change);
+}
 export const getPendingConversationSubmission = (sessionId: string) => current() ? queue.findPending(sessionId) : undefined;
 export function supportsDurableConversationSubmission(args: Pick<SpawnSessionArgs, 'agent' | 'machine'>): boolean {
     return ['codex', 'antigravity'].includes(args.agent) && args.machine.metadata?.conversationInputDispatch === 1;
@@ -322,6 +458,7 @@ export function clearConversationSubmissions() {
     unsubscribeStorage?.(); unsubscribeStorage = undefined;
     initialization = undefined; owner = undefined;
     for (const controller of controllers.values()) controller.dispose(); controllers.clear();
+    unverifiedPreferenceScopes.clear(); preferenceScopeVerifications.clear();
     for (const finish of activities.values()) finish(); activities.clear();
     queue.clear();
 }

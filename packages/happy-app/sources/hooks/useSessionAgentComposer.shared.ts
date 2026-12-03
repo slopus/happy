@@ -21,7 +21,7 @@ import type { SessionAgentComposerArgs, SessionAgentComposer } from './useSessio
 import { preserveConversationSwitchDraft } from '@/sync/messageStagingQueueRuntime';
 import { beginConversationSwitchActivity } from '@/sync/conversationSwitchActivity';
 import { appendPendingConversationSubmission, getConversationSubmissions, subscribeConversationSubmissions,
-    submitConversationSubmission, supportsDurableConversationSubmission } from '@/sync/conversationSubmissionRuntime';
+    submitConversationSubmission, supportsDurableConversationSubmission, updatePendingConversationSubmissionPreferences } from '@/sync/conversationSubmissionRuntime';
 
 const agents: { key: NewSessionAgentType; label: string }[] = [
     { key: 'codex', label: 'Codex' }, { key: 'claude', label: 'Claude Code' },
@@ -72,6 +72,7 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
     const choice = (draft.scope === scope ? draft.choices[selected] : undefined) ?? (activeJob ? {
         permissionMode: activeJob.args.permissionMode, modelMode: activeJob.args.modelMode,
         effortLevel: activeJob.args.effortLevel, fastMode: activeJob.args.fastMode,
+        ...activeJob.desiredPreferences,
         modelSelection: { agent: selected, defaultValue: resolveAgentDefaultConfig(defaults, selected).modelMode },
         effortSelection: { agent: selected, defaultValue: resolveAgentDefaultConfig(defaults, selected).effortLevel },
     } : undefined);
@@ -116,10 +117,19 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
         return () => { owner.mounted = false; };
     }, [scope]);
     const busy = preparing || spawn.sending || Boolean(spawn.hydrationError);
+    const persistPendingChoice = (change: Choice) => {
+        if (!activeJob) return;
+        const { permissionMode, modelMode, effortLevel, fastMode } = change;
+        void updatePendingConversationSubmissionPreferences(session.id, {
+            ...(permissionMode !== undefined ? { permissionMode } : {}), ...(modelMode !== undefined ? { modelMode } : {}),
+            ...(effortLevel !== undefined ? { effortLevel } : {}), ...(fastMode !== undefined ? { fastMode } : {}),
+        }).catch(error => Modal.alert(t('common.error'), error instanceof Error ? error.message : t('common.retry')));
+    };
     const update = (change: Choice) => {
         if (busy || attemptRef.current) return;
         setDraft(previous => ({ scope, agent: selected, magpie: useMagpie, choices: { ...(previous.scope === scope ? previous.choices : {}),
-            [selected]: { ...(previous.scope === scope ? previous.choices[selected] : undefined), ...change } } }));
+            [selected]: { ...choice, ...(previous.scope === scope ? previous.choices[selected] : undefined), ...change } } }));
+        persistPendingChoice(change);
     };
     const targetAvailable = available.some(a => a.key === selected);
     const disabled = activeJob ? activeJob.status === 'failed' : !online || !targetAvailable || modelUnavailable
@@ -254,9 +264,10 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
         if (key.startsWith('magpie::')) {
             const modelId = key.slice('magpie::'.length);
             if (!magpieModels.some(model => model.key === modelId)) return;
+            persistPendingChoice({ modelMode: modelId, fastMode: useMagpie && choice?.fastMode === true && supportsCodexFast(magpieMetadata, modelId) });
             setDraft(previous => ({ scope, agent: 'codex', magpie: true, choices: {
                 ...(previous.scope === scope ? previous.choices : {}),
-                codex: { ...(useMagpie ? previous.choices.codex : {}), modelMode: modelId,
+                codex: { ...(useMagpie ? { ...choice, ...previous.choices.codex } : {}), modelMode: modelId,
                     fastMode: useMagpie && choice?.fastMode === true && supportsCodexFast(magpieMetadata, modelId) },
             } }));
         } else if (useMagpie) {
