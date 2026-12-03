@@ -61,11 +61,33 @@ private actor ListArchiveComputer: AgentTransport {
     private static let laterCursor = "01991f3a-6d2f-7000-8000-3a0b2c4d5e6f"
     var useJournal = false
     var holdBootstrap = false
+    var keyReadToHold: String?
+    var includeWorktree = false
     private var journalCursor = ListArchiveComputer.initialCursor
     private var replay: Data?
     private var heldBootstrap: CheckedContinuation<Void, Never>?
+    private var heldKeyRead: CheckedContinuation<Void, Never>?
+    private var archivedAncestor: Ancestor?
     private(set) var resumedAfter: String?
     var bootstrapWaiting: Bool { heldBootstrap != nil }
+    var keyReadWaiting: Bool { heldKeyRead != nil }
+
+    enum Ancestor: String, Sendable {
+        case project, workspace
+
+        var id: String { self == .project ? "proj" : "worktree" }
+        var status: String { self == .project ? "archived" : "archiving" }
+        var agent: String { self == .project ? "agentone" : "workagent" }
+    }
+
+    func archive(_ ancestor: Ancestor) {
+        archivedAncestor = ancestor
+        journalCursor = Self.laterCursor
+        emit(.object(["type": .string("\(ancestor.rawValue).updated"), "cursor": .string(journalCursor), "payload": .object([
+            "\(ancestor.rawValue)Id": .string(ancestor.id), "previousVersion": .string("v1"), "version": .string("v2"),
+            "changes": .object(["status": .string(ancestor.status)]),
+        ])]), id: journalCursor)
+    }
 
     func advanceJournal(removing id: String? = nil) {
         journalCursor = Self.laterCursor
@@ -84,6 +106,12 @@ private actor ListArchiveComputer: AgentTransport {
         holdBootstrap = false
         heldBootstrap?.resume()
         heldBootstrap = nil
+    }
+
+    func releaseKeyRead() {
+        keyReadToHold = nil
+        heldKeyRead?.resume()
+        heldKeyRead = nil
     }
 
     func configure(_ change: @Sendable (isolated ListArchiveComputer) -> Void) { change(self) }
@@ -156,12 +184,20 @@ private actor ListArchiveComputer: AgentTransport {
                 return .array(items.filter { $0["id"]?.stringValue.map { !removed.contains($0) } ?? true }.map(edit))
             case .object(var fields):
                 if let id = fields["id"]?.stringValue, unsupplied.contains(id) { fields["subtasks"] = nil }
+                if let ancestor = archivedAncestor, fields["id"] == .string(ancestor.id) { fields["status"] = .string(ancestor.status) }
                 return .object(fields.mapValues(edit))
             default:
                 return value
             }
         }
         guard case .object(var object) = edit(try JSONValue.decode(Data(Self.lists.utf8))) else { return Data() }
+        if includeWorktree {
+            let workspace = try JSONValue.decode(Data(#"""
+            {"id":"worktree","projectId":"proj","parentId":"proj","name":"Worktree","kind":"worktree","status":"active","orderKey":"a",
+             "agents":[{"id":"workagent","workspaceId":"worktree","title":"Worktree chat","status":"idle","subtasks":[]}]}
+            """#.utf8))
+            object["workspaces"] = .array([edit(workspace)])
+        }
         object["cursor"] = .string(useJournal ? journalCursor : "c1")
         if settings {
             object["profile"] = .object(["userId": owner])
@@ -184,6 +220,7 @@ private actor ListArchiveComputer: AgentTransport {
                 reads.append(key)
                 if refuseReads { return .init(status: 503, body: Data(#"{"error":"Busy"}"#.utf8)) }
                 let answer = try JSONEncoder().encode(JSONValue.object(["setting": record(key)]))
+                if keyReadToHold == key { await withCheckedContinuation { heldKeyRead = $0 } }
                 let then = afterNextRead
                 afterNextRead = []
                 for step in then where step == .restoreLater {
@@ -239,9 +276,10 @@ private actor ListArchiveComputer: AgentTransport {
         return .init(status: 200, body: body)
     }
 
-    private func emit(_ event: JSONValue) {
+    private func emit(_ event: JSONValue, id: String? = nil) {
         guard !muted, let data = try? JSONEncoder().encode(event), let json = String(data: data, encoding: .utf8) else { return }
-        for stream in streams { stream.yield(Data("event: message\ndata: \(json)\n\n".utf8)) }
+        let cursor = id.map { "id: \($0)\n" } ?? ""
+        for stream in streams { stream.yield(Data("\(cursor)event: message\ndata: \(json)\n\n".utf8)) }
     }
 
     func close() {
@@ -785,6 +823,67 @@ final class ListArchiveTests: XCTestCase {
     }
 
     // MARK: Still listed when it goes
+
+    func testLiveProjectArchiveStopsAFirstWriteWaitingOnItsKey() async throws {
+        try await assertFirstWriteWaitsForArchivedAncestor(.project)
+    }
+
+    func testLiveWorkspaceArchiveStopsAFirstWriteWaitingOnItsKey() async throws {
+        try await assertFirstWriteWaitsForArchivedAncestor(.workspace)
+    }
+
+    private func assertFirstWriteWaitsForArchivedAncestor(_ ancestor: ListArchiveComputer.Ancestor) async throws {
+        let computer = ListArchiveComputer()
+        await computer.configure { $0.useJournal = true; $0.includeWorktree = ancestor == .workspace }
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        try await until("hello") { await home(engine).live }
+        let key = ListArchive.prefix + ancestor.agent
+        await computer.configure { $0.keyReadToHold = key; $0.holdBootstrap = true }
+        _ = await engine.archiveFromList([ancestor.agent])
+        do {
+            try await until("the first write's GET holds the old key") { await computer.keyReadWaiting }
+            await computer.archive(ancestor)
+            try await until("the event is consumed and its bootstrap is blocked") { await computer.bootstrapWaiting }
+            await computer.releaseKeyRead()
+            // Wait for the interrupted pass, not for a timer or the new
+            // bootstrap. The old implementation sends the PUT in this pass.
+            await engine.waitForListArchivePass()
+            let writesBeforeBootstrap = await computer.puts
+            XCTAssertTrue(writesBeforeBootstrap.isEmpty, "the stale catalog let a first PUT through")
+            await computer.releaseBootstrap()
+            try await until("dropped after the bootstrap") { await settled.count == 1 }
+            let outcomes = await settled.outcomes
+            XCTAssertEqual(outcomes, [.superseded])
+            let writes = await computer.puts
+            XCTAssertTrue(writes.isEmpty)
+            await engine.stop()
+        } catch {
+            await computer.releaseKeyRead()
+            await computer.releaseBootstrap()
+            await engine.stop()
+            throw error
+        }
+    }
+
+    func testCatalogGateTracksEligibilityWithoutBlockingOrdinaryStatusEvents() {
+        func invalidates(_ type: String, changes: [String: JSONValue] = [:]) -> Bool {
+            ListArchive.invalidatesCatalog(.object(["type": .string(type), "payload": .object(["changes": .object(changes)])]))
+        }
+        for type in ["agent.removed", "project.removed", "workspace.removed", "bot.removed", "task.removed", "task.left"] {
+            XCTAssertTrue(invalidates(type), type)
+        }
+        for type in ["project.updated", "workspace.updated", "bot.updated", "task.updated"] {
+            XCTAssertTrue(invalidates(type, changes: ["status": .string("archiving")]), type)
+            XCTAssertFalse(invalidates(type, changes: ["name": .string("Renamed")]), type)
+        }
+        XCTAssertTrue(invalidates("agent.updated", changes: ["archivedAt": .number(1)]))
+        XCTAssertTrue(invalidates("agent.updated", changes: ["subtasks": .array([])]))
+        XCTAssertFalse(invalidates("agent.updated", changes: ["status": .string("working")]))
+        XCTAssertFalse(invalidates("task.membership.updated"))
+    }
 
     /// Archived while away, and meanwhile the computer stopped listing the
     /// conversation for the person: on the next verified read the change is

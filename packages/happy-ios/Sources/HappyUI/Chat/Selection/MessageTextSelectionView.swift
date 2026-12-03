@@ -28,15 +28,14 @@ final class MessageTextSelectionView: UIView, UIGestureRecognizerDelegate, @prec
     /// words as drawn.
     var selectedText: String? { selected.map { exact?.copy($0) ?? run.copy($0) } }
 
-    /// A code block has its own source even when the surrounding words
-    /// cannot be mapped, as with a renamed Happy reference.
-    func command(at index: Int) -> String {
-        let displayed = run.pieces[index].text
-        guard let source = selectable.source else { return displayed }
-        let ordinal = selectable.texts[..<index].count(where: \.code)
-        return LegacyMarkdown.originalCommand(in: source, at: ordinal, displayed: displayed)
-            ?? exact?.command(at: index) ?? displayed
+    /// A tap can await the held command already being prepared off-main.
+    /// It never restarts either the Markdown parse or the selection mapping.
+    func command() async -> String? {
+        if let preparedCommand { return await preparedCommand.value }
+        return commandIndex.map { run.pieces[$0].text }
     }
+    private let commandIndex: Int?
+    private var preparedCommand: Task<String, Never>?
 
     /// The original lined up with the drawn words (`ExactCopy`): worked out
     /// off the main thread as the message lifts, or here by a copy asked
@@ -70,8 +69,9 @@ final class MessageTextSelectionView: UIView, UIGestureRecognizerDelegate, @prec
     private let recognizer = SelectionGestureRecognizer()
     private var editMenu: UIEditMenuInteraction?
 
-    init(selectable: ChatSelectable, size: CGSize) {
+    init(selectable: ChatSelectable, size: CGSize, commandIndex: Int? = nil) {
         self.selectable = selectable
+        self.commandIndex = commandIndex
         run = selectable.run
         super.init(frame: CGRect(origin: .zero, size: size))
         backgroundColor = .clear
@@ -105,8 +105,20 @@ final class MessageTextSelectionView: UIView, UIGestureRecognizerDelegate, @prec
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
         if let source = selectable.source {
             let pieces = Self.pieces(selectable)
+            let alignment = Task.detached(priority: .userInitiated) { ExactCopy(pieces, source: source) }
+            if let commandIndex {
+                let ordinal = pieces[..<commandIndex].count(where: \.code)
+                let displayed = pieces[commandIndex].text
+                preparedCommand = Task.detached(priority: .userInitiated) {
+                    if let original = LegacyMarkdown.originalCommand(in: source, at: ordinal, displayed: displayed) {
+                        return original
+                    }
+                    let mapped = await alignment.value
+                    return mapped?.command(at: commandIndex) ?? displayed
+                }
+            }
             Task { [weak self] in
-                let made = await Task.detached(priority: .userInitiated) { ExactCopy(pieces, source: source) }.value
+                let made = await alignment.value
                 guard let self, case .pending = lined else { return }
                 lined = .made(made)
             }

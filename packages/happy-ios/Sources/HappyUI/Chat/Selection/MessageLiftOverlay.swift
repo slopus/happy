@@ -118,15 +118,18 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
         // The items run once the overlay exists.
         let target = LiftTarget()
         var items = [MenuItem(title: source.response ? Strings.MessageSelection.copyResponse : Strings.Chat.copy, icon: "copy-outline") { target.overlay?.copy(whole) }]
-        if source.response, let index = selection.commandIndex(at: source.heldFrame) {
+        let commandIndex = source.response ? selection.commandIndex(at: source.heldFrame) : nil
+        if commandIndex != nil {
             items.append(MenuItem(title: Strings.MessageSelection.copyCommand, icon: "terminal-outline") {
-                guard let overlay = target.overlay else { return }
-                overlay.copy(overlay.selection.command(at: index))
+                Task { [weak overlay = target.overlay] in
+                    guard let command = await overlay?.selection.command() else { return }
+                    overlay?.copy(command)
+                }
             })
         }
         items.append(MenuItem(title: Strings.MessageSelection.select, icon: "text-outline") { target.overlay?.selection.selectAll() })
         menu = HoldMenuView(items: [items])
-        let selectionView = MessageTextSelectionView(selectable: selection, size: source.plan.size)
+        let selectionView = MessageTextSelectionView(selectable: selection, size: source.plan.size, commandIndex: commandIndex)
         if source.response { selectionView.copyTitle = Strings.MessageSelection.copySelection }
         self.selection = selectionView
         let insets = window.safeAreaInsets

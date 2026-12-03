@@ -87,6 +87,29 @@ public enum ListArchive {
         return row.kind == .space && row.targetKind == "bot" && !row.sharedBot && !row.isHappy
     }
 
+    private static let ownerCatalogFields: Set<String> = [
+        "status", "archivedAt", "agent", "agentId", "agents", "projectId", "workspaceId", "parentId", "subtaskAgentId", "kind", "systemKey",
+    ]
+    private static let agentCatalogFields: Set<String> = ["archivedAt", "workspaceId", "parentAgentId", "subtasks", "subtask"]
+
+    /// Journal changes that can invalidate eligibility before home is reread.
+    /// Agent working-state updates and task read marks carry no such change.
+    static func invalidatesCatalog(_ event: JSONValue) -> Bool {
+        let fields: Set<String>
+        switch event["type"]?.stringValue {
+        case "agent.removed", "project.removed", "workspace.removed", "bot.removed", "task.removed", "task.left":
+            return true
+        case "project.updated", "workspace.updated", "bot.updated", "task.updated":
+            fields = ownerCatalogFields
+        case "agent.updated":
+            fields = agentCatalogFields
+        default:
+            return false
+        }
+        guard let changes = event["payload"]?["changes"]?.objectValue else { return true }
+        return !fields.isDisjoint(with: changes.keys)
+    }
+
     /// Where a conversation stands in what the computer lists for the
     /// person, before their own filters (hidden projects, hidden bots,
     /// archived from the list).

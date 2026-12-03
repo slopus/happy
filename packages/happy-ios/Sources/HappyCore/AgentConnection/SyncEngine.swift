@@ -708,6 +708,12 @@ public actor SyncEngine {
                     if let id = frame.id {
                         guard !eventIDs.contains(id) else { continue }
                     }
+                    // Close the first-write gate before forwarding the
+                    // frame to another actor. Home may still show its old
+                    // catalog while that actor or the next read is busy.
+                    if ListArchive.invalidatesCatalog(event), frame.id.map({ id in cursor.map { id > $0 } ?? true }) ?? true {
+                        listArchiveCatalog = .awaitingRead(after: reads)
+                    }
                     await spaces.externalEvent(event)
                     guard current(generation) else { return }
                     if event["type"]?.stringValue?.hasPrefix("feed.") == true { await feed.receive(event) }
@@ -772,9 +778,6 @@ public actor SyncEngine {
                               ["agent.created", "agent.removed"].contains(type) || ["project.", "workspace.", "bot.", "task.", "surface."].contains(where: type.hasPrefix) {
                         // Agents' context, commands and drafts aren't home's;
                         // settings were taken in above.
-                        if type == "agent.removed", frame.id.map({ id in cursor.map { id > $0 } ?? true }) ?? true {
-                            listArchiveCatalog = .awaitingRead(after: reads)
-                        }
                         scheduleReconcile(generation, news: frame.id)
                     }
                     // Taken in: applied, or home marked stale for it.
@@ -1323,6 +1326,10 @@ public actor SyncEngine {
             if self.generation == generation { listArchiveDelivery = nil }
         }
     }
+
+    /// Waits for the pass already running, without waiting for a future pass
+    /// that may need the catalog. Used by the transport fixtures.
+    func waitForListArchivePass() async { await listArchiveDelivery?.value }
 
     /// Only first writes need catalog revalidation. Sent changes still
     /// settle through their echo or a key read while home catches up.
