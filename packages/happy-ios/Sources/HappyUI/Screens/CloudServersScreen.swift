@@ -1140,7 +1140,9 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         }
         let height = scroll.bounds.height
         fade.frame = CGRect(origin: CGPoint(x: 0, y: scroll.contentOffset.y), size: scroll.bounds.size)
-        let soft: CGFloat = pinsActions && !headerScrolls ? 24 : CloudStageLayout.Metrics.raisedTop
+        let soft: CGFloat = pinsActions && !headerScrolls
+            ? (header == .compact ? CloudStageLayout.Metrics.compactContentGap : CloudStageLayout.Metrics.raisedContentGap)
+            : CloudStageLayout.Metrics.raisedTop
         let stops = [0, listTop, listTop + soft, max(0, actionsTop - 44), max(0, actionsTop - 12), height]
         var floor: CGFloat = 0
         fade.locations = stops.map { stop in

@@ -142,11 +142,7 @@ extension Strings {
         static func inviteEmailMismatch(_ hint: String?) -> String {
             "This invite was sent to \(hint ?? "another email address"). Sign in with that email to join."
         }
-        /// Every refusal, for the room its line keeps whatever it says.
-        static var inviteRefusals: [String] {
-            [inviteInvalid, inviteExpired, inviteRevoked, inviteExhausted, inviteAccepted, inviteEmailMismatch("m…@…")]
-        }
-        /// Under a refusal's title: the API's own sentence about it. The
+        /// In a refusal's toast: the API's own sentence about it. The
         /// app's only where there was none to take (a link without a
         /// token asks nothing), and for another email's, which names the
         /// address the API hinted at.

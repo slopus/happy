@@ -747,13 +747,13 @@ final class HappyCloudUITests: XCTestCase {
             guard parts.count == 2, let url = URL(string: parts[1]) else { continue }
             let state = parts[0]
             XCUIDevice.shared.system.open(url)
-            let status = element("cloud-invite-status")
+            let status = element(state == "mismatch" ? "cloud-invite-status" : "warning-toast-text")
             film("e-\(state)", seconds: 30) { status.exists && !status.label.isEmpty }
             require(status.exists, "\(state) didn't open the invite")
             if state == "mismatch" {
                 film("e-\(state)-ready", seconds: 20) { join.isEnabled }
                 join.tap()
-                film("e-\(state)-joined", seconds: 20) { status.label.contains("Sign in with that email") }
+                film("e-\(state)-joined", seconds: 20) { self.element("warning-toast-text").label.contains("Sign in with that email") }
             }
             Thread.sleep(forTimeInterval: 1)
             capture("i7-\(state)")
@@ -873,7 +873,7 @@ final class HappyCloudUITests: XCTestCase {
 
     /// The invite screen's title, status line and button, where they are.
     private func inviteFrames() -> [CGRect] {
-        [element("cloud-invite-title").frame, element("cloud-invite-status").frame, element("cloud-invite-join").frame]
+        [element("cloud-invite-title").frame, element("cloud-invite-join").frame]
     }
 
     private func report(_ state: String, _ frames: [CGRect]) {
