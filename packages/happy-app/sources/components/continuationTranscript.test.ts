@@ -23,6 +23,29 @@ describe('continuation transcript', () => {
         expect(items).toHaveLength(1);
         expect(items[0].continuationBoundary).toBe(true);
         expect(items[0].continuationWaiting).toBe(true);
+        expect(items[0].handoffEndpoints).toBeUndefined();
+    });
+    it('uses each endpoint’s own model catalog and preserves its agent identity', () => {
+        const items = composeContinuationItems([
+            { id: 'new', metadata: { continuationOfSessionId: 'old', conversationRootSessionId: 'old', flavor: 'codex',
+                currentModelCode: 'shared-code', models: [{ code: 'shared-code', value: 'GPT Target' }] } as any, messages: [] },
+            { id: 'old', metadata: { flavor: 'antigravity', currentModelCode: 'shared-code',
+                models: [{ code: 'shared-code', value: 'Gemini Source' }] } as any, messages: [msg('old')] },
+        ], 'new', false, false);
+        expect(items.find(item => item.continuationBoundary)?.handoffEndpoints).toEqual({
+            from: { label: 'Gemini Source', agent: 'antigravity' },
+            to: { label: 'GPT Target', agent: 'codex' },
+        });
+    });
+    it('keeps unknown model codes and does not guess an unloaded source’s identity', () => {
+        const items = composeContinuationItems([
+            { id: 'new', metadata: { continuationOfSessionId: 'old', conversationRootSessionId: 'old', flavor: 'codex',
+                currentModelCode: 'custom-model', models: [{ code: 'other', value: 'Unrelated' }] } as any, messages: [] },
+        ], 'new', false, false);
+        expect(items[0].handoffEndpoints).toEqual({
+            from: { label: '—', agent: undefined },
+            to: { label: 'custom-model', agent: 'codex' },
+        });
     });
     it('hides newer sections when an older session has a missing newer page, rather than showing a gap', () => {
         expect(visibleContinuationIds(['c', 'b', 'a'], { b: { hasMoreNewer: true } })).toEqual(['b', 'a']);

@@ -5,11 +5,12 @@ import { getBrowserStepRuns, hideLinkedBrowserSteps } from './rightPanel/browser
 import type { TranscriptReadingAdapter } from './transcriptReading';
 
 export type ContinuationSection = { id: string; metadata: Metadata | null; messages: Message[]; reading?: TranscriptReadingAdapter };
+export type ContextHandoffEndpoint = { label: string; agent?: string | null };
 export type ScopedTranscriptItem = DisplayItem & {
     source?: { sessionId: string; metadata: Metadata | null; readOnly: boolean; reading?: TranscriptReadingAdapter; browserRuns?: ReturnType<typeof getBrowserStepRuns> };
     continuationBoundary?: boolean;
     continuationWaiting?: boolean;
-    handoffEndpoints?: { from: string; to: string };
+    handoffEndpoints?: { from: ContextHandoffEndpoint; to: ContextHandoffEndpoint };
 };
 
 /** Newest-first, keeping provider identities and grouping inside each session. */
@@ -25,7 +26,13 @@ export function composeContinuationItems(sections: ContinuationSection[], curren
         if (section.metadata?.continuationOfSessionId) {
             const id = JSON.stringify([section.id, 'continuation-boundary']);
             const previous = sections.find(previous => previous.id === section.metadata?.continuationOfSessionId);
-            const endpoint = (metadata: Metadata | null | undefined) => metadata?.currentModelCode ?? metadata?.flavor ?? '';
+            const endpoint = (metadata: Metadata | null | undefined): ContextHandoffEndpoint => {
+                const code = metadata?.currentModelCode;
+                return {
+                    label: metadata?.models?.find(model => model.code === code)?.value.trim() || code || metadata?.flavor || '—',
+                    agent: metadata?.flavor,
+                };
+            };
             items.push({ type: 'message', id, source, continuationBoundary: true, continuationWaiting: section.messages.length === 0,
                 ...(section.metadata.conversationRootSessionId ? { handoffEndpoints: { from: endpoint(previous?.metadata), to: endpoint(section.metadata) } } : {}),
                 message: { kind: 'agent-text', id, localId: null, createdAt: 0, text: '' } });
