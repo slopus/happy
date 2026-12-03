@@ -8,7 +8,7 @@ import { router } from 'expo-router';
 import { FirstSubmissionOwner } from './firstSubmission';
 import { getFirstSubmissionScope, subscribeFirstSubmissionScope } from './firstSubmissionScope';
 import { getServerUrl } from './serverConfig';
-import { machineSpawnNewSession } from './ops';
+import { machineBrowseDirectory, machineSpawnNewSession } from './ops';
 import { sync } from './sync';
 import { ensureSessionHydratedWithRetry } from './ensureSessionHydratedWithRetry';
 import { configureSpawnedSession } from '@/hooks/useSpawnSession';
@@ -18,6 +18,7 @@ import { traceStartup, type SessionStartupStage } from './sessionStartupTrace';
 import { sessionStartupTraceRuntime, type WebStartupTraceHandle } from './sessionStartupTraceRuntime';
 import { bindRoleConfigurationSession } from './roleConfigurationHandoff';
 import { accountRuntimeCurrent } from '@/auth/accountRuntime';
+import { resolveFirstSubmissionAssociationWorkspace } from './firstSubmissionAssociationWorkspace';
 
 const disk = new MMKV({ id: 'first-submission-v1' });
 let trace: { id: string; start: number; previous: number; handle: WebStartupTraceHandle } | undefined;
@@ -67,6 +68,19 @@ export const firstSubmission = new FirstSubmissionOwner({
         const owner = getFirstSubmissionScope();
         if (input.roleConfigurationId) await bindRoleConfigurationSession(input.roleConfigurationId, input.machineId, id);
         if (!accountRuntimeCurrent() || !owner || owner !== getFirstSubmissionScope() || getServerUrl() !== owner.serverUrl) throw new Error('Account changed.');
+        if (input.associations && (input.associations.goal || input.associations.films.length)) {
+            if (Platform.OS !== 'web') throw new Error('Association management is available on web.');
+            const { applyPendingSessionAssociations } = await import('./sessionAssociations');
+            if (!accountRuntimeCurrent() || owner !== getFirstSubmissionScope() || getServerUrl() !== owner.serverUrl) throw new Error('Account changed.');
+            if (!input.path) throw new Error('Missing association workspace.');
+            const path = await resolveFirstSubmissionAssociationWorkspace({ machineId: input.machineId, path: input.path }, {
+                metadata: () => storage.getState().sessions[id]?.metadata,
+                canonicalDirectory: directory => machineBrowseDirectory(input.machineId, directory),
+                current: () => accountRuntimeCurrent() && owner === getFirstSubmissionScope() && getServerUrl() === owner.serverUrl,
+            });
+            await applyPendingSessionAssociations(id, { machineId: input.machineId, path, associations: input.associations });
+            if (!accountRuntimeCurrent() || owner !== getFirstSubmissionScope() || getServerUrl() !== owner.serverUrl) throw new Error('Account changed.');
+        }
         configureSpawnedSession(id, input);
         if (input.discussing) {
             const state = storage.getState();

@@ -1,6 +1,8 @@
 import type { AttachmentPreview } from './attachmentTypes';
 import type { NewSessionAgentType } from './persistence';
 import type { LocalMessageQueueReceipt } from './sync';
+import type { PendingSessionAssociations } from '@/components/associations/types';
+import { sanitizePendingSessionAssociations } from './composeAssociationDraft';
 
 export type FirstSubmissionInput = {
     text: string; prompt: string; machineId: string; path: string | null;
@@ -11,6 +13,7 @@ export type FirstSubmissionInput = {
     expectedCodexAccountProfileId?: string | null;
     magpieModel?: string;
     roleConfigurationId?: string;
+    associations?: PendingSessionAssociations;
     attachments: { id: string; name: string }[];
 };
 export type FirstSubmissionSnapshot = FirstSubmissionInput & {
@@ -96,6 +99,7 @@ export class FirstSubmissionOwner {
             if (parsed?.version === 1 && parsed.scope === scope && typeof parsed.text === 'string'
                 && typeof parsed.prompt === 'string' && Array.isArray(parsed.attachments)) {
                 recovered = { ...parsed, phase: parsed.phase === 'restored' ? 'restored' : 'failed',
+                    ...(parsed.associations === undefined ? {} : { associations: sanitizePendingSessionAssociations(parsed.associations) }),
                     failure: parsed.phase === 'restored' ? undefined : 'interrupted', retry: undefined };
             }
         } catch { /* An unreadable record never authorizes a send. */ }
@@ -105,6 +109,9 @@ export class FirstSubmissionOwner {
     async submit(input: FirstSubmissionInput, live: FirstSubmissionLive): Promise<boolean> {
         if (this.busy || this.clearing || !this.current()) return false;
         if (!canSubmitFirstSubmission(this.snapshot, input.attachments)) return false;
+        let associations: PendingSessionAssociations | undefined;
+        try { associations = input.associations === undefined ? undefined : sanitizePendingSessionAssociations(input.associations); }
+        catch { return false; }
         this.busy = true;
         const previous = { snapshot: this.snapshot, live: this.live, receipt: this.receipt };
         let saved = false;
@@ -115,7 +122,8 @@ export class FirstSubmissionOwner {
         this.live = { ...live, images: live.images.map(image => ({ ...image })) };
         this.receipt = undefined;
         this.publish({ version: 1, scope: this.scope, phase: 'saving', text, prompt, machineId, path, agent, worktreeKey,
-            permissionMode, modelMode, effortLevel, fastMode, discussing, sidebarListId, expectedCodexAccountProfileId, magpieModel, roleConfigurationId, attachments: input.attachments.map(({ id, name }) => ({ id, name })) });
+            permissionMode, modelMode, effortLevel, fastMode, discussing, sidebarListId, expectedCodexAccountProfileId, magpieModel, roleConfigurationId,
+            ...(associations === undefined ? {} : { associations }), attachments: input.attachments.map(({ id, name }) => ({ id, name })) });
         try {
             await this.persist('saving', current);
             if (!current()) return false;

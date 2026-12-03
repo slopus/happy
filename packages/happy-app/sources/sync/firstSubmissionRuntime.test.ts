@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { machineRPC, alert, confirm, push } = vi.hoisted(() => ({ machineRPC: vi.fn(), alert: vi.fn(), confirm: vi.fn(), push: vi.fn() }));
+const { machineRPC, alert, confirm, push, hydrate, applyAssociations, send, project } = vi.hoisted(() => ({
+    machineRPC: vi.fn(), alert: vi.fn(), confirm: vi.fn(), push: vi.fn(), hydrate: vi.fn(), applyAssociations: vi.fn(), send: vi.fn(), project: vi.fn(),
+}));
 vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => '00000000-0000-4000-8000-000000000002' }));
 vi.mock('./apiSocket', () => ({ apiSocket: { machineRPC }, getHappyClientId: () => 'web' }));
 vi.mock('./serverConfig', () => ({ getServerUrl: () => 'https://test' }));
 vi.mock('@/auth/tokenStorage', () => ({ TokenStorage: { getCredentials: async () => ({ token: 'bearer', secret: 'secret' }) } }));
-vi.mock('./sync', () => ({ sync: {} }));
-vi.mock('./storage', () => ({ storage: { getState: vi.fn() } }));
+vi.mock('./sync', () => ({ sync: { sendMessage: send, awaitLocalMessageProjection: project } }));
+vi.mock('./ensureSessionHydratedWithRetry', () => ({ ensureSessionHydratedWithRetry: hydrate }));
+vi.mock('./sessionAssociations', () => ({ applyPendingSessionAssociations: applyAssociations }));
+vi.mock('./storage', () => ({ storage: { getState: () => ({ sessions: { 'session-1': { metadata: { machineId: 'machine-1', path: '/repo' } } } }) } }));
 vi.mock('@/hooks/useSpawnSession', () => ({ configureSpawnedSession: vi.fn() }));
 vi.mock('@/modal', () => ({ Modal: { alert, confirm } }));
 vi.mock('expo-router', () => ({ router: { push } }));
@@ -32,12 +36,49 @@ beforeEach(() => {
         setItem: (key: string, value: string) => saved.set(key, value),
     });
     machineRPC.mockReset(); alert.mockReset(); confirm.mockReset(); push.mockReset();
+    hydrate.mockReset().mockResolvedValue(true); applyAssociations.mockReset().mockResolvedValue(undefined);
+    send.mockReset().mockResolvedValue({ type: 'queued', sessionId: 'session-1', localIds: ['local-1'] });
+    project.mockReset().mockResolvedValue(true);
     confirm.mockResolvedValue(true);
     setFirstSubmissionScope('account/server', 'https://test');
 });
 afterEach(() => { clearFirstSubmissionScope(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('first submission launch errors', () => {
+    it('awaits both associations before queueing and retries a failed save on the already spawned session', async () => {
+        machineRPC.mockResolvedValue({ type: 'success', sessionId: 'session-1' });
+        applyAssociations.mockRejectedValueOnce(new Error('metadata-save-failed'));
+        const accepted = vi.fn();
+        const associations = { goal: { kind: 'project' as const, projectPath: '/goals/paws', featurePath: '/goals/paws', title: 'Paws', projectTitle: 'Paws' },
+            films: [{ projectId: 'film-1', projectPath: '/films/demo', title: 'Demo' }] };
+        expect(await firstSubmission.submit({ ...input, agent: 'claude', associations }, { images: [], accepted })).toBe(false);
+        expect(applyAssociations).toHaveBeenCalledWith('session-1', { machineId: 'machine-1', path: '/repo', associations });
+        expect(send).not.toHaveBeenCalled(); expect(accepted).not.toHaveBeenCalled();
+        expect(firstSubmission.getSnapshot()).toMatchObject({ sessionId: 'session-1', retry: 'hydrate', associations });
+        expect(await firstSubmission.retry()).toBe(true);
+        expect(machineRPC).toHaveBeenCalledOnce(); expect(applyAssociations).toHaveBeenCalledTimes(2);
+        expect(send).toHaveBeenCalledOnce(); expect(accepted).toHaveBeenCalledOnce();
+    });
+
+    it('does not queue an old account submission when account ownership changes during association saving', async () => {
+        machineRPC.mockResolvedValue({ type: 'success', sessionId: 'session-1' });
+        let resolve!: () => void;
+        applyAssociations.mockImplementationOnce(() => new Promise<void>(done => { resolve = done; }));
+        const associations = { goal: null, films: [{ projectId: 'film-1', projectPath: '/films/demo', title: 'Demo' }] };
+        const accepted = vi.fn();
+        const pending = firstSubmission.submit({ ...input, agent: 'claude', associations }, { images: [], accepted });
+        await vi.waitFor(() => expect(applyAssociations).toHaveBeenCalledOnce());
+        setFirstSubmissionScope('other-account/server', 'https://test'); resolve();
+        expect(await pending).toBe(false);
+        expect(send).not.toHaveBeenCalled(); expect(accepted).not.toHaveBeenCalled();
+        expect(firstSubmission.getSnapshot()).toBeNull();
+    });
+
+    it('keeps an empty Home choice from suppressing automatic Goal First association', async () => {
+        machineRPC.mockResolvedValue({ type: 'success', sessionId: 'session-1' });
+        expect(await firstSubmission.submit({ ...input, agent: 'claude', associations: { goal: null, films: [] } }, { images: [] })).toBe(true);
+        expect(applyAssociations).not.toHaveBeenCalled(); expect(send).toHaveBeenCalledOnce();
+    });
     it('carries the selected native connection through durable submission and rejects a new account binding', async () => {
         vi.stubGlobal('fetch', async () => Response.json({ grant: 'a'.repeat(43), expiresAt: '2026-09-11T00:01:00Z',
             profile: { id: '00000000-0000-4000-8000-000000000001', displayName: 'Work', credentialVersion: 1 } }));

@@ -168,15 +168,17 @@ async function artifactsOf(root: string, taskPath: string, source: string, direc
 }
 
 export type ParsedBoard = { snapshot: GoalBoardSnapshot; watchDirectories: string[] };
-export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: boolean; finalOnly?: boolean; strictCompleteness?: boolean } = {}): Promise<ParsedBoard> {
+export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: boolean; finalOnly?: boolean; strictCompleteness?: boolean; associationListing?: boolean } = {}): Promise<ParsedBoard> {
     const { root, featurePath } = entry;
+    const taskLimit = options.associationListing ? 10000 : MAX_TASKS;
+    const navigationLimit = options.associationListing ? 10000 : MAX_NAVIGATION;
     const warnings: string[] = [];
     const warn = (message: string) => { if (warnings.length < 50 && !warnings.includes(message)) warnings.push(clipped(message)); };
     const directories = new Set<string>([featurePath]);
     const inFeature = (path: string) => within(featurePath, path) && relative(featurePath, path).split(/[\\/]/)[0] !== 'features';
     let bytesRead = 0;
     const load = async (path: string) => {
-        if (bytesRead >= 8 * 1024 * 1024) throw new Error('Goal document budget exceeded');
+        if (bytesRead >= (options.associationListing ? 64 : 8) * 1024 * 1024) throw new Error('Goal document budget exceeded');
         await authorizedSourceParent(root, path, directories);
         const text = await readDocument(root, path); bytesRead += Buffer.byteLength(text); directories.add(dirname(await safePath(root, path))); return text;
     };
@@ -185,12 +187,14 @@ export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: 
     const docs: Array<{ path: string; text: string }> = [{ path: featureIndex, text: featureText }];
     const tasks = new Map<string, { path: string; code?: string; batch?: string }>();
     const addTask = async (path: string, line = '') => {
-        if (tasks.size >= MAX_TASKS) { warn('Task limit reached; board is truncated'); return; }
+        if (tasks.size >= taskLimit) { warn('Task limit reached; board is truncated'); return; }
         try {
             // Keep the nearest authorized parent even while the mapped source is missing.
             await authorizedSourceParent(root, path, directories);
             const actual = await safePath(root, path);
             if (options.featureOnly && !inFeature(actual)) return;
+            // A copied Goal archive in deliverables is a source snapshot, not a selectable live task.
+            if (options.associationListing && relative(featurePath, actual).split(/[\\/]/)[0] !== 'tasks') return;
             if (!actual.includes('/tasks/') || basename(actual) !== 'index.md') return;
             const code = line.match(/\bG\d{2,}\b/)?.[0];
             const existing = tasks.get(actual);
@@ -199,7 +203,7 @@ export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: 
         } catch { warn(`Unavailable task entry: ${basename(dirname(path))}`); }
     };
     // Follow only local feature-level Markdown navigation, never task Prompt or arbitrary directory trees.
-    for (let i = 0; i < docs.length && i < MAX_NAVIGATION; i++) {
+    for (let i = 0; i < docs.length && i < navigationLimit; i++) {
         for (const link of linksOf(docs[i].text)) {
             const path = localTarget(docs[i].path, link.target);
             if (!path) continue;
@@ -212,7 +216,8 @@ export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: 
             // Ancestor project indices would import unrelated features; only current/sibling feature docs qualify.
             if (!path.includes('/features/') || /历史|旧版|历史上下文/.test(link.name + basename(path))) continue;
             if (docs.some(doc => doc.path === path)) continue;
-            if (docs.length >= MAX_NAVIGATION) {
+            if (docs.length >= navigationLimit) {
+                if (options.associationListing) warn('Navigation limit reached; association catalog is incomplete');
                 if (options.strictCompleteness) throw new Error('Navigation limit reached; complete task catalog is unavailable');
                 continue;
             }
@@ -224,8 +229,9 @@ export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: 
         const folder = await safePath(root, join(featurePath, 'tasks'));
         directories.add(folder);
         const names = (await readdir(folder)).sort();
-        if (options.strictCompleteness && names.length > MAX_TASKS) throw new Error('Task directory limit reached; complete task catalog is unavailable');
-        for (const name of names.slice(0, MAX_TASKS)) if (name !== 'templates') await addTask(join(folder, name, 'index.md'));
+        if (options.associationListing && names.length > taskLimit) warn('Task directory limit reached; association catalog is incomplete');
+        if (options.strictCompleteness && names.length > taskLimit) throw new Error('Task directory limit reached; complete task catalog is unavailable');
+        for (const name of names.slice(0, taskLimit)) if (name !== 'templates') await addTask(join(folder, name, 'index.md'));
     } catch (error) {
         if (options.strictCompleteness && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
         /* Feature may have no tasks. */
@@ -246,11 +252,11 @@ export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: 
             const review = readGoalReview(original);
             const index = withoutGoalReview(original);
             const fields = fieldsOf(index, message => warn(`${basename(dirname(task.path))}: ${message}`));
-            const promptPath = await safePath(root, join(dirname(task.path), 'PROMPT.md')).catch(() => undefined);
+            const promptPath = options.associationListing ? undefined : await safePath(root, join(dirname(task.path), 'PROMPT.md')).catch(() => undefined);
             const prompt = promptPath ? await load(promptPath).catch(error => { warn(`${basename(dirname(task.path))}: ${error.message}`); return ''; }) : '';
             const promptFields = fieldsOf(prompt, () => {});
             const problemPath = join(dirname(task.path), 'problem.md');
-            const problemDoc = await load(problemPath).catch(() => '');
+            const problemDoc = options.associationListing ? '' : await load(problemPath).catch(() => '');
             const code = task.code || index.match(/全局\s*(G\d{2,})/)?.[1];
             const delivery = readGoalDeliveryAgreement(index);
             const result: GoalTask = {
@@ -266,9 +272,9 @@ export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: 
                 dependencies: items(fields, ['dependencies', '依赖'], [index, prompt], ['依赖', '前置条件', '前置依赖']),
                 expectedDeliverables: items(fields, ['expectedDeliverables', 'expected_deliverables', '预期交付物'], [index, prompt], ['预期交付物', '计划交付', '预期产物', '交付物', '交付与验收', '未来交付与验证建议']),
                 acceptanceCriteria: items(fields, ['acceptanceCriteria', '验收标准'], [index, prompt], ['验收标准', '验收条件', '通过标准']),
-                artifacts: await artifactsOf(root, task.path, index, directories, options.finalOnly), batch: scalar(fields, ['batch', '批次']) || task.batch,
+                artifacts: options.associationListing ? [] : await artifactsOf(root, task.path, index, directories, options.finalOnly), batch: scalar(fields, ['batch', '批次']) || task.batch,
             };
-            if (delivery) {
+            if (delivery && !options.associationListing) {
                 result.expectedDeliverables = delivery.expectedDeliverables;
                 result.acceptanceCriteria = delivery.acceptanceCriteria;
                 const references = (await artifactsOf(root, task.path, withoutGoalDeliveryAgreement(index), directories, options.finalOnly)).map(artifact => ({ ...artifact, relation: 'reference' as const }));
@@ -278,7 +284,7 @@ export async function parseBoard(entry: CatalogRecord, options: { featureOnly?: 
                 result.artifacts = [...finals, ...references.filter(artifact => !ids.has(artifact.id))].slice(0, 50);
             }
             for (const artifact of result.artifacts) if (artifact.path) directories.add(dirname(artifact.path));
-            if (Buffer.byteLength(JSON.stringify(parsed)) + Buffer.byteLength(JSON.stringify(result)) > MAX_METADATA_BYTES) { warn('Snapshot size limit reached; board is truncated'); break; }
+            if (!options.associationListing && Buffer.byteLength(JSON.stringify(parsed)) + Buffer.byteLength(JSON.stringify(result)) > MAX_METADATA_BYTES) { warn('Snapshot size limit reached; board is truncated'); break; }
             parsed.push(result);
         } catch (error) { warn(`${basename(dirname(task.path))}: ${error instanceof Error ? error.message : 'Unreadable task'}`); }
     }

@@ -150,3 +150,15 @@ it('releases only the matching catalog snapshot without another account traversa
     adapter.disposeConversationCatalog!();
     await expect(Promise.resolve().then(() => adapter.releaseConversationCatalog!('/archive/peer', peer.snapshotId))).rejects.toThrow('disposed');
 });
+
+it('uses durable association overrides before stale encrypted header filtering and suppresses unlinked cwd matches', async () => {
+    const old = { ...row('rebound', 0, { ...metadata, goalBoard: { featurePath: '/old', taskId: 'GFT-aaaaaaaa' } } as any), metadataVersion: 4 };
+    vi.mocked(axios.get).mockResolvedValue({ data: { sessions: [old], hasNext: false } });
+    const target = { kind: 'task' as const, projectPath: '/new', featurePath: '/new/feature', taskId: 'GFT-bbbbbbbb', title: 'Task', projectTitle: 'Project' };
+    const association = { sessionId: 'rebound', revision: 1, target, source: 'manual' as const, suppressAutomatic: false, metadataBinding: { featurePath: target.featurePath, taskId: target.taskId }, updatedAt: 1 };
+    const options = { headersOnly: true as const, headerCandidates: [], catalogFingerprint: catalogFingerprint([['rebound', 4]]), associationOverrides: [association] };
+    const result = await runtime().history('/new', [{ id: target.taskId, directory: '/new/task' }], options);
+    expect(result.map(x => x.sessionId)).toEqual(['rebound']); expect(result[0].metadata.goalAssociationRevision).toBe(1);
+    const removed = await runtime().history('/new', [{ id: target.taskId, directory: metadata.path }], { ...options, associationOverrides: [{ ...association, revision: 2, target: null, metadataBinding: null, suppressAutomatic: true }] });
+    expect(removed).toEqual([]);
+});

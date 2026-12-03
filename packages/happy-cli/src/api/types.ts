@@ -136,6 +136,8 @@ export const MachineMetadataSchema = z.object({
   conversationInputDispatch: z.literal(1).optional(),
   delegation: z.literal(1).optional(),
   delegationRoles: z.literal(1).optional(),
+  goalAssociations: z.literal(1).optional(),
+  motionAssociationCatalog: z.literal(1).optional(),
   scheduledTasks: z.literal(1).optional(),
   motionWorkbench: MotionMachineCapabilitySchema.optional(),
   projectCanvas: z.object({ version: z.number().int().positive(), daemonStartedAt: z.number().int().positive(), previewReceipts: z.literal(true).optional() }).optional(),
@@ -396,6 +398,8 @@ export type Metadata = {
   delegatedTask?: { taskId: string; parentSessionId: string };
   codexAsyncQuestionResponses?: Record<string, AsyncQuestionResponse>;
   goalBoard?: GoalBoardBinding;
+  goalAssociationRevision?: number;
+  goalAssociationSuppressed?: boolean;
   goalBoardSnapshot?: GoalBoardSnapshot;
   motionWorkbenchChanges?: Array<{ bindingId: string; sequence: number }>;
   motionProjectLinks?: Array<z.infer<typeof MotionProjectLinkSchema>>;

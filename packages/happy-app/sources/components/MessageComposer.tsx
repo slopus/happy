@@ -52,6 +52,7 @@ import { useComposerAbortConfirmation } from '@/hooks/useComposerAbortConfirmati
 import { DiscussionModeButton, type DiscussionModeButtonProps } from './DiscussionModeButton';
 import { useComposerSurface } from '@/hooks/useComposerSurface';
 import { useFileWorkspace } from './fileWorkspace/context';
+import type { AssociationMenuSectionProps } from './associations/types';
 
 interface MessageComposerProps {
     // Drives layout differences between the home compose box and the in-session
@@ -73,6 +74,8 @@ interface MessageComposerProps {
     sessionId?: string;
     /** Navigation only: opening role settings never changes or sends the draft. */
     onManageDelegationRoles?: () => void;
+    /** Explicit association management belongs to the existing + menu only. */
+    associationMenuSection?: React.ReactElement<AssociationMenuSectionProps> | null;
     onSend: () => void;
     /** Keyboard-only queue shortcut; the primary button also stages submissions. */
     onQueue?: () => void;
@@ -753,6 +756,7 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
     const [contextFromButton, setContextFromButton] = React.useState(false);
     const [dismissedContext, setDismissedContext] = React.useState<string | null>(null);
     const contextPickerRef = React.useRef<ComposerContextPickerHandle>(null);
+    const contextTriggerRef = React.useRef<View>(null);
     const fileWorkspace = useFileWorkspace();
     const canAssociateMotionProject = Platform.OS === 'web' && isSession && !!props.sessionId
         && fileWorkspace?.sessionId === props.sessionId && !fileWorkspace.readOnly
@@ -1097,6 +1101,7 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
                                 {/* The same content chooser as typing @. */}
                                 {!props.zenMode && (props.onPickImages || !props.imageAttachmentsOnly) && (
                                     <Pressable
+                                        ref={contextTriggerRef}
                                         accessibilityRole="button"
                                         accessibilityLabel={t('composerContext.title')}
                                         testID="composer-context-trigger"
@@ -1252,10 +1257,18 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
                         <ComposerContextPicker
                             ref={contextPickerRef}
                             ownerRef={composerContentRef}
-                            query={mentionWord?.activeWord.slice(1) ?? ''}
+                            query={contextFromButton ? '' : mentionWord?.activeWord.slice(1) ?? ''}
                             sessionId={props.sessionId}
                             canManageRoles={!!props.onManageDelegationRoles}
-                            canAssociateMotionProject={contextFromButton && canAssociateMotionProject}
+                            canAssociateMotionProject={contextFromButton && !props.associationMenuSection && canAssociateMotionProject}
+                            associationSection={contextFromButton && props.associationMenuSection
+                                ? React.cloneElement(props.associationMenuSection, { onBeforeAction: () => {
+                                    // Keep a stable focus owner while the selected menu row is
+                                    // unmounted, so the dialog can return to this + trigger.
+                                    if (Platform.OS === 'web') (contextTriggerRef.current as unknown as HTMLElement | null)?.focus?.();
+                                    closeContext(false);
+                                } })
+                                : undefined}
                             onSelect={selectContext}
                             onPickFiles={props.onPickImages}
                             onClose={closeContext}

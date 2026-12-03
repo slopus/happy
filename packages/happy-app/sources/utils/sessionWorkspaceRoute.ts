@@ -1,15 +1,17 @@
-import type { GoalProject, GoalBoardSnapshot } from '@slopus/happy-wire';
+import type { GoalProject, GoalBoardSnapshot, GoalAssociationTarget } from '@slopus/happy-wire';
 
 export type WorkspaceSessionMetadata = {
     machineId?: string; path: string;
     goalBoard?: { featurePath: string; taskId?: string };
+    goalAssociationRevision?: number;
+    goalAssociationSuppressed?: boolean;
 };
 const normalize = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '');
 type Scope = { project: string; feature?: string; path: string; taskId?: string; directoryTask: boolean };
 
 /** Explicit ownership wins. Legacy conversations use exact, catalogued directories. */
 export function findSessionWorkspace(metadata: WorkspaceSessionMetadata, projects: GoalProject[]): Scope | null {
-    if (!metadata.machineId) return null;
+    if (!metadata.machineId || metadata.goalAssociationSuppressed) return null;
     const scopes: Scope[] = projects.flatMap(project => [
         ...[...(project.direct ? [project.direct] : []), ...project.features].map(feature => ({
             project: project.projectPath, feature: feature.featurePath, path: feature.featurePath, directoryTask: false,
@@ -27,6 +29,16 @@ export function findSessionWorkspace(metadata: WorkspaceSessionMetadata, project
     const taskScopes = scopes.filter(scope => scope.feature && directory.startsWith(`${normalize(scope.path)}/tasks/`));
     // Ambiguous catalog ownership must never silently choose a different project.
     return taskScopes.length === 1 ? { ...taskScopes[0], directoryTask: true } : null;
+}
+
+/** The authoritative target already carries the exact selected scope. */
+export function goalAssociationWorkspaceRoute(sessionId: string, machineId: string, target: GoalAssociationTarget) {
+    return { pathname: '/projects' as const, params: {
+        machine: machineId, project: target.projectPath,
+        feature: target.kind === 'project' ? undefined : target.featurePath,
+        task: target.taskId, conversation: target.kind === 'task' ? sessionId : undefined,
+        author: target.kind === 'task' ? undefined : sessionId, view: 'chat', file: undefined,
+    } };
 }
 
 export async function sessionWorkspaceRoute(sessionId: string, metadata: WorkspaceSessionMetadata, projects: GoalProject[],

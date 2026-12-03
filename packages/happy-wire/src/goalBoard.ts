@@ -118,3 +118,36 @@ export const GoalScopeOverviewSchema = z.object({
     fileCount: z.number().int().nonnegative(), countComplete: z.boolean(), revision: label,
 });
 export type GoalScopeOverview = z.infer<typeof GoalScopeOverviewSchema>;
+
+/** Exact archive identity. Project-level associations use their project path as featurePath. */
+export const GoalAssociationTargetIdentitySchema = z.object({
+    kind: z.enum(['project', 'feature', 'task']), projectPath: path.min(1), featurePath: path.min(1), taskId: label.min(1).optional(),
+}).strict().superRefine((value, ctx) => {
+    if ((value.kind === 'task') !== (value.taskId !== undefined)) ctx.addIssue({ code: 'custom', message: 'Only task targets require taskId' });
+    if (value.kind === 'project' && value.featurePath !== value.projectPath) ctx.addIssue({ code: 'custom', message: 'Project scope must use its project path' });
+});
+export type GoalAssociationTargetIdentity = z.infer<typeof GoalAssociationTargetIdentitySchema>;
+export const GoalAssociationTargetSchema = GoalAssociationTargetIdentitySchema.safeExtend({ title: label, projectTitle: label, featureTitle: label.optional() });
+export type GoalAssociationTarget = z.infer<typeof GoalAssociationTargetSchema>;
+export const GoalAssociationStateSchema = z.object({
+    sessionId: label.min(1), revision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER - 1), target: GoalAssociationTargetSchema.nullable(),
+    source: z.enum(['manual', 'automatic', 'legacy', 'none']), suppressAutomatic: z.boolean(),
+    available: z.boolean().optional(), unavailableReason: label.optional(),
+    metadataBinding: GoalBoardBindingSchema.nullable(), updatedAt: z.number().int().nonnegative(),
+}).strict();
+export type GoalAssociationState = z.infer<typeof GoalAssociationStateSchema>;
+export const GoalAssociationCatalogRequestSchema = z.object({ query: z.string().max(2048).optional(), projectPath: path.optional(), featurePath: path.optional(),
+    limit: z.number().int().positive().max(100).default(50), cursor: z.string().max(1024).optional() }).strict();
+export const GoalAssociationReadRequestSchema = z.object({ sessionId: label.min(1) }).strict();
+export const GoalAssociationChangeRequestSchema = z.object({ sessionId: label.min(1), requestId: z.string().min(1).max(128),
+    expectedRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER - 2), target: GoalAssociationTargetIdentitySchema.nullable(), mode: z.enum(['manual', 'automatic']).default('manual') }).strict();
+export const GoalAssociationErrorSchema = z.object({ success: z.literal(false), error: label,
+    code: z.enum(['CONFLICT', 'REQUEST_REUSED', 'UNAVAILABLE', 'FORBIDDEN']).optional(), association: GoalAssociationStateSchema.optional() });
+export const GoalAssociationCatalogResponseSchema = z.union([GoalAssociationErrorSchema, z.object({ success: z.literal(true), items: z.array(GoalAssociationTargetSchema).max(100), revision: label,
+    nextCursor: z.string().max(1024).optional(), complete: z.boolean(), warnings: z.array(label).max(50) })]);
+export const GoalAssociationReadResponseSchema = z.union([GoalAssociationErrorSchema, z.object({ success: z.literal(true), association: GoalAssociationStateSchema })]);
+export const GoalAssociationChangeResponseSchema = z.union([GoalAssociationErrorSchema, z.object({ success: z.literal(true), association: GoalAssociationStateSchema,
+    appliedRevision: z.number().int().positive(), replayed: z.boolean() })]);
+export type GoalAssociationCatalogResponse = z.infer<typeof GoalAssociationCatalogResponseSchema>;
+export type GoalAssociationReadResponse = z.infer<typeof GoalAssociationReadResponseSchema>;
+export type GoalAssociationChangeResponse = z.infer<typeof GoalAssociationChangeResponseSchema>;

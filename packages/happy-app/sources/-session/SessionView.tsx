@@ -33,6 +33,8 @@ import { layout } from '@/components/layout';
 import { getSuggestions } from '@/components/autocomplete/suggestions';
 import { ChatHeaderView } from '@/components/ChatHeaderView';
 import { SessionWorkspaceLink } from '@/components/goalBoard/SessionWorkspaceLink';
+import { useSessionAssociationControls } from '@/components/associations/SessionAssociationControls';
+import { goalAssociationWorkspaceRoute } from '@/utils/sessionWorkspaceRoute';
 import { GoalBoardButton } from '@/components/goalBoard/GoalBoardButton';
 import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 import { DesktopSkinCanvas } from '@/components/DesktopSkinCanvas';
@@ -1396,7 +1398,7 @@ const SessionViewContent = React.memo((props: SessionViewContentProps) => {
     const readingWidthControl = dreamskin && desktopMainWidth >= 920 && !showDesktopRightPanel && showChip
         ? <DesktopReadingWidthControl /> : null;
     const workspaceLink = showChip ? <SessionWorkspaceLink id={sessionId} metadata={session?.metadata} embedded={props.embedded} focused={isFocused}
-        compact={!isTablet || compactSessionHeader || !!props.embedded} floating={!showSessionHeader} beforeNavigate={() => {
+        compact={Platform.OS === 'web' ? compactSessionHeader || !!props.embedded : !isTablet || compactSessionHeader || !!props.embedded} floating={!showSessionHeader} beforeNavigate={() => {
             // Save the imperative textarea before the destination composer renders.
             sessionComposerHandleRef.current?.flushDraft();
         }} /> : null;
@@ -2032,6 +2034,23 @@ function SessionViewLoaded({
     const experiments = useSetting('experiments');
     const { canResume, resumeSession, resumeSessionSubtitle, resumingSession, canContinue, continueSession, continuingSession } = useSessionQuickActions(session);
     const isDisconnected = !sessionStatus.isConnected;
+    const associations = useSessionAssociationControls({
+        machineId, path: session.metadata?.path, sessionId,
+        disabled: !isFocused || !!session.metadata?.conversationDeletePlan || ['archived', 'archiveRequested'].includes(session.metadata?.lifecycleState ?? ''),
+        onOpenGoal: target => {
+            if (!machineId) return;
+            composerHandleRef.current?.flushDraft();
+            router.navigate(goalAssociationWorkspaceRoute(sessionId, machineId, target));
+        },
+        onOpenFilm: projectId => {
+            const film = associations.films.find(link => link.projectId === projectId);
+            if (!film || !fileWorkspace?.openMotionProject) return;
+            composerHandleRef.current?.flushDraft();
+            void fileWorkspace.openMotionProject(film.projectPath, film.projectId).catch(error => {
+                Modal.alert(t('common.error'), error instanceof Error ? error.message : String(error));
+            });
+        },
+    });
     const { status: socketStatus } = useSocketStatus();
     const isRecoverableFailure = sessionStatus.state === 'failed';
     const resumeCommandBlock = getResumeCommandBlock(session);
@@ -2403,6 +2422,7 @@ function SessionViewLoaded({
             composerHandleRef={composerHandleRef}
             placeholder={t('session.inputPlaceholder')}
             sessionId={sessionId}
+            associationMenuSection={associations.menuSection}
             onManageDelegationRoles={() => router.push({ pathname: '/settings/delegation-roles', params: machineId ? { machineId } : {} })}
             predictionSource={{
                 turnId: session.agentState?.turnStatus?.turnId ?? '',
@@ -2585,6 +2605,7 @@ function SessionViewLoaded({
 
     return (
         <>
+            {associations.dialogs}
             {/* CLI Version Warning Overlay - Subtle centered pill */}
             {shouldShowCliWarning && !(isLandscape && deviceType === 'phone') && (
                 <Pressable

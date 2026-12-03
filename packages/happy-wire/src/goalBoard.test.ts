@@ -63,3 +63,16 @@ it('requires explicit identity-bound evidence for a compact index update', async
     expect(wire.GoalProjectConversationIndexEntrySchema.safeParse({ id: 'opaque', metadataVersion: 3 }).success).toBe(false);
     expect(wire.GoalProjectConversationIndexEntrySchema.safeParse({ id: 'own', metadataVersion: 3, candidate: { sessionId: 'own', metadataVersion: 2, directory: '/project', title: 'Wrong version' } }).success).toBe(false);
 });
+
+it('distinguishes exact project, feature and task identities and rejects malformed association scopes', async () => {
+    const wire = await import('./goalBoard');
+    expect(wire.GoalAssociationTargetIdentitySchema.safeParse({ kind: 'project', projectPath: '/p', featurePath: '/p' }).success).toBe(true);
+    for (const target of [
+        { kind: 'project', projectPath: '/p', featurePath: '/p/f' },
+        { kind: 'feature', projectPath: '/p', featurePath: '/p/f', taskId: 'GFT-abcdefgh' },
+        { kind: 'task', projectPath: '/p', featurePath: '/p/f' },
+        { kind: 'project', projectPath: '/p', featurePath: '/p', title: 'untrusted title' },
+    ]) expect(wire.GoalAssociationTargetIdentitySchema.safeParse(target).success).toBe(false);
+    expect(wire.GoalAssociationChangeRequestSchema.safeParse({ sessionId: 's', requestId: 'r', expectedRevision: -1, target: null }).success).toBe(false);
+    expect(wire.GoalAssociationCatalogRequestSchema.safeParse({ limit: 101 }).success).toBe(false);
+});

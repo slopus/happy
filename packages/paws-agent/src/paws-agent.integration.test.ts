@@ -1,4 +1,5 @@
 import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -7,7 +8,7 @@ import { createServer, type Server } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { io } from 'socket.io-client';
-import { decodeBase64, decrypt, encodeBase64, encrypt, libsodiumEncryptForPublicKey } from './crypto/encryption';
+import { decodeBase64, decrypt, encodeBase64, encrypt, getRandomBytes, libsodiumEncryptForPublicKey } from './crypto/encryption';
 import { resolveRecordEncryption, type RecordEncryption } from './crypto/records';
 import type { PawsCredentials } from './client/types';
 
@@ -487,20 +488,12 @@ async function writeAgentState(
         });
         const raw = await fetchRawSession(serverUrl, credentials.token, sessionId);
         const agentState = encodeBase64(encrypt(encryption.key, encryption.variant, state));
-        let expectedVersion = raw.agentStateVersion;
-        // A newly spawned worker may publish its initial state after its daemon
-        // notification. Retry only explicit CAS conflicts, using the server's
-        // returned version; transport/auth failures must still fail immediately.
-        for (let attempt = 0; attempt < 3; attempt += 1) {
-            const result = await socket.timeout(5_000).emitWithAck('update-state', {
-                sid: sessionId, expectedVersion, agentState,
-            }) as { result?: string; version?: number };
-            if (result.result === 'success') return;
-            if (result.result !== 'version-mismatch') throw new Error('Fixture state update failed without a version conflict');
-            if (typeof result.version !== 'number' || !Number.isSafeInteger(result.version) || result.version < 0) throw new Error('Fixture state update conflict did not include a valid version');
-            expectedVersion = result.version;
-        }
-        throw new Error('Fixture state update still conflicted after 3 attempts');
+        // This session belongs exclusively to the RPC fixture. Any concurrent
+        // writer is a fixture bug, not a reason to retry away a CAS conflict.
+        const result = await socket.timeout(5_000).emitWithAck('update-state', {
+            sid: sessionId, expectedVersion: raw.agentStateVersion, agentState,
+        }) as { result?: string; version?: number };
+        if (result.result !== 'success') throw new Error(`Fixture state update failed: ${result.result ?? 'missing-result'} (expected ${raw.agentStateVersion}, current ${result.version ?? 'unknown'})`);
     } finally {
         socket.close();
     }
@@ -997,76 +990,90 @@ describe('paws-agent integration', { timeout: 180_000 }, () => {
         const credentials = await provider.getCredentials();
         if (!credentials) throw new Error('Expected fixture credentials');
         const client = new PawsAgentClient({ serverUrl, credentials: provider });
-        await client.connect();
-        const spawned = await client.sessions.spawn({
-            machineId: activeMachineId,
-            directory: testProjectDir,
-            agent: 'claude',
-        });
-        expect(spawned.type).toBe('success');
-        if (spawned.type !== 'success') throw new Error('Expected fixture session to spawn');
-        spawnedSessionIds.add(spawned.sessionId);
-
-        const raw = await fetchRawSession(serverUrl, credentials.token, spawned.sessionId);
-        const encryption = resolveRecordEncryption(raw, credentials, 'session');
-        const fixtureSocket = io(serverUrl, {
-            auth: {
-                token: credentials.token,
-                clientType: 'session-scoped',
-                sessionId: spawned.sessionId,
-                happyClient: 'paws-agent-integration-fixture/0.1.0',
-            },
-            path: '/v1/updates',
-            transports: ['websocket'],
-        });
-        let acknowledge = true;
-        let receivedApproval: unknown;
-        fixtureSocket.on('rpc-request', (request: { method?: string; params?: string }, callback: (result: string) => void) => {
-            if (request.method !== `${spawned.sessionId}:permission` || typeof request.params !== 'string') return;
-            receivedApproval = decrypt(encryption.key, encryption.variant, decodeBase64(request.params));
-            if (acknowledge) {
-                callback(encodeBase64(encrypt(encryption.key, encryption.variant, { accepted: true })));
-            }
-        });
+        let fixtureSocket: ReturnType<typeof io> | null = null;
         try {
+            await client.connect();
+            // The approval transport is supplied below by fixtureSocket. Starting a
+            // real worker as well would create two agentState writers and two
+            // permission handlers on the same session during worker initialization.
+            // Keep real daemon/worker coverage in the spawn/turn tests above, while
+            // this test still exercises real auth, encryption, server routing and timeout.
+            const key = getRandomBytes(32);
+            const encryptedKey = libsodiumEncryptForPublicKey(key, credentials.contentKeyPair.publicKey);
+            const dataEncryptionKey = new Uint8Array(encryptedKey.length + 1);
+            dataEncryptionKey.set(encryptedKey, 1);
+            const created = await fetch(`${serverUrl}/v1/sessions`, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${credentials.token}`, 'Content-Type': 'application/json', 'X-Happy-Client': 'paws-agent-integration-fixture/0.1.0' },
+                body: JSON.stringify({
+                    tag: `approval-rpc-fixture-${randomUUID()}`,
+                    metadata: encodeBase64(encrypt(key, 'dataKey', { machineId: activeMachineId, path: testProjectDir, flavor: 'claude' })),
+                    dataEncryptionKey: encodeBase64(dataEncryptionKey),
+                }),
+            });
+            if (!created.ok) throw new Error(`RPC fixture session creation failed: ${created.status}`);
+            const { session: raw } = await created.json() as { session: RawSessionRecord };
+            const sessionId = raw.id;
+            expect(sessionId).toBeTruthy();
+            expect(raw.agentStateVersion).toBe(0);
+            const encryption = resolveRecordEncryption(raw, credentials, 'session');
+            expect(encryption.variant).toBe('dataKey');
+            const socket = io(serverUrl, {
+                auth: {
+                    token: credentials.token,
+                    clientType: 'session-scoped',
+                    sessionId,
+                    happyClient: 'paws-agent-integration-fixture/0.1.0',
+                },
+                path: '/v1/updates',
+                transports: ['websocket'],
+            });
+            fixtureSocket = socket;
+            let acknowledge = true;
+            let receivedApproval: unknown;
+            socket.on('rpc-request', (request: { method?: string; params?: string }, callback: (result: string) => void) => {
+                if (request.method !== `${sessionId}:permission` || typeof request.params !== 'string') return;
+                receivedApproval = decrypt(encryption.key, encryption.variant, decodeBase64(request.params));
+                if (acknowledge) {
+                    callback(encodeBase64(encrypt(encryption.key, encryption.variant, { accepted: true })));
+                }
+            });
             await new Promise<void>((resolvePromise, rejectPromise) => {
-                fixtureSocket.once('connect', () => resolvePromise());
-                fixtureSocket.once('connect_error', rejectPromise);
+                socket.once('connect', () => resolvePromise());
+                socket.once('connect_error', rejectPromise);
             });
             await new Promise<void>((resolvePromise, rejectPromise) => {
                 const timeout = setTimeout(() => rejectPromise(new Error('RPC fixture registration timed out')), 5_000);
-                fixtureSocket.once('rpc-registered', (event: { method?: string }) => {
-                    if (event.method !== `${spawned.sessionId}:permission`) return;
+                socket.once('rpc-registered', (event: { method?: string }) => {
+                    if (event.method !== `${sessionId}:permission`) return;
                     clearTimeout(timeout);
                     resolvePromise();
                 });
-                fixtureSocket.emit('rpc-register', { method: `${spawned.sessionId}:permission` });
+                socket.emit('rpc-register', { method: `${sessionId}:permission` });
             });
 
-            await writeAgentState(serverUrl, credentials, spawned.sessionId, encryption, {
+            await writeAgentState(serverUrl, credentials, sessionId, encryption, {
                 controlledByUser: true,
                 requests: { 'fixture-approval': { tool: 'Bash', arguments: { command: 'pwd' } } },
             });
-            await waitFor(async () => {
-                const state = (await client.sessions.get(spawned.sessionId)).agentState as { requests?: Record<string, unknown> } | null;
-                return state?.requests?.['fixture-approval'] != null;
-            }, 10_000, 'fixture approval request');
-            await client.requests.approve({ sessionId: spawned.sessionId, requestId: 'fixture-approval' });
+            const approvalSession = await client.sessions.get(sessionId);
+            expect(approvalSession.agentStateVersion).toBe(1);
+            expect(approvalSession.agentState).toMatchObject({ requests: { 'fixture-approval': { tool: 'Bash' } } });
+            await client.requests.approve({ sessionId, requestId: 'fixture-approval' });
             expect(receivedApproval).toEqual({ id: 'fixture-approval', approved: true });
 
             acknowledge = false;
-            await writeAgentState(serverUrl, credentials, spawned.sessionId, encryption, {
+            await writeAgentState(serverUrl, credentials, sessionId, encryption, {
                 controlledByUser: true,
                 requests: { 'fixture-timeout': { tool: 'Bash', arguments: { command: 'pwd' } } },
             });
-            await waitFor(async () => {
-                const state = (await client.sessions.get(spawned.sessionId)).agentState as { requests?: Record<string, unknown> } | null;
-                return state?.requests?.['fixture-timeout'] != null;
-            }, 10_000, 'fixture timeout request');
-            await expect(client.requests.approve({ sessionId: spawned.sessionId, requestId: 'fixture-timeout' }))
+            const timeoutSession = await client.sessions.get(sessionId);
+            expect(timeoutSession.agentStateVersion).toBe(2);
+            expect(timeoutSession.agentState).toMatchObject({ requests: { 'fixture-timeout': { tool: 'Bash' } } });
+            await expect(client.requests.approve({ sessionId, requestId: 'fixture-timeout' }))
                 .rejects.toMatchObject({ code: 'RPC_TIMEOUT' });
         } finally {
-            fixtureSocket.close();
+            fixtureSocket?.close();
             await client.dispose();
         }
     });

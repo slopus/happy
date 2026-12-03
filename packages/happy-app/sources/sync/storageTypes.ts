@@ -16,6 +16,8 @@ export const MetadataSchema = z.object({
     delegationV2: DelegationSnapshotV2Schema.optional(),
     application: ApplicationSessionMetadataSchema.optional(),
     goalBoard: GoalBoardBindingSchema.optional(),
+    goalAssociationRevision: z.number().int().nonnegative().optional(),
+    goalAssociationSuppressed: z.boolean().optional(),
     goalBoardSnapshot: GoalBoardSnapshotSchema.optional(),
     motionWorkbenchChanges: z.array(MotionWorkbenchChangeSchema).max(2).optional(),
     motionProjectLinks: z.array(MotionProjectLinkSchema).max(20).optional(),
@@ -246,6 +248,8 @@ export interface DecryptedMessage {
 //
 
 export const MachineMetadataSchema = z.object({
+    goalAssociations: z.literal(1).optional(),
+    motionAssociationCatalog: z.literal(1).optional(),
     conversationInputDispatch: z.literal(1).optional(),
     motionWorkbench: MotionMachineCapabilitySchema.optional(),
     delegation: z.literal(1).optional(),

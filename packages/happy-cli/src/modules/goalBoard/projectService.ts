@@ -1,3 +1,4 @@
+import { createGoalAssociationService } from './associations';
 import { createTaskIdentityStore, isStableTaskId } from './taskIdentity';
 import { watch, type FSWatcher } from 'node:fs';
 import { mkdir, open, readdir, rename, realpath, stat } from 'node:fs/promises';
@@ -5,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { goalOutputRecognition, GoalProjectConversationCandidateSchema, GoalProjectConversationIndexEntrySchema } from '@slopus/happy-wire';
-import type { GoalTask, GoalTaskSession, GoalProjectConversation, GoalProjectConversationGroup, GoalProjectConversationCandidate, GoalProjectConversationCatalogPage, GoalProjectConversationCatalogManifestPage, GoalProjectConversationIndexEntry, GoalProjectCanvasChangeNotice } from '@slopus/happy-wire';
+import type { GoalTask, GoalTaskSession, GoalProjectConversation, GoalProjectConversationGroup, GoalProjectConversationCandidate, GoalProjectConversationCatalogPage, GoalProjectConversationCatalogManifestPage, GoalProjectConversationIndexEntry, GoalProjectCanvasChangeNotice, GoalAssociationState } from '@slopus/happy-wire';
 import { discoverRoots, readCatalog, readProjects, safePath, within, catalogSummary, MAX_CATALOG, type CatalogRecord } from './catalog';
 import { digest, goalFileRevision, goalOf, titleOf, parseBoard, readBoundedFile } from './parser';
 import { goalBoardTaskPrompt } from './taskPrompt';
@@ -19,12 +20,14 @@ type Receipt = { requestId: string; directory: string; state: 'starting' | 'subm
 type Approval = { revision: string; hash: string; reviewedAt: number };
 export type ProjectGoalDependencies = {
     homeDirectory?: string;
+    machineId?: string;
+    readSession?: (id: string) => Promise<Metadata>;
     workingDirectory: string;
     storageDirectory: string;
     observe?: boolean;
     spawn: (options: SpawnSessionOptions) => Promise<SpawnSessionResult>;
     send: (sessionId: string, prompt: string, localId: string) => Promise<void>;
-    history: (featurePath: string, tasks: Array<{ id: string; directory: string; title?: string; directories?: string[]; sessionIds?: string[]; featurePath?: string }>, options?: { headersOnly: true; headerCandidates?: GoalProjectConversationCandidate[]; catalogFingerprint?: string; snapshotId?: string }) => Promise<ProjectSession[]>;
+    history: (featurePath: string, tasks: Array<{ id: string; directory: string; title?: string; directories?: string[]; sessionIds?: string[]; featurePath?: string }>, options?: { associationOverrides?: GoalAssociationState[]; headersOnly?: true; headerCandidates?: GoalProjectConversationCandidate[]; catalogFingerprint?: string; snapshotId?: string }) => Promise<ProjectSession[]>;
     disposeConversationCatalog?: () => void;
     conversationCatalog?: (projectPath: string, input: { snapshotId?: string; cursor?: string; format?: 'manifest'; sessionIds?: string[] }) => Promise<GoalProjectConversationCatalogPage | GoalProjectConversationCatalogManifestPage>;
     conversationIndex?: (projectPath: string, input: { snapshotId: string; catalogFingerprint: string; entries: GoalProjectConversationIndexEntry[] }) => Promise<{ success: true }>;
@@ -53,6 +56,19 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
     const inFlight = new Map<string, Promise<SpawnSessionResult>>();
     const transfers = new Map<string, { scope: boolean; featureReadOnly: boolean; featurePath: string; taskId?: string; directory: string; root: string; path: string; revision: string; expiresAt: number }>();
     const identities = createTaskIdentityStore(deps.storageDirectory);
+    const associations = createGoalAssociationService(deps);
+    const historyWithAssociations: ProjectGoalDependencies['history'] = async (featurePath, tasks, options) => {
+        const associationOverrides = await associations.store.currentSessions();
+        if (!associationOverrides.length) return options ? deps.history(featurePath, tasks, options) : deps.history(featurePath, tasks);
+        const rows = await deps.history(featurePath, tasks, { ...options, associationOverrides });
+        return rows.flatMap(row => {
+            const override = associationOverrides.find(value => value.sessionId === row.sessionId);
+            if (!override) return [row];
+            if (!override.target) return [];
+            return [{ ...row, directory: override.target.kind === 'task' ? row.directory : override.target.featurePath,
+                metadata: { ...row.metadata, goalBoard: override.metadataBinding ?? undefined, goalAssociationRevision: override.revision, goalAssociationSuppressed: override.suppressAutomatic } }];
+        });
+    };
     const catalog = async () => readCatalog(await discoverRoots(deps.workingDirectory, deps.homeDirectory));
     const entryFor = async (featurePath: string) => {
         if (disposed) throw new Error('Project workspace is closed');
@@ -97,7 +113,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
     };
     const scopeHistory = async (input: unknown) => {
         const { directory } = await scopeFor(z.object({ scopePath: pathInput }).parse(input).scopePath);
-        const source = await deps.history(directory, [{ id: '', directory }]);
+        const source = await historyWithAssociations(directory, [{ id: '', directory }]);
         const sessions = source.filter(session => !archived(session.metadata.lifecycleState) && session.directory === directory && (!session.metadata.goalBoard || (!session.metadata.goalBoard.taskId && session.metadata.goalBoard.featurePath === directory)))
             .sort((a, b) => b.updatedAt - a.updatedAt || b.sessionId.localeCompare(a.sessionId))
             .slice(0, 25).map(({ metadata, ...session }) => ({ ...session, lifecycleState: metadata.lifecycleState }));
@@ -134,6 +150,13 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
     const resolveWorkspace = async (input: unknown) => {
         const data = z.object({ sessionId: z.string().min(1).max(2048), path: pathInput,
             goalBoard: z.object({ featurePath: pathInput, taskId: z.string().max(2048).optional() }).optional() }).parse(input);
+        const override = await associations.store.read(data.sessionId);
+        if (override) {
+            if (override.target?.kind !== 'task') return { success: true as const, workspace: null };
+            const target = override.target;
+            const current = (await identityCatalog()).find(item => item.task.id === target.taskId && (isStableTaskId(target.taskId!) || item.entry.featurePath === target.featurePath));
+            return { success: true as const, workspace: current ? { projectPath: current.entry.projectPath!, featurePath: current.entry.featurePath, taskId: current.task.id, directory: dirname(current.task.indexPath) } : null };
+        }
         const entries = await identityCatalog();
         const bound = await identities.session(data.sessionId);
         const explicit = data.goalBoard?.taskId;
@@ -216,6 +239,8 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
         const paths = isStableTaskId(task.id) ? await identities.paths(task.id) : [directory];
         const matches = await Promise.all(history.map(async session => {
             const binding = session.metadata.goalBoard;
+            const override = await associations.store.read(session.sessionId);
+            if (override) return override.target?.kind === 'task' && override.target.taskId === task.id && (isStableTaskId(task.id) || override.target.featurePath === entry.featurePath);
             const bound = await identities.session(session.sessionId);
             if (bound) return bound === task.id && (!binding?.taskId || !isStableTaskId(binding.taskId) || binding.taskId === bound);
             if (!binding) return paths.includes(session.directory);
@@ -256,7 +281,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
         }
         let history: ProjectSession[] = [];
         let historyAvailable = true;
-        try { history = await deps.history(entry.featurePath, await Promise.all(parsed.snapshot.tasks.map(historyTask))); } catch { historyAvailable = false; parsed.snapshot.warnings.push('Session history is unavailable; first execution is disabled until it can be verified.'); }
+        try { history = await historyWithAssociations(entry.featurePath, await Promise.all(parsed.snapshot.tasks.map(historyTask))); } catch { historyAvailable = false; parsed.snapshot.warnings.push('Session history is unavailable; first execution is disabled until it can be verified.'); }
         for (const task of parsed.snapshot.tasks) {
             await identities.remember(task);
             if (isStableTaskId(task.id)) task.legacyIds = (await identities.paths(task.id)).map(path => digest(join(path, 'index.md'))).slice(0, 32);
@@ -291,13 +316,19 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
         const cursorSchema = z.object({ updatedAt: z.number(), sessionId: z.string().min(1).max(2048) });
         const data = taskInput.extend({ cursor: cursorSchema.optional() }).parse(input);
         const { entry, task, directory } = await taskFor(data);
-        const source = await taskHistory(task, entry, await deps.history(entry.featurePath, [await historyTask(task)]));
+        const source = await taskHistory(task, entry, await historyWithAssociations(entry.featurePath, [await historyTask(task)]));
         const localDirectory = join(await identities.state(task), 'sessions');
         const names = (await readdir(localDirectory).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return []; throw error; })).filter(name => /^[a-f0-9]{24}\.json$/.test(name));
         // Source history normally contains these too; individual association files
         // recover new blank sessions immediately after a response was lost.
         const local = await Promise.all(names.map(name => readJSON<GoalTaskSession>(join(localDirectory, name))));
-        const merged = new Map(local.filter((session): session is GoalTaskSession => !!session).map(session => [session.sessionId, session]));
+        const eligibleLocal = [];
+        for (const session of local) {
+            if (!session) continue;
+            const override = await associations.store.read(session.sessionId);
+            if (!override || (override.target?.kind === 'task' && override.target.taskId === task.id && (isStableTaskId(task.id) || override.target.featurePath === entry.featurePath))) eligibleLocal.push(session);
+        }
+        const merged = new Map(eligibleLocal.map(session => [session.sessionId, session]));
         for (const { metadata, ...session } of source) merged.set(session.sessionId, { ...session, lifecycleState: metadata.lifecycleState });
         const ordered = [...merged.values()].map(session => ({ ...session, directory })).filter(session => !archived(session.lifecycleState)).sort((a, b) => b.updatedAt - a.updatedAt || b.sessionId.localeCompare(a.sessionId));
         const remaining = data.cursor ? ordered.filter(session => session.updatedAt < data.cursor!.updatedAt || (session.updatedAt === data.cursor!.updatedAt && session.sessionId.localeCompare(data.cursor!.sessionId) < 0)) : ordered;
@@ -378,11 +409,13 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
             tasks.push({ ...item, descriptor: { ...await historyTask(item.task), featurePath: item.entry.featurePath } });
         }
         const descriptors = [...scopes.map(scope => ({ id: '', directory: scope.scopePath, title: scope.title, featurePath: scope.scopePath })), ...tasks.map(item => item.descriptor)];
-        const source = await deps.history(projectPath, descriptors, { headersOnly: true, ...(data.candidates ? { headerCandidates: data.candidates, catalogFingerprint: data.catalogFingerprint, ...(data.catalogSnapshotId ? { snapshotId: data.catalogSnapshotId } : {}) } : {}) });
+        const source = await historyWithAssociations(projectPath, descriptors, { headersOnly: true, ...(data.candidates ? { headerCandidates: data.candidates, catalogFingerprint: data.catalogFingerprint, ...(data.catalogSnapshotId ? { snapshotId: data.catalogSnapshotId } : {}) } : {}) });
         const grouped = new Map(scopes.map(scope => [scope.scopePath, new Map<string, GoalProjectConversation>()]));
         for (const session of source) {
             if (archived(session.metadata.lifecycleState)) continue;
-            const binding = session.metadata.goalBoard;
+            const override = await associations.store.read(session.sessionId);
+            if (override && !override.target) continue;
+            const binding = override ? override.metadataBinding ?? undefined : session.metadata.goalBoard;
             const bound = await identities.session(session.sessionId);
             const explicit = binding?.taskId;
             let task: typeof tasks[number] | undefined;
@@ -402,7 +435,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
                 task = matches[0];
             }
             const scopePath = task?.entry.featurePath ?? (binding ? binding.featurePath : session.directory);
-            if (!task && session.directory !== scopePath) continue;
+            if (!task && !override && session.directory !== scopePath) continue;
             const group = grouped.get(scopePath);
             if (!group) continue;
             const { metadata: _, ...header } = session;
@@ -458,7 +491,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
         const operation = (async (): Promise<SpawnSessionResult> => {
             const file = join(state, data.action === 'execute' ? 'execution.json' : `chat-${digest(data.requestId)}.json`);
             if (data.action === 'execute') {
-                const historical = await taskHistory(task, entry, await deps.history(entry.featurePath, [await historyTask(task)]));
+                const historical = await taskHistory(task, entry, await historyWithAssociations(entry.featurePath, [await historyTask(task)]));
                 const prior = historical.find(session => session.executed);
                 if (prior || ['running', 'review', 'done'].includes(task.status)) {
                     await claim(file, { requestId: 'historical', directory, state: 'historical', sessionId: prior?.sessionId, createdAt: Date.now() });
@@ -570,7 +603,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
         try { return await pending; } finally { if (approvalLocks.get(file) === pending) approvalLocks.delete(file); }
     };
     return {
-        canvas,
+        canvas, associations,
         projects: async () => {
             const roots = await discoverRoots(deps.workingDirectory, deps.homeDirectory);
             await watchDirectories(roots);
@@ -608,7 +641,7 @@ export function createProjectGoalService(deps: ProjectGoalDependencies) {
             if (result.type === 'success') await saveJSON(file, { requestId: data.requestId, sessionId: result.sessionId });
             return result;
         },
-        dispose() { disposed = true; canvas.dispose(); deps.disposeConversationCatalog?.(); for (const { watcher } of watchers.values()) watcher.close(); watchers.clear(); transfers.clear(); },
+        dispose() { disposed = true; associations.dispose(); canvas.dispose(); deps.disposeConversationCatalog?.(); for (const { watcher } of watchers.values()) watcher.close(); watchers.clear(); transfers.clear(); },
     };
 }
 
@@ -617,6 +650,9 @@ export function registerProjectGoalHandlers(manager: { registerHandler(method: s
     const wrap = (handler: (input: any) => Promise<any>) => async (input: unknown) => {
         try { return await handler(input); } catch (error) { return { success: false, error: (error instanceof Error ? error.message : 'Project request failed').slice(0, 2048) }; }
     };
+    manager.registerHandler('goalAssociationCatalog', service.associations.catalog);
+    manager.registerHandler('goalAssociationRead', service.associations.read);
+    manager.registerHandler('goalAssociationChange', service.associations.change);
     manager.registerHandler('goalScopeRead', wrap(service.overview));
     manager.registerHandler('goalScopeHistory', wrap(service.scopeHistory));
     manager.registerHandler('goalProjectConversations', wrap(service.conversations));

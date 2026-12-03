@@ -3,6 +3,7 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import type { AttachmentPreview } from './attachmentTypes';
 import { MMKV } from '@/persistence/deviceStorage';
 import { accountStorageId } from '@/auth/accountRuntime';
+import { clearComposeAssociationDrafts } from './composeAssociationDraftRuntime';
 
 const draftStorage = new MMKV({ id: accountStorageId('compose-draft') });
 
@@ -82,6 +83,7 @@ export function clearComposeDraft() {
     // Logout owns the whole account-scoped compose namespace. A per-key CAS
     // delete would reject a draft written by another tab after hydration.
     draftStorage.clearAll();
+    clearComposeAssociationDrafts();
     composeDraftAttachmentSelectionGeneration.invalidate();
     useComposeDraft.setState(state => ({ text: '', images: [], discussing: false, revision: state.revision + 1 }));
 }

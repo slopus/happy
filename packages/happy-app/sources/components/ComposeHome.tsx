@@ -32,6 +32,8 @@ import { useNewSessionDraft, useNewSessionDraftStore } from '@/hooks/useNewSessi
 import { useFirstSubmission } from '@/hooks/useFirstSubmission';
 import { canSubmitFirstSubmission, containsSubmissionAttachments, matchSubmissionAttachmentIds } from '@/sync/firstSubmission';
 import { useComposeDraftSelectionGeneration, useComposeDraft, useComposeDraftStore } from '@/sync/composeDraft';
+import { captureComposeAssociationDraft, useComposeAssociationDraft } from '@/sync/composeAssociationDraftRuntime';
+import { useSessionAssociationControls } from '@/components/associations/SessionAssociationControls';
 import { buildRoleConfigurationContext, readRoleConfiguration } from '@/sync/roleConfigurationHandoff';
 import { useImagePicker } from '@/hooks/useImagePicker';
 import { getDisplayName, getAvatarUrl } from '@/sync/profile';
@@ -349,6 +351,16 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
         return agents.find((a) => a.id === agentId) ?? null;
     }, [agentId, agents]);
     const online = selectedMachine ? isMachineOnline(selectedMachine) : false;
+    const associationDirectory = worktreeKey === '__new__' ? null
+        : worktreeKey && worktreeKey !== '__none__' ? worktreeKey
+            : resolveAbsolutePath(selectedPath?.trim() || '~', selectedMachine?.metadata?.homeDir);
+    const associationDraft = useComposeAssociationDraft(selectedMachineId, associationDirectory);
+    const associationControls = useSessionAssociationControls({
+        machineId: selectedMachineId, path: associationDirectory,
+        value: associationDraft.snapshot.associations, onChange: associationDraft.onChange,
+        ownerKey: associationDraft.ownerKey, pending: sending,
+        disabled: sending || activeImageAgent || !online || !associationDraft.ownerKey,
+    });
     const availableCodingAgents = React.useMemo(() => enabledCodingAgents(HEADER_MODE_AGENT_OPTIONS, selectedMachineId, codingAgentMachines, selectedMachine?.metadata?.cliAvailability), [selectedMachine, selectedMachineId, codingAgentMachines]);
 
     const openDrawer = React.useCallback(() => {
@@ -707,6 +719,10 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
             userAttachmentIds: userImages.map((image) => image.id),
             images: (images ?? []).map(image => ({ ...image })),
         };
+        const associationPath = spawnSettings.worktreeKey && !['__none__', '__new__'].includes(spawnSettings.worktreeKey)
+            ? spawnSettings.worktreeKey : resolveAbsolutePath(draft.selectedPath?.trim() || '~', machine!.metadata?.homeDir);
+        const submittedAssociations = Platform.OS === 'web' && !activeImageAgent
+            ? captureComposeAssociationDraft(draft.selectedMachineId!, associationPath) : null;
         setReleasedSubmission(null);
         void submit({
             machineId: draft.selectedMachineId!,
@@ -719,7 +735,11 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
             images,
             sidebarListId,
             ...(configuration ? { roleConfigurationId: configuration.id } : {}),
-        }, liveText, () => releaseSubmittedText(submittedSnapshot), () => clearQueuedSubmission(submittedSnapshot));
+            ...(submittedAssociations ? { associations: submittedAssociations.associations } : {}),
+        }, liveText, () => releaseSubmittedText(submittedSnapshot), () => {
+            clearQueuedSubmission(submittedSnapshot);
+            submittedAssociations?.accepted();
+        });
     }, [activeImageAgent, effectiveImageAgent, activeImageStyles.length, agentDefaultOverrides, pending, machines, discussing, submit, hasImages, selectedImages, customImageStyles, selectedCustomReferenceImages, sidebarListId, clearQueuedSubmission, releaseSubmittedText, composeDraftStore, launchDraftStore, roleConfigurationId]);
 
     const handleRetryHydration = React.useCallback(async () => {
@@ -1101,6 +1121,7 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
                         <MessageComposer
                         ref={composerInputRef}
                         mode="home"
+                        associationMenuSection={Platform.OS === 'web' && !activeImageAgent ? associationControls.menuSection : undefined}
                         discussionMode={!activeImageAgent && (agentType === 'codex' || agentType === 'claude') ? {
                             active: discussing, disabled: sending,
                             onToggle: () => setDiscussing(!discussing),
@@ -1129,6 +1150,7 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
                     />
                         )}
                     />
+                    {Platform.OS === 'web' && !activeImageAgent ? associationControls.dialogs : null}
                     <Text style={styles.byline}>{t('composeHome.byline')}</Text>
                 </View>
                 </HomeBodyContainer>

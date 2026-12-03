@@ -18,9 +18,37 @@ vi.mock('./plugins/pluginText', () => ({ resolvePluginText: () => '' }));
 vi.mock('@/sync/suggestionFile', () => ({ searchFiles: async () => [] }));
 vi.mock('./autocomplete/contextItems', () => ({ contextPlugins: () => [], contextSessions: () => [], contextSites: () => [], filterContextItems: (items: any) => items }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
-import { ComposerContextPicker } from './ComposerContextPicker';
+import { ComposerContextPicker, type ComposerContextPickerHandle } from './ComposerContextPicker';
 let root: Root, host: HTMLElement;
 afterEach(() => { act(() => root?.unmount()); host?.remove(); });
+it('allows Tab to enter independent association actions without choosing an autocomplete item', () => {
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+    host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    const picker = React.createRef<ComposerContextPickerHandle>(), select = vi.fn(), add = vi.fn();
+    act(() => root.render(<ComposerContextPicker ref={picker} query="" onClose={vi.fn()} onSelect={select} onPickFiles={vi.fn()}
+        associationSection={<button data-testid="association-action" onClick={add}>关联 Goal First</button>} />));
+    let handled = false;
+    act(() => { handled = picker.current!.handleKey({ key: 'Tab', shiftKey: false } as any); });
+    expect(handled).toBe(true);
+    expect(document.activeElement).toBe(host.querySelector('[data-testid="association-action"]'));
+    expect(select).not.toHaveBeenCalled();
+    act(() => (document.activeElement as HTMLButtonElement).click()); expect(add).toHaveBeenCalledOnce();
+});
+it('moves Tab from the focused + trigger directly into its portalled association menu', () => {
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+    host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    const owner = document.createElement('div'), trigger = document.createElement('button'); owner.append(trigger); document.body.append(owner);
+    const select = vi.fn();
+    act(() => root.render(<ComposerContextPicker query="" ownerRef={{ current: owner as any }} onClose={vi.fn()} onSelect={select} onPickFiles={vi.fn()}
+        associationSection={<button data-testid="association-action">关联 Goal First</button>} />));
+    trigger.focus();
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    act(() => { trigger.dispatchEvent(tab); });
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(host.querySelector('[data-testid="association-action"]'));
+    expect(select).not.toHaveBeenCalled();
+    owner.remove();
+});
 it('keeps its own portalled picker/composer inside and closes across stopped propagation or another composer', () => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);

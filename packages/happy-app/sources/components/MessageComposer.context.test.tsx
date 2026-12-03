@@ -13,13 +13,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TestRenderer from 'react-test-renderer';
 
 const mocks = vi.hoisted(() => ({
-    suggestions: [] as any[], hapticsLight: vi.fn(), liveText: '', write: vi.fn(), width: 390, hasGit: false, platformOS: 'ios', enterToSend: false, workspace: null as any,
+    suggestions: [] as any[], hapticsLight: vi.fn(), liveText: '', write: vi.fn(), triggerFocus: vi.fn(), width: 390, hasGit: false, platformOS: 'ios', enterToSend: false, workspace: null as any,
 }));
 
 vi.mock('react-native', async () => {
     const ReactModule = await import('react');
     const Pressable = ReactModule.forwardRef<any, any>((props, ref) => {
         ReactModule.useImperativeHandle(ref, () => ({
+            focus: mocks.triggerFocus,
             measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => {
                 callback(120, 700, 40, 32);
             },
@@ -134,6 +135,24 @@ describe('MessageComposer unified context entry', () => {
         input().props.onChangeText(text);
     });
     const menu = () => renderer.root.findByType('ComposerContextPicker');
+    it('keeps a stable + focus owner before opening association management and leaves the draft intact', () => {
+        mocks.platformOS = 'web';
+        const send = vi.fn(), add = vi.fn();
+        mount({ associationMenuSection: React.createElement('AssociationSection', { onAddGoal: add } as any), onSend: send });
+        type('Keep this @unfinished');
+        expect(menu().props.associationSection).toBeUndefined();
+        act(() => renderer.root.findByProps({ testID: 'composer-context-trigger' }).props.onPress());
+        // First click closes the existing mention picker; the next explicitly opens +.
+        act(() => renderer.root.findByProps({ testID: 'composer-context-trigger' }).props.onPress());
+        expect(menu().props.query).toBe('');
+        expect(menu().props.canAssociateMotionProject).toBe(false);
+        const section = menu().props.associationSection;
+        act(() => { section.props.onBeforeAction(); section.props.onAddGoal(); });
+        expect(mocks.triggerFocus).toHaveBeenCalledOnce();
+        expect(add).toHaveBeenCalledOnce(); expect(send).not.toHaveBeenCalled();
+        expect(mocks.liveText).toBe('Keep this @unfinished');
+        expect(renderer.root.findAllByType('ComposerContextPicker')).toHaveLength(0);
+    });
     it('opens film association from + without changing the draft, sending, or switching its session', () => {
         mocks.platformOS = 'web';
         const associate = vi.fn(), send = vi.fn(), change = vi.fn(), newSession = vi.fn();

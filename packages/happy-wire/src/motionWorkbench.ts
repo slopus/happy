@@ -124,6 +124,12 @@ const motionSessionId = z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/);
 export const MotionMachineCapabilitySchema = z.object({
     version: z.literal(1), daemonStartedAt: z.number().int().positive().safe(),
 }).strict();
+const associationPath = z.string().min(1).max(4096).refine(value => !/[\u0000-\u001f\u007f]/.test(value), 'Invalid directory');
+/** Read-only discovery before a conversation exists; never grants editor access. */
+export const MotionAssociationCatalogRequestSchema = z.discriminatedUnion('action', [
+    z.object({ action: z.literal('list'), workspacePath: associationPath }).strict(),
+    z.object({ action: z.literal('validate'), workspacePath: associationPath, projectPath: associationPath }).strict(),
+]);
 export const MotionMachineSessionChangeSchema = MotionWorkbenchChangeSchema.extend({ sessionId: motionSessionId }).strict();
 export type MotionMachineSessionChange = z.infer<typeof MotionMachineSessionChangeSchema>;
 const machineRequest = <K extends keyof typeof MotionWorkbenchRequests>(method: K) => z.object({

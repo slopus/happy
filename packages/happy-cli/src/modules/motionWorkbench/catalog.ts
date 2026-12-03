@@ -112,6 +112,18 @@ export function createMotionProjectCatalog(directory: string, resolveProject: Re
         } catch (error) { await unlink(temporary).catch(() => {}); throw error; }
     }
     return {
+        /** Verify a picker candidate without remembering it or creating an external grant. */
+        async preview(projectPath: string) {
+            const { root } = await locations();
+            const requested = resolve(root, projectPath);
+            const before = await identity(requested);
+            const path = await resolveProject(requested, requested);
+            const project = await describe(path);
+            const after = await identity(requested);
+            if (before.dev !== after.dev || before.ino !== after.ino) throw new MotionWorkbenchError('PROJECT_NOT_ALLOWED', 'The motion-project directory changed.');
+            await resolveProject(requested, requested);
+            return project;
+        },
         async resolve(projectPath: string) {
             const { root, storage } = await locations();
             return resolveRegistered(root, storage, projectPath);
@@ -123,7 +135,7 @@ export function createMotionProjectCatalog(directory: string, resolveProject: Re
             await remember(storage, project.projectPath, project.lastOpenedAt);
             return project;
         },
-        async list() {
+        async list(options?: { readOnly?: boolean }) {
             const { root, storage } = await locations();
             const projects = new Map<string, MotionProject>(); let truncated = false;
             try {
@@ -159,7 +171,8 @@ export function createMotionProjectCatalog(directory: string, resolveProject: Re
                 if (hasConfig) {
                     try {
                         const item = await describe(await resolveProject(root, current.path), projects.get(current.path)?.lastOpenedAt);
-                        projects.set(item.projectPath, item); await remember(storage, item.projectPath, item.lastOpenedAt);
+                        projects.set(item.projectPath, item);
+                        if (!options?.readOnly) await remember(storage, item.projectPath, item.lastOpenedAt);
                     } catch { /* Non-Pro and invalid projects are not editable by this adapter. */ }
                     continue;
                 }

@@ -116,7 +116,9 @@ export function createProjectGoalRuntime(options: {
             const result: ProjectSession[] = [];
             for (const raw of sessions) {
                 const candidate = candidateById?.get(raw.id);
-                if (candidateById && !candidate) continue;
+                const override = historyOptions?.associationOverrides?.find(row => row.sessionId === raw.id);
+                // A durable reassociation can precede its encrypted metadata projection, so old header filters must not hide its current owner.
+                if (candidateById && !candidate && !override?.target) continue;
                 const encryption = candidate ? null : encryptionFor(raw.id);
                 if (!candidate && !encryption) { if (historyOptions?.headersOnly) throw new Error('Complete session history encryption is unavailable'); continue; }
                 const metadata: Metadata | null = candidate ? { path: candidate.directory, machineId: options.machineId,
@@ -125,6 +127,13 @@ export function createProjectGoalRuntime(options: {
                     : decrypt(encryption!.encryptionKey, encryption!.encryptionVariant, decodeBase64(raw.metadata)) as Metadata | null;
                 if (!metadata) { if (historyOptions?.headersOnly) throw new Error('Complete session history could not be decrypted'); continue; }
                 if (metadata.machineId !== options.machineId || typeof metadata.path !== 'string') continue;
+                if (override) {
+                    // Metadata is an encrypted client projection; a failed projection must not revive an old owner.
+                    metadata.goalBoard = override.metadataBinding ?? undefined;
+                    metadata.goalAssociationRevision = override.revision;
+                    metadata.goalAssociationSuppressed = override.suppressAutomatic;
+                }
+                if (override && !override.target) continue;
                 const directory = await realpath(metadata.path).catch(() => metadata.path);
                 const task = tasks.find(task => {
                     const directories = task.directories ?? [task.directory];

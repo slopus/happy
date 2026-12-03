@@ -3,12 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import type { GoalTask } from '@slopus/happy-wire';
 import { digest, readBoundedFile } from './parser';
+import { createGoalAssociationStore } from './associationStore';
 
 export const isStableTaskId = (id: string) => /^GFT-[a-z0-9]{8}$/.test(id);
 
 /** Append-only observations. A reused path remains ambiguous rather than stealing an old task. */
 export function createTaskIdentityStore(storage: string) {
     const root = join(storage, 'task-identities');
+    const associations = createGoalAssociationStore(storage);
     const read = async (path: string) => {
         try { return JSON.parse((await readBoundedFile(await realpath(root), await realpath(path), 32 * 1024)).toString('utf8')); }
         catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error; }
@@ -42,6 +44,7 @@ export function createTaskIdentityStore(storage: string) {
         return eligible;
     };
     return {
+        association: associations.read,
         paths,
         hasPathHistory: async (directory: string) => {
             const names = await readdir(join(root, 'paths', digest(directory))).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return []; throw error; });
@@ -52,7 +55,10 @@ export function createTaskIdentityStore(storage: string) {
             const names = await readdir(folder).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return []; throw error; });
             if (names.length > 2000) throw new Error('Task session binding limit exceeded');
             const values = await Promise.all(names.filter(name => /^[a-f0-9]{24}\.json$/.test(name)).map(name => read(join(folder, name))));
-            return values.filter(value => value?.taskId === taskId && typeof value.sessionId === 'string').map(value => value.sessionId);
+            const candidates = new Set(values.filter(value => value?.taskId === taskId && typeof value.sessionId === 'string').map(value => value.sessionId as string));
+            const current = await associations.currentSessions();
+            for (const row of current) { if (row.target?.kind === 'task' && row.target.taskId === taskId) candidates.add(row.sessionId); else candidates.delete(row.sessionId); }
+            return [...candidates];
         },
         allocate: async (indexPath: string, sourceHash: string) => {
             const path = join(root, 'allocations', `${digest(indexPath + ':' + sourceHash)}.json`);
@@ -69,11 +75,15 @@ export function createTaskIdentityStore(storage: string) {
             }
         },
         session: async (sessionId: string): Promise<string | undefined> => {
+            const override = await associations.read(sessionId);
+            if (override) return override.target?.kind === 'task' ? override.target.taskId : undefined;
             const value = await read(join(root, 'sessions', `${digest(sessionId)}.json`));
             return value?.sessionId === sessionId && isStableTaskId(value.taskId) ? value.taskId : undefined;
         },
         bind: async (sessionId: string, taskId: string) => {
             if (isStableTaskId(taskId)) {
+                const override = await associations.read(sessionId);
+                if (override) { if (override.target?.kind !== 'task' || override.target.taskId !== taskId) throw new Error('Session task association supersedes legacy binding'); return; }
                 const path = join(root, 'sessions', `${digest(sessionId)}.json`);
                 await writeOnce(path, { sessionId, taskId });
                 if ((await read(path))?.taskId !== taskId) throw new Error('Session task binding changed');

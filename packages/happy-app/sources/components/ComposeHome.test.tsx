@@ -52,6 +52,8 @@ const mocks = vi.hoisted(() => ({
     updateModel: vi.fn(),
     updateEffort: vi.fn(),
     updateFastMode: vi.fn(),
+    applyPendingAssociations: vi.fn(),
+    associationProps: null as any,
     imagePluginInstalled: false,
     routeParams: {} as { agentId?: string; mode?: string },
     agents: [] as any[],
@@ -173,7 +175,7 @@ vi.mock('@/sync/storage', () => {
             getState: () => ({
                 localSettings: { sessionDiscussionModes: {} },
                 applyLocalSettings: mocks.applyLocalSettings,
-                sessions: { 'session-1': { metadata: { flavor: 'codex' }, modelMode: 'gpt-6.1-sol', permissionMode: 'yolo' } },
+                sessions: { 'session-1': { metadata: { flavor: 'codex', machineId: 'machine-1', path: mocks.configSelection?.worktreeKey || mocks.draft.selectedPath }, modelMode: 'gpt-6.1-sol', permissionMode: 'yolo' } },
                 sessionMessages: {},
                 settings: { codingAgentMachines: mocks.codingAgents, sidebarOrganization: { lists: [], tags: [], sessions: {} } },
                 updateSessionPermissionMode: mocks.updatePermission,
@@ -230,6 +232,11 @@ vi.mock('./haptics', () => ({ hapticsLight: vi.fn() }));
 vi.mock('./navigation/Header', () => ({ Header: 'Header' }));
 vi.mock('./layout', () => ({ layout: { maxWidth: 720, headerMaxWidth: 720 } }));
 vi.mock('./MessageComposer', () => ({ MessageComposer: 'MessageComposer' }));
+vi.mock('@/components/associations/SessionAssociationControls', () => ({ useSessionAssociationControls: (props: any) => {
+    mocks.associationProps = props;
+    return { menuSection: React.createElement('AssociationMenu'), dialogs: null };
+} }));
+vi.mock('@/sync/sessionAssociations', () => ({ applyPendingSessionAssociations: mocks.applyPendingAssociations }));
 vi.mock('./SubmittedAttachmentPreview', () => ({ SubmittedAttachmentPreview: 'SubmittedAttachmentPreview' }));
 vi.mock('./SessionConfigPanel', () => ({ SessionConfigPanel: ({ renderComposer, ref }: any) => {
     React.useImperativeHandle(ref, () => ({ getSelection: () => mocks.modelUnavailable ? { modelUnavailable: true } : mocks.configSelection ?? undefined }));
@@ -262,6 +269,9 @@ describe('ComposeHome session hydration recovery', () => {
     beforeEach(() => {
         mocks.codingAgents = {};
         mocks.draft.agentType = 'codex';
+        mocks.draft.selectedMachineId = 'machine-1';
+        mocks.draft.selectedPath = '/Users/test/project';
+        mocks.draft.worktreeKey = null;
         mocks.modelUnavailable = false;
         mocks.configSelection = null;
         mocks.imagePluginInstalled = false;
@@ -286,12 +296,82 @@ describe('ComposeHome session hydration recovery', () => {
         mocks.ensureSessionHydrated.mockResolvedValue(false);
         mocks.sendMessage.mockResolvedValue({ type: 'queued', sessionId: 'session-1', localIds: ['local-1'] });
         mocks.awaitLocalMessageProjection.mockReset().mockResolvedValue(true);
+        mocks.applyPendingAssociations.mockReset().mockResolvedValue(undefined);
         mocks.refreshSessions.mockResolvedValue(undefined);
         (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
         consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation((...values: unknown[]) => {
             if (values[0] === 'react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer') return;
             originalConsoleError(...values);
         });
+    });
+
+    const pendingAssociations = {
+        goal: { kind: 'feature' as const, projectPath: '/goals/paws', featurePath: '/goals/paws/features/link', title: 'Links', projectTitle: 'Paws' },
+        films: [{ projectId: 'film-1', projectPath: '/films/demo', title: 'Demo' }],
+    };
+    it('stages + selections locally, retains them on configuration failure and clears them only after retry queue acceptance', async () => {
+        mocks.ensureSessionHydrated.mockResolvedValue(true);
+        mocks.applyPendingAssociations.mockRejectedValueOnce(new Error('save-failed'));
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<ComposeHome />); });
+        try {
+            act(() => mocks.associationProps.onChange(pendingAssociations));
+            expect(renderer.root.findByType('MessageComposer').props.associationMenuSection.type).toBe('AssociationMenu');
+            expect(mocks.machineSpawnNewSession).not.toHaveBeenCalled(); expect(mocks.sendMessage).not.toHaveBeenCalled();
+            expect(mocks.applyPendingAssociations).not.toHaveBeenCalled();
+            act(() => renderer.root.findByType('MessageComposer').props.onChangeText('Keep the first request'));
+            await act(async () => { renderer.root.findByType('MessageComposer').props.onSend(); });
+            expect(mocks.applyPendingAssociations).toHaveBeenCalledWith('session-1', {
+                machineId: 'machine-1', path: '/Users/test/project', associations: pendingAssociations,
+            });
+            expect(mocks.sendMessage).not.toHaveBeenCalled();
+            expect(mocks.associationProps.value).toEqual(pendingAssociations);
+            expect(useComposeDraft.getState().images).toHaveLength(2);
+            expect(renderer.root.findByProps({ testID: 'compose-home-starting-text' }).props.children).toBe('Keep the first request');
+            await act(async () => { await renderer.root.findByProps({ testID: 'compose-home-submission-retry' }).props.onPress(); });
+            expect(mocks.machineSpawnNewSession).toHaveBeenCalledOnce(); expect(mocks.sendMessage).toHaveBeenCalledOnce();
+            expect(mocks.associationProps.value).toEqual({ goal: null, films: [] });
+            expect(useComposeDraft.getState().images).toHaveLength(0);
+        } finally { act(() => renderer.unmount()); }
+    });
+
+    it('keeps a newer pending association edit when the earlier first message is accepted', async () => {
+        mocks.ensureSessionHydrated.mockResolvedValue(true);
+        let resolve!: () => void;
+        mocks.applyPendingAssociations.mockImplementationOnce(() => new Promise<void>(done => { resolve = done; }));
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<ComposeHome />); });
+        try {
+            act(() => mocks.associationProps.onChange(pendingAssociations));
+            act(() => renderer.root.findByType('MessageComposer').props.onChangeText('First request'));
+            await act(async () => { renderer.root.findByType('MessageComposer').props.onSend(); });
+            expect(resolve).toBeTypeOf('function'); expect(mocks.sendMessage).not.toHaveBeenCalled();
+            const newer = { ...pendingAssociations, films: [{ projectId: 'film-2', projectPath: '/films/next', title: 'Next' }] };
+            act(() => mocks.associationProps.onChange(newer));
+            await act(async () => { resolve(); });
+            expect(mocks.sendMessage).toHaveBeenCalledOnce(); expect(mocks.associationProps.value).toEqual(newer);
+        } finally { act(() => renderer.unmount()); }
+    });
+
+    it('fences stale picker callbacks after a path change and scopes the send to the live worktree directory', async () => {
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<ComposeHome />); });
+        try {
+            act(() => mocks.associationProps.onChange(pendingAssociations));
+            const oldChange = mocks.associationProps.onChange;
+            mocks.draft.selectedPath = '/Users/test/other';
+            await act(async () => { renderer.update(<ComposeHome variant="screen" />); });
+            expect(mocks.associationProps.value).toEqual({ goal: null, films: [] });
+            expect(() => oldChange(pendingAssociations)).toThrow('target changed');
+            // The launch panel's current worktree wins over a render-time base directory.
+            mocks.configSelection = { modelKey: 'default', effortKey: 'default', worktreeKey: '/Users/test/project--feature', fastMode: false };
+            mocks.ensureSessionHydrated.mockResolvedValue(true);
+            act(() => renderer.root.findByType('MessageComposer').props.onChangeText('Work on this branch'));
+            await act(async () => { renderer.root.findByType('MessageComposer').props.onSend(); });
+            expect(mocks.machineSpawnNewSession).toHaveBeenCalledWith(expect.objectContaining({ directory: '/Users/test/project--feature' }));
+            expect(mocks.applyPendingAssociations).not.toHaveBeenCalled();
+            expect(mocks.sendMessage).toHaveBeenCalledOnce();
+        } finally { act(() => renderer.unmount()); }
     });
 
     it.each([['codex', 'read-only'], ['claude', 'plan']])('starts %s in discussion mode and preserves it in the created session', async (agent, permissionMode) => {

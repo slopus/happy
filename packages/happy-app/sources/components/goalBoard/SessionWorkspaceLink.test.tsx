@@ -4,9 +4,11 @@ import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const mock = vi.hoisted(() => ({ navigate: vi.fn(), alert: vi.fn(), owner: { generation: 'one' }, current: true,
-    resolve: vi.fn(), projects: vi.fn(), board: vi.fn(), deleted: false, flush: vi.fn() }));
+    resolve: vi.fn(), projects: vi.fn(), board: vi.fn(), deleted: false, flush: vi.fn(), machine: {} as any, association: vi.fn() }));
 vi.mock('expo-router', () => ({ useRouter: () => ({ navigate: mock.navigate }) }));
-vi.mock('react-native', () => ({ Text: 'Text' }));
+vi.mock('react-native', () => ({ Text: 'Text', Platform: { OS: 'web' } }));
+vi.mock('@/sync/storage', () => ({ storage: (select: any) => select({ machines: { m: mock.machine } }) }));
+vi.mock('@/sync/sessionAssociations', () => ({ readSessionGoalAssociation: mock.association }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 vi.mock('react-native-unistyles', () => ({ useUnistyles: () => ({ theme: { colors: { textLink: 'theme-link' } } }) }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
@@ -31,8 +33,29 @@ const button = () => renderer.root.findByType('Button');
 async function press() { await act(async () => { button().props.onPress(); }); }
 beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-    vi.clearAllMocks(); mock.current = true; mock.deleted = false; mock.owner = { generation: 'one' };
+    vi.clearAllMocks(); mock.current = true; mock.deleted = false; mock.owner = { generation: 'one' }; mock.machine = {};
     mock.resolve.mockResolvedValue(undefined); mock.projects.mockResolvedValue(projects); mock.board.mockResolvedValue(board);
+});
+it('uses the authoritative short name and full workspace route for a project association', async () => {
+    mock.machine = { active: true, metadata: { goalAssociations: 1 } };
+    mock.association.mockResolvedValue({ target: { kind: 'project', projectPath: '/p', featurePath: '/p', title: 'Paws', projectTitle: 'Paws' } });
+    await render({ metadata: { machineId: 'm', path: '/engineering' }, compact: false });
+    expect(button().props.label).toBe('Paws');
+    await press();
+    expect(mock.navigate.mock.calls[0][0]).toMatchObject({ pathname: '/projects', params: { machine: 'm', project: '/p', author: 'older', task: undefined, conversation: undefined } });
+    expect(mock.resolve).not.toHaveBeenCalled(); expect(mock.projects).not.toHaveBeenCalled();
+});
+it('does not infer a binding again after an explicit unlink', async () => {
+    await render({ metadata: { machineId: 'm', path: '/p/f', goalAssociationSuppressed: true } });
+    expect(renderer.root.findAllByType('Button')).toHaveLength(0);
+    expect(mock.projects).not.toHaveBeenCalled(); expect(mock.resolve).not.toHaveBeenCalled();
+});
+it('never navigates to a missing authoritative scope using its historical path', async () => {
+    mock.machine = { active: true, metadata: { goalAssociations: 1 } };
+    mock.association.mockResolvedValue({ target: { kind: 'feature', projectPath: '/p', featurePath: '/removed', title: 'Removed', projectTitle: 'Paws' }, available: false, unavailableReason: '请重新选择关联' });
+    await render(); await press();
+    expect(mock.navigate).not.toHaveBeenCalled(); expect(mock.flush).not.toHaveBeenCalled();
+    expect(mock.alert).toHaveBeenCalledWith('projectGoals.sessionUnavailable', '请重新选择关联');
 });
 afterEach(() => { act(() => renderer?.unmount()); renderer = undefined; });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GoalProject, GoalBoardSnapshot } from '@slopus/happy-wire';
-import { findSessionWorkspace, sessionWorkspaceRoute } from './sessionWorkspaceRoute';
+import { findSessionWorkspace, goalAssociationWorkspaceRoute, sessionWorkspaceRoute } from './sessionWorkspaceRoute';
 
 const projects: GoalProject[] = [{ projectPath: '/archive/p', title: 'Project', features: [
     { featurePath: '/archive/p/features/f', title: 'Feature' },
@@ -12,6 +12,17 @@ const board = { snapshot: { featurePath, tasks: [
 const metadata = { machineId: 'machine', path: `${featurePath}/tasks/02-Task` };
 
 describe('ordinary conversation to its workspace', () => {
+    it('honors an explicit unlink even when the conversation cwd still names a valid task', async () => {
+        const read = vi.fn();
+        expect(await sessionWorkspaceRoute('s', { ...metadata, goalAssociationSuppressed: true }, projects, read)).toBeNull();
+        expect(read).not.toHaveBeenCalled();
+    });
+    it('opens the exact manually selected scope with its original conversation', () => {
+        const target = { kind: 'project' as const, projectPath: '/archive/p', featurePath: '/archive/p', title: 'Project', projectTitle: 'Project' };
+        expect(goalAssociationWorkspaceRoute('s', 'm', target).params).toMatchObject({ project: '/archive/p', feature: undefined, author: 's', conversation: undefined });
+        expect(goalAssociationWorkspaceRoute('s', 'm', { ...target, kind: 'feature', featurePath }).params).toMatchObject({ feature: featurePath, author: 's' });
+        expect(goalAssociationWorkspaceRoute('s', 'm', { ...target, kind: 'task', featurePath, taskId: 'GFT-12345678' }).params).toMatchObject({ feature: featurePath, task: 'GFT-12345678', conversation: 's', author: undefined });
+    });
     it('uses the exact current session, project and recorded task ID from a legacy task directory', async () => {
         const read = vi.fn().mockResolvedValue(board);
         const route = await sessionWorkspaceRoute('older-session', metadata, projects, read);

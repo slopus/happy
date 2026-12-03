@@ -28,6 +28,35 @@ function fixture() {
     return { owner, deps, disk, effects, receipt, invalidate: () => { current = false; } };
 }
 describe('recoverable first submission', () => {
+    it('saves pending Goal and films before spawn, blocks send on configure failure and retries the same session', async () => {
+        const f = fixture();
+        const associations = { goal: { kind: 'feature' as const, projectPath: '/goals/paws', featurePath: '/goals/paws/features/link', title: 'Links', projectTitle: 'Paws' },
+            films: [{ projectId: 'film-1', projectPath: '/films/demo', title: 'Demo' }] };
+        f.deps.configure.mockRejectedValueOnce(new Error('association-save-failed'));
+        const accepted = vi.fn();
+        expect(await f.owner.submit({ ...input, associations }, { images: [], accepted })).toBe(false);
+        expect(f.owner.getSnapshot()).toMatchObject({ phase: 'failed', failure: 'storage', retry: 'hydrate', sessionId: 'session', associations });
+        expect(JSON.parse(f.disk.get('account/server')!).associations).toEqual(associations);
+        expect(f.deps.send).not.toHaveBeenCalled(); expect(f.deps.accepted).not.toHaveBeenCalled();
+        expect(await f.owner.retry()).toBe(true);
+        expect(f.deps.spawn).toHaveBeenCalledOnce(); expect(f.deps.configure).toHaveBeenCalledTimes(2);
+        expect(f.deps.send).toHaveBeenCalledOnce(); expect(f.deps.accepted).toHaveBeenCalledOnce();
+    });
+    it('recovers both association types without sending or spawning after refresh', async () => {
+        const f = fixture(); f.deps.hydrate.mockResolvedValueOnce(false);
+        const associations = { goal: { kind: 'project' as const, projectPath: '/goals/paws', featurePath: '/goals/paws', title: 'Paws', projectTitle: 'Paws' },
+            films: [{ projectId: 'film-1', projectPath: '/films/demo', title: 'Demo' }] };
+        await f.owner.submit({ ...input, associations }, { images: [] });
+        f.deps.spawn.mockClear(); f.deps.send.mockClear();
+        f.owner.activate('account/server', () => true);
+        expect(f.owner.getSnapshot()).toMatchObject({ associations, sessionId: 'session', failure: 'interrupted' });
+        expect(f.deps.spawn).not.toHaveBeenCalled(); expect(f.deps.send).not.toHaveBeenCalled();
+    });
+    it('rejects malformed associations before saving, releasing input or creating a session', async () => {
+        const f = fixture(); const released = vi.fn();
+        expect(await f.owner.submit({ ...input, associations: { goal: null, films: [{ projectId: 'film', projectPath: 'relative', title: 'Film' }] } }, { images: [], released })).toBe(false);
+        expect(f.deps.save).not.toHaveBeenCalled(); expect(f.deps.spawn).not.toHaveBeenCalled(); expect(released).not.toHaveBeenCalled();
+    });
     it('persists role context and retries a failed association without spawning twice or sending early', async () => {
         const f=fixture();f.deps.configure.mockRejectedValueOnce(new Error('association-save-failed'));
         const roleInput={...input,roleConfigurationId:'role-context'};
