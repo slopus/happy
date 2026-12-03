@@ -1243,7 +1243,13 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
                                         ) : (
                                             <ComposerActionIcon size={Platform.OS === 'web' ? 20 : 24} stop={isAbortAction} color={theme.colors.button.composer.tint} />
                                         )}
-                                        <ComposerTooltip testID="composer-send-tooltip" label={(isAbortAction || isAbortConfirmationArmed) ? t('agentInput.stop') : (props.sendLabel ?? t('keyboardShortcuts.sendMessage'))} visible={Platform.OS === 'web' && (hoveredAction === 'send' || focusedAction === 'send')} />
+                                        {!isAbortAction && !isAbortConfirmationArmed && (
+                                            <ComposerTooltip
+                                                testID="composer-send-tooltip"
+                                                label={props.sendLabel ?? t('keyboardShortcuts.sendMessage')}
+                                                visible={Platform.OS === 'web' && (hoveredAction === 'send' || focusedAction === 'send')}
+                                            />
+                                        )}
                                     </Pressable>
                                 </Shaker>
                                 </View>
