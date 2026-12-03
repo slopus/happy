@@ -7,7 +7,7 @@ import { AcpBackend } from './AcpBackend';
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
-async function start(imageCapability?: boolean, rejectImages = false) {
+async function start(imageCapability?: boolean, rejectImages = false, agentName = 'opencode') {
     const dir = await mkdtemp(join(tmpdir(), 'paws-acp-images-'));
     cleanups.push(() => rm(dir, { recursive: true, force: true }));
     const requests = join(dir, 'requests.jsonl');
@@ -28,7 +28,7 @@ async function start(imageCapability?: boolean, rejectImages = false) {
         }
         process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:msg.id,result})+'\\n');
       });`;
-    const backend = new AcpBackend({ agentName: 'opencode', cwd: dir, command: process.execPath, args: ['-e', script] });
+    const backend = new AcpBackend({ agentName, cwd: dir, command: process.execPath, args: ['-e', script] });
     cleanups.push(() => backend.dispose());
     await backend.startSession();
     return { backend, prompts: async () => (await readFile(requests, 'utf8')).trim().split('\n').map(line => JSON.parse(line)).filter(r => r.method === 'session/prompt') };
@@ -56,5 +56,9 @@ describe('ACP image prompt transport', () => {
         await expect(backend.sendPrompt('test-session', 'picture', [image])).rejects.toThrow(/Selected model does not support image input/);
         await backend.sendPrompt('test-session', 'text only');
         expect(await prompts()).toHaveLength(2);
+    });
+    it('uses Antigravity in image error messages when agentName is antigravity', async () => {
+        const { backend } = await start(false, false, 'antigravity');
+        await expect(backend.sendPrompt('test-session', 'picture', [image])).rejects.toThrow(/Update Antigravity/);
     });
 });

@@ -19,6 +19,36 @@ export type ComposeHomeExperience = {
     showCreationRail: boolean;
 };
 
+export type AgentAttachmentCapability = 'all' | 'image-only' | 'none';
+
+export function getAgentAttachmentCapability(agentType: string | null | undefined): AgentAttachmentCapability {
+    if (!agentType || agentType === 'claude' || agentType === 'codex') {
+        return 'all';
+    }
+    if (agentType === 'opencode' || agentType === 'antigravity') {
+        return 'image-only';
+    }
+    return 'none';
+}
+
+export function isImageOnlyAttachmentAgent(agentType: string | null | undefined): boolean {
+    return getAgentAttachmentCapability(agentType) === 'image-only';
+}
+
+export function supportsAgentAttachments(
+    agentType: string | null | undefined,
+    attachments?: ReadonlyArray<{ kind?: string }>,
+): boolean {
+    const capability = getAgentAttachmentCapability(agentType);
+    if (capability === 'all') {
+        return true;
+    }
+    if (capability === 'image-only') {
+        return (attachments ?? []).every(attachment => !attachment.kind || attachment.kind === 'image');
+    }
+    return false;
+}
+
 export function getSessionConfigExperience(agentType: NewSessionAgentType): SessionConfigExperience {
     return {
         showPath: true,
@@ -45,7 +75,7 @@ export function getComposeHomeExperience(args: {
     const displayAgentType = activeImageAgent ? 'codex' : agentType;
     return {
         displayAgentType,
-        canAttach: activeImageAgent || agentType === 'claude' || agentType === 'codex' || agentType === 'opencode',
+        canAttach: activeImageAgent || getAgentAttachmentCapability(agentType) !== 'none',
         showCreationRail: imagePluginInstalled && !activeImageAgent,
     };
 }

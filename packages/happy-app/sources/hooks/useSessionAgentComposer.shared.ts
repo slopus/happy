@@ -5,6 +5,7 @@ import { useAllSessions, useMachine, useSetting } from '@/sync/storage';
 import { enabledCodingAgents } from '@/utils/codingAgentSelection';
 import { getLatestSessionModelMetadata } from '@/utils/newSessionModelMetadata';
 import { resolveNewSessionModeSelection } from '@/utils/newSessionModeSelection';
+import { supportsAgentAttachments } from '@/utils/newSessionExperience';
 import { getSuggestedModelModes, getEffortLevelsForModel } from '@/components/modelModeOptions';
 import { isMachineOnline } from '@/utils/machineUtils';
 import { supportsCodexFast } from '@/utils/codexFast';
@@ -139,8 +140,7 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
             catch (error) { Modal.alert(t('common.error'), error instanceof Error ? error.message : String(error)); return false; }
             const attachments = submission.images ?? [];
             if (continueInCurrentConversation && !submission.prompt.trim() && !attachments.length) return false;
-            const supportsAttachments = selected === 'claude' || selected === 'codex'
-                || (selected === 'opencode' && attachments.every(a => !a.kind || a.kind === 'image'));
+            const supportsAttachments = supportsAgentAttachments(selected, attachments);
             if (attachments.length && !supportsAttachments) {
                 Modal.alert(t('imageUpload.notSupportedTitle'), t('imageUpload.notSupportedMessage'));
                 return false;

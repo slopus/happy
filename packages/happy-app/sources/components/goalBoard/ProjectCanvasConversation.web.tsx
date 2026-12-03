@@ -12,6 +12,7 @@ import { sync } from '@/sync/sync';
 import { storage, useSessionMessages } from '@/sync/storage';
 import { t } from '@/text';
 import { detectSupportedImageMime } from '@/utils/detectSupportedImageMime';
+import { getAgentAttachmentCapability } from '@/utils/newSessionExperience';
 import { fileToAttachmentPreview } from '@/utils/pasteImages.web';
 import { generateThumbhash } from '@/utils/thumbhash';
 import { ProjectCanvas } from './ProjectCanvas';
@@ -25,7 +26,7 @@ export function ProjectCanvasConversation({ sessionId, ...workspace }: ProjectCa
     const { images, setImages } = useSessionAttachmentDraft(sessionId ?? '') ?? {};
     const { messages, isAtLatest } = useSessionMessages(sessionId ?? '');
     const flavor = storage(state => sessionId ? state.sessions[sessionId]?.metadata?.flavor : undefined);
-    const canAttach = !!sessionId && !!setImages && (!flavor || ['claude', 'codex', 'opencode'].includes(flavor));
+    const canAttach = !!sessionId && !!setImages && getAgentAttachmentCapability(flavor) !== 'none';
     const scope = React.useMemo(() => ({ machineId, projectPath, sessionId, account }), [machineId, projectPath, sessionId, account]);
     const reviewScope = React.useMemo(() => randomUUID(), [scope]);
     const currentScope = React.useRef<typeof scope | null>(scope);

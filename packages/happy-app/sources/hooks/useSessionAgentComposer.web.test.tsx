@@ -354,6 +354,23 @@ describe('Web composer Agent staging', () => {
  it('does not leak a staged Agent into another source session', () => { mount();act(() => value.modeSelector.agentSwitcher.onSelect('claude'));act(() => renderer.update(<Harness source={{...session,id:'s2',metadata:{...session.metadata,flavor:'claude'}}}/>));expect(value.pendingAgent).toBeNull(); });
  it('stages target permissions instead of writing source settings', async () => { mount();act(() => value.modeSelector.agentSwitcher.onSelect('claude'));await act(async () => value.permissionSelector.onLevelChange('confirm'));expect(mocks.update).not.toHaveBeenCalled();await act(async () => value.submit());expect(mocks.spawn).toHaveBeenCalledWith(expect.objectContaining({permissionMode:'default'}),false,expect.any(Function)); });
  it('rejects unsupported target attachments before creating a session and lets the user recover', async () => { mount();act(() => value.modeSelector.agentSwitcher.onSelect('opencode'));mocks.images=[{id:'pdf',kind:'file',uri:'file.pdf'}];await act(async () => value.submit());expect(mocks.spawn).not.toHaveBeenCalled();expect(mocks.alert).toHaveBeenCalledOnce();mocks.images=[];await act(async () => value.submit());expect(mocks.spawn).toHaveBeenCalledOnce(); });
+ it('allows image attachments and rejects non-image attachments when switching to Antigravity', async () => {
+  const previous = mocks.settings.codingAgentMachines;
+  mocks.settings.codingAgentMachines = { m: ['codex', 'claude', 'opencode', 'antigravity'] };
+  try {
+   mount();
+   act(() => value.modeSelector.agentSwitcher.onSelect('antigravity'));
+   mocks.images = [{ id: 'pdf', kind: 'file', uri: 'file.pdf' }];
+   await act(async () => value.submit());
+   expect(mocks.spawn).not.toHaveBeenCalled();
+   expect(mocks.alert).toHaveBeenCalledOnce();
+   mocks.images = [{ id: 'img', kind: 'image', uri: 'photo.png' }];
+   await act(async () => value.submit());
+   expect(mocks.spawn).toHaveBeenCalledWith(expect.objectContaining({ agent: 'antigravity', images: mocks.images }), false, expect.any(Function));
+  } finally {
+   mocks.settings.codingAgentMachines = previous;
+  }
+ });
 
  it('keeps the current brand as the sole option when only one Agent is enabled', () => { const previous=mocks.settings.codingAgentMachines;mocks.settings.codingAgentMachines={m:['codex']};try {mount();expect(value.modeSelector.agentSwitcher.id).toBe('codex');expect(value.modeSelector.agentSwitcher.options.map((agent: any) => agent.key)).toEqual(['codex']);} finally {mocks.settings.codingAgentMachines=previous;} });
 

@@ -44,6 +44,7 @@ import { resolveNewSessionModeSelection } from '@/utils/newSessionModeSelection'
 import { resolveNewSessionSpawnSettings } from '@/utils/newSessionSpawnSettings';
 import {
     getComposeHomeExperience,
+    isImageOnlyAttachmentAgent,
 } from '@/utils/newSessionExperience';
 import type { NewSessionAgentType } from '@/sync/persistence';
 import { useShallow } from 'zustand/react/shallow';
@@ -281,12 +282,13 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
         }
     }, [activeImageAgent, agentType, setAgentType]);
 
-    // Claude/Codex accept images and staged files; OpenCode accepts images via ACP.
+    // Claude/Codex accept images and staged files; OpenCode and Antigravity accept images via ACP.
     const composeExperience = React.useMemo(
         () => getComposeHomeExperience({ agentType, activeImageAgent, imagePluginInstalled }),
         [activeImageAgent, agentType, imagePluginInstalled],
     );
     const canAttach = composeExperience.canAttach;
+    const imageAttachmentsOnly = !!activeImageAgent || isImageOnlyAttachmentAgent(agentType);
     const { selectedImages, pickImages, pickAttachment, removeImage, clearImages, addImages, prepareAddImages } = useImagePicker({
         selection: {
             images: draftImages,
@@ -730,7 +732,7 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
             if (!await Modal.confirm(t('newSession.submissionRestoreTextOnly'), t('newSession.submissionOmitAttachmentsWarning'))) return;
         } else if (!containsSubmissionAttachments(pending.attachments, composeDraftStore.getState().images)) {
             if (await Modal.confirm(t('newSession.submissionRestore'), t('newSession.submissionAttachmentRecovery'),
-                { confirmText: t('common.continue'), cancelText: t('common.cancel') })) pickAttachment();
+                { confirmText: t('common.continue'), cancelText: t('common.cancel') })) (imageAttachmentsOnly ? pickImages : pickAttachment)();
             return;
         }
         if (!omitAttachments && pending.phase !== 'restored' && (pending.failure === 'interrupted' || pending.sessionId) && !await Modal.confirm(t('newSession.submissionInterrupted'),
@@ -747,7 +749,7 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
         setDiscussing(pending.discussing === true);
         setText(restored);
         composerInputRef.current?.setTextAndSelection(restored, { start: restored.length, end: restored.length });
-    }, [pending, restore, setText, setDiscussing, pickAttachment]);
+    }, [pending, restore, setText, setDiscussing, imageAttachmentsOnly, pickImages, pickAttachment]);
 
     // The send target must be reachable: an online machine and no fresh-worktree
     // request. When it isn't, MessageComposer's send button greys out (via
@@ -1116,11 +1118,11 @@ export const ComposeHome = React.memo(({ variant = 'home', roleConfigurationId }
                         selectedImagesPresentation={activeImageAgent ? 'featured' : 'compact'}
                         // Image agent needs images only; the normal composer
                         // offers the photo/audio-video chooser.
-                        onPickImages={canAttach ? (activeImageAgent || agentType === 'opencode' ? pickImages : pickAttachment) : undefined}
+                        onPickImages={canAttach ? (imageAttachmentsOnly ? pickImages : pickAttachment) : undefined}
                         onRemoveImage={canAttach ? removeImage : undefined}
                         onAddImages={canAttach ? addImages : undefined}
                         onPrepareAddImages={canAttach ? prepareAddImages : undefined}
-                        imageAttachmentsOnly={!!activeImageAgent || agentType === 'opencode'}
+                        imageAttachmentsOnly={imageAttachmentsOnly}
                         leadingControls={!activeImageAgent && discussing && (agentType === 'codex' || agentType === 'claude') ? undefined : controls.leading}
                         trailingControls={controls.trailing}
                         belowComposer={controls.below}

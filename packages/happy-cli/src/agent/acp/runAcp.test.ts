@@ -515,22 +515,22 @@ describe('runAcp', () => {
   const imageEvent = (ref: string) => ({ content: { data: { ev: {
     t: 'file', ref, name: ref + '.png', size: 3, mimeType: 'image/png', image: { width: 1, height: 1 },
   } } } });
-  const startImages = () => runAcp({
+  const startImages = (agentName: 'opencode' | 'antigravity' = 'opencode') => runAcp({
     credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
-    agentName: 'opencode', command: 'opencode', args: ['acp'],
+    agentName, command: agentName === 'antigravity' ? 'agy' : 'opencode', args: ['acp'],
   });
 
-  it('forwards decrypted images with their owning text despite out-of-order downloads', async () => {
+  it.each(['opencode', 'antigravity'] as const)('forwards decrypted images with their owning text despite out-of-order downloads (%s)', async agentName => {
     let finishFirst!: (value: Uint8Array<ArrayBuffer>) => void;
     mocks.mockSession.downloadAndDecryptAttachment.mockImplementation(ref => ref === 'first'
       ? new Promise(resolve => { finishFirst = resolve; }) : Promise.resolve(new Uint8Array([137, 80, 78, 71, 2])));
-    const run = startImages();
+    const run = startImages(agentName);
     try {
       await vi.waitFor(() => expect(mocks.mockSession.onFileEvent).toHaveBeenCalled());
       mocks.getFileHandler()!(imageEvent('first'));
-      mocks.getUserMessageHandler()!({ content: { text: 'first text' }, meta: { model: 'a' } });
+      mocks.getUserMessageHandler()!({ content: { text: 'first text' }, ...(agentName === 'opencode' ? { meta: { model: 'a' } } : {}) });
       mocks.getFileHandler()!(imageEvent('second'));
-      mocks.getUserMessageHandler()!({ content: { text: 'second text' }, meta: { model: 'b' } });
+      mocks.getUserMessageHandler()!({ content: { text: 'second text' }, ...(agentName === 'opencode' ? { meta: { model: 'b' } } : {}) });
       await Promise.resolve();
       expect(mocks.backendState.prompts).toHaveLength(0);
       finishFirst(new Uint8Array([137, 80, 78, 71, 1]));
@@ -539,6 +539,20 @@ describe('runAcp', () => {
         ['first text', [{ data: new Uint8Array([137, 80, 78, 71, 1]), mimeType: 'image/png', name: 'first.png' }]],
         ['second text', [{ data: new Uint8Array([137, 80, 78, 71, 2]), mimeType: 'image/png', name: 'second.png' }]],
       ]);
+    } finally { await mocks.getKillHandler()!(); await run; }
+  });
+
+  it('rejects non-image attachments with Antigravity display name', async () => {
+    const run = startImages('antigravity');
+    try {
+      await vi.waitFor(() => expect(mocks.mockSession.onFileEvent).toHaveBeenCalled());
+      mocks.getFileHandler()!({ content: { data: { ev: {
+        t: 'file', ref: 'audio-1', name: 'clip.mp3', size: 10, mimeType: 'audio/mpeg', kind: 'audio',
+      } } } });
+      mocks.getUserMessageHandler()!({ content: { text: 'transcribe this' } });
+      await vi.waitFor(() => expect(mocks.mockSession.sendSessionProtocolMessage.mock.calls
+        .some(([e]) => e.ev.t === 'text' && /Antigravity currently accepts image attachments only/.test(e.ev.text))).toBe(true));
+      expect(mocks.backendState.prompts).toHaveLength(0);
     } finally { await mocks.getKillHandler()!(); await run; }
   });
 

@@ -100,6 +100,7 @@ import { useSessionTaskPermission } from '@/hooks/useSessionTaskPermission';
 import { useSessionWorkingDirectory } from '@/hooks/useSessionWorkingDirectory';
 import { useSessionResultSyncing } from '@/hooks/useSessionResultSyncing';
 import { isVersionSupported, MINIMUM_CLI_VERSION } from '@/utils/versionUtils';
+import { getAgentAttachmentCapability } from '@/utils/newSessionExperience';
 import * as Application from 'expo-application';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons, Octicons } from '@expo/vector-icons';
@@ -2381,7 +2382,10 @@ function SessionViewLoaded({
         </>
     ) : null;
 
-    const sessionCanAttach = !session.metadata?.flavor || ['claude', 'codex', 'opencode'].includes(session.metadata.flavor);
+    const effectiveAttachmentAgent = agentComposer?.pendingAgent ?? session.metadata?.flavor;
+    const attachmentCapability = getAgentAttachmentCapability(effectiveAttachmentAgent);
+    const canAttachInSession = attachmentCapability !== 'none';
+    const imageOnlyInSession = attachmentCapability === 'image-only';
     const composer = isRetiredAgentFlavor(session.metadata?.flavor) ? null : (
         <ChatComposer
             mode="session"
@@ -2433,11 +2437,11 @@ function SessionViewLoaded({
             onAbort={isDisconnected ? undefined : handleAbort}
             showAbortButton={sessionStatus.state === 'running' && !agentComposer?.pendingAgent}
             selectedImages={selectedImages}
-            onPickImages={agentComposer?.pendingAgent ? (['claude', 'codex'].includes(agentComposer.pendingAgent) ? pickAttachment : agentComposer.pendingAgent === 'opencode' ? pickImages : undefined) : sessionCanAttach ? (session.metadata?.flavor === 'opencode' ? pickImages : pickAttachment) : undefined}
+            onPickImages={canAttachInSession ? (imageOnlyInSession ? pickImages : pickAttachment) : undefined}
             onRemoveImage={removeImage}
-            onAddImages={(agentComposer?.pendingAgent ? ['claude', 'codex', 'opencode'].includes(agentComposer.pendingAgent) : sessionCanAttach) ? addImages : undefined}
-            onPrepareAddImages={(agentComposer?.pendingAgent ? ['claude', 'codex', 'opencode'].includes(agentComposer.pendingAgent) : sessionCanAttach) ? prepareAddImages : undefined}
-            imageAttachmentsOnly={(agentComposer?.pendingAgent ?? session.metadata?.flavor) === 'opencode'}
+            onAddImages={canAttachInSession ? addImages : undefined}
+            onPrepareAddImages={canAttachInSession ? prepareAddImages : undefined}
+            imageAttachmentsOnly={imageOnlyInSession}
             autocompletePrefixes={autocompletePrefixes}
             autocompleteSuggestions={handleAutocompleteSuggestions}
             usageData={usageData}

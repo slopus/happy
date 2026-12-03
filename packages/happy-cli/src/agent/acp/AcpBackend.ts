@@ -1107,8 +1107,14 @@ export class AcpBackend implements AgentBackend {
       throw new Error('Session not started');
     }
 
+    const agentDisplayName = this.options.agentName === 'opencode'
+      ? 'OpenCode'
+      : this.options.agentName === 'antigravity'
+        ? 'Antigravity'
+        : this.options.agentName;
+
     if (images.length && !this.acceptsImages) {
-      throw new AcpImagePromptError('This ACP agent does not support image input. Update OpenCode or switch to an agent with image support, then retry.');
+      throw new AcpImagePromptError(`This ACP agent does not support image input. Update ${agentDisplayName} or switch to an agent with image support, then retry.`);
     }
     if (images.some(image => !image.mimeType.startsWith('image/') || image.data.length === 0)) {
       throw new AcpImagePromptError('The image could not be read. Paste or select the image again and retry.');
@@ -1175,7 +1181,7 @@ export class AcpBackend implements AgentBackend {
       if (images.length) {
         // The ACP agent can accept images while its selected model cannot.
         // Keep that turn failed and visible; never retry as text-only.
-        throw new AcpImagePromptError(`OpenCode could not process the image. Select a model with image support and retry. ${errorDetail}`);
+        throw new AcpImagePromptError(`${agentDisplayName} could not process the image. Select a model with image support and retry. ${errorDetail}`);
       }
       this.emit({ 
         type: 'status', 

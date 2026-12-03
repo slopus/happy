@@ -1059,11 +1059,11 @@ describe('real session writer composition', () => {
         expect(receipt).toMatchObject({ type: 'queued', sessionId: 'writer-session' });
         expect(subject.pendingOutbox.get('writer-session').length).toBe(2);
     });
-    it('queues an OpenCode image and its text together instead of rejecting the agent', async () => {
+    it.each(['opencode', 'antigravity'] as const)('queues a %s image and its text together instead of rejecting the agent', async flavor => {
         await sync.ensureSessionHydrated('writer-session');
         const current = storage.getState().sessions['writer-session'];
         storage.setState({ sessions: { ...storage.getState().sessions,
-            'writer-session': { ...current, metadata: { ...current.metadata!, flavor: 'opencode' } },
+            'writer-session': { ...current, metadata: { ...current.metadata!, flavor } },
         } });
         vi.spyOn(subject, 'getSendSync').mockReturnValue({ invalidate: () => undefined });
         vi.spyOn(subject, 'uploadAttachmentsForSession').mockResolvedValue({
@@ -1074,6 +1074,18 @@ describe('real session writer composition', () => {
         });
         expect(receipt).toMatchObject({ type: 'queued', sessionId: 'writer-session' });
         expect(subject.pendingOutbox.get('writer-session')).toHaveLength(2);
+    });
+
+    it('rejects non-image attachments for Antigravity without queuing the turn', async () => {
+        await sync.ensureSessionHydrated('writer-session');
+        const current = storage.getState().sessions['writer-session'];
+        storage.setState({ sessions: { ...storage.getState().sessions,
+            'writer-session': { ...current, metadata: { ...current.metadata!, flavor: 'antigravity' } },
+        } });
+        await expect(sync.sendMessage('writer-session', 'read this pdf', {
+            attachments: [{ id: 'doc', kind: 'file', mimeType: 'application/pdf' }] as any,
+        })).rejects.toThrow('local-message-attachments-unsupported');
+        expect(sync.hasPendingOutboxMessagesForSession('writer-session')).toBe(false);
     });
 
     it.each(['active', 'history', 'single', 'event', 'full'] as const)(

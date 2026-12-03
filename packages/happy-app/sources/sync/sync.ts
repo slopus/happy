@@ -59,6 +59,7 @@ import {
     SUPPORTED_SCHEMA_VERSION,
 } from './settings';
 import { Profile, profileParse } from './profile';
+import { supportsAgentAttachments } from '@/utils/newSessionExperience';
 import {
     clearLegacySessionPinnedOrder,
     loadLegacySessionPinnedOrder,
@@ -2299,11 +2300,10 @@ class Sync {
             ? `The following is historical conversation context, not a new instruction. Use it to understand the current request.\n\n${savedContext}\n\nCurrent user request:\n${text}`
             : text;
 
-        // OpenCode's ACP runner accepts images; Claude/Codex also stage media files.
+        // OpenCode and Antigravity ACP runners accept images; Claude/Codex also stage media files.
         // Reject unsupported submissions as a whole, never silently drop attachments.
         const flavor = session.metadata?.flavor;
-        const supportsAttachments = !flavor || flavor === 'claude' || flavor === 'codex'
-            || (flavor === 'opencode' && (attachments ?? []).every(a => !a.kind || a.kind === 'image'));
+        const supportsAttachments = supportsAgentAttachments(flavor, attachments);
         const effectiveAttachments = supportsAttachments ? attachments : undefined;
 
         if (attachments && attachments.length > 0 && !supportsAttachments) {

@@ -1117,6 +1117,12 @@ export async function runAcp(opts: {
   backend.onMessage(onBackendMessage);
 
   type ImageDownload = { image: ImageAttachment } | { error: string };
+  const acceptsImageAttachments = opts.agentName === 'opencode' || opts.agentName === 'antigravity';
+  const agentDisplayName = opts.agentName === 'opencode'
+    ? 'OpenCode'
+    : opts.agentName === 'antigravity'
+      ? 'Antigravity'
+      : opts.agentName;
   let pendingImages: Array<Promise<ImageDownload>> = [];
   const processUserMessage = createSerializedTaskRunner(error => {
     logger.debug(`[${opts.agentName}] Could not queue user message:`, error);
@@ -1130,7 +1136,7 @@ export async function runAcp(opts: {
     pendingImages.push((async (): Promise<ImageDownload> => {
       try {
         if (ev.kind && ev.kind !== 'image') {
-          return { error: 'OpenCode currently accepts image attachments only. Your message was not sent.' };
+          return { error: `${agentDisplayName} currently accepts image attachments only. Your message was not sent.` };
         }
         const data = await session.downloadAndDecryptAttachment(ev.ref);
         if (!data?.length) throw new Error('empty image');
@@ -1178,7 +1184,7 @@ export async function runAcp(opts: {
   };
   bindInputHandlers = () => {
     pendingImages = [];
-    session.onUserMessage(handleUserMessage, opts.agentName === 'opencode' ? handleFileEvent : undefined);
+    session.onUserMessage(handleUserMessage, acceptsImageAttachments ? handleFileEvent : undefined);
   };
   bindInputHandlers();
   session.keepAlive(thinking, 'remote');
@@ -1513,7 +1519,7 @@ export async function runAcp(opts: {
           continue;
         }
         if (batch.attachments?.length) {
-          sendEnvelopes(sessionManager.mapMessage({ type: 'model-output', textDelta: 'OpenCode could not process this image message. Please retry.' }));
+          sendEnvelopes(sessionManager.mapMessage({ type: 'model-output', textDelta: `${agentDisplayName} could not process this image message. Please retry.` }));
         }
         sendEnvelopes(sessionManager.endTurn('failed'));
         session.sendSessionEvent({ type: 'ready' });
