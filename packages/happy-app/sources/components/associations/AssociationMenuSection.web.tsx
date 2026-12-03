@@ -12,7 +12,7 @@ export function AssociationMenuSection(props: AssociationMenuSectionProps) {
     const { theme } = useUnistyles();
     const disabled = props.disabled || props.pending;
     const action = (label: string, icon: React.ComponentProps<typeof Ionicons>['name'], onPress: () => void, testID: string, compact = false, dismiss = true) => <Pressable
-        accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => { if (dismiss) props.onBeforeAction?.(); onPress(); }} testID={testID}
+        accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => { props.onBeforeAction?.(dismiss); onPress(); }} testID={testID}
         {...({ title: label } as any)}
         style={({ pressed }) => ({ minHeight: 34, minWidth: 32, borderRadius: 6, paddingHorizontal: compact ? 7 : 9, flexDirection: 'row', alignItems: 'center', gap: 7,
             opacity: disabled ? 0.45 : 1, backgroundColor: pressed ? theme.colors.surfacePressed : 'transparent' })}>

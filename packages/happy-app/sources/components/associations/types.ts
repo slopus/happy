@@ -19,7 +19,7 @@ export type GoalAssociationCatalogPage = {
 };
 
 export type AssociationMenuSectionProps = {
-    onBeforeAction?: () => void;
+    onBeforeAction?: (dismiss?: boolean) => void;
     error?: string;
     onRetry?: () => void;
     goal: GoalAssociationSelection | null;

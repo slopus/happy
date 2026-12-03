@@ -1262,11 +1262,11 @@ export const MessageComposer = React.memo(React.forwardRef<MultiTextInputHandle,
                             canManageRoles={!!props.onManageDelegationRoles}
                             canAssociateMotionProject={contextFromButton && !props.associationMenuSection && canAssociateMotionProject}
                             associationSection={contextFromButton && props.associationMenuSection
-                                ? React.cloneElement(props.associationMenuSection, { onBeforeAction: () => {
+                                ? React.cloneElement(props.associationMenuSection, { onBeforeAction: (dismiss = true) => {
                                     // Keep a stable focus owner while the selected menu row is
                                     // unmounted, so the dialog can return to this + trigger.
                                     if (Platform.OS === 'web') (contextTriggerRef.current as unknown as HTMLElement | null)?.focus?.();
-                                    closeContext(false);
+                                    if (dismiss) closeContext(false);
                                 } })
                                 : undefined}
                             onSelect={selectContext}
