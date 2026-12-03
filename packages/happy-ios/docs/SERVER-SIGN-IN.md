@@ -173,8 +173,12 @@ split contract (v1, frozen 2026-11-15).
     `nonce` the SHA-256 of a fresh random one. `POST /v2/auth/native` gets
     `provider` `apple`, the identity token, the raw nonce, the
     authorization code and, when Apple gives it (the first time only), the
-    person's full name. The `com.apple.developer.applesignin` entitlement
-    is on the development and preview apps.
+    person's full name. Every variant requests
+    `com.apple.developer.applesignin` with `Default`. The production App ID
+    (`com.ex3ndr.happy`) needs Sign in with Apple enabled. Before uploading,
+    verify the production distribution profile authorizes the entitlement
+    and the signed app carries it; a working Preview build only verifies
+    its own App ID and signature.
   - *Sign in with GitHub*: authorization code + PKCE S256 at
     `auth.happy.engineering/authorize`, `client_id` `happy`, the usual
     redirect, `scope=openid` and no `resource`, and `provider=github`, which

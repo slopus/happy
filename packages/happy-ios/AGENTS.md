@@ -721,8 +721,8 @@ identical and checks the variant keys:
 
 Every variant asks for push (`aps-environment`) and claims Happy Cloud's
 invite links (`applinks:happybases.com`; docs/SERVER-SIGN-IN.md, "Invite
-links"). Production adds its other associated domains; development and
-preview add Sign in with Apple for Happy Cloud.
+links"). Every variant also requests Sign in with Apple for Happy Cloud.
+Production adds its other associated domains.
 Each variant has its own Google iOS client for Continue with Google:
 `HAPPY_GOOGLE_CLIENT` in `project.yml`'s Happy target, which the plists
 turn into `GIDClientID` and its reversed-client-ID URL scheme. xtool doesn't
