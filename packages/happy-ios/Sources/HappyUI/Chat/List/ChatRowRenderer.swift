@@ -697,7 +697,7 @@ struct MarkdownPiece {
             let scroll = placedCode.scroll.offsetBy(dx: frame.minX, dy: frame.minY)
             items.append(.scroller(strip, frame: scroll))
             // The code as written, its lines kept; the language isn't copied.
-            let text = ChatSelectable.Text(layout: code, frame: placedCode.text.offsetBy(dx: scroll.minX, dy: scroll.minY), clip: scroll)
+            let text = ChatSelectable.Text(layout: code, frame: placedCode.text.offsetBy(dx: scroll.minX, dy: scroll.minY), clip: scroll, code: true)
             return Drawn(items: items, hits: hold(frame, content), texts: [text])
         }
     }

@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyCore
 import HappyLayout
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
@@ -22,13 +23,35 @@ final class MessageTextSelectionView: UIView, UIGestureRecognizerDelegate, @prec
     var selected: Range<Int>? {
         ends.flatMap { $0.start == $0.end ? nil : min($0.start, $0.end)..<max($0.start, $0.end) }
     }
-    /// What copying the selection gives.
-    var selectedText: String? { selected.map { run.copy($0) } }
+    /// What copying the selection gives: the original from its first
+    /// character to its last where the chat has it (`ExactCopy`), else the
+    /// words as drawn.
+    var selectedText: String? { selected.map { exact?.copy($0) ?? run.copy($0) } }
+
+    /// The original lined up with the drawn words (`ExactCopy`): worked out
+    /// off the main thread as the message lifts, or here by a copy asked
+    /// for before that ends; nil where it can't be, or where the chat gives
+    /// none (the relay's).
+    private var exact: ExactCopy? {
+        if case .made(let made) = lined { return made }
+        let made = selectable.source.flatMap { ExactCopy(Self.pieces(selectable), source: $0) }
+        lined = .made(made)
+        return made
+    }
+    private enum Lined { case pending, made(ExactCopy?) }
+    private var lined = Lined.pending
+
+    private static func pieces(_ selectable: ChatSelectable) -> [ExactCopy.Piece] {
+        selectable.texts.map { ExactCopy.Piece($0.layout.string.string, code: $0.code) }
+    }
     private(set) var rects: [CGRect] = []
 
     /// A selection came or went.
     var onActive: ((Bool) -> Void)?
     var onCopy: ((String) -> Void)?
+    /// What the selection's Copy is called: Copy Selection over an agent's
+    /// response, Copy anywhere else.
+    var copyTitle: String?
     var onShare: ((String) -> Void)?
 
     private let highlight = CAShapeLayer()
@@ -70,6 +93,16 @@ final class MessageTextSelectionView: UIView, UIGestureRecognizerDelegate, @prec
         editMenu = menu
         applyColors()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.applyColors() }
+        if let source = selectable.source {
+            let pieces = Self.pieces(selectable)
+            Task { [weak self] in
+                let made = await Task.detached(priority: .userInitiated) { ExactCopy(pieces, source: source) }.value
+                guard let self, case .pending = lined else { return }
+                lined = .made(made)
+            }
+        } else {
+            lined = .made(nil)
+        }
     }
 
     @available(*, unavailable)
@@ -291,7 +324,7 @@ final class MessageTextSelectionView: UIView, UIGestureRecognizerDelegate, @prec
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
         guard let selected, let text = selectedText else { return nil }
-        var actions: [UIMenuElement] = [UIAction(title: Strings.Chat.copy) { [weak self] _ in self?.onCopy?(text) }]
+        var actions: [UIMenuElement] = [UIAction(title: copyTitle ?? Strings.Chat.copy) { [weak self] _ in self?.onCopy?(text) }]
         if selected.count < run.length {
             actions.append(UIAction(title: Strings.MessageSelection.selectAll) { [weak self] _ in
                 guard let self else { return }

@@ -128,6 +128,11 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// section's duration is read from (`ToolSections`). Nil for a
     /// person's message and anything not made from one of the agent's.
     public var madeAt: Double? { didSet { revision = 0 } }
+    /// An agent's words, or the person's own, exactly as they came, their
+    /// spaces and line breaks as written, for copying them; nil when that
+    /// is `text`, and for words that came with media layouts, which `text`
+    /// leaves out.
+    public var source: String? { didSet { revision = 0 } }
 
     public init(id: String, role: Role, pieces: [Piece], delivery: Delivery, turn: String? = nil, time: Double? = nil, author: String? = nil, madeAt: Double? = nil) {
         self.id = id
@@ -160,7 +165,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
 
     public static func == (lhs: ChatItem, rhs: ChatItem) -> Bool {
         if lhs.revision != 0, lhs.revision == rhs.revision { return true }
-        return lhs.id == rhs.id && lhs.role == rhs.role && lhs.pieces == rhs.pieces && lhs.delivery == rhs.delivery && lhs.turn == rhs.turn && lhs.time == rhs.time && lhs.author == rhs.author && lhs.madeAt == rhs.madeAt
+        return lhs.id == rhs.id && lhs.role == rhs.role && lhs.pieces == rhs.pieces && lhs.delivery == rhs.delivery && lhs.turn == rhs.turn && lhs.time == rhs.time && lhs.author == rhs.author && lhs.madeAt == rhs.madeAt && lhs.source == rhs.source
     }
 
     /// Stamps unique across the app, so items of two conversations are never
@@ -2309,7 +2314,8 @@ public actor Conversation {
         // Ended: how, after how long, and the answer to copy (desktop's
         // `turnStatus`). A standalone run was no turn.
         if let time = transcript.times[run.id], !time.standalone, let ended = time.endedAt {
-            let answer = lastAgent.map(\.text).flatMap { $0.isEmpty ? nil : $0 }
+            // As it came: its spaces and line breaks, no line added.
+            let answer = lastAgent.map { $0.source ?? $0.text }.flatMap { $0.isEmpty ? nil : $0 }
             let turnEnd = ChatItem.TurnEnd(reason: time.reason ?? "completed", durationMs: time.startedAt.map { max(0, ended - $0) }, tools: tools, copyText: answer, endedAt: ended)
             let item = ChatItem(id: "\(run.id):status", role: .turnEnd(turnEnd), pieces: [], delivery: .sent, turn: run.id)
             if let kept = madeRuns[run.id]?.items.last, kept == item { made.items.append(kept) } else { made.items.append(item.stamped()) }
@@ -2541,6 +2547,8 @@ public actor Conversation {
         default: return
         }
         let agentRole = role == .agent
+        /// The person's own words, which copy as they sent them.
+        let prompt = message.role == "user"
         let delivery: ChatItem.Delivery = role == .user && message.status == "pending" ? .pending : .sent
         let time = role == .user ? message.createdAt : nil
         let author = message.role == "user" ? message.metadata?.userId : nil
@@ -2551,6 +2559,8 @@ public actor Conversation {
         var segment = message.id
         var segmentBlocks: [UInt64] = []
         var segmentLayout = false
+        /// The segment's text blocks as they came, untrimmed (`ChatItem.source`).
+        var segmentSource: [String] = []
         var proposed: Set<String> = []
         var proposedBefore: Set<String> = []
         func flush(next: String) {
@@ -2560,8 +2570,12 @@ public actor Conversation {
                 if !segmentLayout, let kept = old?.segments[segment], kept.key == key {
                     item = kept.item
                 } else {
-                    let made = ChatItem(id: segment, role: role, pieces: pieces, delivery: delivery, turn: turn, time: time, author: author, madeAt: agentRole ? message.createdAt : nil)
-                    item = made.stamped()
+                    var built = ChatItem(id: segment, role: role, pieces: pieces, delivery: delivery, turn: turn, time: time, author: author, madeAt: agentRole ? message.createdAt : nil)
+                    if agentRole || prompt, !segmentLayout, !segmentSource.isEmpty {
+                        let exact = segmentSource.joined(separator: "\n\n")
+                        if exact != built.text { built.source = exact }
+                    }
+                    item = built.stamped()
                 }
                 // Made from shown media, which may move: made again each time.
                 if !segmentLayout { made.segments[segment] = (key, item) }
@@ -2570,6 +2584,7 @@ public actor Conversation {
             pieces = []
             segmentBlocks = []
             segmentLayout = false
+            segmentSource = []
             proposedBefore = proposed
             segment = next
         }
@@ -2601,9 +2616,11 @@ public actor Conversation {
                 guard agentRole else {
                     let trimmed = (manager.map { Self.inboundText(text, agentId: $0) } ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !trimmed.isEmpty else { continue }
+                    if prompt { segmentSource.append(text) }
                     pieces.append(.text(trimmed))
                     continue
                 }
+                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { segmentSource.append(text) }
                 // Split into pieces once per word that reaches it; a block
                 // with a layout block reads shown media, which may move.
                 if let kept, kept.streaming == streaming, !kept.layout {

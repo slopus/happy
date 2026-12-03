@@ -2735,12 +2735,15 @@ extension ChatViewController: AgentChatTranscriptHost {
             switch action {
             case .copyMenu, .markdownSelectable:
                 let transcript = ultra
-                let source = MessageLiftSource(
+                var source = MessageLiftSource(
                     plan: plan, selection: selection,
                     canvas: { [weak transcript] in transcript?.canvas(forPlan: plan.id) },
                     setLifted: { [weak transcript] lifted in transcript?.liftedId = lifted ? plan.id : nil },
                     host: self
                 )
+                // An agent's words lift on a card: its response, its code blocks' commands.
+                source.response = selection.card
+                if case .markdownSelectable(let paragraph, _) = action { source.held = paragraph }
                 if MessageLiftOverlay.present(source, in: window) != nil { return }
             default:
                 break
