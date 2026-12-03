@@ -48,9 +48,45 @@ final class SidebarList: UIView {
     var onOpenPreview: ((Row) -> Void)?
     /// A bot or task was carried somewhere new; nil: nothing is carried.
     var onReorder: ((SidebarReorder.Move) -> Void)?
-    /// A bot's or task's swipe let go on Archive; nil: nothing swipes.
-    var onArchive: ((Row) -> Void)?
+    /// What a row's swipe uncovers, if it swipes; nil: nothing swipes.
+    var swipeAction: ((Row) -> SwipeAction?)?
+    /// A swipe let go on a row's action, or the action was tapped.
+    var onSwipeAction: ((Row) -> Void)?
+    /// Picking rows for one act on them all: a tap picks or unpicks a row
+    /// this takes, instead of opening it; nil: a tap opens.
+    var picking: ((Row) -> Bool)? {
+        didSet {
+            guard (picking == nil) != (oldValue == nil) else { return }
+            closeSwipe()
+            if picking == nil { pickedRowIds = [] }
+        }
+    }
+    /// The rows picked, drawn as the selected row is.
+    private(set) var pickedRowIds: Set<String> = [] {
+        didSet {
+            guard pickedRowIds != oldValue else { return }
+            for view in mountedViews { view.selected = view.row.id == selectedRowId || pickedRowIds.contains(view.row.id) }
+            update()
+            onPicked?(pickedRowIds)
+        }
+    }
+    var onPicked: ((Set<String>) -> Void)?
     var images: Images?
+
+    /// What a swipe uncovers: home says which.
+    struct SwipeAction: Equatable {
+        var title: String
+        /// An Ionicons name.
+        var icon: String
+        /// It ends something (a bot's own archive): drawn red.
+        var destructive: Bool
+    }
+
+    /// Picks `row` while picking, or unpicks it.
+    func pick(_ row: Row) {
+        guard picking?(row) == true else { return }
+        if pickedRowIds.contains(row.id) { pickedRowIds.remove(row.id) } else { pickedRowIds.insert(row.id) }
+    }
 
     /// The list moved: a finger, a glide or a jump.
     var onScroll: (() -> Void)?
@@ -76,7 +112,7 @@ final class SidebarList: UIView {
     var selectedRowId: String? {
         didSet {
             guard selectedRowId != oldValue else { return }
-            for view in mountedViews { view.selected = view.row.id == selectedRowId }
+            for view in mountedViews { view.selected = view.row.id == selectedRowId || pickedRowIds.contains(view.row.id) }
             update()
         }
     }
@@ -124,6 +160,7 @@ final class SidebarList: UIView {
         var displayScale: CGFloat
         var selected: String?
         var notice: String?
+        var picked: Set<String> = []
     }
 
     /// The notice over the rows, as worked out off the main thread.
@@ -296,7 +333,7 @@ final class SidebarList: UIView {
         let input = Input(
             rows: rows, width: band.width, dark: traits.userInterfaceStyle == .dark,
             displayScale: traits.displayScale > 0 ? traits.displayScale : 3,
-            selected: selectedRowId, notice: notice
+            selected: selectedRowId, notice: notice, picked: pickedRowIds
         )
         guard input != requested else { return }
         requested = input
@@ -325,7 +362,7 @@ final class SidebarList: UIView {
             let row = input.rows[slot.row]
             let drawing = SidebarItemDrawing(
                 row: row, frame: SidebarLayout.local(result.frames[slot.row], top: slot.frame.minY),
-                selected: row.id == input.selected, dark: input.dark, displayScale: input.displayScale
+                selected: row.id == input.selected || input.picked.contains(row.id), dark: input.dark, displayScale: input.displayScale
             )
             var entry = Entry(row: row, size: slot.frame.size, box: slot.box, top: below + slot.frame.minY, drawing: drawing, revision: 0, titleRun: drawing.shimmers ? drawing.titleAdvance() : nil)
             if let kept = old[row.id], kept.drawing == drawing, kept.size == entry.size {
@@ -630,13 +667,14 @@ final class SidebarList: UIView {
 
     /// A press began on `view`'s row.
     func pressed(_ view: SidebarItemView) {
-        guard onSelect != nil, hold == nil, swiped == nil, carry == nil else { return }
+        guard onSelect != nil, picking == nil, hold == nil, swiped == nil, carry == nil else { return }
         onIntent?(view.row)
     }
 
-    /// Whether a press lights `row`: it opens something.
+    /// Whether a press lights `row`: it opens something, or is picked.
     func lightsOnPress(_ row: Row) -> Bool {
         guard hold == nil, swiped == nil, carry == nil else { return false }
+        if let picking { return picking(row) }
         return row.kind == .section ? false : onSelect != nil
     }
 
@@ -651,6 +689,10 @@ final class SidebarList: UIView {
             return
         }
         let row = view.row
+        if picking != nil {
+            pick(row)
+            return
+        }
         switch row.kind {
         case .section, .separator:
             // Home folds nothing.
@@ -668,7 +710,7 @@ final class SidebarList: UIView {
     /// under the finger at `point`, in this view.
     func openHold(_ view: SidebarItemView, at point: CGPoint? = nil) {
         closeSwipe()
-        guard hold == nil, carry == nil, let window else { return }
+        guard hold == nil, carry == nil, picking == nil, let window else { return }
         let row = view.row
         if Self.holdCarries, carries(row) {
             lift(view, at: point ?? view.convert(CGPoint(x: view.box.midX, y: view.box.midY), to: self))
@@ -697,19 +739,20 @@ final class SidebarList: UIView {
         overlay.present()
     }
 
-    /// What VoiceOver offers on `row`: its hold's menu, and Archive where
-    /// it swipes.
+    /// What VoiceOver offers on `row`: its hold's menu, and its swipe's
+    /// action where the menu doesn't already offer it.
     func actions(for view: SidebarItemView) -> [UIAccessibilityCustomAction] {
-        var actions = (menu?(view.row) ?? []).joined().map { item in
+        let items = (menu?(view.row) ?? []).joined()
+        var actions = items.map { item in
             UIAccessibilityCustomAction(name: item.title, image: Glyphs.image(item.icon)) { _ in
                 item.run()
                 return true
             }
         }
         let row = view.row
-        if swipes(row) {
-            actions.append(UIAccessibilityCustomAction(name: Strings.archive) { [weak self] _ in
-                self?.onArchive?(row)
+        if swipes(row), let action = swipeAction?(row), !items.contains(where: { $0.title == action.title }) {
+            actions.append(UIAccessibilityCustomAction(name: action.title) { [weak self] _ in
+                self?.onSwipeAction?(row)
                 return true
             })
         }
@@ -718,10 +761,10 @@ final class SidebarList: UIView {
 
     // MARK: Swipe
 
-    /// Whether `row` swipes to Archive: a bot or task the person may archive,
-    /// on a list that archives.
+    /// Whether `row` swipes: home gives it an action, and nothing else holds
+    /// the list (a hold, a carry, picking).
     func swipes(_ row: Row) -> Bool {
-        onArchive != nil && row.canArchive && SidebarReorder.movable(row) && hold == nil && carry == nil
+        swipeAction?(row) != nil && hold == nil && carry == nil && picking == nil
     }
 
     /// A swipe began on `view`: any other row standing open closes.
@@ -752,7 +795,7 @@ final class SidebarList: UIView {
         if swiped === view { swiped = nil }
         Haptics.play(.putAway)
         view.setReveal(view.box.width, full: true, animated: true) { [weak self, weak view] in
-            self?.onArchive?(row)
+            self?.onSwipeAction?(row)
             Task { @MainActor [weak self, weak view] in
                 try? await Task.sleep(for: .seconds(1.5))
                 guard let self, let view, view.row.id == row.id, view.reveal > 0, rows.contains(where: { $0.id == row.id }) else { return }
@@ -797,9 +840,10 @@ final class SidebarList: UIView {
     /// lifts once the held finger moves (`SidebarCarryLayout.liftDistance`).
     static let holdCarries = true
 
-    /// Whether `row` is carried: a bot or task, on a list that moves them.
+    /// Whether `row` is carried: a bot or task, on a list that moves them;
+    /// never one in the Archived section, whose hold offers Restore.
     private func carries(_ row: Row) -> Bool {
-        onReorder != nil && SidebarReorder.movable(row) && landing == nil
+        onReorder != nil && SidebarReorder.movable(row) && !row.inArchive && landing == nil
     }
 
     /// A held finger moved, from `start` to `point` in this view: far enough,

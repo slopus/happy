@@ -69,15 +69,22 @@ public enum ListArchive {
         return agents
     }
 
-    /// The conversations `rows` list that may be archived from it: a
-    /// project's or workspace's and the subtasks under anything, by an ID the
-    /// computer takes. A bot's and a task's own rows have their own ways out
-    /// (hidden, leave), and the Chief of Staff is a bot.
-    public static func conversations(_ rows: [Row]) -> Set<String> {
-        Set(rows.compactMap { row in
-            guard row.kind == .session, let id = row.agentId, isAgentId(id) else { return nil }
-            return id
-        })
+    /// Whether the person may archive `row` from the list: a project's or
+    /// workspace's conversation, a task, or a subtask under anything, by an
+    /// ID the computer takes. A bot has its own Hide; a shared bot and the
+    /// Chief of Staff never go (desktop draws the same line).
+    public static func archivable(_ row: Row) -> Bool {
+        guard let id = row.agentId, isAgentId(id) else { return false }
+        return row.kind == .session || (row.kind == .space && row.targetKind == "task")
+    }
+
+    /// Whether the list follows `row`'s archive, out of it and back: what may
+    /// be archived, and a bot's own conversation, archived elsewhere, which
+    /// neither app offers to archive.
+    public static func mirrored(_ row: Row) -> Bool {
+        if archivable(row) { return true }
+        guard let id = row.agentId, isAgentId(id) else { return false }
+        return row.kind == .space && row.targetKind == "bot" && !row.sharedBot && !row.isHappy
     }
 
     /// Where a conversation stands in what the computer lists for the
@@ -92,8 +99,10 @@ public enum ListArchive {
         case unknown
     }
 
-    public static func presence(_ agentId: String, in desktop: DesktopSnapshot) -> Presence {
-        if conversations(SidebarRows.make(desktop, settings: [:])).contains(agentId) { return .listed }
+    /// `restoring`: coming back, which a bot's own conversation may too.
+    public static func presence(_ agentId: String, in desktop: DesktopSnapshot, restoring: Bool = false) -> Presence {
+        let rows = SidebarRows.make(desktop, settings: [:])
+        if rows.contains(where: { $0.agentId == agentId && (restoring ? mirrored($0) : archivable($0)) }) { return .listed }
         func whole(_ agent: AgentWire.Agent) -> Bool { agent.subtasks?.allSatisfy(whole) ?? false }
         let roots = desktop.projects.flatMap(\.agents) + desktop.workspaces.flatMap(\.agents)
             + (desktop.bots ?? []).compactMap(\.agent) + (desktop.tasks ?? []).compactMap(\.agent)
@@ -112,10 +121,10 @@ public enum ListArchive {
     }
 
     /// `rows` with `archived` taken out of the list, each with what nests
-    /// under it, in the list's order: the section they would move to. Made
-    /// from the conversations the list draws, never from the computer's
-    /// archived agents (`DesktopSnapshot.archivedAgents`, a partial list of
-    /// agents whose run ended). Not drawn yet.
+    /// under it, in the list's order. Made from the conversations the list
+    /// draws, never from the computer's archived agents
+    /// (`DesktopSnapshot.archivedAgents`, a partial list of agents whose run
+    /// ended).
     public static func split(_ rows: [Row], archived: Set<String>) -> (listed: [Row], archived: [Row]) {
         var listed: [Row] = [], out: [Row] = []
         var below: Int?
@@ -124,7 +133,7 @@ public enum ListArchive {
                 if row.depth > depth && row.kind != .separator { out.append(row); continue }
                 below = nil
             }
-            if row.kind == .session, let id = row.agentId, archived.contains(id) {
+            if mirrored(row), let id = row.agentId, archived.contains(id) {
                 below = row.depth
                 out.append(row)
                 continue
@@ -132,6 +141,73 @@ public enum ListArchive {
             listed.append(row)
         }
         return (listed, out)
+    }
+
+    /// The Archived section's heading.
+    public static let sectionId = "direct:archived"
+
+    /// Home's rows with the list archive laid over them, as desktop lays
+    /// it. `shown` (drawn with the person's own filters) loses each
+    /// archived conversation with what nests under it, and a project's or
+    /// worktree's folder left with none of what it held (one that held
+    /// nothing stays). Then comes the Archived section, made from
+    /// `unfiltered` (before those filters, so nothing archived is ever out of
+    /// reach): each archived conversation with what nests under it, from the
+    /// top; one archived under another stands once, in its place, its own
+    /// to bring back (`Row.listArchived`). The heading's count is how many
+    /// can come back. Nothing archived that home lists: `shown` as it is.
+    public static func home(shown: [Row], unfiltered: [Row], archived: Set<String>) -> [Row] {
+        guard !archived.isEmpty else { return shown }
+        var section: [Row] = []
+        var entry: Int?
+        for row in unfiltered {
+            if let depth = entry {
+                if row.depth > depth && row.kind != .separator {
+                    var nested = row
+                    nested.depth = row.depth - depth
+                    nested.inArchive = true
+                    nested.listArchived = mirrored(row) && row.agentId.map(archived.contains) == true
+                    section.append(nested)
+                    continue
+                }
+                entry = nil
+            }
+            if mirrored(row), let id = row.agentId, archived.contains(id) {
+                entry = row.depth
+                var top = row
+                top.depth = 0
+                top.inArchive = true
+                top.listArchived = true
+                section.append(top)
+            }
+        }
+        let listed = withoutEmptiedFolders(split(shown, archived: archived).listed, before: shown)
+        guard !section.isEmpty else { return listed }
+        var heading = Row(id: sectionId, nodeId: sectionId, kind: .section, label: "Archived")
+        heading.count = section.filter(\.listArchived).count
+        return listed + [heading] + section
+    }
+
+    /// `rows` without the project and worktree folders that held something
+    /// in `before` and hold nothing now, worktrees first, so a project whose
+    /// worktrees all went goes too.
+    private static func withoutEmptiedFolders(_ rows: [Row], before: [Row]) -> [Row] {
+        func held(_ rows: [Row]) -> [String: Int] {
+            var held: [String: Int] = [:]
+            for (index, row) in rows.enumerated() where row.kind == .space && (row.targetKind == "project" || row.targetKind == "workspace") {
+                held[row.id] = rows[(index + 1)...].prefix { $0.depth > row.depth && $0.kind != .separator }.count
+            }
+            return held
+        }
+        let had = held(before)
+        var rows = rows
+        for kind in ["workspace", "project"] {
+            let holds = held(rows)
+            rows.removeAll { row in
+                row.kind == .space && row.targetKind == kind && (had[row.id] ?? 0) > 0 && holds[row.id] == 0
+            }
+        }
+        return rows
     }
 
     // MARK: Changes

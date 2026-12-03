@@ -211,9 +211,11 @@ public actor SyncStorage {
     }
 
     /// Changes the list archive in one write, so no two changes to it lose
-    /// each other; it as written, and what `change` returned.
+    /// each other; it as written, what `change` returned, and how many
+    /// writes it has seen here, so a copy taken from an older one never
+    /// stands over a newer one.
     @discardableResult
-    public func changeListArchive<Result: Sendable>(_ change: @Sendable (inout ListArchive.Kept) -> Result) throws -> (kept: ListArchive.Kept, result: Result) {
+    public func changeListArchive<Result: Sendable>(_ change: @Sendable (inout ListArchive.Kept) -> Result) throws -> (kept: ListArchive.Kept, result: Result, revision: Int) {
         var kept = try listArchive()
         let result = change(&kept)
         let data = try JSONEncoder().encode(kept)
@@ -223,9 +225,16 @@ public actor SyncStorage {
                 ON CONFLICT(name) DO UPDATE SET value = excluded.value, cursor = NULL
                 """, arguments: [Self.listArchiveName, data])
         }
-        return (kept, result)
+        listArchiveRevision += 1
+        return (kept, result, listArchiveRevision)
     }
 
+    /// The list archive and its revision (`changeListArchive`).
+    public func keptListArchive() throws -> (kept: ListArchive.Kept, revision: Int) {
+        (try listArchive(), listArchiveRevision)
+    }
+
+    private var listArchiveRevision = 0
     static let listArchiveName = "list-archive"
 
     private static func saveSetting(_ key: String, data: Data, version: String?, db: Database) throws {

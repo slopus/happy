@@ -887,8 +887,48 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// (`ConversationHeader`); every other conversation's has its name and
     /// Compose.
     private func showHeader(animated: Bool) {
-        ConversationHeader.show(headerShown, title: header, items: mayWrite == true ? composeItems : [], on: navigationItem, animated: animated)
+        ConversationHeader.show(headerShown, title: header, items: (mayWrite == true ? composeItems : []) + (offersMore ? [moreItem] : []), on: navigationItem, animated: animated)
         updateViewers(animated: animated)
+    }
+
+    /// The conversation's actions behind "···", left of Compose, while it has any.
+    private var offersMore = false
+    private lazy var moreItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [
+            UIDeferredMenuElement.uncached { [weak self] done in done(self.map { $0.moreActions(in: $0.session.home.allRows) } ?? []) },
+        ]))
+        item.accessibilityLabel = Strings.ListArchive.more
+        item.accessibilityIdentifier = "conversation.more"
+        return item
+    }()
+
+    /// What "···" offers: archiving the conversation from the person's list,
+    /// still running (`ListArchive`), or bringing it back from the Archived
+    /// section; and apart, in red, a task's own archive, which ends it
+    /// (`Strings.archiveTask`, as its row's swipe did before). Nothing for a
+    /// conversation home doesn't list, nor for a preview.
+    private func moreActions(in rows: [Row]) -> [UIMenuElement] {
+        guard !previewing, let row = SidebarRows.row(agentId: media.agentId, spaceId: spaceId, in: rows), let agentId = row.agentId else { return [] }
+        let engine = session.engine
+        var actions: [UIMenuElement] = []
+        if row.inArchive {
+            if row.listArchived {
+                actions.append(UIAction(title: Strings.ListArchive.restore, image: UIImage(systemName: "arrow.uturn.backward")) { _ in
+                    Task { await engine.restoreToList(agentId) }
+                })
+            }
+        } else if ListArchive.archivable(row) {
+            actions.append(UIAction(title: Strings.ListArchive.archive, image: UIImage(systemName: "archivebox")) { _ in
+                Task { await engine.archiveFromList([agentId]) }
+            })
+        }
+        if row.targetKind == "task", row.canArchive, let taskId = row.targetId {
+            let own = UIAction(title: Strings.archiveTask, image: UIImage(systemName: "archivebox"), attributes: .destructive) { _ in
+                Task { await engine.archive(kind: "task", id: taskId) }
+            }
+            actions.append(UIMenu(options: .displayInline, children: [own]))
+        }
+        return actions
     }
 
     private var headerShown: Bool { newTask == nil || newWorkPanelGone }
@@ -986,6 +1026,11 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// or task the agent renames is renamed here too, on a computer whose
     /// sidebar is the account's bootstrap rather than the spaces document.
     private func follow(_ home: HomeSnapshot) {
+        let offers = !moreActions(in: home.allRows).isEmpty
+        if offers != offersMore {
+            offersMore = offers
+            showHeader(animated: false)
+        }
         let busy = References.busy(in: home.allRows)
         if busy != homeBusy {
             let shown = subagentReferences

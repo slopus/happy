@@ -207,6 +207,10 @@ public actor SyncEngine {
     /// A change waits for a read of the computer that can say whether it
     /// still lists its conversation (`ListArchive.Presence.unknown`).
     private var listArchiveDeferred = false
+    /// The list archive as last written here, which home is drawn with,
+    /// and its revision (`SyncStorage.changeListArchive`).
+    private var listArchiveKept = ListArchive.Kept()
+    private var listArchiveRevision = -1
     /// What of the computer's copy the list archive was last told.
     private var listArchiveSeen: (agents: Set<String>, synced: Bool)?
     private var generation = 0
@@ -538,6 +542,8 @@ public actor SyncEngine {
                 users = Dictionary(list.compactMap(\.value).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
             }
             snapshot.settings = try await database.settings()
+            let kept = try await database.keptListArchive()
+            takeListArchive(kept.kept, revision: kept.revision)
             // What the person did last time, over what was kept, from the
             // first frame: nothing flickers back while it waits.
             waiting = await intents.pending()
@@ -1197,7 +1203,16 @@ public actor SyncEngine {
     /// The list archive now: the computer's copy of the person's settings,
     /// with the changes on their way over it. Read from this phone alone.
     public func listArchiveState() async -> ListArchive.State {
-        listArchiveState((try? await database().listArchive()) ?? ListArchive.Kept())
+        listArchiveState(listArchiveKept)
+    }
+
+    /// The list archive as written here, for home: taken only when newer
+    /// than the one held. `deriving`: home is drawn again with it.
+    private func takeListArchive(_ kept: ListArchive.Kept, revision: Int, deriving: Bool = false) {
+        guard revision > listArchiveRevision else { return }
+        listArchiveKept = kept
+        listArchiveRevision = revision
+        if deriving { derive() }
     }
 
     /// The list archive now and after every change to it: the person's,
@@ -1245,13 +1260,14 @@ public actor SyncEngine {
     /// exists; and only when it changes what the list would show.
     private func askListArchive(_ agentId: String, archived: Bool) async -> ListArchive.Asked {
         guard !stopped, let desktop, let database = try? database() else { return .unavailable }
-        guard ListArchive.presence(agentId, in: desktop) == .listed else { return .notListed }
+        guard ListArchive.presence(agentId, in: desktop, restoring: !archived) == .listed else { return .notListed }
         let synced = desktop.userSettings != nil
         do {
             let kept = try await database.listArchive()
             guard ListArchive.archived(settings: snapshot.settings, kept: kept, synced: synced).contains(agentId) != archived else { return .unchanged }
             guard synced else {
-                try await database.changeListArchive { $0.choose(agentId, archived: archived) }
+                let written = try await database.changeListArchive { $0.choose(agentId, archived: archived) }
+                takeListArchive(written.kept, revision: written.revision, deriving: true)
                 await publishListArchive()
                 return .device
             }
@@ -1259,9 +1275,10 @@ public actor SyncEngine {
             guard let owner = try await database.checkpoint("owner")?.value else { return .unavailable }
             let base = try await database.confirmedSetting(ListArchive.prefix + agentId)?.version
             let now = (Date().timeIntervalSince1970 * 1000).rounded(.down)
-            let change = try await database.changeListArchive { $0.ask(agentId, archived: archived, at: now, base: base, owner: owner) }.result
+            let written = try await database.changeListArchive { $0.ask(agentId, archived: archived, at: now, base: base, owner: owner) }
+            takeListArchive(written.kept, revision: written.revision, deriving: true)
             await publishListArchive()
-            return .kept(change)
+            return .kept(written.result)
         } catch {
             return .unavailable
         }
@@ -1307,7 +1324,7 @@ public actor SyncEngine {
                     guard current(generation) else { return }
                     try await settleListArchive(change, holding: held)
                 } else {
-                    switch ListArchive.presence(change.agentId, in: desktop) {
+                    switch ListArchive.presence(change.agentId, in: desktop, restoring: !change.archived) {
                     case .listed: break
                     // Gone from what the computer lists: dropped for good, unread and unwritten.
                     case .gone: try await finishListArchive(change, .superseded); continue
@@ -1325,7 +1342,9 @@ public actor SyncEngine {
                         // From here it is only read: an answer that doesn't
                         // come leaves it written or not, and only the key says
                         // which. Replaced meanwhile, it isn't written at all.
-                        guard try await database.changeListArchive({ $0.send(change.id) }).result else { continue }
+                        let marked = try await database.changeListArchive { $0.send(change.id) }
+                        takeListArchive(marked.kept, revision: marked.revision)
+                        guard marked.result else { continue }
                         let answer = try await writeListArchive(change)
                         guard current(generation) else { return }
                         try await settleListArchive(change, holding: answer)
@@ -1363,14 +1382,17 @@ public actor SyncEngine {
     }
 
     /// What the computer said a key holds, taken as the person's copy when
-    /// newer than it. Taking it makes a read of home begun before it read
-    /// again rather than land over it (`SyncStorage.receiveSetting`). Home
-    /// isn't drawn again: nothing it draws reads these keys yet.
+    /// newer than it, and home drawn with it. Taking it makes a read of home
+    /// begun before it read again rather than land over it
+    /// (`SyncStorage.receiveSetting`).
     private func adoptListArchive(_ setting: UserSetting) async {
         guard let version = setting.version, let database = try? database(),
               version > ((try? await database.confirmedSetting(setting.key))?.version ?? "") else { return }
         try? await database.receiveSetting(setting.key, value: setting.value, version: version)
-        if let settings = try? await database.settings() { snapshot.settings = settings }
+        if let settings = try? await database.settings() {
+            snapshot.settings = settings
+            derive()
+        }
     }
 
     private func settleListArchive(_ change: ListArchive.Change, holding setting: UserSetting) async throws {
@@ -1390,6 +1412,7 @@ public actor SyncEngine {
     private func finishListArchive(_ change: ListArchive.Change, _ outcome: ListArchive.Outcome, version: String? = nil) async throws {
         let written = try await database().changeListArchive { $0.settle(change.id, applied: outcome == .applied, version: version) }
         guard written.result != nil else { return }
+        takeListArchive(written.kept, revision: written.revision, deriving: true)
         await publishListArchive()
         for listener in listArchiveSettled.values { listener.yield(ListArchive.Settled(change: change, outcome: outcome)) }
     }
@@ -1404,6 +1427,7 @@ public actor SyncEngine {
                   kept.changes = []
                   return changes
               }) else { return }
+        takeListArchive(written.kept, revision: written.revision, deriving: true)
         await publishListArchive()
         for change in written.result {
             for listener in listArchiveSettled.values { listener.yield(ListArchive.Settled(change: change, outcome: .device)) }
@@ -1444,7 +1468,13 @@ public actor SyncEngine {
         snapshot.loaded = desktop != nil
         snapshot.features = features
         if let desktop {
-            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines)))
+            let shown = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines)))
+            // The conversations archived from the list leave it for its
+            // Archived section (`ListArchive.home`), which is made before the
+            // person's own filters.
+            let archived = ListArchive.archived(settings: snapshot.settings, kept: listArchiveKept, synced: desktop.userSettings != nil)
+            snapshot.allRows = archived.isEmpty ? shown
+                : ListArchive.home(shown: shown, unfiltered: overlay.apply(SidebarRows.make(desktop, settings: [:], users: users)), archived: archived)
             agentRows = [:]
             for index in snapshot.allRows.indices {
                 snapshot.allRows[index].lineChanges = snapshot.allRows[index].workspaceId.flatMap { gitSnapshots[$0]?.visible }

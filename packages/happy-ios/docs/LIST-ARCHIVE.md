@@ -10,9 +10,42 @@ the rules and `SyncEngine`'s "List archive" section does the work, for agent
 connections only: a Happy CLI (relay) account has no such preference, and
 its own archive and `hideInactiveSessions` are untouched.
 
-Home doesn't draw any of it yet. The list, its archived section, the swipe,
-the menu and Select wait for the approved design; nothing in `HappyUI` calls
-this, and no row moves.
+## On the phone
+
+As the approved design has it (mock `kay6rvi57e2bkmm1jbwonl3m` v1):
+
+- **Swipe.** A task's row, a project's or workspace's conversation and a
+  subtask swipe to Archive, in grey: out of the list, still running. One in
+  the Archived section swipes to Restore. A bot's own swipe is as it was:
+  Archive in red, the bot's own archive, which ends it. A full swipe never
+  reaches `POST …/archive` for anything but a bot.
+- **Hold.** A conversation's hold offers Archive (or Restore in the
+  Archived section) and, on a phone, Select. A bot's or task's hold still
+  carries it to move it, so a phone's home, which lists bots and tasks,
+  offers Select in its header instead: "Select" beside the call button,
+  only while the list has a row to pick. Rows in the Archived section
+  never carry.
+- **Select.** A tap picks or unpicks what may be archived; the toolbar has
+  Cancel and Archive Selected. Each picked row is its own change (below),
+  none ends a run, offline included. An iPad's sidebar has no toolbar to
+  act from, so it has no Select; its swipe, hold and "···" are the phone's.
+- **The conversation's "···"** (left of Compose): Archive or Restore, for
+  the conversations the list may archive or brings back. For a task the
+  person may archive, apart and in red, "Archive task": the task's own
+  archive, which ends it.
+- **Archived · N**, under the list: what was archived, each with what nests
+  under it, drawn from the rows before the person's filters
+  (`ListArchive.home`). A project or worktree folder all of whose
+  conversations went leaves the list; an empty worktree stays.
+
+Where the task's own archive is: before (`35a77ec01`), a task row's full
+swipe on home was `SyncEngine.archive(kind: "task")`, `POST
+/v0/tasks/:id/archive`, which ends the task. Now that swipe is the list
+archive, and the task's own archive is "Archive task" in its
+conversation's "···". `testATaskArchivedFromTheListNeverAsksForItsOwnArchiveAndComesBack`
+holds that no request a list archive makes ends in `/archive`, online,
+offline and in a batch, that the task stays in the computer's list, and that
+Restore brings it back.
 
 ## The key and its value
 
@@ -37,13 +70,51 @@ touch the same key. The value carries no ID of its own.
 - Each account keeps its own changes in its own `direct.sqlite`
   (checkpoint `list-archive`); no account sees another's.
 - Only a conversation the computer lists for the person may be archived or
-  brought back (`ListArchive.presence`): a project's or workspace's, or a
-  subtask under anything, as `SidebarRows` draws them before the person's own
-  filters (hidden projects, hidden bots, archived from the list), so one out
-  of the normal list can come back. A bot's and a task's own rows have their
-  own ways out (hidden, leave). The computer takes any key and never asks
-  whether its agent exists, so nothing is written for an ID it doesn't list,
-  and nothing is read by ID either.
+  brought back (`ListArchive.presence`), as `SidebarRows` draws them before
+  the person's own filters (hidden projects, hidden bots, archived from the
+  list), so one out of the normal list can come back. The computer takes
+  any key and never asks whether its agent exists, so nothing is written
+  for an ID it doesn't list, and nothing is read by ID either.
+  - Archived from here (`ListArchive.archivable`): a task's row, a
+    project's or workspace's conversation, a subtask under anything.
+  - Followed and brought back, never offered (`ListArchive.mirrored`): the
+    person's own bot (not shared, not the Chief of Staff), which has its
+    own ways out (hidden, its archive).
+  - Neither: a shared bot, the Chief of Staff, a delegated subagent (never
+    listed).
+- A parent archived takes what nests under it, which comes back with it.
+  A child archived itself shows once, under its archived parent or as an
+  entry of its own, with its own Restore, so nothing archived is ever
+  hidden without a way back.
+
+## With desktop
+
+Agreed with desktop's author (`bdrmuvm1noovvbephfn7q3ks`, branch
+`feat/archived-agents-state`, base `f1165c58`), by the computer's agent ID,
+the key's: a task's and a bot's is the agent the computer sends with them
+(`tasks[].agent.id`, `bots[].agent.id`, desktop's `conversation.id`), a
+subtask's its own, a project's conversation its session's. Neither side
+puts a workspace ID or another alias in the key.
+
+| Conversation | Archive offered (desktop / phone) | Followed and restored (desktop / phone) |
+|---|---|---|
+| A bot's or task's subtask | both | both |
+| A task | both | both |
+| The person's own bot | neither | both |
+| A project's or worktree's conversation | phone only | both: desktop lists it under Archived, and its group leaves once all its conversations have |
+| A subtask under a project's conversation | phone only | phone only |
+| A shared bot, the Chief of Staff | neither | neither |
+
+Who can start it, where one side alone can: a project's or worktree's
+conversation is archived from the phone only, as desktop has no row for one
+conversation (its group's tabs are the conversations, and closing one is
+the agent's own archive); a subtask under a project's conversation is the
+phone's alone, as desktop doesn't list it (a delegated session there), so
+desktop neither shows that it was archived nor brings it back. Outcomes
+read the same on both: saved is `applied`, kept on the device `device`,
+superseded `superseded` or `notApplied` (another device's newer write),
+withdrawn `superseded` (the conversation left the computer's list, or the
+owner changed, nothing sent), failed `refused` or `notApplied`.
 
 ## Written once
 
@@ -114,7 +185,7 @@ keeps settings. From then on its copy decides.
 and still sends a change again until it is answered. It refuses these keys
 (`ListArchive.KeyRefused`), so nothing writes them twice.
 
-## For the design, once approved
+## API
 
 - `SyncEngine.archiveFromList(_:)` (one or many) and `restoreToList(_:)`
   answer at once: `kept`, `device`, `unchanged`, `notListed`, `unavailable`.
@@ -127,8 +198,6 @@ and still sends a change again until it is answered. It refuses these keys
   conversations, and the archived ones, each with what nests under it, in
   the list's order. Made from the rows the list draws, never from
   `DesktopSnapshot.archivedAgents` (agents whose run ended, a partial list).
-- Home draws from `SidebarRows.make`'s rows before the split; which
-  conversations may be asked already reads the computer's list before any
-  filter (`ListArchive.presence`), so archived ones can come back. `derive`
-  then runs when the archive moves: today the answers are taken without
-  drawing home again, since no row reads these keys.
+- `ListArchive.home(shown:unfiltered:archived:)` lays the Archived section
+  over the list, from the rows before the person's filters, and `derive`
+  runs when the archive moves.

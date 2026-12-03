@@ -11,7 +11,7 @@ import UIKit
 enum HeaderBar {
     /// The right group as it reads from the left, shared across screens.
     enum Trailing: CaseIterable {
-        case filter, search, compose, call, settings
+        case filter, search, compose, select, call, settings
     }
 
     /// Every bar's look, set once on the navigation bar

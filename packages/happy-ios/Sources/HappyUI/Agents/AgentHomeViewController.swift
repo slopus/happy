@@ -164,7 +164,13 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         }
         v2.onListScroll = { [weak self] in self?.placeSearchField() }
         switcher = AccountSwitcher(context: context, controller: self)
-        if usesDrawer { v2.botsAndTasksOnly = true }
+        if usesDrawer {
+            v2.botsAndTasksOnly = true
+            // Picking rows acts from the toolbar, which only the phone's home has.
+            v2.picksRows = true
+            v2.onPicking = { [weak self] count in self?.picking(count) }
+            v2.onPickable = { [weak self] _ in self?.updateBar() }
+        }
         headerWatch = Session.session(for: id, context: context)?.watchHeader { [weak self] in self?.headerState = $0 }
         accessWatch = Session.session(for: id, context: context)?.watchAccess { [weak self] in
             guard let self, shownMayWrite != mayWrite else { return }
@@ -257,7 +263,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             bottomBar.follow(v2.list)
         } else {
             search.install()
-            toolbarItems = recordingToolbar == nil ? restingToolbarItems : recordingToolbarItems
+            toolbarItems = picked.map(pickingToolbarItems) ?? (recordingToolbar == nil ? restingToolbarItems : recordingToolbarItems)
             bottomBar.follow(nil)
         }
         updateBar()
@@ -275,6 +281,30 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     /// The bar's room, the microphone, and compose's room.
     private var recordingToolbarItems: [UIBarButtonItem] { [recordBarItem, .flexibleSpace(), recordItem, composeRoom] }
+
+    /// How many rows are picked to archive from the list; nil while not picking.
+    private var picked: Int?
+
+    /// While picking: Cancel, and Archive Selected once something is picked.
+    private func pickingToolbarItems(_ count: Int) -> [UIBarButtonItem] {
+        let cancel = UIBarButtonItem(title: Strings.ListArchive.cancel, primaryAction: UIAction { [weak self] _ in self?.v2.endPicking() })
+        let archive = UIBarButtonItem(title: Strings.ListArchive.archiveSelected, primaryAction: UIAction { [weak self] _ in self?.v2.archivePicked() })
+        archive.isEnabled = count > 0
+        return [cancel, .flexibleSpace(), archive]
+    }
+
+    /// Picking began, changed or ended: the toolbar says what applies.
+    private func picking(_ count: Int?) {
+        let was = picked
+        picked = count
+        if (was == nil) != (count == nil) { updateBar() }
+        guard navigationController?.topViewController === self else { return }
+        if let count {
+            setToolbarItems(pickingToolbarItems(count), animated: was == nil)
+        } else if was != nil {
+            setToolbarItems(recordingToolbar == nil ? restingToolbarItems : recordingToolbarItems, animated: true)
+        }
+    }
 
     /// The toolbar morphs into the recording bar and back
     /// (`setToolbarItems(_:animated:)`): the bar's glass grows from
@@ -321,10 +351,19 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         guard let switcher else { return }
         navigationItem.leftBarButtonItems = usesDrawer ? [menuItem, switcher.barItem] : [switcher.barItem]
         navigationItem.rightBarButtonItems = traitCollection.isSidebarColumn ? [] : HeaderBar.trailing([
+            .select: usesDrawer && picked == nil && v2.pickable ? selectItem : nil,
             .call: mayWrite ? callItem : nil,
             .settings: usesDrawer ? nil : settingsItem,
         ].compactMapValues { $0 })
     }
+
+    /// The phone's way into picking rows to archive from the list: a bot's
+    /// or task's hold carries it, so its menu can't offer it.
+    private lazy var selectItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(title: Strings.MessageSelection.select, primaryAction: UIAction { [weak self] _ in self?.v2.beginPicking() })
+        item.accessibilityIdentifier = "home-select"
+        return item
+    }()
 
     /// An iPhone's: the iPad keeps its sidebar, and Settings in the bar
     /// where it shows none.

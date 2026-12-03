@@ -368,7 +368,8 @@ final class ListArchiveTests: XCTestCase {
             "happy-desktop.agent.agentgone": ListArchive.archived,
         ]
         let rows = SidebarRows.make(desktop, settings: settings)
-        XCTAssertEqual(ListArchive.conversations(rows), ["agentone", "agentthree", "agentsub"], "a bot's own row is no conversation of the list's")
+        XCTAssertEqual(Set(rows.filter(ListArchive.archivable).compactMap(\.agentId)), ["agentone", "agentthree", "agentsub"], "a bot is never offered")
+        XCTAssertEqual(Set(rows.filter(ListArchive.mirrored).compactMap(\.agentId)), ["botagent", "agentone", "agentthree", "agentsub"], "but it is followed")
         let archived = ListArchive.agents(settings)
         XCTAssertEqual(archived, ["agentthree", "agentghost", "agentgone"])
         let split = ListArchive.split(rows, archived: archived)
@@ -793,8 +794,9 @@ final class ListArchiveTests: XCTestCase {
         await engine.stop()
     }
 
-    /// Out of the normal list (its project hidden here, as archived ones
-    /// will be) but still the computer's for the person: it can come back.
+    /// Out of the normal list (its project hidden here), an archived
+    /// conversation is still in the Archived section, which is made before
+    /// the person's own filters, and comes back from there to where it was.
     func testAConversationOutOfTheNormalListCanComeBack() async throws {
         let computer = ListArchiveComputer()
         let engine = makeEngine(computer)
@@ -804,12 +806,18 @@ final class ListArchiveTests: XCTestCase {
         _ = await engine.archiveFromList(["agentone"])
         try await until("archived") { await settled.count == 1 }
         try await engine.setProjectsHidden(true)
-        try await until("out of the list") { !(await home(engine).allRows.contains { $0.agentId == "agentone" }) }
+        try await until("projects hidden") { DesktopSettingKeys.projectsHidden(await home(engine).settings) }
+        let rows = await home(engine).allRows
+        let heading = try XCTUnwrap(rows.firstIndex { $0.id == ListArchive.sectionId })
+        XCTAssertFalse(rows[..<heading].contains { $0.targetKind == "project" })
+        XCTAssertEqual(rows[heading...].first { $0.agentId == "agentone" }?.listArchived, true, "still in Archived")
         let back = await engine.restoreToList("agentone")
         guard case .kept = back else { return XCTFail("\(back)") }
         try await until("back") { await settled.count == 2 }
-        let outcomes = await settled.outcomes
-        XCTAssertEqual(outcomes, [.applied, .applied])
+        let hidden = await home(engine).allRows
+        XCTAssertFalse(hidden.contains { $0.agentId == "agentone" }, "back under its project, which is hidden")
+        try await engine.setProjectsHidden(false)
+        try await until("listed") { await home(engine).allRows.contains { $0.agentId == "agentone" && !$0.inArchive } }
         let held = await computer.value(one)
         XCTAssertEqual(held, .null)
         await engine.stop()
@@ -910,12 +918,126 @@ final class ListArchiveTests: XCTestCase {
         let settled = Settlements()
         await settled.follow(engine)
         try await live(engine)
-        let asked = await engine.archiveFromList(["botagent", "taskagent", "nosuchagent", "agentgone", "Agent-One", "agentsub", "botsub"])
-        XCTAssertEqual(Array(asked.prefix(5)), Array(repeating: .notListed, count: 5))
-        XCTAssertEqual(asked.suffix(2).count { if case .kept = $0 { true } else { false } }, 2, "subtasks are conversations of the list")
-        try await until("settled") { await settled.count == 2 }
+        let asked = await engine.archiveFromList(["botagent", "nosuchagent", "agentgone", "Agent-One", "taskagent", "agentsub", "botsub"])
+        XCTAssertEqual(Array(asked.prefix(4)), Array(repeating: .notListed, count: 4), "a bot is never offered, nor what the list doesn't show")
+        XCTAssertEqual(asked.suffix(3).count { if case .kept = $0 { true } else { false } }, 3, "a task and subtasks are")
+        try await until("settled") { await settled.count == 3 }
         let puts = await computer.puts.map(\.key)
-        XCTAssertEqual(puts, ["happy-desktop.agent.agentsub", "happy-desktop.agent.botsub"])
+        XCTAssertEqual(puts, ["happy-desktop.agent.taskagent", "happy-desktop.agent.agentsub", "happy-desktop.agent.botsub"])
+        await engine.stop()
+    }
+
+    // MARK: Home
+
+    /// Home with the archive laid over it, as desktop lays it: each archived
+    /// conversation leaves the list with what nests under it, a project left
+    /// with nothing of what it held goes too (an empty worktree stays), and
+    /// the Archived section, made before the person's own filters, holds
+    /// them all, one archived under another once, in its place.
+    func testHomeLaysTheArchiveOverTheListAsDesktopDoes() throws {
+        let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(#"""
+        {"cursor":"c1","profile":{"userId":null},"userSettings":[],
+         "projects":[
+           {"id":"proj","name":"App","status":"active","orderKey":"a","agents":[
+             {"id":"agentone","workspaceId":"proj","title":"First","status":"idle","subtasks":[]},
+             {"id":"agenttwo","workspaceId":"proj","title":"Second","status":"idle","subtasks":[]}]},
+           {"id":"projtwo","name":"Site","status":"active","orderKey":"b","agents":[
+             {"id":"agentthree","workspaceId":"projtwo","title":"Third","status":"idle","subtasks":[]}]}],
+         "workspaces":[{"id":"worktree","projectId":"projtwo","parentId":"projtwo","name":"Empty","kind":"worktree","status":"active","orderKey":"a","agents":[]}],
+         "bots":[{"id":"botone","name":"Helper","status":"active","agent":{"id":"botagent","workspaceId":"botwork","status":"idle","subtasks":[
+           {"id":"botsub","workspaceId":"botsubwork","parentAgentId":"botagent","title":"Bot subtask","status":"idle","subtasks":[]}]}}],
+         "tasks":[{"id":"taskone","name":"A task","agent":{"id":"taskagent","workspaceId":"taskwork","status":"idle","subtasks":[
+           {"id":"tasksub","workspaceId":"tasksubwork","parentAgentId":"taskagent","title":"Task subtask","status":"idle","subtasks":[]}]}}],
+         "taskMemberships":[{"taskId":"taskone","orderKey":"a"}]}
+        """#.utf8))
+        let filters: [String: JSONValue] = ["happy-desktop.bot.botone": .object(["hidden": .bool(true)])]
+        let shown = SidebarRows.make(desktop, settings: filters), unfiltered = SidebarRows.make(desktop, settings: [:])
+        let archived: Set<String> = ["botsub", "taskagent", "tasksub", "agentone", "agenttwo"]
+        let home = ListArchive.home(shown: shown, unfiltered: unfiltered, archived: archived)
+        func line(_ row: Row) -> String {
+            row.kind == .separator ? "—" : "\(String(repeating: "  ", count: row.depth))\(row.label)\(row.listArchived ? " ↺" : "")"
+        }
+        XCTAssertEqual(home.map(line), [
+            "Artifacts", "—", "—", "—", "Site", "  Third", "  Empty",
+            "Archived",
+            "Bot subtask ↺",
+            "A task ↺", "  Task subtask ↺",
+            "First ↺", "Second ↺",
+        ])
+        let heading = try XCTUnwrap(home.first { $0.id == ListArchive.sectionId })
+        XCTAssertEqual(heading.kind, .section)
+        XCTAssertEqual(heading.count, 5, "how many can come back")
+        XCTAssertEqual(home.map(\.id).count, Set(home.map(\.id)).count, "every row once")
+        XCTAssertTrue(home.drop { $0.id != ListArchive.sectionId }.dropFirst().allSatisfy(\.inArchive))
+        XCTAssertFalse(home.prefix { $0.id != ListArchive.sectionId }.contains(where: \.inArchive))
+        XCTAssertEqual(ListArchive.home(shown: shown, unfiltered: unfiltered, archived: []), shown)
+        XCTAssertEqual(ListArchive.home(shown: shown, unfiltered: unfiltered, archived: ["agentghost"]), shown, "nothing listed archived: no section")
+    }
+
+    /// A task archived from the list: out of it, in the Archived section,
+    /// still a task on the computer, its own archive never asked; back on
+    /// the list once brought back. Also offline and many at once.
+    func testATaskArchivedFromTheListNeverAsksForItsOwnArchiveAndComesBack() async throws {
+        let directory = folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer, directory)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        await engine.pause()
+        await computer.configure { $0.online = false }
+        let asked = await engine.archiveFromList(["taskagent", "botsub", "agentsub"])
+        XCTAssertEqual(asked.count { if case .kept = $0 { true } else { false } }, 3)
+        let away = await home(engine).allRows
+        let heading = try XCTUnwrap(away.firstIndex { $0.id == ListArchive.sectionId }, "archived at once, offline")
+        XCTAssertFalse(away[..<heading].contains { ["taskagent", "botsub", "agentsub"].contains($0.agentId ?? "") })
+        XCTAssertEqual(away[heading...].first { $0.id == "task:taskone" }?.listArchived, true)
+        await computer.configure { $0.online = true }
+        await engine.start()
+        try await until("settled") { await settled.count == 3 }
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.applied, .applied, .applied])
+        let paths = await computer.paths
+        XCTAssertFalse(paths.contains { $0.hasSuffix("/archive") }, "never a task's, bot's or agent's own archive: \(paths)")
+        let lists = try JSONValue.decode(try await computer.bootstrap())
+        XCTAssertTrue(lists["tasks"]?.arrayValue?.contains { $0["id"] == .string("taskone") } == true, "still a task")
+
+        let back = await engine.restoreToList("taskagent")
+        guard case .kept = back else { return XCTFail("\(back)") }
+        try await until("back") { await settled.count == 4 }
+        let rows = await home(engine).allRows
+        let section = rows.firstIndex { $0.id == ListArchive.sectionId } ?? rows.endIndex
+        XCTAssertTrue(rows[..<section].contains { $0.id == "task:taskone" }, "back on the list")
+        XCTAssertFalse(rows[section...].contains { $0.agentId == "taskagent" })
+        let after = await computer.paths
+        XCTAssertFalse(after.contains { $0.hasSuffix("/archive") })
+        await engine.stop()
+    }
+
+    /// A bot's own conversation archived elsewhere is followed: in the
+    /// Archived section with its subtasks, and it can come back; it is never
+    /// offered to be archived here.
+    func testABotArchivedElsewhereIsFollowedAndComesBackButIsNeverOffered() async throws {
+        let computer = ListArchiveComputer()
+        await computer.otherDevice("happy-desktop.agent.botagent", ListArchive.archived)
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        let rows = await home(engine).allRows
+        let heading = try XCTUnwrap(rows.firstIndex { $0.id == ListArchive.sectionId })
+        XCTAssertEqual(rows[heading].count, 1)
+        XCTAssertEqual(rows[heading...].compactMap(\.agentId), ["botagent", "botsub"], "with what nests under it")
+        XCTAssertEqual(rows[(heading + 1)...].map(\.listArchived), [true, false])
+        let offered = await engine.archiveFromList(["botagent"])
+        XCTAssertEqual(offered, [.notListed])
+        let back = await engine.restoreToList("botagent")
+        guard case .kept = back else { return XCTFail("\(back)") }
+        try await until("back") { await settled.count == 1 }
+        let after = await home(engine).allRows
+        XCTAssertFalse(after.contains { $0.id == ListArchive.sectionId })
+        XCTAssertTrue(after.contains { $0.agentId == "botagent" })
         await engine.stop()
     }
 

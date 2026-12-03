@@ -158,6 +158,11 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var count: Int?
     /// A line under the title: what a search found in the content.
     public var detail: String?
+    /// In the list archive's section (`ListArchive.home`), and whether it is
+    /// archived itself, so it can come back on its own, rather than only
+    /// under one that is.
+    public var inArchive = false
+    public var listArchived = false
 
     public init(id: String, nodeId: String, kind: Kind, depth: Int = 0, label: String, mark: Mark = .none, status: Status = .none, unread: Bool = false, collapsed: Bool? = nil, isHappy: Bool = false, agentId: String? = nil, workspaceId: String? = nil, spaceId: String? = nil, targetKind: String? = nil, isUntouchedSeedling: Bool = false) {
         self.id = id
