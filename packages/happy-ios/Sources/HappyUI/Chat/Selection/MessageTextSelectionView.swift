@@ -28,6 +28,11 @@ final class MessageTextSelectionView: UIView, UIGestureRecognizerDelegate, @prec
     /// words as drawn.
     var selectedText: String? { selected.map { exact?.copy($0) ?? run.copy($0) } }
 
+    /// Copy Command shares the selection's mapping back to the original.
+    func command(at index: Int) -> String {
+        exact?.command(at: index) ?? run.pieces[index].text
+    }
+
     /// The original lined up with the drawn words (`ExactCopy`): worked out
     /// off the main thread as the message lifts, or here by a copy asked
     /// for before that ends; nil where it can't be, or where the chat gives

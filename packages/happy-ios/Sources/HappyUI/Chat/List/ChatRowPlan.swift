@@ -104,9 +104,9 @@ struct ChatSelectable {
         /// The strip it shows through (a code block, a table), which a
         /// highlight never runs past.
         var clip: CGRect? = nil
-        /// A code block's: its text is the code exactly as written between
-        /// its fences (Copy Command).
-        var code = false
+        /// The whole code block's hold target, including its label and padding.
+        var codeFrame: CGRect? = nil
+        var code: Bool { codeFrame != nil }
     }
 
     var texts: [Text]
@@ -127,11 +127,10 @@ struct ChatSelectable {
         SelectionText(texts.map { SelectionText.Piece($0.layout.string.string, lead: $0.lead, joiner: $0.joiner) })
     }
 
-    /// The code `held` is, when it is one of this message's code blocks: a
-    /// hold on a block names its text exactly as written.
-    func command(_ held: String?) -> String? {
-        guard let held, texts.contains(where: { $0.code && $0.layout.string.string == held }) else { return nil }
-        return held
+    /// Which code block was held, even when two blocks display the same text.
+    func commandIndex(at frame: CGRect?) -> Int? {
+        guard let frame else { return nil }
+        return texts.firstIndex { $0.codeFrame == frame }
     }
 
     /// What an agent's words lift as: the marks of `items` together.

@@ -179,6 +179,24 @@ final class MessageTextSelectionTests: XCTestCase {
         XCTAssertEqual(selection.whole, markdown)
     }
 
+    func testHeldCodeBlockCopiesItsOwnLineEndings() throws {
+        let displayed = "echo α\necho β"
+        let original = "echo α\r\necho β"
+        let source = "```sh\n\(displayed)\n```\n\n```sh\r\n\(original)\r\n```"
+        let plan = agent(Markdown.joiningSoftBreaks(source))
+        var selection = try XCTUnwrap(plan.selection)
+        selection.source = source
+        let hits = plan.hits.filter { hit in
+            if case .markdownSelectable(let text, _) = hit.action { return text == displayed }
+            return false
+        }
+        XCTAssertEqual(hits.count, 2)
+        let held = try XCTUnwrap(hits.last)
+        let index = try XCTUnwrap(selection.commandIndex(at: held.frame))
+        let view = MessageTextSelectionView(selectable: selection, size: plan.size)
+        XCTAssertEqual(Array(view.command(at: index).utf8), Array(original.utf8))
+    }
+
     func testMarkdownRectsLieOnTheirGlyphsInEveryBlock() throws {
         let plan = agent(markdown)
         let selection = try XCTUnwrap(plan.selection)

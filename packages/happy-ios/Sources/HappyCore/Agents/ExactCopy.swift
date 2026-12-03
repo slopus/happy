@@ -32,8 +32,7 @@ public struct ExactCopy: Equatable, Sendable {
     /// A drawn text, in reading order.
     public struct Piece: Equatable, Sendable {
         public var text: String
-        /// A code block's code, which the original has letter for letter
-        /// between its fences.
+        /// A code block's code between its fences, with displayed line endings.
         public var code: Bool
 
         public init(_ text: String, code: Bool = false) {
@@ -50,6 +49,7 @@ public struct ExactCopy: Equatable, Sendable {
     /// and the closing one with the line break before it (nil while the
     /// block is still open).
     private struct Fence: Equatable, Sendable {
+        var piece: Int
         var open: Range<Int>
         var close: Range<Int>?
     }
@@ -80,7 +80,7 @@ public struct ExactCopy: Equatable, Sendable {
         var starts: [Int] = []
         var cursor = 0
         var length = 0
-        for piece in pieces {
+        for (index, piece) in pieces.enumerated() {
             let text = Array(piece.text.utf16)
             starts.append(length)
             length += text.count
@@ -92,7 +92,7 @@ public struct ExactCopy: Equatable, Sendable {
             for at in placed { drawn[at] = true }
             if piece.code, let open = Self.line(before: placed[0], in: units) {
                 let close = Self.line(after: placed[placed.count - 1] + 1, in: units).flatMap { Self.isFence(units[$0]) ? $0 : nil }
-                fences.append(Fence(open: open, close: close))
+                fences.append(Fence(piece: index, open: open, close: close))
                 for at in open { fenced[at] = true }
                 for at in close ?? 0..<0 { fenced[at] = true }
             }
@@ -108,6 +108,12 @@ public struct ExactCopy: Equatable, Sendable {
         self.length = length
     }
 
+    /// The held code block without its fences or the closing fence's line break.
+    public func command(at piece: Int) -> String? {
+        guard let fence = fences.first(where: { $0.piece == piece }), let last = places[piece].last else { return nil }
+        return String(decoding: source[fence.open.upperBound...last], as: UTF16.self)
+    }
+
     /// What copying `range` of the drawn run gives: the original from its
     /// first character to its last.
     public func copy(_ range: Range<Int>) -> String {
@@ -116,6 +122,7 @@ public struct ExactCopy: Equatable, Sendable {
         guard lower < upper, let first = locate(lower), let last = locate(upper - 1) else { return "" }
         var start = places[first.piece][first.offset]
         var end = places[last.piece][last.offset] + 1
+        if start > 0, source[start] == Self.newline, source[start - 1] == Self.ret { start -= 1 }
         (start, end) = closed(start, end)
         if first.offset == 0 { start = lead(start) }
         // A code block's fences, as a pair: where the copy holds the whole
@@ -147,18 +154,30 @@ public struct ExactCopy: Equatable, Sendable {
     /// and strikethrough.
     private static let pairs: Set<UInt16> = Set("*_`~".utf16)
 
-    /// A code block's text: letter for letter, on the lines after its
-    /// opening fence.
+    /// A code block's text on the lines after its opening fence. A displayed
+    /// LF maps to the last unit of an original CRLF, so a range keeps both.
     private static func code(_ text: [UInt16], in units: [UInt16], from cursor: Int) -> [Int]? {
         var at = cursor
         while at + text.count <= units.count {
-            if let fence = line(before: at, in: units), isFence(units[fence]), units[at..<(at + text.count)].elementsEqual(text) {
-                return Array(at..<(at + text.count))
+            if let fence = line(before: at, in: units), isFence(units[fence]), let placed = code(text, in: units, at: at) {
+                return placed
             }
             guard let next = units[at...].firstIndex(of: newline) else { return nil }
             at = next + 1
         }
         return nil
+    }
+
+    private static func code(_ text: [UInt16], in units: [UInt16], at start: Int) -> [Int]? {
+        var placed: [Int] = []
+        var at = start
+        for unit in text {
+            if unit == newline, at + 1 < units.count, units[at] == ret, units[at + 1] == newline { at += 1 }
+            guard at < units.count, units[at] == unit else { return nil }
+            placed.append(at)
+            at += 1
+        }
+        return placed
     }
 
     /// A paragraph's, an item's or a cell's words: each character found in
@@ -238,12 +257,12 @@ public struct ExactCopy: Equatable, Sendable {
     /// The line after the one ending at `at`, with the line break before
     /// it (`\r\n` too); nil when none follows.
     private static func line(after at: Int, in units: [UInt16]) -> Range<Int>? {
-        var at = at
         guard at < units.count else { return nil }
-        if units[at] == ret, at + 1 < units.count, units[at + 1] == newline { at += 1 }
-        guard units[at] == newline else { return nil }
-        let end = units[(at + 1)...].firstIndex(of: newline) ?? units.count
-        return at..<end
+        let breakEnd = units[at] == ret ? at + 1 : at
+        guard breakEnd < units.count, units[breakEnd] == newline else { return nil }
+        let end = units[(breakEnd + 1)...].firstIndex(of: newline) ?? units.count
+        let contentEnd = end < units.count && units[end - 1] == ret ? end - 1 : end
+        return at..<contentEnd
     }
 
     /// A fence line, as the parser reads one: three backticks, after any

@@ -50,10 +50,10 @@ struct MessageLiftSource {
     /// What the lifted message's media and links answer to.
     weak var host: UIViewController?
     /// An agent's response (the agent chat's): copied as Copy Response, and
-    /// a hold on one of its code blocks (`held`, the text held) copies the
+    /// a hold on one of its code blocks (`heldFrame`) copies the
     /// code as Copy Command. Anything else lifts with Copy and Select.
     var response = false
-    var held: String?
+    var heldFrame: CGRect?
 }
 
 /// A held message lifted out of the chat, as Telegram lifts one into its
@@ -118,8 +118,11 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
         // The items run once the overlay exists.
         let target = LiftTarget()
         var items = [MenuItem(title: source.response ? Strings.MessageSelection.copyResponse : Strings.Chat.copy, icon: "copy-outline") { target.overlay?.copy(whole) }]
-        if source.response, let command = selection.command(source.held) {
-            items.append(MenuItem(title: Strings.MessageSelection.copyCommand, icon: "terminal-outline") { target.overlay?.copy(command) })
+        if source.response, let index = selection.commandIndex(at: source.heldFrame) {
+            items.append(MenuItem(title: Strings.MessageSelection.copyCommand, icon: "terminal-outline") {
+                guard let overlay = target.overlay else { return }
+                overlay.copy(overlay.selection.command(at: index))
+            })
         }
         items.append(MenuItem(title: Strings.MessageSelection.select, icon: "text-outline") { target.overlay?.selection.selectAll() })
         menu = HoldMenuView(items: [items])

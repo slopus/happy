@@ -696,8 +696,7 @@ struct MarkdownPiece {
             let strip = ChatRowPlan(id: "code", size: placedCode.contentSize, items: [.text(code, placedCode.text)])
             let scroll = placedCode.scroll.offsetBy(dx: frame.minX, dy: frame.minY)
             items.append(.scroller(strip, frame: scroll))
-            // The code as written, its lines kept; the language isn't copied.
-            let text = ChatSelectable.Text(layout: code, frame: placedCode.text.offsetBy(dx: scroll.minX, dy: scroll.minY), clip: scroll, code: true)
+            let text = ChatSelectable.Text(layout: code, frame: placedCode.text.offsetBy(dx: scroll.minX, dy: scroll.minY), clip: scroll, codeFrame: frame)
             return Drawn(items: items, hits: hold(frame, content), texts: [text])
         }
     }

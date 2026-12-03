@@ -111,6 +111,43 @@ final class ExactCopyTests: XCTestCase {
         XCTAssertEqual(try copied(source), "def f():\n\n    return  1\t")
     }
 
+    func testCodeCopiesMixedLineEndingsAndAnIntentionalBlankLastLine() throws {
+        let command = "echo café\r\necho 🧑‍💻\nmake test\r\n"
+        let source = "Antes\r\n\r\n```sh\r\n\(command)\r\n```\r\n\r\nDepois"
+        XCTAssertEqual(drawn(source).first(where: \.code), ExactCopy.Piece("echo café\necho 🧑‍💻\nmake test\n", code: true))
+        let (exact, run) = try lined(source)
+        let copiedCommand = try XCTUnwrap(exact.command(at: 1))
+        XCTAssertEqual(Array(copiedCommand.utf8), Array(command.utf8))
+        let selection = exact.copy(range(run, from: "café", to: "🧑‍💻"))
+        XCTAssertEqual(Array(selection.utf16), Array("café\r\necho 🧑‍💻".utf16))
+        let newline = exact.copy(range(run, from: "\n", to: "\n"))
+        XCTAssertEqual(Array(newline.utf16), [0x0D, 0x0A])
+        let throughFence = exact.copy(range(run, from: "Antes", to: "test\n"))
+        XCTAssertEqual(Array(throughFence.utf8), Array("Antes\r\n\r\n```sh\r\n\(command)\r\n```".utf8))
+        XCTAssertEqual(Array(exact.copy(0..<exact.length).utf8), Array(source.utf8))
+    }
+
+    func testSelectionThroughSingleLineCodeKeepsBothFencesAndNoDanglingCR() throws {
+        let throughFence = "Antes\r\n\r\n```sh\r\nprintf a\r\n```"
+        let selection = try copied(throughFence + "\r\nDepois", from: "Antes", to: "printf a")
+        XCTAssertEqual(Array(selection.utf8), Array(throughFence.utf8))
+    }
+
+    func testRepeatedCommandsKeepTheirOwnBreaksWithoutAddingATerminator() throws {
+        let first = "echo α\necho β"
+        let second = "echo α\r\necho β"
+        let source = "```sh\n\(first)\n```\r\n\r\n```sh\r\n\(second)\r\n```"
+        XCTAssertEqual(drawn(source), Array(repeating: ExactCopy.Piece(first, code: true), count: 2))
+        let (exact, run) = try lined(source)
+        XCTAssertEqual(Array(try XCTUnwrap(exact.command(at: 0)).utf8), Array(first.utf8))
+        XCTAssertEqual(Array(try XCTUnwrap(exact.command(at: 1)).utf8), Array(second.utf8))
+        let selection = exact.copy(range(run, from: "echo α", nth: 1, to: "echo β"))
+        XCTAssertEqual(Array(selection.utf16), Array(second.utf16))
+
+        let (streaming, _) = try lined("```sh\r\n\(second)")
+        XCTAssertEqual(Array(try XCTUnwrap(streaming.command(at: 0)).utf8), Array(second.utf8))
+    }
+
     func testTheSameWordsInSeveralBlocksEachCopyFromTheirOwn() throws {
         let source = "Rode os testes\n\nRode os testes\n\n```\nRode os testes\n```\n\n- Rode os testes"
         XCTAssertEqual(drawn(source).map(\.text), Array(repeating: "Rode os testes", count: 4))
