@@ -19,7 +19,6 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     private var rows: [String: CloudServerRow] = [:]
     private var order: [String] = []
     private let spinner = UIActivityIndicatorView(style: .medium)
-    let status = CloudStageViewController.bodyLabel("")
     private var pictures: [String: UIImage] = [:]
     private var asked: Set<String> = []
     /// What was connected when onboarding was last read for it.
@@ -62,8 +61,7 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
             if action(for: session.plugins.state) == .more { released?() } else { session.plugins.load() }
         }
         spinner.color = StartViewController.Colors.text
-        status.textColor = UIColor(Palette.textDestructive)
-        for subview in [spinner, status] as [UIView] { content.addSubview(subview) }
+        content.addSubview(spinner)
         watch = session.plugins.watch { [weak self] in self?.changed() }
         changed()
     }
@@ -172,30 +170,23 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         }
     }()
 
-    func say(_ problem: String?) {
-        status.string = problem ?? ""
-        relayout()
-    }
+    func say(_ problem: String?) { warn(problem) }
 
-    /// The rows, the spinner while the list is first read, and the status
-    /// line in room kept for it; they scroll under the title while Skip
+    /// Rows and the initial spinner scroll under the title while Skip
     /// stays put (`pinsActions`).
-    private func items(width: CGFloat, steady: Bool = false) -> [CloudColumnLayout.Item] {
+    private func items() -> [CloudColumnLayout.Item] {
         let rowItems = order.map { CloudColumnLayout.Item(height: rows[$0]?.height ?? CloudServerRowLayout.height(subtitleLines: 2), gap: 12) }
         return rowItems + [
             .init(size: CGSize(width: 44, height: spinner.isAnimating ? 44 : 0), gap: 12, centred: true),
-            .init(height: steady ? Self.statusRoom : Self.statusHeight(status, width: width), gap: 16),
         ]
     }
 
-    override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
-    override func steadyContentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width, steady: true), width: width).height }
+    override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(), width: width).height }
 
     override func layoutContent() {
-        let frames = CloudColumnLayout.stack(items(width: content.bounds.width), width: content.bounds.width).frames
+        let frames = CloudColumnLayout.stack(items(), width: content.bounds.width).frames
         for (index, id) in order.enumerated() { rows[id]?.setLayoutFrame(frames[index]) }
-        spinner.setLayoutFrame(frames[frames.count - 2])
-        status.setLayoutFrame(frames[frames.count - 1])
+        spinner.setLayoutFrame(frames[frames.count - 1])
     }
 }
 #endif

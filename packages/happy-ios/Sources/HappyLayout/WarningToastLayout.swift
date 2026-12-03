@@ -1,4 +1,7 @@
+import Foundation
+#if canImport(CoreGraphics)
 import CoreGraphics
+#endif
 
 /// A warning toast (`WarningToastView`): what the person just did didn't
 /// work and can be tried again, said over the top of the screen, under the

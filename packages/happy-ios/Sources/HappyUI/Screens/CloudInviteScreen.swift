@@ -147,6 +147,7 @@ final class CloudInviteViewController: CloudStageViewController {
         switch phase {
         case .loading: load()
         case .joining: join()
+        case .refused(let refusal): warn(Strings.CloudConnect.invite(refusal))
         default: break
         }
     }
@@ -287,7 +288,9 @@ final class CloudInviteViewController: CloudStageViewController {
             guard let offer else { return fail(CloudScreens.problem(error)) }
             phase = .offered(offer)
             warn(Strings.CloudConnect.expired)
-        case let refusal as CloudInviteRefusal: phase = .refused(refusal)
+        case let refusal as CloudInviteRefusal:
+            phase = .refused(refusal)
+            warn(Strings.CloudConnect.invite(refusal))
         default: fail(CloudScreens.problem(error))
         }
     }
@@ -331,7 +334,7 @@ final class CloudInviteViewController: CloudStageViewController {
             primary.isEnabled = phase != .loading
             if case .joining = phase { joining = true }
         case .refused(let refusal):
-            status.string = Strings.CloudConnect.invite(refusal)
+            status.string = ""
             primary.title = if case .emailMismatch = refusal.reason { Strings.CloudConnect.inviteOtherAccount }
                 else if account == nil { Strings.CloudConnect.inviteClose } else { Strings.CloudConnect.inviteShowServers }
             primary.isEnabled = true
@@ -398,7 +401,7 @@ final class CloudInviteViewController: CloudStageViewController {
     /// it ends, every refusal, and what it says now.
     private func statusHeight(width: CGFloat) -> CGFloat {
         if let room = statusRoom, room.width == width, room.text == status.string { return room.height }
-        let lines = Strings.CloudConnect.inviteRefusals + [Strings.CloudConnect.inviteExpires(Date()), status.string]
+        let lines = [Strings.CloudConnect.inviteExpires(Date()), status.string]
         let height = lines.map { text -> CGFloat in
             measure.string = text
             return ceil(measure.measurable.height(fitting: width))

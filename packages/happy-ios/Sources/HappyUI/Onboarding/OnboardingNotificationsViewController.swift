@@ -12,7 +12,6 @@ import UIKit
 final class OnboardingNotificationsViewController: CloudStageViewController, OnboardingStepScreen {
     private let session: Session
     private let appStore: URL
-    let status = CloudStageViewController.bodyLabel("")
     private enum Action { case register, settings, appStore }
     private var action = Action.register
 
@@ -30,14 +29,10 @@ final class OnboardingNotificationsViewController: CloudStageViewController, Onb
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.primaryTapped() }
-        content.addSubview(status)
     }
 
-    override func contentHeight(width: CGFloat) -> CGFloat { Self.statusHeight(status, width: width) }
-    override func steadyContentHeight(width: CGFloat) -> CGFloat { Self.statusRoom }
-    override func layoutContent() { status.setLayoutFrame(content.bounds) }
-
     private func primaryTapped() async {
+        warn(nil)
         switch action {
         case .register: await turnOn()
         case .settings: if let url = URL(string: UIApplication.openSettingsURLString) { await UIApplication.shared.open(url) }
@@ -66,15 +61,9 @@ final class OnboardingNotificationsViewController: CloudStageViewController, Onb
         typealias Text = Strings.CloudOnboarding
         self.action = action
         primary.title = action == .settings ? Text.openSettings : action == .appStore ? Text.updateAction : Text.turnOnNotifications
-        say(note, problem: false)
+        warn(note)
     }
 
-    func say(_ problem: String?) { say(problem, problem: true) }
-
-    private func say(_ text: String?, problem: Bool) {
-        status.string = text ?? ""
-        status.textColor = UIColor(problem ? Palette.textDestructive : Palette.startTextSecondary)
-        relayout()
-    }
+    func say(_ problem: String?) { warn(problem) }
 }
 #endif

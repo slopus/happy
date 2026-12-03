@@ -19,7 +19,6 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     private let session: Session
     private let handle: String
     private let refresh: @MainActor () async -> Void
-    let status = CloudStageViewController.bodyLabel("")
     private let spinner = UIActivityIndicatorView(style: .medium)
     private(set) var providerRows: [ProviderRow] = []
     private var rows: [ProviderRow.Provider: CloudServerRow] = [:]
@@ -57,8 +56,7 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.continueTapped() }
         spinner.color = StartViewController.Colors.text
-        status.textColor = UIColor(Palette.textDestructive)
-        for subview in [spinner, status] as [UIView] { content.addSubview(subview) }
+        content.addSubview(spinner)
         accessWatch = session.watchAccess { [weak self] in self?.load() }
         watch = Task { @MainActor [weak self] in
             guard let store = self?.session.store else { return }
@@ -177,20 +175,15 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
         relayout()
     }
 
-    func say(_ problem: String?) {
-        status.string = problem ?? ""
-        relayout()
-    }
+    func say(_ problem: String?) { warn(problem) }
 
     // MARK: Layout
 
-    /// The rows, the spinner while the list is first read, and the status
-    /// line in room kept for it.
+    /// The rows and the spinner while the list is first read.
     private func items(width: CGFloat, steady: Bool = false) -> [CloudColumnLayout.Item] {
         let rowItems = steady ? [] : order.map { CloudColumnLayout.Item(height: rows[$0]?.height ?? CloudServerRowLayout.height(), gap: 8) }
         return rowItems + [
             .init(size: CGSize(width: 44, height: spinner.isAnimating ? 44 : 0), gap: 12, centred: true),
-            .init(height: steady ? Self.statusRoom : Self.statusHeight(status, width: width), gap: 16),
         ]
     }
 
@@ -200,8 +193,7 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     override func layoutContent() {
         let frames = CloudColumnLayout.stack(items(width: content.bounds.width), width: content.bounds.width).frames
         for (index, provider) in order.enumerated() { rows[provider]?.setLayoutFrame(frames[index]) }
-        spinner.setLayoutFrame(frames[frames.count - 2])
-        status.setLayoutFrame(frames[frames.count - 1])
+        spinner.setLayoutFrame(frames[frames.count - 1])
     }
 }
 

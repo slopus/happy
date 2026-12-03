@@ -156,7 +156,7 @@ split contract (v1, frozen 2026-11-15).
   over the Happy mark, 🤖, 🔒, ✨ and 👐) in the first screen's gallery at
   its place, moving on every 12 s, and Continue where Start is. Continue
   signs in, or, while the account's session lasts, goes straight to Join a
-  server. Opened again after the session ended, a note over Continue says so.
+  server. Opened again after the session ended, a top toast says so.
 - **Sign in** (`CloudSignInViewController`, `CloudAccount`): "Sign in or
   create your Happy Cloud account.", with four buttons, all native to the
   app (Apple, Google, GitHub, then email); there is no other way and no
@@ -414,12 +414,11 @@ split contract (v1, frozen 2026-11-15).
   - A **refused** invite keeps the screen. Its title says why, in the
     words every Happy client uses: "Invalid invitation", "Invitation
     expired", "Invitation revoked", "Invitation used up", "Invitation
-    already accepted". Under it, in the status line, is the API's own
+    already accepted". A toast shows the API's own
     sentence (the 410's `error`, `CloudInviteRefusal.message`), and the
     app's only when there was none to take (a link without a token asks
-    nothing). That sentence is what the screen now is, not something to
-    try again: it stays in its place, in the colour the role's line has,
-    not red, and is no toast. Its one button is Show My Servers, which puts the list in
+    nothing). The refusal state and its next action remain after the
+    toast is dismissed. Its one button is Show My Servers, which puts the list in
     the invite's place with the flow's Close (`CloudScreens.replace`),
     or Close while the account is signed out. One for another email
     reads "Use your invited email" with the hinted address, and Sign in
@@ -459,20 +458,27 @@ split contract (v1, frozen 2026-11-15).
   name Apple gave this sign-in (only on an Apple ID's first authorization;
   in memory only), else the server's suggestion, which is
   `GET /v0/profile`'s `name` while the profile is unsaved. What they give
-  is saved with `PATCH /v0/profile`, then the server is kept and opens
-  from that screen, the flow ending over it: nothing pops back to
-  Connecting or the list first. If they cancel, the screen says the
-  server needs a name and offers Try Again. The app never makes a name
+  is saved with `PATCH /v0/profile`. An invite or an explicit Open then
+  opens the server without popping back to Connecting first. Join on
+  Your servers instead returns to the same row and scroll position with
+  Open. If they cancel, the server still needs a name and can be retried.
+  The app never makes a name
   up. A connected cloud server whose onboarding still says the member's
   `profile` step isn't done (`Onboarding.needsName`) asks the same over
   home, once a launch, with Not Now. A name in the profile alone decides
   nothing.
-- **Nothing moves but for the keyboard** (`CloudStageViewController`).
-  - A status, error or helper line keeps two lines' room whether or not
-    it says anything, and each step is centred by its steady measure, so
-    a failure, a countdown, "Checking…" or a taken name moves nothing;
-    the list arriving on Join a server grows down from where the spinner
-    was. The welcome keeps the note's room over its buttons.
+- **Fullscreen design** (`CloudFullscreenViewController`, `CloudStageViewController`).
+  - Errors and warnings use the shared `WarningToastView` overlay just
+    below the top safe area, including the navigation bar. They reserve
+    no inline space and never move the form, buttons, or scroll position.
+    VoiceOver announces the toast. Only the card intercepts touches; the
+    bar and the rest of the screen remain usable. Close, accessibility
+    escape, the next attempt, or leaving the step clears the toast.
+    Dismissing it does not unlock a required step or remove Retry.
+  - Neutral helper text may be inline. The Your servers title and account
+    are near the top without a hero; rows use the remaining scroll space.
+    Join changes that row's button to Open without moving its row or
+    section, resetting scroll, or opening the server.
   - A step that types (email, code, test account, Bootstrap, Join with an
     invite, Your name) is pushed with its keyboard (`KeyboardPush`): the
     push and the keyboard start together, and the step follows the
@@ -481,7 +487,10 @@ split contract (v1, frozen 2026-11-15).
     drags the keyboard down it follows the layout guide. Between two
     steps that type (Send code, Change email, I have an invite) the
     keyboard stays up and only changes kind; back to one that doesn't, it
-    goes down with the pop.
+    goes down with the pop. While typing, the form reserves room for the
+    QuickType/AutoFill strip instead of moving when it changes height.
+    The scroll viewport follows the actual keyboard so fields and actions
+    remain reachable on short screens.
   - A step done for good is replaced, never pushed over or popped through
     (`CloudScreens.replace`): signed in by any way, Join a server takes
     the place of the welcome and every sign-in step, wearing the flow's

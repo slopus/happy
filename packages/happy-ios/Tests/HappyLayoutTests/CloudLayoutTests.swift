@@ -31,7 +31,6 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(welcome.button, start.button)
         XCTAssertEqual(welcome.secondary, start.cloud)
         XCTAssertEqual(welcome.start.gallery, start.gallery)
-        XCTAssertEqual(welcome.note, .zero)
     }
 
     /// Continue with email sits 12 under GitHub's, as wide, 24 above the
@@ -48,34 +47,9 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertLessThan(welcome.start.gallery.minY, plain.start.gallery.minY, "the slides centre again over the taller block")
     }
 
-    /// The note sits 12 over Apple's button in the slides' column, and
-    /// coming or going it moves nothing: the room `noteRoom` asks for is
-    /// kept under the slides whether or not there is a note. With no room
-    /// asked, a note where the slides leave none still makes its own.
-    func testTheNoteSitsOverTheButtonsAndMovesNothing() {
-        let safe = LayoutInsets(top: 59, left: 0, bottom: 34, right: 0)
-        let apple = CGSize(width: 220, height: 50), github = CGSize(width: 236, height: 50), dots = CGSize(width: 150, height: 26)
-        let plain = CloudWelcomeLayout(size: phone, safeArea: safe, button: apple, secondary: github, noteRoom: 48, slides: slides(), dots: dots)
-        let noted = CloudWelcomeLayout(size: phone, safeArea: safe, button: apple, secondary: github, note: .fixed(width: 300, height: 40),
-                                       noteRoom: 48, slides: slides(), dots: dots)
-        XCTAssertEqual(noted.button, plain.button)
-        XCTAssertEqual(noted.secondary, plain.secondary)
-        XCTAssertEqual(noted.note, CGRect(x: 24, y: noted.button.minY - 12 - 40, width: 345, height: 40))
-        XCTAssertEqual(noted.start, plain.start, "the slides stay where they are")
-        XCTAssertLessThanOrEqual(noted.start.gallery.minY + noted.start.dots.maxY, noted.note.minY, "clear of the dots")
-
-        // On a short phone the slides leave no room over the buttons: it is kept anyway.
-        let short = CGSize(width: 375, height: 667), flat = LayoutInsets(top: 20, left: 0, bottom: 0, right: 0)
-        let shortPlain = CloudWelcomeLayout(size: short, safeArea: flat, button: apple, secondary: github, noteRoom: 48, slides: slides(), dots: dots)
-        let shortNoted = CloudWelcomeLayout(size: short, safeArea: flat, button: apple, secondary: github, note: .fixed(width: 300, height: 48),
-                                            noteRoom: 48, slides: slides(), dots: dots)
-        XCTAssertEqual(shortNoted.start, shortPlain.start)
-        XCTAssertLessThanOrEqual(shortNoted.start.gallery.minY + shortNoted.start.dots.maxY, shortNoted.note.minY)
-    }
-
     /// Continue with Google sits 12 under Apple's in Start's block, which
     /// rises to make room; GitHub's stays where its second action is, and all
-    /// three are as wide as the widest. The note still sits 12 over Apple's.
+    /// three are as wide as the widest.
     func testGooglesButtonSitsUnderApplesAndAllThreeShareAWidth() {
         let safe = LayoutInsets(top: 59, left: 0, bottom: 34, right: 0)
         let apple = CGSize(width: 0, height: 50), github = CGSize(width: 236, height: 50)
@@ -90,11 +64,10 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertEqual(plain.google, .zero)
 
         let wide = CloudWelcomeLayout(size: phone, safeArea: safe, button: apple, google: CGSize(width: 300, height: 50), secondary: github,
-                                      note: .fixed(width: 300, height: 40), slides: slides(), dots: dots)
+                                      slides: slides(), dots: dots)
         XCTAssertEqual([wide.button.width, wide.google.width, wide.secondary.width], [300, 300, 300])
         XCTAssertEqual(wide.button.minX, 46.5)
         XCTAssertEqual(wide.google.minY, welcome.google.minY)
-        XCTAssertEqual(wide.note, CGRect(x: 24, y: wide.button.minY - 12 - 40, width: 345, height: 40))
     }
 
     // MARK: The Connect choice
@@ -163,6 +136,42 @@ final class CloudLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(layout.contentHeight + layout.keyboardInset - 516, layout.actions[0].maxY + 16 - 516)
     }
 
+    func testQuickTypeChangesTheViewportButNotTheForm() {
+        let baseTop: CGFloat = 520
+        for height: CGFloat in [667, 852] {
+            func form(reported: CGFloat) -> CloudStageLayout {
+                let actual = reported - (852 - height)
+                let anchor = CloudStageLayout.keyboardAnchor(current: baseTop - (852 - height), reported: actual)
+                return CloudStageLayout(size: CGSize(width: 393, height: height), safeArea: barred,
+                                       keyboardTop: anchor.map { $0 - CloudStageLayout.Metrics.keyboardAccessoryRoom }, keyboardViewportTop: actual,
+                                       art: 128, title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 24),
+                                       content: .fixed(width: 345, height: 58), titleLine: 34, bodyLine: 24, actions: [.init(height: 50)])
+            }
+            let plain = form(reported: baseTop)
+            let quickType = form(reported: baseTop - 42)
+            XCTAssertEqual(quickType.keyboardInset, plain.keyboardInset + 42)
+            XCTAssertEqual(quickType.title, plain.title)
+            XCTAssertEqual(quickType.art, plain.art)
+            XCTAssertEqual(quickType.content, plain.content)
+            XCTAssertEqual(quickType.actions, plain.actions)
+            XCTAssertLessThanOrEqual(quickType.actions[0].maxY, quickType.contentHeight + quickType.keyboardInset - 16)
+            if height == 852 { XCTAssertEqual(quickType.keyboardOffset, plain.keyboardOffset) }
+        }
+        XCTAssertNil(CloudStageLayout.keyboardAnchor(current: baseTop, reported: nil))
+        XCTAssertEqual(CloudStageLayout.keyboardAnchor(current: baseTop, reported: 380), 380)
+    }
+
+    func testCompactServerHeaderLeavesRoomForRows() {
+        let layout = CloudStageLayout(size: phone, safeArea: barred,
+                                      title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48),
+                                      content: .fixed(width: 345, height: 840), pinsActions: true, header: .compact, actions: [.init(height: 50)])
+        XCTAssertEqual(layout.art, .zero)
+        XCTAssertEqual(layout.title, CGRect(x: 24, y: 111, width: 345, height: 34))
+        XCTAssertEqual(layout.body, CGRect(x: 24, y: 151, width: 345, height: 48))
+        XCTAssertEqual(layout.content, CGRect(x: 24, y: 211, width: 345, height: 840))
+        XCTAssertGreaterThan(layout.actions[0].minY - layout.content.minY, 500)
+    }
+
     /// A tablet: the column keeps to 440, and a step with no action is
     /// placed as one with an action is.
     func testATabletCentresTheColumn() {
@@ -217,7 +226,7 @@ final class CloudLayoutTests: XCTestCase {
     func testARaisedStepsHeaderSitsUnderTheBar() {
         func step(_ content: CGFloat) -> CloudStageLayout {
             CloudStageLayout(size: phone, safeArea: barred, art: 128, title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48),
-                             content: .fixed(width: 345, height: content), bodyLine: 24, pinsActions: true, raised: true,
+                             content: .fixed(width: 345, height: content), bodyLine: 24, pinsActions: true, header: .raised,
                              actions: [.init(height: 50), .init(height: 44, gap: 4)])
         }
         let layout = step(400)
@@ -242,7 +251,7 @@ final class CloudLayoutTests: XCTestCase {
     /// its header: the header scrolls with it, fading out under the bar.
     func testAtVeryLargeTextARaisedHeaderScrollsWithItsList() {
         let layout = CloudStageLayout(size: phone, safeArea: barred, art: 128, title: .fixed(width: 300, height: 120), body: .fixed(width: 300, height: 150),
-                                      content: .fixed(width: 345, height: 600), bodyLine: 30, pinsActions: true, raised: true, actions: [.init(height: 70)])
+                                      content: .fixed(width: 345, height: 600), bodyLine: 30, pinsActions: true, header: .raised, actions: [.init(height: 70)])
         XCTAssertTrue(layout.headerScrolls)
         XCTAssertEqual(layout.listTop, 103)
         XCTAssertEqual(layout.art.minY, 111)
@@ -253,7 +262,7 @@ final class CloudLayoutTests: XCTestCase {
     /// the line, its action where every step's rests.
     func testARaisedStepWithoutAListKeepsItsActionAtTheBottom() {
         let layout = CloudStageLayout(size: phone, safeArea: barred, art: 128, title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48),
-                                      content: .fixed(width: 345, height: 48), bodyLine: 24, raised: true, actions: [.init(height: 50)])
+                                      content: .fixed(width: 345, height: 48), bodyLine: 24, header: .raised, actions: [.init(height: 50)])
         XCTAssertEqual(layout.art.minY, 103 + 8)
         XCTAssertEqual(layout.title.minY, 271)
         XCTAssertEqual(layout.content, CGRect(x: 24, y: 389, width: 345, height: 48))

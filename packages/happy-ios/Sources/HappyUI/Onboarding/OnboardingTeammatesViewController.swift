@@ -16,7 +16,6 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
     private let session: Session
     private let web: URL?
     let emailField = CloudField(prefix: nil, placeholder: Strings.CloudOnboarding.emailPlaceholder)
-    let status = CloudStageViewController.bodyLabel("")
     /// Lets the flow go on to the next step (Continue).
     var released: (() -> Void)?
 
@@ -30,7 +29,7 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
     private var linksOnly = false
     /// No invite route on this server: the web.
     private var unsupported = false
-    /// The status line says what went wrong, gone once the address changes.
+    /// The toast says what went wrong, gone once the address changes.
     private var saysProblem = false
 
     init(context: AppContext, session: Session, handle: String, optional: Bool, web: URL?) {
@@ -68,7 +67,7 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
         field.accessibilityLabel = Strings.CloudOnboarding.emailLabel
         field.delegate = self
         field.addTarget(self, action: #selector(edited), for: .editingChanged)
-        for subview in [emailField, status] { content.addSubview(subview) }
+        content.addSubview(emailField)
         update()
     }
 
@@ -142,10 +141,10 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
             _ = try? await session.readOnboarding()
         } catch TeamInviteRefusal.emailNotConfigured {
             linksOnly = true
-            say(Strings.CloudOnboarding.noEmail, problem: false)
+            say(Strings.CloudOnboarding.noEmail)
         } catch TeamInviteRefusal.unsupported {
             unsupported = true
-            say(Strings.CloudOnboarding.invitesOnWeb, problem: false)
+            say(Strings.CloudOnboarding.invitesOnWeb)
         } catch TeamInviteRefusal.refused(let message) {
             say(message ?? Strings.CloudOnboarding.inviteFailed)
         } catch {
@@ -210,23 +209,18 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
         }
     }()
 
-    func say(_ problem: String?) { say(problem, problem: true) }
-
-    private func say(_ text: String?, problem: Bool) {
-        status.string = text ?? ""
-        saysProblem = problem && text != nil
-        status.textColor = UIColor(problem ? Palette.textDestructive : Palette.startTextSecondary)
-        relayout()
+    func say(_ problem: String?) {
+        saysProblem = problem != nil
+        warn(problem)
     }
 
     // MARK: Layout
 
-    /// The field, the invites sent under it, then the status line in room
-    /// kept for it.
+    /// The field and the invites sent under it.
     private func items(width: CGFloat, steady: Bool = false) -> [CloudColumnLayout.Item] {
         let field = CloudColumnLayout.Item(height: emailField.isHidden ? 0 : CloudField.height)
         let sent = steady ? [] : rows.map { CloudColumnLayout.Item(height: $0.height, gap: 12) }
-        return [field] + sent + [.init(height: steady ? Self.statusRoom : Self.statusHeight(status, width: width), gap: 12)]
+        return [field] + sent
     }
 
     override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
@@ -236,7 +230,6 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
         let frames = CloudColumnLayout.stack(items(width: content.bounds.width), width: content.bounds.width).frames
         emailField.setLayoutFrame(frames[0])
         for (index, row) in rows.enumerated() { row.setLayoutFrame(frames[index + 1]) }
-        status.setLayoutFrame(frames[frames.count - 1])
     }
 }
 #endif

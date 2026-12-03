@@ -7,6 +7,7 @@ import HappyCore
 // only, as the first screen's are.
 extension Strings {
     enum CloudConnect {
+        static let appleFailed = "Couldn’t sign in with Apple. Try again or choose another sign-in method."
         /// Desktop's CLOUD_SLIDES: what Happy Cloud is, then what its plan
         /// promises.
         static let slides: [(title: String, body: String)] = [

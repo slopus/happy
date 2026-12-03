@@ -657,8 +657,7 @@ extension OnboardingStepScreen {
 }
 
 /// One onboarding screen that asks nothing typed: its scene, what it says,
-/// its action, and an optional quieter one (Skip for Now); what went wrong
-/// shows under the words, in room kept for it.
+/// its action, and an optional quieter one (Skip for Now).
 final class OnboardingNoticeViewController: CloudStageViewController, OnboardingStepScreen {
     struct Notice: Equatable {
         var scene: StateScene
@@ -669,7 +668,6 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
     }
 
     var onPrimary: (() async -> Void)?
-    private let status = CloudStageViewController.bodyLabel("")
 
     init(context: AppContext, notice: Notice) {
         super.init(context: context, scene: notice.scene, title: notice.title, body: notice.body, primary: notice.primary, secondary: notice.secondary)
@@ -682,8 +680,6 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
         primary.accessibilityIdentifier = "onboarding-primary"
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.onPrimary?() }
-        status.textColor = UIColor(Palette.textDestructive)
-        content.addSubview(status)
     }
 
     /// New words in place (who the person waits for).
@@ -693,13 +689,6 @@ final class OnboardingNoticeViewController: CloudStageViewController, Onboarding
         relayout()
     }
 
-    func say(_ problem: String?) {
-        status.string = problem ?? ""
-        relayout()
-    }
-
-    override func contentHeight(width: CGFloat) -> CGFloat { Self.statusHeight(status, width: width) }
-    override func steadyContentHeight(width: CGFloat) -> CGFloat { Self.statusRoom }
-    override func layoutContent() { status.setLayoutFrame(content.bounds) }
+    func say(_ problem: String?) { warn(problem) }
 }
 #endif

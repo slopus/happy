@@ -12,9 +12,8 @@ import UIKit
 ///
 /// Continue spins while `save` keeps the name, then the picture: the name
 /// first, as the server refuses everything else until there is one, and on
-/// until `finished` has opened the server. A name that isn't kept says so
-/// under the field, in the same words whatever went wrong, in room kept for
-/// it; a picture that isn't is said once the person has landed, and never
+/// until `finished` has kept the server. A name that isn't kept says so
+/// in a toast; a picture that isn't is said once the person has landed, and never
 /// holds them up. Back leaves without saving anything.
 final class CloudProfileViewController: CloudStageViewController, UITextFieldDelegate {
     /// Saves the name, then `photo` (JPEG) when there is one; throws when
@@ -28,7 +27,6 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
     /// late or typed never swaps it.
     let picture: CloudPictureSlot
     let nameField = CloudField(prefix: nil, placeholder: Strings.CloudConnect.profileNamePlaceholder)
-    let status = CloudStageViewController.bodyLabel("")
     /// Told once: whether the picture was saved, or nil when the person
     /// left without saving. Continue spins until it returns.
     var finished: ((Bool?) async -> Void)?
@@ -64,8 +62,7 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
         field.accessibilityLabel = Strings.CloudConnect.profileNamePlaceholder
         field.delegate = self
         field.addTarget(self, action: #selector(edited), for: .editingChanged)
-        status.textColor = UIColor(Palette.textDestructive)
-        for subview in [nameField, status] { content.addSubview(subview) }
+        content.addSubview(nameField)
         edited()
     }
 
@@ -97,21 +94,10 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
     override var captionSize: CGSize { picture.captionSize }
     override func layoutArt(_ art: CGRect, caption: CGRect, shown: Bool) { picture.layout(art: art, caption: caption, shown: shown) }
 
-    /// The status line's room is kept whether or not it says anything.
-    private func items(width: CGFloat, steady: Bool = false) -> [CloudColumnLayout.Item] {
-        [
-            .init(height: CloudField.height),
-            .init(height: steady ? Self.statusRoom : Self.statusHeight(status, width: width), gap: 12),
-        ]
-    }
-
-    override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
-    override func steadyContentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width, steady: true), width: width).height }
+    override func contentHeight(width: CGFloat) -> CGFloat { CloudField.height }
 
     override func layoutContent() {
-        let frames = CloudColumnLayout.stack(items(width: content.bounds.width), width: content.bounds.width).frames
-        nameField.setLayoutFrame(frames[0])
-        status.setLayoutFrame(frames[1])
+        nameField.setLayoutFrame(content.bounds)
     }
 
     /// Shows `image` as the picture to save, as picking it does.
@@ -121,7 +107,10 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
 
     private var name: String { (nameField.text.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    @objc func edited() { primary.isEnabled = !name.isEmpty }
+    @objc func edited() {
+        warn(nil)
+        primary.isEnabled = !name.isEmpty
+    }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         if primary.isEnabled { primary.tapped() }
@@ -135,8 +124,7 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
     func submit() async {
         let name = name
         guard !name.isEmpty, !done else { return }
-        status.string = ""
-        relayout()
+        warn(nil)
         setBusy(true)
         let picked = picture.photo
         var jpeg: Data?
@@ -146,8 +134,7 @@ final class CloudProfileViewController: CloudStageViewController, UITextFieldDel
             done = true
             await finished?(photoSaved && (picked == nil || jpeg != nil))
         } catch {
-            status.string = Strings.CloudConnect.nameFailed
-            relayout()
+            warn(Strings.CloudConnect.nameFailed)
             setBusy(false)
         }
     }

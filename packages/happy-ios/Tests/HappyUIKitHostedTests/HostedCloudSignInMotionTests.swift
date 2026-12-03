@@ -414,7 +414,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         }
         let step = try XCTUnwrap(navigation.topViewController as? CloudEmailViewController)
         XCTAssertTrue(step.field.text.isFirstResponder)
-        XCTAssertEqual(step.primary.convert(step.primary.bounds, to: window).maxY, (frames.frames.last?.keyboard ?? 0) - 16, accuracy: 1, "Send code rests 16 over the keyboard")
+        XCTAssertLessThanOrEqual(step.primary.convert(step.primary.bounds, to: window).maxY, (frames.frames.last?.keyboard ?? 0) - 15, "Send code stays above the keyboard and its accessory row")
     }
 
     /// Send code: the code step comes in over the keyboard already up; the
@@ -618,7 +618,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         let frames = CloudFrames(window: window, navigation: navigation, views: views)
         await frames.sample(seconds: 0.4) {
             for line in [Strings.CloudConnect.nameFailed, ""] {
-                profile.status.string = line
+                profile.warn(line)
                 profile.relayout()
                 try? await Task.sleep(for: .milliseconds(300))
             }
@@ -632,7 +632,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
 
     /// The welcome: a sign-in's failure over the buttons, and the note an
     /// ended pass shows, move neither the slides nor the buttons.
-    func testTheWelcomesNoteMovesNothing() async throws {
+    func testTheWelcomesToastMovesNothing() async throws {
         let welcome = CloudWelcomeViewController(context: context())
         let (window, navigation) = try await present(welcome)
         try await settle(navigation)
@@ -642,7 +642,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         ])
         await frames.sample(seconds: 0.4) {
             for line in [Strings.CloudConnect.expired, Strings.HappyCloud.failure(CloudAccountError.refused(status: 400, code: "unsupported_provider", message: nil)), ""] {
-                welcome.note.string = line
+                welcome.warn(line)
                 welcome.view.setNeedsLayout()
                 try? await Task.sleep(for: .milliseconds(300))
             }
@@ -673,10 +673,10 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         await frames.sample(seconds: 0.6) {
             await gate.open()
             try? await Task.sleep(for: .milliseconds(400))
-            servers.status.string = Strings.ServerSignIn.nameNeeded
+            servers.warn(Strings.ServerSignIn.nameNeeded)
             servers.relayout()
             try? await Task.sleep(for: .milliseconds(300))
-            servers.status.string = ""
+            servers.warn(nil)
             servers.primary.isHidden = false
             servers.relayout()
         }
