@@ -2013,6 +2013,31 @@ describe('ConversationTranscript older history pagination', () => {
         expect(row(renderer).expanded).toBe(false);
         act(() => renderer.unmount()); grouped.items = null;
     });
+it.each(['wheel', 'keyboard', 'touch'] as const)('keeps %s inside a tool viewport from claiming outer history intent', async gesture => {
+    const node = document.createElement('div');
+    Object.defineProperties(node, { scrollHeight: { value: 5000 }, clientHeight: { value: 800 } });
+    const inner = document.createElement('div'); inner.dataset.transcriptInnerScroll = 'true';
+    const child = document.createElement('span'); inner.append(child); node.append(inner);
+    const older = vi.fn();
+    let renderer: any;
+    await act(async () => { renderer = TestRenderer.create(<ConversationTranscript metadata={null}
+        sessionId="nested-owner" messages={[userMessage('one')]} hasMoreOlder onLoadOlder={older} />, {
+        createNodeMock: (element: any) => element.type === 'FlatList' ? { getScrollableNode: () => node } : null,
+    }); });
+    await flushFrame(); older.mockClear();
+    act(() => {
+        if (gesture === 'wheel') child.dispatchEvent(new WheelEvent('wheel', { deltaY: -60, bubbles: true }));
+        if (gesture === 'keyboard') child.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true }));
+        if (gesture === 'touch') for (const [type, y] of [['touchstart', 100], ['touchmove', 160]] as const) {
+            const event = new Event(type, { bubbles: true });
+            Object.defineProperty(event, 'touches', { value: [{ clientX: 20, clientY: y }] }); child.dispatchEvent(event);
+        }
+    });
+    expect(older).not.toHaveBeenCalled();
+    act(() => node.dispatchEvent(new WheelEvent('wheel', { deltaY: -60 })));
+    expect(older).toHaveBeenCalledOnce();
+    act(() => renderer.unmount());
+});
 });
 
 it('routes scoped historical message rows to their original session and disables current-session actions', async () => {

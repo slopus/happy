@@ -2196,6 +2196,8 @@ failedContinueTask: "繼續未完成的工作",
 
     tools: {
         fullView: {
+            originalLoading: '正在讀取完整工具內容…',
+            originalLoadFailed: '完整內容讀取失敗，目前顯示預覽。請重試。',
             description: '描述',
             inputParams: '輸入參數',
             output: '輸出',

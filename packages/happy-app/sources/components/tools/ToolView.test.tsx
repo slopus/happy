@@ -21,7 +21,9 @@ vi.mock('react-native-unistyles', () => {
 });
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons', Octicons: 'Octicons' }));
 const routerPush = vi.hoisted(() => vi.fn());
+const openFile = vi.hoisted(() => vi.fn());
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: routerPush }) }));
+vi.mock('@/hooks/useOpenSessionFile', () => ({ useOpenSessionFile: () => openFile }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('@/hooks/useElapsedTime', () => ({ useElapsedTime: () => 1 }));
 vi.mock('@/utils/toolDisplay', () => ({
@@ -57,10 +59,32 @@ const baseTool = {
 describe('ToolView MCP App presentation', () => {
     let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
     beforeEach(() => {
+        routerPush.mockClear();
+        openFile.mockClear();
         (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
         consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     });
     afterEach(() => consoleErrorSpy.mockRestore());
+
+    it.each(['Edit', 'MultiEdit', 'Write'].flatMap(name => ['inputBlob', 'outputBlob', 'inline'].map(field => [name, field])))
+    ('opens the historical detail for %s with %s and retains inline file navigation', (name, field) => {
+        const blob = { version: 1 as const, encoding: 'json' as const, ref: 'sessions/s1/attachments/tool.enc',
+            byteLength: 9000, sha256: 'a'.repeat(64) };
+        const tool = { ...baseTool, name, input: { file_path: '/tmp/historical.ts' },
+            ...(field === 'inline' ? {} : { [field]: blob }) };
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<ToolView metadata={null} tool={tool} sessionId="session-1" messageId="message-1" />); });
+        const action = renderer.root.findAllByType('TouchableOpacity').find((node: any) => Boolean(node.props.onPress));
+        act(() => action.props.onPress());
+        if (field === 'inline') {
+            expect(openFile).toHaveBeenCalledExactlyOnceWith('/tmp/historical.ts');
+            expect(routerPush).not.toHaveBeenCalled();
+        } else {
+            expect(routerPush).toHaveBeenCalledExactlyOnceWith('/session/session-1/message/message-1');
+            expect(openFile).not.toHaveBeenCalled();
+        }
+        act(() => renderer.unmount());
+    });
 
     it('disables historical approvals and interactive MCP apps while retaining detail navigation', () => {
         const tool = { ...baseTool, permission: { id: 'approval-1', status: 'pending' as const },

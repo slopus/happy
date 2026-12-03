@@ -41,3 +41,25 @@ describe('encrypted attachment download persistence', () => {
         expect(await h.readAttachment('deleted', 'ref')).toBeNull(); h.close(); other.close();
     });
 });
+
+it('bounds a requested tool download and lets explicit retry start a fresh transfer', async () => {
+    vi.useFakeTimers();
+    let firstSignal: AbortSignal | undefined;
+    let started!: () => void;
+    const pending = new Promise<void>(resolve => { started = resolve; });
+    let attempts = 0;
+    const network = vi.fn().mockImplementation(async (url: string, options?: RequestInit) => {
+        if (url.includes('request-download')) return descriptor();
+        attempts++;
+        if (attempts === 1) { firstSignal = options?.signal as AbortSignal; started(); return new Promise(() => {}); }
+        return new Response(new Uint8Array([1, 2, 3]));
+    });
+    vi.stubGlobal('fetch', network);
+    const result = downloadEncryptedAttachment(credentials, 'bounded-tool', 'tool-ref', { timeoutMs: 50, maxBytes: 100 });
+    const rejection = expect(result).rejects.toThrow('timed out');
+    await pending; await vi.advanceTimersByTimeAsync(51); await rejection;
+    expect(firstSignal?.aborted).toBe(true);
+    expect(await downloadEncryptedAttachment(credentials, 'bounded-tool', 'tool-ref', { timeoutMs: 50, maxBytes: 100 })).toEqual(new Uint8Array([1, 2, 3]));
+    expect(attempts).toBe(2);
+    vi.useRealTimers(); vi.unstubAllGlobals();
+});

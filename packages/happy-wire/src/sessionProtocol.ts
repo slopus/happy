@@ -8,6 +8,7 @@ import { createId, isCuid } from '@paralleldrive/cuid2';
 import * as z from 'zod';
 import { interactivePreviewEventSchema } from './interactivePreview';
 import { asyncQuestionsSchema } from './asyncQuestions';
+import { ToolPayloadBlobRefSchema } from './toolPayload';
 
 export const sessionRoleSchema = z.enum(['user', 'agent']);
 export type SessionRole = z.infer<typeof sessionRoleSchema>;
@@ -59,6 +60,7 @@ export const sessionToolCallStartEventSchema = z.object({
   title: z.string(),
   description: z.string(),
   args: z.record(z.string(), z.unknown()),
+  argsBlob: ToolPayloadBlobRefSchema.optional().catch(undefined),
   mcpApp: mcpAppPresentationV1Schema.optional(),
 });
 
@@ -69,6 +71,7 @@ export const sessionToolCallEndEventSchema = z.object({
   // Historical evidence belongs to the completed call, independently of UI
   // rendering. Absence means an older sender did not persist its result.
   output: z.unknown().optional(),
+  outputBlob: ToolPayloadBlobRefSchema.optional().catch(undefined),
   exitCode: z.number().int().optional(),
   error: z.object({
     code: z.string().max(64).optional(),

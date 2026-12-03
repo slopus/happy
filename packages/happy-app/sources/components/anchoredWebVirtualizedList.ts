@@ -1,3 +1,5 @@
+import { visibleTranscriptBounds } from './transcriptVisibleBounds';
+
 /**
  * App-local compatibility adapter for react-native-web 0.21.2's VirtualizedList.
  * That version retains numeric render-mask indices across prepends, unlike newer
@@ -130,14 +132,14 @@ export function createAnchoredWebVirtualizedList(Base: any): any {
                 const nodeKey = node.getAttribute?.('data-transcript-key');
                 if (nodeKey && !survivingKeys.has(nodeKey)) continue;
                 const bounds = node.getBoundingClientRect();
-                if (bounds.bottom > viewport.top && bounds.top < viewport.bottom) {
+                if (visibleTranscriptBounds(node, viewport)) {
                     // A folded work row still contains its Skills/subagent
                     // strip. Older pages prepend *inside* that retained row.
                     // Pin the first visible stable activity instead of its
                     // unchanged outer top (or the response far below it).
                     for (const activity of node.querySelectorAll?.<HTMLElement>('[data-transcript-activity]') ?? []) {
                         const rect = activity.getBoundingClientRect();
-                        const visible = Math.min(rect.bottom, viewport.bottom) - Math.max(rect.top, viewport.top);
+                        const visible = visibleTranscriptBounds(activity, viewport)?.height ?? 0;
                         if (visible >= Math.min(12, rect.bottom - rect.top) && rect.bottom > rect.top) {
                             return { node: activity, offset: rect.top - viewport.top, transaction: transaction?.id };
                         }

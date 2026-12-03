@@ -9,6 +9,7 @@ export * from './environment';
 export * from './interactivePreview';
 export * from './interactivePreviewPrompt';
 export * from './toolFailure';
+export * from './toolPayload';
 export * from './appChat';
 export * from './aiServices';
 export * from './applicationSession';

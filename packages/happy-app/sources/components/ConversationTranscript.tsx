@@ -2,6 +2,7 @@ import type { HistoryViewportReader } from '@/sync/historyWindowPolicy';
 import * as React from 'react';
 import { TranscriptReadOnlyContext } from './TranscriptReadOnlyContext';
 import type { ScopedTranscriptItem as DisplayItem } from './continuationTranscript';
+import { visibleTranscriptBounds } from './transcriptVisibleBounds';
 import { transcriptViewportRange } from './transcriptViewportRange';
 import { reconcileTranscriptIdentities } from './transcriptWindowIdentity';
 import {
@@ -249,8 +250,7 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
         if (!node?.querySelectorAll) return undefined;
         const rect = node.getBoundingClientRect();
         const keys = new Set([...node.querySelectorAll<HTMLElement>('[data-transcript-key]')].filter(row => {
-            const bounds = row.getBoundingClientRect();
-            return bounds.bottom > rect.top && bounds.top < rect.bottom;
+            return visibleTranscriptBounds(row, rect) !== null;
         }).map(row => row.dataset.transcriptKey));
         const visibleItems = listItems.filter(item => keys.has(item.renderKey));
         if (props.scopedViewport) return props.scopedViewport(visibleItems, userScrollDirection.current ?? 'older');
@@ -297,8 +297,11 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
         if (Platform.OS === 'web' && projectionChanged && previous.keys.length && scrollNode?.querySelectorAll) {
             for (const row of scrollNode.querySelectorAll<HTMLElement>('[data-transcript-key]')) {
                 const key = row.dataset.transcriptKey;
+                // Only removed cells contribute to the new spacer. Surviving
+                // rows keep their onLayout measurements and need no forced read.
+                if (!key || !previousKeys.has(key) || nextKeys.has(key)) continue;
                 const height = row.getBoundingClientRect().height;
-                if (key && previousKeys.has(key) && height > 0) rowHeights.current.set(key, height);
+                if (height > 0) rowHeights.current.set(key, height);
             }
         }
         const common = new Set(keys.filter(key => previousKeys.has(key)));
@@ -919,7 +922,10 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
             if (delta !== undefined && delta < 0 && atOlderBoundary) loadBoundaryRef.current('older');
             else if (delta !== undefined && delta > 0 && atNewerBoundary) loadBoundaryRef.current('newer');
         };
+        const innerScrollTarget = (event: Event) => event.target instanceof Element
+            && event.target !== node && !!event.target.closest('[data-transcript-inner-scroll]');
         const handler = (event: WheelEvent) => {
+            if (event.defaultPrevented || innerScrollTarget(event)) return;
             const delta = event.shiftKey && Math.abs(event.deltaX) > 0 && Math.abs(event.deltaY) < 1
                 ? event.deltaX : event.deltaY;
             if (delta) claim(delta);
@@ -927,7 +933,7 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
         const interactiveTarget = (event: Event) => event.target instanceof Element
             && event.target.closest('input, textarea, select, button, a[href], [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="textbox"]');
         const keydown = (event: KeyboardEvent) => {
-            if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || interactiveTarget(event)) return;
+            if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || innerScrollTarget(event) || interactiveTarget(event)) return;
             const delta = ['ArrowUp', 'PageUp', 'Home'].includes(event.key) ? -1
                 : ['ArrowDown', 'PageDown', 'End'].includes(event.key) ? 1
                 : event.key === ' ' ? (event.shiftKey ? -1 : 1) : 0;
@@ -944,11 +950,11 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
         };
         let touch: { x: number; y: number } | null = null;
         const touchstart = (event: TouchEvent) => {
-            touch = event.touches.length === 1 && !interactiveTarget(event)
+            touch = event.touches.length === 1 && !innerScrollTarget(event) && !interactiveTarget(event)
                 ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null;
         };
         const touchmove = (event: TouchEvent) => {
-            if (!touch || event.defaultPrevented || event.touches.length !== 1) return;
+            if (!touch || event.defaultPrevented || innerScrollTarget(event) || event.touches.length !== 1) return;
             const next = event.touches[0];
             const delta = touch.y - next.clientY;
             if (Math.abs(delta) > Math.abs(touch.x - next.clientX)) claim(delta);

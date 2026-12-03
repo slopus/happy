@@ -6,6 +6,10 @@ export const WEB_HISTORY_HARD_MAX_MESSAGES = 5000;
 export type HistoryViewportRange = { firstSeq: number; lastSeq: number };
 export type HistoryViewportReader = () => HistoryViewportRange | undefined;
 export const WEB_HISTORY_MAX_BYTES = 8 * 1024 * 1024;
+// A visible folded turn is atomic just like a single oversized reading row.
+// Explicit paging can retain it plus one requested page, never an arbitrary
+// offscreen window. The normal and passive compaction budgets stay unchanged.
+export const WEB_HISTORY_MAX_ATOMIC_BYTES = 32 * 1024 * 1024;
 
 // Approximate encrypted wire storage; decrypted reducer/DOM expansion is separate.
 const wireBytes = (message: ApiMessage) => 128 + 2 * (message.content.c.length + message.id.length + (message.localId?.length ?? 0));
@@ -27,6 +31,7 @@ export function boundHistoryWindow(window: HistoryWindow, options: {
     const protectedLast = options.protectedRange ? rows.findLastIndex(row => row.seq <= options.protectedRange!.lastSeq) : -1;
     let protectedStart = -1;
     let protectedEnd = -1;
+    let atomicViewport = false;
     if (!options.compact && protectedFirst >= 0 && protectedLast >= protectedFirst && anchor >= 0) {
         // Raw event density is unrelated to visible height: hundreds of tool
         // events may fold into one row. Leave room for the requested page while
@@ -34,7 +39,12 @@ export function boundHistoryWindow(window: HistoryWindow, options: {
         const first = Math.min(protectedFirst, anchor);
         const last = Math.max(protectedLast, anchor);
         let bytes = sizes.slice(first, last + 1).reduce((a, b) => a + b, 0);
-        if (last - first + 1 > WEB_HISTORY_HARD_MAX_MESSAGES || bytes > maxBytes) {
+        const requestedNeighbor = options.direction === 'older' ? first - 1 : last + 1;
+        const neighborBytes = options.direction && requestedNeighbor >= 0 && requestedNeighbor < rows.length
+            ? sizes[requestedNeighbor] : 0;
+        atomicViewport = options.direction !== undefined && bytes + neighborBytes > maxBytes;
+        const protectedBudget = atomicViewport ? WEB_HISTORY_MAX_ATOMIC_BYTES : maxBytes;
+        if (last - first + 1 > WEB_HISTORY_HARD_MAX_MESSAGES || bytes > protectedBudget) {
             throw new Error('history-window-capacity');
         }
         protectedStart = first;
@@ -43,7 +53,7 @@ export function boundHistoryWindow(window: HistoryWindow, options: {
         // not make us abandon the viewport or silently return the same cursor.
         for (let added = 0; added < 100 && protectedEnd - protectedStart < WEB_HISTORY_HARD_MAX_MESSAGES; added++) {
             const index = options.direction === 'older' ? protectedStart - 1 : protectedEnd;
-            if (index < 0 || index >= rows.length || bytes + sizes[index] > maxBytes) break;
+            if (index < 0 || index >= rows.length || bytes + sizes[index] > protectedBudget) break;
             bytes += sizes[index];
             if (options.direction === 'older') protectedStart--; else protectedEnd++;
         }
@@ -66,7 +76,7 @@ export function boundHistoryWindow(window: HistoryWindow, options: {
     let bytes = sizes.slice(start, end).reduce((a, b) => a + b, 0);
     // Keep a contiguous interval: never skip a large neighbor and hide a gap.
     // One oversized anchor remains readable even if it alone exceeds the budget.
-    while (end - start < maxCount) {
+    while (!atomicViewport && end - start < maxCount) {
         const before = start > 0 && bytes + sizes[start - 1] <= maxBytes;
         const after = end < rows.length && bytes + sizes[end] <= maxBytes;
         if (!before && !after) break;

@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Message, ToolCallMessage } from '@/sync/typesMessage';
 import { SubagentInspectorProvider, useSubagentInspector } from './subagent/SubagentInspectorContext';
 import { ConversationActivityStrip } from './ConversationActivityStrip';
+import { SubagentActivityGroup } from './subagent/SubagentActivityGroup';
 import { BrowserProgressContext } from './BrowserProgressContext';
 import { getBrowserStepRuns } from './rightPanel/browserStepRunsModel';
 
@@ -18,7 +19,9 @@ vi.mock('react-native', () => ({
     Text: 'Text',
     View: 'View',
     Image: 'Image',
+    useWindowDimensions: () => ({ height: 800 }),
 }));
+vi.mock('./WorkGroupViewport', () => import('./WorkGroupViewport.web'));
 vi.mock('./codingAgents/CodingAgentIcon', () => ({ CodingAgentIcon: 'CodingAgentIcon' }));
 vi.mock('./rightPanel/BrowserStepsPopover', () => ({ BrowserStepsPopover: 'BrowserStepsPopover' }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
@@ -78,6 +81,32 @@ function toolMessage(id: string, name: string, input: Record<string, unknown>, c
 }
 
 describe('ConversationActivityStrip', () => {
+    it('bounds expanded subagent rows and can still open a selected later agent', () => {
+        const activities = Array.from({ length: 300 }, (_, index) => ({ kind: 'subagent', id: `agent-${index}`,
+            title: `Agent ${index}`, status: 'completed', depth: 0, order: index, updatedAt: 1, startedAt: 0, completedAt: 1 })) as any;
+        const onOpen = vi.fn();
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<SubagentActivityGroup activities={activities} selectedId="agent-290" onOpen={onOpen} />); });
+        const rows = () => renderer.root.findAllByType('Pressable').filter((node: any) => node.props.testID?.startsWith('activity-subagent-'));
+        expect(rows().length).toBeLessThan(12);
+        const viewport = renderer.root.findAllByType('View').find((node: any) => node.props.testID === 'subagent-activity-list');
+        act(() => viewport.props.onScroll({ currentTarget: { scrollTop: 19_140 } }));
+        const selected = rows().find((node: any) => node.props.testID === 'activity-subagent-agent-290');
+        expect(selected.props.accessibilityState.expanded).toBe(true);
+        act(() => selected.props.onPress());
+        expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'agent-290' }));
+        act(() => renderer.unmount());
+    });
+    it('bounds mounted Skill rows while retaining access to later historical activities', () => {
+        const messages = Array.from({ length: 300 }, (_, index) => toolMessage(String(index + 1), 'Skill', { skill: `skill-${index}` }));
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<ConversationActivityStrip messages={messages} />); });
+        expect(renderer.root.findAllByType('View').filter((node: any) => node.props.testID?.startsWith('activity-skill-')).length).toBeLessThan(24);
+        const viewport = renderer.root.findAllByType('View').find((node: any) => node.props.testID === 'conversation-activities-content');
+        act(() => viewport.props.onScroll({ currentTarget: { scrollTop: 9800 } }));
+        expect(renderer.root.findAllByType('View').some((node: any) => node.props.testID === 'activity-skill-skill-290')).toBe(true);
+        act(() => renderer.unmount());
+    });
     it('keeps a stable inner scroll anchor when older activities change the display order', () => {
         const skill = toolMessage('2', 'Skill', { skill: 'ego-browser' });
         const older = toolMessage('1', 'Skill', { skill: 'systematic-debugging' });

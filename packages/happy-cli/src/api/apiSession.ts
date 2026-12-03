@@ -55,6 +55,7 @@ import { publishPreviewWorkspace } from '@/previews/previewApi';
 import type { ResolvedPreviewWorkspace } from '@/previews/previewWorkspace';
 import { PortableContextStore, PORTABLE_CONTEXT_DIRECTORY_NAME, type PortableThreadReadInput, type PortableThreadAttachmentInput } from '@/continuation/portableContextStore';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { createToolPayloadPreparer } from './toolPayload';
 
 function redactPresignedUrl(url: string): string {
     return url.replace(/([?&](?:X-Amz-Signature|Signature)=)[^&]+/g, '$1<redacted>');
@@ -131,6 +132,12 @@ type V3PostSessionMessagesResponse = {
     }>;
 };
 
+type PendingOutboxMessage = {
+    value: unknown;
+    localId: string;
+    encoded?: { content: string; localId: string };
+};
+
 export class ApiSessionClient extends EventEmitter {
     private readonly delegationReporter: ReturnType<typeof createDelegationReporter> | null;
     private delegationRetiring = false;
@@ -202,7 +209,14 @@ export class ApiSessionClient extends EventEmitter {
     private readonly portableContextStore: PortableContextStore;
     private portableContextEnabled = false;
     private portableContextBoundary: Metadata['portableContextBoundary'];
-    private pendingOutbox: Array<{ content: string; localId: string }> = [];
+    private pendingOutbox: PendingOutboxMessage[] = [];
+    private readonly prepareToolPayload = createToolPayloadPreparer(async data => {
+        const encrypted = encryptBlob(data, await this.getBlobKey());
+        const descriptor = await requestAttachmentUpload(configuration.serverUrl, this.token, this.sessionId,
+            'tool-payload.json.enc', encrypted.length);
+        await uploadEncryptedBlob(descriptor, encrypted, this.token);
+        return descriptor.ref;
+    });
     private readonly sendSync: InvalidateSync;
     private readonly receiveSync: InvalidateSync;
 
@@ -798,7 +812,9 @@ export class ApiSessionClient extends EventEmitter {
             // and turn-end in producer order even when a reconnect built a backlog.
             while (this.pendingOutbox.length > 0) {
                 const batchSize = Math.min(this.pendingOutbox.length, ApiSessionClient.MAX_OUTBOX_BATCH_SIZE);
-                const batch = this.pendingOutbox.slice(0, batchSize);
+                const pending = this.pendingOutbox.slice(0, batchSize);
+                const batch: Array<{ content: string; localId: string }> = [];
+                for (const message of pending) batch.push(await this.prepareOutboxMessage(message));
 
                 await this.postOutboxBatch(batch);
 
@@ -830,8 +846,22 @@ export class ApiSessionClient extends EventEmitter {
         };
     }
 
+    private async prepareOutboxMessage(message: PendingOutboxMessage): Promise<{ content: string; localId: string }> {
+        // Preparation and delivery share the outbox lock. A slow attachment may
+        // delay later messages, but those messages must never overtake its result.
+        // Retain the exact encrypted message on POST failure, avoiding duplicate
+        // uploads and preserving idempotent retry bytes.
+        if (!message.encoded) {
+            message.encoded = this.encodeOutboxMessage(await this.prepareToolPayload(message.value), message.localId);
+            message.value = undefined;
+        }
+        return message.encoded;
+    }
+
     private enqueueMessage(content: unknown, invalidate: boolean = true, localId: string = randomUUID()) {
-        this.pendingOutbox.push(this.encodeOutboxMessage(content, localId));
+        // Match encryption's JSON snapshot semantics: providers may mutate their
+        // event objects after returning from this synchronous send method.
+        this.pendingOutbox.push({ value: JSON.parse(JSON.stringify(content)), localId });
         if (invalidate) {
             this.sendSync.invalidate();
         }
@@ -1014,25 +1044,30 @@ export class ApiSessionClient extends EventEmitter {
         if (envelopes.length === 0) {
             return;
         }
+        // History producers also retain their native objects after this method
+        // yields. Capture both array membership and nested event data before
+        // waiting for the shared lock or any attachment upload.
+        const snapshot = JSON.parse(JSON.stringify(envelopes)) as SessionEnvelope[];
 
         let timeout: NodeJS.Timeout | undefined;
         try {
             await Promise.race([
                 this.outboxLock.inLock(async () => {
-                    for (let offset = 0; offset < envelopes.length; offset += ApiSessionClient.MAX_HISTORY_BATCH_SIZE) {
-                        const batch = envelopes
-                            .slice(offset, offset + ApiSessionClient.MAX_HISTORY_BATCH_SIZE)
-                            .map((envelope) => this.encodeOutboxMessage(
-                                this.createSessionProtocolContent(envelope),
-                                `session-envelope:${envelope.id}`,
-                            ));
+                    for (let offset = 0; offset < snapshot.length; offset += ApiSessionClient.MAX_HISTORY_BATCH_SIZE) {
+                        const batch: Array<{ content: string; localId: string }> = [];
+                        for (const envelope of snapshot.slice(offset, offset + ApiSessionClient.MAX_HISTORY_BATCH_SIZE)) {
+                            batch.push(await this.prepareOutboxMessage({
+                                value: this.createSessionProtocolContent(envelope),
+                                localId: `session-envelope:${envelope.id}`,
+                            }));
+                        }
                         await this.postOutboxBatch(batch);
                     }
 
                     // Do not publish a terminal lifecycle state while the
                     // transcript is only partially acknowledged. A failed
                     // replay keeps its durable marker and retries on reconnect.
-                    await this.persistFinalSessionProtocolHistoryStatus(envelopes);
+                    await this.persistFinalSessionProtocolHistoryStatus(snapshot);
                 }),
                 new Promise<never>((_, reject) => {
                     timeout = setTimeout(() => {

@@ -17,6 +17,7 @@ vi.mock('expo-router', () => ({ useLocalSearchParams: () => ({ id: 'old', messag
 vi.mock('react-native', () => ({ Text: 'Text', View: 'View', ScrollView: 'ScrollView', ActivityIndicator: 'ActivityIndicator',
     useWindowDimensions: () => ({ width: 400 }), Platform: { select: () => 'monospace' } }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
+vi.mock('@/hooks/useToolPayload', () => ({ useToolPayload: (_sessionId: string, tool: any) => ({ tool, loading: false, error: false, retry: vi.fn() }) }));
 vi.mock('@/sync/storage', () => ({ useSession: () => fixtures.session, useMessage: () => fixtures.message,
     useSessionMessages: () => ({ isLoaded: true }), useLocalSetting: () => false }));
 vi.mock('@/sync/sync', () => ({ sync: { onSessionVisible: vi.fn() } }));

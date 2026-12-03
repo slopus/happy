@@ -1997,6 +1997,8 @@ failedContinueTask: "Continuar tarea pendiente",
 
     tools: {
         fullView: {
+            originalLoading: 'Cargando el contenido completo de la herramienta…',
+            originalLoadFailed: 'No se pudo cargar el contenido completo. Se muestra la vista previa. Vuelve a intentarlo para cargar el original.',
             description: 'Descripción',
             inputParams: 'Parámetros de entrada',
             output: 'Salida',

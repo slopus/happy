@@ -1998,6 +1998,8 @@ failedContinueTask: "未完了の作業を続ける",
 
     tools: {
         fullView: {
+            originalLoading: 'ツールの内容全体を読み込み中…',
+            originalLoadFailed: '内容全体を読み込めませんでした。プレビューを表示しています。元の内容を読み込むには、もう一度お試しください。',
             description: '説明',
             inputParams: '入力パラメータ',
             output: '出力',

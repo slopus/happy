@@ -158,6 +158,29 @@ describe('durable transcript reading anchors', () => {
         expect(save).toHaveBeenCalledWith(expect.objectContaining({ anchorId: 'message', offset: -20 }));
         act(() => renderer.unmount());
     });
+    it('captures the painted inner row rather than clipped work-group overscan', async () => {
+        const save = vi.fn();
+        const adapter = { key: 'clipped-work-session', read: async () => null, save, wireId: wire, wireSeq: () => 1 };
+        let reading!: ReturnType<typeof useTranscriptReading>;
+        function Probe() {
+            reading = useTranscriptReading({ adapter, items: [], inverted: false, isAtLatest: false,
+                externallyScheduled: true, listRef: { current: null },
+                viewportRef: { current: { getBoundingClientRect: () => ({ top: 0, height: 600 }) } },
+                expanded: [], restoreExpanded: () => {} });
+            return null;
+        }
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<Probe />); });
+        const inner = { matches: () => true, parentElement: null, getBoundingClientRect: () => ({ top: 100, bottom: 388 }) };
+        reading.markers!.register('hidden', { isConnected: true, parentElement: inner,
+            getBoundingClientRect: () => ({ top: 50, height: 24 }) } as any, 2);
+        reading.markers!.register('painted', { isConnected: true, parentElement: inner,
+            getBoundingClientRect: () => ({ top: 120, height: 24 }) } as any, 2);
+        await reading.capture();
+        expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ anchorId: 'painted', offset: 120 }));
+        expect(reading.markers!.viewportOwner?.key).toBe('clipped-work-session');
+        act(() => renderer.unmount());
+    });
     it('keeps public normal transcripts at the top when automatic latest layout is disabled', async () => {
         const scrollToEnd = vi.fn();
         let reading: ReturnType<typeof useTranscriptReading>;

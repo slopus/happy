@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { TranscriptReadOnlyContext } from '../TranscriptReadOnlyContext';
-import { Text, View, ScrollView, Platform, useWindowDimensions } from 'react-native';
+import { Text, View, ScrollView, Pressable, ActivityIndicator, Platform, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ToolCall, Message } from '@/sync/typesMessage';
 import { CodeView } from '../CodeView';
@@ -10,6 +10,7 @@ import { layout } from '../layout';
 import { useLocalSetting } from '@/sync/storage';
 import { StyleSheet } from 'react-native-unistyles';
 import { t } from '@/text';
+import { useToolPayload } from '@/hooks/useToolPayload';
 import { PermissionFooter } from './PermissionFooter';
 
 interface ToolFullViewProps {
@@ -19,17 +20,31 @@ interface ToolFullViewProps {
     sessionId?: string;
 }
 
-export function ToolFullView({ tool, metadata, messages = [], sessionId }: ToolFullViewProps) {
+export function ToolFullView({ tool: source, metadata, messages = [], sessionId }: ToolFullViewProps) {
+    const { tool, loading, error, retry } = useToolPayload(sessionId, source);
     const readOnly = React.useContext(TranscriptReadOnlyContext) || Boolean(metadata?.continuedBySessionId);
     // Check if there's a specialized content view for this tool
-    const SpecializedFullView = getToolFullViewComponent(tool.name);
+    // Some native specialized views intentionally render compact summaries.
+    // The original-content contract must expose every restored field instead.
+    const SpecializedFullView = source.inputBlob || source.outputBlob ? null : getToolFullViewComponent(tool.name);
     const screenWidth = useWindowDimensions().width;
     const devModeEnabled = (useLocalSetting('devModeEnabled') || __DEV__);
-    console.log('ToolFullView', devModeEnabled);
+    const resultPresent = (tool.result !== undefined && tool.result !== null && tool.result !== '')
+        || Boolean(source.outputBlob && !loading && !error);
+
 
     return (
         <ScrollView style={[styles.container, { paddingHorizontal: screenWidth > 700 ? 16 : 0 }]}>
             <View style={styles.contentWrapper}>
+                {loading ? <View style={styles.originalStatus} accessibilityLiveRegion="polite">
+                    <ActivityIndicator />
+                    <Text style={styles.description}>{t('tools.fullView.originalLoading')}</Text>
+                </View> : error ? <View style={styles.originalStatus} accessibilityLiveRegion="polite">
+                    <Text style={styles.description}>{t('tools.fullView.originalLoadFailed')}</Text>
+                    <Pressable accessibilityRole="button" onPress={retry} style={styles.retryOriginal}>
+                        <Text style={styles.retryOriginalText}>{t('common.retry')}</Text>
+                    </Pressable>
+                </View> : null}
                 {!readOnly && tool.permission && sessionId && tool.name !== 'AskUserQuestion' ? (
                     <View style={styles.permissionFooter}>
                         <PermissionFooter
@@ -71,7 +86,7 @@ export function ToolFullView({ tool, metadata, messages = [], sessionId }: ToolF
                     )}
 
                     {/* Result/Output */}
-                    {tool.state === 'completed' && tool.result && (
+                    {(tool.state === 'completed' || tool.state === 'cancelled') && resultPresent && (
                         <View style={styles.section}>
                             <View style={styles.sectionHeader}>
                                 <Ionicons name="log-out" size={20} color="#34C759" />
@@ -84,20 +99,20 @@ export function ToolFullView({ tool, metadata, messages = [], sessionId }: ToolF
                     )}
 
                     {/* Error Details */}
-                    {tool.state === 'error' && tool.result && (
+                    {tool.state === 'error' && resultPresent && (
                         <View style={styles.section}>
                             <View style={styles.sectionHeader}>
                                 <Ionicons name="close-circle" size={20} color="#FF3B30" />
                                 <Text style={styles.sectionTitle}>{t('tools.fullView.error')}</Text>
                             </View>
                             <View style={styles.errorContainer}>
-                                <Text style={styles.errorText}>{String(tool.result)}</Text>
+                                <Text style={styles.errorText}>{typeof tool.result === 'string' ? tool.result : JSON.stringify(tool.result, null, 2)}</Text>
                             </View>
                         </View>
                     )}
 
                     {/* No Output Message */}
-                    {tool.state === 'completed' && !tool.result && (
+                    {tool.state === 'completed' && !resultPresent && (
                         <View style={styles.section}>
                             <View style={styles.emptyOutputContainer}>
                                 <Ionicons name="checkmark-circle-outline" size={48} color="#34C759" />
@@ -149,6 +164,9 @@ const styles = StyleSheet.create((theme) => ({
         alignSelf: 'center',
         width: '100%',
     },
+    originalStatus: { padding: 12, gap: 8, alignItems: 'flex-start' },
+    retryOriginal: { backgroundColor: theme.colors.surfacePressed, padding: 10, borderRadius: 8 },
+    retryOriginalText: { color: theme.colors.textLink },
     permissionFooter: {
         paddingHorizontal: 4,
         paddingTop: 4,

@@ -43,10 +43,12 @@ export const ToolView = React.memo<ToolViewProps>((props) => {
     const openFile = useOpenSessionFile(sessionId);
     const { theme } = useUnistyles();
 
-    // For file-editing tools, navigate to file route instead of message detail
+    // Inline edits can open the current file. Externalized historical payloads
+    // need message detail so their complete original remains reachable.
     const fileEditTools = ['Edit', 'MultiEdit', 'Write'];
     const isFileEditTool = fileEditTools.includes(tool.name);
-    const filePath = isFileEditTool && typeof tool.input?.file_path === 'string' ? tool.input.file_path : null;
+    const filePath = isFileEditTool && !tool.inputBlob && !tool.outputBlob && typeof tool.input?.file_path === 'string'
+        ? tool.input.file_path : null;
 
     // Create default onPress handler for navigation
     const handlePress = React.useCallback(() => {

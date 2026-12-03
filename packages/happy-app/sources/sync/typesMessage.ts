@@ -1,5 +1,5 @@
 import { AgentEvent } from "./typesRaw";
-import { AsyncQuestion, McpAppPresentationV1, McpAppResultV1 } from '@slopus/happy-wire';
+import { ToolPayloadBlobRef, AsyncQuestion, McpAppPresentationV1, McpAppResultV1 } from '@slopus/happy-wire';
 import { MessageMeta } from "./typesMessageMeta";
 
 export type ToolCall = {
@@ -8,6 +8,8 @@ export type ToolCall = {
     name: string;
     state: 'running' | 'completed' | 'error' | 'cancelled';
     input: any;
+    inputBlob?: ToolPayloadBlobRef;
+    outputBlob?: ToolPayloadBlobRef;
     createdAt: number;
     startedAt: number | null;
     completedAt: number | null;

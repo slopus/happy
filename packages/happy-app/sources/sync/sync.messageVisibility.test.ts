@@ -17,6 +17,7 @@ import { createReducer } from './reducer/reducer';
 import { installPhase2Probe } from './phase2Probe.testSupport';
 import { markSessionCriticalPathAppStage } from './sessionCriticalPathProbeBridge';
 import { normalizeRawMessage, type RawRecord } from './typesRaw';
+import * as rawMessageNormalization from './typesRaw';
 import { apiSocket } from './apiSocket';
 import { sessionTextStream, useSessionTextPreviews } from './sessionTextStream';
 import { clearSessionWarmCache, loadSessionWarmCache, saveSessionWarmLatestPage, saveSessionWarmSnapshots } from './sessionWarmCache';
@@ -1864,9 +1865,37 @@ describe('message visibility synchronization', () => {
             .toEqual([501]);
     });
 
-    it('does not reuse decrypted history across encryption owners or changed ciphertext', async () => {
-        Platform.OS = 'web';
-        const id = 'replay-identity';
+    it.each(['web', 'ios', 'android'] as const)('normalizes only new committed history rows on %s', async platform => {
+        Platform.OS = platform;
+        const id = `normalized-replay-${platform}`;
+        const encryption = installSession(id);
+        const lease = syncForTest.sessionMessageLoadGate.enter(id);
+        const window = (first: number, last: number): HistoryWindow => ({
+            messages: Array.from({ length: last - first + 1 }, (_, i) => apiMessage(first + i)),
+            oldestSeq: first, newestSeq: last, hasMoreOlder: first > 1, hasMoreNewer: false, isAtLatest: true,
+        });
+        const normalize = vi.spyOn(rawMessageNormalization, 'normalizeRawMessage');
+        try {
+            await syncForTest.applyHistoryWindow(id, window(1, 20), syncForTest.sessionMessageLoadGate.begin(lease));
+            expect(normalize).toHaveBeenCalledTimes(20);
+            normalize.mockClear(); encryption.decryptMessages.mockClear();
+            await syncForTest.applyHistoryWindow(id, window(2, 21), syncForTest.sessionMessageLoadGate.begin(lease));
+            expect(normalize).toHaveBeenCalledTimes(1);
+            expect(encryption.decryptMessages.mock.calls.flatMap(([rows]: [ApiMessage[]]) => rows.map(row => row.seq))).toEqual([21]);
+            expect(syncForTest.historyReplayCache.get(id).rows.size).toBe(20);
+            expect(syncForTest.historyReplayCache.get(id).rows.has('message-1')).toBe(false);
+            normalize.mockClear(); encryption.decryptMessages.mockClear();
+            await syncForTest.applyHistoryWindow(id, window(1, 20), syncForTest.sessionMessageLoadGate.begin(lease));
+            expect(normalize).toHaveBeenCalledTimes(1);
+            expect(encryption.decryptMessages.mock.calls.flatMap(([rows]: [ApiMessage[]]) => rows.map(row => row.seq))).toEqual([1]);
+        } finally {
+            normalize.mockRestore();
+        }
+    });
+
+    it.each(['web', 'ios', 'android'] as const)('does not reuse history across encryption owners, release or changed ciphertext on %s', async platform => {
+        Platform.OS = platform;
+        const id = `replay-identity-${platform}`;
         const first = installSession(id);
         const lease = syncForTest.sessionMessageLoadGate.enter(id);
         const window = (cipher: string): HistoryWindow => ({ messages: [apiMessage(1, cipher)],
@@ -1885,11 +1914,11 @@ describe('message visibility synchronization', () => {
         expect(replacement.decryptMessages).toHaveBeenCalledOnce();
     });
 
-    it('keeps the existing projection on capacity deferral without decrypting and advances on explicit continuation', async () => {
+    it.each([{ megabytes: 4, blocked: false }, { megabytes: 16, blocked: true }])('pages an atomic visible row or defers only at the hard ceiling ($megabytes MiB ciphertext)', async ({ megabytes, blocked }) => {
         globalThis.indexedDB = new IDBFactory(); globalThis.IDBKeyRange = IDBKeyRange;
         Platform.OS = 'web'; const encryption = installSession('viewport-capacity');
         const history = await openLocalHistory('server|viewport-capacity');
-        const first = apiMessage(1, 'x'.repeat(4 * 1024 * 1024));
+        const first = apiMessage(1, 'x'.repeat(megabytes * 1024 * 1024));
         await history!.commitPage('viewport-capacity', { direction: 'older', boundary: 2147483647,
             messages: [first, apiMessage(2)], hasMore: false });
         syncForTest.localHistory = history;
@@ -1899,6 +1928,12 @@ describe('message visibility synchronization', () => {
         const before = mocks.state.sessionMessages['viewport-capacity'].messages;
         encryption.decryptMessages.mockClear();
         await syncForTest.loadNewerMessages('viewport-capacity', () => ({ firstSeq: 1, lastSeq: 1 }));
+        if (!blocked) {
+            expect(encryption.decryptMessages.mock.calls.flatMap(([rows]: [ApiMessage[]]) => rows.map(row => row.seq))).toEqual([2]);
+            expect(syncForTest.historyWindows.get('viewport-capacity').messages.map((row: ApiMessage) => row.seq)).toEqual([1, 2]);
+            expect(mocks.state.sessionMessages['viewport-capacity'].newerError).toBeFalsy();
+            return;
+        }
         expect(encryption.decryptMessages).not.toHaveBeenCalled();
         expect(mocks.state.sessionMessages['viewport-capacity'].messages).toBe(before);
         expect(mocks.state.sessionMessages['viewport-capacity'].newerError).toBe('history-window-capacity');

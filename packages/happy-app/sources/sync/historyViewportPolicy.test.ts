@@ -39,3 +39,42 @@ it('uses the remaining capacity instead of requiring room for an entire next pag
     expect(result.oldestSeq).toBe(1);
     expect(result.newestSeq).toBe(5000);
 });
+
+it.each(['older', 'newer'] as const)('keeps an atomic heavy visible turn and advances a %s page without retaining unrelated offscreen rows', direction => {
+    const candidate = window(500);
+    candidate.messages[249].content.c = 'x'.repeat(4 * 1024 * 1024);
+    const result = boundHistoryWindow(candidate, { anchorSeq: direction === 'older' ? 240 : 260, direction,
+        protectedRange: { firstSeq: 240, lastSeq: 260 } });
+    expect(result.oldestSeq).toBe(direction === 'older' ? 140 : 240);
+    expect(result.newestSeq).toBe(direction === 'older' ? 260 : 360);
+    expect(result.messages.filter(row => row.seq >= 240 && row.seq <= 260)).toHaveLength(21);
+    expect(result.messages).toHaveLength(121);
+    expect(historyWindowBytes(result)).toBeGreaterThan(8 * 1024 * 1024);
+    expect(historyWindowBytes(result)).toBeLessThanOrEqual(32 * 1024 * 1024);
+    expect(result).toMatchObject({ hasMoreOlder: true, hasMoreNewer: true, isAtLatest: false });
+});
+
+it.each(['older', 'newer'] as const)('includes an oversized immediate %s neighbor without evicting the visible anchor', direction => {
+    const candidate = window(5);
+    candidate.messages[direction === 'older' ? 1 : 3].content.c = 'x'.repeat(5 * 1024 * 1024);
+    const result = boundHistoryWindow(candidate, { anchorSeq: 3, direction,
+        protectedRange: { firstSeq: 3, lastSeq: 3 } });
+    expect(result.messages.map(row => row.seq)).toEqual(direction === 'older' ? [1, 2, 3] : [3, 4, 5]);
+    expect(historyWindowBytes(result)).toBeLessThanOrEqual(32 * 1024 * 1024);
+});
+
+it('keeps the atomic byte ceiling as an explicit capacity deferral', () => {
+    const candidate = window(5);
+    candidate.messages[2].content.c = 'x'.repeat(16 * 1024 * 1024);
+    expect(() => boundHistoryWindow(candidate, { anchorSeq: 3, direction: 'newer',
+        protectedRange: { firstSeq: 3, lastSeq: 3 } })).toThrow('history-window-capacity');
+});
+
+it('does not apply the atomic allowance to passive compaction', () => {
+    const candidate = window(5);
+    candidate.messages[2].content.c = 'x'.repeat(5 * 1024 * 1024);
+    const result = boundHistoryWindow(candidate, { anchorSeq: 5, compact: true,
+        protectedRange: { firstSeq: 3, lastSeq: 5 } });
+    expect(result.messages.map(row => row.seq)).toEqual([4, 5]);
+    expect(historyWindowBytes(result)).toBeLessThanOrEqual(6 * 1024 * 1024);
+});

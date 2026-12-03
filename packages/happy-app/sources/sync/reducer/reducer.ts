@@ -111,7 +111,7 @@
  */
 
 import { Message, ToolCall } from "../typesMessage";
-import { AsyncQuestion, McpAppResultV1 } from '@slopus/happy-wire';
+import { ToolPayloadBlobRef, AsyncQuestion, McpAppResultV1 } from '@slopus/happy-wire';
 import { AgentEvent, NormalizedMessage, UsageData } from "../typesRaw";
 import { createTracer, traceMessages, TracerState } from "./reducerTracer";
 import { AgentState, TodoItem, TodoItemsSchema } from "../storageTypes";
@@ -148,6 +148,7 @@ type StoredPermission = {
 };
 
 type PendingToolResult = {
+    outputBlob?: ToolPayloadBlobRef;
     content: unknown;
     isError: boolean;
     status?: 'completed' | 'failed' | 'cancelled';
@@ -343,6 +344,7 @@ function applyToolResultToMessage(
 
     message.tool.state = resultToolState(result);
     message.tool.result = result.content;
+    message.tool.outputBlob = result.outputBlob;
     message.tool.failure = result.failure;
     message.tool.mcpAppResult = result.status === 'cancelled' ? undefined : result.mcpAppResult;
     message.tool.cancellationReason = result.status === 'cancelled'
@@ -554,6 +556,12 @@ export function reducer(state: ReducerState, messages: NormalizedMessage[], agen
                     if (message?.tool && !message.tool.permission) {
                         if (ENABLE_LOGGING) {
                             console.log(`[REDUCER] Updating existing tool ${permId} with permission`);
+                        }
+                        // Permission actions must use the execution host's full
+                        // arguments, never an attachment's transcript preview.
+                        if (message.tool.inputBlob) {
+                            message.tool.input = request.arguments;
+                            message.tool.inputBlob = undefined;
                         }
                         message.tool.permission = {
                             id: permId,
@@ -880,7 +888,10 @@ export function reducer(state: ReducerState, messages: NormalizedMessage[], agen
                             // ordinary tool patches, a terminal event must remove fields such as
                             // a previously-ready public URL rather than retain stale input.
                             const isInteractivePreview = c.name === 'interactive-preview';
-                            message.tool.input = isInteractivePreview ? c.input : mergeToolInputs(message.tool.input, c.input);
+                            const pendingArguments = c.inputBlob && state.permissions.get(c.id)?.status === 'pending'
+                                ? state.permissions.get(c.id)!.arguments : undefined;
+                            message.tool.inputBlob = pendingArguments === undefined ? c.inputBlob : undefined;
+                            message.tool.input = pendingArguments ?? (isInteractivePreview ? c.input : mergeToolInputs(message.tool.input, c.input));
                             message.tool.description = c.description;
                             message.tool.mcpApp = c.mcpApp;
                             message.tool.startedAt = msg.createdAt;
@@ -917,7 +928,9 @@ export function reducer(state: ReducerState, messages: NormalizedMessage[], agen
                             callId: c.id,
                             name: c.name,
                             state: initialState,
-                            input: isInteractivePreview ? c.input : permission ? mergeToolInputs(permission.arguments, c.input) : c.input,
+                            inputBlob: c.inputBlob && permission?.status === 'pending' ? undefined : c.inputBlob,
+                            input: c.inputBlob && permission?.status === 'pending' ? permission.arguments
+                                : isInteractivePreview ? c.input : permission ? mergeToolInputs(permission.arguments, c.input) : c.input,
                             createdAt: permission ? permission.createdAt : msg.createdAt,  // Use permission timestamp if available
                             startedAt: msg.createdAt,
                             completedAt: initialState === 'running' ? null : msg.createdAt,
@@ -985,6 +998,7 @@ export function reducer(state: ReducerState, messages: NormalizedMessage[], agen
                 if (c.type === 'tool-result') {
                     const pendingResult: PendingToolResult = {
                         content: c.content,
+                        outputBlob: c.outputBlob,
                         isError: c.is_error,
                         status: c.status,
                         failure: c.failure,
@@ -1091,6 +1105,7 @@ export function reducer(state: ReducerState, messages: NormalizedMessage[], agen
                         callId: c.id,
                         name: c.name,
                         state: 'running' as const,
+                        inputBlob: c.inputBlob,
                         input: c.input,
                         createdAt: msg.createdAt,
                         startedAt: null,
@@ -1105,6 +1120,10 @@ export function reducer(state: ReducerState, messages: NormalizedMessage[], agen
                         const permissionMessage = state.messages.get(existingPermissionMessageId);
                         if (permissionMessage?.tool?.permission) {
                             toolCall.permission = { ...permissionMessage.tool.permission };
+                            if (toolCall.inputBlob && toolCall.permission.status === 'pending') {
+                                toolCall.input = permissionMessage.tool.input;
+                                toolCall.inputBlob = undefined;
+                            }
                             // Update the permission message to show it's running
                             if (permissionMessage.tool.state !== 'completed' && permissionMessage.tool.state !== 'error') {
                                 permissionMessage.tool.state = 'running';
@@ -1148,6 +1167,7 @@ export function reducer(state: ReducerState, messages: NormalizedMessage[], agen
                     // Process tool result in sidechain - update BOTH messages
                     const sidechainResult: PendingToolResult = {
                         content: c.content,
+                        outputBlob: c.outputBlob,
                         isError: c.is_error,
                         status: c.status,
                         failure: c.failure,

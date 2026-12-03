@@ -2580,6 +2580,8 @@ failedContinueTask: "Continue unfinished task",
 
     tools: {
         fullView: {
+            originalLoading: 'Loading full tool content…',
+            originalLoadFailed: 'Full content could not be loaded. The preview is shown. Retry to load the original.',
             description: 'Description',
             inputParams: 'Input Parameters',
             output: 'Output',

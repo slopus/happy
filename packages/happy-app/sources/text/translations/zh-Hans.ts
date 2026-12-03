@@ -2423,6 +2423,8 @@ failedContinueTask: "继续未完成的任务",
 
     tools: {
         fullView: {
+            originalLoading: '正在读取完整工具内容…',
+            originalLoadFailed: '完整内容读取失败，当前显示预览。请重试。',
             description: '描述',
             inputParams: '输入参数',
             output: '输出',

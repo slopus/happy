@@ -13,6 +13,7 @@ import {
     groupToolCallsForDisplay,
 } from '@/hooks/useGroupedMessages';
 import { MessageView } from './MessageView';
+import { WorkGroupViewport, useWorkGroupViewportIdentity } from './WorkGroupViewport';
 import { TranscriptGroupExpansionContext, TranscriptReadingMarker } from './transcriptReading';
 import { Metadata } from '@/sync/storageTypes';
 import { layout } from './layout';
@@ -41,6 +42,7 @@ interface ToolGroupViewProps {
 export const ToolGroupView = React.memo<ToolGroupViewProps>((props) => {
     const readingWidth = useDesktopReadingWidth();
     const { group, metadata, sessionId, expanded, onToggle, nested, hideSingleToolChildren } = props;
+    const viewportIdentity = useWorkGroupViewportIdentity(sessionId);
     const router = useRouter();
     const openFile = useOpenSessionFile(sessionId);
     const summary = React.useMemo(() => generateGroupSummary(group.messages), [group.messages]);
@@ -54,7 +56,8 @@ export const ToolGroupView = React.memo<ToolGroupViewProps>((props) => {
             onToggle();
             return;
         }
-        const filePath = isFileEditTool(singleToolMessage.tool.name) && typeof singleToolMessage.tool.input?.file_path === 'string'
+        const filePath = isFileEditTool(singleToolMessage.tool.name) && !singleToolMessage.tool.inputBlob && !singleToolMessage.tool.outputBlob
+            && typeof singleToolMessage.tool.input?.file_path === 'string'
             ? singleToolMessage.tool.input.file_path
             : null;
         if (filePath) {
@@ -84,11 +87,13 @@ export const ToolGroupView = React.memo<ToolGroupViewProps>((props) => {
                 category={summaryCategory}
                 showChevron
             />
-            <ConversationActivityStrip messages={group.messages} />
+            <ConversationActivityStrip messages={group.messages} viewportStateKeys={viewportIdentity.stateKeys('tool-activities', group.messages)}
+                viewportOwnerKey={viewportIdentity.ownerKey} />
             {expanded && !suppressChildren && (
-                <View style={styles.content}>
-                    {group.messages.map(renderGroupMessage)}
-                </View>
+                <WorkGroupViewport style={styles.content} items={group.messages} getKey={message => viewportIdentity.keyFor(message.id)}
+                    getReadingMessageIds={message => [message.id]}
+                    stateKeys={viewportIdentity.stateKeys('tools', group.messages)} measurementScope={viewportIdentity.ownerKey}
+                    renderItem={renderGroupMessage} accessibilityLabel={summary} testID="conversation-tool-group-content" />
             )}
         </View>
     );
@@ -120,6 +125,7 @@ export const AgentWorkGroupView = React.memo<AgentWorkGroupViewProps>((props) =>
     const readingWidth = useDesktopReadingWidth();
     const durableExpansion = React.useContext(TranscriptGroupExpansionContext);
     const { group, metadata, sessionId, expanded, onToggle } = props;
+    const viewportIdentity = useWorkGroupViewportIdentity(sessionId);
     const summaryCategory = React.useMemo(() => getGroupSummaryCategory(group.messages), [group.messages]);
     const runningElapsedSeconds = useElapsedTime(group.completedAt === null ? group.startedAt : null);
     const durationMs = group.completedAt === null
@@ -235,12 +241,15 @@ export const AgentWorkGroupView = React.memo<AgentWorkGroupViewProps>((props) =>
                     onPress={onToggle}
                     category={summaryCategory}
                 />
-                <ConversationActivityStrip messages={group.messages} />
+                <ConversationActivityStrip messages={group.messages} viewportStateKeys={viewportIdentity.stateKeys('work-activities', group.messages)}
+                    viewportOwnerKey={viewportIdentity.ownerKey} />
                 {expanded && (
                     <ConversationActivitySuppressedContext.Provider value>
-                        <View style={styles.content}>
-                            {nestedItems.map(renderNestedItem)}
-                        </View>
+                        <WorkGroupViewport style={styles.content} items={nestedItems} getKey={item => JSON.stringify([item.type,
+                            viewportIdentity.keyFor(item.type === 'message' ? item.message.id : item.messages[0]?.id ?? item.id)])}
+                            getReadingMessageIds={item => item.type === 'message' ? [item.message.id] : item.messages.map(message => message.id)}
+                            stateKeys={viewportIdentity.stateKeys('work', group.messages)} measurementScope={viewportIdentity.ownerKey}
+                            renderItem={renderNestedItem} accessibilityLabel={label} testID="conversation-agent-work-content" />
                     </ConversationActivitySuppressedContext.Provider>
                 )}
             </View>
@@ -362,7 +371,7 @@ function ToolSummaryRow(props: {
     const category = getToolSummaryCategory(getEffectiveToolName(tool));
     const detail = getToolSummaryDetail(tool);
     const title = getToolRowTitle(category, tool.name);
-    const filePath = isFileEditTool(tool.name) && typeof tool.input?.file_path === 'string'
+    const filePath = isFileEditTool(tool.name) && !tool.inputBlob && !tool.outputBlob && typeof tool.input?.file_path === 'string'
         ? tool.input.file_path
         : null;
     const isPressable = Boolean(props.sessionId);

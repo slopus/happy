@@ -233,26 +233,39 @@ export async function downloadEncryptedAttachment(
     credentials: AuthCredentials,
     sessionId: string,
     ref: string,
+    options: { timeoutMs?: number; maxBytes?: number } = {},
 ): Promise<Uint8Array> {
     const context = captureAttachmentContext(credentials, sessionId);
-    const key = JSON.stringify([context.key, ref]);
+    const key = JSON.stringify([context.key, ref, options.timeoutMs ?? null, options.maxBytes ?? null]);
     const existing = encryptedDownloadInFlight.get(key);
     if (existing) return existing;
     const download = (async () => {
         await context.assertCurrent();
         const cached = await context.history?.readAttachment(sessionId, ref);
-        if (cached) { await context.assertCurrent(); return cached; }
+        const checkSize = (size: number) => {
+            if (options.maxBytes !== undefined && size > options.maxBytes) throw new Error('Attachment size mismatch');
+        };
+        if (cached) { checkSize(cached.byteLength); await context.assertCurrent(); return cached; }
         const source = await requestDownloadSourceAt(context, sessionId, ref);
         await context.assertCurrent();
-        let blobRes: Response;
-        try {
-            blobRes = await fetch(source.uri, { headers: source.headers });
-        } catch (err) {
-            const message = err instanceof Error ? err.message : String(err);
-            throw new Error(`Attachment download network error from ${source.uri}: ${message}`);
-        }
-        if (!blobRes.ok) throw new Error(`Attachment download failed: ${blobRes.status} ${blobRes.statusText} from ${source.uri}`);
-        const bytes = new Uint8Array(await blobRes.arrayBuffer());
+        const transfer = async (signal?: AbortSignal) => {
+            let blobRes: Response;
+            try {
+                blobRes = await fetch(source.uri, { headers: source.headers, ...(signal ? { signal } : {}) });
+            } catch {
+                throw new Error('Attachment download network error');
+            }
+            if (!blobRes.ok) throw new Error(`Attachment download failed: ${blobRes.status}`);
+            const declared = blobRes.headers.get('content-length');
+            if (declared) checkSize(Number(declared));
+            const bytes = new Uint8Array(await blobRes.arrayBuffer());
+            checkSize(bytes.byteLength);
+            return bytes;
+        };
+        // Only explicitly bounded consumers opt in. This single deadline covers
+        // both headers and body and releases the shared waiter on failure.
+        const bytes = options.timeoutMs === undefined ? await transfer()
+            : await withAttachmentDeadline(transfer, options.timeoutMs);
         await context.assertCurrent();
         if (context.history) await context.history.writeAttachment(sessionId, ref, bytes, context.fence!);
         await context.assertCurrent();

@@ -765,6 +765,83 @@ describe('ApiSessionClient v3 messages API migration', () => {
         });
     });
 
+    it.each(['legacy', 'dataKey'] as const)('uploads encrypted tool originals (%s) before publishing their refs and preserves following message order across retries', async variant => {
+        session.encryptionVariant = variant;
+        const client = new ApiSessionClient('fake-token', session);
+        let releaseUpload!: () => void;
+        const uploaded = new Promise<void>(resolve => { releaseUpload = resolve; });
+        const original = { stdout: 'private output 🙂'.repeat(2000), stderr: '', exitCode: 0 };
+        let messagePosts = 0;
+        mockAxiosPost.mockImplementation(async (url: string) => {
+            if (url.endsWith('/request-upload')) return { data: { ref: `sessions/${session.id}/attachments/tool.enc`, uploadUrl: 'https://server.test/upload', method: 'PUT' } };
+            messagePosts++;
+            if (messagePosts === 2) throw new Error('one failed acknowledgement');
+            return { data: { messages: [] } };
+        });
+        mockAxiosPut.mockImplementation(async () => { await uploaded; return { status: 200 }; });
+        client.sendSessionProtocolMessage({ id: 'tool-start', time: 1, role: 'agent', ev: { t: 'tool-call-start', call: 'large', name: 'Bash', title: 'run', description: 'run', args: { command: 'example' } } });
+        await client.flushOutboxAndAwait();
+        client.sendSessionProtocolMessage({ id: 'tool-end', time: 2, role: 'agent', ev: { t: 'tool-call-end', call: 'large', output: original } });
+        await waitForCheck(() => expect(mockAxiosPut).toHaveBeenCalledTimes(1));
+        client.sendSessionProtocolMessage({ id: 'following-text', time: 3, role: 'agent', ev: { t: 'text', text: 'done' } });
+        expect(mockAxiosPost.mock.calls.filter(([url]) => String(url).includes('/messages'))).toHaveLength(1);
+        const encrypted = mockAxiosPut.mock.calls[0][1] as Uint8Array;
+        expect(Buffer.from(encrypted).toString()).not.toContain('private output');
+        const decoded = decryptBlob(encrypted, await client.getBlobKey());
+        expect(decoded).not.toBeNull();
+        expect(JSON.parse(Buffer.from(decoded!).toString('utf8'))).toEqual(original);
+        releaseUpload();
+        await client.flushOutboxAndAwait();
+        const posts = mockAxiosPost.mock.calls.filter(([url]) => String(url).includes('/messages'));
+        expect(posts[2][1].messages[0]).toEqual(posts[1][1].messages[0]);
+        const messages = [posts[0], ...posts.slice(2)].flatMap(([, payload]) => payload.messages.map((row: { content: string }) => decrypt(session.encryptionKey, session.encryptionVariant, decodeBase64(row.content))));
+        expect(messages.map(message => message.content.id)).toEqual(['tool-start', 'tool-end', 'following-text']);
+        expect(messages[1].content.ev.outputBlob.ref).toBe(`sessions/${session.id}/attachments/tool.enc`);
+        expect(mockAxiosPut).toHaveBeenCalledTimes(1);
+        await client.close();
+    });
+
+    it('snapshots mutable live tool arguments and envelope identity before async preparation', async () => {
+        const client = new ApiSessionClient('fake-token', session);
+        mockAxiosPost.mockResolvedValue({ data: { messages: [] } });
+        const envelope = { id: 'original-id', time: 1, role: 'agent' as const, turn: 'turn', ev: {
+            t: 'tool-call-start' as const, call: 'call', name: 'Bash', title: 'run', description: 'run', args: { command: 'original command', nested: { path: '/original/path' } },
+        } };
+        client.sendSessionProtocolMessage(envelope);
+        envelope.id = 'mutated-id';
+        envelope.ev.args.command = 'mutated command';
+        envelope.ev.args.nested.path = '/mutated/path';
+        await client.flushOutboxAndAwait();
+        const rows = mockAxiosPost.mock.calls.flatMap(([, payload]) => payload.messages ?? []);
+        expect(rows).toHaveLength(1);
+        const message = decrypt(session.encryptionKey, session.encryptionVariant, decodeBase64(rows[0].content));
+        expect(message.content.id).toBe('original-id');
+        expect(message.content.ev.args).toEqual({ command: 'original command', nested: { path: '/original/path' } });
+        await client.close();
+    });
+
+    it('snapshots reconstructed history array and nested arguments before waiting for its outbox lock', async () => {
+        const client = new ApiSessionClient('fake-token', session);
+        mockAxiosPost.mockResolvedValue({ data: { messages: [] } });
+        const envelope = { id: 'history-original', time: 1, role: 'agent' as const, turn: 'turn', ev: {
+            t: 'tool-call-start' as const, call: 'call', name: 'Bash', title: 'run', description: 'run', args: { command: 'history original', nested: { path: '/history/original' } },
+        } };
+        const envelopes = [envelope];
+        const delivered = client.sendSessionProtocolHistoryAndAwait(envelopes);
+        envelope.id = 'history-mutated';
+        envelope.ev.args.command = 'history mutated';
+        envelope.ev.args.nested.path = '/history/mutated';
+        envelopes.push({ ...envelope, id: 'injected-after-send' });
+        await delivered;
+        const rows = mockAxiosPost.mock.calls.flatMap(([, payload]) => payload.messages ?? []);
+        expect(rows).toHaveLength(1);
+        expect(rows[0].localId).toBe('session-envelope:history-original');
+        const message = decrypt(session.encryptionKey, session.encryptionVariant, decodeBase64(rows[0].content));
+        expect(message.content.id).toBe('history-original');
+        expect(message.content.ev.args).toEqual({ command: 'history original', nested: { path: '/history/original' } });
+        await client.close();
+    });
+
     it('rejects strict outbox flush when delivery is not acknowledged', async () => {
         const client = new ApiSessionClient('fake-token', session);
         mockAxiosPost.mockImplementationOnce(() => new Promise(() => {}));

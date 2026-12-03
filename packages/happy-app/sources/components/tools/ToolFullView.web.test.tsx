@@ -7,7 +7,8 @@ import { ToolFullView } from './ToolFullView.web';
 import { TranscriptReadOnlyContext } from '../TranscriptReadOnlyContext';
 import type { ToolCall } from '@/sync/typesMessage';
 
-const fixture = vi.hoisted(() => ({ dev: false, specialized: null as any }));
+const fixture = vi.hoisted(() => ({ dev: false, specialized: null as any, hydrated: null as any, loading: false, error: false, retry: vi.fn() }));
+vi.mock('@/hooks/useToolPayload', () => ({ useToolPayload: (_id: string, tool: ToolCall) => ({ tool: fixture.hydrated ?? tool, loading: fixture.loading, error: fixture.error, retry: fixture.retry }) }));
 vi.mock('react-native', () => ({ Text: 'Text', View: 'View', ScrollView: 'ScrollView', Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator',
     Platform: { select: (values: Record<string, unknown>) => values.default ?? values.android }, StyleSheet: { create: (styles: unknown) => styles } }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
@@ -34,7 +35,7 @@ const button = (testID: string) => renderer.root.findAllByType('Pressable').find
 beforeEach(() => {
     (globalThis as any).__DEV__ = false;
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-    fixture.dev = false; fixture.specialized = null;
+    fixture.dev = false; fixture.specialized = null; fixture.hydrated = null; fixture.loading = false; fixture.error = false; fixture.retry.mockClear();
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => { act(() => renderer?.unmount()); errorSpy.mockRestore(); });
@@ -128,3 +129,33 @@ describe('web tool details', () => {
 });
 
 function TextProbe(_props: any) { return null; }
+
+it('hydrates full originals on Web even when the normal specialized view shows only a summary', () => {
+    const ref = { version: 1 as const, encoding: 'json' as const, ref: 'sessions/original/attachments/x.enc', sha256: 'a'.repeat(64), byteLength: 9000 };
+    const tool = { ...base, name: 'SomeTool', outputBlob: ref, result: 'preview' };
+    fixture.hydrated = { ...tool, result: 'unique full original output' };
+    fixture.specialized = () => <TextProbe />;
+    render(tool);
+    expect(codes()).toContain('unique full original output');
+    expect(renderer.root.findAllByType(TextProbe)).toHaveLength(0);
+});
+it('shows original loading and an explicit retry while retaining preview', () => {
+    fixture.loading = true;
+    render({ ...base, result: 'preview' });
+    expect(JSON.stringify(renderer.toJSON())).toContain('tools.fullView.originalLoading');
+    fixture.loading = false; fixture.error = true;
+    act(() => renderer.update(<ToolFullView tool={{ ...base, result: 'preview' }} sessionId="original" />));
+    expect(JSON.stringify(renderer.toJSON())).toContain('tools.fullView.originalLoadFailed');
+    act(() => button('tool-original-retry').props.onPress());
+    expect(fixture.retry).toHaveBeenCalledOnce();
+    expect(codes()).toContain('preview');
+});
+
+it('shows every hydrated terminal result field rather than only stdout and stderr', () => {
+    const ref = { version: 1 as const, encoding: 'json' as const, ref: 'sessions/original/attachments/x.enc', sha256: 'a'.repeat(64), byteLength: 9000 };
+    const tool = { ...base, name: 'CodexBash', outputBlob: ref, result: { stdout: '', stderr: '', aggregatedOutput: 'preview' } };
+    fixture.hydrated = { ...tool, result: { stdout: '', stderr: '', aggregatedOutput: 'unique complete aggregate', exitCode: 17, extra: { original: 'metadata' } } };
+    render(tool);
+    const original = codes().map((value: string) => { try { return JSON.parse(value); } catch { return null; } }).find((value: any) => value?.aggregatedOutput);
+    expect(original).toEqual(fixture.hydrated.result);
+});

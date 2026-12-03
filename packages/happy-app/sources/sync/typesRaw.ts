@@ -1,6 +1,8 @@
 import * as z from 'zod';
 import { isCuid } from '@paralleldrive/cuid2';
 import {
+    ToolPayloadBlobRefSchema,
+    type ToolPayloadBlobRef,
     type McpAppPresentationV1,
     type McpAppResultV1,
     sessionToolCallEndEventSchema,
@@ -186,12 +188,14 @@ const rawToolUseContentSchema = z.object({
     id: z.string(),
     name: z.string(),
     input: z.any(),
+    inputBlob: ToolPayloadBlobRefSchema.optional().catch(undefined),
 }).passthrough();  // ROBUST: Accept unknown fields preserved by transform
 export type RawToolUseContent = z.infer<typeof rawToolUseContentSchema>;
 
 const rawToolResultContentSchema = z.object({
     type: z.literal('tool_result'),
     tool_use_id: z.string(),
+    outputBlob: ToolPayloadBlobRefSchema.optional().catch(undefined),
     content: z.union([z.array(z.object({ type: z.literal('text'), text: z.string() })), z.string()]),
     is_error: z.boolean().optional(),
     permissions: z.object({
@@ -235,6 +239,7 @@ const rawHyphenatedToolCallSchema = z.object({
     id: z.string().optional(), // Some messages have both
     name: z.string(),
     input: z.any(),
+    inputBlob: ToolPayloadBlobRefSchema.optional().catch(undefined),
 }).passthrough();  // ROBUST: Accept and preserve unknown fields
 type RawHyphenatedToolCall = z.infer<typeof rawHyphenatedToolCallSchema>;
 
@@ -248,6 +253,7 @@ const rawHyphenatedToolResultSchema = z.object({
     callId: z.string(),
     tool_use_id: z.string().optional(), // Some messages have both
     output: z.any(),
+    outputBlob: ToolPayloadBlobRefSchema.optional().catch(undefined),
     content: z.any().optional(), // Some messages have both
     is_error: z.boolean().optional(),
 }).passthrough();  // ROBUST: Accept and preserve unknown fields
@@ -341,6 +347,7 @@ const rawAgentRecordSchema = z.discriminatedUnion('type', [z.object({
             type: z.literal('tool-call'),
             callId: z.string(),
             input: z.any(),
+            inputBlob: ToolPayloadBlobRefSchema.optional().catch(undefined),
             name: z.string(),
             id: z.string()
         }),
@@ -348,6 +355,7 @@ const rawAgentRecordSchema = z.discriminatedUnion('type', [z.object({
             type: z.literal('tool-call-result'),
             callId: z.string(),
             output: z.any(),
+            outputBlob: ToolPayloadBlobRefSchema.optional().catch(undefined),
             id: z.string()
         })
     ])
@@ -368,6 +376,7 @@ const rawAgentRecordSchema = z.discriminatedUnion('type', [z.object({
             type: z.literal('tool-call'),
             callId: z.string(),
             input: z.any(),
+            inputBlob: ToolPayloadBlobRefSchema.optional().catch(undefined),
             name: z.string(),
             id: z.string()
         }),
@@ -375,6 +384,7 @@ const rawAgentRecordSchema = z.discriminatedUnion('type', [z.object({
             type: z.literal('tool-result'),
             callId: z.string(),
             output: z.any(),
+            outputBlob: ToolPayloadBlobRefSchema.optional().catch(undefined),
             id: z.string(),
             isError: z.boolean().optional()
         }),
@@ -383,6 +393,7 @@ const rawAgentRecordSchema = z.discriminatedUnion('type', [z.object({
             type: z.literal('tool-call-result'),
             callId: z.string(),
             output: z.any(),
+            outputBlob: ToolPayloadBlobRefSchema.optional().catch(undefined),
             id: z.string()
         }),
         // File operations
@@ -399,6 +410,7 @@ const rawAgentRecordSchema = z.discriminatedUnion('type', [z.object({
         z.object({
             type: z.literal('terminal-output'),
             data: z.string(),
+            outputBlob: ToolPayloadBlobRefSchema.optional().catch(undefined),
             callId: z.string()
         }),
         // Task lifecycle events
@@ -524,6 +536,7 @@ type NormalizedAgentContent =
         id: string;
         name: string;
         input: any;
+        inputBlob?: ToolPayloadBlobRef;
         description: string | null;
         mcpApp?: McpAppPresentationV1;
         uuid: string;
@@ -532,6 +545,7 @@ type NormalizedAgentContent =
         type: 'tool-result'
         tool_use_id: string;
         content: any;
+        outputBlob?: ToolPayloadBlobRef;
         is_error: boolean;
         status?: 'completed' | 'failed' | 'cancelled';
         exitCode?: number;
@@ -751,6 +765,7 @@ function normalizeSessionEnvelope(
                 id: envelope.ev.call,
                 name: envelope.ev.name || 'unknown',
                 input: envelope.ev.args,
+                ...(envelope.ev.argsBlob ? { inputBlob: envelope.ev.argsBlob } : {}),
                 description: envelope.ev.description,
                 ...(envelope.ev.mcpApp ? { mcpApp: envelope.ev.mcpApp } : {}),
                 uuid: contentUUID,
@@ -773,6 +788,7 @@ function normalizeSessionEnvelope(
             content: [{
                 type: 'tool-result',
                 tool_use_id: envelope.ev.call,
+                ...(envelope.ev.outputBlob ? { outputBlob: envelope.ev.outputBlob } : {}),
                 content: Object.hasOwn(envelope.ev, 'output') ? envelope.ev.output : envelope.ev.error?.detail ?? envelope.ev.error?.summary ?? null,
                 is_error: status === 'failed',
                 ...(envelope.ev.exitCode === undefined ? {} : { exitCode: envelope.ev.exitCode }),
@@ -1099,6 +1115,7 @@ export function normalizeRawMessage(id: string, localId: string | null, createdA
                         id: raw.content.data.callId,
                         name: raw.content.data.name || 'unknown',
                         input: raw.content.data.input,
+                        ...(raw.content.data.inputBlob ? { inputBlob: raw.content.data.inputBlob } : {}),
                         description: null,
                         uuid: raw.content.data.id,
                         parentUUID: null
@@ -1118,6 +1135,7 @@ export function normalizeRawMessage(id: string, localId: string | null, createdA
                         type: 'tool-result',
                         tool_use_id: raw.content.data.callId,
                         content: raw.content.data.output,
+                        ...(raw.content.data.outputBlob ? { outputBlob: raw.content.data.outputBlob } : {}),
                         is_error: false,
                         uuid: raw.content.data.id,
                         parentUUID: null
@@ -1175,6 +1193,7 @@ export function normalizeRawMessage(id: string, localId: string | null, createdA
                         id: raw.content.data.callId,
                         name: raw.content.data.name || 'unknown',
                         input: raw.content.data.input,
+                        ...(raw.content.data.inputBlob ? { inputBlob: raw.content.data.inputBlob } : {}),
                         description: null,
                         uuid: raw.content.data.id,
                         parentUUID: null
@@ -1193,6 +1212,7 @@ export function normalizeRawMessage(id: string, localId: string | null, createdA
                         type: 'tool-result',
                         tool_use_id: raw.content.data.callId,
                         content: raw.content.data.output,
+                        ...(raw.content.data.outputBlob ? { outputBlob: raw.content.data.outputBlob } : {}),
                         is_error: raw.content.data.isError ?? false,
                         uuid: raw.content.data.id,
                         parentUUID: null
@@ -1212,6 +1232,7 @@ export function normalizeRawMessage(id: string, localId: string | null, createdA
                         type: 'tool-result',
                         tool_use_id: raw.content.data.callId,
                         content: raw.content.data.output,
+                        ...(raw.content.data.outputBlob ? { outputBlob: raw.content.data.outputBlob } : {}),
                         is_error: false,
                         uuid: raw.content.data.id,
                         parentUUID: null
@@ -1273,6 +1294,7 @@ export function normalizeRawMessage(id: string, localId: string | null, createdA
                         type: 'tool-result',
                         tool_use_id: raw.content.data.callId,
                         content: raw.content.data.data,
+                        ...(raw.content.data.outputBlob ? { outputBlob: raw.content.data.outputBlob } : {}),
                         is_error: false,
                         uuid: id,
                         parentUUID: null

@@ -14,6 +14,7 @@ import { CommandView } from '../CommandView';
 import { TranscriptReadOnlyContext } from '../TranscriptReadOnlyContext';
 import { PermissionFooter } from './PermissionFooter';
 import { getToolFullViewComponent } from './views/_all';
+import { useToolPayload } from '@/hooks/useToolPayload';
 import { ToolDetailContentSizeContext } from './ToolDetailLayout';
 
 interface ToolFullViewProps {
@@ -27,7 +28,8 @@ const hasValue = (value: unknown) => value !== undefined && value !== null && va
 const formatValue = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 
 /** Web detail bodies live inside the existing desktop navigation dialog. */
-export function ToolFullView({ tool: originalTool, metadata, messages = [], sessionId }: ToolFullViewProps) {
+export function ToolFullView({ tool: source, metadata, messages = [], sessionId }: ToolFullViewProps) {
+    const { tool: originalTool, loading, error, retry } = useToolPayload(sessionId, source);
     const { theme } = useUnistyles();
     const reportContentSize = React.useContext(ToolDetailContentSizeContext);
     const contentHeight = React.useRef(0);
@@ -44,12 +46,12 @@ export function ToolFullView({ tool: originalTool, metadata, messages = [], sess
     const effectiveName = getEffectiveToolName(originalTool);
     const tool = effectiveName === originalTool.name ? originalTool : { ...originalTool, name: effectiveName };
     const command = getTerminalToolCommand(tool);
-    const SpecializedFullView = command ? null : getToolFullViewComponent(tool.name);
+    const SpecializedFullView = command || source.inputBlob || source.outputBlob ? null : getToolFullViewComponent(tool.name);
     const pendingPermission = tool.state === 'running' && tool.permission?.status === 'pending';
     const summary = typeof tool.input?.toolSummary === 'string' && tool.input.toolSummary.trim()
         ? tool.input.toolSummary.trim() : tool.description;
-    const resultPresent = hasValue(tool.result);
-    const terminalStreams = command && tool.result && typeof tool.result === 'object'
+    const resultPresent = (Boolean(source.outputBlob) && !loading && !error) || hasValue(tool.result);
+    const terminalStreams = !source.outputBlob && command && tool.result && typeof tool.result === 'object'
         && (typeof tool.result.stdout === 'string' || typeof tool.result.stderr === 'string')
         ? { stdout: typeof tool.result.stdout === 'string' ? tool.result.stdout : null,
             stderr: typeof tool.result.stderr === 'string' ? tool.result.stderr : null } : null;
@@ -65,6 +67,16 @@ export function ToolFullView({ tool: originalTool, metadata, messages = [], sess
         : tool.state === 'error' ? theme.colors.textDestructive : theme.colors.textSecondary;
 
     return <ScrollView style={styles.container} contentContainerStyle={styles.content} onContentSizeChange={onContentSizeChange} testID="tool-detail-body">
+        {loading ? <View style={styles.originalStatus} accessibilityLiveRegion="polite">
+            <ActivityIndicator size="small" color={theme.colors.accent} />
+            <Text style={styles.secondary}>{t('tools.fullView.originalLoading')}</Text>
+        </View> : error ? <View style={styles.originalStatus} accessibilityLiveRegion="polite">
+            <Text style={styles.secondary}>{t('tools.fullView.originalLoadFailed')}</Text>
+            <Pressable accessibilityRole="button" onPress={retry} testID="tool-original-retry"
+                style={({ pressed }) => [styles.disclosureButton, pressed && styles.pressed]}>
+                <Text style={styles.retryText}>{t('common.retry')}</Text>
+            </Pressable>
+        </View> : null}
         <View style={styles.status} accessibilityLiveRegion="polite">
             {tool.state === 'running' && !pendingPermission
                 ? <ActivityIndicator size="small" color={theme.colors.accent} />
@@ -140,6 +152,8 @@ const styles = StyleSheet.create(theme => ({
     statusText: { ...Typography.default('semiBold'), fontSize: 13, lineHeight: 20, color: theme.colors.text },
     secondary: { ...Typography.default(), fontSize: 13, lineHeight: 20, color: theme.colors.textSecondary },
     description: { ...Typography.default(), fontSize: 14, lineHeight: 21, color: theme.colors.textSecondary },
+    originalStatus: { gap: 8, alignItems: 'flex-start' },
+    retryText: { ...Typography.default(), fontSize: 13, color: theme.colors.textLink },
     section: { gap: 8, minWidth: 0 },
     sectionTitle: { ...Typography.default('semiBold'), fontSize: 13, lineHeight: 20, color: theme.colors.text },
     sectionFullWidth: { marginBottom: 16 },

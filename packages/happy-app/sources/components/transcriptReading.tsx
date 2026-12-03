@@ -2,6 +2,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 import type { DisplayItem } from '@/hooks/useGroupedMessages';
 import type { ReadingState } from '@/sync/localHistoryStore';
+import { visibleTranscriptBounds } from './transcriptVisibleBounds';
 
 export type TranscriptReadingAdapter = {
     key: string;
@@ -76,7 +77,11 @@ export function handleTranscriptWebWheel(
 }
 
 type Measurable = { measureInWindow?: (callback: (x: number, y: number, width: number, height: number) => void) => void };
-type Markers = { register: (id: string, node: Measurable, depth: number) => () => void; layout: () => void };
+type Markers = { register: (id: string, node: Measurable, depth: number) => () => void; layout: () => void;
+    viewportOwner?: Pick<TranscriptReadingAdapter, 'key' | 'wireId' | 'blockKey'>;
+    registerViewport?: (reveal: (anchor: ReadingState) => boolean) => () => void;
+    viewportLayout?: () => void;
+    viewportUserScroll?: (viewport: HTMLElement) => (() => void) | undefined };
 export const TranscriptReadingContext = React.createContext<Markers | null>(null);
 export const TranscriptGroupExpansionContext = React.createContext<{
     isExpanded: (item: DisplayItem) => boolean;
@@ -119,8 +124,10 @@ export function useTranscriptReading(options: {
 }) {
     const current = React.useRef(options); current.current = options;
     const nodes = React.useRef(new Map<Measurable, { id: string; depth: number }>());
+    const innerViewports = React.useRef(new Set<{ owner: string; reveal: (anchor: ReadingState) => boolean }>());
     const latest = React.useRef<ReadingState | null>(null);
     const pending = React.useRef<ReadingState | null>(null);
+    const innerCaptureRoot = React.useRef<HTMLElement | undefined>(undefined);
     const ready = React.useRef(false);
     const active = React.useRef(true);
     const readingOwner = React.useRef(options.adapter);
@@ -148,7 +155,7 @@ export function useTranscriptReading(options: {
             pending.current = latest.current; mountedTarget.current = null;
         }
     }
-    const measurements = React.useCallback(async () => {
+    const measurements = React.useCallback(async (restoring = false, within?: HTMLElement) => {
         if (current.current.externallyScheduled) {
             const viewportNode = current.current.viewportRef.current as HTMLElement | null;
             if (!viewportNode?.getBoundingClientRect) return null;
@@ -156,6 +163,15 @@ export function useTranscriptReading(options: {
             const rows = [...nodes.current].flatMap(([node, entry]) => {
                 const element = node as HTMLElement;
                 if (!element.isConnected || !element.getBoundingClientRect) return [];
+                if (within && !within.contains?.(element)) {
+                    let ancestor: HTMLElement | null = element;
+                    while (ancestor && ancestor !== within) ancestor = ancestor.parentElement;
+                    if (ancestor !== within) return [];
+                }
+                // Restore may use a mounted row outside the main viewport to
+                // bring that row into view. Inner clipped overscan is excluded
+                // in both modes until its own viewport reveals the target.
+                if (!visibleTranscriptBounds(element, restoring ? { top: -Infinity, bottom: Infinity } : viewport)) return [];
                 const bounds = element.getBoundingClientRect();
                 return [{ ...entry, bounds: { y: bounds.top, height: bounds.height } }];
             });
@@ -208,17 +224,20 @@ export function useTranscriptReading(options: {
         if (typeof requestAnimationFrame === 'function') followLatestFrame.current = requestAnimationFrame(run);
         else followLatestTimer.current = setTimeout(run, 0);
     }, [layoutLatestNow]);
-    const capture = React.useCallback(async () => {
-        if (current.current.canCapture?.() === false) return;
+    const capture = React.useCallback(async (innerUserScroll = false, within?: HTMLElement) => {
+        if (!innerUserScroll && current.current.canCapture?.() === false) return;
         const { adapter } = current.current;
         if (!adapter) return;
         if (!ready.current) { deferredCapture.current = true; return; }
         if (pending.current) return;
         const owner = generation.current;
         const epoch = ownershipEpoch.current;
-        const result = await measurements();
+        // Passive outer layout/settlement is not new reading intent. Retain
+        // the last user-scrolled inner owner until explicit outer navigation.
+        if (innerCaptureRoot.current?.isConnected === false) innerCaptureRoot.current = undefined;
+        const result = await measurements(false, within ?? innerCaptureRoot.current);
         if (!result || owner !== generation.current || epoch !== ownershipEpoch.current || adapter !== current.current.adapter
-            || current.current.canCapture?.() === false) return;
+            || (!innerUserScroll && current.current.canCapture?.() === false)) return;
         const { viewport } = result;
         const row = result.rows.filter(row => row.bounds.y < viewport.y + viewport.height && row.bounds.y + row.bounds.height > viewport.y
             && adapter.wireId(row.id) && adapter.wireSeq(row.id) !== null)
@@ -239,10 +258,24 @@ export function useTranscriptReading(options: {
         }
         if (!adapter || !target) return;
         const owner = generation.current;
-        const result = await measurements();
+        const result = await measurements(true);
         if (!result || owner !== generation.current || target !== pending.current) return;
         const row = result.rows.filter(row => adapter.wireId(row.id) === target.anchorId
             && (target.anchorBlock === undefined || adapter.blockKey?.(row.id) === target.anchorBlock)).sort((a, b) => b.depth - a.depth)[0];
+        if (!row || row.depth < 2) {
+            // Disk completion can precede the restored expansion commit. Its
+            // shallow work owner may share the child's wire/block; wait until
+            // expanded inner viewports can register before accepting it.
+            if (current.current.externallyScheduled && target.expandedGroupIds.length && !current.current.expanded.length) return;
+            // A cold reload has no inner scroll geometry. Mount the saved
+            // wire/block inside any matching work viewport before seeking the
+            // outer transcript row; outer scrollToIndex cannot reveal it.
+            let revealed = false;
+            for (const viewport of innerViewports.current) {
+                if (viewport.owner === adapter.key && viewport.reveal(target)) revealed = true;
+            }
+            if (revealed) return;
+        }
         if (!row) {
             const index = findAnchorIndex(items, target.anchorId, adapter.wireId, target.anchorBlock, adapter.blockKey);
             if (index >= 0 && mountedTarget.current !== target.anchorId) {
@@ -250,6 +283,14 @@ export function useTranscriptReading(options: {
                 listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0.5 });
             }
             return;
+        }
+        // Restoring a deep tool also restores its inner reading owner. A
+        // passive outer settle after cold mount must keep that same anchor.
+        if (row.depth > 0) {
+            const targetNode = [...nodes.current].find(([, marker]) => marker.id === row.id && marker.depth === row.depth)?.[0] as HTMLElement | undefined;
+            for (let parent = targetNode?.parentElement; parent; parent = parent.parentElement) {
+                if (parent.matches?.('[data-transcript-inner-scroll]')) { innerCaptureRoot.current = parent; break; }
+            }
         }
         const correction = row.bounds.y - result.viewport.y - target.offset;
         offset.current = Math.max(0, offset.current + (inverted ? -correction : correction));
@@ -260,6 +301,7 @@ export function useTranscriptReading(options: {
         const adapter = options.adapter;
         active.current = true;
         readingOwner.current = adapter;
+        innerCaptureRoot.current = undefined;
         const owner = ++generation.current;
         const epoch = ++ownershipEpoch.current;
         explicitLatest.current = null;
@@ -281,9 +323,9 @@ export function useTranscriptReading(options: {
             }
             const shouldCapture = deferredCapture.current;
             deferredCapture.current = false;
-            // A saved historical anchor waits for its row/scroll layout, as
-            // before; disk completion alone has no established viewport offset.
-            if (!layoutLatestNow() && !pending.current) void layout();
+            // Web inner viewports can mount a saved target on disk completion;
+            // native restoration still waits for its existing layout events.
+            if (!layoutLatestNow() && (!pending.current || current.current.externallyScheduled)) void layout();
             if (shouldCapture && !pending.current) void capture();
         }).catch(() => {
             if (owner !== generation.current) return;
@@ -308,9 +350,40 @@ export function useTranscriptReading(options: {
     }, [options.expanded]);
     React.useEffect(() => { void layout(); }, [projection, options.expanded, layout]);
     const markers = React.useMemo<Markers>(() => ({
+        viewportOwner: options.adapter,
+        registerViewport(reveal) {
+            if (!options.adapter) return () => {};
+            const viewport = { owner: options.adapter.key, reveal };
+            innerViewports.current.add(viewport);
+            if (pending.current) void layout();
+            return () => { innerViewports.current.delete(viewport); };
+        },
+        viewportLayout() { if (pending.current) void layout(); },
+        viewportUserScroll(viewport) {
+            const adapter = options.adapter;
+            if (!adapter || adapter !== current.current.adapter) return;
+            innerCaptureRoot.current = viewport;
+            cancelFollowLatest();
+            explicitLatest.current = null;
+            ownershipEpoch.current += 1;
+            pending.current = null;
+            mountedTarget.current = null;
+            following.current = false;
+            // Inner navigation must not let a later outer layout scroll at
+            // the live edge silently reacquire latest following.
+            userScrolling.current = false;
+            userDirection.current = undefined;
+            const epoch = ownershipEpoch.current;
+            // The outer scheduler does not receive inner gestures. Capture
+            // after the helper commits its rows, with the same owner/epoch
+            // fences, without claiming outer history navigation direction.
+            return () => {
+                if (adapter === current.current.adapter && epoch === ownershipEpoch.current) void capture(true, viewport);
+            };
+        },
         register(id, node, depth) { nodes.current.set(node, { id, depth }); return () => { nodes.current.delete(node); }; },
         layout() { void layout(); },
-    }), [layout]);
+    }), [layout, options.adapter, cancelFollowLatest, capture]);
     return {
         markers: options.adapter ? markers : null, layout, layoutLatestNow, capture,
         // The Web mask translates before its native scroll event is delivered.
@@ -336,6 +409,7 @@ export function useTranscriptReading(options: {
             timer.current = setTimeout(() => { void capture(); }, 120);
         },
         cancelRestore(direction?: 'older' | 'newer') {
+            innerCaptureRoot.current = undefined;
             cancelFollowLatest();
             explicitLatest.current = null;
             ownershipEpoch.current += 1;
@@ -349,7 +423,7 @@ export function useTranscriptReading(options: {
             if (current.current.synchronousAnchoring) return;
             if (latest.current && latestEpoch.current === ownershipEpoch.current && !following.current) pending.current = latest.current;
         },
-        jumpLatest() { latestIntent.current += 1;
+        jumpLatest() { innerCaptureRoot.current = undefined; latestIntent.current += 1;
             explicitLatest.current = { adapter: current.current.adapter, epoch: ownershipEpoch.current };
             pending.current = null; following.current = true; userScrolling.current = false; cancelFollowLatest();
             if (latest.current) { latest.current.followLatest = true; persist(); } },

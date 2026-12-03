@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TestRenderer from 'react-test-renderer';
 import { TranscriptGroupExpansionContext } from './transcriptReading';
 const grouping = vi.hoisted(() => ({ nested: [] as any[], messageRenders: [] as string[] }));
+const navigation = vi.hoisted(() => ({ push: vi.fn(), openFile: vi.fn() }));
 
 vi.mock('react-native', () => ({
     ActivityIndicator: 'ActivityIndicator',
@@ -13,7 +14,9 @@ vi.mock('react-native', () => ({
     Pressable: 'Pressable',
     Text: 'Text',
     View: 'View',
+    useWindowDimensions: () => ({ height: 800 }),
 }));
+vi.mock('./WorkGroupViewport', () => import('./WorkGroupViewport.web'));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons', Octicons: 'Octicons' }));
 vi.mock('@/hooks/useGroupedMessages', () => ({
     formatWorkDuration: () => '1s',
@@ -22,7 +25,8 @@ vi.mock('@/hooks/useGroupedMessages', () => ({
 }));
 vi.mock('@/hooks/useElapsedTime', () => ({ useElapsedTime: () => 1 }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: navigation.push }) }));
+vi.mock('@/hooks/useOpenSessionFile', () => ({ useOpenSessionFile: () => navigation.openFile }));
 vi.mock('./MessageView', () => ({ MessageView: (props: any) => {
     grouping.messageRenders.push(props.message.id);
     return React.createElement('MessageView', props);
@@ -47,17 +51,42 @@ vi.mock('react-native-unistyles', () => ({
     StyleSheet: { create: (factory: any) => factory(theme) },
 }));
 
-import { AgentWorkGroupView } from './ToolGroupView';
+import { AgentWorkGroupView, ToolGroupView } from './ToolGroupView';
 
 describe('AgentWorkGroupView', () => {
     beforeEach(() => {
         grouping.nested = [];
         grouping.messageRenders = [];
+        navigation.push.mockClear();
+        navigation.openFile.mockClear();
         (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     });
 
     afterEach(() => {
         delete (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
+    });
+
+    it.each(['Edit', 'MultiEdit', 'Write'].flatMap(name => ['inputBlob', 'outputBlob', 'inline'].flatMap(field =>
+        ['header', 'expanded-row'].map(entry => [name, field, entry]))))
+    ('opens historical %s with %s from %s and retains inline file navigation', (name, field, entry) => {
+        const blob = { version: 1, encoding: 'json', ref: 'sessions/s1/attachments/tool.enc', byteLength: 9000, sha256: 'a'.repeat(64) };
+        const message = { kind: 'tool-call', id: 'tool-message', localId: null, createdAt: 1, children: [],
+            tool: { name, input: { file_path: '/tmp/historical.ts' }, state: 'completed', ...(field === 'inline' ? {} : { [field]: blob }) } } as any;
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<ToolGroupView group={{ type: 'tool-group', id: 'nested-edit', messages: [message],
+            hasRunning: false, hasPendingPermission: false }} metadata={null} sessionId="session-1" nested
+            hideSingleToolChildren={entry === 'header'} expanded={entry === 'expanded-row'} onToggle={() => {}} />); });
+        const action = renderer.root.findAllByType('Pressable').find((node: any) => entry === 'header'
+            ? node.props.testID === 'conversation-tool-group-toggle' : !node.props.testID);
+        act(() => action.props.onPress());
+        if (field === 'inline') {
+            expect(navigation.openFile).toHaveBeenCalledExactlyOnceWith('/tmp/historical.ts');
+            expect(navigation.push).not.toHaveBeenCalled();
+        } else {
+            expect(navigation.push).toHaveBeenCalledExactlyOnceWith('/session/session-1/message/tool-message');
+            expect(navigation.openFile).not.toHaveBeenCalled();
+        }
+        act(() => renderer.unmount());
     });
 
     it('shows the summary category icon beside the disclosure chevron', () => {
@@ -118,6 +147,19 @@ describe('AgentWorkGroupView', () => {
                 hasPendingPermission: false, startedAt: 1, completedAt: 2 }} metadata={null} expanded onToggle={() => {}} />
         </TranscriptGroupExpansionContext.Provider>); });
         expect(renderer.root.findAllByType('MessageView')).toHaveLength(2);
+        act(() => renderer.unmount());
+    });
+
+    it('bounds mounted rows when an expanded work group contains hundreds of tool groups', () => {
+        grouping.nested = Array.from({ length: 300 }, (_, index) => ({ type: 'tool-group', id: `tools-${index}`,
+            messages: [{ id: `message-${index}`, kind: 'tool-call', createdAt: index,
+                tool: { name: 'Read', input: { file_path: `/tmp/${index}.ts` }, state: 'completed' } }],
+            hasRunning: false, hasPendingPermission: false }));
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<AgentWorkGroupView group={{ type: 'agent-work-group', id: 'large-work',
+            messages: grouping.nested.flatMap(item => item.messages), hasRunning: false, hasPendingPermission: false,
+            startedAt: 1, completedAt: 2 }} metadata={null} expanded onToggle={() => {}} />); });
+        expect(renderer.root.findAllByType('Pressable').filter((node: any) => node.props.testID === 'conversation-tool-group-toggle').length).toBeLessThan(24);
         act(() => renderer.unmount());
     });
 });

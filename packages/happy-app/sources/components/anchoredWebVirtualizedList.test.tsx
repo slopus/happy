@@ -164,6 +164,27 @@ it.each(['input', 'replacement', 'disconnect'])('retains a growing group’s vis
     } finally { act(() => renderer.unmount()); coordinator.dispose(); }
 });
 
+it('ignores an overscanned activity clipped by an inner work-group viewport', async () => {
+    let list: any; let renderer: any;
+    const inner = { matches: () => true, parentElement: null, getBoundingClientRect: () => ({ top: 100, bottom: 388 }) };
+    const hidden = { isConnected: true, parentElement: inner, getBoundingClientRect: () => ({ top: 50, bottom: 74 }) };
+    const visible = { isConnected: true, parentElement: inner, getBoundingClientRect: () => ({ top: 120, bottom: 144 }) };
+    const group = { isConnected: true, getAttribute: () => 'wire-1', getBoundingClientRect: () => ({ top: 0, bottom: 500 }),
+        querySelectorAll: () => [hidden, visible] };
+    const node = { scrollTop: 0, getBoundingClientRect: () => ({ top: 0, bottom: 600 }), querySelectorAll: () => [group],
+        addEventListener() {}, removeEventListener() {} };
+    const coordinator = new WebTranscriptScrollCoordinator(() => null);
+    await act(async () => { renderer = TestRenderer.create(<List {...props([1])} scrollCoordinator={coordinator}
+        ref={(value: any) => { list = value; }} renderItem={() => <span />} />); });
+    list._scrollRef = { getScrollableNode: () => node };
+    try {
+        coordinator.userIntent('older'); coordinator.beginHistory('page', 'older');
+        const snapshot = list.getSnapshotBeforeUpdate({ ...list.props, data: [0, 1] });
+        expect(snapshot.node).toBe(visible);
+        expect(snapshot.offset).toBe(120);
+    } finally { act(() => renderer.unmount()); coordinator.dispose(); }
+});
+
 it('coordinated commits measure only a history transaction and never apply an estimated fallback', async () => {
     let list: any; let renderer: any; let rowTop = 100;
     const measure = vi.fn(() => ({ top: rowTop, bottom: rowTop + 100 }));
