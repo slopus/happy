@@ -419,6 +419,7 @@ public actor SyncEngine {
         let tasks = [runner, refresh, delivery, messageDelivery, listArchiveDelivery, gitWatcher].compactMap { $0 }
         gitWatcher = nil; gitInterest = []
         runner = nil; refresh = nil; delivery = nil; messageDelivery = nil; listArchiveDelivery = nil
+        listArchiveDirty = false
         listArchiveDeferred = false
         deriving?.cancel(); deriving = nil
         tasks.forEach { $0.cancel() }
@@ -920,6 +921,7 @@ public actor SyncEngine {
     /// `news`: the event that asked, which a read whose cursor is at or past
     /// it already has, as a replay's news has once a read beside it lands.
     private func scheduleReconcile(_ generation: Int, soon: Bool = true, news id: String? = nil) {
+        guard current(generation) else { return }
         if let id, let cursor, id <= cursor { return }
         newsThrough = dirty ? newsThrough.flatMap { through in id.map { max(through, $0) } } : id
         dirty = true
@@ -934,17 +936,20 @@ public actor SyncEngine {
                         let due = max(.now + .milliseconds(200), lastRead.map { $0 + rereadInterval } ?? .now)
                         try await Task.sleep(until: due, clock: .continuous)
                     }
+                    guard current(generation) else { break }
                     now = false
                     dirty = false
                     lastRead = .now
                     try await reconcile(generation)
+                    guard current(generation) else { break }
                     failures = 0
                     // News that came during the read, all of which it has.
                     if dirty, let through = newsThrough, let cursor, through <= cursor { dirty = false; covered = signalled }
                 } catch {
+                    guard current(generation) else { break }
                     client.servedHealth.missed()
                     // Signed out: the stream says so.
-                    guard current(generation), (error as? AgentClientError) != .revoked else { break }
+                    guard (error as? AgentClientError) != .revoked else { break }
                     dirty = true
                     do { try await Task.sleep(for: .seconds(min(30, 1 << min(failures, 5)))) } catch { break }
                     failures += 1
@@ -962,6 +967,7 @@ public actor SyncEngine {
         let database = try database()
         let settingRevision = await database.confirmedSettingsRevision()
         let value = try await client.decode(JSONValue.self, "GET", "/v0/bootstrap/desktop")
+        guard current(generation) else { return }
         let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: JSONEncoder().encode(value))
         // What the server serves is the bootstrap's `health`, exactly
         // `GET /v0/health`: no read of its own beside it. The store hears
@@ -985,6 +991,7 @@ public actor SyncEngine {
         // never receive the previous owner's pending writes or cached state.
         if let owner = value["profile"]?["userId"], owner == .null || owner.stringValue != nil {
             let bound = try await database.checkpoint("owner")?.value
+            guard current(generation) else { return }
             if let bound, bound != owner {
                 let message = "This connection belongs to a different person. Pair it again."
                 stopped = true; verified = false; self.generation += 1
@@ -1015,22 +1022,28 @@ public actor SyncEngine {
         agentIndex = nil
         cursor = desktop.cursor
         await feed.bootstrap(unread: desktop.feedUnread, cursor: desktop.cursor, capabilities: FeedCapabilities(health: value["health"] ?? .object([:])))
+        guard current(generation) else { return }
         if !verified {
             verified = true
             if snapshot.live { verifiedDaemon = streamDaemon; snapshot.syncing = false }
             await allowDelivery(generation)
+            guard current(generation) else { return }
         }
         coverStream(generation)
-        snapshot.settings = try await database.settings()
+        let settings = try await database.settings()
+        guard current(generation) else { return }
+        snapshot.settings = settings
         // This read began after these were taken, so it has them.
         if settling.contains(where: { $0.read < read }) {
             settling.removeAll { $0.read < read }
             await layIntents()
+            guard current(generation) else { return }
         }
         derive()
         deriveDirectory()
         // The Feed's names wait for a bootstrap to know the rest by.
         await wantReferences()
+        guard current(generation) else { return }
         if case .awaitingRead(let after) = listArchiveCatalog, read > after {
             listArchiveCatalog = .ready
         }
@@ -1316,14 +1329,17 @@ public actor SyncEngine {
     }
 
     private func beginListArchive(_ generation: Int) {
+        // A cancelled pass can finish undoing its unsent mark and wake the
+        // new generation. Only that generation may claim or clear the slot.
+        guard self.generation == generation else { return }
         listArchiveDirty = true
         guard deliveryAllowed, listArchiveDelivery == nil else { return }
         listArchiveDelivery = Task {
-            repeat {
+            defer { if self.generation == generation { listArchiveDelivery = nil } }
+            while current(generation) && listArchiveDirty {
                 listArchiveDirty = false
                 await deliverListArchive(generation)
-            } while current(generation) && listArchiveDirty
-            if self.generation == generation { listArchiveDelivery = nil }
+            }
         }
     }
 
@@ -1365,7 +1381,7 @@ public actor SyncEngine {
                 return
             }
             guard let kept = try? await database.listArchive(), let change = kept.next(skipping: waiting) else { return }
-            guard !listArchivePreparing.contains(change.id) else { return }
+            guard current(generation), deliveryAllowed, !listArchivePreparing.contains(change.id) else { return }
             do {
                 // An answer that comes once this run is over (paused, the
                 // account closed, or its owner found changed) is left: the
@@ -1386,7 +1402,9 @@ public actor SyncEngine {
                     let held = try await readListArchive(change.key)
                     guard current(generation), deliveryAllowed else { return }
                     await adoptListArchive(held)
-                    switch ListArchive.step(change, held: held, owner: try await database.checkpoint("owner")?.value) {
+                    let owner = try await database.checkpoint("owner")?.value
+                    guard current(generation), deliveryAllowed else { return }
+                    switch ListArchive.step(change, held: held, owner: owner) {
                     case .wait: return
                     case .stale: try await finishListArchive(change, .superseded)
                     case .already(let version): try await finishListArchive(change, .applied, version: version)
@@ -1426,6 +1444,7 @@ public actor SyncEngine {
                 }
                 failures = 0
             } catch {
+                guard current(generation) else { return }
                 let failure = Self.listArchiveFailure(error)
                 if case .revoked = failure { return }
                 if case .noSettings = failure { await keepListArchiveOnDevice(); return }
@@ -1434,7 +1453,6 @@ public actor SyncEngine {
                     continue
                 }
                 // Its next look is a read, at once and then with backoff.
-                guard current(generation) else { return }
                 if failures > 0 {
                     do { try await Task.sleep(for: .seconds(min(30, 1 << min(failures - 1, 5)))) } catch { return }
                 }
