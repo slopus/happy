@@ -1,4 +1,4 @@
-import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema } from '@slopus/happy-wire';
+import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema, ConversationSubmissionStateSchema } from '@slopus/happy-wire';
 import type { DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2 } from '@slopus/happy-wire';
 import type { PortableContextDescriptor, PortableContextBoundary } from '@slopus/happy-wire';
 import { z } from 'zod'
@@ -70,7 +70,8 @@ export interface ClientToServerEvents {
     mode?: 'local' | 'remote';
   }) => void
   'session-end': (data: { sid: string, time: number }) => void,
-  'update-metadata': (data: { sid: string, expectedVersion: number, metadata: string }, cb: (answer: {
+  'update-metadata': (data: { sid: string, expectedVersion: number, metadata: string, fenceProtocolVersion?: 1,
+    conversationSource?: { sessionId: string; seq: number } }, cb: (answer: {
     result: 'error'
   } | {
     result: 'version-mismatch'
@@ -132,6 +133,7 @@ export type Session = {
  * Machine metadata - static information (rarely changes)
  */
 export const MachineMetadataSchema = z.object({
+  conversationInputDispatch: z.literal(1).optional(),
   delegation: z.literal(1).optional(),
   delegationRoles: z.literal(1).optional(),
   scheduledTasks: z.literal(1).optional(),
@@ -239,6 +241,7 @@ export const DaemonStateSchema = z.object({
     ]).optional(),
   artifactChanges: z.array(ArtifactChangedSchema).max(64).optional(),
   motionWorkbenchChanges: z.array(MotionMachineSessionChangeSchema).max(32).optional(),
+  conversationInputDispatches: z.array(ConversationSubmissionStateSchema).max(200).optional(),
   goalProjectRevision: z.string().optional(),
   goalProjectCanvasChange: z.object({ token: z.string().min(1), change: GoalProjectCanvasChangeNoticeSchema }).strict().optional(),
   codexUsage: CodexUsageSnapshotSchema.optional(),

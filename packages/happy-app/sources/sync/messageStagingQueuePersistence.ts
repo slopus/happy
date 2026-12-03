@@ -35,6 +35,18 @@ export function getMessageStagingNamespace(): string {
     return namespace;
 }
 
+/** Shares the account/tab lease and logout cleanup with the ordinary queue. */
+export function loadConversationSubmissionJobs(): unknown {
+    const raw = mmkv?.getString('conversation-submission-jobs-v1');
+    if (raw === undefined) return [];
+    try { return JSON.parse(raw); } catch { throw new Error('Conversation submission journal requires recovery'); }
+}
+export async function saveConversationSubmissionJobs(value: unknown): Promise<void> {
+    if (!mmkv) throw new Error('Queue storage not ready');
+    mmkv.set('conversation-submission-jobs-v1', JSON.stringify(value));
+    await flushDeviceStorageWrites(mmkv);
+}
+
 // Duplicate tabs inherit sessionStorage, but cannot inherit ownership of the
 // original document's queue. Hold the Web Lock until the document is destroyed.
 export function initializeMessageStagingPersistence(): Promise<void> {

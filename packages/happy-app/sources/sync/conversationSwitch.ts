@@ -347,6 +347,20 @@ export async function recoverConversationSwitch(rootId: string): Promise<boolean
     assertAccountRuntime();
     const pending = storage.getState().sessions[rootId]?.metadata?.conversationSwitch;
     if (!pending) return repairCommittedMembershipFromFreshRoot(rootId);
+    const machineIdForSubmission = storage.getState().sessions[rootId]?.metadata?.machineId;
+    if (machineIdForSubmission && storage.getState().machines?.[machineIdForSubmission]?.metadata?.conversationInputDispatch === 1) {
+        const runtime = await import('./conversationSubmissionRuntime');
+        await runtime.initializeConversationSubmissions();
+        const local = runtime.getPendingConversationSubmission(rootId);
+        if (local && local.status !== 'failed') { await runtime.resumeConversationSubmissions(local.id); return true; }
+        const { machineQueueConversationInput } = await import('./ops');
+        const response = await machineQueueConversationInput(machineIdForSubmission, { action: 'read', rootId, requestId: pending.id });
+        // Reloading or another device must not reinterpret a durable accepted
+        // job as an old unsent candidate. Its daemon remains the operation owner.
+        if (response.success && (response.submission.deliveryConfirmed
+            || !['failed', 'cancelled'].includes(response.submission.status))) return true;
+        if (!response.success && response.errorCode !== 'not-found') throw new Error(t('session.agentSwitchPending'));
+    }
     if (!pending.targetSessionId) {
         // A targetless launch has never exposed a target to the sending client.
         // Reconcile/cancel its exact durable daemon receipt after a reload;
@@ -358,6 +372,11 @@ export async function recoverConversationSwitch(rootId: string): Promise<boolean
         assertAccountRuntime();
         requireConversationCancellationProof(result);
         await releaseConversationSwitchReservation({ rootId, sourceId: pending.sourceSessionId, requestId: pending.id });
+        if (machineIdForSubmission && storage.getState().machines?.[machineIdForSubmission]?.metadata?.conversationInputDispatch === 1) {
+            const { retireCancelledConversationSubmission } = await import('./conversationSubmissionRuntime');
+            await retireCancelledConversationSubmission({ rootId, sourceId: pending.sourceSessionId, requestId: pending.id,
+                ...(result.success && result.targetSessionId ? { targetId: result.targetSessionId } : {}) });
+        }
         return true;
     }
     if (!await sync.ensureSessionHydrated(pending.sourceSessionId)
@@ -391,6 +410,10 @@ export async function recoverConversationSwitch(rootId: string): Promise<boolean
         requireConversationCancellationProof(result, record.targetId);
         assertTarget();
         await releaseConversationSwitch(record);
+        if (machineIdForSubmission && storage.getState().machines?.[machineIdForSubmission]?.metadata?.conversationInputDispatch === 1) {
+            const { retireCancelledConversationSubmission } = await import('./conversationSubmissionRuntime');
+            await retireCancelledConversationSubmission(record);
+        }
         return true;
     }
     await commitConversationSwitch(record);

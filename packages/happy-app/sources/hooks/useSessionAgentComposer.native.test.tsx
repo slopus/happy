@@ -7,7 +7,7 @@ import { useSessionAgentComposer } from './useSessionAgentComposer';
 import { useSessionAgentComposer as useWebSessionAgentComposer } from './useSessionAgentComposer.web';
 vi.mock('./useMagpieModelCatalog', () => ({ useMagpieModelCatalog: () => ({ catalog: mocks.magpieCatalog, refresh: vi.fn() }) }));
 const mocks = vi.hoisted(() => ({ spawn: vi.fn(), retry: vi.fn(), sending: false, hydrationError: null as any, flush: vi.fn(), update: vi.fn(),
-    preserve: vi.fn(), recoveryAccepted: vi.fn(), recoveryFailed: vi.fn(), submissionContext: {} as any,
+    preserve: vi.fn(), jobs: [] as any[], durable: vi.fn(), append: vi.fn(), recoveryAccepted: vi.fn(), recoveryFailed: vi.fn(), submissionContext: {} as any,
     images: [] as any[], sessions: [] as any[], bindings: [] as any[], magpieCatalog: null as any, alert: vi.fn(), queued: vi.fn(), prompt: 'keep this draft',
     settings: { codingAgentMachines: { m: ['codex', 'claude', 'opencode'] }, agentDefaultOverrides: {} } as any,
     machine: { id: 'm', active: true, activeAt: Date.now(), metadata: { homeDir: '/tmp', cliAvailability: { codex: true, claude: true, opencode: true, antigravity: true } } },
@@ -16,6 +16,12 @@ vi.mock('@/sync/storage', () => ({ useMachine: () => mocks.machine, useAllSessio
 vi.mock('@/hooks/useCodexAccounts', () => ({ useCodexAccounts: () => ({ loading: false, error: null, bindings: mocks.bindings }) }));
 vi.mock('@/hooks/useClaudeModelCatalog', () => ({ useClaudeModelCatalog: () => ({ catalog: { models: [{ code: 'sonnet-native', value: 'Sonnet Native' }], observedAt: 1 }, refresh: vi.fn() }) }));
 vi.mock('@/hooks/useSpawnSession', () => ({ useSpawnSession: () => ({ spawn: mocks.spawn, retryHydration: mocks.retry, sending: mocks.sending, hydrationError: mocks.hydrationError }) }));
+vi.mock('@/sync/conversationSubmissionRuntime', () => ({
+ subscribeConversationSubmissions: () => () => {}, getConversationSubmissions: () => mocks.jobs,
+ supportsDurableConversationSubmission: (args: any) => ['codex', 'antigravity'].includes(args.agent) && args.machine?.metadata?.conversationInputDispatch === 1,
+ submitConversationSubmission: (...args: any[]) => mocks.durable(...args),
+ appendPendingConversationSubmission: (...args: any[]) => mocks.append(...args),
+}));
 vi.mock('@/sync/messageStagingQueueRuntime', () => ({ preserveConversationSwitchDraft: (...args: any[]) => mocks.preserve(...args) }));
 vi.mock('@/modal', () => ({ Modal: { alert: mocks.alert, confirm: vi.fn().mockResolvedValue(true) } }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
@@ -24,7 +30,7 @@ const base: any = { online: true, model: { key: 'gpt-live', name: 'GPT Live' }, 
 let value: any;let renderer: any;
 function mount(source = session) { act(() => { renderer = TestRenderer.create(<Harness source={source} />); }); expect(value, 'Native must expose the existing Agent selector controller').toBeDefined(); }
 function Harness({ source }: any) { value = useSessionAgentComposer({ session: source, base, readSubmission: () => ({ ...mocks.submissionContext, prompt: mocks.prompt, images: mocks.images, onQueued: mocks.queued }), flushDraft: mocks.flush });return null; }
-beforeEach(() => { renderer?.unmount(); vi.clearAllMocks(); mocks.spawn.mockReset(); mocks.preserve.mockReset(); mocks.recoveryAccepted.mockReset(); mocks.recoveryFailed.mockReset(); mocks.sending=false;mocks.hydrationError=null;mocks.images=[];mocks.sessions=[];mocks.bindings=[];mocks.magpieCatalog=null;mocks.prompt='keep this draft';mocks.submissionContext={};mocks.settings.agentDefaultOverrides={};mocks.spawn.mockResolvedValue(true); mocks.recoveryAccepted.mockResolvedValue(true); mocks.preserve.mockResolvedValue({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); });
+beforeEach(() => { renderer?.unmount(); vi.clearAllMocks(); mocks.jobs=[]; mocks.durable.mockReset().mockResolvedValue(undefined); mocks.append.mockReset().mockResolvedValue(true); delete (mocks.machine.metadata as any).conversationInputDispatch; mocks.spawn.mockReset(); mocks.preserve.mockReset(); mocks.recoveryAccepted.mockReset(); mocks.recoveryFailed.mockReset(); mocks.sending=false;mocks.hydrationError=null;mocks.images=[];mocks.sessions=[];mocks.bindings=[];mocks.magpieCatalog=null;mocks.prompt='keep this draft';mocks.submissionContext={};mocks.settings.agentDefaultOverrides={};mocks.spawn.mockResolvedValue(true); mocks.recoveryAccepted.mockResolvedValue(true); mocks.preserve.mockResolvedValue({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); });
 describe('Native composer Agent switch entry', () => {
  it('uses the same hook implementation as Web so preparation, ACK and recovery gates cannot drift', () => {
   expect(useSessionAgentComposer).toBe(useWebSessionAgentComposer);

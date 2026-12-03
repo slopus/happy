@@ -20,6 +20,8 @@ import type { Metadata } from '@/sync/storageTypes';
 import type { SessionAgentComposerArgs, SessionAgentComposer } from './useSessionAgentComposer.types';
 import { preserveConversationSwitchDraft } from '@/sync/messageStagingQueueRuntime';
 import { beginConversationSwitchActivity } from '@/sync/conversationSwitchActivity';
+import { appendPendingConversationSubmission, getConversationSubmissions, subscribeConversationSubmissions,
+    submitConversationSubmission, supportsDurableConversationSubmission } from '@/sync/conversationSubmissionRuntime';
 
 const agents: { key: NewSessionAgentType; label: string }[] = [
     { key: 'codex', label: 'Codex' }, { key: 'claude', label: 'Claude Code' },
@@ -30,6 +32,8 @@ type Choice = { permissionMode?: string | null; modelMode?: string | null; effor
     modelSelection?: DraftModeSelection; effortSelection?: DraftModeSelection; fastMode?: boolean };
 export function useSessionAgentComposer(args: SessionAgentComposerArgs): SessionAgentComposer | undefined {
     const { session, base } = args;
+    const submissionJobs = React.useSyncExternalStore(subscribeConversationSubmissions, getConversationSubmissions, getConversationSubmissions);
+    const activeJob = submissionJobs.find(job => !job.settled && (job.sourceId === session.id || job.rootId === session.id || job.checkpoint?.targetId === session.id));
     const machineId = session.metadata?.machineId ?? null;
     const directory = session.metadata?.path ?? null;
     const machine = useMachine(machineId ?? '');
@@ -60,12 +64,17 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
     const available = enabledCodingAgents(agents, machineId, configured, machine?.metadata?.cliAvailability);
     // The current agent remains available for cancelling a staged switch.
     const destinations = agents.filter(agent => agent.key === current || available.some(other => other.key === agent.key));
-    const selected = draft.scope === scope && destinations.some(a => a.key === draft.agent) ? draft.agent : current;
-    const useMagpie = draft.scope === scope && selected === 'codex' && draft.magpie === true;
+    const selected = activeJob?.args.agent ?? (draft.scope === scope && destinations.some(a => a.key === draft.agent) ? draft.agent : current);
+    const useMagpie = activeJob ? !!activeJob.args.magpieModel : draft.scope === scope && selected === 'codex' && draft.magpie === true;
     const pending = selected !== current || useMagpie;
     const activeSelection = React.useRef({ scope, selected, useMagpie });
     activeSelection.current = { scope, selected, useMagpie };
-    const choice = draft.scope === scope ? draft.choices[selected] : undefined;
+    const choice = (draft.scope === scope ? draft.choices[selected] : undefined) ?? (activeJob ? {
+        permissionMode: activeJob.args.permissionMode, modelMode: activeJob.args.modelMode,
+        effortLevel: activeJob.args.effortLevel, fastMode: activeJob.args.fastMode,
+        modelSelection: { agent: selected, defaultValue: resolveAgentDefaultConfig(defaults, selected).modelMode },
+        effortSelection: { agent: selected, defaultValue: resolveAgentDefaultConfig(defaults, selected).effortLevel },
+    } : undefined);
     const online = Boolean(machine && isMachineOnline(machine));
     const runningMagpie = current === 'codex' && !session.metadata?.codexAccountProfileId && session.metadata?.codexMagpieConnection === true;
     const discoverMagpie = selected === 'codex' && online && !runningMagpie && !!machine?.metadata?.magpieModelCatalog
@@ -113,7 +122,7 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
             [selected]: { ...(previous.scope === scope ? previous.choices[selected] : undefined), ...change } } }));
     };
     const targetAvailable = available.some(a => a.key === selected);
-    const disabled = !online || !targetAvailable || modelUnavailable
+    const disabled = activeJob ? activeJob.status === 'failed' : !online || !targetAvailable || modelUnavailable
         || (selected === 'codex' && !useMagpie && accountProfile === undefined);
     const submitWithDestination = async (continueInCurrentConversation: boolean) => {
         if (!pending || disabled || spawn.sending || attemptRef.current) return false;
@@ -145,6 +154,22 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
                 Modal.alert(t('imageUpload.notSupportedTitle'), t('imageUpload.notSupportedMessage'));
                 return false;
             }
+            if (activeJob) {
+                if (!continueInCurrentConversation) return false;
+                // This turn freezes its current target controls independently of
+                // the first message's immutable native startup configuration.
+                const appended = await appendPendingConversationSubmission(session.id, submission, {
+                    permissionMode: selection.permissionMode as import('@/sync/messageMeta').MessageModeMeta['permissionMode'],
+                    permissionModeExplicit: true,
+                    model: selection.modelMode && selection.modelMode !== 'default' ? selection.modelMode : null,
+                    effort: selection.effortLevel && selection.effortLevel !== 'default' ? selection.effortLevel : null,
+                    fast: choice?.fastMode === true,
+                });
+                if (!appended) throw new Error('Conversation submission changed');
+                acknowledged = true;
+                await submission.onPreserved?.(); await submission.onQueued?.();
+                return true;
+            }
             try {
                 if (continueInCurrentConversation) {
                     recovery = await preserveConversationSwitchDraft(session.id, submission);
@@ -155,14 +180,23 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
                 return false;
             }
             if (!owner.mounted || lifecycle.current !== owner) return false;
-            return await spawn.spawn({ machineId: machineId!, machine: machine!, path: directory, agent: selected,
+            const spawnArgs = { machineId: machineId!, machine: machine!, path: directory, agent: selected,
                 worktreeKey: null, ...selection, fastMode: choice?.fastMode === true && supportsCodexFast(modelMetadata, selection.modelMode),
                 ...(useMagpie ? { magpieModel: selection.modelMode, expectedCodexAccountProfileId: null }
                     : selected === 'codex' ? { expectedCodexAccountProfileId: accountProfile } : {}),
                 prompt: submission.prompt, images: submission.images, continuationSourceSessionId: session.id,
                 ...(submission.fileReference?.motion ? { motionReference: submission.fileReference } : {}),
                 ...(continueInCurrentConversation ? { continueInCurrentConversation: true } : {}),
-            }, false, continueInCurrentConversation ? async () => {
+            };
+            if (continueInCurrentConversation && supportsDurableConversationSubmission(spawnArgs)) {
+                await submitConversationSubmission(spawnArgs, recovery!.id);
+                // A persisted SwitchJob now owns the complete recovery copy.
+                // Delivery cleanup remains with its later daemon receipt.
+                acknowledged = true;
+                await submission.onQueued?.();
+                return true;
+            }
+            return await spawn.spawn(spawnArgs, false, continueInCurrentConversation ? async () => {
                 // This is the actual first-prompt ACK, even if the view remounted
                 // or the later active-pointer commit returns false.
                 acknowledged = true;
@@ -170,6 +204,9 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
                 try { currentOwner = await recovery!.accepted(); } catch { /* Leave uncertain storage inert. */ }
                 if (currentOwner) await submission.onQueued?.();
             } : args.flushDraft);
+        } catch (error) {
+            Modal.alert(t('common.error'), error instanceof Error ? error.message : t('common.retry'));
+            return false;
         } finally {
             finishActivity();
             if (recovery && !acknowledged) {
@@ -184,7 +221,7 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
     if (!directory || !machineId || !agents.some(a => a.key === current) || session.metadata?.application) return undefined;
     const selectAgent = (key: string) => {
         const target = destinations.find(agent => agent.key === key);
-        if (busy || attemptRef.current || !target || (key === selected && !useMagpie)) return;
+        if (activeJob || busy || attemptRef.current || !target || (key === selected && !useMagpie)) return;
         setDraft(previous => {
             const choices = previous.scope === scope ? { ...previous.choices } : {};
             if (previous.magpie) delete choices.codex;
@@ -200,7 +237,9 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
     const sourceModels = (useMagpie ? current === 'codex' ? base.modelOptions : accountModels : pending ? models : base.modelOptions)
         .map(model => ({ ...model, ...(nativeRoutes.length && current === 'codex' && (!pending || useMagpie)
             ? { connectionLabel: runningMagpie ? 'Magpie' : session.metadata?.codexAccountProfileId ? 'ChatGPT' : 'Codex' } : {}) }));
-    const options = [...sourceModels, ...nativeRoutes];
+    // A following turn may change model within the accepted connection. A
+    // native/Magpie connection change requires a new, separately guarded switch.
+    const options = activeJob ? useMagpie ? nativeRoutes : sourceModels : [...sourceModels, ...nativeRoutes];
     const stagedModel = modelUnavailable && explicitCodexModel
         ? { key: explicitCodexModel, name: explicitCodexModel }
         : selected === 'codex' && selection.modelMode === 'default'
@@ -238,7 +277,12 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
             base.onModelChange(key);
         }
     };
+    const executionAccepted = !!activeJob?.remote && !['failed', 'cancelled', 'interrupted'].includes(activeJob.remote.status);
     return { pendingAgent: pending ? selected : null, sending: preparing || spawn.sending, sendingAction, disabled,
+        submissionSending: !!activeJob && activeJob.status !== 'failed',
+        ...(activeJob ? { submissionHint: t(activeJob.status === 'failed' ? 'messageQueue.switchFailed'
+            : executionAccepted ? activeJob.followers.length ? 'messageQueue.switchAcceptedFollowing' : 'messageQueue.switchAccepted'
+                : activeJob.status === 'unknown' ? 'messageQueue.switchConfirming' : 'messageQueue.switchPreparing') } : {}),
         submit: submitNewSession,
         submitInChat,
         submitNewSession,
@@ -275,7 +319,7 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
             } : undefined,
             onModelChange,
             agentSwitcher: { id: selected, current: useMagpie || (runningMagpie && !pending) ? 'Magpie' : agents.find(a => a.key === selected)!.label,
-                options: busy ? [] : destinations, onSelect: selectAgent,
+                options: busy || activeJob ? [] : destinations, onSelect: selectAgent,
             },
         },
     };

@@ -3,7 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Machine } from '@/sync/storageTypes';
 import { portableNativeSourceIdentity } from '@slopus/happy-wire';
-import { useSpawnSession, type SpawnSessionArgs } from './useSpawnSession';
+import { createSessionSpawner, useSpawnSession, type SpawnSessionArgs } from './useSpawnSession';
 // @ts-expect-error react-test-renderer has no declarations in this workspace.
 import TestRenderer from 'react-test-renderer';
 
@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
     prepare: vi.fn(), reserve: vi.fn(), releaseReservation: vi.fn(), claim: vi.fn(), release: vi.fn(), commit: vi.fn(),
     prepareContext: vi.fn(), prepareRuntime: vi.fn(), preview: vi.fn(), scope: vi.fn(), attachContext: vi.fn(), spawn: vi.fn(), spawnConversation: vi.fn(), cancelConversation: vi.fn(), online: vi.fn(), hydrate: vi.fn(),
     sessions: {} as Record<string, any>, settings: {} as any,
-    send: vi.fn(), project: vi.fn(), confirmDelivery: vi.fn(), navigate: vi.fn(), alert: vi.fn(), setPermission: vi.fn(), account: vi.fn(),
+    send: vi.fn(), project: vi.fn(), confirmDelivery: vi.fn(), navigate: vi.fn(), alert: vi.fn(), setPermission: vi.fn(), account: vi.fn(), refresh: vi.fn(),
 }));
 vi.mock('@/sync/conversationSwitch', () => ({
     prepareConversationSwitch: mocks.prepare, claimConversationSwitch: mocks.claim,
@@ -34,6 +34,7 @@ vi.mock('@/utils/machineUtils', () => ({ isMachineOnline: mocks.online }));
 vi.mock('@/sync/sync', () => ({ sync: {
     ensureSessionHydrated: mocks.hydrate, sendMessage: mocks.send,
     awaitLocalMessageProjection: mocks.project, awaitConversationHandoffDelivery: mocks.confirmDelivery,
+    refreshConversationSession: mocks.refresh,
 } }));
 vi.mock('@/sync/storage', () => ({ storage: { getState: () => ({
     sessions: mocks.sessions,
@@ -83,12 +84,39 @@ beforeEach(() => {
     mocks.hydrate.mockResolvedValue(true); mocks.send.mockResolvedValue({ type: 'queued', sessionId: 'target', localIds: ['prompt-1'] });
     mocks.project.mockResolvedValue(true); mocks.confirmDelivery.mockResolvedValue(undefined);
     mocks.prepareRuntime.mockResolvedValue(undefined);
+    mocks.refresh.mockResolvedValue(true);
     mocks.setPermission.mockResolvedValue(true);
     vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('same-conversation handoff lifetimes', () => {
+    it('hands durable work to its stable owner without awaiting native readiness or posting from the App', async () => {
+        const nativeReady = deferred(); mocks.prepareRuntime.mockReturnValue(nativeReady.promise);
+        mocks.send.mockResolvedValue({ type: 'queued', sessionId: 'target', localIds: ['frozen-input'], transportEnvelope: 'sealed-input' });
+        const dispatch = vi.fn(async (_input: any) => {});
+        const checkpoint = vi.fn(async () => {});
+        const controller = createSessionSpawner({ requestId: 'switch-request', checkpoint, dispatch });
+        const route = renderHook(); route.unmount();
+        expect(await controller.spawn({ ...args, modelMode: 'selected-model', effortLevel: 'high', permissionMode: 'default' })).toBe(true);
+        expect(checkpoint).toHaveBeenCalledWith(expect.objectContaining({ targetId: 'target' }));
+        expect(mocks.send).toHaveBeenCalledWith('target', args.prompt, expect.objectContaining({ deferSending: true,
+            modeMeta: { model: 'selected-model', effort: 'high', permissionMode: 'default', permissionModeExplicit: true, fast: false } }));
+        expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ receipt: expect.objectContaining({ transportEnvelope: 'sealed-input', localIds: ['frozen-input'] }) }));
+        expect(mocks.prepareRuntime).not.toHaveBeenCalled(); expect(mocks.confirmDelivery).not.toHaveBeenCalled(); expect(mocks.commit).not.toHaveBeenCalled();
+        controller.dispose();
+    });
+    it('restores a checkpointed worker under the same reservation without spawning or choosing another native identity', async () => {
+        mocks.sessions.root = { id: 'root', metadata: { conversationActiveSessionId: 'source', conversationSwitch: {
+            id: 'switch-request', sourceSessionId: 'source', targetSessionId: 'target' } } };
+        mocks.send.mockResolvedValue({ type: 'queued', sessionId: 'target', localIds: ['frozen-input'], transportEnvelope: 'sealed-input' });
+        const reservation = { rootId: 'root', sourceId: 'source', requestId: 'switch-request' };
+        const dispatch = vi.fn(async () => {});
+        const controller = createSessionSpawner({ requestId: 'switch-request', resume: { reservation, targetId: 'target' }, dispatch });
+        expect(await controller.spawn({ ...args, conversationReservation: reservation })).toBe(true);
+        expect(mocks.spawnConversation).not.toHaveBeenCalled(); expect(mocks.prepare).not.toHaveBeenCalled();
+        expect(dispatch).toHaveBeenCalledOnce(); expect(mocks.prepareRuntime).not.toHaveBeenCalled(); controller.dispose();
+    });
     it('passes the chosen Codex configuration to its first native thread and keeps the preparation ACK', async () => {
         const hook = renderHook();
         await act(async () => { expect(await hook.current().spawn({ ...args, agent: 'codex', modelMode: 'gpt-6.1-sol',

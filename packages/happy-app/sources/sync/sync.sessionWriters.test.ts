@@ -165,6 +165,47 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('real session writer composition', () => {
+    it('transfers a sealed deferred first input to the daemon without allowing the normal outbox to POST or erasing its projection', async () => {
+        await sync.ensureSessionHydrated('writer-session');
+        const cipher = subject.encryption.getSessionEncryption('writer-session');
+        vi.spyOn(cipher, 'encryptRaw').mockImplementation(async value => JSON.stringify(value));
+        vi.spyOn(cipher, 'decryptRaw').mockImplementation(async value => JSON.parse(String(value)));
+        const receipt = await sync.sendMessage('writer-session', 'durable first input', { deferSending: true });
+        expect(await sync.awaitLocalMessageProjection('writer-session', receipt.localIds, receipt)).toBe(true);
+        const projected = storage.getState().sessionMessages['writer-session'];
+        mocks.apiRequest.mockClear();
+        await sync.transferDeferredConversationOutbox('writer-session', receipt.transportEnvelope!);
+        await subject.flushOutbox('writer-session');
+        expect(mocks.apiRequest).not.toHaveBeenCalled();
+        expect(storage.getState().sessionMessages['writer-session']).toBe(projected);
+        expect(subject.pendingOutbox.has('writer-session')).toBe(false);
+    });
+    it('retires only a proven cancelled candidate input and prevents its old receipt from resurrecting that optimistic row', async () => {
+        await sync.ensureSessionHydrated('writer-session');
+        const cipher = subject.encryption.getSessionEncryption('writer-session');
+        vi.spyOn(cipher, 'encryptRaw').mockImplementation(async value => JSON.stringify(value));
+        vi.spyOn(cipher, 'decryptRaw').mockImplementation(async value => JSON.parse(String(value)));
+        const receipt = await sync.sendMessage('writer-session', 'cancelled input', { deferSending: true });
+        expect(await sync.awaitLocalMessageProjection('writer-session', receipt.localIds, receipt)).toBe(true);
+        await sync.transferDeferredConversationOutbox('writer-session', receipt.transportEnvelope!);
+        await sync.discardCancelledConversationOutbox('writer-session', receipt.transportEnvelope!);
+        expect(storage.getState().sessionMessages['writer-session'].messages).toEqual([]);
+        expect(await sync.awaitLocalMessageProjection('writer-session', receipt.localIds, receipt)).toBe(false);
+        mocks.apiRequest.mockClear(); await subject.flushOutbox('writer-session');
+        expect(mocks.apiRequest).not.toHaveBeenCalled();
+    });
+    it('refuses cancellation cleanup after a first input acquired actual remote delivery evidence', async () => {
+        await sync.ensureSessionHydrated('writer-session');
+        const cipher = subject.encryption.getSessionEncryption('writer-session');
+        vi.spyOn(cipher, 'encryptRaw').mockImplementation(async value => JSON.stringify(value));
+        vi.spyOn(cipher, 'decryptRaw').mockImplementation(async value => JSON.parse(String(value)));
+        const receipt = await sync.sendMessage('writer-session', 'delivered input', { deferSending: true });
+        expect(await sync.awaitLocalMessageProjection('writer-session', receipt.localIds, receipt)).toBe(true);
+        const projected = storage.getState().sessionMessages['writer-session'];
+        subject.observedLocalMessageIds.set('writer-session', new Set(receipt.localIds));
+        await expect(sync.discardCancelledConversationOutbox('writer-session', receipt.transportEnvelope!)).rejects.toThrow('delivery evidence');
+        expect(storage.getState().sessionMessages['writer-session']).toBe(projected);
+    });
     it('enrolls an existing converted conversation before an ordinary active-member send and fails closed on migration refusal', async () => {
         await sync.ensureSessionHydrated('writer-session');
         const child = storage.getState().sessions['writer-session'];

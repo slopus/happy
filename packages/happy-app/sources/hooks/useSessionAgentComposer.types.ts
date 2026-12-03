@@ -13,6 +13,8 @@ export type SessionAgentComposer = {
     pendingAgent: string | null;
     sending: boolean;
     sendingAction: 'in-chat' | 'new-session' | null;
+    submissionHint?: string;
+    submissionSending?: boolean;
     disabled: boolean;
     submit: () => Promise<boolean>;
     submitInChat: () => Promise<boolean>;

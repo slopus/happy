@@ -244,6 +244,19 @@ export function createMessageStagingQueue(deps: {
         preserveManualRecovery(message: Omit<StagedMessage, 'status'> & { manualRecovery: NonNullable<StagedMessage['manualRecovery']> }) {
             return commit(state => ({ ...state, messages: [...state.messages, { ...message, status: 'sending', deliveryUncertain: true }] }));
         },
+        setOwnedRecoveryStatus(id: string, status: StagedMessage['status']) {
+            return commit(state => ({ ...state, messages: state.messages.map(message => message.id === id && message.manualRecovery
+                && !message.manualRecovery.accepted ? { ...message, status } : message) }));
+        },
+        /** Only a persisted SwitchJob may promote its own following input after
+         * the daemon proved the target committed. Ordinary recoveries stay inert. */
+        promoteOwnedRecovery(id: string, targetId: string, modeMeta: MessageModeMeta) {
+            return afterCommit(commit(state => ({ ...state, messages: state.messages.map(message => {
+                if (message.id !== id || !message.manualRecovery || message.manualRecovery.accepted || message.transportEnvelope) return message;
+                const { manualRecovery: _recovery, deliveryUncertain: _uncertain, ...rest } = message;
+                return { ...rest, sessionId: targetId, modeMeta, status: 'queued' as const };
+            }) })), refresh);
+        },
         acknowledgeManualRecovery(id: string) {
             if (!snapshot.messages.some(message => message.id === id && message.manualRecovery)) return;
             // ACK is monotonic even when a subsequent disk write fails. Late

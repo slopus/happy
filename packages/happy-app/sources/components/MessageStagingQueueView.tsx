@@ -12,6 +12,8 @@ export function MessageStagingQueueView(props: {
     messages: StagingSnapshot['messages'];
     session: StagingSession;
     executionSessionId?: string;
+    hint?: string;
+    submissionSending?: boolean;
     onSteer: (id: string) => void;
     onRemove: (id: string) => void;
     onEdit: (message: StagedMessage) => void;
@@ -21,7 +23,7 @@ export function MessageStagingQueueView(props: {
     const busy = props.session.state === 'running' || props.session.state === 'permission_required';
     const unavailableHint = busy && !props.session.supportsSteer ? t('messageQueue.steerUnavailable') : t('messageQueue.steerHint');
     const sendNowLabel = busy ? t('messageQueue.steerDuringTurn') : t('messageQueue.steer');
-    const sending = props.messages.some(m => m.status === 'sending' && !m.manualRecovery);
+    const sending = props.submissionSending || props.messages.some(m => m.status === 'sending' && !m.manualRecovery);
     const canSteer = (message: StagedMessage) => !sending
         && (props.executionSessionId === undefined || canSteerProjectedStagedMessage(message, props.executionSessionId))
         && canSendStagedMessageNow(message, props.session);
@@ -52,7 +54,7 @@ export function MessageStagingQueueView(props: {
             </View>)}
         </ScrollView>
         {busy && !props.session.supportsSteer && <Text style={styles.hint}>{t('messageQueue.steerUnavailable')}</Text>}
-        <Text style={styles.hint}>{t(props.session.connected ? 'messageQueue.hint' : 'messageQueue.waitingForConnection')}</Text>
+        <Text style={styles.hint}>{props.hint ?? t(props.session.connected ? 'messageQueue.hint' : 'messageQueue.waitingForConnection')}</Text>
     </View>;
 }
 

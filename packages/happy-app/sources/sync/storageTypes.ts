@@ -246,6 +246,7 @@ export interface DecryptedMessage {
 //
 
 export const MachineMetadataSchema = z.object({
+    conversationInputDispatch: z.literal(1).optional(),
     motionWorkbench: MotionMachineCapabilitySchema.optional(),
     delegation: z.literal(1).optional(),
     delegationRoles: z.literal(1).optional(),

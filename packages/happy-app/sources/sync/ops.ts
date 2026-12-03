@@ -377,6 +377,14 @@ export async function machineSpawnConversationSession(options: {
         request, options.expectedCodexAccountProfileId);
 }
 
+/** A machine-owned durable command. Its ACK is independent of native readiness. */
+export async function machineQueueConversationInput(machineId: string, input: import('@slopus/happy-wire').ConversationSubmissionRequest, isCurrent?: () => boolean) {
+    const { ConversationSubmissionRequestSchema, ConversationSubmissionResponseSchema } = await import('@slopus/happy-wire');
+    const response = await apiSocket.machineRPC<unknown, import('@slopus/happy-wire').ConversationSubmissionRequest>(machineId,
+        'queue-conversation-input', ConversationSubmissionRequestSchema.parse(input), isCurrent ? { isCurrent } : undefined);
+    return ConversationSubmissionResponseSchema.parse(response);
+}
+
 /** One explicit target-native acknowledgement before business delivery; no status-query loop. */
 export async function sessionPrepareConversation(record: { rootId: string; sourceId: string; targetId: string; requestId: string },
     configuration: { agent: 'codex' | 'antigravity'; modelMode?: string | null; effortLevel?: string | null; permissionMode?: string | null }): Promise<() => void> {

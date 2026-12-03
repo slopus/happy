@@ -6,7 +6,7 @@ import TestRenderer from 'react-test-renderer';
 import { useSessionAgentComposer } from './useSessionAgentComposer.web';
 vi.mock('./useMagpieModelCatalog', () => ({ useMagpieModelCatalog: () => ({ catalog: mocks.magpieCatalog, refresh: vi.fn() }) }));
 const mocks = vi.hoisted(() => ({ spawn: vi.fn(), retry: vi.fn(), sending: false, hydrationError: null as any, flush: vi.fn(), update: vi.fn(),
-    preserve: vi.fn(), recoveryAccepted: vi.fn(), recoveryFailed: vi.fn(), submissionContext: {} as any,
+    preserve: vi.fn(), jobs: [] as any[], durable: vi.fn(), append: vi.fn(), recoveryAccepted: vi.fn(), recoveryFailed: vi.fn(), submissionContext: {} as any,
     images: [] as any[], sessions: [] as any[], bindings: [] as any[], magpieCatalog: null as any, alert: vi.fn(), queued: vi.fn(), prompt: 'keep this draft',
     settings: { codingAgentMachines: { m: ['codex', 'claude', 'opencode'] }, agentDefaultOverrides: {} } as any,
     machine: { id: 'm', active: true, activeAt: Date.now(), metadata: { homeDir: '/tmp', cliAvailability: { codex: true, claude: true, opencode: true, antigravity: true } } },
@@ -15,6 +15,12 @@ vi.mock('@/sync/storage', () => ({ useMachine: () => mocks.machine, useAllSessio
 vi.mock('@/hooks/useCodexAccounts', () => ({ useCodexAccounts: () => ({ loading: false, error: null, bindings: mocks.bindings }) }));
 vi.mock('@/hooks/useClaudeModelCatalog', () => ({ useClaudeModelCatalog: () => ({ catalog: { models: [{ code: 'sonnet-native', value: 'Sonnet Native' }], observedAt: 1 }, refresh: vi.fn() }) }));
 vi.mock('@/hooks/useSpawnSession', () => ({ useSpawnSession: () => ({ spawn: mocks.spawn, retryHydration: mocks.retry, sending: mocks.sending, hydrationError: mocks.hydrationError }) }));
+vi.mock('@/sync/conversationSubmissionRuntime', () => ({
+ subscribeConversationSubmissions: () => () => {}, getConversationSubmissions: () => mocks.jobs,
+ supportsDurableConversationSubmission: (args: any) => ['codex', 'antigravity'].includes(args.agent) && args.machine?.metadata?.conversationInputDispatch === 1,
+ submitConversationSubmission: (...args: any[]) => mocks.durable(...args),
+ appendPendingConversationSubmission: (...args: any[]) => mocks.append(...args),
+}));
 vi.mock('@/sync/messageStagingQueueRuntime', () => ({ preserveConversationSwitchDraft: (...args: any[]) => mocks.preserve(...args) }));
 vi.mock('@/modal', () => ({ Modal: { alert: mocks.alert, confirm: vi.fn().mockResolvedValue(true) } }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
@@ -23,8 +29,37 @@ const base: any = { online: true, model: { key: 'gpt-live', name: 'GPT Live' }, 
 let value: any;let renderer: any;
 function mount(source = session) { act(() => { renderer = TestRenderer.create(<Harness source={source} />); }); }
 function Harness({ source }: any) { value = useSessionAgentComposer({ session: source, base, readSubmission: () => ({ ...mocks.submissionContext, prompt: mocks.prompt, images: mocks.images, onQueued: mocks.queued }), flushDraft: mocks.flush });return null; }
-beforeEach(() => { renderer?.unmount(); vi.clearAllMocks(); mocks.spawn.mockReset(); mocks.preserve.mockReset(); mocks.recoveryAccepted.mockReset(); mocks.recoveryFailed.mockReset(); mocks.sending=false;mocks.hydrationError=null;mocks.images=[];mocks.sessions=[];mocks.bindings=[];mocks.magpieCatalog=null;mocks.prompt='keep this draft';mocks.submissionContext={};mocks.settings.agentDefaultOverrides={};mocks.spawn.mockResolvedValue(true); mocks.recoveryAccepted.mockResolvedValue(true); mocks.preserve.mockResolvedValue({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); });
+beforeEach(() => { renderer?.unmount(); vi.clearAllMocks(); mocks.jobs=[]; mocks.durable.mockReset().mockResolvedValue(undefined); mocks.append.mockReset().mockResolvedValue(true); delete (mocks.machine.metadata as any).conversationInputDispatch; mocks.spawn.mockReset(); mocks.preserve.mockReset(); mocks.recoveryAccepted.mockReset(); mocks.recoveryFailed.mockReset(); mocks.sending=false;mocks.hydrationError=null;mocks.images=[];mocks.sessions=[];mocks.bindings=[];mocks.magpieCatalog=null;mocks.prompt='keep this draft';mocks.submissionContext={};mocks.settings.agentDefaultOverrides={};mocks.spawn.mockResolvedValue(true); mocks.recoveryAccepted.mockResolvedValue(true); mocks.preserve.mockResolvedValue({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); });
 describe('Web composer Agent staging', () => {
+ it('returns after durable local acceptance and keeps the manual backup until actual daemon delivery', async () => {
+  (mocks.machine.metadata as any).conversationInputDispatch = 1;
+  mocks.preserve.mockResolvedValue({ id: 'owned-backup', accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed });
+  mount({ ...session, metadata: { ...session.metadata, flavor: 'claude' } });
+  act(() => value.modeSelector.agentSwitcher.onSelect('codex'));
+  await act(async () => { expect(await value.submitInChat()).toBe(true); });
+  expect(mocks.durable).toHaveBeenCalledWith(expect.objectContaining({ agent: 'codex', continueInCurrentConversation: true }), 'owned-backup');
+  expect(mocks.spawn).not.toHaveBeenCalled(); expect(mocks.recoveryAccepted).not.toHaveBeenCalled();
+  expect(mocks.recoveryFailed).not.toHaveBeenCalled(); expect(mocks.queued).toHaveBeenCalledOnce(); expect(value.sending).toBe(false);
+ });
+ it('uses the following turn current target model and explicit permission while keeping its first startup intent immutable', async () => {
+  mocks.jobs = [{ id: 'pending', rootId: 's', sourceId: 's', status: 'accepted', recoveryId: 'first', followers: [],
+   args: { agent: 'codex', modelMode: 'gpt-6.1-sol', effortLevel: 'high', permissionMode: 'read-only' },
+   remote: { status: 'preparing' } }];
+  mocks.sessions = [{ id: 'catalog', activeAt: 1, metadata: { machineId: 'm', flavor: 'codex',
+   currentModelCode: 'gpt-6.1-sol', models: [{ code: 'gpt-6.1-sol', value: 'Sol' }, { code: 'gpt-6-astra', value: 'Astra' }],
+   thoughtLevels: ['medium', 'high', 'ultra'].map(code => ({ code, value: code })) } }];
+  mount({ ...session, metadata: { ...session.metadata, flavor: 'claude' } });
+  expect(value.sending).toBe(false); expect(value.submissionHint).toBe('messageQueue.switchAccepted');
+  act(() => value.modeSelector.onModelChange('gpt-6-astra'));
+  await act(async () => { expect(await value.permissionSelector.onLevelChange('full-access')).toBe(true); });
+  await act(async () => { expect(await value.submitInChat()).toBe(true); });
+  expect(mocks.append).toHaveBeenCalledWith('s', expect.objectContaining({ prompt: mocks.prompt }), expect.objectContaining({
+   model: 'gpt-6-astra', permissionMode: 'yolo', permissionModeExplicit: true }));
+  expect(mocks.jobs[0].args).toMatchObject({ modelMode: 'gpt-6.1-sol', permissionMode: 'read-only' });
+  expect(mocks.durable).not.toHaveBeenCalled(); expect(mocks.spawn).not.toHaveBeenCalled();
+  act(() => value.modeSelector.agentSwitcher.onSelect('opencode'));
+  expect(value.pendingAgent).toBe('codex');
+ });
  it.each([true, false])('shows only the active destination as busy (inChat=%s)', async inChat => {
   let release!: () => void;
   mocks.spawn.mockImplementationOnce(() => new Promise<boolean>(resolve => { release = () => resolve(true); }));

@@ -1,5 +1,7 @@
 import { createCrossAgentContinuation } from '@/continuation/coordinator';
 import { createConversationSessionLauncher, assertConversationLaunchIdle, type ConversationNativeCandidate, type ConversationLaunchSnapshot } from './conversationSessionLaunch';
+import { createDaemonConversationSubmissionRuntime } from './conversationSubmissionRuntime';
+import { ConversationSubmissionFailure } from './conversationSubmissionController';
 import { readNativeConversationCoverage } from './nativeConversationCoverage';
 import { verifyNativeProcessGroup, awaitNativeProcessGroupExit } from './nativeProcessGroup';
 import { cancelPersistedConversationCandidate } from './cancelPersistedConversationCandidate';
@@ -11,7 +13,7 @@ import { getProjectPath } from '@/claude/utils/path';
 import { readClaudeModelCatalog } from '@/claude/modelCatalog';
 import { exportNativeConversation, importClaudeConversation, importCodexConversation } from '@/continuation/nativeHistory';
 import type { ConversationItem } from '@/continuation/history';
-import { ExecutionBindingSchema } from '@slopus/happy-wire';
+import { ExecutionBindingSchema, PortableContextDescriptorSchema } from '@slopus/happy-wire';
 import { NativeLaunchPolicyStore, NATIVE_POLICY_ENV, type NativeLaunchPolicy } from './appDelegation/nativeLaunchPolicy';
 import { createOwnerNativeSessionHooks } from './appDelegation/ownerNativeSessionHooks';
 import { nativeSessionReconnectEnvironment } from './appDelegation/nativeSessionReconnect';
@@ -380,6 +382,7 @@ export async function startDaemon(): Promise<void> {
           pidToTrackedSession.set(pid, trackedSession);
           logger.debug(`[DAEMON RUN] Registered externally-started session ${sessionId}`);
         }
+        conversationSubmissions?.recover();
       });
     };
 
@@ -1202,6 +1205,7 @@ export async function startDaemon(): Promise<void> {
     };
 
     let delegationRuntime: Awaited<ReturnType<typeof createDaemonDelegationRuntime>> | undefined;
+    let conversationSubmissions: Awaited<ReturnType<typeof createDaemonConversationSubmissionRuntime>> | undefined;
 
     // Handle child process exit — preserve session data for resume
     const onChildExited = (pid: number) => {
@@ -1705,6 +1709,36 @@ export async function startDaemon(): Promise<void> {
 
     const motionSessionResolver = createMotionSessionResolver({ machineId, serverUrl: configuration.serverUrl,
       retained: findTrackedSessionById, read: readConversationSnapshot });
+    try { conversationSubmissions = await createDaemonConversationSubmissionRuntime({
+      directory: join(configuration.happyHomeDir, 'conversation-input-dispatch', artifactAccountScope(machine.encryptionKey, configuration.serverUrl, machineId)),
+      machineId, serverUrl: configuration.serverUrl, token: credentials.token, encryptionKey: machine.encryptionKey,
+      retained: id => findTrackedSessionById(id)?.encryption,
+      read: async id => {
+        const tracked = findTrackedSessionById(id);
+        if (!tracked?.encryption) return null;
+        const snapshot = await fetchServerSessionSnapshot(id, tracked.encryption.encryptionKey, tracked.encryption.encryptionVariant, true);
+        return snapshot ? { id, ...snapshot } : null;
+      },
+      verifyArchive: async target => {
+        const encryption = findTrackedSessionById(target.id)?.encryption;
+        if (!encryption) throw new ConversationSubmissionFailure('unavailable');
+        let savedBoundary: Metadata['portableContextBoundary'];
+        const store = new PortableContextStore({ directory: join(configuration.happyHomeDir, PORTABLE_CONTEXT_DIRECTORY_NAME),
+          sessionId: target.id, serverUrl: configuration.serverUrl, token: credentials.token, encryptionKey: encryption.encryptionKey,
+          descriptor: () => target.metadata.portableContext, boundary: () => target.metadata.portableContextBoundary ?? savedBoundary });
+        try {
+          await store.initialize(); savedBoundary = store.getSavedBoundary();
+          const expected = PortableContextDescriptorSchema.safeParse(target.metadata.portableContext);
+          const published = PortableContextDescriptorSchema.safeParse(store.getPublishedDescriptor());
+          if (!expected.success || !published.success || JSON.stringify(expected.data) !== JSON.stringify(published.data)) throw new ConversationSubmissionFailure('changed');
+        } finally { await store.dispose(); }
+      },
+      callSessionRpc: (id, encryption, method, request, timeoutMs) => apiMachine.callSessionRpc(id, encryption, method, request, timeoutMs),
+      compareMetadata: (id, encryption, version, metadata, guard) => apiMachine.compareAndSetSessionMetadata(id, encryption, version, metadata, guard),
+      publish: states => apiMachine.updateDaemonState(state => ({ ...state, status: state?.status ?? 'running', conversationInputDispatches: states })),
+    }); } catch {
+      logger.warn('[CONVERSATION INPUT] Durable journal unavailable; queued-input delivery and candidate cancellation remain disabled.');
+    }
     // Set RPC handlers
     apiMachine.setRPCHandlers({
       resolveMotionSession: motionSessionResolver,
@@ -1712,9 +1746,13 @@ export async function startDaemon(): Promise<void> {
       delegation: request => delegationRuntime!.handle(request),
       delegationRoles: request => delegationRuntime!.handleRoles(request),
       delegationConnected: () => delegationRuntime?.republish(),
+      queueConversationInput: conversationSubmissions ? request => conversationSubmissions!.handle(request) : undefined,
+      conversationInputConnected: () => conversationSubmissions?.recover(),
       continueWithAgent,
       spawnConversationSession,
-      cancelConversationLaunch: request => spawnConversationSession.cancel(request),
+      cancelConversationLaunch: request => conversationSubmissions
+        ? conversationSubmissions.protectCandidateCancellation(request, () => spawnConversationSession.cancel(request))
+        : Promise.resolve({ success: false as const, error: 'The durable input journal is unavailable; cancellation safety cannot be verified.' }),
       readConversationContext: async request => {
         let store: PortableContextStore | undefined;
         try {
@@ -1866,6 +1904,7 @@ export async function startDaemon(): Promise<void> {
         await Promise.allSettled(Array.from(codexLaunches.values(), launch => launch.sync()));
         await drainCodexFinalizers();
         await nativeHooks.dispose();
+        await conversationSubmissions?.dispose();
         delegationRuntime?.dispose();
         apiMachine.shutdown();
         await stopControlServer();
@@ -1950,6 +1989,7 @@ export async function startDaemon(): Promise<void> {
       await new Promise(resolve => setTimeout(resolve, 100));
 
       await nativeHooks.dispose();
+      await conversationSubmissions?.dispose();
       delegationRuntime?.dispose();
       apiMachine.shutdown();
       await stopControlServer();

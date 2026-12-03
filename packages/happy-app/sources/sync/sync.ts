@@ -4512,6 +4512,68 @@ class Sync {
         }
     };
 
+    /** A durable daemon ACK transfers sending ownership, retaining the local
+     * projection. Ordinary reconnect/watchdog code must never POST these bytes. */
+    public transferDeferredConversationOutbox = async (sessionId: string, transportEnvelope: string): Promise<void> => {
+        const owner = this.encryption;
+        const encryption = owner.getSessionEncryption(sessionId);
+        if (!encryption || !accountRuntimeCurrent()) throw new Error('local-message-session-unavailable');
+        const decoded = StagedOutboxTransportSchema.parse(await encryption.decryptRaw(transportEnvelope));
+        if (decoded.sessionId !== sessionId || this.encryption !== owner || owner.getSessionEncryption(sessionId) !== encryption
+            || !accountRuntimeCurrent()) throw new Error('local-message-session-unavailable');
+        const pending = this.pendingOutbox.get(sessionId);
+        if (!pending) return;
+        const owned = new Map(decoded.messages.map(message => [message.localId, message]));
+        for (const message of pending) {
+            const original = owned.get(message.localId);
+            if (original && (!message.deferred || message.content !== original.content
+                || JSON.stringify(message.conversationGuard) !== JSON.stringify(original.conversationGuard))) throw new Error('local-message-transport-identity-changed');
+        }
+        pending.splice(0, pending.length, ...pending.filter(message => !owned.has(message.localId)));
+        if (!pending.length) this.pendingOutbox.delete(sessionId);
+    };
+
+    /** Only after an exact daemon cancellation proof and a released source
+     * reservation. This candidate never became an active business destination. */
+    public discardCancelledConversationOutbox = async (sessionId: string, transportEnvelope: string): Promise<void> => {
+        const owner = this.encryption;
+        const encryption = owner.getSessionEncryption(sessionId);
+        if (!encryption || !accountRuntimeCurrent()) throw new Error('local-message-session-unavailable');
+        const decoded = StagedOutboxTransportSchema.parse(await encryption.decryptRaw(transportEnvelope));
+        if (decoded.sessionId !== sessionId || this.encryption !== owner || owner.getSessionEncryption(sessionId) !== encryption
+            || !accountRuntimeCurrent()) throw new Error('local-message-session-unavailable');
+        const ids = new Set(decoded.messages.map(message => message.localId));
+        const delivery = this.continuationDeliveries.get(sessionId);
+        if (delivery?.confirmed || [...ids].some(id => this.observedLocalMessageIds.get(sessionId)?.has(id))
+            || this.historyWindows.get(sessionId)?.messages.some(message => !!message.localId && ids.has(message.localId))) throw new Error('Conversation input already has delivery evidence');
+        await this.transferDeferredConversationOutbox(sessionId, transportEnvelope);
+        if (this.encryption !== owner || !accountRuntimeCurrent()) throw new Error('local-message-session-unavailable');
+        const generation = this.sessionMessageCacheGenerations.get(sessionId);
+        for (const id of ids) {
+            generation?.pendingLocalMessages?.delete(id); generation?.acceptedLocalMessages?.delete(id); generation?.localMessageIds?.delete(id);
+        }
+        // Private candidates cannot have another accepted local business turn
+        // before the root pointer commits. Revoke their receipt re-projection.
+        this.acceptedLocalMessageReceipts.delete(sessionId);
+        if (delivery && !delivery.confirmed && delivery.localId && ids.has(delivery.localId)) this.continuationDeliveries.delete(sessionId);
+        const queued = this.sessionMessageQueue.get(sessionId);
+        if (queued) this.sessionMessageQueue.set(sessionId, queued.filter(message => !ids.has(message.localId ?? message.id)));
+        storage.setState(state => {
+            const cache = state.sessionMessages[sessionId];
+            if (!cache) return state;
+            const removed = new Set([...cache.reducerState.messages.values()].filter(message => message.realID && ids.has(message.realID)).map(message => message.id));
+            if (!removed.size) return state;
+            const retainedMap = (map: Map<string, string>) => new Map([...map].filter(([key, value]) => !ids.has(key) && !removed.has(value)));
+            const reducerState = { ...cache.reducerState,
+                messages: new Map([...cache.reducerState.messages].filter(([id]) => !removed.has(id))),
+                localIds: retainedMap(cache.reducerState.localIds), messageIds: retainedMap(cache.reducerState.messageIds),
+                toolIdToMessageId: retainedMap(cache.reducerState.toolIdToMessageId) };
+            return { sessionMessages: { ...state.sessionMessages, [sessionId]: { ...cache, reducerState,
+                messages: cache.messages.filter(message => !removed.has(message.id)),
+                messagesMap: Object.fromEntries(Object.entries(cache.messagesMap).filter(([id]) => !removed.has(id))) } } };
+        });
+    };
+
     /** Explicit take/remove can retire proven blocked bytes, never an uncertain in-flight request. */
     public discardBlockedStagedOutbox = async (sessionId: string, transportEnvelope: string): Promise<void> => {
         const owner = this.encryption;

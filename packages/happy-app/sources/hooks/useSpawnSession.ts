@@ -23,6 +23,7 @@ import { traceStartup } from '@/sync/sessionStartupTrace';
 import { sessionStartupTraceRuntime, type WebStartupTraceHandle } from '@/sync/sessionStartupTraceRuntime';
 import { markSessionCriticalPathHydrationRetry } from '@/sync/sessionCriticalPathProbeBridge';
 import { attachSessionContinuationContext, prepareSessionContinuationContext, buildPortableContextPreview, assertPortableContextSourceScope, type PreparedSessionContinuationContext } from '@/sync/sessionContextHandoff';
+import type { MessageModeMeta } from '@/sync/messageMeta';
 
 type NativeResume = Extract<SpawnSessionResult, { type: 'success' }>['nativeResume'];
 
@@ -192,39 +193,44 @@ async function configureEmptyAntigravitySession(sessionId: string, args: SpawnSe
  * resolves/spawns/configures a session, while `spawn` preserves the existing
  * send-once then navigate behavior for current callers.
  */
-export function useSpawnSession() {
-    const navigateToSession = useNavigateToSession();
-    const [sending, setSending] = React.useState(false);
-    const [hydrationError, setHydrationError] = React.useState<{ sessionId: string } | null>(null);
-    const pendingHydration = React.useRef<PendingHydration | null>(null);
-    const pendingLaunch = React.useRef<PendingLaunch | null>(null);
-    const sendingOperations = React.useRef(0);
-    const spawningRef = React.useRef(false);
-    const mountedRef = React.useRef(true);
+export type SessionSpawnerCheckpoint = { reservation: ConversationSwitchReservation; targetId?: string; nativeResume?: NativeResume };
+export type SessionSpawnerOptions = {
+    requestId?: string;
+    checkpoint?: (checkpoint: SessionSpawnerCheckpoint) => Promise<void>;
+    resume?: SessionSpawnerCheckpoint;
+    dispatch?: (input: { record: ConversationSwitch; args: SpawnSessionArgs; receipt: LocalMessageQueueReceipt;
+        context?: PreparedSessionContinuationContext; isCurrent: () => boolean }) => Promise<void>;
+    navigateToSession?: (sessionId: string) => void;
+};
 
-    React.useEffect(() => {
-        mountedRef.current = true;
-        return () => {
-            mountedRef.current = false;
-            pendingHydration.current = null;
-            pendingLaunch.current = null;
-        };
-    }, []);
+/** The operation owner can outlive a React route. Legacy callers dispose it on unmount. */
+export function createSessionSpawner(options: SessionSpawnerOptions = {}) {
+    const navigateToSession = options.navigateToSession ?? (() => {});
+    let snapshot: { sending: boolean; hydrationError: { sessionId: string } | null } = { sending: false, hydrationError: null };
+    const listeners = new Set<() => void>();
+    const setSending = (sending: boolean) => { if (snapshot.sending === sending) return; snapshot = { ...snapshot, sending }; listeners.forEach(listener => listener()); };
+    const setHydrationError = (hydrationError: { sessionId: string } | null) => { snapshot = { ...snapshot, hydrationError }; listeners.forEach(listener => listener()); };
+    const pendingHydration: { current: PendingHydration | null } = { current: null };
+    const pendingLaunch: { current: PendingLaunch | null } = { current: null };
+    const sendingOperations = { current: 0 };
+    const spawningRef = { current: false };
+    const mountedRef = { current: true };
+    let resumeTarget = options.resume?.targetId ? options.resume : undefined;
 
-    const beginSending = React.useCallback(() => {
+    const beginSending = () => {
         sendingOperations.current += 1;
         if (mountedRef.current && sendingOperations.current === 1) setSending(true);
-    }, []);
-    const endSending = React.useCallback(() => {
+    };
+    const endSending = () => {
         sendingOperations.current = Math.max(0, sendingOperations.current - 1);
         if (mountedRef.current && sendingOperations.current === 0) setSending(false);
-    }, []);
+    };
 
-    const spawnSession = React.useCallback(async (
+    const spawnSession = async (
         args: SpawnSessionArgs,
         approvedNewDirectoryCreation: boolean = false,
         startupTrace?: SessionStartupTraceContext,
-        onRegistered?: (sessionId: string, nativeResume?: NativeResume) => void,
+        onRegistered?: (sessionId: string, nativeResume?: NativeResume) => void | Promise<void>,
     ): Promise<SpawnSessionCoreResult> => {
         if (!mountedRef.current) return { type: 'cancelled' };
         if (args.continueInCurrentConversation && !args.conversationReservation) return { type: 'error', message: 'conversation-reservation-required', notDispatched: true };
@@ -247,7 +253,11 @@ export function useSpawnSession() {
                 : absolutePath;
 
             const runSpawn = async (approved: boolean): Promise<SpawnSessionCoreResult> => {
-                const result = args.continueInCurrentConversation && args.conversationReservation
+                const restored = resumeTarget;
+                resumeTarget = undefined;
+                const result: SpawnSessionResult = restored?.targetId
+                    ? { type: 'success', sessionId: restored.targetId, ...(restored.nativeResume ? { nativeResume: restored.nativeResume } : {}) }
+                    : args.continueInCurrentConversation && args.conversationReservation
                     ? await machineSpawnConversationSession({ machineId, rootSessionId: args.conversationReservation.rootId,
                         sourceSessionId: args.conversationReservation.sourceId, requestId: args.conversationReservation.requestId,
                         targetAgent: agent, expectedCodexAccountProfileId: args.expectedCodexAccountProfileId,
@@ -273,7 +283,7 @@ export function useSpawnSession() {
                 switch (result.type) {
                     case 'success': {
                         if (!mountedRef.current) return { type: 'cancelled' };
-                        onRegistered?.(result.sessionId, result.nativeResume);
+                        await onRegistered?.(result.sessionId, result.nativeResume);
                         const hydrated = await ensureSessionHydratedWithRetry(result.sessionId);
                         if (!hydrated) {
                             return {
@@ -313,9 +323,9 @@ export function useSpawnSession() {
         } finally {
             endSending();
         }
-    }, [beginSending, endSending]);
+    };
 
-    const cancelUnsentCandidate = React.useCallback(async (pending: PendingHydration): Promise<void> => {
+    const cancelUnsentCandidate = async (pending: PendingHydration): Promise<void> => {
         if (!pending.conversation || pending.queued || pending.conversation.sendingStarted) throw new Error('The candidate delivery outcome must be recovered before cancellation.');
         if (!pending.conversation.claimed) {
             const reservation = storage.getState().sessions?.[pending.conversation.rootId]?.metadata?.conversationSwitch;
@@ -333,9 +343,9 @@ export function useSpawnSession() {
         if (pendingHydration.current === pending) pendingHydration.current = null;
         pendingLaunch.current = null;
         if (mountedRef.current) setHydrationError(null);
-    }, []);
+    };
 
-    const finishPending = React.useCallback(async (pending: PendingHydration): Promise<boolean> => {
+    const finishPending = async (pending: PendingHydration): Promise<boolean> => {
         if (pending.handoff?.context && !pending.queued && !pending.conversation?.sendingStarted) {
             try { pending.handoff.context.assertIdentityCurrent?.(); }
             catch (error) { if (pending.conversation) await cancelUnsentCandidate(pending); throw error; }
@@ -406,6 +416,34 @@ export function useSpawnSession() {
                 if (pending.conversation) await cancelUnsentCandidate(pending);
                 throw error;
             }
+        }
+        if (options.dispatch && pending.conversation) {
+            // The daemon owns readiness, exact-byte delivery and pointer commit
+            // after its durable ACK. Nothing here may fall back to a direct POST.
+            const isCurrent = () => {
+                if (!mountedRef.current || pendingHydration.current !== pending) return false;
+                try { assertAccountRuntime(); pending.handoff?.context?.assertCurrent?.(); return true; } catch { return false; }
+            };
+            if (!pending.receipt) {
+                await pending.handoff?.context?.verifyCurrent?.();
+                if (!isCurrent()) throw new Error('Conversation submission owner changed');
+                const modeMeta: MessageModeMeta = {
+                    permissionMode: (pending.args.permissionMode ?? resolveAgentDefaultConfig(storage.getState().settings?.agentDefaultOverrides, pending.args.agent).permissionMode) as MessageModeMeta['permissionMode'],
+                    permissionModeExplicit: true,
+                    model: pending.args.modelMode && pending.args.modelMode !== 'default' ? pending.args.modelMode : null,
+                    effort: pending.args.effortLevel && pending.args.effortLevel !== 'default' ? pending.args.effortLevel : null,
+                    fast: pending.args.fastMode === true,
+                };
+                pending.receipt = await sync.sendMessage(pending.sessionId, pending.args.prompt, { source: 'new_session',
+                    attachments: pending.args.images?.length ? pending.args.images : undefined, modeMeta,
+                    deferSending: true, conversationSwitchRequestId: pending.conversation.requestId, isCurrent });
+                pending.queued = true;
+            }
+            await options.dispatch({ record: pending.conversation, args: pending.args, receipt: pending.receipt,
+                context: pending.handoff?.context, isCurrent });
+            pendingHydration.current = null;
+            setHydrationError(null);
+            return true;
         }
         let assertPrepared: (() => void) | undefined;
         if (!pending.queued) {
@@ -485,19 +523,20 @@ export function useSpawnSession() {
         pendingHydration.current = null;
         if (mountedRef.current) setHydrationError(null);
         return true;
-    }, [cancelUnsentCandidate, navigateToSession]);
+    };
 
-    const finishLaunch = React.useCallback(async (launch: PendingLaunch): Promise<boolean> => {
+    const finishLaunch = async (launch: PendingLaunch): Promise<boolean> => {
         if (launch.conversation && !launch.reserved) {
             await reserveConversationSwitch(launch.conversation);
             launch.reserved = true;
+            await options.checkpoint?.({ reservation: launch.conversation });
         }
         if (!mountedRef.current) {
             if (launch.conversation && launch.reserved) await releaseConversationSwitchReservation(launch.conversation);
             return false;
         }
         const args = launch.args;
-        const result = await spawnSession(args, launch.approvedNewDirectoryCreation, launch.trace, (sessionId, nativeResume) => {
+        const result = await spawnSession(args, launch.approvedNewDirectoryCreation, launch.trace, async (sessionId, nativeResume) => {
             sessionStartupTraceRuntime.bindSession(launch.trace.runtimeHandle, sessionId);
             pendingHydration.current = { sessionId, args, trace: launch.trace, retrying: false, queued: false, configured: false,
                 ...(args.continuationSourceSessionId ? { handoff: launch.handoff ?? { sourceId: args.continuationSourceSessionId, attached: false,
@@ -506,6 +545,7 @@ export function useSpawnSession() {
                 ...(launch.conversation ? { conversation: { ...launch.conversation, targetId: sessionId } } : {}),
             };
             pendingLaunch.current = null;
+            if (launch.conversation) await options.checkpoint?.({ reservation: launch.conversation, targetId: sessionId, nativeResume });
         });
         if (!mountedRef.current) return false;
         if (result.type !== 'success') {
@@ -524,10 +564,10 @@ export function useSpawnSession() {
         const pending = pendingHydration.current!;
         pending.configured = true;
         return finishPending(pending);
-    }, [finishPending, spawnSession]);
+    };
 
     // Returns true when a session was created (so callers can clear their input).
-    const spawn = React.useCallback(async (
+    const spawn = async (
         args: SpawnSessionArgs,
         approvedNewDirectoryCreation: boolean = false,
         onQueued?: () => void | Promise<void>,
@@ -537,7 +577,7 @@ export function useSpawnSession() {
         }
         spawningRef.current = true;
         const startedAt = Date.now();
-        const traceId = randomUUID();
+        const traceId = options.requestId ?? randomUUID();
         const startupTrace: SessionStartupTraceContext = {
             traceId,
             startedAt,
@@ -557,8 +597,20 @@ export function useSpawnSession() {
             const permissionMode = args.permissionMode ?? resolveAgentDefaultConfig(storage.getState().settings?.agentDefaultOverrides, args.agent).permissionMode;
             if (!isTaskPermissionModeSelectable(args.agent, permissionMode)) throw new Error(t('agentInput.taskPermission.chooseSupported'));
             if (args.continueInCurrentConversation && !args.continuationSourceSessionId) throw new Error('conversation-source-required');
-            const conversationRootId = args.continueInCurrentConversation
-                ? await prepareConversationSwitch(args.continuationSourceSessionId!) : undefined;
+            let conversationRootId: string | undefined;
+            if (args.continueInCurrentConversation && args.conversationReservation && options.resume) {
+                const reservation = args.conversationReservation;
+                if (reservation.requestId !== options.requestId || reservation.sourceId !== args.continuationSourceSessionId
+                    || !await sync.refreshConversationSession(reservation.rootId)
+                    || reservation.sourceId !== reservation.rootId && !await sync.refreshConversationSession(reservation.sourceId)) throw new Error('Conversation recovery authority unavailable');
+                assertAccountRuntime();
+                const root = storage.getState().sessions[reservation.rootId]?.metadata;
+                if (!root || root.conversationDeletePlan || ['archived', 'archiveRequested'].includes(root.lifecycleState ?? '')
+                    || (root.conversationActiveSessionId ?? reservation.rootId) !== reservation.sourceId
+                    || root.conversationSwitch?.id !== reservation.requestId || root.conversationSwitch.sourceSessionId !== reservation.sourceId
+                    || options.resume.targetId && root.conversationSwitch.targetSessionId && root.conversationSwitch.targetSessionId !== options.resume.targetId) throw new Error('Conversation recovery reservation changed');
+                conversationRootId = reservation.rootId;
+            } else if (args.continueInCurrentConversation) conversationRootId = await prepareConversationSwitch(args.continuationSourceSessionId!);
             if (args.continuationSourceSessionId) assertPortableContextSourceScope(storage.getState().sessions?.[args.continuationSourceSessionId]?.metadata);
             // Independent new sessions retain their existing pre-spawn snapshot
             // behavior. In-chat native restores collect after retiring writers.
@@ -568,7 +620,8 @@ export function useSpawnSession() {
             if (!mountedRef.current) return false;
             const conversation = conversationRootId ? { rootId: conversationRootId, sourceId: args.continuationSourceSessionId!, requestId: traceId } : undefined;
             const launch: PendingLaunch = { args: { ...args, ...(conversation ? { conversationReservation: conversation } : {}) },
-                approvedNewDirectoryCreation, trace: startupTrace, retrying: false, onQueued, conversation, handoff };
+                approvedNewDirectoryCreation, trace: startupTrace, retrying: false, onQueued, conversation, handoff,
+                ...(options.resume && args.conversationReservation ? { reserved: true } : {}) };
             pendingLaunch.current = launch;
             return await finishLaunch(launch);
         } catch (error) {
@@ -584,9 +637,9 @@ export function useSpawnSession() {
             spawningRef.current = false;
             endSending();
         }
-    }, [beginSending, endSending, finishLaunch]);
+    };
 
-    const retryHydration = React.useCallback(async (): Promise<boolean> => {
+    const retryHydration = async (): Promise<boolean> => {
         const launch = pendingLaunch.current;
         if (mountedRef.current && launch && !launch.retrying && !spawningRef.current) {
             launch.retrying = true;
@@ -630,7 +683,23 @@ export function useSpawnSession() {
             pending.retrying = false;
             endSending();
         }
-    }, [beginSending, endSending, finishLaunch, finishPending]);
+    };
 
-    return { sending, hydrationError, retryHydration, spawnSession, spawn };
+    return { retryHydration, spawnSession, spawn,
+        getSnapshot: () => snapshot,
+        subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+        activate: () => { mountedRef.current = true; },
+        dispose: () => { mountedRef.current = false; pendingHydration.current = null; pendingLaunch.current = null; },
+    };
+}
+
+export function useSpawnSession() {
+    const navigateToSession = useNavigateToSession();
+    const navigation = React.useRef(navigateToSession); navigation.current = navigateToSession;
+    const owner = React.useRef<ReturnType<typeof createSessionSpawner> | null>(null);
+    if (!owner.current) owner.current = createSessionSpawner({ navigateToSession: id => navigation.current(id) });
+    const controller = owner.current;
+    const snapshot = React.useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+    React.useEffect(() => { controller.activate(); return controller.dispose; }, [controller]);
+    return { ...snapshot, retryHydration: controller.retryHydration, spawnSession: controller.spawnSession, spawn: controller.spawn };
 }

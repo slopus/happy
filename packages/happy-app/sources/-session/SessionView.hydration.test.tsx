@@ -7,6 +7,9 @@ vi.mock('@/sync/stagedAttachmentStorage', () => ({
 }));
 // Agent switching is exercised through the real shared hook in its own suites.
 vi.mock('@/hooks/useSessionAgentComposer', () => ({ useSessionAgentComposer: () => undefined }));
+vi.mock('@/sync/conversationSubmissionRuntime', () => ({
+    getConversationSubmissions: () => mocks.submissionJobs, subscribeConversationSubmissions: () => () => {},
+}));
 vi.mock('@/components/delegation/RoleDetailPanel', () => ({ RoleDetailPanel: 'RoleDetailPanel' }));
 vi.mock('@/sync/roleConfigurationHandoff', () => ({ prepareRoleConfigurationSessionMessage: () => null, recordRoleConfigurationSavedResult: () => false }));
 vi.mock('@/hooks/useRoleConfigurationReturn', () => ({ useRoleConfigurationReturn: () => null }));
@@ -25,6 +28,7 @@ vi.mock('@/components/delegation/DelegationPanel', () => ({ DelegationAssistantB
 import { SessionRouteAbandonedError, SessionRouteCoordinationError, SessionRouteOwnership } from '@/sync/sessionRouteOwnership';
 
 const mocks = vi.hoisted(() => ({
+    submissionJobs: [] as any[],
     discardBlockedStagedOutbox: vi.fn(async () => {}),
     abandonSessionRoute: vi.fn(),
     beginSessionRoute: vi.fn(),
@@ -325,6 +329,7 @@ describe('SessionView deep-link hydration', () => {
             originalConsoleError(...values);
         });
         mocks.session = null;
+        mocks.submissionJobs = [];
         mocks.conversationSessions = null;
         mocks.messages = [];
         mocks.messagesLoaded = false;
@@ -1158,6 +1163,19 @@ describe('SessionView deep-link hydration', () => {
             act(() => finish());
             expect(content.findByProps({ testID: 'conversation-switch-pending' })
                 .findAllByType('Pressable').some((button: any) => button.props.accessibilityLabel === 'common.retry')).toBe(true);
+        } finally { finish(); act(() => renderer?.unmount()); }
+    });
+    it('offers the existing Retry action for an unknown durable ACK while retaining local operation ownership', async () => {
+        mocks.messagesLoaded = true;
+        mocks.session = { id: 'root', seq: 1, active: true, activeAt: 10, createdAt: 1, updatedAt: 10,
+            metadataVersion: 1, agentState: null, agentStateVersion: 0, thinking: false, thinkingAt: 0,
+            metadata: { path: '/test', machineId: 'machine', host: 'test', conversationSwitch: { id: 'request', sourceSessionId: 'root' } } };
+        mocks.submissionJobs = [{ id: 'request', rootId: 'root', status: 'unknown' }];
+        const finish = beginConversationSwitchActivity('root', 'root'); let renderer: any;
+        try {
+            await act(async () => { renderer = TestRenderer.create(<SessionView id="root" />); });
+            const notice = renderer.root.findByProps({ testID: 'conversation-switch-pending' });
+            expect(notice.findAllByType('Pressable').some((button: any) => button.props.accessibilityLabel === 'common.retry')).toBe(true);
         } finally { finish(); act(() => renderer?.unmount()); }
     });
     function strippedConversation() {

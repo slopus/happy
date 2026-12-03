@@ -4,6 +4,7 @@ import { RoleConfigurationReturnButton } from '@/components/delegation/RoleConfi
 import { getConversationSessionChain, hasConversationClaim, resolveConversationRootSessionId, resolveConversationSessionId } from '@/sync/conversationSession';
 import { recoverConversationSwitch, repairCommittedConversationMembership } from '@/sync/conversationSwitch';
 import { isConversationSwitchActive, subscribeConversationSwitchActivity } from '@/sync/conversationSwitchActivity';
+import { getConversationSubmissions, subscribeConversationSubmissions } from '@/sync/conversationSubmissionRuntime';
 import { useAgyConfig } from '@/hooks/useAgyConfig';
 import { useSessionAttachmentDraft } from '@/hooks/useSessionAttachmentDraft';
 import { useSessionAgentComposer } from '@/hooks/useSessionAgentComposer';
@@ -657,6 +658,8 @@ export const SessionView = React.memo((props: SessionViewProps) => {
     const [recovering, setRecovering] = React.useState(false);
     const switchActive = React.useSyncExternalStore(subscribeConversationSwitchActivity,
         () => isConversationSwitchActive(rootId, root?.metadata?.conversationSwitch?.sourceSessionId ?? ''), () => false);
+    const submissionJobs = React.useSyncExternalStore(subscribeConversationSubmissions, getConversationSubmissions, getConversationSubmissions);
+    const canRetrySwitch = !switchActive || submissionJobs.some(job => !job.settled && job.rootId === rootId && job.status === 'unknown');
     const [validation, setValidation] = React.useState<{ rootId: string; loading: boolean }>({ rootId: '', loading: false });
     const inFlight = React.useRef<string | null>(null);
     const generation = React.useRef(0);
@@ -706,7 +709,7 @@ export const SessionView = React.memo((props: SessionViewProps) => {
     if (session && isRetiredSession(session)) return <Redirect href="/bots" />;
     const pending = root?.metadata?.conversationSwitch;
     const retrySwitch = async () => {
-        if (recovering || isConversationSwitchActive(rootId, pending?.sourceSessionId ?? '')) return;
+        if (recovering || !canRetrySwitch) return;
         setRecovering(true);
         try { await recoverConversationSwitch(rootId); }
         catch (error) { Modal.alert(t('common.error'), error instanceof Error ? error.message : t('common.retry')); }
@@ -728,7 +731,7 @@ export const SessionView = React.memo((props: SessionViewProps) => {
             style={{ marginVertical: 8, padding: 10, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: theme.colors.surface }}>
             {(switchActive || recovering) && <ActivityIndicator size="small" color={theme.colors.textSecondary} />}
             <Text style={{ color: theme.colors.textSecondary, flex: 1, fontSize: 13, lineHeight: 20 }}>{t('session.agentSwitchPending')}</Text>
-            {!switchActive && <Pressable accessibilityRole="button" accessibilityLabel={t('common.retry')}
+            {canRetrySwitch && <Pressable accessibilityRole="button" accessibilityLabel={t('common.retry')}
                 accessibilityState={{ disabled: recovering, busy: recovering }} disabled={recovering} onPress={() => { void retrySwitch(); }}
                 style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({ paddingHorizontal: 10, paddingVertical: 6,
                     borderRadius: 8, backgroundColor: pressed || hovered ? theme.colors.surfacePressed : theme.colors.surface })}>
@@ -2504,6 +2507,8 @@ function SessionViewLoaded({
             </CenteredInputWidth>}
             <CenteredInputWidth horizontalPadding={sessionInputHorizontalPadding}>
                 <MessageStagingQueueView
+                    hint={agentComposer?.submissionHint}
+                    submissionSending={agentComposer?.submissionSending}
                     messages={projectConversationStagedMessages(stagedSnapshot.messages, sessionId, conversationSessionIds).filter(message => message.id !== editingRecoveryId)}
                     executionSessionId={sessionId}
                     session={{ connected: !isDisconnected && socketStatus === 'connected', state: sessionStatus.state,

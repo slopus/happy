@@ -2,6 +2,7 @@ import { registerAntigravityModelCatalogHandler } from '@/agent/acp/antigravityM
 import type { CrossAgentRequest } from '@/continuation/coordinator';
 import type { ConversationSessionLaunchRequest, ConversationSessionCancelRequest, ConversationSessionCancelResult } from '@/daemon/conversationSessionLaunch';
 import { validConversationCodexConfiguration } from '@/daemon/conversationSessionLaunch';
+import { ConversationSubmissionRequestSchema, type ConversationSubmissionRequest, type ConversationSubmissionResponse } from '@slopus/happy-wire';
 import type { NativeToolResultPage } from '@/continuation/recoverToolResult';
 import type { PortableContextExportPage } from '@/continuation/portableContextStore';
 import { DelegationRequestSchema, MachineDelegationRolesRequestSchema, type DelegationRequest, type DelegationResponse, type MachineDelegationRolesRequest } from '@slopus/happy-wire';
@@ -134,6 +135,8 @@ type MachineRpcHandlers = {
     delegation?: (request: DelegationRequest) => Promise<DelegationResponse>;
     delegationRoles?: (request: MachineDelegationRolesRequest) => Promise<DelegationResponse>;
     delegationConnected?: () => void;
+    queueConversationInput?: (request: ConversationSubmissionRequest) => Promise<ConversationSubmissionResponse>;
+    conversationInputConnected?: () => void;
     spawnSession: (options: TracedSpawnSessionOptions) => Promise<SpawnSessionResult>;
     continueWithAgent?: (request: CrossAgentRequest) => Promise<SpawnSessionResult>;
     spawnConversationSession?: (request: ConversationSessionLaunchRequest) => Promise<SpawnSessionResult>;
@@ -162,6 +165,8 @@ export class ApiMachineClient {
     private delegationAvailable = false;
     private delegationRolesAvailable = false;
     private delegationConnected?: () => void;
+    private conversationInputConnected?: () => void;
+    private conversationInputAvailable = false;
     private nativeSessionHooks?: NativeSessionHooks;
     setNativeSessionHooks(hooks: NativeSessionHooks): void { this.nativeSessionHooks = hooks; }
     private stopAppChatWorker: (() => void) | null = null;
@@ -267,6 +272,8 @@ export class ApiMachineClient {
         delegation,
         delegationRoles,
         delegationConnected,
+        queueConversationInput,
+        conversationInputConnected,
         spawnSession,
         continueWithAgent,
         spawnConversationSession,
@@ -304,11 +311,19 @@ export class ApiMachineClient {
         this.delegationAvailable = !!delegation;
         this.delegationRolesAvailable = !!delegationRoles;
         this.delegationConnected = delegationConnected;
+        this.conversationInputAvailable = !!queueConversationInput;
+        this.conversationInputConnected = conversationInputConnected;
+        if (this.rpcHandlerManager.hasHandler('queue-conversation-input')) this.rpcHandlerManager.unregisterHandler('queue-conversation-input');
+        if (queueConversationInput) this.rpcHandlerManager.registerHandler('queue-conversation-input', (raw: unknown) => {
+            const parsed = ConversationSubmissionRequestSchema.safeParse(raw);
+            return parsed.success ? queueConversationInput(parsed.data) : Promise.resolve({ success: false as const, errorCode: 'invalid-request' as const });
+        });
         if (delegation) this.rpcHandlerManager.registerHandler('delegation', (input: unknown) => delegation(DelegationRequestSchema.parse(input)));
         if (delegationRoles) this.rpcHandlerManager.registerHandler('delegation-roles', (input: unknown) => delegationRoles(MachineDelegationRolesRequestSchema.parse(input)));
         if (this.socket?.connected) {
             this.advertiseDelegation();
             this.delegationConnected?.();
+            this.conversationInputConnected?.();
         }
         this.resumeSessionHandler = resumeSession ?? null;
         this.crossAgentContinuationAvailable = !!continueWithAgent;
@@ -670,14 +685,15 @@ export class ApiMachineClient {
 
     /** Call an already-owned session through the existing encrypted relay channel. */
     async callSessionRpc<T>(sessionId: string, encryption: { encryptionKey: Uint8Array; encryptionVariant: 'legacy' | 'dataKey' }, method: string, input: unknown, timeoutMs = 30_000): Promise<T> {
-        if (!this.socket?.connected) throw new Error('Machine relay is disconnected');
-        const response = await this.socket.timeout(timeoutMs).emitWithAck('rpc-call', {
+        if (!this.socket?.connected) throw Object.assign(new Error('Machine relay is disconnected'), { rpcKind: 'transport' });
+        let response;
+        try { response = await this.socket.timeout(timeoutMs).emitWithAck('rpc-call', {
             method: `${sessionId}:${method}`,
             params: encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, input)),
-        });
-        if (!response.ok || typeof response.result !== 'string') throw new Error(response.error || 'Session RPC was not confirmed');
+        }); } catch { throw Object.assign(new Error('Session RPC transport was not confirmed'), { rpcKind: 'transport' }); }
+        if (!response.ok || typeof response.result !== 'string') throw Object.assign(new Error(response.error || 'Session RPC was not confirmed'), { rpcKind: 'transport' });
         const result = decrypt(encryption.encryptionKey, encryption.encryptionVariant, decodeBase64(response.result));
-        if (result && typeof result === 'object' && 'error' in result && typeof result.error === 'string') throw new Error(result.error);
+        if (result && typeof result === 'object' && 'error' in result && typeof result.error === 'string') throw Object.assign(new Error(result.error), { rpcKind: 'handler' });
         return result as T;
     }
 
@@ -685,12 +701,12 @@ export class ApiMachineClient {
      * The server must echo exactly the submitted ciphertext at the next version;
      * conflicts, malformed receipts and timeouts never retry a stale mutation. */
     async compareAndSetSessionMetadata(sessionId: string, encryption: { encryptionKey: Uint8Array; encryptionVariant: 'legacy' | 'dataKey' },
-        expectedVersion: number, metadata: Metadata): Promise<void> {
+        expectedVersion: number, metadata: Metadata, guard?: { fenceProtocolVersion: 1; conversationSource?: { sessionId: string; seq: number } }): Promise<void> {
         if (!this.socket?.connected) throw new Error('Machine relay is disconnected');
         if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || expectedVersion >= Number.MAX_SAFE_INTEGER) throw new Error('Invalid session metadata version');
         const encrypted = encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, metadata));
         const answer = await this.socket.timeout(10_000).emitWithAck('update-metadata', {
-            sid: sessionId, expectedVersion, metadata: encrypted,
+            sid: sessionId, expectedVersion, metadata: encrypted, ...(guard ?? {}),
         });
         if (!answer || answer.result !== 'success' || answer.version !== expectedVersion + 1 || answer.metadata !== encrypted) {
             throw new Error('Session metadata compare-and-set was not confirmed');
@@ -756,10 +772,12 @@ export class ApiMachineClient {
 
     private advertiseDelegation(): void {
         if ((this.delegationAvailable && this.machine.metadata?.delegation !== 1)
-            || (this.delegationRolesAvailable && this.machine.metadata?.delegationRoles !== 1)) {
+            || (this.delegationRolesAvailable && this.machine.metadata?.delegationRoles !== 1)
+            || (this.conversationInputAvailable !== (this.machine.metadata?.conversationInputDispatch === 1))) {
             void this.updateMachineMetadata(metadata => ({ ...(metadata ?? this.machine.metadata),
                 ...(this.delegationAvailable ? { delegation: 1 as const } : {}),
                 ...(this.delegationRolesAvailable ? { delegationRoles: 1 as const } : {}),
+                conversationInputDispatch: this.conversationInputAvailable ? 1 as const : undefined,
             }))
                 .catch(error => logger.debug('[API MACHINE] Failed to advertise delegation:', error));
         }
@@ -839,6 +857,7 @@ export class ApiMachineClient {
                 })).catch(error => logger.debug('[API MACHINE] Failed to advertise Antigravity catalog:', error));
             }
             this.delegationConnected?.();
+            this.conversationInputConnected?.();
             this.syncResumeSessionRpcRegistration();
             this.startKeepAlive();
         });

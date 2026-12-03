@@ -1,6 +1,10 @@
 vi.mock('@/components/delegation/RoleDetailPanel', () => ({ RoleDetailPanel: 'RoleDetailPanel' }));
 vi.mock('@/hooks/useRoleConfigurationReturn', () => ({ useRoleConfigurationReturn: () => null }));
 vi.mock('@/sync/conversationWriteFence', () => ({ enrollConversationWriteFence: vi.fn() }));
+vi.mock('@/sync/conversationSubmissionRuntime', () => ({
+    getConversationSubmissions: () => submissionJobs, subscribeConversationSubmissions: () => () => {},
+}));
+const submissionJobs = vi.hoisted(() => []);
 import * as React from 'react';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

@@ -140,6 +140,8 @@ export function initializeMessageStagingQueue() {
 
 export async function clearMessageStagingQueue() {
     stagingGeneration++;
+    const { clearConversationSubmissions } = await import('./conversationSubmissionRuntime');
+    clearConversationSubmissions();
     await initializeMessageStagingQueue();
     await messageStagingQueue.clear();
     await clearMessageStagingStorage();
@@ -236,6 +238,18 @@ export async function stageSessionMessage(sessionId: string, text: string, attac
     const state = storage.getState();
     const session = state.sessions[sessionId];
     if (!session || !accountRuntimeCurrent()) throw new Error('Session unavailable');
+    const machine = session.metadata?.machineId ? state.machines?.[session.metadata.machineId] : undefined;
+    if (machine?.metadata?.conversationInputDispatch === 1) {
+        const runtime = await import('./conversationSubmissionRuntime');
+        await runtime.initializeConversationSubmissions();
+        const job = runtime.getPendingConversationSubmission(sessionId);
+        if (job) {
+            // The pre-commit composer supplies its pending target selection in
+            // useSessionAgentComposer. A direct old-source write cannot guess it.
+            if (job.args.agent !== session.metadata?.flavor) throw new Error('Use the pending target conversation composer');
+            if (await runtime.appendPendingConversationSubmission(sessionId, { prompt: text, images: attachments, ...context }, resolveMessageModeMeta(session, state.settings))) return;
+        }
+    }
     const slashCommand = text.trimStart().startsWith('/');
     const discussing = state.localSettings?.sessionDiscussionModes?.[sessionId] === true;
     const resolvedModes = resolveMessageModeMeta(session, state.settings);

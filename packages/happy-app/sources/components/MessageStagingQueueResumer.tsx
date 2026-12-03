@@ -5,10 +5,16 @@ import { initializeMessageStagingQueue, messageStagingQueue } from '@/sync/messa
 
 export function MessageStagingQueueResumer() {
     React.useEffect(() => {
-        void initializeMessageStagingQueue().catch(() => { /* submission reports unavailable storage */ });
+        void initializeMessageStagingQueue().then(async () => {
+            const { initializeConversationSubmissions } = await import('@/sync/conversationSubmissionRuntime');
+            await initializeConversationSubmissions();
+        }).catch(() => { /* submission reports unavailable storage */ });
         const unsubscribe = storage.subscribe(messageStagingQueue.refresh);
         const subscription = AppState.addEventListener('change', state => {
-            if (state === 'active') messageStagingQueue.refresh();
+            if (state === 'active') {
+                messageStagingQueue.refresh();
+                void import('@/sync/conversationSubmissionRuntime').then(runtime => runtime.resumeConversationSubmissions()).catch(() => {});
+            }
         });
         return () => { unsubscribe(); subscription.remove(); };
     }, []);
