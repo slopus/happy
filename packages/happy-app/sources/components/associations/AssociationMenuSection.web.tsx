@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, type PressableStateCallbackType, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useUnistyles } from 'react-native-unistyles';
 import { Text } from '@/components/StyledText';
@@ -7,6 +7,8 @@ import { getCurrentLanguage } from '@/text';
 import type { AssociationMenuSectionProps } from './types';
 
 const copy = (zh: string, en: string) => getCurrentLanguage().startsWith('zh') ? zh : en;
+// React Native Web supplies hover state to the style callback as well as pressed.
+type WebPressableState = PressableStateCallbackType & { hovered?: boolean };
 
 export function AssociationMenuSection(props: AssociationMenuSectionProps) {
     const { theme } = useUnistyles();
@@ -14,14 +16,15 @@ export function AssociationMenuSection(props: AssociationMenuSectionProps) {
     const action = (label: string, icon: React.ComponentProps<typeof Ionicons>['name'], onPress: () => void, testID: string, compact = false, dismiss = true) => <Pressable
         accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => { props.onBeforeAction?.(dismiss); onPress(); }} testID={testID}
         {...({ title: label } as any)}
-        style={({ pressed }) => ({ minHeight: 34, minWidth: 32, borderRadius: 6, paddingHorizontal: compact ? 7 : 9, flexDirection: 'row', alignItems: 'center', gap: 7,
-            opacity: disabled ? 0.45 : 1, backgroundColor: pressed ? theme.colors.surfacePressed : 'transparent' })}>
+        style={({ pressed, hovered }: WebPressableState) => ({ minHeight: 34, minWidth: 32, borderRadius: 6, paddingHorizontal: compact ? 7 : 9, flexDirection: 'row', alignItems: 'center', gap: 7,
+            opacity: disabled ? 0.45 : 1, backgroundColor: !disabled && (pressed || hovered) ? theme.colors.surfacePressed : 'transparent' })}>
         <Ionicons name={icon} color={theme.colors.textSecondary} size={15} />
         {!compact && <Text style={{ fontSize: 12, color: theme.colors.text }}>{label}</Text>}
     </Pressable>;
     const reference = (id: string, title: string, subtitle: string, open: (() => void) | undefined, edit: () => void, remove: () => void) => <View key={id} style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 9 }}>
         <Pressable disabled={disabled || !open} onPress={() => { props.onBeforeAction?.(); open?.(); }} accessibilityRole={open ? 'button' : undefined} accessibilityLabel={title}
-            testID={`association-open-${id}`} style={{ flex: 1, minWidth: 0, paddingVertical: 5, opacity: disabled ? 0.45 : 1 }}>
+            testID={`association-open-${id}`} style={({ pressed, hovered }: WebPressableState) => ({ flex: 1, minWidth: 0, paddingVertical: 5, borderRadius: 6, opacity: disabled ? 0.45 : 1,
+                backgroundColor: !disabled && open && (pressed || hovered) ? theme.colors.surfacePressed : 'transparent' })}>
             <Text numberOfLines={2} style={{ fontSize: 12, color: theme.colors.text }}>{title}</Text>
             <Text numberOfLines={1} style={{ fontSize: 10, color: theme.colors.textSecondary }}>{subtitle}</Text>
         </Pressable>
