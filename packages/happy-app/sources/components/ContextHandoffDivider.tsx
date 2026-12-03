@@ -5,6 +5,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Typography } from '@/constants/Typography';
 import { t } from '@/text';
 import { CodingAgentIcon } from './codingAgents/CodingAgentIcon';
+import { useDesktopReadingWidth } from './DesktopReadingWidth';
 import type { ContextHandoffEndpoint } from './continuationTranscript';
 
 export function ContextHandoffDivider({ endpoints, description }: {
@@ -12,8 +13,9 @@ export function ContextHandoffDivider({ endpoints, description }: {
     description?: string;
 }) {
     const { theme } = useUnistyles();
+    const readingWidth = useDesktopReadingWidth();
     const title = t('session.contextHandoff');
-    return <View testID="session-continuation-boundary" style={styles.container}
+    return <View testID="session-continuation-boundary" style={[styles.container, { maxWidth: readingWidth }]}
         accessible accessibilityLabel={[`${title} · ${endpoints.from.label} → ${endpoints.to.label}`, description].filter(Boolean).join('. ')}>
         <View style={styles.row}>
             <View style={styles.line} />
@@ -44,9 +46,9 @@ function Endpoint({ endpoint }: { endpoint: ContextHandoffEndpoint }) {
 }
 
 const styles = StyleSheet.create(theme => ({
-    container: { marginVertical: 16, paddingHorizontal: 20, paddingVertical: 8 },
-    row: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-    line: { flex: 1, minWidth: 12, height: 1, backgroundColor: theme.colors.divider },
+    container: { width: '100%', alignSelf: 'center', marginVertical: 16, paddingHorizontal: 20, paddingVertical: 8 },
+    row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
+    line: { flex: 1, minWidth: 12, maxWidth: 96, height: 1, backgroundColor: theme.colors.divider },
     content: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 10, flexShrink: 1, minWidth: 0, maxWidth: '90%' },
     titleGroup: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 1, maxWidth: '100%' },
     title: { ...Typography.default(), fontSize: 13, lineHeight: 20, color: theme.colors.textSecondary, flexShrink: 1 },
