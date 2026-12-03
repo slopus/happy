@@ -89,22 +89,51 @@ private actor ListArchiveComputer: AgentTransport {
         return .object(["key": .string(key), "value": kept.value, "updatedAt": .number(kept.updatedAt), "version": .string(kept.version)])
     }
 
+    /// As current daemons list them: every agent with its `subtasks`, empty on leaves.
     private static let lists = #"""
     {"projects":[{"id":"proj","name":"App","status":"active","orderKey":"a","agents":[
-       {"id":"agentone","workspaceId":"proj","title":"First chat","status":"idle"},
-       {"id":"agenttwo","workspaceId":"proj","title":"Second chat","status":"idle"},
+       {"id":"agentone","workspaceId":"proj","title":"First chat","status":"idle","subtasks":[]},
+       {"id":"agenttwo","workspaceId":"proj","title":"Second chat","status":"idle","subtasks":[]},
        {"id":"agentthree","workspaceId":"proj","title":"Third chat","status":"idle","subtasks":[
-         {"id":"agentsub","workspaceId":"subwork","parentAgentId":"agentthree","title":"Its subtask","status":"idle"}]}]}],
+         {"id":"agentsub","workspaceId":"subwork","parentAgentId":"agentthree","title":"Its subtask","status":"idle","subtasks":[]}]}]}],
      "workspaces":[],
      "bots":[{"id":"botone","name":"Helper","status":"active","agent":{"id":"botagent","workspaceId":"botwork","status":"idle","subtasks":[
-       {"id":"botsub","workspaceId":"botsubwork","parentAgentId":"botagent","title":"Bot subtask","status":"running"}]}}],
-     "tasks":[{"id":"taskone","name":"A task","agent":{"id":"taskagent","workspaceId":"taskwork","status":"idle"}}],
+       {"id":"botsub","workspaceId":"botsubwork","parentAgentId":"botagent","title":"Bot subtask","status":"running","subtasks":[]}]}}],
+     "tasks":[{"id":"taskone","name":"A task","agent":{"id":"taskagent","workspaceId":"taskwork","status":"idle","subtasks":[]}}],
      "taskMemberships":[{"taskId":"taskone","orderKey":"a"}],
      "archivedAgents":[{"id":"agentgone","workspaceId":"proj","title":"Its run ended","status":"idle","archivedAt":1}]}
     """#
 
+    /// Agents the computer no longer lists for the person: archived, or out of their reach.
+    var removed: Set<String> = []
+    /// Agents whose subtasks it leaves out, as an older daemon may.
+    var unsupplied: Set<String> = []
+    /// The next write's answer waits, deaf to cancellation, until `releaseAnswer`.
+    var holdNextAnswer = false
+    private(set) var holding = false
+    private var heldAnswer: CheckedContinuation<Void, Never>?
+
+    func releaseAnswer() {
+        heldAnswer?.resume()
+        heldAnswer = nil
+    }
+
+    /// News that makes the phone read the lists again.
+    func news() { emit(.object(["type": .string("project.updated"), "payload": .object(["projectId": .string("proj")])])) }
+
     func bootstrap() throws -> Data {
-        guard case .object(var object) = try JSONValue.decode(Data(Self.lists.utf8)) else { return Data() }
+        func edit(_ value: JSONValue) -> JSONValue {
+            switch value {
+            case .array(let items):
+                return .array(items.filter { $0["id"]?.stringValue.map { !removed.contains($0) } ?? true }.map(edit))
+            case .object(var fields):
+                if let id = fields["id"]?.stringValue, unsupplied.contains(id) { fields["subtasks"] = nil }
+                return .object(fields.mapValues(edit))
+            default:
+                return value
+            }
+        }
+        guard case .object(var object) = edit(try JSONValue.decode(Data(Self.lists.utf8))) else { return Data() }
         object["cursor"] = .string("c1")
         if settings {
             object["profile"] = .object(["userId": owner])
@@ -153,6 +182,12 @@ private actor ListArchiveComputer: AgentTransport {
                         streams.removeAll()
                         throw URLError(.networkConnectionLost)
                     }
+                }
+                if holdNextAnswer {
+                    holdNextAnswer = false
+                    holding = true
+                    await withCheckedContinuation { heldAnswer = $0 }
+                    holding = false
                 }
                 return .init(status: status, body: try JSONEncoder().encode(answer))
             }
@@ -278,7 +313,7 @@ final class ListArchiveTests: XCTestCase {
         let again = kept.ask("agentone", archived: true, at: 2_000, base: "v3", owner: .null)
         XCTAssertEqual(again.after, back.id)
         XCTAssertNil(again.base)
-        XCTAssertEqual(kept.next, kept.changes.first, "the sent one is read first")
+        XCTAssertEqual(kept.next(), kept.changes.first, "the sent one is read first")
         XCTAssertEqual(ListArchive.step(again, held: nil, owner: .null), .wait)
         // It applied: the one waiting starts from the version it left.
         XCTAssertEqual(kept.settle(back.id, applied: true, version: "v4")?.id, back.id)
@@ -340,6 +375,33 @@ final class ListArchiveTests: XCTestCase {
         XCTAssertEqual(split.archived.map(\.agentId), ["agentthree", "agentsub"], "only what the list draws, and what nests under it")
         XCTAssertEqual(split.listed.compactMap(\.agentId), ["botagent", "agentone"])
         XCTAssertEqual(split.listed.count + split.archived.count, rows.count)
+    }
+
+    /// What the computer lists for the person, before their own filters:
+    /// archived for good, in an archived project, or never there is gone;
+    /// missing where a tree wasn't supplied is unknown, never gone.
+    func testPresenceIsWhatTheComputerListsAndAnOmittedTreeIsNoRemoval() throws {
+        let lists = #"""
+        {"cursor":"c1","workspaces":[],
+         "projects":[{"id":"proj","name":"App","status":"active","orderKey":"a","agents":[
+           {"id":"agentone","workspaceId":"proj","status":"idle","subtasks":[]},
+           {"id":"agentold","workspaceId":"proj","status":"idle","archivedAt":1,"subtasks":[]},
+           {"id":"agentthree","workspaceId":"proj","status":"idle","subtasks":[
+             {"id":"agentsub","workspaceId":"w","parentAgentId":"agentthree","status":"idle","subtasks":[]}]}]},
+          {"id":"shelf","name":"Old","status":"archived","orderKey":"b","agents":[{"id":"agentshelved","workspaceId":"shelf","status":"idle","subtasks":[]}]}]}
+        """#
+        let whole = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(lists.utf8))
+        XCTAssertEqual(ListArchive.presence("agentone", in: whole), .listed)
+        XCTAssertEqual(ListArchive.presence("agentsub", in: whole), .listed)
+        XCTAssertEqual(ListArchive.presence("agentold", in: whole), .gone, "archived for good")
+        XCTAssertEqual(ListArchive.presence("agentshelved", in: whole), .gone, "its project archived")
+        XCTAssertEqual(ListArchive.presence("agentnever", in: whole), .gone)
+        let older = lists.replacingOccurrences(of: #""id":"agentthree","workspaceId":"proj","status":"idle","subtasks":["#, with: #""id":"agentthree","workspaceId":"proj","status":"idle","x":["#)
+        let partial = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(older.utf8))
+        XCTAssertNil(partial.projects[0].agents[2].subtasks)
+        XCTAssertEqual(ListArchive.presence("agentsub", in: partial), .unknown, "an omitted tree is no removal")
+        XCTAssertEqual(ListArchive.presence("agentnever", in: partial), .unknown)
+        XCTAssertEqual(ListArchive.presence("agentone", in: partial), .listed)
     }
 
     // MARK: Written once
@@ -667,6 +729,152 @@ final class ListArchiveTests: XCTestCase {
         XCTAssertGreaterThan(puts[1].body["updatedAt"]?.numberValue ?? 0, puts[0].body["updatedAt"]?.numberValue ?? 0)
         let held = await computer.value(one)
         XCTAssertEqual(held, .null)
+        await engine.stop()
+    }
+
+    // MARK: Still listed when it goes
+
+    /// Archived while away, and meanwhile the computer stopped listing the
+    /// conversation for the person: on the next verified read the change is
+    /// dropped for good, its key neither read nor written; the others go.
+    func testAChangeMadeAwayForAConversationNoLongerListedIsDroppedUnreadAndUnwritten() async throws {
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        await engine.pause()
+        await computer.configure { $0.online = false }
+        let asked = await engine.archiveFromList(["agenttwo", "agentone"])
+        XCTAssertEqual(asked.count { if case .kept = $0 { true } else { false } }, 2)
+        await computer.configure { $0.removed = ["agenttwo"]; $0.online = true }
+        await engine.start()
+        try await until("settled") { await settled.count == 2 }
+        let outcomes = await settled.all.map { "\($0.change.agentId) \($0.outcome)" }
+        XCTAssertEqual(outcomes, ["agenttwo superseded", "agentone applied"])
+        let reads = await computer.reads, puts = await computer.puts.map(\.key)
+        XCTAssertFalse(reads.contains("happy-desktop.agent.agenttwo"), "\(reads)")
+        XCTAssertEqual(puts, [one])
+        let state = await engine.listArchiveState()
+        XCTAssertEqual(state.pending, [])
+        await engine.stop()
+    }
+
+    /// The computer leaves a tree out, as an older daemon may: a subtask
+    /// missing from it isn't taken as gone. Its change waits, neither read
+    /// nor written nor dropped, until a read of the computer can say; then it goes.
+    func testAMissingSubtaskInATreeLeftOutWaitsForTheNextReadThenGoes() async throws {
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        await engine.pause()
+        await computer.configure { $0.online = false }
+        let asked = await engine.archiveFromList(["agentsub"])
+        guard case .kept? = asked.first else { return XCTFail("\(asked)") }
+        await computer.configure { $0.unsupplied = ["agentthree"]; $0.online = true }
+        await engine.start()
+        try await until("live") { await engine.deliveryAllowed }
+        try await Task.sleep(for: .milliseconds(200))
+        let early = (puts: await computer.puts.count, reads: await computer.reads, settled: await settled.count)
+        XCTAssertEqual(early.puts, 0)
+        XCTAssertEqual(early.reads, [])
+        XCTAssertEqual(early.settled, 0)
+        let waiting = await engine.listArchiveState()
+        XCTAssertEqual(waiting.pending.map(\.agentId), ["agentsub"], "not dropped")
+        await computer.configure { $0.unsupplied = [] }
+        await computer.news()
+        try await until("settled") { await settled.count == 1 }
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.applied])
+        let puts = await computer.puts.map(\.key)
+        XCTAssertEqual(puts, ["happy-desktop.agent.agentsub"])
+        await engine.stop()
+    }
+
+    /// Out of the normal list (its project hidden here, as archived ones
+    /// will be) but still the computer's for the person: it can come back.
+    func testAConversationOutOfTheNormalListCanComeBack() async throws {
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        _ = await engine.archiveFromList(["agentone"])
+        try await until("archived") { await settled.count == 1 }
+        try await engine.setProjectsHidden(true)
+        try await until("out of the list") { !(await home(engine).allRows.contains { $0.agentId == "agentone" }) }
+        let back = await engine.restoreToList("agentone")
+        guard case .kept = back else { return XCTFail("\(back)") }
+        try await until("back") { await settled.count == 2 }
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.applied, .applied])
+        let held = await computer.value(one)
+        XCTAssertEqual(held, .null)
+        await engine.stop()
+    }
+
+    // MARK: Answers that come late
+
+    /// The write's answer comes after the run that sent it is over: the app
+    /// paused, its task cancelled, and the transport deaf to that. It isn't
+    /// taken, the change stays sent, and a later run only reads it.
+    func testAnAnswerThatComesAfterAPauseIsNotTaken() async throws {
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        await computer.configure { $0.muted = true; $0.holdNextAnswer = true }
+        _ = await engine.archiveFromList(["agentone"])
+        try await until("written, its answer held") { await computer.holding }
+        let pausing = Task { await engine.pause() }
+        try await until("pausing") { !(await engine.deliveryAllowed) }
+        await computer.releaseAnswer()
+        await pausing.value
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [], "not settled by the late answer")
+        let settings = await engine.userSettings()
+        XCTAssertNil(settings[one], "not taken as the person's copy")
+        let state = await engine.listArchiveState()
+        XCTAssertEqual(state.pending.map(\.sent), [true])
+        await computer.configure { $0.muted = false }
+        await engine.start()
+        try await until("settled") { await settled.count == 1 }
+        let after = await settled.outcomes
+        XCTAssertEqual(after, [.applied], "read: the write had landed")
+        let puts = await computer.puts.count
+        XCTAssertEqual(puts, 1)
+        await engine.stop()
+    }
+
+    /// The computer is found to belong to someone else while a write's
+    /// answer is on its way: the account stops, and the answer, when it
+    /// comes, isn't taken.
+    func testAnAnswerThatComesAfterTheOwnerChangedIsNotTaken() async throws {
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        await computer.configure { $0.muted = true; $0.holdNextAnswer = true }
+        _ = await engine.archiveFromList(["agentone"])
+        try await until("written, its answer held") { await computer.holding }
+        await computer.configure { $0.owner = .string("bob"); $0.muted = false }
+        await computer.news()
+        try await until("stopped") { await home(engine).error?.contains("different person") == true }
+        await computer.releaseAnswer()
+        try await until("answered") { !(await computer.holding) }
+        try await Task.sleep(for: .milliseconds(100))
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [])
+        let settings = await engine.userSettings()
+        XCTAssertNil(settings[one])
+        let state = await engine.listArchiveState()
+        XCTAssertEqual(state.pending.map(\.sent), [true])
+        let puts = await computer.puts.count
+        XCTAssertEqual(puts, 1)
         await engine.stop()
     }
 

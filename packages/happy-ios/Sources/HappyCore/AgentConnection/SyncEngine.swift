@@ -204,6 +204,9 @@ public actor SyncEngine {
     private var listArchiveListeners: [UUID: AsyncStream<ListArchive.State>.Continuation] = [:]
     private var listArchiveSettled: [UUID: AsyncStream<ListArchive.Settled>.Continuation] = [:]
     private var listArchivePublished: ListArchive.State?
+    /// A change waits for a read of the computer that can say whether it
+    /// still lists its conversation (`ListArchive.Presence.unknown`).
+    private var listArchiveDeferred = false
     /// What of the computer's copy the list archive was last told.
     private var listArchiveSeen: (agents: Set<String>, synced: Bool)?
     private var generation = 0
@@ -994,6 +997,10 @@ public actor SyncEngine {
         deriveDirectory()
         // The Feed's names wait for a bootstrap to know the rest by.
         await wantReferences()
+        if listArchiveDeferred {
+            listArchiveDeferred = false
+            beginListArchive(generation)
+        }
     }
 
     // MARK: Account features
@@ -1232,12 +1239,13 @@ public actor SyncEngine {
         for listener in listArchiveListeners.values { listener.yield(state) }
     }
 
-    /// The person's change, kept: only on a conversation the list shows,
-    /// since the computer takes any key and never asks whether its agent
-    /// exists, and only when it changes what the list would show.
+    /// The person's change, kept: only on a conversation the computer lists
+    /// for them (before their own filters, so one out of the list can come
+    /// back), since it takes any key and never asks whether its agent
+    /// exists; and only when it changes what the list would show.
     private func askListArchive(_ agentId: String, archived: Bool) async -> ListArchive.Asked {
         guard !stopped, let desktop, let database = try? database() else { return .unavailable }
-        guard ListArchive.conversations(snapshot.allRows).contains(agentId) else { return .notListed }
+        guard ListArchive.presence(agentId, in: desktop) == .listed else { return .notListed }
         let synced = desktop.userSettings != nil
         do {
             let kept = try await database.listArchive()
@@ -1272,20 +1280,24 @@ public actor SyncEngine {
     }
 
     /// One change at a time. A sent one whose answer never came is read,
-    /// never written again. One not sent yet is checked against a read of
-    /// its key a moment before (the same owner, the version the person
-    /// saw), kept as sent, and written once. What the computer answers is
-    /// the person's copy of the key from then on.
+    /// never written again. One not sent yet goes only while the computer,
+    /// as last read on a verified connection, still lists its conversation
+    /// for the person; then it is checked against a read of its key a moment
+    /// before (the same owner, the version the person saw), kept as sent,
+    /// and written once. What the computer answers is the person's copy of
+    /// the key from then on.
     private func deliverListArchive(_ generation: Int) async {
         guard let database = try? database() else { return }
         var failures = 0
+        var waiting = Set<String>()
         while current(generation), deliveryAllowed {
-            guard desktop?.userSettings != nil else {
+            guard let desktop else { return }
+            guard desktop.userSettings != nil else {
                 // The computer keeps no settings (an older daemon): nothing to send them to.
                 await keepListArchiveOnDevice()
                 return
             }
-            guard let kept = try? await database.listArchive(), let change = kept.next else { return }
+            guard let kept = try? await database.listArchive(), let change = kept.next(skipping: waiting) else { return }
             do {
                 // An answer that comes once this run is over (paused, the
                 // account closed, or its owner found changed) is left: the
@@ -1295,6 +1307,13 @@ public actor SyncEngine {
                     guard current(generation) else { return }
                     try await settleListArchive(change, holding: held)
                 } else {
+                    switch ListArchive.presence(change.agentId, in: desktop) {
+                    case .listed: break
+                    // Gone from what the computer lists: dropped for good, unread and unwritten.
+                    case .gone: try await finishListArchive(change, .superseded); continue
+                    // Not known yet: the next read of the computer decides.
+                    case .unknown: waiting.insert(change.id); listArchiveDeferred = true; continue
+                    }
                     let held = try await readListArchive(change.key)
                     guard current(generation), deliveryAllowed else { return }
                     await adoptListArchive(held)

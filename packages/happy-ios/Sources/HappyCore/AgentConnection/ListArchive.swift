@@ -80,6 +80,26 @@ public enum ListArchive {
         })
     }
 
+    /// Where a conversation stands in what the computer lists for the
+    /// person, before their own filters (hidden projects, hidden bots,
+    /// archived from the list).
+    public enum Presence: Equatable, Sendable {
+        case listed
+        /// Not there, in a list that holds every tree: gone, or out of the person's reach.
+        case gone
+        /// Not there, but some agent's subtasks weren't supplied (an older
+        /// daemon's: `API.md` says the omission is no removal), so it can't say.
+        case unknown
+    }
+
+    public static func presence(_ agentId: String, in desktop: DesktopSnapshot) -> Presence {
+        if conversations(SidebarRows.make(desktop, settings: [:])).contains(agentId) { return .listed }
+        func whole(_ agent: AgentWire.Agent) -> Bool { agent.subtasks?.allSatisfy(whole) ?? false }
+        let roots = desktop.projects.flatMap(\.agents) + desktop.workspaces.flatMap(\.agents)
+            + (desktop.bots ?? []).compactMap(\.agent) + (desktop.tasks ?? []).compactMap(\.agent)
+        return roots.allSatisfy(whole) ? .gone : .unknown
+    }
+
     /// The conversations archived from the list: the computer's copy of the
     /// person's settings, or where it keeps none (`synced` false) this
     /// phone's own choices, with the changes on their way laid over it.
@@ -215,9 +235,10 @@ public enum ListArchive {
         }
 
         /// The change to look at next: one sent and unanswered first, to be
-        /// read; else the oldest whose base is known, to be checked and sent.
-        public var next: Change? {
-            changes.first(where: \.sent) ?? changes.first { $0.after == nil }
+        /// read; else the oldest whose base is known and that isn't
+        /// `waiting` for a fuller read of the computer, to be checked and sent.
+        public func next(skipping waiting: Set<String> = []) -> Change? {
+            changes.first(where: \.sent) ?? changes.first { $0.after == nil && !waiting.contains($0.id) }
         }
     }
 
@@ -248,8 +269,9 @@ public enum ListArchive {
         /// It holds something else: the write never landed, or a newer
         /// choice won.
         case notApplied
-        /// Never sent: the key moved on since the person asked, or the
-        /// connection is someone else's now.
+        /// Never sent: the key moved on since the person asked, the
+        /// connection is someone else's now, or the computer no longer lists
+        /// the conversation for them.
         case superseded
         /// The computer said no (a full settings store), in its words.
         case refused(String)
