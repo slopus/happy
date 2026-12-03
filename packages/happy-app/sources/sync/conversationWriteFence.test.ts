@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from './storageTypes';
-const mock = vi.hoisted(() => ({ sessions: {} as Record<string, Session>, refresh: vi.fn(), request: vi.fn(), assert: vi.fn() }));
+const mock = vi.hoisted(() => ({ sessions: {} as Record<string, Session>, refresh: vi.fn(), request: vi.fn(), assert: vi.fn(),
+    account: {} as object | null, serverId: 'server', keys: new Map<string, object>(),
+    encryption: {} as { getSessionEncryption: (id: string) => object | undefined } }));
 vi.mock('./storage', () => ({ storage: { getState: () => ({ sessions: mock.sessions }) } }));
-vi.mock('./sync', () => ({ sync: { refreshConversationSession: mock.refresh } }));
+vi.mock('./sync', () => ({ sync: { refreshConversationSession: mock.refresh,
+    get encryption() { return mock.encryption; }, get serverID() { return mock.serverId; } } }));
 vi.mock('./apiSocket', () => ({ apiSocket: { request: mock.request } }));
-vi.mock('@/auth/accountRuntime', () => ({ assertAccountRuntime: mock.assert }));
+vi.mock('@/auth/accountRuntime', () => ({ assertAccountRuntime: mock.assert, getRuntimeAccountSelection: () => mock.account }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 import { enrollConversationWriteFence } from './conversationWriteFence';
 const session = (id: string, metadata: object, metadataVersion: number): Session => ({ id, seq: 0, metadataVersion,
@@ -17,6 +20,10 @@ beforeEach(() => {
         active: session('active', { conversationRootSessionId: 'root', continuationOfSessionId: 'old' }, 3),
         candidate: session('candidate', { continuationOfSessionId: 'active' }, 1),
     };
+    mock.account = {};
+    mock.serverId = 'server';
+    mock.keys = new Map(Object.keys(mock.sessions).map(id => [id, {}]));
+    mock.encryption = { getSessionEncryption: id => mock.keys.get(id) };
     mock.refresh.mockResolvedValue(true);
     mock.request.mockResolvedValue({ ok: true, json: async () => ({ rootSessionId: 'root', rootMetadataVersion: 4 }) });
 });
@@ -45,5 +52,116 @@ describe('persistent conversation write enrollment', () => {
         if (kind === 'foreign-root') mock.sessions.active.metadata!.conversationRootSessionId = 'other';
         await expect(enrollConversationWriteFence('root')).rejects.toThrow('session.agentSwitchChanged');
         expect(mock.request).not.toHaveBeenCalled();
+    });
+
+    it('reuses immutable bindings while registering only a new candidate and still refreshing root authority', async () => {
+        await enrollConversationWriteFence('root');
+        mock.refresh.mockClear();
+        await enrollConversationWriteFence('root', 'candidate');
+        expect(mock.refresh.mock.calls).toEqual([['root'], ['candidate']]);
+        expect(JSON.parse(mock.request.mock.calls[1][1].body)).toEqual({ expectedMetadataVersion: 4,
+            members: [{ sessionId: 'candidate', metadataVersion: 1 }] });
+        mock.refresh.mockClear();
+        await enrollConversationWriteFence('root', 'candidate');
+        expect(mock.refresh.mock.calls).toEqual([['root']]);
+        expect(mock.request).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not cache metadata versions or the active pointer as authority', async () => {
+        await enrollConversationWriteFence('root', 'candidate');
+        mock.sessions.root.metadata!.conversationActiveSessionId = 'candidate';
+        mock.sessions.candidate.metadata!.conversationRootSessionId = 'root';
+        mock.sessions.root.metadataVersion = 5;
+        mock.refresh.mockClear();
+        await enrollConversationWriteFence('root');
+        expect(mock.refresh.mock.calls).toEqual([['root']]);
+        expect(mock.request).toHaveBeenCalledTimes(1);
+        // A different device can move authority to an unknown/invalid session.
+        mock.refresh.mockImplementation(async () => { mock.sessions.root.metadata!.conversationActiveSessionId = 'missing'; return true; });
+        await expect(enrollConversationWriteFence('root')).rejects.toThrow('session.agentSwitchChanged');
+        expect(mock.request).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['foreign-path', 'cycle', 'foreign-root', 'wrong-candidate-source'])('still rejects a cached %s lineage', async kind => {
+        await enrollConversationWriteFence('root', 'candidate');
+        if (kind === 'foreign-path') mock.sessions.old.metadata!.path = '/other';
+        if (kind === 'cycle') mock.sessions.old.metadata!.continuationOfSessionId = 'active';
+        if (kind === 'foreign-root') mock.sessions.active.metadata!.conversationRootSessionId = 'other';
+        if (kind === 'wrong-candidate-source') mock.sessions.candidate.metadata!.continuationOfSessionId = 'root';
+        await expect(enrollConversationWriteFence('root', 'candidate')).rejects.toThrow('session.agentSwitchChanged');
+        expect(mock.request).toHaveBeenCalledTimes(1);
+    });
+
+    it('never reuses a known immutable binding for another root after metadata detaches', async () => {
+        await enrollConversationWriteFence('root', 'candidate');
+        mock.sessions.other = session('other', {}, 1);
+        mock.keys.set('other', {});
+        mock.sessions.candidate.metadata!.continuationOfSessionId = 'other';
+        await expect(enrollConversationWriteFence('other', 'candidate')).rejects.toThrow('session.agentSwitchChanged');
+        expect(mock.request).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['account', 'server', 'encryption-owner', 'root-key', 'member-key'])('requires registration again after %s changes', async kind => {
+        await enrollConversationWriteFence('root', 'candidate');
+        if (kind === 'account') mock.account = {};
+        if (kind === 'server') mock.serverId = 'other-server';
+        if (kind === 'encryption-owner') mock.encryption = { getSessionEncryption: id => mock.keys.get(id) };
+        if (kind === 'root-key') mock.keys.set('root', {});
+        if (kind === 'member-key') mock.keys.set('old', {});
+        await enrollConversationWriteFence('root', 'candidate');
+        expect(mock.request).toHaveBeenCalledTimes(2);
+        const body = JSON.parse(mock.request.mock.calls[1][1].body);
+        if (kind === 'root-key') expect(body.members).toEqual([{ sessionId: 'root', metadataVersion: 4 }]);
+        else if (kind === 'member-key') expect(body.members).toEqual([{ sessionId: 'old', metadataVersion: 2 }]);
+        else expect(body.members).toHaveLength(4);
+    });
+
+    it.each(['account', 'server', 'encryption-owner', 'root-key', 'member-key'])('rejects a late successful ACK after %s changes', async kind => {
+        const originalRequest = mock.request.getMockImplementation()!;
+        mock.request.mockImplementationOnce(async () => {
+            if (kind === 'account') mock.account = {};
+            if (kind === 'server') mock.serverId = 'other-server';
+            if (kind === 'encryption-owner') mock.encryption = { getSessionEncryption: id => mock.keys.get(id) };
+            if (kind === 'root-key') mock.keys.set('root', {});
+            if (kind === 'member-key') mock.keys.set('old', {});
+            return originalRequest();
+        });
+        await expect(enrollConversationWriteFence('root', 'candidate')).rejects.toThrow('session.agentSwitchChanged');
+        await enrollConversationWriteFence('root', 'candidate');
+        expect(mock.request).toHaveBeenCalledTimes(2);
+        expect(JSON.parse(mock.request.mock.calls[1][1].body).members).toHaveLength(4);
+    });
+
+    it.each(['http-error', 'bad-receipt', 'lost-ack'])('does not establish cache facts after %s', async kind => {
+        if (kind === 'http-error') mock.request.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: 'conflict' }) });
+        if (kind === 'bad-receipt') mock.request.mockResolvedValueOnce({ ok: true, json: async () => ({ rootSessionId: 'wrong-root', rootMetadataVersion: 4 }) });
+        if (kind === 'lost-ack') mock.request.mockRejectedValueOnce(new Error('network-lost'));
+        await expect(enrollConversationWriteFence('root', 'candidate')).rejects.toThrow();
+        await enrollConversationWriteFence('root', 'candidate');
+        expect(mock.request).toHaveBeenCalledTimes(2);
+        expect(JSON.parse(mock.request.mock.calls[1][1].body).members).toHaveLength(4);
+    });
+
+    it('bounds long-lived receipt memory and safely re-registers an evicted conversation', async () => {
+        mock.sessions = {};
+        mock.request.mockImplementation(async (url: string) => ({ ok: true,
+            json: async () => ({ rootSessionId: url.split('/')[3], rootMetadataVersion: 1 }) }));
+        for (let index = 0; index < 4096; index++) {
+            const id = `root-${index}`;
+            mock.sessions[id] = session(id, {}, 1);
+            mock.keys.set(id, {});
+            await enrollConversationWriteFence(id);
+        }
+        await enrollConversationWriteFence('root-0');
+        expect(mock.request).toHaveBeenCalledTimes(4096);
+        mock.sessions.extra = session('extra', {}, 1);
+        mock.keys.set('extra', {});
+        await enrollConversationWriteFence('extra');
+        await enrollConversationWriteFence('extra');
+        expect(mock.request).toHaveBeenCalledTimes(4097);
+        await enrollConversationWriteFence('root-0');
+        expect(mock.request).toHaveBeenCalledTimes(4098);
+        expect(JSON.parse(mock.request.mock.calls.at(-1)![1].body)).toEqual({ expectedMetadataVersion: 1,
+            members: [{ sessionId: 'root-0', metadataVersion: 1 }] });
     });
 });

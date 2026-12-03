@@ -122,6 +122,7 @@ export const MetadataSchema = z.object({
     continuationOfSessionId: z.string().optional(),
     continuationContext: z.string().optional(),
     portableContextProtocol: z.literal(1).optional(),
+    portableContextCompression: z.object({ gzip: z.literal(true), hostPid: z.number().int().positive() }).optional(),
     portableContext: PortableContextDescriptorSchema.optional(),
     portableContextBoundary: PortableContextBoundarySchema.optional(),
     continuedBySessionId: z.string().optional(),

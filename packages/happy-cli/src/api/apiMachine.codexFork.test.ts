@@ -36,6 +36,19 @@ function handlersFrom(client: any): Map<string, (params: any) => Promise<any>> {
 }
 
 describe('conversation-only machine RPC boundaries', () => {
+    it('forwards only validated Codex startup settings including Ultra before the first native thread', async () => {
+        const client = new ApiMachineClient('token', machineClient());
+        const spawnConversationSession = vi.fn(async () => ({ type: 'success' as const, sessionId: 'new-segment' }));
+        client.setRPCHandlers({ spawnSession: vi.fn(), spawnConversationSession, stopSession: vi.fn(), requestShutdown: vi.fn() });
+        const request = { rootSessionId: 'root', sourceSessionId: 'source', requestId: '00000000-0000-4000-8000-000000000001', targetAgent: 'codex',
+            codexModel: 'target-model', codexEffort: 'ultra', codexPermissionMode: 'read-only' };
+        const handler = handlersFrom(client).get('machine-1:spawn-conversation-session')!;
+        await expect(handler(request)).resolves.toMatchObject({ type: 'success' });
+        expect(spawnConversationSession).toHaveBeenCalledExactlyOnceWith({ ...request, expectedCodexAccountProfileId: null });
+        await expect(handler({ ...request, codexPermissionMode: 'untrusted-mode' })).rejects.toThrow('Invalid Codex conversation startup configuration');
+        await expect(handler({ ...request, targetAgent: 'antigravity' })).rejects.toThrow('Invalid Codex conversation startup configuration');
+        expect(spawnConversationSession).toHaveBeenCalledOnce();
+    });
     it('does not accept client-selected native identities, cwd, fork flags, or launch environment', async () => {
         const client = new ApiMachineClient('token', machineClient());
         const spawnConversationSession = vi.fn(async () => ({ type: 'success' as const, sessionId: 'new-segment' }));

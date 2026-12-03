@@ -40,6 +40,23 @@ beforeEach(async () => { directory = await mkdtemp(join(tmpdir(), 'conversation-
 afterEach(async () => { await rm(directory, { recursive: true, force: true }); });
 
 describe('reserved conversation native restoration', () => {
+    it('binds the startup model, Ultra effort and permission to the immutable launch request', async () => {
+        const f = fixture();
+        const configured = { ...request, codexModel: 'target-model', codexEffort: 'ultra' as const, codexPermissionMode: 'read-only' as const };
+        expect(await f.launch(configured)).toMatchObject({ type: 'success' });
+        expect(f.deps.spawn.mock.calls[0][0]).toEqual(configured);
+        expect(await f.launch({ ...configured, codexPermissionMode: 'yolo' })).toMatchObject({ type: 'error', errorMessage: expect.stringContaining('identity mismatch') });
+        expect(f.deps.spawn).toHaveBeenCalledOnce();
+        expect(await f.launch.cancel(configured)).toEqual({ success: true, cancelled: true, targetSessionId: 'new-segment' });
+    });
+    it.each([
+        { codexModel: '' }, { codexEffort: 'invented' }, { codexPermissionMode: 'invented' },
+        { targetAgent: 'claude', codexModel: 'target-model' }, { magpieModel: 'one', codexModel: 'other' },
+    ])('rejects invalid startup configuration %j before dispatch', async invalid => {
+        const f = fixture();
+        expect(await f.launch({ ...request, ...invalid } as ConversationSessionLaunchRequest)).toMatchObject({ type: 'error', notDispatched: true });
+        expect(f.deps.spawn).not.toHaveBeenCalled(); expect(f.deps.read).not.toHaveBeenCalled();
+    });
     it('creates a new App segment with conservative native coverage and leaves the predecessor chain untouched', async () => {
         const f = fixture(); const before = structuredClone(f.sessions);
         const result = await f.launch(request);

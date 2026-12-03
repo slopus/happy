@@ -613,6 +613,24 @@ it('waits for the old native wrapper and final history checkpoint before restori
  expect(state.spawned).toHaveLength(2);
 });
 
+it.each(['fresh', 'resumed'] as const)('forwards the conversation selection into the first %s Codex worker launch', async source => {
+ const f = await nativeConversationFixture();
+ if (source === 'fresh') {
+  f.rootMetadata.capabilities = {} as any;
+  f.rows[0].metadata = f.encrypted(f.rootMetadata);
+ } else {
+  const old = state.children[0];
+  old.kill.mockImplementation(() => { old.exitCode = 0; old.signalCode = 'SIGTERM'; old.emit('exit', 0); return true; });
+ }
+ const launching = state.handlers.spawnConversationSession({ ...f.request, codexModel: 'target-model', codexEffort: 'ultra', codexPermissionMode: 'read-only' });
+ await vi.waitFor(() => expect(state.workerArgs).toHaveLength(2));
+ expect(state.workerArgs[1]).toEqual(expect.arrayContaining(['--model', 'target-model', '--effort', 'ultra', '--permission-mode', 'read-only']));
+ expect(state.workerArgs[1].includes('--resume')).toBe(source === 'resumed');
+ state.control.onHappySessionWebhook('configured-segment', { machineId: 'machine-1', path: sourceHome, hostPid: 987601, flavor: 'codex',
+  startedBy: 'daemon', parentSessionId: 'current-claude', crossAgentRequestId: f.requestId }, f.encryption);
+ expect(await launching).toMatchObject({ type: 'success', sessionId: 'configured-segment' });
+});
+
 it('keeps the native writer alive when the newly selected account grant fails', async () => {
  const f = await nativeConversationFixture();
  state.rejectGrant = true;

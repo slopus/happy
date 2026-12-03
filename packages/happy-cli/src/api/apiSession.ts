@@ -1179,8 +1179,10 @@ export class ApiSessionClient extends EventEmitter {
         this.portableContextBoundary ??= this.portableContextStore.getSavedBoundary();
         this.portableContextEnabled = true;
         try {
-            await this.updateMetadataAndAwait(metadata => ({ ...metadata, portableContextProtocol: 1 }));
-            if (this.metadata?.portableContextProtocol !== 1) throw new Error('Portable history capability was not acknowledged');
+            await this.updateMetadataAndAwait(metadata => ({ ...metadata, portableContextProtocol: 1,
+                portableContextCompression: { gzip: true, hostPid: process.pid } }));
+            if (this.metadata?.portableContextProtocol !== 1 || this.metadata.portableContextCompression?.gzip !== true
+                || this.metadata.portableContextCompression.hostPid !== process.pid) throw new Error('Portable history capability was not acknowledged');
         } catch (error) { this.portableContextEnabled = false; throw error; }
     }
 
@@ -1257,6 +1259,9 @@ export class ApiSessionClient extends EventEmitter {
         let updated = metadata;
         if (this.portableContextEnabled && this.isPortableContextAllowed()) {
             if (metadata.portableContextProtocol === undefined) updated = { ...updated, portableContextProtocol: 1 };
+            if (metadata.portableContextCompression?.gzip !== true || metadata.portableContextCompression.hostPid !== process.pid) {
+                updated = { ...updated, portableContextCompression: { gzip: true, hostPid: process.pid } };
+            }
             if (metadata.portableContextBoundary === undefined && this.portableContextBoundary) updated = { ...updated, portableContextBoundary: this.portableContextBoundary };
             const descriptor = this.portableContextStore.getPublishedDescriptor();
             if (metadata.portableContext === undefined && descriptor) updated = { ...updated, portableContext: descriptor };

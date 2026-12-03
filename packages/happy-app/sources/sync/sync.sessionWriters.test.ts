@@ -1615,6 +1615,19 @@ describe('complete detached portable source pagination', () => {
         vi.spyOn(cipher, 'createDetached').mockReturnValue({ decryptMessages: decrypt } as any);
         return decrypt;
     }
+    function serveRows(count = 1) {
+        mocks.apiRequest.mockImplementation(async (path: string) => {
+            const query = new URL(path, 'http://test').searchParams;
+            if (query.has('after_seq')) return { ok: true, json: async () => ({ messages: [], hasMore: false }) };
+            const before = Number(query.get('before_seq'));
+            const end = Math.min(count, before - 1);
+            const start = Math.max(1, end - Number(query.get('limit')) + 1);
+            const messages = Array.from({ length: Math.max(0, end - start + 1) }, (_, index) => ({
+                ...raw(start + index), content: { t: 'encrypted', c: 'AA==' },
+            }));
+            return { ok: true, json: async () => ({ messages, hasMore: start > 1 }) };
+        });
+    }
     it('reads past five source pages and 24k without changing the visible UI window', async () => {
         const decrypt = await reader();
         const visible = { marker: 'do not replace', isAtLatest: false } as any;
@@ -1666,6 +1679,194 @@ describe('complete detached portable source pagination', () => {
         await reader();
         mocks.apiRequest.mockResolvedValue({ ok: true, json: async () => ({ messages: [], hasMore: true }) });
         await expect(sync.readPortableContextSegment('writer-session')).rejects.toThrow('pagination-stalled');
+    });
+
+    it('uses full 500-row detached pages without truncating a 1201-row source or touching the viewport', async () => {
+        const decrypt = await reader();
+        serveRows(1201);
+        const segment = await sync.readPortableContextSegment('writer-session');
+        expect(decrypt.mock.calls.map(call => call[0].length)).toEqual([500, 500, 201]);
+        expect(segment.items).toHaveLength(1201);
+        expect(segment.items.map(item => item.seq)).toEqual(Array.from({ length: 1201 }, (_, index) => index + 1));
+        expect(segment.items[0].text).toContain('EARLIEST_GOAL');
+        expect(segment.head.throughSeq).toBe(1201);
+        const pages = mocks.apiRequest.mock.calls.map(call => call[0]).filter(path => path.includes('before_seq='));
+        expect(pages.every(path => path.endsWith('limit=500'))).toBe(true);
+    });
+
+    it('reuses only complete verified source data while refreshing authority and protecting it from caller mutation', async () => {
+        const decrypt = await reader();
+        serveRows();
+        const first = await sync.readPortableContextSegment('writer-session');
+        first.items[0].text = 'caller-local edit';
+        first.head.throughSeq = 999;
+        mocks.apiRequest.mockClear();
+        vi.mocked(sync.refreshConversationSession).mockClear();
+        const second = await sync.readPortableContextSegment('writer-session');
+        expect(second.items[0].text).toContain('EARLIEST_GOAL');
+        expect(second.head.throughSeq).toBe(1);
+        expect(decrypt).toHaveBeenCalledTimes(1);
+        expect(sync.refreshConversationSession).toHaveBeenCalledTimes(2);
+        expect(mocks.apiRequest.mock.calls.map(call => call[0])).toEqual(['/v3/sessions/writer-session/messages?after_seq=1&limit=1']);
+        await first.verifyCurrent();
+        expect(mocks.apiRequest.mock.calls.at(-1)![0]).toContain('after_seq=1&');
+    });
+
+    it.each(['seq', 'last-message', 'clear', 'native-thread', 'lifecycle', 'deletion-generation', 'session-key', 'blob-key'])(
+        'rescans complete history when %s changes', async kind => {
+            const decrypt = await reader();
+            serveRows();
+            await sync.readPortableContextSegment('writer-session');
+            const session = storage.getState().sessions['writer-session'];
+            if (kind === 'seq') storage.getState().applySessions([{ ...session, seq: session.seq + 1 }]);
+            if (kind === 'last-message') storage.getState().applySessions([{ ...session, lastMessageAt: 777 }]);
+            if (kind === 'clear') storage.getState().applySessions([{ ...session, metadata: { ...session.metadata!,
+                portableContextBoundary: { id: '6c6a92b2-7397-40ef-8e0e-4900c83f2c16', afterSeq: 0 } } }]);
+            if (kind === 'native-thread') storage.getState().applySessions([{ ...session, metadata: { ...session.metadata!, codexThreadId: 'other-native' } }]);
+            if (kind === 'lifecycle') storage.getState().applySessions([{ ...session, metadata: { ...session.metadata!, lifecycleState: 'archived' } }]);
+            if (kind === 'deletion-generation') subject.sessionDeletionMutationGenerations.set('writer-session', 3);
+            if (kind === 'blob-key') subject.encryption.sessionBlobKeys.set('writer-session', new Uint8Array(32));
+            if (kind === 'session-key') {
+                subject.encryption.removeSessionEncryption('writer-session');
+                await subject.encryption.initializeSessions(new Map([['writer-session', null]]));
+                vi.spyOn(subject.encryption.getSessionEncryption('writer-session'), 'createDetached').mockReturnValue({ decryptMessages: decrypt } as any);
+            }
+            await sync.readPortableContextSegment('writer-session');
+            expect(decrypt).toHaveBeenCalledTimes(2);
+        },
+    );
+
+    it('never reuses data across encryption owners even when every session ID and metadata value is the same', async () => {
+        const firstDecrypt = await reader();
+        serveRows();
+        await sync.readPortableContextSegment('writer-session');
+        subject.encryption = encryption();
+        const secondDecrypt = await reader();
+        await sync.readPortableContextSegment('writer-session');
+        expect(firstDecrypt).toHaveBeenCalledTimes(1);
+        expect(secondDecrypt).toHaveBeenCalledTimes(1);
+    });
+
+    it('invalidates a cached segment when its mandatory tail proof finds unseen new rows', async () => {
+        const decrypt = await reader();
+        serveRows();
+        await sync.readPortableContextSegment('writer-session');
+        mocks.apiRequest.mockResolvedValueOnce({ ok: true, json: async () => ({ messages: [raw(2)], hasMore: false }) });
+        await expect(sync.readPortableContextSegment('writer-session')).rejects.toThrow('source-changed');
+        await sync.readPortableContextSegment('writer-session');
+        expect(decrypt).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not cache an undecryptable scan or a failed final proof', async () => {
+        const decrypt = await reader();
+        serveRows();
+        decrypt.mockResolvedValueOnce([null] as any);
+        await expect(sync.readPortableContextSegment('writer-session')).rejects.toThrow('decryption-failed');
+        await sync.readPortableContextSegment('writer-session');
+        expect(decrypt).toHaveBeenCalledTimes(2);
+        const session = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([{ ...session, seq: session.seq + 1 }]);
+        const normal = mocks.apiRequest.getMockImplementation()!;
+        mocks.apiRequest.mockImplementationOnce(normal).mockResolvedValueOnce({ ok: false, status: 503 });
+        await expect(sync.readPortableContextSegment('writer-session')).rejects.toThrow('source-changed');
+        await sync.readPortableContextSegment('writer-session');
+        expect(decrypt).toHaveBeenCalledTimes(4);
+    });
+
+    it('keeps recovered complete tool originals and encrypted attachment keys intact on cache reuse', async () => {
+        const decrypt = await reader();
+        const session = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([{ ...session, metadata: { ...session.metadata!, machineId: 'machine', flavor: 'codex' } }]);
+        const records = [
+            { role: 'session', content: { type: 'session', data: { id: 'missing-result', time: 1, role: 'agent', turn: 'root-turn',
+                ev: { t: 'tool-call-end', call: 'missing-call' } } } },
+            { role: 'session', content: { type: 'session', data: { id: 'image', time: 2, role: 'user',
+                ev: { t: 'file', ref: 'sessions/writer-session/attachments/image.png', name: '图🙂.png', size: 32,
+                    image: { width: 10, height: 20 } } } } },
+        ];
+        decrypt.mockImplementation(async (rows: any[]) => rows.map(row => raw(row.seq, records[row.seq - 1])));
+        mocks.machineRPC.mockResolvedValue({ success: true, outputText: 'COMPLETE_ORIGINAL🙂'.repeat(5000), isError: false, nextTextOffset: null });
+        serveRows(2);
+        const first = await sync.readPortableContextSegment('writer-session');
+        const second = await sync.readPortableContextSegment('writer-session');
+        expect(second.items).toEqual(first.items);
+        expect(second.items[0].text).toContain('COMPLETE_ORIGINAL🙂'.repeat(5000));
+        expect(second.items[1].attachments?.[0]).toMatchObject({ name: '图🙂.png', encrypted: true });
+        expect(second.blobKey).toBe(first.blobKey);
+        expect(second.blobKey).toHaveLength(44);
+        expect(decrypt).toHaveBeenCalledTimes(1);
+        expect(mocks.machineRPC).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not cache a known gap whose original native result may become available later', async () => {
+        const decrypt = await reader();
+        const session = storage.getState().sessions['writer-session'];
+        storage.getState().applySessions([{ ...session, metadata: { ...session.metadata!, machineId: 'machine', flavor: 'codex' } }]);
+        decrypt.mockImplementation(async (rows: any[]) => rows.map(row => raw(row.seq, { role: 'session', content: { type: 'session', data: {
+            id: 'missing-result', time: 1, role: 'agent', turn: 'root-turn', ev: { t: 'tool-call-end', call: 'missing-call' },
+        } } })));
+        mocks.machineRPC.mockResolvedValueOnce({ success: false }).mockResolvedValue({ success: true,
+            outputText: 'late durable original', isError: false, nextTextOffset: null });
+        serveRows();
+        expect((await sync.readPortableContextSegment('writer-session')).items[0].nativeResultMissing).toBe(true);
+        expect((await sync.readPortableContextSegment('writer-session')).items[0].text).toContain('late durable original');
+        await sync.readPortableContextSegment('writer-session');
+        expect(decrypt).toHaveBeenCalledTimes(2);
+        expect(mocks.machineRPC).toHaveBeenCalledTimes(2);
+    });
+
+    it('evicts least-recently-read segments by count and rereads them without losing source content', async () => {
+        const decrypt = await reader();
+        serveRows();
+        const base = storage.getState().sessions['writer-session'];
+        const cipher = subject.encryption.getSessionEncryption(base.id);
+        const key = subject.encryption.getSessionBlobKey(base.id);
+        for (let index = 0; index < 33; index++) {
+            const id = `source-${index}`;
+            storage.getState().applySessions([{ ...base, id }]);
+            subject.encryption.sessionEncryptions.set(id, cipher);
+            subject.encryption.sessionBlobKeys.set(id, key);
+            await sync.readPortableContextSegment(id);
+        }
+        await sync.readPortableContextSegment('source-32');
+        expect(decrypt).toHaveBeenCalledTimes(33);
+        expect((await sync.readPortableContextSegment('source-0')).items[0].text).toContain('EARLIEST_GOAL');
+        expect(decrypt).toHaveBeenCalledTimes(34);
+    });
+
+    it('declines to cache an oversized segment while returning every original character', async () => {
+        const decrypt = await reader();
+        const text = '大🙂'.repeat(3_000_000);
+        decrypt.mockImplementation(async (rows: any[]) => rows.map(row => raw(row.seq, {
+            role: 'user', content: { type: 'text', text },
+        })));
+        serveRows();
+        expect((await sync.readPortableContextSegment('writer-session')).items[0].text).toBe(text);
+        expect((await sync.readPortableContextSegment('writer-session')).items[0].text).toBe(text);
+        expect(decrypt).toHaveBeenCalledTimes(2);
+    });
+
+    it('also evicts by cumulative bytes when individual complete segments fit the cache', async () => {
+        const decrypt = await reader();
+        const text = 'x'.repeat(4_600_000);
+        decrypt.mockImplementation(async (rows: any[]) => rows.map(row => raw(row.seq, {
+            role: 'user', content: { type: 'text', text },
+        })));
+        const base = storage.getState().sessions['writer-session'];
+        const cipher = subject.encryption.getSessionEncryption(base.id);
+        const key = subject.encryption.getSessionBlobKey(base.id);
+        for (const id of ['large-a', 'large-b']) {
+            storage.getState().applySessions([{ ...base, id }]);
+            subject.encryption.sessionEncryptions.set(id, cipher);
+            subject.encryption.sessionBlobKeys.set(id, key);
+        }
+        serveRows();
+        expect((await sync.readPortableContextSegment('large-a')).items[0].text.length).toBe(text.length);
+        await sync.readPortableContextSegment('large-b');
+        await sync.readPortableContextSegment('large-b');
+        expect(decrypt).toHaveBeenCalledTimes(2);
+        expect((await sync.readPortableContextSegment('large-a')).items[0].text.length).toBe(text.length);
+        expect(decrypt).toHaveBeenCalledTimes(3);
     });
 });
 

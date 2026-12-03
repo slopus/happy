@@ -77,6 +77,7 @@ import {
 } from './sessionStartupTrace';
 
 type TracedSpawnSessionOptions = SpawnSessionOptions & { traceId?: string; nativeApplicationPolicy?: NativeLaunchPolicy; nativeReconnectEnvironment?: Record<string, string>; crossAgentHistory?: ConversationItem[]; crossAgentRequestId?: string;
+  conversationPermissionMode?: string;
   conversationNative?: ConversationNativeCandidate; beforeConversationSpawn?: (launch: CodexAccountLaunch | undefined) => Promise<void> };
 
 /** Shell-escape a string for safe interpolation into tmux commands. */
@@ -582,7 +583,7 @@ export async function startDaemon(): Promise<void> {
             : '';
           const agentCommand = agent === 'opencode' || agent === 'antigravity' ? `acp ${agent}` : agent;
           const codexOptions = agent === 'codex'
-            ? `${options.model ? ` --model ${shellescape(options.model)}` : ''}${options.effort ? ` --effort ${shellescape(options.effort)}` : ''}`
+            ? `${options.model ? ` --model ${shellescape(options.model)}` : ''}${options.effort ? ` --effort ${shellescape(options.effort)}` : ''}${options.conversationPermissionMode ? ` --permission-mode ${shellescape(options.conversationPermissionMode)}` : ''}`
             : '';
           const fullCommand = `node --no-warnings --no-deprecation ${cliPath} ${agentCommand} --happy-starting-mode remote --started-by daemon${resumeFragment}${codexOptions}`;
 
@@ -717,6 +718,7 @@ export async function startDaemon(): Promise<void> {
           if (agentCommand === 'codex' && options.effort) {
             args.push('--effort', options.effort);
           }
+          if (agentCommand === 'codex' && options.conversationPermissionMode) args.push('--permission-mode', options.conversationPermissionMode);
 
           // Resume ids attach the new Happy session to a pre-existing provider
           // conversation created by the fork / duplicate RPC.
@@ -1679,6 +1681,7 @@ export async function startDaemon(): Promise<void> {
         codexSessionGrant: request.codexSessionGrant,
         expectedCodexAccountProfileId: request.expectedCodexAccountProfileId ?? undefined,
         magpieModel: request.magpieModel, traceId: request.traceId,
+        model: request.codexModel, effort: request.codexEffort, conversationPermissionMode: request.codexPermissionMode,
         ...(native ? { conversationNative: native,
           ...(request.targetAgent === 'claude' ? { resumeClaudeSessionId: native.nativeId } : { resumeCodexThreadId: native.nativeId }) } : {}),
         beforeConversationSpawn: async launch => {

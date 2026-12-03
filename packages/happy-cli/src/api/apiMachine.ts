@@ -1,6 +1,7 @@
 import { registerAntigravityModelCatalogHandler } from '@/agent/acp/antigravityModelCatalog';
 import type { CrossAgentRequest } from '@/continuation/coordinator';
 import type { ConversationSessionLaunchRequest, ConversationSessionCancelRequest, ConversationSessionCancelResult } from '@/daemon/conversationSessionLaunch';
+import { validConversationCodexConfiguration } from '@/daemon/conversationSessionLaunch';
 import type { NativeToolResultPage } from '@/continuation/recoverToolResult';
 import type { PortableContextExportPage } from '@/continuation/portableContextStore';
 import { DelegationRequestSchema, MachineDelegationRolesRequestSchema, type DelegationRequest, type DelegationResponse, type MachineDelegationRolesRequest } from '@slopus/happy-wire';
@@ -329,12 +330,16 @@ export class ApiMachineClient {
             if (params.expectedCodexAccountProfileId != null && typeof params.expectedCodexAccountProfileId !== 'string') throw new Error('Invalid Codex account selection');
             if (params.codexSessionGrant !== undefined && (params.targetAgent !== 'codex' || typeof params.codexSessionGrant !== 'string'
                 || !/^[A-Za-z0-9_-]{43}$/.test(params.codexSessionGrant))) throw new Error('Invalid Codex account grant');
+            if (!validConversationCodexConfiguration(params)) throw new Error('Invalid Codex conversation startup configuration');
             // No client-supplied native ID, cwd, launch environment, or fork flags
             // can cross this boundary. The daemon resolves those from fresh state.
             return spawnConversationSession({ rootSessionId, sourceSessionId, requestId: params.requestId,
                 targetAgent: params.targetAgent, expectedCodexAccountProfileId: params.expectedCodexAccountProfileId ?? null,
                 ...(params.magpieModel ? { magpieModel: params.magpieModel } : {}),
                 ...(params.codexSessionGrant ? { codexSessionGrant: params.codexSessionGrant } : {}),
+                ...(params.codexModel !== undefined ? { codexModel: params.codexModel } : {}),
+                ...(params.codexEffort !== undefined ? { codexEffort: params.codexEffort } : {}),
+                ...(params.codexPermissionMode !== undefined ? { codexPermissionMode: params.codexPermissionMode } : {}),
                 ...(traceIdFromParams(params.traceId) ? { traceId: traceIdFromParams(params.traceId) } : {}),
             });
         });

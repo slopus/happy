@@ -4,6 +4,10 @@ import { portableNativeSourceIdentity, type PortableContextHead } from '@slopus/
 import type { AgentState, Metadata } from '@/api/types';
 import type { SpawnSessionOptions, SpawnSessionResult } from '@/modules/common/registerCommonHandlers';
 import { AsyncLock } from '@/utils/lock';
+import { isReasoningEffort } from '@/codex/reasoningEffort';
+import { isRemoteCodexPermissionMode } from '@/codex/executionPolicy';
+import type { ReasoningEffort } from '@/codex/codexAppServerTypes';
+import type { PermissionMode } from '@/api/types';
 
 export type NativeConversationResume = { sourceSessionId: string; coverage: PortableContextHead[];
     contextEpoch?: { sessionId: string; boundaryId: string } | null; contextSources?: Array<{ sessionId: string; identity: string }> };
@@ -12,6 +16,7 @@ export type ConversationSessionLaunchRequest = {
     targetAgent: NonNullable<SpawnSessionOptions['agent']>;
     codexSessionGrant?: string; expectedCodexAccountProfileId?: string | null;
     magpieModel?: string; traceId?: string;
+    codexModel?: string; codexEffort?: ReasoningEffort; codexPermissionMode?: PermissionMode;
 };
 export type ConversationSessionCancelRequest = Pick<ConversationSessionLaunchRequest, 'rootSessionId' | 'sourceSessionId' | 'requestId'>;
 /** Daemon-only proof from a completed durable launch receipt, never client input. */
@@ -72,7 +77,17 @@ function nativeLeaseIdentity(identity: string | undefined): string | undefined {
 const identity = (request: ConversationSessionLaunchRequest) => JSON.stringify([
     request.rootSessionId, request.sourceSessionId, request.targetAgent,
     request.expectedCodexAccountProfileId ?? null, request.magpieModel ?? null,
+    ...(request.codexModel !== undefined || request.codexEffort !== undefined || request.codexPermissionMode !== undefined
+        ? [request.codexModel ?? null, request.codexEffort ?? null, request.codexPermissionMode ?? null] : []),
 ]);
+export function validConversationCodexConfiguration(request: Pick<ConversationSessionLaunchRequest, 'targetAgent' | 'codexModel' | 'codexEffort' | 'codexPermissionMode' | 'magpieModel'>): boolean {
+    if (request.codexModel === undefined && request.codexEffort === undefined && request.codexPermissionMode === undefined) return true;
+    return request.targetAgent === 'codex'
+        && (request.codexModel === undefined || (typeof request.codexModel === 'string' && !!request.codexModel.trim() && request.codexModel.length <= 512))
+        && (request.codexEffort === undefined || isReasoningEffort(request.codexEffort))
+        && (request.codexPermissionMode === undefined || isRemoteCodexPermissionMode(request.codexPermissionMode))
+        && (!request.magpieModel || !request.codexModel || request.magpieModel === request.codexModel);
+}
 export function assertConversationLaunchIdle(session: ConversationLaunchSnapshot, options: { allowArchived?: boolean } = {}) {
     const { metadata, agentState: state } = session;
     if (metadata.application || metadata.sandbox?.enabled || metadata.conversationDeletePlan
@@ -281,6 +296,7 @@ export function createConversationSessionLauncher(deps: Dependencies) {
             || !['claude', 'codex', 'opencode', 'antigravity'].includes(request.targetAgent)) {
             return Promise.resolve({ type: 'error', notDispatched: true, errorMessage: 'This agent does not support complete conversation context. Choose Claude, Codex, OpenCode, or Antigravity.' });
         }
+        if (!validConversationCodexConfiguration(request)) return Promise.resolve({ type: 'error', notDispatched: true, errorMessage: 'Invalid Codex conversation startup configuration.' });
         const existing = pending.get(request.requestId);
         if (existing) return existing.identity === identity(request) ? existing.promise
             : Promise.resolve({ type: 'error', notDispatched: true, errorMessage: 'Conversation launch request identity mismatch.' });
@@ -301,7 +317,7 @@ export function createConversationSessionLauncher(deps: Dependencies) {
             const saved = receipt ? JSON.parse(receipt.identity) as unknown[] : undefined;
             if (saved && (saved[0] !== request.rootSessionId || saved[1] !== request.sourceSessionId)) throw new Error('Conversation cancellation identity mismatch.');
             if (receipt?.phase === 'cancelled') return { success: true, cancelled: true, ...(receipt.result?.sessionId ? { targetSessionId: receipt.result.sessionId } : {}) };
-            if (receipt && (!Array.isArray(saved) || saved.length !== 5
+            if (receipt && (!Array.isArray(saved) || ![5, 8].includes(saved.length)
                 || !['claude', 'codex', 'opencode', 'antigravity'].includes(saved[2] as string))) {
                 throw new Error('The original conversation launch receipt is invalid.');
             }

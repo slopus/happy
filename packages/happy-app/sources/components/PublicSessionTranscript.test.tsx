@@ -20,6 +20,7 @@ vi.mock('react-native', () => ({
     useWindowDimensions: () => ({ fontScale: 1, width: 1024, height: 768 }),
 }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons', Octicons: 'Octicons' }));
+vi.mock('./codingAgents/CodingAgentIcon', () => ({ CodingAgentIcon: 'CodingAgentIcon' }));
 vi.mock('@/components/layout', () => ({ layout: { maxWidth: 800 } }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('@/text/publicSessionShareText', () => ({ publicSessionShareText: (key: string) => key }));

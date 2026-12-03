@@ -179,6 +179,23 @@ type V3GetSessionMessagesResponse = {
     nativeCacheGeneration?: object;
 };
 
+type PortableContextSegmentData = {
+    head: PortableContextHead;
+    items: ReturnType<typeof portableItemsFromRows>;
+    boundary: Metadata['portableContextBoundary'];
+    blobKey?: string;
+};
+type PortableContextSegmentCacheEntry = {
+    encryption: NonNullable<ReturnType<Encryption['getSessionEncryption']>>;
+    blobKey: ReturnType<Encryption['getSessionBlobKey']>;
+    deletionGeneration: number | undefined;
+    identity: string;
+    seq: number;
+    lastMessageAt: Session['lastMessageAt'];
+    serialized: string;
+    bytes: number;
+};
+
 const MESSAGE_PAGE_DEADLINE_MS = 20_000;
 
 async function fetchMessagePageWithDeadline(path: string): Promise<{
@@ -482,6 +499,8 @@ class SessionNotFoundError extends Error {
 
 class Sync {
     private static readonly BACKGROUND_SEND_TIMEOUT_MS = 30_000;
+    private static readonly PORTABLE_CONTEXT_CACHE_MAX_SEGMENTS = 32;
+    private static readonly PORTABLE_CONTEXT_CACHE_MAX_BYTES = 16 * 1024 * 1024;
     encryption!: Encryption;
     serverID!: string;
     private sessionWarmCacheAccountKey: string | null = null;
@@ -547,6 +566,11 @@ class Sync {
     private continuationSendLocks = new Map<string, AsyncLock>();
     // Delivery evidence belongs to the session, never to its evictable viewport.
     private continuationDeliveries = new Map<string, { owner: Encryption; source: string; localId?: string; confirmed: boolean }>();
+    // Detached complete source data, independent of the visible history window.
+    // Fresh metadata and a tail proof remain mandatory on every reuse.
+    private portableContextSegmentCacheOwner: Encryption | null = null;
+    private portableContextSegmentCache = new Map<string, PortableContextSegmentCacheEntry>();
+    private portableContextSegmentCacheBytes = 0;
     // Tracks incremental session writes so a full refresh can retain sessions
     // that appeared after its request began, even when they are absent from
     // that response's snapshot.
@@ -685,6 +709,7 @@ class Sync {
         this.sessionRouteOwnership.resetEntryPosition();
         sessionTextStream.activate(null);
         this.credentials = credentials;
+        this.resetPortableContextSegmentCache(encryption);
         this.encryption = encryption;
         this.anonID = encryption.anonID;
         this.serverID = parseToken(credentials.token);
@@ -709,6 +734,7 @@ class Sync {
         // NOTE: No awaiting anything here, we're restoring from a disk (ie app restarted)
         // Purchases sync is invalidated in #init() and will complete asynchronously
         this.credentials = credentials;
+        this.resetPortableContextSegmentCache(encryption);
         this.encryption = encryption;
         this.anonID = encryption.anonID;
         this.serverID = parseToken(credentials.token);
@@ -1952,6 +1978,19 @@ class Sync {
         return { uploaded, failed };
     }
 
+    private resetPortableContextSegmentCache(owner: Encryption): void {
+        this.portableContextSegmentCache.clear();
+        this.portableContextSegmentCacheBytes = 0;
+        this.portableContextSegmentCacheOwner = owner;
+    }
+
+    private forgetPortableContextSegment(id: string): void {
+        const entry = this.portableContextSegmentCache.get(id);
+        if (!entry) return;
+        this.portableContextSegmentCacheBytes -= entry.bytes;
+        this.portableContextSegmentCache.delete(id);
+    }
+
     /** Detached, complete, bounded-by-source history. Never evicts the visible UI window. */
     public readPortableContextSegment = async (id: string) => {
         const owner = this.encryption;
@@ -1960,6 +1999,7 @@ class Sync {
         const source = storage.getState().sessions[id];
         const metadata = source?.metadata;
         const encryption = owner.getSessionEncryption(id);
+        const blobKey = owner.getSessionBlobKey(id);
         if (!metadata || !encryption) throw new Error('portable-context-source-unavailable');
         assertPortableContextSourceScope(metadata);
         const fingerprint = (value: Metadata | null | undefined) => JSON.stringify([
@@ -1968,6 +2008,7 @@ class Sync {
             value?.flavor, value?.claudeSessionId, value?.codexThreadId,
             value?.codexAccountProfileId, value?.codexMagpieConnection, value?.claudeModelConnectionKey,
             value?.portableContext?.id, value?.portableContext?.sha256,
+            value?.lifecycleState,
         ]);
         const initial = fingerprint(metadata);
         const sourceMessageRevision = [source.seq, source.lastMessageAt] as const;
@@ -1975,6 +2016,7 @@ class Sync {
             const live = storage.getState().sessions[id];
             if (this.encryption !== owner || !accountRuntimeCurrent() || generation !== this.sessionDeletionMutationGenerations.get(id)
                 || owner.getSessionEncryption(id) !== encryption || !live || isRetiredSession(live)
+                || owner.getSessionBlobKey(id) !== blobKey
                 || live.metadata?.conversationDeletePlan || fingerprint(live.metadata) !== initial) throw new Error('portable-context-source-changed');
         };
         const assertCurrent = () => {
@@ -1983,6 +2025,43 @@ class Sync {
             if (live.seq !== sourceMessageRevision[0] || live.lastMessageAt !== sourceMessageRevision[1]) throw new Error('portable-context-source-changed');
         };
         assertCurrent();
+        if (this.portableContextSegmentCacheOwner !== owner) this.resetPortableContextSegmentCache(owner);
+        const matches = (entry: PortableContextSegmentCacheEntry) => entry.encryption === encryption && entry.blobKey === blobKey
+            && entry.deletionGeneration === generation && entry.identity === initial
+            && entry.seq === sourceMessageRevision[0] && entry.lastMessageAt === sourceMessageRevision[1];
+        const verifyHeadCurrent = async (head: PortableContextHead) => {
+            try {
+                assertCurrent();
+                if (!await this.refreshConversationSession(id)) throw new Error('portable-context-source-unavailable');
+                assertCurrent();
+                const tail = await fetchMessagePageWithDeadline(`/v3/sessions/${encodeURIComponent(id)}/messages?after_seq=${head.throughSeq}&limit=1`);
+                assertCurrent();
+                if (!tail.ok || !tail.data || !Array.isArray(tail.data.messages) || tail.data.messages.length) throw new Error('portable-context-source-changed');
+            } catch (error) {
+                const cached = this.portableContextSegmentCache.get(id);
+                if (this.portableContextSegmentCacheOwner === owner && cached && matches(cached)) this.forgetPortableContextSegment(id);
+                throw error;
+            }
+        };
+        const resultOf = (data: PortableContextSegmentData) => {
+            // A caller may edit its archive draft; that must not rewrite the
+            // captured verification frontier or the reusable serialized source.
+            const verifiedHead = { ...data.head };
+            return { ...data, assertCurrent, assertIdentityCurrent, verifyCurrent: () => verifyHeadCurrent(verifiedHead) };
+        };
+        const cached = this.portableContextSegmentCache.get(id);
+        if (cached && matches(cached)) {
+            const data: PortableContextSegmentData = JSON.parse(cached.serialized);
+            await verifyHeadCurrent(data.head);
+            // Touch only this still-current entry. Another reader can replace
+            // it while the authoritative tail proof is in flight.
+            if (this.portableContextSegmentCache.get(id) === cached) {
+                this.portableContextSegmentCache.delete(id);
+                this.portableContextSegmentCache.set(id, cached);
+            }
+            return resultOf(data);
+        }
+        this.forgetPortableContextSegment(id);
         const afterSeq = metadata.portableContextBoundary?.afterSeq ?? 0;
         const head: PortableContextHead = { sessionId: id, afterSeq, throughSeq: afterSeq };
         let before = SEQ_BACKWARD_INITIAL_SENTINEL;
@@ -1991,7 +2070,7 @@ class Sync {
         const privateToolIds = new Set<string>();
         const detached = encryption.createDetached();
         for (;;) {
-            const response = await fetchMessagePageWithDeadline(`/v3/sessions/${encodeURIComponent(id)}/messages?before_seq=${before}&limit=100`);
+            const response = await fetchMessagePageWithDeadline(`/v3/sessions/${encodeURIComponent(id)}/messages?before_seq=${before}&limit=500`);
             assertCurrent();
             if (!response.ok || !response.data || !Array.isArray(response.data.messages)) throw new Error('portable-context-history-unavailable');
             const rows = response.data.messages;
@@ -2050,21 +2129,29 @@ class Sync {
                 : `\nRecovered original result (${isError ? 'failed' : 'completed'}):\n${recovered}${exitCode !== undefined ? `\nExit code: ${exitCode}` : ''}`;
             if (!failure) delete item.nativeResultMissing;
         }
-        const blobKey = owner.getSessionBlobKey(id);
         if (items.some(item => item.attachments?.some(file => file.encrypted)) && !blobKey) throw new Error('portable-context-attachment-key-unavailable');
         // A one-shot check after pagination detects a source changed by another
         // client; this is not a business-state polling loop.
-        const verifyCurrent = async () => {
-            assertCurrent();
-            if (!await this.refreshConversationSession(id)) throw new Error('portable-context-source-unavailable');
-            assertCurrent();
-            const tail = await fetchMessagePageWithDeadline(`/v3/sessions/${encodeURIComponent(id)}/messages?after_seq=${head.throughSeq}&limit=1`);
-            assertCurrent();
-            if (!tail.ok || !tail.data || !Array.isArray(tail.data.messages) || tail.data.messages.length) throw new Error('portable-context-source-changed');
-        };
-        await verifyCurrent();
-        return { head, items, boundary: metadata.portableContextBoundary,
-            ...(blobKey ? { blobKey: encodeBase64(blobKey, 'base64') } : {}), assertCurrent, assertIdentityCurrent, verifyCurrent };
+        await verifyHeadCurrent(head);
+        const data: PortableContextSegmentData = { head, items, boundary: metadata.portableContextBoundary,
+            ...(blobKey ? { blobKey: encodeBase64(blobKey, 'base64') } : {}) };
+        // An absent native original can become available later without a new
+        // server row. Retry those known gaps rather than caching the omission.
+        if (!items.some(item => item.nativeResultMissing)) {
+            const serialized = JSON.stringify(data);
+            const bytes = (serialized.length + initial.length) * 2;
+            if (bytes <= Sync.PORTABLE_CONTEXT_CACHE_MAX_BYTES) {
+                this.forgetPortableContextSegment(id);
+                this.portableContextSegmentCache.set(id, { encryption, blobKey, deletionGeneration: generation, identity: initial,
+                    seq: sourceMessageRevision[0], lastMessageAt: sourceMessageRevision[1], serialized, bytes });
+                this.portableContextSegmentCacheBytes += bytes;
+                while (this.portableContextSegmentCache.size > Sync.PORTABLE_CONTEXT_CACHE_MAX_SEGMENTS
+                    || this.portableContextSegmentCacheBytes > Sync.PORTABLE_CONTEXT_CACHE_MAX_BYTES) {
+                    this.forgetPortableContextSegment(this.portableContextSegmentCache.keys().next().value!);
+                }
+            }
+        }
+        return resultOf(data);
     };
 
     /** Read an explicitly selected conversation without replacing its visible history window. */
@@ -5934,6 +6021,7 @@ class Sync {
         this.releaseSessionMessageCache(sessionId);
         this.acceptedLocalMessageReceipts.delete(sessionId);
         this.continuationDeliveries.delete(sessionId);
+        this.forgetPortableContextSegment(sessionId);
         this.continuationSendLocks.delete(sessionId);
         this.observedLocalMessageIds.delete(sessionId);
         this.encryption?.removeSessionEncryption(sessionId);

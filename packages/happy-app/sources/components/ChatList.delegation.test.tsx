@@ -30,6 +30,7 @@ vi.mock('react-native-reanimated', () => ({ default: { View: 'AnimatedView' },
     FadeIn: { duration: vi.fn() }, FadeOut: { duration: vi.fn() } }));
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0 }) }));
 vi.mock('@expo/vector-icons', () => ({ Octicons: 'Octicons' }));
+vi.mock('./codingAgents/CodingAgentIcon', () => ({ CodingAgentIcon: 'CodingAgentIcon' }));
 vi.mock('@/utils/responsive', () => ({ useHeaderHeight: () => 0 }));
 vi.mock('@/sync/storage', () => ({
     useLocalSetting: () => 'default', useProfile: () => ({ id: 'user' }),

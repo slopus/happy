@@ -251,6 +251,11 @@ export function useSpawnSession() {
                     ? await machineSpawnConversationSession({ machineId, rootSessionId: args.conversationReservation.rootId,
                         sourceSessionId: args.conversationReservation.sourceId, requestId: args.conversationReservation.requestId,
                         targetAgent: agent, expectedCodexAccountProfileId: args.expectedCodexAccountProfileId,
+                        ...(agent === 'codex' ? {
+                            ...(args.modelMode && args.modelMode !== 'default' ? { codexModel: args.modelMode } : {}),
+                            ...(args.effortLevel && args.effortLevel !== 'default' ? { codexEffort: args.effortLevel } : {}),
+                            codexPermissionMode: args.permissionMode ?? resolveAgentDefaultConfig(storage.getState().settings?.agentDefaultOverrides, agent).permissionMode,
+                        } : {}),
                         ...(args.magpieModel ? { magpieModel: args.magpieModel } : {}),
                         ...(startupTrace ? { traceId: startupTrace.traceId } : {}),
                     })

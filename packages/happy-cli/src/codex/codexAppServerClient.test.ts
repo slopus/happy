@@ -185,6 +185,103 @@ const sandboxConfig: SandboxConfig = {
 };
 
 describe('CodexAppServerClient sandbox integration', () => {
+    it('reuses the acknowledged configuration of its unchanged fresh thread before sending the first turn', async () => {
+        const requests: MockRpcMessage[] = [];
+        mockSpawn.mockImplementation(() => createMockProcess({ onRequest: (message, stdout) => {
+            requests.push(message);
+            if (message.method !== 'thread/start') return;
+            pushJsonLine(stdout, { id: message.id, result: { thread: { id: 'fresh' }, model: 'target-model',
+                reasoningEffort: 'high', approvalPolicy: 'never', sandbox: { type: 'readOnly' } } });
+        } }));
+        const { CodexAppServerClient } = await import('./codexAppServerClient');
+        const client = new CodexAppServerClient(undefined, { type: 'spawn' }, {});
+        try {
+            await client.connect();
+            await client.startThread({ model: 'target-model', effort: 'high', cwd: '/project', approvalPolicy: 'never', sandbox: 'read-only', mcpServers: { happy: {} } });
+            const metadataAck = vi.fn(async () => {});
+            await prepareCodexConversationConfiguration({ model: 'target-model', effort: 'high', permissionMode: 'read-only' },
+                { client, assertCurrent: () => {}, acknowledge: metadataAck });
+            expect(metadataAck).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ threadId: 'fresh', model: 'target-model', reasoningEffort: 'high' }));
+            expect(requests.filter(request => request.method?.startsWith('thread/')).map(request => request.method)).toEqual(['thread/start']);
+            expect(requests.some(request => request.method === 'turn/start')).toBe(false);
+        } finally { await client.disconnect(); }
+    });
+
+    it.each(['settings', 'epoch', 'restored', 'mutation', 'permission', 'effort'] as const)('does not reuse a fresh configuration receipt after %s changes', async change => {
+        const requests: MockRpcMessage[] = [];
+        mockSpawn.mockImplementation(() => createMockProcess({ onRequest: (message, stdout) => {
+            requests.push(message);
+            if (message.method === 'thread/settings/update') { pushJsonLine(stdout, { id: message.id, result: {} }); return; }
+            if (!['thread/start', 'thread/resume'].includes(message.method ?? '')) return;
+            pushJsonLine(stdout, { id: message.id, result: { thread: { id: 'fresh' }, model: 'target-model',
+                reasoningEffort: message.params?.config?.model_reasoning_effort ?? 'high',
+                approvalPolicy: message.params?.approvalPolicy ?? 'never', sandbox: { type: 'readOnly' } } });
+        } }));
+        const { CodexAppServerClient } = await import('./codexAppServerClient');
+        const client = new CodexAppServerClient(undefined, { type: 'spawn' }, {});
+        try {
+            await client.connect();
+            await client.startThread({ model: 'target-model', effort: 'high', approvalPolicy: 'never', sandbox: 'read-only' });
+            const raw = client as any;
+            if (change === 'settings') raw.handleRawNotification('thread/settings/updated', { threadId: 'fresh', threadSettings: { model: 'other-model' } });
+            if (change === 'epoch') raw.freshThreadConfiguration.epoch--;
+            if (change === 'restored') await client.resumeThread({ threadId: 'fresh' });
+            if (change === 'mutation') raw.replaceableEmptyThread = false;
+            const before = requests.length;
+            await client.prepareThreadConfiguration({ model: 'target-model', effort: change === 'effort' ? 'medium' : 'high',
+                approvalPolicy: change === 'permission' ? 'on-request' : 'never', sandbox: 'read-only' }, () => {});
+            expect(requests.slice(before).some(request => ['thread/start', 'thread/resume'].includes(request.method ?? ''))).toBe(true);
+        } finally { await client.disconnect(); }
+    });
+
+    it('never acknowledges a cached fresh configuration after its native process exits', async () => {
+        const proc = createMockProcess({ onRequest: (message, stdout) => {
+            if (message.method !== 'thread/start') return;
+            pushJsonLine(stdout, { id: message.id, result: { thread: { id: 'fresh' }, model: 'target-model',
+                reasoningEffort: 'high', approvalPolicy: 'never', sandbox: { type: 'readOnly' } } });
+        } });
+        mockSpawn.mockImplementation(() => proc);
+        const { CodexAppServerClient } = await import('./codexAppServerClient');
+        const client = new CodexAppServerClient(undefined, { type: 'spawn' }, {});
+        try {
+            await client.connect();
+            await client.startThread({ model: 'target-model', effort: 'high', approvalPolicy: 'never', sandbox: 'read-only' });
+            proc.emit('exit', 1, null);
+            vi.spyOn(client as any, 'request').mockRejectedValue(new Error('Native process exited'));
+            const metadataAck = vi.fn(async () => {});
+            await expect(prepareCodexConversationConfiguration({ model: 'target-model', effort: 'high', permissionMode: 'read-only' },
+                { client, assertCurrent: () => {}, acknowledge: metadataAck })).rejects.toThrow('Native process exited');
+            expect(metadataAck).not.toHaveBeenCalled();
+        } finally { await client.disconnect(); }
+    });
+
+    it('does not resurrect a stale startup receipt when settings change in the same stdout batch as thread/start', async () => {
+        const requests: MockRpcMessage[] = [];
+        let starts = 0;
+        mockSpawn.mockImplementation(() => createMockProcess({ onRequest: (message, stdout) => {
+            requests.push(message);
+            if (message.method !== 'thread/start') return;
+            starts++;
+            // Both lines are processed before startThread's await continuation:
+            // the later notification invalidates the earlier native response.
+            stdout.push(JSON.stringify({ id: message.id, result: { thread: { id: 'fresh' }, model: 'target-model',
+                reasoningEffort: 'high', approvalPolicy: 'never', sandbox: { type: 'readOnly' } } }) + '\n'
+                + (starts === 1 ? JSON.stringify({ method: 'thread/settings/updated', params: { threadId: 'fresh',
+                    threadSettings: { model: 'competing-model', effort: 'low' } } }) + '\n' : ''));
+        } }));
+        const { CodexAppServerClient } = await import('./codexAppServerClient');
+        const client = new CodexAppServerClient(undefined, { type: 'spawn' }, {});
+        try {
+            await client.connect();
+            await client.startThread({ model: 'target-model', effort: 'high', approvalPolicy: 'never', sandbox: 'read-only' });
+            const metadataAck = vi.fn(async () => {});
+            await prepareCodexConversationConfiguration({ model: 'target-model', effort: 'high', permissionMode: 'read-only' },
+                { client, assertCurrent: () => {}, acknowledge: metadataAck });
+            expect(requests.filter(request => request.method === 'thread/start')).toHaveLength(2);
+            expect(metadataAck).toHaveBeenCalledOnce();
+        } finally { await client.disconnect(); }
+    });
+
     it('updates an already loaded historical thread before using resume as the native configuration receipt', async () => {
         const { CodexAppServerClient } = await import('./codexAppServerClient');
         const client = new CodexAppServerClient(undefined, { type: 'spawn' }, {});

@@ -4,6 +4,8 @@ import { promises as fs } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
+import { createGzip, gzipSync, gunzipSync } from 'node:zlib';
+import { Readable } from 'node:stream';
 import { createServer, type Server } from 'node:http';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { PortableContextArchive, PortableContextDescriptor, PortableContextBoundary } from '@slopus/happy-wire';
@@ -49,6 +51,114 @@ async function files(directory: string): Promise<string[]> {
 }
 
 describe('PortableContextStore', () => {
+    it('accepts compressed history without changing its original SHA, durable encryption or exported bytes', async () => {
+        const f = await fixture(); const value = archive('完整工具结果🙂\n'.repeat(50_000));
+        const raw = JSON.stringify(value);
+        const compressed = gzipSync(raw).toString('base64');
+        await f.store.upload({ action: 'append', snapshotId: value.snapshot.id, index: 0, chunk: compressed });
+        const commit = { action: 'commit', snapshotId: value.snapshot.id, chunks: 1, sha256: digest(raw), encoding: 'gzip-base64' };
+        const result = await f.store.upload(commit); f.activate(result.descriptor);
+        expect(result.descriptor?.sha256).toBe(digest(raw));
+        expect(await f.store.upload(commit)).toEqual(result);
+        let exported = '', offset = 0;
+        for (;;) {
+            const page = await f.store.exportPage({ textOffset: offset });
+            exported += page.chunk;
+            if (page.nextTextOffset === null) break;
+            offset = page.nextTextOffset;
+        }
+        expect(exported).toBe(raw);
+        for (const path of await files(f.directory)) {
+            expect((await fs.readFile(path)).includes(Buffer.from(compressed))).toBe(false);
+        }
+        await f.store.dispose();
+        const restarted = new PortableContextStore(f.options); cleanups.push(() => restarted.dispose());
+        expect(decode(await restarted.read({ itemId: 'item' })).text).toBe(value.snapshot.items[0].text.slice(0, 16_000));
+        await restarted.revoke({ id: randomUUID(), afterSeq: 10 });
+        f.setBoundary(restarted.getSavedBoundary()!);
+        await expect(restarted.upload(commit)).rejects.toThrow('cleared boundary');
+    });
+
+    it.each(['invalid-base64', 'invalid-gzip', 'bad-digest'])('rejects %s compressed archives without publishing or exposing input', async kind => {
+        const f = await fixture(); const value = archive('SECRET-COMPRESSED'); const raw = JSON.stringify(value);
+        const chunk = kind === 'invalid-base64' ? 'SECRET-INVALID!' : kind === 'invalid-gzip'
+            ? Buffer.from('SECRET-INVALID').toString('base64') : gzipSync(raw).toString('base64');
+        await f.store.upload({ action: 'append', snapshotId: value.snapshot.id, index: 0, chunk });
+        let error: unknown;
+        try { await f.store.upload({ action: 'commit', snapshotId: value.snapshot.id, chunks: 1,
+            sha256: kind === 'bad-digest' ? '0'.repeat(64) : digest(raw), encoding: 'gzip-base64' }); } catch (caught) { error = caught; }
+        expect(error).toBeInstanceOf(Error);
+        expect(String(error)).not.toContain('SECRET');
+        await expect(f.store.read({})).rejects.toThrow('No committed');
+    });
+
+    it('rejects valid gzip containing invalid UTF-8 before hashing or publishing history', async () => {
+        const f = await fixture(); const value = archive('SECRET-UTF8');
+        const invalidUtf8 = Buffer.from([0x53, 0x45, 0x43, 0x52, 0x45, 0x54, 0xc3, 0x28]);
+        const compressed = gzipSync(invalidUtf8);
+        expect(gunzipSync(compressed)).toEqual(invalidUtf8);
+        await f.store.upload({ action: 'append', snapshotId: value.snapshot.id, index: 0, chunk: compressed.toString('base64') });
+        // A replacement-character decoder would reach the digest or JSON check;
+        // the compressed-input error proves strict UTF-8 decoding rejected it.
+        await expect(f.store.upload({ action: 'commit', snapshotId: value.snapshot.id, chunks: 1,
+            sha256: digest(invalidUtf8.toString('utf8')), encoding: 'gzip-base64' }))
+            .rejects.toThrow('Invalid or oversized compressed portable history');
+        expect(f.store.getPublishedDescriptor()).toBeUndefined();
+        expect((await files(f.directory)).filter(path => /\/(archive|active)\.enc$/.test(path))).toEqual([]);
+        await expect(f.store.read({})).rejects.toThrow('No committed');
+    });
+
+    it.each(['nonzero-pad-bits', 'missing-padding', 'extra-padding', 'internal-padding'] as const)('rejects noncanonical base64 with %s without publishing history', async kind => {
+        const f = await fixture(); const value = archive();
+        const canonical = gzipSync('xx').toString('base64');
+        expect(canonical.endsWith('==')).toBe(true);
+        const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+        const chunk = kind === 'missing-padding' ? canonical.slice(0, -1)
+            : kind === 'extra-padding' ? canonical + '===='
+            : kind === 'internal-padding' ? canonical.slice(0, 4) + '=' + canonical.slice(5)
+            : canonical.slice(0, -3) + alphabet[alphabet.indexOf(canonical.at(-3)!) + 1] + '==';
+        if (kind === 'nonzero-pad-bits' || kind === 'extra-padding') {
+            // Node's permissive decoder accepts these as the original gzip;
+            // the receiver must additionally require canonical encoding.
+            expect(Buffer.from(chunk, 'base64')).toEqual(Buffer.from(canonical, 'base64'));
+        }
+        await f.store.upload({ action: 'append', snapshotId: value.snapshot.id, index: 0, chunk });
+        await expect(f.store.upload({ action: 'commit', snapshotId: value.snapshot.id, chunks: 1,
+            sha256: digest('xx'), encoding: 'gzip-base64' })).rejects.toThrow(/Invalid.*compressed portable history/);
+        expect(f.store.getPublishedDescriptor()).toBeUndefined();
+        expect((await files(f.directory)).filter(path => /\/(archive|active)\.enc$/.test(path))).toEqual([]);
+        await expect(f.store.read({})).rejects.toThrow('No committed');
+    });
+
+    it('heavy: rejects gzip expanding beyond 256 MiB inside decompression without publishing an archive', async () => {
+        const f = await fixture(); const snapshotId = randomUUID();
+        const block = Buffer.alloc(1024 * 1024, 0x61);
+        // Reuse one small plaintext buffer rather than retaining a 256 MiB
+        // input string beside zlib's bounded decompression output.
+        const input = Readable.from((async function* () {
+            for (let index = 0; index < 256; index++) yield block;
+            yield Buffer.from('a');
+        })());
+        const gzip = createGzip();
+        input.on('error', error => gzip.destroy(error));
+        input.pipe(gzip);
+        const compressedParts: Buffer[] = [];
+        for await (const chunk of gzip) compressedParts.push(chunk as Buffer);
+        const compressed = Buffer.concat(compressedParts).toString('base64');
+        expect(compressed.length).toBeLessThan(1024 * 1024);
+        const chunks = Math.ceil(compressed.length / 47_000);
+        for (let index = 0; index < chunks; index++) {
+            await f.store.upload({ action: 'append', snapshotId, index, chunk: compressed.slice(index * 47_000, (index + 1) * 47_000) });
+        }
+        // Removing zlib's maxOutputLength would instead reach digest/JSON
+        // validation; this error must come from the bounded decode stage.
+        await expect(f.store.upload({ action: 'commit', snapshotId, chunks, sha256: '0'.repeat(64), encoding: 'gzip-base64' }))
+            .rejects.toThrow('Invalid or oversized compressed portable history');
+        expect(f.store.getPublishedDescriptor()).toBeUndefined();
+        expect((await files(f.directory)).filter(path => /\/(archive|active)\.enc$/.test(path))).toEqual([]);
+        await expect(f.store.read({})).rejects.toThrow('No committed');
+    }, 30_000);
+
     it('restores the authorized active snapshot after old-client field omission and restart, while clear remains durable', async () => {
         const f = await fixture(); const value = archive();
         const descriptor = await upload(f.store, value); f.activate(descriptor);

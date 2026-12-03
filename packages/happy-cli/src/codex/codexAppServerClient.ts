@@ -376,6 +376,8 @@ export class CodexAppServerClient {
     // Only a thread created here with no attempted mutations is safe to discard.
     // Resumed/forked threads and ambiguous failed sends may contain history.
     private replaceableEmptyThread = false;
+    private freshThreadConfiguration: { epoch: number; configuration: NativeThreadConfiguration } | null = null;
+    private freshThreadConfigurationRevision = 0;
     private preparingThreadConfiguration = false;
     private threadDefaults: {
         model?: string;
@@ -702,6 +704,7 @@ export class CodexAppServerClient {
     }
 
     private emitTaskStarted(turnId: string | null, event?: EventMsg): void {
+        this.invalidateFreshThreadConfiguration();
         this.replaceableEmptyThread = false;
         if (turnId && this.completedTurnIds.has(turnId)) {
             return;
@@ -772,6 +775,7 @@ export class CodexAppServerClient {
                 return true;
             }
             this.invalidatePredictions();
+            this.invalidateFreshThreadConfiguration();
             const threadId = typeof params?.threadId === 'string' ? params.threadId : null;
             const threadSettings = params?.threadSettings as ThreadSettings | undefined;
             if (threadSettings && typeof threadSettings.model === 'string') {
@@ -1188,6 +1192,7 @@ export class CodexAppServerClient {
                 return;
             }
             this.connected = false;
+            this.invalidateFreshThreadConfiguration();
             // Reject all pending requests
             for (const [id, req] of this.pending) {
                 if (req.epoch !== epoch) continue;
@@ -1356,6 +1361,7 @@ export class CodexAppServerClient {
         }
 
         this.process = null;
+        this.invalidateFreshThreadConfiguration();
         this.connected = false;
         this.modelCatalogConnectionScope = null;
         this._turnId = null;
@@ -1584,6 +1590,8 @@ export class CodexAppServerClient {
 
         // Codex may spend its own shell-snapshot timeout preparing a new thread.
         // Keep this startup RPC above that timeout without relaxing all RPCs.
+        const epoch = this.processEpoch;
+        const configurationRevision = this.invalidateFreshThreadConfiguration();
         const result = await this.request('thread/start', params, 120_000) as NewConversationResponse;
         this._threadId = result.thread.id;
         this.replaceableEmptyThread = true;
@@ -1592,6 +1600,13 @@ export class CodexAppServerClient {
             ...opts,
             model: opts.model ?? result.model,
         });
+        // Reuse only the native response for this untouched, privately spawned
+        // thread. Metadata and requested defaults are not configuration receipts.
+        this.freshThreadConfiguration = this.connection.type === 'spawn' && this.connected && this.processEpoch === epoch
+            && this.freshThreadConfigurationRevision === configurationRevision ? { epoch, configuration: {
+            threadId: result.thread.id, model: result.model, reasoningEffort: result.reasoningEffort,
+            approvalPolicy: result.approvalPolicy, sandbox: structuredClone(result.sandbox),
+        } } : null;
         logger.debug('[CodexAppServer] Thread started:', this._threadId);
         return { threadId: result.thread.id, model: result.model, reasoningEffort: result.reasoningEffort,
             approvalPolicy: result.approvalPolicy, sandbox: result.sandbox };
@@ -1677,6 +1692,22 @@ export class CodexAppServerClient {
         const replaceEmpty = this.replaceableEmptyThread;
         this.preparingThreadConfiguration = true;
         try {
+            if (replaceEmpty && this.freshThreadConfiguration) {
+                if (this.processEnv.HAPPY_CODEX_ACCOUNT_PROFILE_ID) await this.assertAccountConfig(this.threadDefaults?.cwd ?? process.cwd());
+                assertIdle();
+                const receipt = this.freshThreadConfiguration;
+                const acknowledged = receipt?.configuration;
+                const sandboxType = acknowledged?.sandbox && typeof acknowledged.sandbox === 'object'
+                    ? (acknowledged.sandbox as { type?: unknown }).type : undefined;
+                if (this.connected && receipt?.epoch === epoch && acknowledged?.threadId === threadId && acknowledged.model === opts.model
+                    && acknowledged.reasoningEffort === opts.effort
+                    && ['never', 'untrusted', 'on-request', 'on-failure'].includes(acknowledged.approvalPolicy)
+                    && (opts.approvalPolicy === undefined || acknowledged.approvalPolicy === opts.approvalPolicy)
+                    && Object.values(sandboxPolicyTypes).includes(sandboxType as string)
+                    && (opts.sandbox === undefined || sandboxType === sandboxPolicyTypes[opts.sandbox])) {
+                    return { ...acknowledged, sandbox: structuredClone(acknowledged.sandbox), reasoningEffort: opts.effort };
+                }
+            }
             if (!replaceEmpty) {
                 if (this.processEnv.HAPPY_CODEX_ACCOUNT_PROFILE_ID) await this.assertAccountConfig(this.threadDefaults?.cwd ?? process.cwd());
                 assertIdle();
@@ -2373,6 +2404,7 @@ export class CodexAppServerClient {
     }
 
     clearThreadState(): void {
+        this.invalidateFreshThreadConfiguration();
         this.invalidatePredictions();
         logger.debug(
             `[CodexAppServer] Clearing thread state: thread=${this._threadId ?? 'none'} turn=${this._turnId ?? 'none'}`,
@@ -2397,7 +2429,18 @@ export class CodexAppServerClient {
     /** Default timeout for RPC requests (ms). */
     private static readonly REQUEST_TIMEOUT_MS = 30_000;
 
+    private invalidateFreshThreadConfiguration(): number {
+        this.freshThreadConfiguration = null;
+        return ++this.freshThreadConfigurationRevision;
+    }
+
     private request(method: string, params?: unknown, timeoutMs?: number, signal?: AbortSignal, cancelRequest?: (id: number) => void): Promise<unknown> {
+        // startThread invalidates before dispatch and captures this revision so
+        // a notification in the response's stdout batch cannot restore old state.
+        if (['thread/resume', 'thread/fork', 'thread/settings/update', 'turn/start', 'turn/steer',
+            'thread/rollback', 'thread/inject_items', 'thread/compact/start', 'thread/goal/set', 'thread/goal/clear', 'review/start'].includes(method)) {
+            this.invalidateFreshThreadConfiguration();
+        }
         if (['turn/start', 'turn/steer', 'thread/start', 'thread/resume', 'thread/fork', 'thread/rollback',
             'thread/inject_items', 'thread/compact/start', 'thread/goal/set', 'thread/goal/clear'].includes(method)) {
             this.invalidatePredictions();
@@ -2713,11 +2756,13 @@ export class CodexAppServerClient {
     }
 
     private handleNotification(method: string, params: any): void {
+        if (method === 'thread/settings/updated' && this.isRootThreadNotification(params)) this.invalidateFreshThreadConfiguration();
         // codex/event notifications: either `codex/event` or `codex/event/<type>`
         if (method === 'codex/event' || method.startsWith('codex/event/')) {
             this.notificationProtocol = 'legacy';
             const msg = params?.msg;
             if (msg) {
+                if (msg.type === 'thread_settings_updated') this.invalidateFreshThreadConfiguration();
                 if (msg.type === 'task_complete' || msg.type === 'turn_aborted') {
                     const turnId = msg.turn_id ?? msg.turnId ?? null;
                     if (turnId && this.completedTurnIds.has(turnId)) return;

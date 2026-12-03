@@ -89,6 +89,17 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('same-conversation handoff lifetimes', () => {
+    it('passes the chosen Codex configuration to its first native thread and keeps the preparation ACK', async () => {
+        const hook = renderHook();
+        await act(async () => { expect(await hook.current().spawn({ ...args, agent: 'codex', modelMode: 'gpt-6.1-sol',
+            effortLevel: 'ultra', permissionMode: 'yolo' })).toBe(true); });
+        expect(mocks.spawnConversation).toHaveBeenCalledWith(expect.objectContaining({ codexModel: 'gpt-6.1-sol',
+            codexEffort: 'ultra', codexPermissionMode: 'yolo' }));
+        expect(mocks.prepareRuntime).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ modelMode: 'gpt-6.1-sol',
+            effortLevel: 'ultra', permissionMode: 'yolo' }));
+        expect(mocks.prepareRuntime.mock.invocationCallOrder[0]).toBeLessThan(mocks.send.mock.invocationCallOrder[0]);
+        hook.unmount();
+    });
     it('prepares the empty AGY core used by Agent-space entry, and rejects account freeze after its ACK', async () => {
         mocks.sessions.target = { id: 'target', metadata: { flavor: 'antigravity', hostPid: 123, machineId: 'machine', path: '/project' } };
         const hook = renderHook();

@@ -43,7 +43,7 @@ export const PortableContextUploadSchema = z.discriminatedUnion('action', [
     z.object({ action: z.literal('append'), snapshotId: z.string().uuid(), index: z.number().int().nonnegative(),
         chunk: z.string().max(48000) }).strict(),
     z.object({ action: z.literal('commit'), snapshotId: z.string().uuid(), chunks: z.number().int().positive(),
-        sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
+        sha256: z.string().regex(/^[a-f0-9]{64}$/), encoding: z.literal('gzip-base64').optional() }).strict(),
 ]);
 export const PortableThreadReadSchema = z.object({
     itemId: z.string().optional(), textOffset: z.number().int().nonnegative().optional(),

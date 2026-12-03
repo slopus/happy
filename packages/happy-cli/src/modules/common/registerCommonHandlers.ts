@@ -1,4 +1,5 @@
 import { ArtifactError } from '../artifacts/files';
+import type { ReasoningEffort } from '@/codex/codexAppServerTypes';
 import { registerWorkspaceFileHandlers } from './workspaceFiles';
 import { logger } from '@/ui/logger';
 import { exec, ExecOptions } from 'child_process';
@@ -136,7 +137,7 @@ interface DifftasticResponse {
  * This rpc type is used by the daemon, all other RPCs here are for sessions
 */
 
-export type CodexEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export type CodexEffort = ReasoningEffort;
 
 export interface SpawnSessionOptions {
     machineId?: string;

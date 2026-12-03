@@ -1647,6 +1647,7 @@ export async function runCodex(opts: {
             if (!client.hasActiveThread()) {
                 const startedThread = await client.startThread({
                     model: mode.model,
+                    effort: mode.effort,
                     cwd: process.cwd(),
                     approvalPolicy: executionPolicy.approvalPolicy,
                     sandbox: executionPolicy.sandbox,

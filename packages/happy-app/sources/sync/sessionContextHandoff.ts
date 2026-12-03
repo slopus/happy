@@ -9,6 +9,7 @@ import { assertPortableContextSourceScope, buildPortableContextPreview } from '.
 import type { Metadata } from './storageTypes';
 import { hasConversationClaim, resolveConversationRootSessionId } from './conversationSession';
 import { uploadPortableContextChunks } from './uploadPortableContextChunks';
+import { encodePortableContextUpload } from './portableContextEncoding';
 
 export { assertPortableContextSourceScope, buildPortableContextPreview } from './portableContext';
 export type PreparedSessionContinuationContext = {
@@ -141,14 +142,19 @@ export async function attachSessionContinuationContext(targetId: string, sourceI
         prepared.assertCurrent();
         const target = storage.getState().sessions[targetId];
         if (!target?.metadata || target.metadata.machineId !== initialTarget.metadata!.machineId || target.metadata.path !== initialTarget.metadata!.path
+            || target.metadata.hostPid !== initialTarget.metadata!.hostPid
             || target.metadata.portableContextBoundary || target.metadata.conversationDeletePlan
             || ['archived', 'archiveRequested'].includes(target.metadata.lifecycleState ?? '')) throw new Error('portable-context-target-changed');
     };
     await prepared.verifyCurrent();
     await awaitPortableContextCapability(targetId, assertCurrent);
     const text = JSON.stringify(prepared.archive);
+    const targetMetadata = storage.getState().sessions[targetId]?.metadata;
+    const transport = await encodePortableContextUpload(text, targetMetadata?.portableContextCompression?.gzip === true
+        && targetMetadata.portableContextCompression.hostPid === targetMetadata.hostPid);
+    assertCurrent();
     const snapshotId = prepared.archive.snapshot.id;
-    const chunks = await uploadPortableContextChunks(text, async (index, chunk) => {
+    const chunks = await uploadPortableContextChunks(transport.text, async (index, chunk) => {
         const result = await apiSocket.sessionRPC<{ success: boolean }, object>(targetId, 'portable-context-upload', {
             action: 'append', snapshotId, index, chunk,
         });
@@ -156,6 +162,7 @@ export async function attachSessionContinuationContext(targetId: string, sourceI
     }, assertCurrent);
     const result = await apiSocket.sessionRPC<{ success: boolean; descriptor?: PortableContextDescriptor }, object>(targetId, 'portable-context-upload', {
         action: 'commit', snapshotId, chunks, sha256: prepared.sha256,
+        ...(transport.encoding ? { encoding: transport.encoding } : {}),
     });
     assertCurrent();
     const descriptor = PortableContextDescriptorSchema.parse(result?.descriptor);

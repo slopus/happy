@@ -1,5 +1,6 @@
 /** Encrypted immutable portable history, bounded model reads and manifest-only originals. */
 import { createHash, randomUUID } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -257,7 +258,20 @@ export class PortableContextStore {
                 if (size > MAX_ARCHIVE_BYTES) throw new Error('Portable history exceeds storage limit');
                 parts.push(chunk);
             }
-            const raw = parts.join('');
+            let raw = parts.join('');
+            if (request.encoding === 'gzip-base64') {
+                // Enforce the existing uncompressed limit inside zlib, before
+                // allocating an attacker-controlled expanded archive or parsing it.
+                if (raw.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(raw)) {
+                    throw new Error('Invalid compressed portable history');
+                }
+                try {
+                    const compressed = Buffer.from(raw, 'base64');
+                    if (compressed.toString('base64') !== raw) throw new Error('Invalid base64');
+                    const bytes = gunzipSync(compressed, { maxOutputLength: MAX_ARCHIVE_BYTES });
+                    raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+                } catch { throw new Error('Invalid or oversized compressed portable history'); }
+            }
             if (sha(raw) !== request.sha256) throw new Error('Portable history digest mismatch');
             const archive = parseArchive(raw, request.snapshotId);
             await this.publish(archivePath, raw, key);

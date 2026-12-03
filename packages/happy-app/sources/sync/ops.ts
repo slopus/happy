@@ -370,6 +370,7 @@ export async function machineSpawnConversationSession(options: {
     machineId: string; rootSessionId: string; sourceSessionId: string; requestId: string;
     targetAgent: NonNullable<SpawnSessionOptions['agent']>; traceId?: string;
     expectedCodexAccountProfileId?: string | null; magpieModel?: string;
+    codexModel?: string; codexEffort?: string; codexPermissionMode?: string;
 }): Promise<SpawnSessionResult> {
     const { machineId, ...request } = options;
     return machineStartSession(machineId, 'spawn-conversation-session', options.targetAgent === 'codex' && !options.magpieModel,
