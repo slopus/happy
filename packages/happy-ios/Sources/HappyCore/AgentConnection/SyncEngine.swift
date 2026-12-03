@@ -197,6 +197,15 @@ public actor SyncEngine {
     /// which delivery leaves until they are written again.
     private var deliveringMessage: String?
     private var holding: Set<String> = []
+    /// The list archive's one pass sending and settling its changes
+    /// (`ListArchive`), and who follows it.
+    private var listArchiveDelivery: Task<Void, Never>?
+    private var listArchiveDirty = false
+    private var listArchiveListeners: [UUID: AsyncStream<ListArchive.State>.Continuation] = [:]
+    private var listArchiveSettled: [UUID: AsyncStream<ListArchive.Settled>.Continuation] = [:]
+    private var listArchivePublished: ListArchive.State?
+    /// What of the computer's copy the list archive was last told.
+    private var listArchiveSeen: (agents: Set<String>, synced: Bool)?
     private var generation = 0
     private var stopped = false
     private var cursor: String?
@@ -391,9 +400,9 @@ public actor SyncEngine {
         holdTimer?.cancel(); holdTimer = nil
         let release = releaseHold; releaseHold = nil
         let events = eventStream; eventStream = nil
-        let tasks = [runner, refresh, delivery, messageDelivery, gitWatcher].compactMap { $0 }
+        let tasks = [runner, refresh, delivery, messageDelivery, listArchiveDelivery, gitWatcher].compactMap { $0 }
         gitWatcher = nil; gitInterest = []
-        runner = nil; refresh = nil; delivery = nil; messageDelivery = nil
+        runner = nil; refresh = nil; delivery = nil; messageDelivery = nil; listArchiveDelivery = nil
         deriving?.cancel(); deriving = nil
         tasks.forEach { $0.cancel() }
         await events?.close()
@@ -484,6 +493,10 @@ public actor SyncEngine {
         messageListeners.removeAll()
         for listener in profileListeners.values { listener.finish() }
         profileListeners.removeAll()
+        for listener in listArchiveListeners.values { listener.finish() }
+        listArchiveListeners.removeAll()
+        for listener in listArchiveSettled.values { listener.finish() }
+        listArchiveSettled.removeAll()
     }
 
     private func database() throws -> SyncStorage {
@@ -695,6 +708,7 @@ public actor SyncEngine {
                         try await database().receiveSetting(setting.key, value: setting.value, version: setting.version)
                         snapshot.settings = try await database().settings()
                         derive()
+                        await heardListArchive(setting, mutationId: event["payload"]?["mutationId"]?.stringValue)
                     }
                     // Events are delivery hints, never a durable checkpoint.
                     // Coalesce catalog invalidations; message token events go
@@ -810,6 +824,7 @@ public actor SyncEngine {
         messageBackoff?.cancel()
         beginDelivery(generation)
         beginMessageDelivery(generation)
+        beginListArchive(generation)
         await intents.setOnline(deliveryAllowed)
         // Conversations send what waited for this.
         for listener in messageListeners.values { listener.continuation.yield(.allowed) }
@@ -936,7 +951,7 @@ public actor SyncEngine {
             if let bound, bound != owner {
                 let message = "This connection belongs to a different person. Pair it again."
                 stopped = true; verified = false; self.generation += 1
-                [runner, refresh, delivery, messageDelivery].forEach { $0?.cancel() }
+                [runner, refresh, delivery, messageDelivery, listArchiveDelivery].forEach { $0?.cancel() }
                 snapshot.live = false; snapshot.error = message; publish()
                 await client.close()
                 throw AgentClientError.status(409, code: "account_identity_changed", message: message)
@@ -1093,6 +1108,9 @@ public actor SyncEngine {
 
     public func setSetting(_ key: String, value: JSONValue) async throws {
         guard !stopped else { throw CancellationError() }
+        // Archived from the list goes its own way, written once (`ListArchive`):
+        // this queue sends a change again until it is answered.
+        guard !ListArchive.owns(key) else { throw ListArchive.KeyRefused(key: key) }
         let database = try database()
         try await database.enqueueSetting(key, value: value)
         snapshot.settings = try await database.settings()
@@ -1146,6 +1164,247 @@ public actor SyncEngine {
         }
     }
 
+    // MARK: List archive
+
+    /// Archives each of `agentIds` from the person's list (`ListArchive`),
+    /// conversations the list shows now: each its own change, archived at
+    /// once in `listArchiveState` and written alone, once, when the computer
+    /// is reachable. What became of each comes on `listArchiveSettlements`;
+    /// there is no all-or-nothing. Nothing here ends a conversation's run.
+    @discardableResult
+    public func archiveFromList(_ agentIds: [String]) async -> [ListArchive.Asked] {
+        var asked: [ListArchive.Asked] = []
+        for agentId in agentIds { asked.append(await askListArchive(agentId, archived: true)) }
+        beginListArchive(generation)
+        return asked
+    }
+
+    /// Brings `agentId` back to the person's list, as `archiveFromList` archives.
+    @discardableResult
+    public func restoreToList(_ agentId: String) async -> ListArchive.Asked {
+        let asked = await askListArchive(agentId, archived: false)
+        beginListArchive(generation)
+        return asked
+    }
+
+    /// The list archive now: the computer's copy of the person's settings,
+    /// with the changes on their way over it. Read from this phone alone.
+    public func listArchiveState() async -> ListArchive.State {
+        listArchiveState((try? await database().listArchive()) ?? ListArchive.Kept())
+    }
+
+    /// The list archive now and after every change to it: the person's,
+    /// what became of them, and the computer's copy moving. Home doesn't
+    /// follow it yet.
+    public func listArchiveStates() async -> AsyncStream<ListArchive.State> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream.makeStream(of: ListArchive.State.self, bufferingPolicy: .bufferingNewest(1))
+        listArchiveListeners[id] = continuation
+        continuation.onTermination = { [weak self] _ in Task { await self?.removeListArchiveListener(id) } }
+        let state = await listArchiveState()
+        listArchivePublished = state
+        continuation.yield(state)
+        return stream
+    }
+
+    /// What became of each change, as it becomes known.
+    public func listArchiveSettlements() -> AsyncStream<ListArchive.Settled> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream.makeStream(of: ListArchive.Settled.self)
+        listArchiveSettled[id] = continuation
+        continuation.onTermination = { [weak self] _ in Task { await self?.removeListArchiveSettled(id) } }
+        return stream
+    }
+
+    private func removeListArchiveListener(_ id: UUID) { listArchiveListeners.removeValue(forKey: id) }
+    private func removeListArchiveSettled(_ id: UUID) { listArchiveSettled.removeValue(forKey: id) }
+
+    private func listArchiveState(_ kept: ListArchive.Kept) -> ListArchive.State {
+        let synced = desktop?.userSettings != nil
+        return ListArchive.State(archived: ListArchive.archived(settings: snapshot.settings, kept: kept, synced: synced), pending: kept.changes, synced: synced)
+    }
+
+    private func publishListArchive() async {
+        guard !listArchiveListeners.isEmpty else { return }
+        let state = await listArchiveState()
+        guard state != listArchivePublished else { return }
+        listArchivePublished = state
+        for listener in listArchiveListeners.values { listener.yield(state) }
+    }
+
+    /// The person's change, kept: only on a conversation the list shows,
+    /// since the computer takes any key and never asks whether its agent
+    /// exists, and only when it changes what the list would show.
+    private func askListArchive(_ agentId: String, archived: Bool) async -> ListArchive.Asked {
+        guard !stopped, let desktop, let database = try? database() else { return .unavailable }
+        guard ListArchive.conversations(snapshot.allRows).contains(agentId) else { return .notListed }
+        let synced = desktop.userSettings != nil
+        do {
+            let kept = try await database.listArchive()
+            guard ListArchive.archived(settings: snapshot.settings, kept: kept, synced: synced).contains(agentId) != archived else { return .unchanged }
+            guard synced else {
+                try await database.changeListArchive { $0.choose(agentId, archived: archived) }
+                await publishListArchive()
+                return .device
+            }
+            // Bound by the first read that served settings, which has an owner.
+            guard let owner = try await database.checkpoint("owner")?.value else { return .unavailable }
+            let base = try await database.confirmedSetting(ListArchive.prefix + agentId)?.version
+            let now = (Date().timeIntervalSince1970 * 1000).rounded(.down)
+            let change = try await database.changeListArchive { $0.ask(agentId, archived: archived, at: now, base: base, owner: owner) }.result
+            await publishListArchive()
+            return .kept(change)
+        } catch {
+            return .unavailable
+        }
+    }
+
+    private func beginListArchive(_ generation: Int) {
+        listArchiveDirty = true
+        guard deliveryAllowed, listArchiveDelivery == nil else { return }
+        listArchiveDelivery = Task {
+            repeat {
+                listArchiveDirty = false
+                await deliverListArchive(generation)
+            } while current(generation) && listArchiveDirty
+            if self.generation == generation { listArchiveDelivery = nil }
+        }
+    }
+
+    /// One change at a time. A sent one whose answer never came is read,
+    /// never written again. One not sent yet is checked against a read of
+    /// its key a moment before (the same owner, the version the person
+    /// saw), kept as sent, and written once. What the computer answers is
+    /// the person's copy of the key from then on.
+    private func deliverListArchive(_ generation: Int) async {
+        guard let database = try? database() else { return }
+        var failures = 0
+        while current(generation), deliveryAllowed {
+            guard desktop?.userSettings != nil else {
+                // The computer keeps no settings (an older daemon): nothing to send them to.
+                await keepListArchiveOnDevice()
+                return
+            }
+            guard let kept = try? await database.listArchive(), let change = kept.next else { return }
+            do {
+                // An answer that comes once this run is over (paused, the
+                // account closed, or its owner found changed) is left: the
+                // change stays as it was, and only a later run's read settles it.
+                if change.sent {
+                    let held = try await readListArchive(change.key)
+                    guard current(generation) else { return }
+                    try await settleListArchive(change, holding: held)
+                } else {
+                    let held = try await readListArchive(change.key)
+                    guard current(generation), deliveryAllowed else { return }
+                    await adoptListArchive(held)
+                    switch ListArchive.step(change, held: held, owner: try await database.checkpoint("owner")?.value) {
+                    case .wait: return
+                    case .stale: try await finishListArchive(change, .superseded)
+                    case .already(let version): try await finishListArchive(change, .applied, version: version)
+                    case .send:
+                        // From here it is only read: an answer that doesn't
+                        // come leaves it written or not, and only the key says
+                        // which. Replaced meanwhile, it isn't written at all.
+                        guard try await database.changeListArchive({ $0.send(change.id) }).result else { continue }
+                        let answer = try await writeListArchive(change)
+                        guard current(generation) else { return }
+                        try await settleListArchive(change, holding: answer)
+                    }
+                }
+                failures = 0
+            } catch {
+                let failure = Self.listArchiveFailure(error)
+                if case .revoked = failure { return }
+                if case .noSettings = failure { await keepListArchiveOnDevice(); return }
+                if case .refused(let reason) = failure, (try? await finishListArchive(change, .refused(reason))) != nil {
+                    failures = 0
+                    continue
+                }
+                // Its next look is a read, at once and then with backoff.
+                guard current(generation) else { return }
+                if failures > 0 {
+                    do { try await Task.sleep(for: .seconds(min(30, 1 << min(failures - 1, 5)))) } catch { return }
+                }
+                failures += 1
+            }
+        }
+    }
+
+    private struct ListArchiveAnswer: Decodable { var setting: UserSetting }
+
+    private func readListArchive(_ key: String) async throws -> UserSetting {
+        try await client.decode(ListArchiveAnswer.self, "GET", "/v0/user-settings/\(AgentClient.escape(key))").setting
+    }
+
+    private func writeListArchive(_ change: ListArchive.Change) async throws -> UserSetting {
+        try await client.decode(ListArchiveAnswer.self, "PUT", "/v0/user-settings/\(AgentClient.escape(change.key))", json: .object([
+            "mutationId": .string(change.id), "value": change.value, "updatedAt": .number(change.updatedAt),
+        ])).setting
+    }
+
+    /// What the computer said a key holds, taken as the person's copy when
+    /// newer than it. Taking it makes a read of home begun before it read
+    /// again rather than land over it (`SyncStorage.receiveSetting`). Home
+    /// isn't drawn again: nothing it draws reads these keys yet.
+    private func adoptListArchive(_ setting: UserSetting) async {
+        guard let version = setting.version, let database = try? database(),
+              version > ((try? await database.confirmedSetting(setting.key))?.version ?? "") else { return }
+        try? await database.receiveSetting(setting.key, value: setting.value, version: version)
+        if let settings = try? await database.settings() { snapshot.settings = settings }
+    }
+
+    private func settleListArchive(_ change: ListArchive.Change, holding setting: UserSetting) async throws {
+        await adoptListArchive(setting)
+        try await finishListArchive(change, ListArchive.outcome(change, holding: setting), version: setting.version)
+    }
+
+    /// A write's echo names its change: written, whatever became of its answer.
+    private func heardListArchive(_ setting: UserSetting, mutationId: String?) async {
+        guard let mutationId, ListArchive.owns(setting.key), let database = try? database(),
+              let change = try? await database.listArchive().changes.first(where: { $0.id == mutationId && $0.sent }) else { return }
+        try? await finishListArchive(change, ListArchive.outcome(change, holding: setting), version: setting.version)
+    }
+
+    /// `change` leaves, with what became of it; once, however many answers
+    /// say so. Throws when it couldn't be kept so.
+    private func finishListArchive(_ change: ListArchive.Change, _ outcome: ListArchive.Outcome, version: String? = nil) async throws {
+        let written = try await database().changeListArchive { $0.settle(change.id, applied: outcome == .applied, version: version) }
+        guard written.result != nil else { return }
+        await publishListArchive()
+        for listener in listArchiveSettled.values { listener.yield(ListArchive.Settled(change: change, outcome: outcome)) }
+    }
+
+    /// The computer keeps no settings: every change on its way stays on this
+    /// phone alone, the newest of each conversation deciding.
+    private func keepListArchiveOnDevice() async {
+        guard let database = try? database(), let kept = try? await database.listArchive(), !kept.changes.isEmpty,
+              let written = try? await database.changeListArchive({ (kept: inout ListArchive.Kept) -> [ListArchive.Change] in
+                  let changes = kept.changes
+                  for change in changes { kept.choose(change.agentId, archived: change.archived) }
+                  kept.changes = []
+                  return changes
+              }) else { return }
+        await publishListArchive()
+        for change in written.result {
+            for listener in listArchiveSettled.values { listener.yield(ListArchive.Settled(change: change, outcome: .device)) }
+        }
+    }
+
+    private enum ListArchiveFailure { case revoked, noSettings, refused(String), unknown }
+
+    /// A 404 is a computer without settings; any other 4xx but 408 and 429
+    /// a refusal; the rest (no answer, a 5xx, an answer not read) leaves
+    /// whether a write landed unknown.
+    private static func listArchiveFailure(_ error: Error) -> ListArchiveFailure {
+        guard let error = error as? AgentClientError else { return .unknown }
+        if error == .revoked { return .revoked }
+        guard let status = error.status else { return .unknown }
+        if status == 404 { return .noSettings }
+        if (400..<500).contains(status), status != 408, status != 429 { return .refused(Store.describe(error)) }
+        return .unknown
+    }
+
     /// Home drawn whole a moment on, for an agent's update that takes its
     /// row away or brings it back (`agentsMoved`); several drawn together,
     /// and nothing reaches home when the rows came out the same.
@@ -1181,6 +1440,15 @@ public actor SyncEngine {
         }
         shareDirectory()
         if publishing { publish() }
+        // The computer's copy moved under the list archive: told only to
+        // those following it, and only when what it archives moved.
+        if !listArchiveListeners.isEmpty {
+            let seen = (agents: ListArchive.agents(snapshot.settings), synced: desktop?.userSettings != nil)
+            if listArchiveSeen.map({ $0.agents != seen.agents || $0.synced != seen.synced }) ?? true {
+                listArchiveSeen = seen
+                Task { await self.publishListArchive() }
+            }
+        }
     }
 
     /// The bots, tasks and Surfaces to `spaces`, which names and opens

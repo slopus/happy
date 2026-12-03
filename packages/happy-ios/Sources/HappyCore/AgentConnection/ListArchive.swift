@@ -1,0 +1,312 @@
+import Foundation
+import HappyWire
+
+/// A conversation archived from the person's list: out of the list, and
+/// still running on the computer. It is their preference, kept in their
+/// user settings on the computer under desktop's key
+/// (`happy-desktop.agent.<agentId>`, `{ "archived": true }` to archive and a
+/// clear to bring it back), so it follows them to every device that acts as
+/// them; never the agent's own archive (`POST /v0/agents/:id/archive`),
+/// which ends its run.
+///
+/// Settings are last write wins per key (happy-agent `API.md`, "User
+/// settings"), and a write sent again after an answer that never came can
+/// undo a newer choice another device made meanwhile: with the same
+/// `updatedAt` the later arrival wins, and a clock running ahead is cut to
+/// the computer's own, which has moved on by then. So each change the
+/// person makes is written once at most. It is kept as sent before its
+/// request goes, and one whose answer never came is settled by reading the
+/// key, or by its write's echo, never by writing it again. A change kept
+/// while away goes only for the owner it was made for, and only while the
+/// key still holds the version the person saw. That check is a read before
+/// the write, not part of it (the computer has no compare-and-set): a
+/// change another device makes in between still wins or loses on
+/// `updatedAt`.
+///
+/// Home doesn't draw any of it yet: the list and its archived section wait
+/// for the approved design (docs/LIST-ARCHIVE.md).
+public enum ListArchive {
+    /// Desktop's prefix for an agent's own preferences.
+    public static let prefix = "happy-desktop.agent."
+    /// The one value that archives: any other shows the conversation.
+    public static let archived: JSONValue = .object(["archived": .bool(true)])
+
+    /// An ID the computer gives or takes for an agent (`API.md`,
+    /// "Identifiers"): a lowercase letter, then lowercase letters and
+    /// digits, 2–96 in all. Its key is then at most 116 of the 128 a key
+    /// may have.
+    public static func isAgentId(_ id: String) -> Bool {
+        let scalars = Array(id.unicodeScalars)
+        guard (2...96).contains(scalars.count), let first = scalars.first, ("a"..."z").contains(first) else { return false }
+        return scalars.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) }
+    }
+
+    /// `agentId`'s key; nil for anything that is no agent ID.
+    public static func key(_ agentId: String) -> String? { isAgentId(agentId) ? prefix + agentId : nil }
+
+    /// The agent `key` names; nil for another key, or one whose rest is no
+    /// agent ID, which nothing reads.
+    public static func agentId(key: String) -> String? {
+        guard key.hasPrefix(prefix) else { return nil }
+        let id = String(key.dropFirst(prefix.count))
+        return isAgentId(id) ? id : nil
+    }
+
+    /// Every key under the prefix, read or not: none of them goes through
+    /// the settings queue (`SyncEngine.setSetting`), which sends a change
+    /// again until it is answered.
+    public static func owns(_ key: String) -> Bool { key.hasPrefix(prefix) }
+
+    /// Whether `value` archives: exactly `{ "archived": true }`.
+    public static func isArchived(_ value: JSONValue?) -> Bool { value == archived }
+
+    /// The agents `settings` archive from the list.
+    public static func agents(_ settings: [String: JSONValue]) -> Set<String> {
+        var agents = Set<String>()
+        for (key, value) in settings where isArchived(value) {
+            if let id = agentId(key: key) { agents.insert(id) }
+        }
+        return agents
+    }
+
+    /// The conversations `rows` list that may be archived from it: a
+    /// project's or workspace's and the subtasks under anything, by an ID the
+    /// computer takes. A bot's and a task's own rows have their own ways out
+    /// (hidden, leave), and the Chief of Staff is a bot.
+    public static func conversations(_ rows: [Row]) -> Set<String> {
+        Set(rows.compactMap { row in
+            guard row.kind == .session, let id = row.agentId, isAgentId(id) else { return nil }
+            return id
+        })
+    }
+
+    /// The conversations archived from the list: the computer's copy of the
+    /// person's settings, or where it keeps none (`synced` false) this
+    /// phone's own choices, with the changes on their way laid over it.
+    public static func archived(settings: [String: JSONValue], kept: Kept, synced: Bool) -> Set<String> {
+        var archived = synced ? agents(settings) : kept.device
+        for change in kept.changes {
+            if change.archived { archived.insert(change.agentId) } else { archived.remove(change.agentId) }
+        }
+        return archived
+    }
+
+    /// `rows` with `archived` taken out of the list, each with what nests
+    /// under it, in the list's order: the section they would move to. Made
+    /// from the conversations the list draws, never from the computer's
+    /// archived agents (`DesktopSnapshot.archivedAgents`, a partial list of
+    /// agents whose run ended). Not drawn yet.
+    public static func split(_ rows: [Row], archived: Set<String>) -> (listed: [Row], archived: [Row]) {
+        var listed: [Row] = [], out: [Row] = []
+        var below: Int?
+        for row in rows {
+            if let depth = below {
+                if row.depth > depth && row.kind != .separator { out.append(row); continue }
+                below = nil
+            }
+            if row.kind == .session, let id = row.agentId, archived.contains(id) {
+                below = row.depth
+                out.append(row)
+                continue
+            }
+            listed.append(row)
+        }
+        return (listed, out)
+    }
+
+    // MARK: Changes
+
+    /// One change the person made, kept on the phone until what became of
+    /// it is known.
+    public struct Change: Codable, Equatable, Sendable {
+        /// Sent as the write's `mutationId`: its echo names it.
+        public var id: String
+        public var agentId: String
+        /// Archive (true), or back to the list (false: the key cleared).
+        public var archived: Bool
+        /// When the person made it (ms, this phone's clock): the write's
+        /// `updatedAt`.
+        public var updatedAt: Double
+        /// The key's version the person saw (nil: the computer held
+        /// nothing for it).
+        public var base: String?
+        /// The sent change whose outcome is this one's base, until it comes.
+        public var after: String?
+        /// Whose the connection was when it was made: the bootstrap's
+        /// `profile.userId`, null on a standalone computer.
+        public var owner: JSONValue
+        /// Kept so before its request went: it is only ever read again.
+        public var sent: Bool
+
+        public init(id: String = ClientID.make(), agentId: String, archived: Bool, updatedAt: Double, base: String?, after: String? = nil, owner: JSONValue, sent: Bool = false) {
+            self.id = id
+            self.agentId = agentId
+            self.archived = archived
+            self.updatedAt = updatedAt
+            self.base = base
+            self.after = after
+            self.owner = owner
+            self.sent = sent
+        }
+
+        public var key: String { prefix + agentId }
+        /// What the write stores.
+        public var value: JSONValue { archived ? ListArchive.archived : .null }
+    }
+
+    /// What the phone keeps of it, in the account's own database: the
+    /// changes on their way, oldest first, and where the computer keeps no
+    /// settings (an older daemon), the conversations archived on this phone
+    /// alone, which never go anywhere.
+    public struct Kept: Codable, Equatable, Sendable {
+        public var changes: [Change] = []
+        public var device: Set<String> = []
+
+        public init(changes: [Change] = [], device: Set<String> = []) {
+            self.changes = changes
+            self.device = device
+        }
+
+        /// Keeps the person's change to `agentId`, made seeing the key at
+        /// `base`. One of theirs not sent yet is replaced: only the newest
+        /// goes. One sent and unanswered stays as it is, and the new one
+        /// waits for its outcome, which is its base. Each change of one
+        /// conversation is later than the one before, whatever the clock did.
+        @discardableResult
+        public mutating func ask(_ agentId: String, archived: Bool, at now: Double, base: String?, owner: JSONValue) -> Change {
+            let updatedAt = changes.last(where: { $0.agentId == agentId }).map { max(now, $0.updatedAt + 1) } ?? now
+            let unanswered = changes.last { $0.agentId == agentId && $0.sent }
+            changes.removeAll { $0.agentId == agentId && !$0.sent }
+            let change = Change(agentId: agentId, archived: archived, updatedAt: updatedAt, base: unanswered == nil ? base : nil, after: unanswered?.id, owner: owner)
+            changes.append(change)
+            return change
+        }
+
+        /// The person's choice where the computer keeps no settings: kept
+        /// here alone, over any change of theirs still unsent.
+        public mutating func choose(_ agentId: String, archived: Bool) {
+            changes.removeAll { $0.agentId == agentId && !$0.sent }
+            if archived { device.insert(agentId) } else { device.remove(agentId) }
+        }
+
+        /// `id` is about to be written: from here on it is only read. False
+        /// when it is no longer kept (a newer change of the person's took its
+        /// place meanwhile): it isn't written.
+        @discardableResult
+        public mutating func send(_ id: String) -> Bool {
+            guard let index = changes.firstIndex(where: { $0.id == id && !$0.sent }) else { return false }
+            changes[index].sent = true
+            return true
+        }
+
+        /// `id` is answered or dropped: it goes, and a change that waited for
+        /// it takes as its base the version its write left the key at when
+        /// it `applied`, else the one the person saw before it. Nil when it
+        /// was settled already.
+        @discardableResult
+        public mutating func settle(_ id: String, applied: Bool, version: String?) -> Change? {
+            guard let index = changes.firstIndex(where: { $0.id == id }) else { return nil }
+            let settled = changes.remove(at: index)
+            for waiting in changes.indices where changes[waiting].after == id {
+                changes[waiting].after = nil
+                changes[waiting].base = applied ? version : settled.base
+            }
+            return settled
+        }
+
+        /// The change to look at next: one sent and unanswered first, to be
+        /// read; else the oldest whose base is known, to be checked and sent.
+        public var next: Change? {
+            changes.first(where: \.sent) ?? changes.first { $0.after == nil }
+        }
+    }
+
+    /// What to do with a change not sent yet, given what the key `held` a
+    /// moment ago and who the connection belongs to now.
+    public enum Step: Equatable, Sendable {
+        /// Write it, once.
+        case send
+        /// The key holds it already, at this version: settled with no write.
+        case already(String?)
+        /// Not to be sent: the key moved on since the person asked, or the
+        /// connection is someone else's now.
+        case stale
+        /// It waits for the change before it.
+        case wait
+    }
+
+    public static func step(_ change: Change, held: UserSetting?, owner: JSONValue?) -> Step {
+        guard change.after == nil else { return .wait }
+        guard let owner, owner == change.owner, held?.version == change.base else { return .stale }
+        return isArchived(held?.value) == change.archived ? .already(held?.version) : .send
+    }
+
+    /// What became of a change.
+    public enum Outcome: Equatable, Sendable {
+        /// The computer holds what the person asked for.
+        case applied
+        /// It holds something else: the write never landed, or a newer
+        /// choice won.
+        case notApplied
+        /// Never sent: the key moved on since the person asked, or the
+        /// connection is someone else's now.
+        case superseded
+        /// The computer said no (a full settings store), in its words.
+        case refused(String)
+        /// The computer keeps no settings: kept on this phone alone.
+        case device
+    }
+
+    /// `change`'s outcome, by what the computer holds for its key now.
+    public static func outcome(_ change: Change, holding setting: UserSetting) -> Outcome {
+        isArchived(setting.value) == change.archived ? .applied : .notApplied
+    }
+
+    /// A change and what became of it.
+    public struct Settled: Equatable, Sendable {
+        public var change: Change
+        public var outcome: Outcome
+    }
+
+    /// What became of the person's ask at once.
+    public enum Asked: Equatable, Sendable {
+        /// Kept, and archived (or back) at once in `State`; it goes to the
+        /// computer when it can.
+        case kept(Change)
+        /// Kept on this phone alone: the computer keeps no settings.
+        case device
+        /// It is so already: nothing kept.
+        case unchanged
+        /// Not a conversation the list shows: nothing kept.
+        case notListed
+        /// Not now: this connection was never read here, or is closing.
+        case unavailable
+    }
+
+    /// The list archive as it stands on the phone.
+    public struct State: Equatable, Sendable {
+        /// The agents archived from the list (`archived(settings:kept:synced:)`):
+        /// the person's preferences as their changes leave them, some perhaps
+        /// for a conversation the list doesn't show (gone, or out of their
+        /// reach), which is never drawn: what the list draws is `split`.
+        public var archived: Set<String> = []
+        /// The changes on their way, oldest first.
+        public var pending: [Change] = []
+        /// Whether the computer keeps the person's settings; false, an
+        /// older daemon: choices stay on this phone.
+        public var synced = true
+
+        public init(archived: Set<String> = [], pending: [Change] = [], synced: Bool = true) {
+            self.archived = archived
+            self.pending = pending
+            self.synced = synced
+        }
+    }
+
+    /// A key of these asked of the settings queue, which sends a change
+    /// again until it is answered: they go through
+    /// `SyncEngine.archiveFromList` and `restoreToList`.
+    public struct KeyRefused: Error, Equatable, Sendable {
+        public let key: String
+    }
+}

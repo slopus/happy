@@ -189,6 +189,45 @@ public actor SyncStorage {
         }
     }
 
+    /// What the computer last said `key` holds, its version included; nil
+    /// while it said nothing of it. Edits on their way are not in it.
+    public func confirmedSetting(_ key: String) throws -> UserSetting? {
+        try checkOpen()
+        return try database.read { db in
+            guard let row = try GRDB.Row.fetchOne(db, sql: "SELECT value, version FROM setting WHERE key = ?", arguments: [key]) else { return nil }
+            return UserSetting(key: key, value: try JSONDecoder().decode(JSONValue.self, from: row["value"] as Data), version: row["version"])
+        }
+    }
+
+    /// The list archive's changes on their way and choices kept here
+    /// (`ListArchive.Kept`), in their own checkpoint; nothing when none was
+    /// kept, or what was can't be read.
+    public func listArchive() throws -> ListArchive.Kept {
+        try checkOpen()
+        let data = try database.read { db in
+            try Data.fetchOne(db, sql: "SELECT value FROM checkpoint WHERE name = ?", arguments: [Self.listArchiveName])
+        }
+        return data.flatMap { try? JSONDecoder().decode(ListArchive.Kept.self, from: $0) } ?? ListArchive.Kept()
+    }
+
+    /// Changes the list archive in one write, so no two changes to it lose
+    /// each other; it as written, and what `change` returned.
+    @discardableResult
+    public func changeListArchive<Result: Sendable>(_ change: @Sendable (inout ListArchive.Kept) -> Result) throws -> (kept: ListArchive.Kept, result: Result) {
+        var kept = try listArchive()
+        let result = change(&kept)
+        let data = try JSONEncoder().encode(kept)
+        try database.write { db in
+            try db.execute(sql: """
+                INSERT INTO checkpoint(name, value, cursor) VALUES (?, ?, NULL)
+                ON CONFLICT(name) DO UPDATE SET value = excluded.value, cursor = NULL
+                """, arguments: [Self.listArchiveName, data])
+        }
+        return (kept, result)
+    }
+
+    static let listArchiveName = "list-archive"
+
     private static func saveSetting(_ key: String, data: Data, version: String?, db: Database) throws {
         try db.execute(sql: """
             INSERT INTO setting(key, value, version) VALUES (?, ?, ?)

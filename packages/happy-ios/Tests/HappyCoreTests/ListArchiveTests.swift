@@ -1,0 +1,862 @@
+import Foundation
+import XCTest
+@testable import HappyCore
+import HappyWire
+
+/// A computer keeping a person's settings as happy-agent `API.md` ("User
+/// settings") says: last write wins per key on `updatedAt`, a tie applies
+/// (the later arrival wins), a time past the computer's clock counts as its
+/// clock, each applied write mints a greater version and sends one
+/// `user_settings.updated` echoing its `mutationId`, a stale write is
+/// answered with what is held and sends nothing, and a full store refuses a
+/// key more (`409 settings_full`). An older computer (`settings` false)
+/// names no settings and no owner in its bootstrap, and its routes are 404.
+private actor ListArchiveComputer: AgentTransport {
+    struct Held: Equatable, Sendable {
+        var value: JSONValue
+        var updatedAt: Double
+        var version: String
+    }
+
+    struct Put: Equatable, Sendable {
+        var key: String
+        var body: JSONValue
+    }
+
+    /// What happens right after the next write lands, before its answer.
+    enum Then: Sendable {
+        /// Another device brings the conversation back with the same `updatedAt`.
+        case restoreAtTheSameTime
+        /// Another device brings it back, by the computer's clock.
+        case restoreNow
+        /// Reads of a key answer 503 from then on.
+        case refuseReads
+        /// The answer never reaches the phone.
+        case loseTheAnswer
+        /// The phone is gone: nothing reaches the computer any more, and its stream ends.
+        case die
+        /// A moment later by the computer's clock, another device brings it back.
+        case restoreLater
+    }
+
+    private(set) var held: [String: Held] = [:]
+    private var versions = 0
+    /// The computer's clock against the phone's (ms): negative, the phone runs ahead.
+    var skew: Double = 0
+    var capacity = 1_000
+    var settings = true
+    var owner: JSONValue = .null
+    var online = true
+    /// Events go nowhere, as down a stream that dropped.
+    var muted = false
+    var refuseReads = false
+    var afterNextWrite: [Then] = []
+    /// What happens right after the next read is answered, before anything else.
+    var afterNextRead: [Then] = []
+    private(set) var puts: [Put] = []
+    private(set) var reads: [String] = []
+    private(set) var paths: [String] = []
+    private var streams: [AsyncThrowingStream<Data, Error>.Continuation] = []
+
+    func configure(_ change: @Sendable (isolated ListArchiveComputer) -> Void) { change(self) }
+
+    func value(_ key: String) -> JSONValue? { held[key]?.value }
+
+    func now() -> Double { (Date().timeIntervalSince1970 * 1000).rounded(.down) + skew }
+
+    /// One write as the computer takes it: its status and answer.
+    @discardableResult
+    func write(_ key: String, _ value: JSONValue, updatedAt: Double?, mutationId: String?) -> (status: Int, answer: JSONValue) {
+        let stamp = min(updatedAt ?? now(), now())
+        if let kept = held[key], stamp < kept.updatedAt { return (200, .object(["setting": record(key)])) }
+        let grows = value != .null && (held[key]?.value ?? .null) == .null
+        if grows, held.values.filter({ $0.value != .null }).count >= capacity {
+            return (409, .object(["code": .string("settings_full"), "error": .string("A person may keep at most 1,000 settings.")]))
+        }
+        versions += 1
+        held[key] = Held(value: value, updatedAt: stamp, version: String(format: "v%08d", versions))
+        var payload: [String: JSONValue] = ["setting": record(key)]
+        if let mutationId { payload["mutationId"] = .string(mutationId) }
+        emit(.object(["type": .string("user_settings.updated"), "payload": .object(payload)]))
+        return (200, .object(["setting": record(key)]))
+    }
+
+    /// Another device's write, while the phone is wherever it is.
+    func otherDevice(_ key: String, _ value: JSONValue) { write(key, value, updatedAt: now(), mutationId: "other-device") }
+
+    func record(_ key: String) -> JSONValue {
+        guard let kept = held[key] else { return .object(["key": .string(key), "value": .null, "updatedAt": .null, "version": .null]) }
+        return .object(["key": .string(key), "value": kept.value, "updatedAt": .number(kept.updatedAt), "version": .string(kept.version)])
+    }
+
+    private static let lists = #"""
+    {"projects":[{"id":"proj","name":"App","status":"active","orderKey":"a","agents":[
+       {"id":"agentone","workspaceId":"proj","title":"First chat","status":"idle"},
+       {"id":"agenttwo","workspaceId":"proj","title":"Second chat","status":"idle"},
+       {"id":"agentthree","workspaceId":"proj","title":"Third chat","status":"idle","subtasks":[
+         {"id":"agentsub","workspaceId":"subwork","parentAgentId":"agentthree","title":"Its subtask","status":"idle"}]}]}],
+     "workspaces":[],
+     "bots":[{"id":"botone","name":"Helper","status":"active","agent":{"id":"botagent","workspaceId":"botwork","status":"idle","subtasks":[
+       {"id":"botsub","workspaceId":"botsubwork","parentAgentId":"botagent","title":"Bot subtask","status":"running"}]}}],
+     "tasks":[{"id":"taskone","name":"A task","agent":{"id":"taskagent","workspaceId":"taskwork","status":"idle"}}],
+     "taskMemberships":[{"taskId":"taskone","orderKey":"a"}],
+     "archivedAgents":[{"id":"agentgone","workspaceId":"proj","title":"Its run ended","status":"idle","archivedAt":1}]}
+    """#
+
+    func bootstrap() throws -> Data {
+        guard case .object(var object) = try JSONValue.decode(Data(Self.lists.utf8)) else { return Data() }
+        object["cursor"] = .string("c1")
+        if settings {
+            object["profile"] = .object(["userId": owner])
+            object["userSettings"] = .array(held.keys.sorted().map(record))
+        }
+        return try JSONEncoder().encode(JSONValue.object(object))
+    }
+
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        guard online else { throw URLError(.notConnectedToInternet) }
+        paths.append("\(method) \(path)")
+        if path == "/v0/bootstrap/desktop" { return .init(status: 200, body: try bootstrap()) }
+        if path.hasPrefix("/v0/user-settings/") {
+            guard settings else { return .init(status: 404, body: Data(#"{"error":"Not found"}"#.utf8)) }
+            let key = String(path.dropFirst("/v0/user-settings/".count))
+            if method == "GET" {
+                reads.append(key)
+                if refuseReads { return .init(status: 503, body: Data(#"{"error":"Busy"}"#.utf8)) }
+                let answer = try JSONEncoder().encode(JSONValue.object(["setting": record(key)]))
+                let then = afterNextRead
+                afterNextRead = []
+                for step in then where step == .restoreLater {
+                    try await Task.sleep(for: .milliseconds(5))
+                    otherDevice(key, .null)
+                }
+                return .init(status: 200, body: answer)
+            }
+            if method == "PUT" {
+                let request = try JSONValue.decode(body ?? Data())
+                puts.append(Put(key: key, body: request))
+                let (status, answer) = write(key, request["value"] ?? .null, updatedAt: request["updatedAt"]?.numberValue, mutationId: request["mutationId"]?.stringValue)
+                let then = afterNextWrite
+                afterNextWrite = []
+                for step in then {
+                    switch step {
+                    case .restoreAtTheSameTime: write(key, .null, updatedAt: held[key]?.updatedAt, mutationId: "other-device")
+                    case .restoreNow: otherDevice(key, .null)
+                    case .restoreLater:
+                        try await Task.sleep(for: .milliseconds(5))
+                        otherDevice(key, .null)
+                    case .refuseReads: refuseReads = true
+                    case .loseTheAnswer: throw URLError(.networkConnectionLost)
+                    case .die:
+                        online = false
+                        streams.forEach { $0.finish(throwing: URLError(.networkConnectionLost)) }
+                        streams.removeAll()
+                        throw URLError(.networkConnectionLost)
+                    }
+                }
+                return .init(status: status, body: try JSONEncoder().encode(answer))
+            }
+        }
+        return .init(status: 404, body: Data("{}".utf8))
+    }
+
+    func stream(path: String, credential: String, headers: [String: String]) throws -> HTTP1Stream {
+        guard online else { throw URLError(.notConnectedToInternet) }
+        let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
+        streams.append(continuation)
+        continuation.yield(Data("event: hello\ndata: {\"cursor\":\"c1\",\"resumed\":true,\"gap\":false}\n\n".utf8))
+        return .init(status: 200, body: body)
+    }
+
+    private func emit(_ event: JSONValue) {
+        guard !muted, let data = try? JSONEncoder().encode(event), let json = String(data: data, encoding: .utf8) else { return }
+        for stream in streams { stream.yield(Data("event: message\ndata: \(json)\n\n".utf8)) }
+    }
+
+    func close() {
+        streams.forEach { $0.finish() }
+        streams.removeAll()
+    }
+}
+
+/// Everything an engine said became of its changes, in order.
+private actor Settlements {
+    private(set) var all: [ListArchive.Settled] = []
+    private var following: Task<Void, Never>?
+
+    func follow(_ engine: SyncEngine) async {
+        let stream = await engine.listArchiveSettlements()
+        following = Task { for await settled in stream { self.add(settled) } }
+    }
+
+    private func add(_ settled: ListArchive.Settled) { all.append(settled) }
+
+    var count: Int { all.count }
+    var outcomes: [ListArchive.Outcome] { all.map(\.outcome) }
+}
+
+private struct Timeout: Error { let what: String }
+
+private func until(_ what: String, seconds: Double = 5, _ condition: @Sendable () async -> Bool) async throws {
+    let deadline = ContinuousClock.now + .seconds(seconds)
+    while !(await condition()) {
+        guard ContinuousClock.now < deadline else { throw Timeout(what: what) }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+}
+
+private func home(_ engine: SyncEngine) async -> HomeSnapshot {
+    for await snapshot in await engine.snapshots() { return snapshot }
+    return HomeSnapshot()
+}
+
+private func folder() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("list-archive-\(UUID().uuidString)") }
+
+private func makeEngine(_ computer: ListArchiveComputer, _ directory: URL? = nil) -> SyncEngine {
+    SyncEngine(client: AgentClient(transport: computer, token: "test"), directory: directory, rereadInterval: .zero)
+}
+
+/// Started and read: what the person's list shows is on the phone, and the
+/// computer was verified.
+private func live(_ engine: SyncEngine) async throws {
+    await engine.start()
+    try await until("live") { await engine.deliveryAllowed }
+    try await until("listed") { await home(engine).loaded }
+}
+
+private let one = "happy-desktop.agent.agentone"
+
+final class ListArchiveTests: XCTestCase {
+    // MARK: The key and its value
+
+    func testOnlyTheExactValueArchivesAndOnlyAnAgentsKeyIsRead() {
+        XCTAssertTrue(ListArchive.isArchived(.object(["archived": .bool(true)])))
+        for value: JSONValue? in [nil, .null, .bool(true), .object([:]), .object(["archived": .bool(false)]), .object(["archived": .string("true")]),
+                                  .object(["archived": .number(1)]), .object(["archived": .bool(true), "agentId": .string("agentone")])] {
+            XCTAssertFalse(ListArchive.isArchived(value), "\(String(describing: value))")
+        }
+        let settings: [String: JSONValue] = [
+            one: ListArchive.archived,
+            "happy-desktop.agent.agenttwo": .null,
+            "happy-desktop.agent.Agent-Three": ListArchive.archived,
+            "happy-desktop.agent.a": ListArchive.archived,
+            "happy-desktop.bot.agentfour": ListArchive.archived,
+            "happy-desktop.agent.agentfive": .object(["archived": .bool(true), "agentId": .string("agentfive")]),
+        ]
+        XCTAssertEqual(ListArchive.agents(settings), ["agentone"])
+    }
+
+    func testTheKeyIsDesktopsAndOnlyForAnIDTheComputerTakes() {
+        XCTAssertEqual(ListArchive.key("k2h4j5l6m7n8p9q0r1s2t3u4"), "happy-desktop.agent.k2h4j5l6m7n8p9q0r1s2t3u4")
+        let longest = "a" + String(repeating: "0", count: 95)
+        XCTAssertEqual(ListArchive.key(longest)?.count, 116, "within the 128 a key may have")
+        for id in ["a", "a" + String(repeating: "0", count: 96), "1abc", "Abc", "ab-c", "ab_c", "ab.c", "", "aé"] {
+            XCTAssertNil(ListArchive.key(id), id)
+        }
+        XCTAssertEqual(ListArchive.agentId(key: one), "agentone")
+        XCTAssertNil(ListArchive.agentId(key: "happy-desktop.agent."))
+        XCTAssertTrue(ListArchive.owns("happy-desktop.agent.Not-An-Agent"), "the whole prefix stays out of the settings queue")
+        XCTAssertFalse(ListArchive.owns("happy-desktop.bot.agentone"))
+    }
+
+    // MARK: Changes kept
+
+    func testANewChangeReplacesOneNotSentAndWaitsForOneSent() {
+        var kept = ListArchive.Kept()
+        let archive = kept.ask("agentone", archived: true, at: 1_000, base: "v1", owner: .null)
+        XCTAssertEqual(archive.base, "v1")
+        // Changed again before it went: only the newest goes, with what the person saw then.
+        let back = kept.ask("agentone", archived: false, at: 900, base: "v2", owner: .null)
+        XCTAssertEqual(kept.changes, [back])
+        XCTAssertNotEqual(back.id, archive.id)
+        XCTAssertEqual(back.updatedAt, 1_001, "later than the change before it, whatever the clock did")
+        XCTAssertEqual(back.base, "v2")
+        XCTAssertTrue(kept.send(back.id))
+        XCTAssertFalse(kept.send(back.id), "sent once")
+        XCTAssertFalse(kept.send(archive.id), "a change replaced is never written")
+        // Sent with no answer yet: the next one waits for its outcome.
+        let again = kept.ask("agentone", archived: true, at: 2_000, base: "v3", owner: .null)
+        XCTAssertEqual(again.after, back.id)
+        XCTAssertNil(again.base)
+        XCTAssertEqual(kept.next, kept.changes.first, "the sent one is read first")
+        XCTAssertEqual(ListArchive.step(again, held: nil, owner: .null), .wait)
+        // It applied: the one waiting starts from the version it left.
+        XCTAssertEqual(kept.settle(back.id, applied: true, version: "v4")?.id, back.id)
+        XCTAssertNil(kept.settle(back.id, applied: true, version: "v4"), "settled once")
+        XCTAssertEqual(kept.changes.first?.base, "v4")
+        XCTAssertNil(kept.changes.first?.after)
+        // Had it not, from the version the person saw before it.
+        var other = ListArchive.Kept()
+        let first = other.ask("agenttwo", archived: true, at: 1, base: nil, owner: .null)
+        other.send(first.id)
+        other.ask("agenttwo", archived: false, at: 2, base: "ignored", owner: .null)
+        other.settle(first.id, applied: false, version: "v9")
+        XCTAssertEqual(other.changes.count, 1)
+        XCTAssertNil(other.changes.first?.base)
+        XCTAssertNil(other.changes.first?.after)
+    }
+
+    func testAChangeGoesOnlyForItsOwnerAndOnTheVersionThePersonSaw() {
+        let change = ListArchive.Change(agentId: "agentone", archived: true, updatedAt: 1, base: "v1", owner: .string("alice"))
+        let held = UserSetting(key: one, value: .null, version: "v1")
+        XCTAssertEqual(ListArchive.step(change, held: held, owner: .string("alice")), .send)
+        XCTAssertEqual(ListArchive.step(change, held: held, owner: .string("bob")), .stale, "never into someone else's settings")
+        XCTAssertEqual(ListArchive.step(change, held: held, owner: nil), .stale)
+        XCTAssertEqual(ListArchive.step(change, held: UserSetting(key: one, value: .null, version: "v2"), owner: .string("alice")), .stale, "the key moved on since")
+        XCTAssertEqual(ListArchive.step(change, held: UserSetting(key: one, value: ListArchive.archived, version: "v1"), owner: .string("alice")), .already("v1"))
+        let fresh = ListArchive.Change(agentId: "agentone", archived: true, updatedAt: 1, base: nil, owner: .null)
+        XCTAssertEqual(ListArchive.step(fresh, held: UserSetting(key: one, value: .null), owner: .null), .send, "nothing held, nothing seen")
+        let back = ListArchive.Change(agentId: "agentone", archived: false, updatedAt: 1, base: nil, owner: .null)
+        XCTAssertEqual(ListArchive.step(back, held: UserSetting(key: one, value: .null), owner: .null), .already(nil))
+        XCTAssertEqual(ListArchive.outcome(change, holding: UserSetting(key: one, value: ListArchive.archived, version: "v2")), .applied)
+        XCTAssertEqual(ListArchive.outcome(change, holding: UserSetting(key: one, value: .null, version: "v3")), .notApplied)
+    }
+
+    /// The archived section is the conversations the list draws whose key
+    /// archives them, each with what nests under it: never a preference
+    /// naming a conversation the list doesn't show (gone, or out of the
+    /// person's reach), and never the computer's archived agents.
+    func testTheArchivedSectionComesOnlyFromConversationsTheListShows() throws {
+        let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(#"""
+        {"cursor":"c1","profile":{"userId":null},"userSettings":[],
+         "projects":[{"id":"proj","name":"App","status":"active","orderKey":"a","agents":[
+           {"id":"agentone","workspaceId":"proj","title":"First chat","status":"idle"},
+           {"id":"agentthree","workspaceId":"proj","title":"Third chat","status":"idle","subtasks":[
+             {"id":"agentsub","workspaceId":"subwork","parentAgentId":"agentthree","title":"Its subtask","status":"idle"}]}]}],
+         "workspaces":[],
+         "bots":[{"id":"botone","name":"Helper","status":"active","agent":{"id":"botagent","workspaceId":"botwork","status":"idle"}}],
+         "archivedAgents":[{"id":"agentgone","workspaceId":"proj","title":"Its run ended","status":"idle","archivedAt":1}]}
+        """#.utf8))
+        let settings: [String: JSONValue] = [
+            "happy-desktop.agent.agentthree": ListArchive.archived,
+            "happy-desktop.agent.agentghost": ListArchive.archived,
+            "happy-desktop.agent.agentgone": ListArchive.archived,
+        ]
+        let rows = SidebarRows.make(desktop, settings: settings)
+        XCTAssertEqual(ListArchive.conversations(rows), ["agentone", "agentthree", "agentsub"], "a bot's own row is no conversation of the list's")
+        let archived = ListArchive.agents(settings)
+        XCTAssertEqual(archived, ["agentthree", "agentghost", "agentgone"])
+        let split = ListArchive.split(rows, archived: archived)
+        XCTAssertEqual(split.archived.map(\.agentId), ["agentthree", "agentsub"], "only what the list draws, and what nests under it")
+        XCTAssertEqual(split.listed.compactMap(\.agentId), ["botagent", "agentone"])
+        XCTAssertEqual(split.listed.count + split.archived.count, rows.count)
+    }
+
+    // MARK: Written once
+
+    func testArchivingFromTheListWritesItsKeyOnceAndNeverTheAgentsArchive() async throws {
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        // No echo: the answer alone makes the person's copy.
+        await computer.configure { $0.muted = true }
+
+        let asked = await engine.archiveFromList(["agentone"])
+        guard case .kept(let change)? = asked.first else { return XCTFail("\(asked)") }
+        XCTAssertEqual(change.key, one)
+        XCTAssertNil(change.base, "the computer held nothing for it")
+        let shown = await engine.listArchiveState()
+        XCTAssertTrue(shown.archived.contains("agentone"), "archived at once")
+        try await until("settled") { await settled.count == 1 }
+
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.applied])
+        let puts = await computer.puts
+        XCTAssertEqual(puts.map(\.key), [one])
+        XCTAssertEqual(puts.first?.body["value"], ListArchive.archived)
+        XCTAssertEqual(puts.first?.body["mutationId"], .string(change.id))
+        XCTAssertEqual(puts.first?.body["updatedAt"], .number(change.updatedAt))
+        let reads = await computer.reads
+        XCTAssertEqual(reads, [one], "one read before the write: the version the person saw")
+        let paths = await computer.paths
+        XCTAssertFalse(paths.contains { $0.contains("/archive") || $0.hasPrefix("POST /v0/agents") }, "never the agent's own archive: \(paths)")
+        let state = await engine.listArchiveState()
+        XCTAssertEqual(state.archived, ["agentone"])
+        XCTAssertEqual(state.pending, [])
+        XCTAssertTrue(state.synced)
+        let held = await computer.value(one)
+        XCTAssertEqual(held, ListArchive.archived)
+        let settings = await engine.userSettings()
+        XCTAssertEqual(settings[one], ListArchive.archived, "the answer is the person's copy")
+        let rows = await home(engine).allRows
+        XCTAssertTrue(rows.contains { $0.agentId == "agentone" }, "home draws nothing of it yet")
+        await engine.stop()
+    }
+
+    func testBringingItBackClearsTheKey() async throws {
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        _ = await engine.archiveFromList(["agentone"])
+        try await until("archived") { await settled.count == 1 }
+        let again = await engine.archiveFromList(["agentone"])
+        XCTAssertEqual(again, [.unchanged])
+        let back = await engine.restoreToList("agentone")
+        guard case .kept(let change) = back else { return XCTFail("\(back)") }
+        XCTAssertEqual(change.base, "v00000001", "the version its write left")
+        try await until("back") { await settled.count == 2 }
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.applied, .applied])
+        let values = await computer.puts.map { $0.body["value"] }
+        XCTAssertEqual(values, [ListArchive.archived, .null])
+        let held = await computer.value(one)
+        XCTAssertEqual(held, .null)
+        let state = await engine.listArchiveState()
+        XCTAssertEqual(state.archived, [])
+        await engine.stop()
+    }
+
+    /// The write lands, another device brings the conversation back with
+    /// the same `updatedAt`, and the phone hears neither the answer nor the
+    /// echo. Written again, the tie would archive it once more; read, the
+    /// other device's choice stands.
+    func testALostAnswerIsReadNotWrittenAgainSoARestoreAtTheSameTimeStands() async throws {
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        await computer.configure { $0.muted = true; $0.afterNextWrite = [.restoreAtTheSameTime, .loseTheAnswer] }
+        _ = await engine.archiveFromList(["agentone"])
+        try await until("settled") { await settled.count == 1 }
+
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.notApplied])
+        let puts = await computer.puts
+        XCTAssertEqual(puts.count, 1, "written once")
+        let reads = await computer.reads
+        XCTAssertEqual(reads, [one, one], "checked before, and read after the lost answer")
+        let held = await computer.value(one)
+        XCTAssertEqual(held, .null, "the other device's choice stands")
+        let state = await engine.listArchiveState()
+        XCTAssertFalse(state.archived.contains("agentone"))
+        // Nothing goes again later: not on news, not on a reconnect.
+        await computer.configure { $0.muted = false }
+        await engine.pause()
+        await engine.start()
+        try await until("live again") { await engine.deliveryAllowed }
+        try await Task.sleep(for: .milliseconds(200))
+        let after = await computer.puts.count
+        XCTAssertEqual(after, 1)
+        await engine.stop()
+        // What the same write sent again would have done.
+        let stamp = try XCTUnwrap(puts.first?.body["updatedAt"]?.numberValue)
+        await computer.write(one, ListArchive.archived, updatedAt: stamp, mutationId: nil)
+        let undone = await computer.value(one)
+        XCTAssertEqual(undone, ListArchive.archived, "the tie applies: the hazard this avoids")
+    }
+
+    /// The phone's clock runs an hour ahead: its write is cut to the
+    /// computer's clock, another device brings the conversation back after
+    /// it, and the answer is lost. Written again, it would be cut to the
+    /// computer's clock again, later than the restore; read, the restore stands.
+    func testAClockAheadIsNeverWrittenAgainOverALaterRestore() async throws {
+        let computer = ListArchiveComputer()
+        await computer.configure { $0.skew = -3_600_000 }
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        await computer.configure { $0.muted = true; $0.afterNextWrite = [.restoreNow, .loseTheAnswer] }
+        _ = await engine.archiveFromList(["agentone"])
+        try await until("settled") { await settled.count == 1 }
+
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.notApplied])
+        let puts = await computer.puts
+        XCTAssertEqual(puts.count, 1)
+        let held = await computer.value(one)
+        XCTAssertEqual(held, .null)
+        await engine.stop()
+        let stamp = try XCTUnwrap(puts.first?.body["updatedAt"]?.numberValue)
+        let computerNow = await computer.now()
+        XCTAssertGreaterThan(stamp, computerNow, "the phone's clock is ahead")
+        await computer.write(one, ListArchive.archived, updatedAt: stamp, mutationId: nil)
+        let undone = await computer.value(one)
+        XCTAssertEqual(undone, ListArchive.archived, "cut to the computer's clock, the same write applies: the hazard this avoids")
+    }
+
+    /// The answer is lost and the key can't be read, but the write's echo
+    /// names its change: written.
+    func testTheWritesEchoSettlesItWithoutARead() async throws {
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        await computer.configure { $0.afterNextWrite = [.refuseReads, .loseTheAnswer] }
+        _ = await engine.archiveFromList(["agentone"])
+        try await until("settled") { await settled.count == 1 }
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.applied])
+        let puts = await computer.puts.count
+        XCTAssertEqual(puts, 1)
+        let state = await engine.listArchiveState()
+        XCTAssertEqual(state.archived, ["agentone"])
+        XCTAssertEqual(state.pending, [])
+        await engine.stop()
+    }
+
+    // MARK: Where it ends
+
+    /// The read before the write is no compare-and-set: another device
+    /// writes between them, and `updatedAt` decides. The person's tap came
+    /// before that write, so on honest clocks it loses, and is not sent again.
+    func testAWriteBetweenTheReadAndTheWriteWinsOnTime() async throws {
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        await computer.configure { $0.afterNextRead = [.restoreLater] }
+        _ = await engine.archiveFromList(["agentone"])
+        try await until("settled") { await settled.count == 1 }
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.notApplied])
+        let puts = await computer.puts.count
+        XCTAssertEqual(puts, 1)
+        let held = await computer.value(one)
+        XCTAssertEqual(held, .null, "the later write stands")
+        let state = await engine.listArchiveState()
+        XCTAssertEqual(state.archived, [])
+        await engine.stop()
+    }
+
+    /// A phone whose clock runs behind the computer's: its change carries a
+    /// time older than what another device wrote a moment before, by the
+    /// computer's clock, and is ignored as stale. Said so, and not sent again.
+    func testAClockBehindLosesToAWriteMadeAMomentBefore() async throws {
+        let computer = ListArchiveComputer()
+        await computer.configure { $0.skew = 5_000 }
+        await computer.otherDevice(one, ListArchive.archived)
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        let asked = await engine.restoreToList("agentone")
+        guard case .kept(let change) = asked else { return XCTFail("\(asked)") }
+        XCTAssertEqual(change.base, "v00000001")
+        try await until("settled") { await settled.count == 1 }
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.notApplied])
+        let puts = await computer.puts.count
+        XCTAssertEqual(puts, 1)
+        let held = await computer.value(one)
+        XCTAssertEqual(held, ListArchive.archived)
+        let state = await engine.listArchiveState()
+        XCTAssertEqual(state.archived, ["agentone"], "what the computer holds shows")
+        await engine.stop()
+    }
+
+    // MARK: Kept while away
+
+    /// Archived offline and through a relaunch: shown so from the phone's
+    /// own database, then written once, when the key is still what the
+    /// person saw.
+    func testAChangeMadeAwayGoesOnceAfterARelaunchWhenTheKeyDidntMove() async throws {
+        let directory = folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer, directory)
+        try await live(engine)
+        await engine.pause()
+        await computer.configure { $0.online = false }
+        let asked = await engine.archiveFromList(["agentone"])
+        guard case .kept(let change)? = asked.first else { return XCTFail("\(asked)") }
+        await engine.stop()
+
+        let reopened = makeEngine(computer, directory)
+        let settled = Settlements()
+        await settled.follow(reopened)
+        await reopened.start()
+        try await until("listed from the phone") { await home(reopened).loaded }
+        let away = await reopened.listArchiveState()
+        XCTAssertEqual(away.archived, ["agentone"])
+        XCTAssertEqual(away.pending, [change])
+        await reopened.pause()
+        await computer.configure { $0.online = true }
+        await reopened.start()
+        try await until("settled") { await settled.count == 1 }
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.applied])
+        let puts = await computer.puts
+        XCTAssertEqual(puts.map { $0.body["mutationId"] }, [.string(change.id)])
+        XCTAssertEqual(puts.first?.body["updatedAt"], .number(change.updatedAt), "when the person made it")
+        await reopened.stop()
+    }
+
+    /// Another device changed the key while the phone was away: the change
+    /// made seeing it as it was is never written.
+    func testAChangeMadeAwayIsDroppedWhenTheKeyMovedMeanwhile() async throws {
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        await engine.pause()
+        await computer.configure { $0.online = false }
+        _ = await engine.archiveFromList(["agentone"])
+        await computer.otherDevice(one, ListArchive.archived)
+        await computer.otherDevice(one, .null)
+        await computer.configure { $0.online = true }
+        await engine.start()
+        try await until("settled") { await settled.count == 1 }
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.superseded])
+        let puts = await computer.puts.count
+        XCTAssertEqual(puts, 0)
+        let state = await engine.listArchiveState()
+        XCTAssertEqual(state.archived, [], "the other device's choice shows")
+        await engine.stop()
+    }
+
+    /// Kept as sent before it went: the phone dies with the write on its
+    /// way, and after a relaunch the change is only read.
+    func testASentChangeIsOnlyReadAfterARelaunch() async throws {
+        let directory = folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer, directory)
+        try await live(engine)
+        await computer.configure { $0.muted = true; $0.afterNextWrite = [.die] }
+        _ = await engine.archiveFromList(["agentone"])
+        try await until("written") { await computer.puts.count == 1 }
+        try await until("kept as sent") { await engine.listArchiveState().pending.first?.sent == true }
+        await engine.stop()
+
+        await computer.configure { $0.online = true; $0.muted = false }
+        let reopened = makeEngine(computer, directory)
+        let settled = Settlements()
+        await settled.follow(reopened)
+        try await live(reopened)
+        try await until("settled") { await settled.count == 1 }
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.applied], "the write had landed")
+        let puts = await computer.puts.count
+        XCTAssertEqual(puts, 1, "never written again")
+        await reopened.stop()
+    }
+
+    /// Brought back while the archive's answer is still unknown: the restore
+    /// waits for it, then starts from the version it left. One write each.
+    func testAChangeMadeWhileOneIsUnansweredWaitsForItsOutcome() async throws {
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        await computer.configure { $0.muted = true; $0.afterNextWrite = [.refuseReads, .loseTheAnswer] }
+        let first = await engine.archiveFromList(["agentone"])
+        try await until("kept as sent") { await engine.listArchiveState().pending.first?.sent == true }
+        let second = await engine.restoreToList("agentone")
+        guard case .kept(let archive)? = first.first, case .kept(let restore) = second else { return XCTFail("\(first) \(second)") }
+        XCTAssertEqual(restore.after, archive.id)
+        let shown = await engine.listArchiveState()
+        XCTAssertFalse(shown.archived.contains("agentone"), "the newest choice shows")
+
+        await computer.configure { $0.refuseReads = false; $0.muted = false }
+        try await until("both settled", seconds: 10) { await settled.count == 2 }
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.applied, .applied])
+        let puts = await computer.puts
+        XCTAssertEqual(puts.map { $0.body["value"] }, [ListArchive.archived, .null])
+        XCTAssertGreaterThan(puts[1].body["updatedAt"]?.numberValue ?? 0, puts[0].body["updatedAt"]?.numberValue ?? 0)
+        let held = await computer.value(one)
+        XCTAssertEqual(held, .null)
+        await engine.stop()
+    }
+
+    // MARK: Many, and which
+
+    func testEachSelectedConversationIsItsOwnWriteAndAFullStoreRefusesOnlyWhatDoesntFit() async throws {
+        let computer = ListArchiveComputer()
+        await computer.configure { $0.capacity = 1 }
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        let asked = await engine.archiveFromList(["agentone", "agenttwo", "agentthree"])
+        XCTAssertEqual(asked.count, 3)
+        XCTAssertTrue(asked.allSatisfy { if case .kept = $0 { true } else { false } })
+        try await until("settled") { await settled.count == 3 }
+        let outcomes = await settled.outcomes
+        let full = ListArchive.Outcome.refused("A person may keep at most 1,000 settings.")
+        XCTAssertEqual(outcomes, [.applied, full, full])
+        let puts = await computer.puts.map(\.key)
+        XCTAssertEqual(puts, [one, "happy-desktop.agent.agenttwo", "happy-desktop.agent.agentthree"])
+        let state = await engine.listArchiveState()
+        XCTAssertEqual(state.archived, ["agentone"])
+        await engine.stop()
+    }
+
+    /// Only a conversation the list shows: the computer takes any key and
+    /// never asks whether its agent exists. A bot's or task's own row has
+    /// its own way out.
+    func testOnlyConversationsTheListShowsAreArchived() async throws {
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        let asked = await engine.archiveFromList(["botagent", "taskagent", "nosuchagent", "agentgone", "Agent-One", "agentsub", "botsub"])
+        XCTAssertEqual(Array(asked.prefix(5)), Array(repeating: .notListed, count: 5))
+        XCTAssertEqual(asked.suffix(2).count { if case .kept = $0 { true } else { false } }, 2, "subtasks are conversations of the list")
+        try await until("settled") { await settled.count == 2 }
+        let puts = await computer.puts.map(\.key)
+        XCTAssertEqual(puts, ["happy-desktop.agent.agentsub", "happy-desktop.agent.botsub"])
+        await engine.stop()
+    }
+
+    /// A preference for a conversation the bootstrap doesn't list is kept
+    /// as the computer has it: never read by its ID, never offered.
+    func testAPreferenceForAConversationNotListedIsNeverReadByItsID() async throws {
+        let computer = ListArchiveComputer()
+        await computer.otherDevice("happy-desktop.agent.agentghost", ListArchive.archived)
+        await computer.otherDevice(one, ListArchive.archived)
+        let engine = makeEngine(computer)
+        try await live(engine)
+        let state = await engine.listArchiveState()
+        XCTAssertEqual(state.archived, ["agentghost", "agentone"], "the person's preferences, as kept")
+        let rows = await home(engine).allRows
+        XCTAssertEqual(ListArchive.split(rows, archived: state.archived).archived.compactMap(\.agentId), ["agentone"])
+        let asked = await engine.restoreToList("agentghost")
+        XCTAssertEqual(asked, .notListed)
+        try await Task.sleep(for: .milliseconds(100))
+        let paths = await computer.paths
+        XCTAssertEqual(paths.filter { $0.contains("agentghost") }, [], "no read by ID, no write")
+        await engine.stop()
+    }
+
+    // MARK: Accounts and older computers
+
+    func testEachAccountKeepsItsOwn() async throws {
+        let first = ListArchiveComputer(), second = ListArchiveComputer()
+        await second.configure { $0.owner = .string("alice") }
+        let firstFolder = folder(), secondFolder = folder()
+        defer {
+            try? FileManager.default.removeItem(at: firstFolder)
+            try? FileManager.default.removeItem(at: secondFolder)
+        }
+        let mine = makeEngine(first, firstFolder), theirs = makeEngine(second, secondFolder)
+        let mineSettled = Settlements(), theirsSettled = Settlements()
+        await mineSettled.follow(mine)
+        await theirsSettled.follow(theirs)
+        try await live(mine)
+        try await live(theirs)
+        _ = await mine.archiveFromList(["agentone"])
+        let asked = await theirs.archiveFromList(["agenttwo"])
+        guard case .kept(let change)? = asked.first else { return XCTFail("\(asked)") }
+        XCTAssertEqual(change.owner, .string("alice"), "made for the person signed in there")
+        try await until("settled") { await mineSettled.count == 1 }
+        try await until("settled") { await theirsSettled.count == 1 }
+        let mineState = await mine.listArchiveState(), theirsState = await theirs.listArchiveState()
+        XCTAssertEqual(mineState.archived, ["agentone"])
+        XCTAssertEqual(theirsState.archived, ["agenttwo"])
+        let firstPuts = await first.puts.map(\.key), secondPuts = await second.puts.map(\.key)
+        XCTAssertEqual(firstPuts, [one])
+        XCTAssertEqual(secondPuts, ["happy-desktop.agent.agenttwo"])
+        await mine.stop()
+        await theirs.stop()
+    }
+
+    /// A computer that keeps no settings (an older daemon): the choice stays
+    /// on this phone, through a relaunch, and never goes anywhere, not even
+    /// once the computer keeps them.
+    func testAComputerWithoutSettingsKeepsTheChoiceOnThisPhone() async throws {
+        let directory = folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let computer = ListArchiveComputer()
+        await computer.configure { $0.settings = false }
+        let engine = makeEngine(computer, directory)
+        try await live(engine)
+        let asked = await engine.archiveFromList(["agentone"])
+        XCTAssertEqual(asked, [.device])
+        let state = await engine.listArchiveState()
+        XCTAssertFalse(state.synced)
+        XCTAssertEqual(state.archived, ["agentone"])
+        await engine.stop()
+
+        let reopened = makeEngine(computer, directory)
+        try await live(reopened)
+        let kept = await reopened.listArchiveState()
+        XCTAssertEqual(kept.archived, ["agentone"])
+        let back = await reopened.restoreToList("agentone")
+        XCTAssertEqual(back, .device)
+        _ = await reopened.archiveFromList(["agenttwo"])
+        let paths = await computer.paths
+        XCTAssertFalse(paths.contains { $0.contains("/v0/user-settings") }, "\(paths)")
+
+        // Updated, it keeps settings: what is kept here doesn't go there.
+        await computer.configure { $0.settings = true }
+        await reopened.pause()
+        await reopened.start()
+        try await until("synced") { await reopened.listArchiveState().synced }
+        try await Task.sleep(for: .milliseconds(100))
+        let synced = await reopened.listArchiveState()
+        XCTAssertEqual(synced.archived, [], "the computer's copy decides")
+        let puts = await computer.puts.count
+        XCTAssertEqual(puts, 0)
+        await reopened.stop()
+    }
+
+    // MARK: The settings queue, unchanged
+
+    func testTheSettingsQueueRefusesTheseKeysAndStillSendsItsOwnAgain() async throws {
+        let computer = ListArchiveComputer()
+        let engine = makeEngine(computer)
+        try await live(engine)
+        do {
+            try await engine.setSetting(one, value: ListArchive.archived)
+            XCTFail("a list archive key went through the settings queue")
+        } catch let refused as ListArchive.KeyRefused {
+            XCTAssertEqual(refused.key, one)
+        }
+        let settings = await engine.userSettings()
+        XCTAssertNil(settings[one])
+        // Every other setting keeps the queue's own way: an answer lost, the same write goes again.
+        await computer.configure { $0.afterNextWrite = [.loseTheAnswer] }
+        try await engine.setProjectsHidden(true)
+        try await until("sent again") { await computer.puts.count == 2 }
+        let puts = await computer.puts
+        XCTAssertEqual(puts.map(\.key), [DesktopSettingKeys.projectsVisibility, DesktopSettingKeys.projectsVisibility])
+        XCTAssertEqual(puts[0].body, puts[1].body, "the same mutation ID and time")
+        await engine.stop()
+    }
+
+    // MARK: Kept on the phone
+
+    func testTheChangesAreKeptInTheAccountsDatabaseAndAnAnswerOutranksAReadBegunBefore() async throws {
+        let directory = folder()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("direct.sqlite")
+        let storage = try SyncStorage(url: url)
+        let revision = await storage.confirmedSettingsRevision()
+        try await storage.receiveSetting(one, value: ListArchive.archived, version: "v2")
+        do {
+            try await storage.commit(.init(value: .object([:]), cursor: "old"), named: "desktop", settings: [], expectedSettingsRevision: revision)
+            XCTFail("a read begun before the answer took it back")
+        } catch is SyncStorage.ChangedDuringRead {}
+        try await storage.receiveSetting(one, value: .null, version: "v1")
+        let held = try await storage.confirmedSetting(one)
+        XCTAssertEqual(held, UserSetting(key: one, value: ListArchive.archived, version: "v2"), "an older version never replaces it")
+        let none = try await storage.confirmedSetting("happy-desktop.agent.agenttwo")
+        XCTAssertNil(none)
+
+        let change = try await storage.changeListArchive { $0.ask("agentone", archived: false, at: 5, base: "v2", owner: .null) }.result
+        try await storage.changeListArchive { $0.send(change.id) }
+        try await storage.changeListArchive { $0.choose("agenttwo", archived: true) }
+        try await storage.close()
+        let reopened = try SyncStorage(url: url)
+        let kept = try await reopened.listArchive()
+        XCTAssertEqual(kept.changes.map(\.id), [change.id])
+        XCTAssertEqual(kept.changes.first?.sent, true)
+        XCTAssertEqual(kept.device, ["agenttwo"])
+        let settings = try await reopened.settings()
+        XCTAssertEqual(settings[one], ListArchive.archived)
+        try await reopened.close()
+    }
+}
