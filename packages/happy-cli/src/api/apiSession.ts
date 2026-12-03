@@ -170,7 +170,9 @@ export class ApiSessionClient extends EventEmitter {
     private outboxLock = new AsyncLock();
     private encryptionKey: Uint8Array;
     private encryptionVariant: 'legacy' | 'dataKey';
+    private isClosing = false;
     private reconnectInterval: NodeJS.Timeout | null = null;
+    private reconnectTimeout: NodeJS.Timeout | null = null;
     private ignoreArchiveSignal = false;
     private readonly initialMessageSeq: number;
     private hasObservedRootTurnLifecycle = false;
@@ -327,12 +329,13 @@ export class ApiSessionClient extends EventEmitter {
         //
 
         this.socket.on('connect', () => {
+            if (this.isClosing) {
+                this.socket.close();
+                return;
+            }
             logger.debug('Socket connected successfully');
             this.startupLifecycle?.socketReady(this.sessionId, this.metadata?.machineId);
-            if (this.reconnectInterval) {
-                clearInterval(this.reconnectInterval);
-                this.reconnectInterval = null;
-            }
+            this.stopSmartReconnect();
             this.rpcHandlerManager.onSocketConnect(this.socket);
             this.requestDelegationMetadataRepair();
             void this.scheduledRunTracker.flush();
@@ -1438,6 +1441,10 @@ export class ApiSessionClient extends EventEmitter {
     }
 
     async close() {
+        // Closing the socket emits disconnect too. Make closure terminal before
+        // asynchronous cleanup so neither that event nor a queued retry reopens it.
+        this.isClosing = true;
+        this.stopSmartReconnect();
         this.portableContextEnabled = false;
         await this.portableContextStore.dispose();
         this.delegationReporter?.processorStartupFailed();
@@ -1456,20 +1463,26 @@ export class ApiSessionClient extends EventEmitter {
         }
         this.sendSync.stop();
         this.receiveSync.stop();
+        this.socket.close();
+    }
+
+    private stopSmartReconnect() {
         if (this.reconnectInterval) {
             clearInterval(this.reconnectInterval);
             this.reconnectInterval = null;
         }
-        this.socket.close();
+        if (this.reconnectTimeout) {
+            clearTimeout(this.reconnectTimeout);
+            this.reconnectTimeout = null;
+        }
     }
 
     private startSmartReconnect() {
-        if (this.reconnectInterval) return;
+        if (this.isClosing || this.reconnectInterval) return;
 
         this.reconnectInterval = setInterval(() => {
-            if (this.socket.connected) {
-                clearInterval(this.reconnectInterval!);
-                this.reconnectInterval = null;
+            if (this.isClosing || this.socket.connected) {
+                this.stopSmartReconnect();
                 return;
             }
             if (!shouldReconnect()) {
@@ -1482,7 +1495,10 @@ export class ApiSessionClient extends EventEmitter {
 
         if (shouldReconnect()) {
             logger.debug('[API] Network up + lid open — reconnecting in 1s');
-            setTimeout(() => { if (!this.socket.connected) this.socket.connect() }, 1000);
+            this.reconnectTimeout = setTimeout(() => {
+                this.reconnectTimeout = null;
+                if (!this.isClosing && !this.socket.connected) this.socket.connect();
+            }, 1000);
         }
     }
 }

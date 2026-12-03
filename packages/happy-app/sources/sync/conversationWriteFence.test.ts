@@ -28,6 +28,127 @@ beforeEach(() => {
     mock.request.mockResolvedValue({ ok: true, json: async () => ({ rootSessionId: 'root', rootMetadataVersion: 4 }) });
 });
 describe('persistent conversation write enrollment', () => {
+    it('keeps ordinary enrollment available while the active model streams during predecessor reads', async () => {
+        mock.sessions.active.thinking = true;
+        mock.refresh.mockImplementation(async (id: string) => {
+            if (id === 'old') { mock.sessions.active.seq = 1; mock.sessions.active.lastMessageAt = 10; }
+            return true;
+        });
+        await expect(enrollConversationWriteFence('root')).resolves.toBeUndefined();
+        expect(mock.request).toHaveBeenCalledTimes(1);
+        expect(mock.sessions.active.seq).toBe(1); expect(mock.sessions.root.metadata!.conversationSwitch).toBeUndefined();
+    });
+    describe('one-shot recovery from an explicit stale registration', () => {
+        beforeEach(() => {
+            mock.sessions.root.metadata!.conversationSwitch = { id: 'same-request', sourceSessionId: 'active' };
+            Object.assign(mock.sessions.candidate.metadata!, { parentSessionId: 'active', crossAgentRequestId: 'same-request', hostPid: 123 });
+        });
+        const stale = () => ({ ok: false, status: 409, json: async () => ({ error: 'conversation-write-fence-stale' }) });
+
+        it('refreshes the same complete scope once and registers its current versions without creating another request', async () => {
+            let conflicted = false;
+            mock.request.mockImplementation(async () => {
+                if (!conflicted) { conflicted = true; return stale(); }
+                return { ok: true, json: async () => ({ rootSessionId: 'root', rootMetadataVersion: 5 }) };
+            });
+            mock.refresh.mockImplementation(async (id: string) => {
+                if (conflicted && id === 'root') mock.sessions.root.metadataVersion = 5;
+                if (conflicted && id === 'candidate') mock.sessions.candidate.metadataVersion = 2;
+                return true;
+            });
+            await expect(enrollConversationWriteFence('root', 'candidate')).resolves.toBeUndefined();
+            expect(mock.request).toHaveBeenCalledTimes(2);
+            expect(JSON.parse(mock.request.mock.calls[1][1].body)).toEqual({ expectedMetadataVersion: 5, members: [
+                { sessionId: 'active', metadataVersion: 3 }, { sessionId: 'old', metadataVersion: 2 },
+                { sessionId: 'root', metadataVersion: 5 }, { sessionId: 'candidate', metadataVersion: 2 },
+            ] });
+            for (const id of ['root', 'active', 'old', 'candidate']) expect(mock.refresh.mock.calls.filter(([value]) => value === id)).toHaveLength(2);
+            expect(mock.request.mock.calls.map(([url]) => url)).toEqual(['/v3/sessions/root/conversation-write-fence', '/v3/sessions/root/conversation-write-fence']);
+            expect(mock.sessions.root.metadata!.conversationSwitch?.id).toBe('same-request');
+        });
+
+        it('ends the same operation after a second explicit stale conflict without looping', async () => {
+            mock.request.mockImplementation(async () => stale());
+            await expect(enrollConversationWriteFence('root', 'candidate')).rejects.toThrow('session.agentSwitchChanged');
+            expect(mock.request).toHaveBeenCalledTimes(2);
+        });
+
+        it('revalidates cached source bindings but re-registers only the new candidate after normal startup updates', async () => {
+            await enrollConversationWriteFence('root'); mock.refresh.mockClear();
+            let conflicted = false;
+            mock.request.mockImplementation(async () => {
+                if (!conflicted) { conflicted = true; return stale(); }
+                return { ok: true, json: async () => ({ rootSessionId: 'root', rootMetadataVersion: 4 }) };
+            });
+            mock.refresh.mockImplementation(async (id: string) => {
+                if (conflicted && id === 'candidate') {
+                    mock.sessions.candidate.metadataVersion = 2;
+                    Object.assign(mock.sessions.candidate.metadata!, { currentModelCode: 'startup-ready-model', modelsUpdatedAt: 10 });
+                }
+                return true;
+            });
+            await expect(enrollConversationWriteFence('root', 'candidate')).resolves.toBeUndefined();
+            expect(mock.request).toHaveBeenCalledTimes(3);
+            expect(JSON.parse(mock.request.mock.calls[1][1].body).members).toEqual([{ sessionId: 'candidate', metadataVersion: 1 }]);
+            expect(JSON.parse(mock.request.mock.calls[2][1].body)).toEqual({ expectedMetadataVersion: 4, members: [{ sessionId: 'candidate', metadataVersion: 2 }] });
+            expect(mock.refresh.mock.calls.map(([id]) => id)).toEqual(['root', 'candidate', 'root', 'active', 'old', 'candidate']);
+        });
+
+        it('rechecks already read member identities after the last fresh candidate read', async () => {
+            let conflicted = false;
+            mock.request.mockImplementation(async () => { conflicted = true; return stale(); });
+            mock.refresh.mockImplementation(async (id: string) => {
+                if (conflicted && id === 'candidate') mock.sessions.old.metadata!.codexThreadId = 'changed-after-member-read';
+                return true;
+            });
+            await expect(enrollConversationWriteFence('root', 'candidate')).rejects.toThrow('session.agentSwitchChanged');
+            expect(mock.request).toHaveBeenCalledTimes(1);
+        });
+
+        it.each(['conversation-write-fence-bound', 'conversation-write-fence-scheduled-task-bound', 'conflict', undefined])(
+            'does not retry a different registration error (%s)', async error => {
+                mock.request.mockResolvedValue({ ok: false, status: 409, json: async () => ({ error }) });
+                await expect(enrollConversationWriteFence('root', 'candidate')).rejects.toThrow();
+                expect(mock.request).toHaveBeenCalledTimes(1);
+            });
+
+        it.each(['account', 'server', 'encryption-owner', 'root-key', 'member-key'])(
+            'does not retry an old registration after its %s owner changes', async kind => {
+                mock.request.mockImplementation(async () => {
+                    if (kind === 'account') mock.account = {};
+                    if (kind === 'server') mock.serverId = 'other-server';
+                    if (kind === 'encryption-owner') mock.encryption = { getSessionEncryption: id => mock.keys.get(id) };
+                    if (kind === 'root-key') mock.keys.set('root', {});
+                    if (kind === 'member-key') mock.keys.set('old', {});
+                    return stale();
+                });
+                await expect(enrollConversationWriteFence('root', 'candidate')).rejects.toThrow('session.agentSwitchChanged');
+                expect(mock.request).toHaveBeenCalledTimes(1);
+            });
+
+        it.each(['root', 'source', 'request', 'candidate', 'candidate-parent', 'candidate-request', 'candidate-context', 'middle-native', 'middle-clear'])(
+            'rejects a changed %s identity during the one fresh recovery pass', async kind => {
+                let conflicted = false;
+                mock.request.mockImplementation(async () => { conflicted = true; return stale(); });
+                mock.refresh.mockImplementation(async () => {
+                    if (conflicted) {
+                        if (kind === 'root') mock.sessions.root.metadata!.conversationRootSessionId = 'other-root';
+                        if (kind === 'source') mock.sessions.active.seq = 1;
+                        if (kind === 'request') mock.sessions.root.metadata!.conversationSwitch!.id = 'other-request';
+                        if (kind === 'candidate') mock.sessions.candidate.metadata!.hostPid = 124;
+                        if (kind === 'candidate-parent') mock.sessions.candidate.metadata!.parentSessionId = 'other-source';
+                        if (kind === 'candidate-request') mock.sessions.candidate.metadata!.crossAgentRequestId = 'other-request';
+                        if (kind === 'candidate-context') mock.sessions.candidate.metadata!.portableContext = { id: 'changed-context' } as any;
+                        if (kind === 'middle-native') mock.sessions.old.metadata!.codexThreadId = 'changed-native-thread';
+                        if (kind === 'middle-clear') mock.sessions.old.metadata!.portableContextBoundary = { id: 'changed-clear', afterSeq: 0 };
+                    }
+                    return true;
+                });
+                await expect(enrollConversationWriteFence('root', 'candidate')).rejects.toThrow('session.agentSwitchChanged');
+                expect(mock.request).toHaveBeenCalledTimes(1);
+            });
+    });
+
     it('registers every committed predecessor and the candidate before allowing a handoff', async () => {
         await enrollConversationWriteFence('root', 'candidate');
         const [url, options] = mock.request.mock.calls[0];

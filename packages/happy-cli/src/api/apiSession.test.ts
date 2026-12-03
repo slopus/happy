@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { DelegationRoleV1Schema, DelegatedTaskSummaryV1Schema, DelegationSnapshotV2Schema } from '@slopus/happy-wire';
 import { MessageQueue2 } from '@/utils/MessageQueue2';
 import { delegationLocalId, writeDelegationBinding } from '@/daemon/delegation/journal';
+import { PortableContextStore } from '@/continuation/portableContextStore';
 
 const {
     mockIo,
@@ -1909,6 +1910,96 @@ describe('ApiSessionClient v3 messages API migration', () => {
         mockSocket.close.mockImplementation(() => order.push('close'));
         await client.close();
         expect(order).toEqual(['expire previews', 'flush', 'close']);
+    });
+
+    it('does not reconnect when intentional transport close emits disconnect', async () => {
+        vi.useFakeTimers();
+        const client = new ApiSessionClient('fake-token', session);
+        mockSocket.connect.mockClear();
+        mockSocket.close.mockImplementation(() => {
+            mockSocket.connected = false;
+            emitSocketEvent('disconnect', 'io client disconnect');
+        });
+
+        await client.close();
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(mockSocket.connect).not.toHaveBeenCalled();
+    });
+
+    it('cancels reconnects queued before intentional close', async () => {
+        vi.useFakeTimers();
+        const client = new ApiSessionClient('fake-token', session);
+        mockSocket.connect.mockClear();
+        mockSocket.connected = false;
+        emitSocketEvent('disconnect', 'transport close');
+
+        await client.close();
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(mockSocket.connect).not.toHaveBeenCalled();
+    });
+
+    it('ignores late connection events after intentional close', async () => {
+        vi.useFakeTimers();
+        const client = new ApiSessionClient('fake-token', session);
+        const connected = vi.fn();
+        client.on('connected', connected);
+        mockSocket.connect.mockClear();
+        mockAxiosGet.mockResolvedValue({ data: { messages: [], hasMore: false } });
+        await client.close();
+
+        mockSocket.connected = false;
+        emitSocketEvent('connect_error', new Error('late connection error'));
+        mockSocket.connected = true;
+        emitSocketEvent('connect');
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(mockSocket.connect).not.toHaveBeenCalled();
+        expect(client.rpcHandlerManager.onSocketConnect).not.toHaveBeenCalled();
+        expect(connected).not.toHaveBeenCalled();
+        expect(mockAxiosGet).not.toHaveBeenCalled();
+        expect(mockSocket.close).toHaveBeenCalledTimes(2);
+    });
+
+    it('prevents reconnection while asynchronous close cleanup is pending', async () => {
+        vi.useFakeTimers();
+        let finishDispose!: () => void;
+        vi.spyOn(PortableContextStore.prototype, 'dispose').mockImplementationOnce(() => new Promise<void>(resolve => {
+            finishDispose = resolve;
+        }));
+        const client = new ApiSessionClient('fake-token', session);
+        mockSocket.connect.mockClear();
+        const closing = client.close();
+
+        try {
+            mockSocket.connected = false;
+            emitSocketEvent('disconnect', 'transport close');
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(mockSocket.connect).not.toHaveBeenCalled();
+        } finally {
+            finishDispose();
+            await closing;
+        }
+    });
+
+    it('still reconnects after an unexpected disconnect and stops retries after connecting', async () => {
+        vi.useFakeTimers();
+        const client = new ApiSessionClient('fake-token', session);
+        mockSocket.connect.mockClear();
+        mockSocket.connected = false;
+        mockAxiosGet.mockResolvedValue({ data: { messages: [], hasMore: false } });
+        emitSocketEvent('disconnect', 'transport close');
+
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(mockSocket.connect).toHaveBeenCalledTimes(1);
+        mockSocket.connected = true;
+        emitSocketEvent('connect');
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(mockSocket.connect).toHaveBeenCalledTimes(1);
+        expect(client.rpcHandlerManager.onSocketConnect).toHaveBeenCalledTimes(1);
+        await client.close();
     });
 
     it.each(['pdf', 'html'])('publishes changed encrypted Goal snapshots and previews %s bytes through the encrypted attachment lane without chat', async (extension) => {
