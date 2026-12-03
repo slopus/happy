@@ -57,6 +57,34 @@ private actor ListArchiveComputer: AgentTransport {
     private(set) var reads: [String] = []
     private(set) var paths: [String] = []
     private var streams: [AsyncThrowingStream<Data, Error>.Continuation] = []
+    static let initialCursor = "01991f3a-5c1e-7000-8000-2f9a1b3c4d5e"
+    private static let laterCursor = "01991f3a-6d2f-7000-8000-3a0b2c4d5e6f"
+    var useJournal = false
+    var holdBootstrap = false
+    private var journalCursor = ListArchiveComputer.initialCursor
+    private var replay: Data?
+    private var heldBootstrap: CheckedContinuation<Void, Never>?
+    private(set) var resumedAfter: String?
+    var bootstrapWaiting: Bool { heldBootstrap != nil }
+
+    func advanceJournal(removing id: String? = nil) {
+        journalCursor = Self.laterCursor
+        guard let id else { return } // An owner-filtered event has no SSE frame.
+        removed.insert(id)
+        let data = "{\"cursor\":\(String(reflecting: journalCursor)),\"type\":\"agent.removed\",\"payload\":{\"agentId\":\(String(reflecting: id)),\"previousVersion\":1}}"
+        replay = Data("id: \(journalCursor)\nevent: agent.removed\ndata: \(data)\n\n".utf8)
+    }
+
+    func releaseReplay() {
+        if let replay { for stream in streams { stream.yield(replay) } }
+        replay = nil
+    }
+
+    func releaseBootstrap() {
+        holdBootstrap = false
+        heldBootstrap?.resume()
+        heldBootstrap = nil
+    }
 
     func configure(_ change: @Sendable (isolated ListArchiveComputer) -> Void) { change(self) }
 
@@ -134,7 +162,7 @@ private actor ListArchiveComputer: AgentTransport {
             }
         }
         guard case .object(var object) = edit(try JSONValue.decode(Data(Self.lists.utf8))) else { return Data() }
-        object["cursor"] = .string("c1")
+        object["cursor"] = .string(useJournal ? journalCursor : "c1")
         if settings {
             object["profile"] = .object(["userId": owner])
             object["userSettings"] = .array(held.keys.sorted().map(record))
@@ -145,7 +173,10 @@ private actor ListArchiveComputer: AgentTransport {
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         guard online else { throw URLError(.notConnectedToInternet) }
         paths.append("\(method) \(path)")
-        if path == "/v0/bootstrap/desktop" { return .init(status: 200, body: try bootstrap()) }
+        if path == "/v0/bootstrap/desktop" {
+            if holdBootstrap { await withCheckedContinuation { heldBootstrap = $0 } }
+            return .init(status: 200, body: try bootstrap())
+        }
         if path.hasPrefix("/v0/user-settings/") {
             guard settings else { return .init(status: 404, body: Data(#"{"error":"Not found"}"#.utf8)) }
             let key = String(path.dropFirst("/v0/user-settings/".count))
@@ -199,7 +230,12 @@ private actor ListArchiveComputer: AgentTransport {
         guard online else { throw URLError(.notConnectedToInternet) }
         let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
         streams.append(continuation)
-        continuation.yield(Data("event: hello\ndata: {\"cursor\":\"c1\",\"resumed\":true,\"gap\":false}\n\n".utf8))
+        if useJournal {
+            resumedAfter = headers["Last-Event-ID"]
+            continuation.yield(Data("event: hello\ndata: {\"cursor\":\"\(journalCursor)\",\"resumed\":\(resumedAfter != nil),\"gap\":false,\"daemonId\":\"d7f39jk2w1r8h6m4v5a0ptqz\"}\n\n".utf8))
+        } else {
+            continuation.yield(Data("event: hello\ndata: {\"cursor\":\"c1\",\"resumed\":true,\"gap\":false}\n\n".utf8))
+        }
         return .init(status: 200, body: body)
     }
 
@@ -345,6 +381,21 @@ final class ListArchiveTests: XCTestCase {
         XCTAssertEqual(ListArchive.step(back, held: UserSetting(key: one, value: .null), owner: .null), .already(nil))
         XCTAssertEqual(ListArchive.outcome(change, holding: UserSetting(key: one, value: ListArchive.archived, version: "v2")), .applied)
         XCTAssertEqual(ListArchive.outcome(change, holding: UserSetting(key: one, value: .null, version: "v3")), .notApplied)
+    }
+
+    func testMarkCanBeUndoneOnlyBeforeTheRequestStarts() {
+        var kept = ListArchive.Kept()
+        let first = kept.ask("agentone", archived: true, at: 1, base: "v1", owner: .null)
+        XCTAssertTrue(kept.send(first.id))
+        XCTAssertNil(kept.cancelBeforeSending(first.id))
+        XCTAssertEqual(kept.next(), first, "the original mutation ID, time and base remain ready to be revalidated")
+        XCTAssertTrue(kept.send(first.id))
+        let newer = kept.ask("agentone", archived: false, at: 2, base: "v2", owner: .null)
+        XCTAssertEqual(kept.cancelBeforeSending(first.id)?.id, first.id)
+        XCTAssertEqual(kept.next()?.id, newer.id)
+        XCTAssertEqual(kept.next()?.base, "v1")
+        XCTAssertNil(kept.next()?.after)
+        XCTAssertEqual(kept.next()?.sent, false)
     }
 
     /// The archived section is the conversations the list draws whose key
@@ -758,6 +809,105 @@ final class ListArchiveTests: XCTestCase {
         XCTAssertEqual(puts, [one])
         let state = await engine.listArchiveState()
         XCTAssertEqual(state.pending, [])
+        await engine.stop()
+    }
+
+    func testResumedHelloDoesNotWriteAnArchiveBeforeTheRemovalReplay() async throws {
+        let computer = ListArchiveComputer()
+        await computer.configure { $0.useJournal = true }
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        try await until("first hello") { await home(engine).live }
+        await engine.pause()
+        let removedKey = "happy-desktop.agent.agenttwo"
+        _ = await engine.archiveFromList(["agenttwo", "agentone"])
+        try await engine.setProjectsHidden(true)
+        await computer.advanceJournal(removing: "agenttwo")
+        await computer.configure { $0.holdBootstrap = true }
+        await engine.start()
+        do {
+            try await until("hello resumed the same daemon") { await computer.resumedAfter == ListArchiveComputer.initialCursor }
+            try await until("catalog revalidation or an early archive write") {
+                if await computer.bootstrapWaiting { return true }
+                return await computer.puts.contains { $0.key == removedKey }
+            }
+            try await until("the generic queue is online") { await computer.puts.contains { $0.key == DesktopSettingKeys.projectsVisibility } }
+            let readsBeforeReplay = await computer.reads
+            XCTAssertFalse(readsBeforeReplay.contains(removedKey))
+            let writesBeforeReplay = await computer.puts
+            XCTAssertFalse(writesBeforeReplay.contains { ListArchive.owns($0.key) })
+        } catch {
+            await computer.releaseBootstrap()
+            await engine.stop()
+            throw error
+        }
+        await computer.releaseReplay()
+        await computer.releaseBootstrap()
+        try await until("settled after revalidation") { await settled.count == 2 }
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.superseded, .applied])
+        let writes = await computer.puts.map(\.key).filter(ListArchive.owns)
+        XCTAssertEqual(writes, [one])
+        await engine.stop()
+    }
+
+    func testResumedArchiveRevalidatesWhenTheHelloCursorHasNoVisibleEvent() async throws {
+        let computer = ListArchiveComputer()
+        await computer.configure { $0.useJournal = true }
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        try await until("first hello") { await home(engine).live }
+        await engine.pause()
+        _ = await engine.archiveFromList(["agentone"])
+        let pathsBefore = await computer.paths.count
+        await computer.advanceJournal()
+        await engine.start()
+        try await until("settled without an SSE event at the hello cursor") { await settled.count == 1 }
+        let requests = await computer.paths.dropFirst(pathsBefore)
+        XCTAssertEqual(requests.filter { $0 == "GET /v0/bootstrap/desktop" || $0.hasSuffix(one) }, [
+            "GET /v0/bootstrap/desktop", "GET /v0/user-settings/\(one)", "PUT /v0/user-settings/\(one)",
+        ])
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.applied])
+        await engine.stop()
+    }
+
+    func testResumedArchiveSettlesASentWriteWhileFirstWritesWaitForTheCatalog() async throws {
+        let computer = ListArchiveComputer()
+        await computer.configure { $0.useJournal = true }
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        try await until("first hello") { await home(engine).live }
+        await computer.configure { $0.muted = true; $0.afterNextWrite = [.die] }
+        _ = await engine.archiveFromList(["agentone"])
+        try await until("write landed and connection dropped") { await computer.puts.count == 1 }
+        await engine.pause()
+        _ = await engine.archiveFromList(["agenttwo"])
+        await computer.advanceJournal(removing: "agenttwo")
+        await computer.configure { $0.online = true; $0.holdBootstrap = true }
+        await engine.start()
+        do {
+            try await until("sent change resolved while the new catalog is held") { await settled.count == 1 }
+            let writes = await computer.puts.map(\.key)
+            XCTAssertEqual(writes, [one])
+            let outcomes = await settled.outcomes
+            XCTAssertEqual(outcomes, [.applied])
+        } catch {
+            await computer.releaseBootstrap()
+            await engine.stop()
+            throw error
+        }
+        await computer.releaseReplay()
+        await computer.releaseBootstrap()
+        try await until("unsent change dropped") { await settled.count == 2 }
+        let outcomes = await settled.outcomes
+        XCTAssertEqual(outcomes, [.applied, .superseded])
         await engine.stop()
     }
 

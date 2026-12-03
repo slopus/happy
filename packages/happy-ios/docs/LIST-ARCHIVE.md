@@ -135,12 +135,18 @@ ahead (cut to the computer's clock, which has moved on by then). So:
    Missing where an agent's subtasks weren't supplied (an older daemon's:
    `API.md` says the omission is no removal), it waits, unsent and kept,
    for the next read of the computer, which decides.
+   On resumption, first writes wait for a bootstrap begun after the hello:
+   SSE sends hello before replay and may omit private events at its cursor.
+   Reads for already-sent changes and the ordinary delivery queues can continue.
 3. Its key is read (`GET /v0/user-settings/:key`). If the
    connection's owner isn't the change's, or the key's version isn't the one
    the person saw, it is dropped unsent (`superseded`): another device chose
    since. If the key holds it already, it is done (`applied`).
 4. It is kept as sent, and only then written, once
    (`PUT` with `mutationId`, `value`, `updatedAt`).
+   If eligibility changes while writing the local mark, the mark can be
+   undone only before the PUT starts. The original choice can then be
+   revalidated, unless a newer choice replaced it.
 5. The answer is the person's copy of the key from then on, taken only when
    newer than the copy (version), and it makes any read of home begun before
    it read again rather than land over it.

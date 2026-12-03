@@ -81,6 +81,19 @@ public enum LegacyMarkdown {
         parseBlocks(markdown, frontmatter: frontmatter)
     }
 
+    /// Finds a displayed code block by its order among code blocks. Other
+    /// text can be renamed or omitted without changing the block's source.
+    public static func originalCommand(in markdown: String, at index: Int, displayed: String) -> String? {
+        let commands = parseBlocks(markdown, preservingCodeBreaks: true).compactMap { block -> String? in
+            guard case .codeBlock(_, let content) = block else { return nil }
+            return content
+        }
+        guard commands.indices.contains(index) else { return nil }
+        let command = commands[index]
+        let normalized = command.replacingOccurrences(of: "\r\n", with: "\n")
+        return normalized == displayed ? command : nil
+    }
+
     /// linkUtils.ts `isHttpMarkdownLink`: only http(s) links open.
     public static func isHTTPLink(_ url: String) -> Bool {
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -95,7 +108,7 @@ public enum LegacyMarkdown {
 
     // MARK: Blocks (parseMarkdownBlock.ts)
 
-    static func parseBlocks(_ markdown: String, frontmatter: Bool = false) -> [MarkdownBlock] {
+    static func parseBlocks(_ markdown: String, frontmatter: Bool = false, preservingCodeBreaks: Bool = false) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         let lines = markdown.jsSplit("\n")
         var index = 0
@@ -123,6 +136,11 @@ public enum LegacyMarkdown {
                 while index < lines.count {
                     let next = lines[index]
                     if trim(next) == "```" {
+                        // `jsSplit` leaves the CR of a CRLF on its line. The
+                        // last one here belongs to the closing fence's break.
+                        if preservingCodeBreaks, let last = content.last, last.hasSuffix("\r") {
+                            content[content.count - 1] = String(last.dropLast())
+                        }
                         index += 1
                         break
                     }

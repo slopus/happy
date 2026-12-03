@@ -207,6 +207,15 @@ public actor SyncEngine {
     /// A change waits for a read of the computer that can say whether it
     /// still lists its conversation (`ListArchive.Presence.unknown`).
     private var listArchiveDeferred = false
+    /// A hello comes before replay. A bootstrap begun after it covers the
+    /// journal then, including positions with no visible SSE event.
+    private enum ListArchiveCatalog {
+        case ready, awaitingHello, awaitingRead(after: Int)
+    }
+    private var listArchiveCatalog = ListArchiveCatalog.ready
+    /// Marks still on their way to SQLite. Across a pause, the next run
+    /// leaves these to their original task until it starts or cancels the PUT.
+    private var listArchivePreparing: Set<String> = []
     /// The list archive as last written here, which home is drawn with,
     /// and its revision (`SyncStorage.changeListArchive`).
     private var listArchiveKept = ListArchive.Kept()
@@ -410,6 +419,7 @@ public actor SyncEngine {
         let tasks = [runner, refresh, delivery, messageDelivery, listArchiveDelivery, gitWatcher].compactMap { $0 }
         gitWatcher = nil; gitInterest = []
         runner = nil; refresh = nil; delivery = nil; messageDelivery = nil; listArchiveDelivery = nil
+        listArchiveDeferred = false
         deriving?.cancel(); deriving = nil
         tasks.forEach { $0.cancel() }
         await events?.close()
@@ -581,6 +591,7 @@ public actor SyncEngine {
                 // the chats on screen read beside it.
                 var resuming = desktop != nil && verifiedDaemon != nil && streamCursor != nil
                     && streamHeard.map { ContinuousClock.now - $0 <= resumeWindow } == true
+                if resuming { listArchiveCatalog = .awaitingHello }
                 let client = client
                 let events = EventStreamRace { cursor in
                     try await EventStreamPolicy.$resetsTunnel.withValue(false) {
@@ -607,6 +618,8 @@ public actor SyncEngine {
                     if frame.event != "hello", heldVerification, !backgrounded {
                         heldVerification = false
                         verified = true
+                        listArchiveCatalog = .awaitingRead(after: reads)
+                        listArchiveDeferred = false
                         snapshot.live = true; snapshot.reconnecting = false
                         publish()
                         await allowDelivery(generation)
@@ -619,6 +632,13 @@ public actor SyncEngine {
                         let fresh = !resuming || gap || hello["resumed"] != .bool(true)
                         // Everything since the cursor follows, from the same process.
                         let continued = resuming && !fresh && daemon != nil && daemon == verifiedDaemon
+                        if case .awaitingHello = listArchiveCatalog {
+                            listArchiveCatalog = .awaitingRead(after: reads)
+                            listArchiveDeferred = false
+                        } else if continued {
+                            listArchiveCatalog = .awaitingRead(after: reads)
+                            listArchiveDeferred = false
+                        }
                         if !continued { eventIDs = []; eventOrder = [] }
                         // Something was missed, or another process answered:
                         // read beside the stream, and its owner checked before
@@ -658,6 +678,7 @@ public actor SyncEngine {
                             // that began before it is read again (`reconcile`).
                             streamStart = hello["cursor"]?.stringValue ?? ""
                             if refresh == nil { coverStream(generation) }
+                            beginListArchive(generation)
                         }
                         publish()
                         profileChanged()
@@ -751,6 +772,9 @@ public actor SyncEngine {
                               ["agent.created", "agent.removed"].contains(type) || ["project.", "workspace.", "bot.", "task.", "surface."].contains(where: type.hasPrefix) {
                         // Agents' context, commands and drafts aren't home's;
                         // settings were taken in above.
+                        if type == "agent.removed", frame.id.map({ id in cursor.map { id > $0 } ?? true }) ?? true {
+                            listArchiveCatalog = .awaitingRead(after: reads)
+                        }
                         scheduleReconcile(generation, news: frame.id)
                     }
                     // Taken in: applied, or home marked stale for it.
@@ -778,6 +802,7 @@ public actor SyncEngine {
                 publish()
             }
             guard current(generation) else { return }
+            listArchiveCatalog = .awaitingHello
             let endedStream = eventStream; eventStream = nil
             await endedStream?.close()
             // A race candidate's watchdog must never reset the winner's
@@ -1003,6 +1028,9 @@ public actor SyncEngine {
         deriveDirectory()
         // The Feed's names wait for a bootstrap to know the rest by.
         await wantReferences()
+        if case .awaitingRead(let after) = listArchiveCatalog, read > after {
+            listArchiveCatalog = .ready
+        }
         if listArchiveDeferred {
             listArchiveDeferred = false
             beginListArchive(generation)
@@ -1296,6 +1324,21 @@ public actor SyncEngine {
         }
     }
 
+    /// Only first writes need catalog revalidation. Sent changes still
+    /// settle through their echo or a key read while home catches up.
+    private func listArchiveCatalogReady(_ generation: Int) -> Bool {
+        switch listArchiveCatalog {
+        case .ready: return true
+        case .awaitingHello: return false
+        case .awaitingRead:
+            if !listArchiveDeferred {
+                listArchiveDeferred = true
+                scheduleReconcile(generation, soon: false)
+            }
+            return false
+        }
+    }
+
     /// One change at a time. A sent one whose answer never came is read,
     /// never written again. One not sent yet goes only while the computer,
     /// as last read on a verified connection, still lists its conversation
@@ -1315,6 +1358,7 @@ public actor SyncEngine {
                 return
             }
             guard let kept = try? await database.listArchive(), let change = kept.next(skipping: waiting) else { return }
+            guard !listArchivePreparing.contains(change.id) else { return }
             do {
                 // An answer that comes once this run is over (paused, the
                 // account closed, or its owner found changed) is left: the
@@ -1324,6 +1368,7 @@ public actor SyncEngine {
                     guard current(generation) else { return }
                     try await settleListArchive(change, holding: held)
                 } else {
+                    guard listArchiveCatalogReady(generation) else { return }
                     switch ListArchive.presence(change.agentId, in: desktop, restoring: !change.archived) {
                     case .listed: break
                     // Gone from what the computer lists: dropped for good, unread and unwritten.
@@ -1339,12 +1384,34 @@ public actor SyncEngine {
                     case .stale: try await finishListArchive(change, .superseded)
                     case .already(let version): try await finishListArchive(change, .applied, version: version)
                     case .send:
+                        guard current(generation), deliveryAllowed, listArchiveCatalogReady(generation) else { return }
+                        guard let desktop = self.desktop,
+                              ListArchive.presence(change.agentId, in: desktop, restoring: !change.archived) == .listed else { continue }
+                        listArchivePreparing.insert(change.id)
+                        defer {
+                            if listArchivePreparing.remove(change.id) != nil, self.generation != generation {
+                                beginListArchive(self.generation)
+                            }
+                        }
                         // From here it is only read: an answer that doesn't
                         // come leaves it written or not, and only the key says
                         // which. Replaced meanwhile, it isn't written at all.
                         let marked = try await database.changeListArchive { $0.send(change.id) }
                         takeListArchive(marked.kept, revision: marked.revision)
                         guard marked.result else { continue }
+                        guard current(generation), deliveryAllowed, listArchiveCatalogReady(generation), let desktop = self.desktop,
+                              ListArchive.presence(change.agentId, in: desktop, restoring: !change.archived) == .listed else {
+                            // The actor yielded to persist the mark. If the
+                            // catalog changed, no request has started yet.
+                            let undone = try await database.changeListArchive { $0.cancelBeforeSending(change.id) }
+                            takeListArchive(undone.kept, revision: undone.revision, deriving: current(generation))
+                            await publishListArchive()
+                            if let replaced = undone.result {
+                                for listener in listArchiveSettled.values { listener.yield(.init(change: replaced, outcome: .superseded)) }
+                            }
+                            continue
+                        }
+                        listArchivePreparing.remove(change.id)
                         let answer = try await writeListArchive(change)
                         guard current(generation) else { return }
                         try await settleListArchive(change, holding: answer)

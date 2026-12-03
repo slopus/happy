@@ -62,6 +62,27 @@ final class ExactCopyTests: XCTestCase {
         XCTAssertEqual(try copied(source), "Primeira linha do texto\n  segunda linha", "no line added after the last character")
     }
 
+    func testEitherEdgeOfASoftBreakKeepsTheWholeCRLF() throws {
+        let source = "alpha\r\nbeta"
+        let (exact, _) = try lined(source)
+        XCTAssertEqual(Array(exact.copy(0..<6).utf16), Array("alpha\r\n".utf16))
+        XCTAssertEqual(Array(exact.copy(5..<10).utf16), Array("\r\nbeta".utf16))
+        XCTAssertEqual(Array(exact.copy(5..<6).utf16), [0x0D, 0x0A])
+        XCTAssertEqual(exact.copy(0..<5), "alpha")
+        XCTAssertEqual(exact.copy(6..<10), "beta")
+    }
+
+    func testCommandSourceSurvivesARenamedReferenceAndRepeatedBlocks() throws {
+        let first = "echo café\necho β\nmake test\n"
+        let second = "echo café\r\necho β\nmake test\r\n"
+        let source = "Veja <happy-agent id=\"agentabc1\"/>.\n\n```sh\n\(first)\n```\r\n\r\n```sh\r\n\(second)\r\n```"
+        let shown = drawn(source) { _ in .link("Quarterly report") }
+        XCTAssertNil(ExactCopy(shown, source: source))
+        XCTAssertEqual(shown.filter(\.code).map(\.text), [first, first])
+        XCTAssertEqual(Array(try XCTUnwrap(LegacyMarkdown.originalCommand(in: source, at: 0, displayed: first)).utf8), Array(first.utf8))
+        XCTAssertEqual(Array(try XCTUnwrap(LegacyMarkdown.originalCommand(in: source, at: 1, displayed: first)).utf8), Array(second.utf8))
+    }
+
     func testBlocksKeepTheBreaksBetweenThemAsWritten() throws {
         // The drawn copy put a blank line before the list and one between
         // the paragraphs; the original has one line break, and four.

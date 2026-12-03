@@ -123,6 +123,7 @@ public struct ExactCopy: Equatable, Sendable {
         var start = places[first.piece][first.offset]
         var end = places[last.piece][last.offset] + 1
         if start > 0, source[start] == Self.newline, source[start - 1] == Self.ret { start -= 1 }
+        if end < source.count, source[end - 1] == Self.ret, source[end] == Self.newline { end += 1 }
         (start, end) = closed(start, end)
         if first.offset == 0 { start = lead(start) }
         // A code block's fences, as a pair: where the copy holds the whole

@@ -295,6 +295,16 @@ public enum ListArchive {
             return true
         }
 
+        /// Undo a mark only when the caller knows it never started the PUT.
+        /// If a newer choice arrived during the mark, it takes precedence
+        /// and inherits the original base; return the superseded choice.
+        mutating func cancelBeforeSending(_ id: String) -> Change? {
+            guard let index = changes.firstIndex(where: { $0.id == id && $0.sent }) else { return nil }
+            if changes.contains(where: { $0.after == id }) { return settle(id, applied: false, version: nil) }
+            changes[index].sent = false
+            return nil
+        }
+
         /// `id` is answered or dropped: it goes, and a change that waited for
         /// it takes as its base the version its write left the key at when
         /// it `applied`, else the one the person saw before it. Nil when it

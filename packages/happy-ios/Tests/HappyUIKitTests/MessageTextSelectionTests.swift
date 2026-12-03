@@ -197,6 +197,17 @@ final class MessageTextSelectionTests: XCTestCase {
         XCTAssertEqual(Array(view.command(at: index).utf8), Array(original.utf8))
     }
 
+    func testHeldCommandKeepsCRLFWhenTheReferenceNameBreaksTextAlignment() throws {
+        let source = "Veja <happy-agent id=\"agentabc1\"/>.\n\n```sh\r\necho café\r\necho β\n```"
+        let rendered = HappyReferences.markdown(source) { _ in .link("Quarterly report") }
+        let plan = agent(Markdown.joiningSoftBreaks(rendered))
+        var selection = try XCTUnwrap(plan.selection)
+        selection.source = source
+        let index = try XCTUnwrap(selection.texts.firstIndex(where: \.code))
+        let view = MessageTextSelectionView(selectable: selection, size: plan.size)
+        XCTAssertEqual(Array(view.command(at: index).utf8), Array("echo café\r\necho β".utf8))
+    }
+
     func testMarkdownRectsLieOnTheirGlyphsInEveryBlock() throws {
         let plan = agent(markdown)
         let selection = try XCTUnwrap(plan.selection)

@@ -28,9 +28,14 @@ final class MessageTextSelectionView: UIView, UIGestureRecognizerDelegate, @prec
     /// words as drawn.
     var selectedText: String? { selected.map { exact?.copy($0) ?? run.copy($0) } }
 
-    /// Copy Command shares the selection's mapping back to the original.
+    /// A code block has its own source even when the surrounding words
+    /// cannot be mapped, as with a renamed Happy reference.
     func command(at index: Int) -> String {
-        exact?.command(at: index) ?? run.pieces[index].text
+        let displayed = run.pieces[index].text
+        guard let source = selectable.source else { return displayed }
+        let ordinal = selectable.texts[..<index].count(where: \.code)
+        return LegacyMarkdown.originalCommand(in: source, at: ordinal, displayed: displayed)
+            ?? exact?.command(at: index) ?? displayed
     }
 
     /// The original lined up with the drawn words (`ExactCopy`): worked out
