@@ -2599,8 +2599,17 @@ class Sync {
             || !storage.getState().sessions[sessionId]) throw new Error('local-message-session-unavailable');
         const finalRootId = getMessageConversationRootId(storage.getState().sessions, sessionId);
         if (finalRootId !== conversationRootAtStart) throw new Error(t('session.agentSwitchChanged'));
-        if (!finalRootId || (this.credentials && !await this.refreshConversationSession(finalRootId))) throw new Error(t('session.agentSwitchUnavailable'));
-        if (finalRootId !== sessionId && this.credentials && !await this.refreshConversationSession(sessionId)) throw new Error(t('session.agentSwitchUnavailable'));
+        if (!finalRootId) throw new Error(t('session.agentSwitchUnavailable'));
+        if (this.credentials) {
+            // Both IDs are already resolved. Retain both fresh checks while
+            // overlapping their independent reads, then revalidate ownership
+            // and the complete conversation below before committing any input.
+            const reads = await Promise.allSettled([this.refreshConversationSession(finalRootId),
+                ...(finalRootId !== sessionId ? [this.refreshConversationSession(sessionId)] : [])]);
+            const rejected = reads.find(result => result.status === 'rejected');
+            if (rejected?.status === 'rejected') throw rejected.reason;
+            if (reads.some(result => result.status !== 'fulfilled' || !result.value)) throw new Error(t('session.agentSwitchUnavailable'));
+        }
         if (getMessageConversationRootId(storage.getState().sessions, sessionId) !== conversationRootAtStart) throw new Error(t('session.agentSwitchChanged'));
         assertConversationSendAllowed(sessionId, options?.conversationSwitchRequestId);
         // No awaits between ownership validation and the complete outbox commit.

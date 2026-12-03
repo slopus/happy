@@ -1,6 +1,6 @@
 import { digestStringAsync, CryptoDigestAlgorithm, randomUUID } from 'expo-crypto';
 import { PortableContextArchiveSchema, PortableContextDescriptorSchema, type PortableContextArchive, type PortableContextDescriptor, type PortableContextHead } from '@slopus/happy-wire';
-import { assertAccountRuntime } from '@/auth/accountRuntime';
+import { assertAccountRuntime, getRuntimeAccountSelection } from '@/auth/accountRuntime';
 import { storage } from './storage';
 import { sync } from './sync';
 import { apiSocket } from './apiSocket';
@@ -23,6 +23,51 @@ function sameHistoryHeads(actual: PortableContextHead[], expected: PortableConte
         const other = expected[index];
         return head.sessionId === other.sessionId && head.afterSeq === other.afterSeq && head.throughSeq === other.throughSeq;
     });
+}
+
+/** Independent source reads share a small request budget. A failed operation
+ * drains its started reads before its caller can retry or publish anything. */
+async function mapLiveSegments<T, R>(items: readonly T[], read: (item: T) => Promise<R>, assertCurrent: () => void): Promise<R[]> {
+    assertCurrent();
+    const results: R[] = new Array(items.length);
+    let next = 0;
+    let failure: { error: unknown } | undefined;
+    const worker = async () => {
+        while (!failure) {
+            try {
+                assertCurrent();
+                const index = next++;
+                if (index >= items.length) return;
+                results[index] = await read(items[index]);
+                assertCurrent();
+            } catch (error) { failure ??= { error }; }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, items.length) }, worker));
+    assertCurrent();
+    if (failure) throw failure.error;
+    return results;
+}
+
+/** Cached pointers are a prefetch hint only. Incomplete hints retain serial
+ * discovery; the authoritative archive walk below always uses fresh metadata. */
+function cachedLiveLineage(id: string): string[] | undefined {
+    const sessions = storage.getState().sessions;
+    const source = sessions[id]?.metadata;
+    if (!source) return;
+    const claims = Object.values(sessions).filter(session => session.metadata?.conversationActiveSessionId === id);
+    if (claims.length > 1) return;
+    const rootId = source.conversationRootSessionId ?? claims[0]?.id ?? id;
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    let current: string | undefined = id;
+    while (current && seen.size < 1000 && !seen.has(current)) {
+        const metadata: Metadata | null | undefined = sessions[current]?.metadata;
+        if (!metadata) return;
+        seen.add(current); ids.push(current);
+        if (metadata.portableContextBoundary || current === rootId) return ids;
+        current = metadata.continuationOfSessionId;
+    }
 }
 
 /** Read the immutable inherited prefix, not the parent's later live history. */
@@ -59,7 +104,23 @@ async function readFrozenPrefix(machineId: string, rootId: string, predecessor: 
 /** Read every live logical segment and reuse any independent branch's frozen prefix. */
 export async function prepareSessionContinuationContext(id: string): Promise<PreparedSessionContinuationContext> {
     assertAccountRuntime();
+    const account = getRuntimeAccountSelection(), encryption = sync.encryption;
+    const assertOwner = () => {
+        assertAccountRuntime();
+        if (getRuntimeAccountSelection() !== account || sync.encryption !== encryption) throw new Error('portable-context-owner-changed');
+    };
     assertPortableContextSourceScope(storage.getState().sessions[id]?.metadata);
+    const cachedIds = cachedLiveLineage(id);
+    const prefetched = cachedIds ? await mapLiveSegments(cachedIds, async value => {
+        try { return { status: 'fulfilled' as const, value: await sync.readPortableContextSegment(value) }; }
+        catch (reason) { return { status: 'rejected' as const, reason }; }
+    }, assertOwner) : undefined;
+    assertOwner();
+    // A stale hint can include ancestors no longer in the freshly read chain.
+    // Drain their reads, but adopt failures/identity guards only for sources
+    // the authoritative walk actually selects. Global owner guards still bind
+    // the entire operation, including speculative reads that were discarded.
+    const available = new Map(cachedIds?.map((sourceId, index) => [sourceId, prefetched![index]] as const));
     const segments: Awaited<ReturnType<typeof sync.readPortableContextSegment>>[] = [];
     const seen = new Set<string>();
     let current: string | undefined = id;
@@ -70,8 +131,10 @@ export async function prepareSessionContinuationContext(id: string): Promise<Pre
     while (current) {
         if (seen.has(current) || seen.size >= 1000) throw new Error('portable-context-invalid-lineage');
         seen.add(current);
-        const segment = await sync.readPortableContextSegment(current);
-        assertAccountRuntime();
+        const speculative = available.get(current);
+        if (speculative?.status === 'rejected') throw speculative.reason;
+        const segment = speculative?.status === 'fulfilled' ? speculative.value : await sync.readPortableContextSegment(current);
+        assertOwner(); segment.assertCurrent();
         const metadata: Metadata | null | undefined = storage.getState().sessions[current]?.metadata;
         if (!metadata?.machineId || !metadata.path) throw new Error('portable-context-source-unavailable');
         assertPortableContextSourceScope(metadata);
@@ -93,11 +156,11 @@ export async function prepareSessionContinuationContext(id: string): Promise<Pre
     }
     const resolvedRoot = resolveConversationRootSessionId(storage.getState().sessions, id);
     if ((!resolvedRoot && hasConversationClaim(storage.getState().sessions, id)) || (resolvedRoot && resolvedRoot !== rootSessionId)) throw new Error('portable-context-ambiguous-conversation');
-    const assertCurrent = () => { assertAccountRuntime(); segments.forEach(segment => segment.assertCurrent()); };
-    const assertIdentityCurrent = () => { assertAccountRuntime(); segments.forEach(segment => segment.assertIdentityCurrent()); };
+    const assertCurrent = () => { assertOwner(); segments.forEach(segment => segment.assertCurrent()); };
+    const assertIdentityCurrent = () => { assertOwner(); segments.forEach(segment => segment.assertIdentityCurrent()); };
     const verifyCurrent = async () => {
         assertCurrent();
-        for (const segment of segments) await segment.verifyCurrent();
+        await mapLiveSegments(segments, segment => segment.verifyCurrent(), assertCurrent);
         assertCurrent();
     };
     assertCurrent();

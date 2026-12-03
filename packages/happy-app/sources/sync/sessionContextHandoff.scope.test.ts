@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mock = vi.hoisted(() => ({ sessions: {} as Record<string, any>, read: vi.fn() }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => '9efc1c63-e694-44c6-b14e-3b1e6fae0706',
     CryptoDigestAlgorithm: { SHA256: 'SHA256' }, digestStringAsync: async () => '0'.repeat(64) }));
-vi.mock('@/auth/accountRuntime', () => ({ assertAccountRuntime: () => {} }));
+vi.mock('@/auth/accountRuntime', () => ({ assertAccountRuntime: () => {}, getRuntimeAccountSelection: () => null }));
 vi.mock('./storage', () => ({ storage: { getState: () => mock } }));
 vi.mock('./sync', () => ({ sync: { readPortableContextSegment: mock.read } }));
 vi.mock('./apiSocket', () => ({ apiSocket: { sessionRPC: vi.fn() } }));

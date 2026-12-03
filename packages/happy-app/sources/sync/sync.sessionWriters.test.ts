@@ -164,6 +164,44 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+describe('independent final conversation authority reads', () => {
+    async function linkedSend() {
+        await sync.ensureSessionHydrated('writer-session');
+        const target = storage.getState().sessions['writer-session'];
+        const metadata = { ...target.metadata!, machineId: 'machine', path: '/project', flavor: 'codex' };
+        storage.getState().applySessions([
+            { ...target, id: 'writer-root', metadata: { ...metadata, conversationActiveSessionId: 'writer-source',
+                conversationSwitch: { id: 'switch-request', sourceSessionId: 'writer-source', targetSessionId: 'writer-session' } } },
+            { ...target, id: 'writer-source', metadata: { ...metadata, conversationRootSessionId: 'writer-root', continuationOfSessionId: 'writer-root' } },
+            { ...target, metadata: { ...metadata, conversationRootSessionId: 'writer-root', continuationOfSessionId: 'writer-source' } },
+        ]);
+        return () => subject.sendMessageWithContext('writer-session', 'Synthetic independent authority reads', {
+            deferSending: true, conversationSwitchRequestId: 'switch-request', modeMeta: { permissionMode: 'yolo', permissionModeExplicit: true },
+        }, { session: storage.getState().sessions['writer-session'], settings: storage.getState().settings });
+    }
+    it('starts both final fresh reads before either completes and commits only after both succeed', async () => {
+        const send = await linkedSend(), started = deferred<void>(), root = deferred<boolean>(), target = deferred<boolean>();
+        const reads: string[] = [];
+        vi.mocked(sync.refreshConversationSession).mockImplementation(id => {
+            reads.push(id); started.resolve(); return id === 'writer-root' ? root.promise : target.promise;
+        });
+        const sending = send(); await started.promise;
+        try {
+            expect(reads).toEqual(['writer-root', 'writer-session']);
+            root.resolve(true); for (let index = 0; index < 8; index++) await Promise.resolve();
+            expect(subject.pendingOutbox.has('writer-session')).toBe(false);
+        } finally { root.resolve(true); target.resolve(true); await sending; }
+        expect(subject.pendingOutbox.get('writer-session')).toHaveLength(1); expect(mocks.apiRequest).not.toHaveBeenCalled();
+    });
+    it.each(['writer-root', 'writer-session'])('rejects the whole sealed input when the final %s read fails', async unavailable => {
+        const send = await linkedSend(); const reads: string[] = [];
+        vi.mocked(sync.refreshConversationSession).mockImplementation(async id => { reads.push(id); return id !== unavailable; });
+        await expect(send()).rejects.toThrow();
+        expect(reads).toEqual(['writer-root', 'writer-session']);
+        expect(subject.pendingOutbox.has('writer-session')).toBe(false); expect(mocks.apiRequest).not.toHaveBeenCalled();
+    });
+});
+
 describe('real session writer composition', () => {
     it('transfers a sealed deferred first input to the daemon without allowing the normal outbox to POST or erasing its projection', async () => {
         await sync.ensureSessionHydrated('writer-session');

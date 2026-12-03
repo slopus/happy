@@ -18,7 +18,7 @@ vi.mock('./sync', () => ({ sync: { sendMessage: mock.send, readPortableContextSe
 vi.mock('./apiSocket', () => ({ apiSocket: { sessionRPC: mock.rpc, machineRPC: mock.machineRpc } }));
 vi.mock('./ops', () => ({ machineSpawnNewSession: mock.spawn, sessionUpdateMetadata: mock.update }));
 vi.mock('./ensureSessionHydratedWithRetry', () => ({ ensureSessionHydratedWithRetry: mock.hydrate }));
-vi.mock('@/auth/accountRuntime', () => ({ accountStorageId: () => 'portable-test-continuation', assertAccountRuntime: () => {} }));
+vi.mock('@/auth/accountRuntime', () => ({ accountStorageId: () => 'portable-test-continuation', assertAccountRuntime: () => {}, getRuntimeAccountSelection: () => null }));
 vi.mock('@/utils/machineUtils', () => ({ isMachineOnline: () => true }));
 vi.mock('@/utils/sessionUtils', () => ({ getSessionName: () => 'Original task' }));
 let sourceCounter = 0;
@@ -119,6 +119,7 @@ describe('complete continuation installation', () => {
         source('root', 'CLEARED_SECRET'); source('current', 'CURRENT_TASK');
         mock.sessions.current.metadata = { ...mock.sessions.current.metadata, continuationOfSessionId: 'root', conversationRootSessionId: 'root' };
         mock.segments.current.boundary = { id: 'clear-id', afterSeq: 0 };
+        mock.sessions.current.metadata.portableContextBoundary = mock.segments.current.boundary;
         const prepared = await (await import('./sessionContextHandoff')).prepareSessionContinuationContext('current');
         expect(prepared.archive.snapshot.rootSessionId).toBe('root');
         expect(prepared.archive.snapshot.heads.map(head => head.sessionId)).toEqual(['current']);
