@@ -66,7 +66,8 @@ object AnalyticsIdentity {
                 val user = account.userId?.takeIf(instanceId::matches)
                 if (server != null && user != null) identity = hash("happy-identity:cloud:$server:$user")
                 connection = server?.let { hash("happy-connection:cloud:$it") }
-                role = account.role
+                // A role is a server's: none without one.
+                role = account.role.takeIf { server != null }
             }
             is AnalyticsAccount.HappyRelay -> account.anonId?.takeIf(anonId::matches)?.let { identity = it }
             is AnalyticsAccount.MyComputer -> account.agentId?.takeIf(instanceId::matches)?.let { agent ->

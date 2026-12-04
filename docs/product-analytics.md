@@ -476,14 +476,15 @@ can stay or go:
   and `GET /v0/permissions`' `owner` (the running session's
   `permissions`, null until read); any other server as a team server,
   nothing of it sent; a paired computer by its Happy Agent's
-  `instanceId`; a Happy relay account by its `anonId` (only while it is
-  the open one, whose key is read). An id not in its catalog form is
+  `instanceId`; a Happy relay account by its `anonId`, which is its
+  registry entry's id (read without its key, so a switch under way never
+  lends one account's to another). An id not in its catalog form is
   unknown, and the install ID stands in. A conversation's events go as
   its connection's; a sign-in's or pairing's as the server or computer
   (before it is kept, its kind with no ids); the Happy Cloud account's own
   sign-in as `happy_cloud` with no ids (it has none analytics may send); a
-  server's onboarding as that server; `account_switched` as the account
-  switched to.
+  server's onboarding and invites as that server, read as the action
+  begins; `account_switched` as the account switched to.
 - `screen_viewed`: a listener on each account's back stack
   (`ScreenViewsEffect`) tells the top page once as it arrives: a page is
   its back stack entry, so a rotation (entries keep their ids) or a return
@@ -493,29 +494,37 @@ can stay or go:
   new chat `task`, a Happy CLI chat `session`), Activity, Artifacts, an
   artifact (its type, left out when not listed), Add (`account_add`),
   Settings, Members, Teams, Computers, model providers, Plugins and a
-  vault's folder. The account menu (`account_switcher`) and the invites
-  sheet (`team_invites`) are no pages, so they tell once as they show.
-  Android has no Handbook.
+  vault's folder. The account menu (`account_switcher`, each time it
+  opens, never dropped as a repeat) and the invites sheet (`team_invites`)
+  are no pages, so they tell as they show. Arrivals are kept only while
+  analytics is on, and forgotten as it goes off. Android has no Handbook.
 - Onboarding and accounts: `onboarding_way_chosen` from Start's Start
   (Happy Cloud, or Self Hosted's Pair my computer, `my_computer`; Start
   as Add is `add_account`). `sign_in_completed`: the Happy Cloud
-  account's session (`CloudAccount`, `is_new_account` from a
-  `GET /v1/servers` read right after), a Happy relay account made or
-  restored (`AnalyticsReasons.signingIn`), a team server
+  account's session (`CloudAccount`; `is_new_account` from the app's own
+  first `GET /v1/servers` after it, Your servers' list, left out when none
+  comes within 10 seconds; nothing is read for analytics), a Happy relay
+  account made or restored (`AnalyticsReasons.signingIn`), a team server
   (`ServerSignInFlow`, with `team_server_signed_in` for one release;
   new when it asked for a name), a computer's code (`PairingFlow`, with
   `mobile_pairing_completed`). `sign_in_failed` adds `happy_cloud` (the
   account's sign-in, and a Happy Cloud server's). `cloud_server_created`
   times `POST /v1/servers`; `cloud_server_joined` is a Happy Cloud server
-  new to the phone (`invite_link`, or `sign_in` from Your servers), never
-  one just created or signed in again. The onboarding gates
-  (`OnboardingWalks`): viewed once as each comes to the screen (with
-  `_blocked` when the person can't pass it), completed once the server
-  says a gate viewed open is done or skipped, timed from that view (the
-  inference gate with the provider connected there), and
-  `onboarding_completed` when `POST /v0/onboarding/complete` answers,
-  landing on the Chief of Staff when the app opens the server's
-  `landingAgentId`, else home. `invite_created` from the invites sheet
+  new to the phone (`invite_link`, or `sign_in` from Your servers: only
+  when the sign-in added a connection, `AgentConnections.keepServer`),
+  never one just created or signed in again. The onboarding gates
+  (`OnboardingWalks`), kept only while analytics is on and dropped as it
+  goes off (`Analytics.generation`, `Analytics.whenOff`): viewed once as
+  each comes to the screen (leaving and coming back is a new arrival, a
+  change while it stays shown isn't); `_blocked` apart from that, each
+  time the gate on screen goes from letting the person pass to holding
+  them; completed once per walk, when the server says a gate viewed open
+  is done or skipped, timed from its latest arrival (the inference
+  gate with the provider of the account it saved, none when it saved
+  none); and `onboarding_completed` as `POST /v0/onboarding/complete`
+  answers 200, on whichever path: `chief_of_staff` when the answer names
+  a `landingAgentId`, else `home`; `organization` when this phone showed
+  an organization's gate in the walk. `invite_created` from the invites sheet
   (`settings`) and the teammates gate (`onboarding`); `account_switched`
   when the person picks another account (`AppGraph.switchTo`: the account
   menu, Settings' accounts, Your servers), once it shows. A task is made
@@ -552,8 +561,11 @@ can stay or go:
   settings can't be read, or whose `analyticsOptOut` isn't a boolean,
   counts as opted out; one without the setting doesn't. A stored switch
   that can't be read is off.
-- Sending stops when the Analytics switch (Settings › Privacy) is
-  off, or when any signed-in Happy account has `analyticsOptOut` on.
+- Sending stops when the Analytics switch (Settings › Privacy, this
+  phone's own) is off, or when any signed-in Happy account has
+  `analyticsOptOut` on (the Account screen's switch, the account's on
+  every device). Both say so under them, with what is sent, in
+  PRIVACY.md's words.
   Either switch turned off ends analytics at once, before the setting is
   written or read back: the requests on their way are cancelled, nothing
   made before is kept or sent, and the queue, the throttle, the dedupe set,

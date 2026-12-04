@@ -237,10 +237,18 @@ sealed interface AnalyticsEvent {
         override val properties get() = mapOf("way" to way.wire, "surface" to surface.wire)
     }
 
-    /** A sign-in or a new account worked: the account or connection is kept on the phone. */
-    data class SignInCompleted(val method: SignedInWith, val isNewAccount: Boolean, val surface: OnboardingSurface) : AnalyticsEvent {
+    /**
+     * A sign-in or a new account worked: the account or connection is kept
+     * on the phone. [isNewAccount] null (left out) when it isn't known: a
+     * Happy Cloud sign-in after which the app listed no servers.
+     */
+    data class SignInCompleted(val method: SignedInWith, val isNewAccount: Boolean?, val surface: OnboardingSurface) : AnalyticsEvent {
         override val name get() = "sign_in_completed"
-        override val properties get() = mapOf("method" to method.wire, "is_new_account" to isNewAccount, "surface" to surface.wire)
+        override val properties: Map<String, Any?> get() = buildMap {
+            put("method", method.wire)
+            isNewAccount?.let { put("is_new_account", it) }
+            put("surface", surface.wire)
+        }
     }
 
     /** Making a Happy Cloud server ended; [duration] from the request to its answer. */

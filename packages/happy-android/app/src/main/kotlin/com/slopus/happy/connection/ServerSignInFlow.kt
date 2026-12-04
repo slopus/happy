@@ -126,6 +126,8 @@ class ServerSignInFlow(
     private var reported = false
     /** The server had no profile for the person: they were asked for a name. */
     private var newMember = false
+    /** The sign-in added a connection this phone didn't have: a Happy Cloud server's is its join. */
+    private var added = false
 
     /** Where [startWith] gets its token, kept for [retry]. */
     private var tokenSource: (suspend (AgentOrigin) -> Pair<OAuthGrant, OAuthCredential>)? = null
@@ -380,11 +382,11 @@ class ServerSignInFlow(
         reported = true
         val cloud = HappyCloud.isServer(origin?.value)
         val method = if (cloud) SignInMethod.HappyCloud else SignInMethod.TeamServer
-        // Left without signing in sends nothing; signed in again sends no join.
+        // Left without signing in sends nothing; only a connection new to this phone is a join.
         val state = mutableState.value
         val events = when (state) {
             is ServerSignInState.Done -> when {
-                cloud -> listOfNotNull(joinedVia?.takeIf { replacing == null }?.let(AnalyticsEvent::CloudServerJoined))
+                cloud -> listOfNotNull(joinedVia?.takeIf { added }?.let(AnalyticsEvent::CloudServerJoined))
                 else -> listOf(
                     AnalyticsEvent.SignInCompleted(SignedInWith.TeamServer, isNewAccount = newMember, if (replacing != null) OnboardingSurface.SignInAgain else surface),
                     AnalyticsEvent.TeamServerSignedIn,
@@ -414,7 +416,9 @@ class ServerSignInFlow(
             ?: throw ServerAuthException(ServerAuthException.Reason.Rejected)
         // Its onboarding first, given up after a few seconds: home then reads it itself.
         if (HappyCloud.isServer(origin.value)) withTimeoutOrNull(ONBOARDING_READ_MILLIS) { auth.onboarding(origin, granted.access.value) }?.let { keepOnboarding(origin.value, it) }
-        val account = connections.addServer(origin, credential.copy(userId = userId), granted.access, fallbackName = HappyCloud.handle(origin.value) ?: origin.host, replacing = replacing)
+        val kept = connections.keepServer(origin, credential.copy(userId = userId), granted.access, fallbackName = HappyCloud.handle(origin.value) ?: origin.host, replacing = replacing)
+        val account = kept.account
+        added = kept.added
         grant = null
         mutableState.value = ServerSignInState.Done(account, photoFailed)
         if (replacing != null && account.id != replacing) onReplaced(account.id)

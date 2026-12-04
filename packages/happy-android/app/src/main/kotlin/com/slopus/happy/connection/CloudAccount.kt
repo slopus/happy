@@ -8,10 +8,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -112,10 +114,15 @@ sealed interface EmailSignIn {
 
 /**
  * How the account's sign-ins are told to analytics ([CloudAccount]'s
- * `report`): [completed] with whether the account has no server yet and
- * whether it was signed in again after its session ended, [failed] with why.
+ * `report`). [signedIn], as one works ([again]: after its session ended),
+ * answers what tells its `sign_in_completed`, given whether the app's own
+ * first list of servers after it was empty (null: none was listed); or
+ * null while analytics is off, and then nothing waits. [failed] with why.
  */
-class CloudSignInReport(val completed: (isNewAccount: Boolean, again: Boolean) -> Unit, val failed: (SignInError) -> Unit)
+class CloudSignInReport(
+    val signedIn: (again: Boolean) -> ((isNewAccount: Boolean?) -> Unit)?,
+    val failed: (SignInError) -> Unit,
+)
 
 /** Where the Happy Cloud account stands. */
 sealed interface CloudAccountState {
@@ -156,9 +163,9 @@ class CloudAccount(
     private val now: () -> Long = System::currentTimeMillis,
     /**
      * Told how each sign-in ended, for analytics: `sign_in_completed` once
-     * the session began (and `GET /v1/servers` said whether the account has
-     * a server yet), `sign_in_failed` with why; leaving one tells nothing.
-     * Null tells nothing and reads nothing more.
+     * the session began (with whether the app's own next [servers] read
+     * found none), `sign_in_failed` with why; leaving one tells nothing.
+     * Nothing is ever read for it alone.
      */
     private val report: CloudSignInReport? = null,
 ) : CloudInviteService {
@@ -214,6 +221,9 @@ class CloudAccount(
 
     /** The last session ended on its own ([expire]): the next sign-in is that account signed in again. */
     @Volatile private var ended = false
+
+    /** The first list of servers read in a sign-in, by its number: whether it was empty. */
+    private val listed = MutableStateFlow<Pair<Long, Boolean>?>(null)
 
     /** The session, and with it [signIn], changes here only. */
     private fun hold(next: Session?) {
@@ -457,22 +467,18 @@ class CloudAccount(
 
     /**
      * A sign-in that worked, number [attempt]: `sign_in_completed`, a new
-     * account when it has no server yet, read now for that alone.
+     * account when the app's first list of servers after it is empty
+     * ([listed]), left out when the app lists none within [LIST_WAIT_MILLIS].
      */
     private fun completed(attempt: Long) {
         val report = report ?: return
         val again = ended
         ended = false
+        val tell = report.signedIn(again) ?: return
         scope.launch {
-            val none = try {
-                servers().isEmpty()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                false
-            }
+            val empty = withTimeoutOrNull(LIST_WAIT_MILLIS) { listed.first { it?.first == attempt } }?.second
             // Signed out or in again since: that one tells its own.
-            if (mutableSignIn.value == attempt) report.completed(none, again)
+            if (mutableSignIn.value == attempt) tell(empty)
         }
     }
 
@@ -554,8 +560,12 @@ class CloudAccount(
     }
 
     suspend fun servers(): List<CloudServer> {
+        val attempt = mutableSignIn.value
         val body = call("GET", "/v1/servers").second
-        return json.decodeFromJsonElement(ServerList.serializer(), body).servers
+        return json.decodeFromJsonElement(ServerList.serializer(), body).servers.also { servers ->
+            // The first list in a sign-in says whether its account was new ([completed]).
+            if (attempt != null && listed.value?.first != attempt) listed.value = attempt to servers.isEmpty()
+        }
     }
 
     suspend fun availability(name: String): CloudName {
@@ -864,6 +874,8 @@ class CloudAccount(
         private const val SESSION_MILLIS = 30L * 24 * 3_600_000
         /** A lockout's length when a 429 doesn't say (test accounts: 15 minutes). */
         private const val LOCKOUT_SECONDS = 900L
+        /** How long a sign-in's `sign_in_completed` waits for the app's own list of servers before it goes without `is_new_account`. */
+        private const val LIST_WAIT_MILLIS = 10_000L
         /** An email 429's wait when it says none: a resend's own cooldown. */
         private const val EMAIL_WAIT_SECONDS = 60L
         private val json = Json { ignoreUnknownKeys = true }

@@ -269,7 +269,7 @@ fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, connectionId:
                 cover.shown = false
                 if (!now.finished && !now.legacy && !completedQuietly) {
                     completedQuietly = true
-                    complete(graph, session, source, lands = false)
+                    complete(graph, session, source)
                 }
             }
             return@LaunchedEffect
@@ -294,7 +294,7 @@ fun CloudOnboardingEffect(graph: AppGraph, nav: NavHostController, connectionId:
  * or with no answer within [LANDING_WAIT]. The join and the creation are over either way.
  */
 private suspend fun land(graph: AppGraph, session: com.slopus.happy.agent.AgentSession, source: com.slopus.happy.onboarding.OnboardingSource): String? {
-    val agent = if (source.current.value?.legacy == true) null else withTimeoutOrNull(LANDING_WAIT) { complete(graph, session, source, lands = true) }
+    val agent = if (source.current.value?.legacy == true) null else withTimeoutOrNull(LANDING_WAIT) { complete(graph, session, source) }
     CloudOnboardingJoins.landed(session.server)
     return agent
 }
@@ -303,17 +303,15 @@ private suspend fun land(graph: AppGraph, session: com.slopus.happy.agent.AgentS
  * `POST /v0/onboarding/complete`, then read again; where it lands the
  * person ([OnboardingApi.complete]). Refused while a gate a phone passes
  * over is required (a computer, payment): that one is done on a computer,
- * and the person isn't held here for it. Its `onboarding_completed` says
- * where the person lands: their Chief of Staff when [lands] opens the
- * server's `landingAgentId`, else home.
+ * and the person isn't held here for it. Its `onboarding_completed` goes
+ * as it answers, landing on the Chief of Staff when the answer names a
+ * `landingAgentId`, else home, whether or not this path opens it.
  */
-private suspend fun complete(graph: AppGraph, session: com.slopus.happy.agent.AgentSession, source: com.slopus.happy.onboarding.OnboardingSource, lands: Boolean): String? {
-    val organization = source.current.value?.gates.orEmpty().any { it.scope == OnboardingGate.Scope.Server }
+private suspend fun complete(graph: AppGraph, session: com.slopus.happy.agent.AgentSession, source: com.slopus.happy.onboarding.OnboardingSource): String? {
     val agent = try {
         val agent = OnboardingApi.complete(session.client)
-        // The server lands people only on their Chief of Staff (`landOn: "chief"`).
-        val landsOn = if (agent != null && lands) LandsOn.ChiefOfStaff else LandsOn.Home
-        graph.onboardingWalks.completed(session.connectionId, landsOn, organization, System.currentTimeMillis())
+        // The server lands people only on their own Chief of Staff (`landOn: "chief"`).
+        graph.onboardingWalks.completed(session.connectionId, if (agent != null) LandsOn.ChiefOfStaff else LandsOn.Home, System.currentTimeMillis())
         agent
     } catch (e: CancellationException) {
         throw e
@@ -363,7 +361,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
         val agent = if (session.server in CloudOnboardingJoins || passed.isNotEmpty()) {
             land(graph, session, source)
         } else {
-            if (!onboarding.legacy) complete(graph, session, source, lands = false)
+            if (!onboarding.legacy) complete(graph, session, source)
             null
         }
         CloudOnboardingJoins.landed(session.server)
@@ -391,9 +389,11 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
     var viewedGate by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(current.id) {
         if (viewedGate == current.id) return@LaunchedEffect
-        viewedGate = current.id
-        graph.onboardingWalks.viewed(connectionId, current, shown.stance, System.currentTimeMillis())
+        // Kept only once told: nothing of it while analytics is off.
+        if (graph.onboardingWalks.viewed(connectionId, current, System.currentTimeMillis())) viewedGate = current.id
     }
+    // Apart from its arrival: a gate on screen may come to hold the person, or let them pass, as the server answers.
+    LaunchedEffect(current.id, shown.stance) { graph.onboardingWalks.stance(connectionId, current, shown.stance) }
     // A gate viewed open is done or skipped once the server says so.
     LaunchedEffect(onboarding) { onboarding.gates.forEach { graph.onboardingWalks.changed(connectionId, it, System.currentTimeMillis()) } }
     // Back from the notification settings, the foreground's registration completes the gate.
@@ -457,8 +457,7 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                             graph.onboardingWalks.connected(connectionId, vendor)
                         },
                         signIn = { vendor, to, runScope ->
-                            graph.onboardingWalks.connected(connectionId, vendor)
-                            CloudSignInRun(client, runScope, vendor, to)
+                            CloudSignInRun(client, runScope, vendor, to, signedIn = { graph.onboardingWalks.connected(connectionId, vendor) })
                         },
                         defineCustom = { draft ->
                             CloudProviders.defineCustom(client, draft)
@@ -482,7 +481,10 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
             },
             teammates = current.takeIf { it.kind is OnboardingGate.Kind.Teammates }?.let {
                 TeammatesHost(
-                    invite = { email -> TeamInvites.invite(client, email).also { AnalyticsReasons.inviteCreated(link = email == null, InviteSurface.Onboarding) } },
+                    invite = { email ->
+                        val account = graph.analyticsAccount(connectionId)
+                        TeamInvites.invite(client, email).also { AnalyticsReasons.inviteCreated(link = email == null, InviteSurface.Onboarding, account) }
+                    },
                     share = { link -> shareLink(context, link) },
                 )
             },

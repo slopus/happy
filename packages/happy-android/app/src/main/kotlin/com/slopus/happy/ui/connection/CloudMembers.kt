@@ -109,6 +109,7 @@ internal fun CloudMembers(graph: AppGraph, nav: NavHostController, connectionId:
             team = (team as? TeamSource.State.Loaded)?.team,
             permissions = permissions,
             onDismiss = { invitesOpen = false },
+            analyticsAccount = { graph.analyticsAccount(connectionId) },
         )
     }
     if (confirming) {
