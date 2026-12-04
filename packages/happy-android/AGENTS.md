@@ -1697,7 +1697,7 @@ change its wire behaviour on Android alone.
   `ServerSignInState.Restricted` (`CloudAccessScreen`: "You're on the
   waitlist" over the tickets scene, or "This server is unavailable" over
   the closed lock; Back to servers; Get help in the ⋮), the grant held and
-  nothing kept; a waitlist asks again every 30 s while shown and on each
+  nothing kept; a waitlist asks again every 15 s while shown and at once on each
   resume (`PollWhileShown`, `ServerSignInFlow.recheck`) and goes on by
   itself once active. Any other route of a kept server may refuse with
   `403 {"code":"server_waitlisted"|"server_banned"}` (websocket upgrades

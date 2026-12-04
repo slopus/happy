@@ -42,7 +42,7 @@ object ServerAccessTags {
 
 object ServerAccessSpec {
     /** How often a waitlist asks again while it is shown (`GET /v0/server/access`). */
-    const val POLL_MILLIS = 30_000L
+    const val POLL_MILLIS = 15_000L
 }
 
 /**
