@@ -18,8 +18,8 @@ The existing session Fork, message Fork, user long-press and DuplicateSheet acti
 | --- | --- |
 | Existing baseline | 3 App files / 42 tests passed before implementation |
 | Targeted behavioral regression | Source eligibility, exact response provenance, duplicate picker, frozen pagination, stale descriptors, continuation/reset, source freshness and commit failure tests passed |
-| Full App suite | `pnpm --filter happy-app exec vitest run`: 712 files, 7,266 tests passed |
-| Type checking | `pnpm --filter happy-app typecheck`: passed after integration |
+| Full App suite | `pnpm --filter happy-app exec vitest run`: 712 files, 7,270 tests passed after the cold-start fix |
+| Type checking | `pnpm --filter happy-app typecheck`: passed after the cold-start fix |
 | Existing CLI compatibility | Gemini lifecycle + portable context store + real MCP tools: 3 files, 28 tests passed; CLI/paws-agent build passed |
 | Runtime contract | OTA runtime contract tests passed in the App suite; no native, package, channel or runtime changes |
 | Independent review | No confirmed P1/P2; reviewed transcript cutoff, archive integrity, source isolation and first-message context path |
@@ -33,4 +33,6 @@ Antigravity 1.5.21 was initialized read-only via ACP without creating a native s
 
 A parent still producing output can invalidate the captured revision; this rejects the operation rather than dropping or mixing history. Validation covers completed replies. Historical portable items do not carry original timestamps in the existing strict wire schema; picker timestamps are omitted and frozen display dates use the branch fallback.
 
-Browser/model end-to-end and user-device loading have not been performed. Screenshot scope was asked separately and remains pending; no screenshots have been collected. PR/CI preview artifact success must be reported separately from production release and actual user-device availability.
+Production browser/model acceptance verified a real Gemini child receives the selected first-turn history, excludes later parent content, and can answer from that inherited context. The source conversation retains its original turns and does not gain the child's prompt. A cold reload exposed a separate startup race: the branch's own restored messages were visible before machine encryption or the socket was ready, leaving a retryable frozen-history error; manual retry after synchronization restored the correct prefix.
+
+The follow-up fix waits on existing machine-hydration and socket-status events before the first frozen-history RPC. Readiness recovery can release the startup error; a real archive/integrity failure remains explicit and does not repeat on unrelated machine updates. Verified cached prefixes remain readable through machine refreshes and disconnection. Regression coverage includes both cold-start orderings, one read after readiness, failed hydration recovery, and all existing descriptor/hash/owner guards. This fix still requires production deployment and a fresh reload verification; automated checks do not replace that device result. Private runtime evidence and release receipts remain outside this document.

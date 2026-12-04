@@ -9,9 +9,11 @@ import { sync } from '@/sync/sync';
 import { readFrozenPrefix } from '@/sync/sessionContextHandoff';
 import { ensureSessionHydratedWithRetry } from '@/sync/ensureSessionHydratedWithRetry';
 
+const runtime = vi.hoisted(() => ({ machineEncryption: {} as object | null }));
 vi.mock('@/sync/sessionContextHandoff', () => ({ readFrozenPrefix: vi.fn() }));
 vi.mock('@/sync/storage', async () => ({ storage: (await import('zustand')).create(() => ({ sessions: {}, sessionMessages: {} })) }));
 vi.mock('@/sync/sync', () => ({ sync: {
+    encryption: { getMachineEncryption: () => runtime.machineEncryption },
     ensureMessagesLoaded: vi.fn().mockResolvedValue(undefined), loadOlderMessages: vi.fn().mockResolvedValue(undefined),
     loadNewerMessages: vi.fn().mockResolvedValue(undefined), jumpToLatestMessages: vi.fn().mockResolvedValue(undefined),
     getHistoryBoundarySeq: vi.fn().mockReturnValue(1), checkSessionExists: vi.fn().mockResolvedValue(true),
@@ -46,6 +48,8 @@ let consoleError: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     vi.clearAllMocks();
+    runtime.machineEncryption = {};
+    store.setState({ machines: { machine: { id: 'machine' } }, machinesStatus: 'ready', socketStatus: 'connected' });
     vi.mocked(sync.checkSessionExists).mockResolvedValue(true);
     vi.mocked(ensureSessionHydratedWithRetry).mockResolvedValue(true);
     vi.mocked(sync.ensureMessagesLoaded).mockResolvedValue(undefined);
@@ -290,4 +294,67 @@ it('drops already cached frozen content if the descriptor hash changes without c
     expect(latest.sections.flatMap(section => section.messages)).toHaveLength(2);
     await act(async () => store.setState((state: any) => ({ sessions: { ...state.sessions, new: { ...state.sessions.new, metadata: { ...state.sessions.new.metadata, portableContext: { ...state.sessions.new.metadata.portableContext, sha256: 'b'.repeat(64) } } } } })));
     expect(latest.sections.flatMap(section => section.messages)).toEqual([]);
+});
+
+it('waits for cold-start machine hydration before reading a frozen prefix, then loads once from the ready event', async () => {
+    portableFork(); runtime.machineEncryption = null;
+    store.setState({ machines: {}, machinesStatus: 'loading' });
+    setWindow('new', { messages: [{ kind: 'user-text', id: 'new-request', text: 'Current branch message' }] });
+    vi.mocked(readFrozenPrefix).mockImplementation(async () => {
+        if (!runtime.machineEncryption) throw new Error('Machine encryption not found');
+        return frozenArchive() as any;
+    });
+    await mount();
+    expect(readFrozenPrefix).not.toHaveBeenCalled();
+    expect(latest.olderError).toBeNull();
+    expect(latest.loading).toBe(true);
+    expect(latest.sections[0].messages[0].id).toBe('new-request');
+    await act(async () => store.setState({ machinesStatus: 'loading' }));
+    expect(readFrozenPrefix).not.toHaveBeenCalled();
+    await act(async () => { runtime.machineEncryption = {}; store.setState({ machines: { machine: { id: 'machine' } }, machinesStatus: 'ready' }); });
+    expect(readFrozenPrefix).toHaveBeenCalledTimes(1);
+    expect(latest.olderError).toBeNull();
+    expect(latest.loading).toBe(false);
+    expect(latest.sections[1].messages.map(message => 'text' in message ? message.text : '')).toEqual(['Frozen selected answer', 'Frozen question']);
+    await act(async () => store.setState({ machinesStatus: 'loading' }));
+    expect(latest.sections[1].messages).toHaveLength(2);
+    expect(readFrozenPrefix).toHaveBeenCalledTimes(1);
+});
+it('waits for the socket connection event even when the machine encryptor is already hydrated', async () => {
+    portableFork(); store.setState({ socketStatus: 'connecting' });
+    vi.mocked(readFrozenPrefix).mockImplementation(async () => {
+        if (store.getState().socketStatus !== 'connected') throw new Error('Socket not connected');
+        return frozenArchive() as any;
+    });
+    await mount();
+    expect(readFrozenPrefix).not.toHaveBeenCalled();
+    expect(latest.olderError).toBeNull();
+    expect(latest.loading).toBe(true);
+    await act(async () => store.setState({ socketStatus: 'connected' }));
+    expect(readFrozenPrefix).toHaveBeenCalledTimes(1);
+    expect(latest.sections[1].messages).toHaveLength(2);
+    await act(async () => store.setState({ socketStatus: 'connecting' }));
+    expect(latest.sections[1].messages).toHaveLength(2);
+    expect(latest.loading).toBe(false);
+});
+it('reports completed machine hydration without an encryptor as retryable and recovers on a later ready event', async () => {
+    portableFork(); runtime.machineEncryption = null; store.setState({ machinesStatus: 'error' });
+    vi.mocked(readFrozenPrefix).mockResolvedValue(frozenArchive() as any);
+    await mount();
+    expect(latest.olderError).toBe('session.continueHistoryError');
+    expect(latest.olderRetryable).toBe(true);
+    expect(latest.loading).toBe(false);
+    expect(readFrozenPrefix).not.toHaveBeenCalled();
+    await act(async () => { runtime.machineEncryption = {}; store.setState({ machinesStatus: 'ready' }); });
+    expect(readFrozenPrefix).toHaveBeenCalledTimes(1);
+    expect(latest.olderError).toBeNull();
+    expect(latest.sections[1].messages).toHaveLength(2);
+});
+it('does not silently repeat an archive integrity failure on unrelated machine updates', async () => {
+    portableFork(); vi.mocked(readFrozenPrefix).mockRejectedValue(new Error('portable-context-invalid-inherited-page'));
+    await mount();
+    expect(readFrozenPrefix).toHaveBeenCalledTimes(1);
+    await act(async () => store.setState({ machines: { machine: { id: 'machine', metadataVersion: 2 } } }));
+    expect(readFrozenPrefix).toHaveBeenCalledTimes(1);
+    expect(latest.olderError).toBe('session.continueHistoryError');
 });

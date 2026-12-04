@@ -59,6 +59,23 @@ export function useContinuationHistory(currentId: string) {
     const currentFrozen = portableFork && frozen?.ownerId === oldestId && frozen.snapshotId === snapshotId
         && frozen.sha256 === oldestMetadata?.portableContext?.sha256 && frozen.identity === identity
         && frozen.encryption === sync.encryption ? frozen : null;
+    // Restored session pages can be readable before machines and the socket
+    // hydrate. Machine publication follows initializeMachines; subscribe to
+    // those real events instead of attempting RPC against an empty key map.
+    const machineId = oldestMetadata?.machineId ?? '';
+    const [machine, machinesStatus, socketStatus] = storage(useShallow(state => [
+        state.machines[machineId], state.machinesStatus, state.socketStatus,
+    ] as const));
+    const machineReady = Boolean(machine && sync.encryption?.getMachineEncryption(machineId));
+    const frozenRpcReady = machineReady && socketStatus === 'connected';
+    const waitingForFrozenRpc = !frozenRpcReady && machinesStatus !== 'error' && socketStatus !== 'error'
+        && (machinesStatus === 'loading' || socketStatus === 'connecting' || socketStatus === 'disconnected');
+    const wasFrozenRpcReady = React.useRef(frozenRpcReady);
+    React.useEffect(() => {
+        const recovered = !wasFrozenRpcReady.current && frozenRpcReady;
+        wasFrozenRpcReady.current = frozenRpcReady;
+        if (recovered && portableFork && !currentFrozen) setError(null);
+    }, [frozenRpcReady, portableFork, currentFrozen]);
     if (currentFrozen && !prefixCleared && oldest?.isLoaded && !oldest.hasMoreOlder) {
         const messages = frozenMessages(currentFrozen, oldestSession?.createdAt ?? 0);
         const key = `frozen:${oldestId}:${currentFrozen.snapshotId}`;
@@ -98,6 +115,8 @@ export function useContinuationHistory(currentId: string) {
                 setFrozen({ ...currentFrozen, count: Math.min(currentFrozen.items.length, currentFrozen.count + FROZEN_PAGE_SIZE) });
                 return;
             }
+            if (waitingForFrozenRpc) return;
+            if (!frozenRpcReady) throw new Error('unreadable');
             const machineId = oldestMetadata.machineId, path = oldestMetadata.path, encryption = sync.encryption;
             const assertCurrent = () => {
                 const metadata = storage.getState().sessions[oldestId]?.metadata;
@@ -130,8 +149,8 @@ export function useContinuationHistory(currentId: string) {
     });
     // An empty fresh session still immediately shows the saved conversation.
     React.useEffect(() => {
-        if (!loading && ids.length === 1 && oldest?.isLoaded && !oldest.hasMoreOlder && parentId && !error && !prefixCleared && (!portableFork || !currentFrozen)) void loadOlder();
-    }, [currentId, oldest?.isLoaded, oldest?.hasMoreOlder, parentId, identity, snapshotId, prefixCleared, ids.length, error, loading]);
+        if (!loading && ids.length === 1 && oldest?.isLoaded && !oldest.hasMoreOlder && parentId && !error && !prefixCleared && (!portableFork || (!currentFrozen && !waitingForFrozenRpc))) void loadOlder();
+    }, [currentId, oldest?.isLoaded, oldest?.hasMoreOlder, parentId, identity, snapshotId, prefixCleared, ids.length, error, loading, frozenRpcReady, waitingForFrozenRpc]);
     const loadNewer = (viewport?: HistoryViewportReader) => run(async () => { await sync.loadNewerMessages(newestId, viewport); });
     const jumpLatest = () => run(async isCurrent => {
         await sync.jumpToLatestMessages(currentId);
@@ -144,7 +163,9 @@ export function useContinuationHistory(currentId: string) {
         isAtLatest: newestId === currentId && newest?.isAtLatest !== false,
         olderCursor: `${oldestId}:${sync.getHistoryBoundarySeq(oldestId, 'older') ?? ''}:${currentFrozen?.count ?? ''}`,
         newerCursor: `${newestId}:${sync.getHistoryBoundarySeq(newestId, 'newer') ?? ''}`,
-        loading, olderRetryable, olderError: error ?? oldest?.olderError ?? null,
+        loading: loading || Boolean(portableFork && !currentFrozen && !prefixCleared && parentId
+            && oldest?.isLoaded && !oldest.hasMoreOlder && waitingForFrozenRpc),
+        olderRetryable, olderError: error ?? oldest?.olderError ?? null,
         olderErrorMessage: error ?? (oldest?.olderError ? t('session.continueHistoryError') : null),
         newerError: newest?.newerError ?? null,
     };
