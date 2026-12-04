@@ -131,6 +131,66 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(screen.toast.message, "Something broke.")
     }
 
+    /// Happy Cloud's waitlist: a server made, then asked with its token
+    /// (`GET /v0/server/access`), says waitlisted: nothing is signed in,
+    /// and its screen takes Create's place, with ⋯. It stays while the
+    /// server says waitlisted, asked again on Check again and every so
+    /// often while it is up; once the server says active Connecting takes
+    /// its place by itself. Connecting finding it banned shows the banned
+    /// screen, with Back to servers alone.
+    func testAWaitlistedServerShowsItsScreenUntilItIsLetIn() async throws {
+        let interval = CloudServerAccessViewController.pollInterval
+        CloudServerAccessViewController.pollInterval = .milliseconds(50)
+        defer { CloudServerAccessViewController.pollInterval = interval }
+        let origin = HappyCloud.server(named: "happy")
+        let serverToken = token(for: origin + "/")
+        let http = CloudHTTP()
+        await http.answer("POST /v1/servers", 201, #"{"server":{"id":"s1","name":"happy","url":"\#(origin)/","role":"owner"}}"#)
+        await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(serverToken)","token_type":"Bearer","expires_in":3600}"#)
+        await http.answer("GET /v0/server/access", 200, #"{"access":"waitlisted"}"#)
+        let account = CloudAccount.preview(token: "account", http: http)
+        let navigation = UINavigationController(rootViewController: UIViewController())
+        let create = CloudCreateViewController(context: context(), account: account)
+        navigation.pushViewController(create, animated: false)
+        show(navigation)
+        create.field.text.text = "happy"
+        create.primary.tapped()
+        await settle { navigation.topViewController is CloudServerAccessViewController && navigation.transitionCoordinator == nil }
+        let screen = try XCTUnwrap(navigation.topViewController as? CloudServerAccessViewController, "\(navigation.viewControllers)")
+        XCTAssertEqual(screen.access, .waitlisted)
+        XCTAssertEqual(screen.titleLabel.string, "You’re on the waitlist")
+        XCTAssertEqual(screen.bodyLabel.string, "We’ll let you in as soon as there’s room. Check back soon.")
+        XCTAssertEqual(screen.primary.title, "Check again")
+        XCTAssertEqual(screen.secondary?.title, Strings.CloudConnect.backToServers)
+        XCTAssertEqual(screen.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "cloud-access-more")
+        let asked = await http.requests.first { $0.url.path == "/v0/server/access" }
+        XCTAssertEqual(asked?.url.absoluteString, origin + "/v0/server/access")
+        XCTAssertEqual(asked?.headers["Authorization"], "Bearer \(serverToken)")
+        let signedIn = await http.requests.contains { $0.url.path == "/v0/authentication" }
+        XCTAssertFalse(signedIn, "a waitlisted server was signed in to")
+        OnboardingFlow.created = []
+        OnboardingFlow.serverPictures = [:]
+
+        await screen.checkAgain()
+        try? await Task.sleep(for: .milliseconds(150))
+        XCTAssertTrue(navigation.topViewController === screen, "still waitlisted, yet the screen went")
+        let polled = await http.requests.filter { $0.url.path == "/v0/server/access" }.count
+        XCTAssertGreaterThan(polled, 2, "not asked again while it was up")
+
+        // Let in: Connecting, by itself. It finds the server banned meanwhile.
+        await http.answer("GET /v0/server/access", 200, #"{"access":"active"}"#)
+        await settle { navigation.topViewController is CloudConnectingViewController }
+        XCTAssertTrue(navigation.topViewController is CloudConnectingViewController, "let in, yet no Connecting")
+        await http.answer("GET /v0/server/access", 200, #"{"access":"banned"}"#)
+        await settle { (navigation.topViewController as? CloudServerAccessViewController)?.access == .banned && navigation.transitionCoordinator == nil }
+        let banned = try XCTUnwrap(navigation.topViewController as? CloudServerAccessViewController, "\(navigation.viewControllers)")
+        XCTAssertEqual(banned.access, .banned)
+        XCTAssertEqual(banned.titleLabel.string, "This server is unavailable")
+        XCTAssertEqual(banned.bodyLabel.string, "This Happy Cloud server has been suspended. Contact support if you think this is a mistake.")
+        XCTAssertEqual(banned.primary.title, Strings.CloudConnect.backToServers)
+        XCTAssertNil(banned.secondary)
+    }
+
     /// A member a cloud server has no profile for (`userId` null) gets
     /// Create your profile, offered Apple's name from this sign-in, else
     /// the server's suggestion; what they give is saved as their name,

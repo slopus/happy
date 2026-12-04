@@ -38,6 +38,11 @@ public final class AppCoordinator {
     private var linkRequests: NSObjectProtocol?
     /// What an instance link opens once its connection is home.
     private var instanceTarget: (connection: String, link: HappyLink)?
+    /// The Happy Cloud server on screen that turned its account away, and
+    /// its screen over home while it is up (`showServerAccess`).
+    private struct Refusal: Equatable { let id: String; let access: CloudServer.Access }
+    private var shownRefusal: Refusal?
+    private weak var accessScreen: UIViewController?
     /// The session a tapped notification named, until a signed-in home can
     /// open it.
     private var notificationSessionID: String?
@@ -348,12 +353,54 @@ public final class AppCoordinator {
         let agentConnectionID = context.account.agentConnections.activeID
         // A call is bound to the connection on screen, else to the signed-in Happy account.
         CallController.shared.connectionDidChange(to: agentConnectionID ?? session.map(CallController.binding))
+        showServerAccess()
         if let shownSession, shownSession == identity, shownServerConfirmationID == pending?.id, shownAgentConnectionID == agentConnectionID { return }
         let animated = shownSession != nil
         shownSession = .some(identity)
         shownServerConfirmationID = pending?.id
         shownAgentConnectionID = agentConnectionID
         requestRoot(session: session, pending: pending, animated: animated)
+    }
+
+    /// The Happy Cloud server on screen turned its account away, waitlisted
+    /// or banned (`AgentConnections.refusals`): its screen over home, the
+    /// one joining shows, asked again (`AgentConnections.access`) until it
+    /// lets the account in, which puts it away and connects. Back to
+    /// servers puts it away for Happy Cloud's servers, until the server
+    /// says something else; another account on screen puts it away too.
+    /// The account stays signed in throughout.
+    private func showServerAccess() {
+        let connections = context.account.agentConnections
+        let refusal = connections.activeID.flatMap { id in
+            connections.signedOut(id) ? nil : connections.refusals[id].map { Refusal(id: id, access: $0) }
+        }
+        guard refusal != shownRefusal else { return }
+        shownRefusal = refusal
+        let present = { [weak self] in
+            guard let self, let refusal, self.shownRefusal == refusal else { return }
+            let screen = CloudServerAccessViewController(context: context, access: refusal.access, check: {
+                try await connections.access(refusal.id)
+            }, answered: { [weak self] _, _ in
+                self?.showServerAccess()
+            }, back: { [weak self] screen in
+                screen.navigationController?.dismiss(animated: true) {
+                    guard let self, let top = self.shell.topViewController else { return }
+                    AccountAdding.connectToCloud(context: self.context, from: top)
+                }
+            })
+            let navigation = CloudAccessNavigationController(rootViewController: screen)
+            navigation.modalPresentationStyle = .fullScreen
+            accessScreen = navigation
+            var host: UIViewController = shell
+            while let next = host.presentedViewController, !next.isBeingDismissed { host = next }
+            host.present(navigation, animated: true)
+        }
+        if let shown = accessScreen, shown.presentingViewController != nil {
+            accessScreen = nil
+            shown.dismiss(animated: true) { present() }
+        } else {
+            present()
+        }
     }
 
     /// The account's root in the account's language (text/index.ts at

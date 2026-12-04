@@ -416,6 +416,30 @@ split contract (v1, frozen 2026-11-15).
   as after any sign-in, the server is asked who signed in, its
   installation is recorded, and the connection is added. The session's
   token goes only to the API.
+- **The waitlist.** With that token, before anything is signed in, the
+  server is asked whether the account may use it:
+  `GET https://<name>.<base>/v0/server/access` answers `{ access:
+  "active" | "waitlisted" | "banned" }` (`CloudAccount.admission`,
+  `CloudServer.Access.ask`). A `401` gets a new token from the API and
+  asks once more; a `404` is a server from before the waitlist, active;
+  `403 forbidden` (not a member) is an error; a word the app doesn't know
+  is waitlisted. Active connects as above. Waitlisted shows "You're on
+  the waitlist" in the step's place (`CloudServerAccessViewController`),
+  asked again every 30 seconds while it is on screen with the app in
+  front, when the app comes back and on Check again, and Connecting
+  takes its place once it says active; banned shows "This server is
+  unavailable". Both have Back to servers and ⋯ with Get help. Once
+  signed in, any route of the server (the event stream too) may answer
+  `403 { code: "server_waitlisted" | "server_banned" }`:
+  `SignedInTransport` tells `AgentConnections.refusals` and passes the
+  refusal on as an ordinary error, nothing refreshed or signed out, and
+  the app shows the same screen over that server's home
+  (`AppCoordinator.showServerAccess`), asked with the server's own bearer
+  (`AgentConnections.access`) until it says active, which puts it away
+  and connects at once. `CloudServerAccessTests`,
+  `SignedInTransportTests.testHappyCloudsWaitlistIsToldNotSignedOut`,
+  `AgentConnectionsTests.testAWaitlistedServerIsHeldUntilItSaysActive`,
+  `CloudScreensTests.testAWaitlistedServerShowsItsScreenUntilItIsLetIn`.
 - **Your name.** A member the server has no profile for yet
   (`GET /v0/authentication` with `userId: null`) is asked "What's your
   name?" before the connection is added. The field is prefilled with the

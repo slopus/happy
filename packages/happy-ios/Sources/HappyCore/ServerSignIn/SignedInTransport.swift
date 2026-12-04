@@ -16,7 +16,11 @@ import HappyWire
 ///   edge may enforce SSO. Happy Cloud's edge enforces none: there it is
 ///   a deploy or the network, refreshed and repeated once, then a `503`;
 /// - a refresh the authorization server refuses needs signing in, on any
-///   server. On Happy Cloud it is the only thing that does.
+///   server. On Happy Cloud it is the only thing that does;
+/// - Happy Cloud's `403` `server_waitlisted` or `server_banned` (a server
+///   not open to the account yet, or closed) is told to `refused` and
+///   reaches callers as it is, an ordinary error: nothing is refreshed or
+///   signed out.
 ///
 /// Once signing in is needed, the server is marked so and every caller
 /// sees a plain `401`, which they already take as "this account can't get
@@ -32,15 +36,18 @@ public final class SignedInTransport: SelfMeteringTransport {
     let discover: @Sendable (String) async throws -> AuthenticationDiscovery
     /// Happy Cloud: only the accounts service refusing a refresh signs out.
     let cloud: Bool
+    /// Happy Cloud said the server isn't open to the account (`CloudServer.Access`).
+    let refused: @Sendable (CloudServer.Access) -> Void
 
-    public init(base: any AgentTransport, authorization: ServerAuthorization, cloud: Bool = false, discover: @escaping @Sendable (String) async throws -> AuthenticationDiscovery) {
-        self.base = base; self.authorization = authorization; self.cloud = cloud; self.discover = discover
+    public init(base: any AgentTransport, authorization: ServerAuthorization, cloud: Bool = false, refused: @escaping @Sendable (CloudServer.Access) -> Void = { _ in },
+                discover: @escaping @Sendable (String) async throws -> AuthenticationDiscovery) {
+        self.base = base; self.authorization = authorization; self.cloud = cloud; self.refused = refused; self.discover = discover
     }
 
     /// The server at `origin`, its discovery asked over HTTPS.
-    public convenience init(base: any AgentTransport, authorization: ServerAuthorization, origin: String) {
+    public convenience init(base: any AgentTransport, authorization: ServerAuthorization, origin: String, refused: @escaping @Sendable (CloudServer.Access) -> Void = { _ in }) {
         let discovery = ServerDiscovery()
-        self.init(base: base, authorization: authorization, cloud: HappyCloud.isCloud(origin)) { token in
+        self.init(base: base, authorization: authorization, cloud: HappyCloud.isCloud(origin), refused: refused) { token in
             guard let origin = try? AgentOrigin(origin) else { throw ServerSignInError.invalidURL }
             return try await discovery.discover(origin, token: token)
         }
@@ -71,6 +78,10 @@ public final class SignedInTransport: SelfMeteringTransport {
     /// nil when `response` stands, or what callers see instead. `again`:
     /// it already was repeated once.
     private func retry(_ status: Int, contentType: String?, body: Data, token: String, again: Bool = false) async throws -> Outcome? {
+        if cloud, let access = CloudServer.Access(status: status, body: body) {
+            refused(access)
+            return nil
+        }
         guard SignInRequired.check(status: status, contentType: contentType, body: body) else { return nil }
         if status == 401, SignInRequired.isHappyError(contentType: contentType, body: body) {
             let who: AuthenticationDiscovery

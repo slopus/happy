@@ -287,6 +287,40 @@ final class AgentConnectionsTests: XCTestCase {
         XCTAssertFalse(relaunched.signedOut(team.id), "a team's own server refreshes wherever it says")
     }
 
+    /// A Happy Cloud server that turned its account away is held as that
+    /// (`refusals`), told once, signed in all the while; asking it again
+    /// with its bearer holds what it says now, and active lets it in.
+    func testAWaitlistedServerIsHeldUntilItSaysActive() async throws {
+        let manager = AgentConnections(credentials: InMemoryAgentConnectionCredentialStore(), directory: nil, makeTransport: { _ in IdentityTransport() })
+        await manager.setForeground(false)
+        let origin = HappyCloud.server(named: "acme")
+        let http = AccessHTTP()
+        manager.tokens = OAuthTokenClient(http: http)
+        let record = ServerSignInRecord(method: HappyCloud.method(server: origin), grant: OAuthGrant(refreshToken: "r", refreshUrl: HappyCloud.api + "/token", clientId: "happy"), userId: "u1")
+        let server = try await manager.addServer(try AgentOrigin(origin), signIn: record, access: OAuthAccess(token: "a", expiresAt: nil), name: "Acme")
+        var changes = 0
+        manager.onChange = { changes += 1 }
+        manager.refused(server.id, .waitlisted)
+        manager.refused(server.id, .waitlisted)
+        XCTAssertEqual(manager.refusals, [server.id: .waitlisted])
+        XCTAssertEqual(changes, 1)
+        XCTAssertFalse(manager.signedOut(server.id))
+
+        await http.answer(#"{"access":"banned"}"#)
+        let banned = try await manager.access(server.id)
+        XCTAssertEqual(banned, .banned)
+        XCTAssertEqual(manager.refusals, [server.id: .banned])
+        await http.answer(#"{"access":"active"}"#)
+        let active = try await manager.access(server.id)
+        XCTAssertEqual(active, .active)
+        XCTAssertTrue(manager.refusals.isEmpty)
+        let sent = await http.requests
+        XCTAssertEqual(sent.map(\.url.absoluteString), [origin + "/v0/server/access", origin + "/v0/server/access"])
+        XCTAssertEqual(sent.first?.headers["Authorization"], "Bearer a")
+        XCTAssertFalse(manager.signedOut(server.id))
+        XCTAssertNotNil(manager.credential(for: server.id)?.signIn?.grant.refreshToken)
+    }
+
     /// A Happy Cloud server wears the placeholder its name picks, as
     /// desktop's rail draws `@acme`; another server is picked by its origin.
     func testACloudServerIsPickedByItsName() async throws {
@@ -594,6 +628,17 @@ final class AgentConnectionsTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(60))
         let removed = await transport.paths().count
         XCTAssertEqual(removed, count)
+    }
+}
+
+/// A Happy Cloud server's `/v0/server/access`, answering what it was told.
+private actor AccessHTTP: HTTPTransport {
+    var requests: [HTTPRequest] = []
+    private var body = #"{"access":"waitlisted"}"#
+    func answer(_ body: String) { self.body = body }
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        requests.append(request)
+        return HTTPResponse(status: 200, body: Data(body.utf8))
     }
 }
 

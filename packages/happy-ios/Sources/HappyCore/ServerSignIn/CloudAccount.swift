@@ -357,6 +357,19 @@ public actor CloudAccount {
         return try tokens.accept(response.body, previous: grant, typed: false)
     }
 
+    /// Whether the account may use `server`, asked with a token for it
+    /// (`serverToken`; `CloudServer.Access.ask`), and that token, which
+    /// signs in to an active one. A token the server refuses is replaced
+    /// once.
+    public func admission(to server: CloudServer) async throws -> (access: CloudServer.Access, token: (OAuthAccess, OAuthGrant)) {
+        guard let origin = server.origin else { throw CloudAccountError.invalidResponse }
+        for _ in 0..<2 {
+            let token = try await serverToken(for: server)
+            if let access = try await CloudServer.Access.ask(origin, token: token.0.token, http: http) { return (access, token) }
+        }
+        throw CloudAccountError.refused(status: 401, code: "unauthorized", message: nil)
+    }
+
     private func call<T: Decodable>(_ method: String, _ path: String, body: [String: String]? = nil, as: T.Type) async throws -> T {
         let response = try await send(method, url: URL(string: HappyCloud.api + path)!, body: try body.map { try JSONEncoder().encode($0) })
         guard let value = try? JSONDecoder().decode(T.self, from: response.body) else { throw CloudAccountError.invalidResponse }

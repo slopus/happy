@@ -1091,6 +1091,35 @@ final class SignedInTransportTests: XCTestCase {
         let headers = await stream.headers
         XCTAssertEqual(headers, ["Last-Event-ID": "c1"])
     }
+
+    /// Happy Cloud's 403 for a server not open to the account (waitlisted,
+    /// banned) is told and reaches the caller as it is, from a request and
+    /// from the event stream: nothing is refreshed or asked, nobody is
+    /// signed out.
+    func testHappyCloudsWaitlistIsToldNotSignedOut() async throws {
+        let http = ScriptedHTTP()
+        let daemon = Daemon()
+        let waitlisted = HTTP1Response(status: 403, headers: json, body: Data(#"{"code":"server_waitlisted"}"#.utf8))
+        await daemon.answer("/v0/bots", waitlisted)
+        let auth = authorization(http)
+        let told = Told()
+        let transport = SignedInTransport(base: daemon, authorization: auth, cloud: true, refused: { told.add($0) }) { [who] in await who.discover($0) }
+        let response = try await transport.request(method: "GET", path: "/v0/bots", credential: "", body: nil, headers: [:])
+        XCTAssertEqual(response.status, 403)
+        XCTAssertEqual(response.body, waitlisted.body)
+        let credentials = await daemon.credentials
+        XCTAssertEqual(credentials, ["a1"], "it was repeated")
+        let banned = StreamDaemon(status: 403, headers: json, body: Data(#"{"error":"Suspended","code":"server_banned"}"#.utf8))
+        let streamed = try await SignedInTransport(base: banned, authorization: auth, cloud: true, refused: { told.add($0) }) { [who] in await who.discover($0) }
+            .stream(path: "/v0/events/stream", credential: "", headers: [:])
+        XCTAssertEqual(streamed.status, 403)
+        XCTAssertEqual(told.all, [.waitlisted, .banned])
+        XCTAssertTrue(http.requests.isEmpty, "a token was refreshed")
+        let asked = await who.asked
+        XCTAssertTrue(asked.isEmpty, "discovery was asked")
+        let state = await auth.state
+        XCTAssertEqual(state, .signedIn)
+    }
 }
 
 private actor SavedGrants {
@@ -1518,4 +1547,97 @@ final class CloudInviteTests: XCTestCase {
         XCTAssertFalse("\(CloudInviteLink.invite(invite))".contains(Self.token))
         XCTAssertFalse(String(reflecting: CloudInviteLink.invite(invite)).contains(Self.token))
     }
+}
+
+/// Happy Cloud's waitlist, as a server says it (`CloudServer.Access`):
+/// `GET /v0/server/access` with the server's token, and a `403` from any
+/// other route of it.
+final class CloudServerAccessTests: XCTestCase {
+    private let origin = HappyCloud.server(named: "acme")
+    private var url: String { origin + "/v0/server/access" }
+
+    /// Each word, and one this phone doesn't know, which waits; a server
+    /// from before the waitlist (`404`) is active; a refused token (`401`)
+    /// is renewed by the caller; not a member (`403 forbidden`) is an error.
+    func testTheServerSaysWhetherItIsOpen() async throws {
+        let http = ScriptedHTTP()
+        for (word, access) in [("active", .active), ("waitlisted", .waitlisted), ("banned", .banned), ("frozen", .waitlisted)] as [(String, CloudServer.Access)] {
+            http.json(url, #"{"access":"\#(word)"}"#)
+            let answer = try await CloudServer.Access.ask(origin, token: "t1", http: http)
+            XCTAssertEqual(answer, access, word)
+        }
+        XCTAssertEqual(http.requests.last?.method, "GET")
+        XCTAssertEqual(http.requests.last?.headers["Authorization"], "Bearer t1")
+        http.json(url, status: 404, #"{"code":"not_found","error":"Not found"}"#)
+        let older = try await CloudServer.Access.ask(origin + "/", token: "t1", http: http)
+        XCTAssertEqual(older, .active)
+        XCTAssertEqual(http.requests.last?.url.absoluteString, url)
+        http.json(url, status: 401, #"{"code":"unauthorized","error":"Unauthorized"}"#)
+        let refused = try await CloudServer.Access.ask(origin, token: "t1", http: http)
+        XCTAssertNil(refused)
+        http.json(url, status: 403, #"{"code":"forbidden","error":"Not a member"}"#)
+        await XCTAssertThrowsAsync(try await CloudServer.Access.ask(origin, token: "t1", http: http)) {
+            XCTAssertEqual($0 as? CloudAccountError, .refused(status: 403, code: "forbidden", message: "Not a member"))
+        }
+        http.json(url, #"{"state":"active"}"#)
+        await XCTAssertThrowsAsync(try await CloudServer.Access.ask(origin, token: "t1", http: http)) {
+            XCTAssertEqual($0 as? CloudAccountError, .invalidResponse)
+        }
+    }
+
+    /// Any route's `403` codes for a server not open to the account; any
+    /// other refusal is none.
+    func testRefusalsAreRoutedToTheirState() {
+        func access(_ status: Int, _ body: String) -> CloudServer.Access? { CloudServer.Access(status: status, body: Data(body.utf8)) }
+        XCTAssertEqual(access(403, #"{"code":"server_waitlisted"}"#), .waitlisted)
+        XCTAssertEqual(access(403, #"{"error":"Suspended","code":"server_banned"}"#), .banned)
+        XCTAssertNil(access(403, #"{"code":"forbidden","error":"Forbidden"}"#))
+        XCTAssertNil(access(401, #"{"code":"server_waitlisted"}"#))
+        XCTAssertNil(access(403, "<html>Forbidden</html>"))
+    }
+
+    /// Joining asks with a token for the server, and keeps the token that
+    /// was answered; a token the server refuses is replaced once, and
+    /// refused twice is an error, not the waitlist.
+    func testAdmissionAsksWithTheServersToken() async throws {
+        let api = HappyCloud.api
+        let http = ScriptedHTTP()
+        let account = CloudAccount.preview(token: "pass", http: http)
+        let server = CloudServer(id: "s1", name: "acme", url: origin + "/", role: .owner)
+        let first = jwt("srv1", aud: origin + "/"), second = jwt("srv2", aud: origin + "/")
+        let issued = Issued()
+        http.on(api + "/v1/servers/s1/token") { _ in
+            let token = issued.next() == 1 ? first : second
+            return HTTPResponse(status: 200, body: Data(#"{"access_token":"\#(token)","refresh_token":"sr","expires_in":900}"#.utf8))
+        }
+        http.on(url) { request in
+            request.headers["Authorization"] == "Bearer \(first)"
+                ? HTTPResponse(status: 401, body: Data(#"{"code":"unauthorized","error":"Unauthorized"}"#.utf8))
+                : HTTPResponse(status: 200, body: Data(#"{"access":"waitlisted"}"#.utf8))
+        }
+        let admission = try await account.admission(to: server)
+        XCTAssertEqual(admission.access, .waitlisted)
+        XCTAssertEqual(admission.token.0.token, second)
+        XCTAssertEqual(http.requests.map { "\($0.method) \($0.url.path)" },
+                       ["POST /v1/servers/s1/token", "GET /v0/server/access", "POST /v1/servers/s1/token", "GET /v0/server/access"])
+        http.json(url, status: 401, #"{"code":"unauthorized","error":"Unauthorized"}"#)
+        await XCTAssertThrowsAsync(try await account.admission(to: server)) {
+            XCTAssertEqual($0 as? CloudAccountError, .refused(status: 401, code: "unauthorized", message: nil))
+        }
+    }
+}
+
+/// Tokens handed out so far.
+private final class Issued: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func next() -> Int { lock.withLock { count += 1; return count } }
+}
+
+/// What a transport was told of a server's access, in order.
+private final class Told: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [CloudServer.Access] = []
+    func add(_ value: CloudServer.Access) { lock.withLock { values.append(value) } }
+    var all: [CloudServer.Access] { lock.withLock { values } }
 }

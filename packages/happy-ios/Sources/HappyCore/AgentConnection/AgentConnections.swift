@@ -91,7 +91,50 @@ public final class AgentConnections {
         if let startup { make = { credentials in startup.take(credentials) ?? base(credentials) } } else { make = base }
         guard credential.signIn != nil else { return make }
         let authorization = authorization(credential, for: id), origin = credential.publicUrl ?? ""
-        return { SignedInTransport(base: make($0), authorization: authorization, origin: origin) }
+        let refused: @Sendable (CloudServer.Access) -> Void = { [weak self] access in
+            Task { @MainActor in self?.refused(id, access) }
+        }
+        return { SignedInTransport(base: make($0), authorization: authorization, origin: origin, refused: refused) }
+    }
+
+    /// Happy Cloud servers that turned their account away, waitlisted or
+    /// banned, by ID: said by any of their routes' `403`s, until asking
+    /// (`access`) finds one active. Signed in all the while; the app shows
+    /// the server's screen over its home.
+    public private(set) var refusals: [String: CloudServer.Access] = [:]
+
+    func refused(_ id: String, _ access: CloudServer.Access) {
+        guard credentials[id]?.signIn != nil, !hidden.contains(id), refusals[id] != access else { return }
+        refusals[id] = access
+        onChange?()
+    }
+
+    /// Asks the server `id` whether its account may use it
+    /// (`CloudServer.Access.ask`) with its bearer, renewed once when
+    /// refused. Active lets it in again: its refusal goes and its engine
+    /// connects at once; otherwise its refusal is what it said.
+    public func access(_ id: String) async throws -> CloudServer.Access {
+        guard let credential = credentials[id], credential.signIn != nil, let origin = credential.publicUrl else { throw ServerSignInError.rejected }
+        let authorization = authorization(credential, for: id)
+        var token = try await authorization.bearer()
+        var answer = try await CloudServer.Access.ask(origin, token: token, http: tokens.http)
+        if answer == nil {
+            switch await authorization.renew(after: token) {
+            case .token(let next): token = next
+            case .signIn: throw ServerSignInError.rejected
+            case .failed(let error): throw error
+            }
+            answer = try await CloudServer.Access.ask(origin, token: token, http: tokens.http)
+        }
+        guard let access = answer else { throw ServerSignInError.rejected }
+        if access == .active {
+            guard refusals.removeValue(forKey: id) != nil else { return access }
+            onChange?()
+            if let engine = engines[id] { await engine.reconnect() }
+        } else {
+            refused(id, access)
+        }
+        return access
     }
 
     /// `id`'s bearer: created from its saved grant, with no access token
@@ -320,6 +363,8 @@ public final class AgentConnections {
         await stop(id)
         try await storage.add(account, credentials: value, select: select)
         credentials[id] = value
+        // Signed in again: a refusal comes back with the server's next 403.
+        refusals[id] = nil
         if let existing = authorizations[id] { await existing.replace(access: access, grant: signIn.grant) }
         else { _ = authorization(value, for: id, access: access) }
         accounts.removeAll { $0.id == id }; accounts.append(account)
@@ -385,7 +430,7 @@ public final class AgentConnections {
         }
         do { try await storage.remove(id) }
         catch { startConnections(); throw error }
-        revokeIfCloud(credentials.removeValue(forKey: id)); accounts.removeAll { $0.id == id }; meters.removeValue(forKey: id)
+        revokeIfCloud(credentials.removeValue(forKey: id)); accounts.removeAll { $0.id == id }; meters.removeValue(forKey: id); refusals[id] = nil
         // What V2 kept to open on it offline goes with it.
         OfflineFile.remove(id)
         if activeID == id { activeID = nil }
@@ -427,6 +472,7 @@ public final class AgentConnections {
         job?.cancel()
         let engine = engines.removeValue(forKey: id)
         revokeIfCloud(credentials.removeValue(forKey: id), after: farewell)
+        refusals[id] = nil
         if let endpoint = endpoints.removeValue(forKey: id) { Task { await farewell?.value; await endpoint.retire() } }
         if let authorization = authorizations.removeValue(forKey: id) { Task { await farewell?.value; await authorization.signInRequired() } }
         meters.removeValue(forKey: id)

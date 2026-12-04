@@ -296,13 +296,20 @@ enum CloudScreens {
     /// answers (its flow closed, or another link took its place), the
     /// server is still kept but nothing opens over what the person is
     /// looking at now.
+    ///
+    /// The server is asked first whether the account may use it, with the
+    /// token (`CloudAccount.admission`): one that isn't open to it yet,
+    /// waitlisted or banned, throws `Unavailable` and nothing is signed
+    /// in; the caller shows its screen (`CloudServerAccessViewController`).
     static func join(_ server: CloudServer, account: CloudAccount, context: AppContext, on controller: UIViewController, open: Bool,
                      makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }) async throws -> (id: String, opened: Bool) {
         guard let origin = server.origin else { throw ServerSignInError.invalidURL }
         let flow = try makeFlow(origin)
         let handle = HappyCloud.handle(server.name)
         let signedIn = try await inTime(handle) {
-            let (access, grant) = try await account.serverToken(for: server)
+            let admission = try await account.admission(to: server)
+            guard admission.access == .active else { throw Unavailable(access: admission.access, server: server) }
+            let (access, grant) = admission.token
             return try await flow.signedIn(access: access, grant: grant, installation: .recorded)
         }
         OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
@@ -416,6 +423,7 @@ enum CloudScreens {
     static func problem(_ error: any Error) -> String {
         switch error {
         case is NameNeeded: Strings.ServerSignIn.nameNeeded
+        case let error as Unavailable: error.access == .banned ? Strings.HappyCloud.bannedTitle : Strings.HappyCloud.waitlistedTitle
         case let error as TimedOut: Strings.CloudConnect.timedOut(error.server)
         case let error as CloudAccountError: Strings.HappyCloud.failure(error)
         // Happy Cloud's API out of reach, or its session's refresh: the
@@ -1806,6 +1814,8 @@ final class CloudServersViewController: CloudStageViewController {
                 CloudScreens.signedOut(context: context, from: self)
             } catch is CloudScreens.NameNeeded where !open {
                 // Back from the optional join attempt leaves this row ready to retry.
+            } catch let unavailable as CloudScreens.Unavailable {
+                CloudServerAccessViewController.replace(self, context: context, account: account, unavailable: unavailable)
             } catch {
                 warn(CloudScreens.problem(error))
             }
@@ -2068,6 +2078,9 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
             CloudScreens.finish(from: self, opened: id != before)
         } catch CloudAccountError.signInRequired {
             CloudScreens.signedOut(context: context, from: self)
+        } catch let unavailable as CloudScreens.Unavailable {
+            // Made, on the waitlist (or closed): its screen in this one's place.
+            CloudServerAccessViewController.replace(self, context: context, account: account, unavailable: unavailable)
         } catch {
             // Made, but not signed in to: Your servers says why, with its Join.
             guard let navigation = navigationController,
@@ -2171,6 +2184,9 @@ final class CloudConnectingViewController: CloudStageViewController {
             CloudScreens.finish(from: self, opened: id != before)
         } catch CloudAccountError.signInRequired {
             CloudScreens.signedOut(context: context, from: self)
+        } catch let unavailable as CloudScreens.Unavailable {
+            guard CloudScreens.isCurrent(self) else { return }
+            CloudServerAccessViewController.replace(self, context: context, account: account, unavailable: unavailable)
         } catch {
             show(problem: CloudScreens.problem(error))
         }
