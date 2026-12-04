@@ -34,6 +34,12 @@ private actor CloudHTTP: HTTPTransport {
     }
 }
 
+/// How often the waitlist asked.
+private actor AsksCounter {
+    var count = 0
+    func add() { count += 1 }
+}
+
 /// A cloud server's daemon: each request kept, each answer by path.
 private actor CloudDaemon: AgentTransport {
     var requests: [(method: String, path: String, body: Data?)] = []
@@ -133,11 +139,12 @@ final class CloudScreensTests: XCTestCase {
 
     /// Happy Cloud's waitlist: a server made, then asked with its token
     /// (`GET /v0/server/access`), says waitlisted: nothing is signed in,
-    /// and its screen takes Create's place, with ⋯. It stays while the
-    /// server says waitlisted, asked again on Check again and every so
-    /// often while it is up; once the server says active Connecting takes
-    /// its place by itself. Connecting finding it banned shows the banned
-    /// screen, with Back to servers alone.
+    /// and its screen takes Create's place, with ⋯ and Back to servers
+    /// alone (no button asks again). It stays while the server says
+    /// waitlisted, asked again every so often while it is up and when the
+    /// app comes back; once the server says active Connecting takes its
+    /// place by itself. Connecting finding it banned shows the banned
+    /// screen.
     func testAWaitlistedServerShowsItsScreenUntilItIsLetIn() async throws {
         let interval = CloudServerAccessViewController.pollInterval
         CloudServerAccessViewController.pollInterval = .milliseconds(50)
@@ -160,8 +167,8 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(screen.access, .waitlisted)
         XCTAssertEqual(screen.titleLabel.string, "You’re on the waitlist")
         XCTAssertEqual(screen.bodyLabel.string, "We’ll let you in as soon as there’s room. Check back soon.")
-        XCTAssertEqual(screen.primary.title, "Check again")
-        XCTAssertEqual(screen.secondary?.title, Strings.CloudConnect.backToServers)
+        XCTAssertEqual(screen.primary.title, Strings.CloudConnect.backToServers)
+        XCTAssertNil(screen.secondary)
         XCTAssertEqual(screen.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "cloud-access-more")
         let asked = await http.requests.first { $0.url.path == "/v0/server/access" }
         XCTAssertEqual(asked?.url.absoluteString, origin + "/v0/server/access")
@@ -171,7 +178,6 @@ final class CloudScreensTests: XCTestCase {
         OnboardingFlow.created = []
         OnboardingFlow.serverPictures = [:]
 
-        await screen.checkAgain()
         try? await Task.sleep(for: .milliseconds(150))
         XCTAssertTrue(navigation.topViewController === screen, "still waitlisted, yet the screen went")
         let polled = await http.requests.filter { $0.url.path == "/v0/server/access" }.count
@@ -189,6 +195,40 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(banned.bodyLabel.string, "This Happy Cloud server has been suspended. Contact support if you think this is a mistake.")
         XCTAssertEqual(banned.primary.title, Strings.CloudConnect.backToServers)
         XCTAssertNil(banned.secondary)
+    }
+
+    /// The waitlist asks at once when the app comes back, not at its next
+    /// turn, and every 15 seconds otherwise; the banned screen never asks.
+    func testTheWaitlistAsksAtOnceWhenTheAppComesBack() async throws {
+        XCTAssertEqual(CloudServerAccessViewController.pollInterval, .seconds(15))
+        let asks = AsksCounter()
+        let screen = CloudServerAccessViewController(context: context(), access: .waitlisted, check: {
+            await asks.add()
+            return .waitlisted
+        }, answered: { _, _ in XCTFail("the same answer went on") }, back: { _ in })
+        let navigation = UINavigationController(rootViewController: screen)
+        show(navigation)
+        await settle { navigation.transitionCoordinator == nil && screen.view.window != nil }
+        var count = await asks.count
+        XCTAssertEqual(count, 0, "asked before its first turn")
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        await settle { await asks.count == 1 }
+        count = await asks.count
+        XCTAssertEqual(count, 1, "not asked when the app came back")
+        XCTAssertTrue(navigation.topViewController === screen)
+
+        let banned = CloudServerAccessViewController(context: context(), access: .banned, check: {
+            await asks.add()
+            return .banned
+        }, answered: { _, _ in }, back: { _ in })
+        navigation.setViewControllers([banned], animated: false)
+        await settle { banned.view.window != nil }
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        try? await Task.sleep(for: .milliseconds(100))
+        count = await asks.count
+        XCTAssertEqual(count, 1, "the banned screen asked")
+        XCTAssertNil(banned.secondary)
+        XCTAssertEqual(banned.primary.title, Strings.CloudConnect.backToServers)
     }
 
     /// A member a cloud server has no profile for (`userId` null) gets

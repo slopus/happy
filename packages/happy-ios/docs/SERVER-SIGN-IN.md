@@ -425,10 +425,10 @@ split contract (v1, frozen 2026-11-15).
   `403 forbidden` (not a member) is an error; a word the app doesn't know
   is waitlisted. Active connects as above. Waitlisted shows "You're on
   the waitlist" in the step's place (`CloudServerAccessViewController`),
-  asked again every 30 seconds while it is on screen with the app in
-  front, when the app comes back and on Check again, and Connecting
+  asked again every 15 seconds while it is on screen with the app in
+  front and at once when the app comes back (no button asks), and Connecting
   takes its place once it says active; banned shows "This server is
-  unavailable". Both have Back to servers and ⋯ with Get help. Once
+  unavailable". Both have only Back to servers, and ⋯ with Get help. Once
   signed in, any route of the server (the event stream too) may answer
   `403 { code: "server_waitlisted" | "server_banned" }`:
   `SignedInTransport` tells `AgentConnections.refusals` and passes the
