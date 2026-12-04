@@ -9,7 +9,7 @@
     <string name="cloud_role_owner">擁有者</string>
     <string name="cloud_role_member">成員</string>
     <string name="cloud_create">建立你的伺服器</string>
-    <string name="cloud_create_detail">為團隊的新伺服器命名。之後隨時可以請你的助理 Joy 修改。</string>
+    <string name="cloud_create_detail">為團隊的新伺服器命名。之後隨時可以修改。</string>
     <string name="cloud_create_button">建立</string>
     <string name="cloud_create_set_picture">設定伺服器頭像</string>
     <string name="cloud_create_change_picture">更換伺服器頭像</string>
@@ -50,7 +50,7 @@
     <string name="cloud_slide_source_title">私有開源</string>
     <string name="cloud_slide_source_body">我們向特定客戶和安全公司開放 Happy Cloud 的每一行程式碼供審查。</string>
     <string name="cloud_servers_detail">開啟伺服器，或加入你的帳號所在的伺服器。</string>
-    <string name="cloud_create_first_detail">為團隊的第一台伺服器命名。之後隨時可以請你的助理 Joy 修改。</string>
+    <string name="cloud_create_first_detail">為團隊的第一台伺服器命名。之後隨時可以修改。</string>
     <string name="cloud_sign_in_apple">使用 Apple 登入</string>
     <string name="cloud_sign_in_github">使用 GitHub 登入</string>
     <string name="cloud_sign_in_google">使用 Google 帳戶繼續</string>

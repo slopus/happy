@@ -9,7 +9,7 @@
     <string name="cloud_role_owner">オーナー</string>
     <string name="cloud_role_member">メンバー</string>
     <string name="cloud_create">サーバーを作成</string>
-    <string name="cloud_create_detail">チームの新しいサーバーに名前を付けましょう。後からいつでもアシスタントの Joy に変更を頼めます。</string>
+    <string name="cloud_create_detail">チームの新しいサーバーに名前を付けましょう。後からいつでも変更できます。</string>
     <string name="cloud_create_button">作成</string>
     <string name="cloud_create_set_picture">サーバーのアバターを設定</string>
     <string name="cloud_create_change_picture">サーバーのアバターを変更</string>
@@ -50,7 +50,7 @@
     <string name="cloud_slide_source_title">プライベートなオープンソース</string>
     <string name="cloud_slide_source_body">Happy Cloud のすべてのコードを、選ばれたお客様やセキュリティ企業にレビューのため公開しています。</string>
     <string name="cloud_servers_detail">サーバーを開くか、アカウントが登録されているサーバーに参加します。</string>
-    <string name="cloud_create_first_detail">チームの最初のサーバーに名前を付けましょう。後からいつでもアシスタントの Joy に変更を頼めます。</string>
+    <string name="cloud_create_first_detail">チームの最初のサーバーに名前を付けましょう。後からいつでも変更できます。</string>
     <string name="cloud_sign_in_apple">Appleでサインイン</string>
     <string name="cloud_sign_in_github">GitHub でサインイン</string>
     <string name="cloud_sign_in_google">Google で続行</string>

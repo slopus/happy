@@ -1815,7 +1815,7 @@ internal fun CloudProfileScreen(
     val name = field.text
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    // The server's name in bold, then the Joy sentence in the same paragraph (desktop's).
+    // The server's name in bold, then the change-it-later sentence in the same paragraph (desktop's).
     val detail = stringResource(R.string.cloud_profile_detail, server)
     val later = stringResource(R.string.cloud_profile_change_later)
     val body = remember(detail, later, server) {

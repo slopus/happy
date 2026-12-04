@@ -9,7 +9,7 @@
     <string name="cloud_role_owner">Propietario</string>
     <string name="cloud_role_member">Miembro</string>
     <string name="cloud_create">Crea tu servidor</string>
-    <string name="cloud_create_detail">Ponle nombre al nuevo servidor de tu equipo. Siempre puedes pedirle a Joy, tu asistente, que lo cambie más tarde.</string>
+    <string name="cloud_create_detail">Ponle nombre al nuevo servidor de tu equipo. Siempre puedes cambiarlo más tarde.</string>
     <string name="cloud_create_button">Crear</string>
     <string name="cloud_create_set_picture">Establecer avatar del servidor</string>
     <string name="cloud_create_change_picture">Cambiar avatar del servidor</string>
@@ -50,7 +50,7 @@
     <string name="cloud_slide_source_title">Código abierto privado</string>
     <string name="cloud_slide_source_body">Compartimos cada línea de Happy Cloud con clientes seleccionados y empresas de seguridad para que la revisen.</string>
     <string name="cloud_servers_detail">Abre un servidor o únete a uno en el que esté tu cuenta.</string>
-    <string name="cloud_create_first_detail">Ponle nombre al primer servidor de tu equipo. Siempre puedes pedirle a Joy, tu asistente, que lo cambie más tarde.</string>
+    <string name="cloud_create_first_detail">Ponle nombre al primer servidor de tu equipo. Siempre puedes cambiarlo más tarde.</string>
     <string name="cloud_sign_in_apple">Iniciar sesión con Apple</string>
     <string name="cloud_sign_in_github">Iniciar sesión con GitHub</string>
     <string name="cloud_sign_in_google">Continuar con Google</string>

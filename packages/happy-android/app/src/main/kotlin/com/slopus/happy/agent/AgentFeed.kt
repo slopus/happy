@@ -161,12 +161,11 @@ data class AgentFeed(
          * iOS's home (SidebarRows.swift), in the agent's own orders, never
          * by activity, so nothing moves while nothing is done: desktop's places
          * (Activity, Artifacts, Plugins, Pipelines; the phone's drawer's
-         * order) and Happy Cloud's shared bot
-         * ([BotKind.Shared]), then the other bots
-         * (catalog order), then the tasks in the person's list (their
-         * order), then the projects, each a folder over its root
-         * workspace's conversations, then each worktree's folder over its
-         * own. Under each conversation, its active subtasks, at most two
+         * order), then the bots (catalog order; on Happy Cloud every bot is
+         * the caller's own conversation, the Chief of Staff's too), then
+         * the tasks in the person's list (their order), then the
+         * projects, each a folder over its root workspace's conversations,
+         * then each worktree's folder over its own. Under each conversation, its active subtasks, at most two
          * levels (API.md, "Agents"); a worktree a bot's or task's subtask
          * works in is listed under that subtask only. Archived ones and
          * hidden subagents are left out, and the projects altogether while
@@ -283,17 +282,14 @@ data class AgentFeed(
                 )
             }
 
-            // Happy Cloud's shared bot is a place of its own, the last of them; only owners are sent one.
-            val (shared, listed) = bots.partition { BotKind.of(it) == BotKind.Shared }
             // The drawer's order (Steve): Activity, Artifacts, then Plugins and Pipelines.
             section(AgentFeedSection.Places) {
                 feedUnread?.let { rows += AgentFeedRow.Feed(it) }
                 rows += AgentFeedRow.Artifacts
                 if (plugins) rows += AgentFeedRow.Plugins
                 if (pipelines) rows += AgentFeedRow.Pipelines
-                shared.forEach(::botRows)
             }
-            section(AgentFeedSection.Bots) { listed.forEach(::botRows) }
+            section(AgentFeedSection.Bots) { bots.forEach(::botRows) }
             section(AgentFeedSection.Tasks) {
                 tasks.forEach { task ->
                     val agentId = (task["agent"] as? JsonObject)?.string("id") ?: return@forEach

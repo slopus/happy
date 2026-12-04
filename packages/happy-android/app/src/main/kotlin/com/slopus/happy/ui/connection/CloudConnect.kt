@@ -216,7 +216,7 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
             is ServerSignInState.Done -> {
                 val replacing = flow?.replacing
                 flow?.let(graph::endServerSignIn)
-                // New to the phone: a join, which ends in Your Joy.
+                // New to the phone: a join, which ends where the server lands it.
                 if (picker.opening != server && replacing == null) signIn.account.server?.let(com.slopus.happy.ui.gates.CloudOnboardingJoins::add)
                 // Either way, one tap: into the server, as this account.
                 picker.gaveUp(server)

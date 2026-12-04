@@ -104,16 +104,15 @@ private fun AgentFeed.places(): List<AgentFeedRow> {
 
 /**
  * Home on a phone with the drawer (Steve: "home is a list of bots/tasks
- * only", as on iOS): the shared bot, the bots and the tasks. Home's places
- * are the drawer's; the projects' conversations are found by search.
+ * only", as on iOS): the bots and the tasks. Home's places are the
+ * drawer's; the projects' conversations are found by search.
  */
 fun AgentFeed.withoutPlaces(): AgentFeed {
     val out = ArrayList<AgentFeedRow>(rows.size)
     var section: AgentFeedSection? = null
     for (row in rows) {
         if (row is AgentFeedRow.Section) section = row.section
-        if (section == AgentFeedSection.Projects) continue
-        if (section == AgentFeedSection.Places && row !is AgentFeedRow.Section && row !is AgentFeedRow.Conversation) continue
+        if (section == AgentFeedSection.Projects || section == AgentFeedSection.Places) continue
         out += row
     }
     // A heading with nothing under it goes.

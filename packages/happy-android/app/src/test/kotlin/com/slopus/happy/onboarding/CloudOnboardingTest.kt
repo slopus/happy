@@ -118,4 +118,16 @@ class CloudOnboardingTest {
         }
         assertEquals(listOf("POST /v0/onboarding/gates/teammates/skip", "POST /v0/onboarding/complete"), server.asked)
     }
+
+    @Test
+    fun completeAnswersWhereTheServerLandsThePerson() = runBlocking {
+        // Everyone, owner or member, lands on their own Chief of Staff conversation; `home` goes home.
+        val chief = Server(mapOf("POST /v0/onboarding/complete" to (200 to """{"completed":true,"landOn":"chief","landingAgentId":"a-chief"}""")))
+        assertEquals("a-chief", OnboardingApi.complete(AgentClient(chief, "t")))
+        val home = Server(mapOf("POST /v0/onboarding/complete" to (200 to """{"completed":true,"landOn":"home"}""")))
+        assertNull(OnboardingApi.complete(AgentClient(home, "t")))
+        // An agent with no `chief` landing is not one to open.
+        val other = Server(mapOf("POST /v0/onboarding/complete" to (200 to """{"completed":true,"landOn":"joy","landingAgentId":"a-joy"}""")))
+        assertNull(OnboardingApi.complete(AgentClient(other, "t")))
+    }
 }

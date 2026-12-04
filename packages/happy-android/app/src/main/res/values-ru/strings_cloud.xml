@@ -9,7 +9,7 @@
     <string name="cloud_role_owner">Владелец</string>
     <string name="cloud_role_member">Участник</string>
     <string name="cloud_create">Создайте свой сервер</string>
-    <string name="cloud_create_detail">Назовите новый сервер команды. Позже это всегда можно попросить изменить вашего ассистента Joy.</string>
+    <string name="cloud_create_detail">Назовите новый сервер команды. Позже это всегда можно изменить.</string>
     <string name="cloud_create_button">Создать</string>
     <string name="cloud_create_set_picture">Выбрать аватар сервера</string>
     <string name="cloud_create_change_picture">Изменить аватар сервера</string>
@@ -50,7 +50,7 @@
     <string name="cloud_slide_source_title">Открытый код для своих</string>
     <string name="cloud_slide_source_body">Мы открываем каждую строку Happy Cloud избранным клиентам и компаниям по безопасности для проверки.</string>
     <string name="cloud_servers_detail">Откройте сервер или присоединитесь к тому, где уже есть ваш аккаунт.</string>
-    <string name="cloud_create_first_detail">Назовите первый сервер команды. Позже это всегда можно попросить изменить вашего ассистента Joy.</string>
+    <string name="cloud_create_first_detail">Назовите первый сервер команды. Позже это всегда можно изменить.</string>
     <string name="cloud_sign_in_apple">Вход с Apple</string>
     <string name="cloud_sign_in_github">Войти через GitHub</string>
     <string name="cloud_sign_in_google">Продолжить с Google</string>

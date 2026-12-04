@@ -1559,7 +1559,8 @@ change its wire behaviour on Android alone.
   desktop's rail and iOS's list) and **one Open on every row, one tap all
   the way in** (Steve: never Join, then Open): a new sign-in there as this
   account (joining it when it isn't on the phone), its token, its access
-  (the waitlist), then its home, a new join's through Your Joy. It spins in
+  (the waitlist), then its home, a new join's through where the server
+  lands it. It spins in
   place while it runs, one at a time; a name, a waitlist or a failure goes
   to the sign-in screen. Under them, Scan QR code (Steve; one pill
   where "Scan or paste an invite" was): the app's one scanner, the Add
@@ -1762,9 +1763,10 @@ change its wire behaviour on Android alone.
   `protocol`), opening that provider's own bottom sheet: save line,
   Connect with, its steps, then "<Provider> connected" with Add another
   and Done. Continue is on once an account is or the gate is done.
-  `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it. A joiner who walked a step ends in their Your Joy
-  (`ConversationApi.joyAgentId`, the active `joy` bot), never the Chief
-  of Staff. The choice, sign-in, servers, onboarding and scanner stay
+  `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it. A joiner, or
+  anyone who walked a step, ends where `POST /v0/onboarding/complete`
+  lands them (`landOn: "chief"`, `landingAgentId`): their own Chief of
+  Staff conversation, owner or member; `home` (an older server) is home. The choice, sign-in, servers, onboarding and scanner stay
   upright on a phone (`PortraitOnPhone`); a tablet turns.
   Besides Apple and GitHub, one sign-in is hidden: the welcome's slide art pressed ten
   times within four seconds (`CloudWelcome`) reveal a test account's login
@@ -1845,8 +1847,9 @@ change its wire behaviour on Android alone.
   or when reading fails; any other server gates nothing. Without
   `content.write` there is no compose, voice call, todo or document
   editing, adding or moving calendar events, or vault changes, and a chat
-  says it can't send messages in the composer's place; the Chief
-  of Staff's chat and settings' asks of it need `bots.manage`. A vault
+  says it can't send messages in the composer's place; settings' asks of
+  the Chief of Staff need `bots.manage` (its chat, each member's own,
+  needs `content.write` like any other). A vault
   Surface's `access` (`none` locks it: its name, and nothing asked;
   `read` hides every change) and `policyVault` (its `Global` and
   `Security` folders and their `AGENTS.md` / `SECURITY.md` keep their
@@ -3260,18 +3263,18 @@ words are `strings_plugins.xml` in every locale.
 
 ### Bots on Happy Cloud
 
-A Happy Cloud bot carries `kind` (happy-cluster's bot object; a Happy Agent
-daemon sends none, and its bots stay as they were). `agent/Bots.kt` reads it
-(`BotKind`, `botEditable`) and edits one (`BotEditForm`, `BotEditor`).
+Every Happy Cloud bot is personal (happy-cluster's `kind` is always
+`personal`, and nothing here reads it): the team's definition, which each
+member talks to in a conversation of their own, the Chief of Staff's too.
+`agent/Bots.kt` reads what may be changed (`botEditable`) and edits one
+(`BotEditForm`, `BotEditor`).
 
-- **Where:** a `shared` bot (only owners are sent it) is the last row of
-  home's places card, after the order there (Activity, Artifacts,
-  Plugins, Pipelines; desktop's first group, no Surface rows), opening its
-  conversation; `personal`
-  bots are the Bots section, each `agent` the caller's own conversation.
-  Placement follows `kind` alone and editing `editable` alone, never
-  `isAdmin` or `systemKey` (any pair of kind and admin reads). An unknown
-  kind is listed as a bot.
+- **Where:** every bot, the Chief of Staff among them, is in the Bots
+  section in catalog order, each `agent` the caller's own conversation;
+  the places card holds only places (Activity, Artifacts, Plugins,
+  Pipelines). Editing follows `editable` alone, never `isAdmin` or
+  `systemKey`: the server says no for an admin bot, and for a member
+  without `bots.manage`.
 - **No making bots, anywhere, for now** (Kirill): every agent connection,
   local Happy Agent and Happy Cloud alike (`AgentSession.makesBots` is
   false), makes new work a task: no Task | Bot choice, and a kept or
@@ -3287,8 +3290,8 @@ daemon sends none, and its bots stay as they were). `agent/Bots.kt` reads it
   more over a `409`'s newer version). The page waits for `GET /v0/bots/:id`,
   whose instructions the catalog's copy may lack; a field not touched
   follows `bot.updated`, one being typed keeps what was typed. Back with
-  unsaved changes asks first. A bot that isn't editable (the shared one)
-  has no row and no edit affordances.
+  unsaved changes asks first. A bot that isn't editable (the Chief of
+  Staff) has no row and no edit affordances.
 - **Fixture:** debug builds have `ui.bots.BotsFixturesActivity`
   (`--es bots.scene owner|member|page|edit`).
 

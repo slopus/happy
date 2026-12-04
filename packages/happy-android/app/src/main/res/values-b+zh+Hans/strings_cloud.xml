@@ -9,7 +9,7 @@
     <string name="cloud_role_owner">所有者</string>
     <string name="cloud_role_member">成员</string>
     <string name="cloud_create">创建你的服务器</string>
-    <string name="cloud_create_detail">为团队的新服务器命名。之后随时可以让你的助手 Joy 修改。</string>
+    <string name="cloud_create_detail">为团队的新服务器命名。之后随时可以修改。</string>
     <string name="cloud_create_button">创建</string>
     <string name="cloud_create_set_picture">设置服务器头像</string>
     <string name="cloud_create_change_picture">更换服务器头像</string>
@@ -50,7 +50,7 @@
     <string name="cloud_slide_source_title">私有开源</string>
     <string name="cloud_slide_source_body">我们向特定客户和安全公司开放 Happy Cloud 的每一行代码供审查。</string>
     <string name="cloud_servers_detail">打开一个服务器，或加入你的账户所在的服务器。</string>
-    <string name="cloud_create_first_detail">为团队的第一台服务器命名。之后随时可以让你的助手 Joy 修改。</string>
+    <string name="cloud_create_first_detail">为团队的第一台服务器命名。之后随时可以修改。</string>
     <string name="cloud_sign_in_apple">通过 Apple 登录</string>
     <string name="cloud_sign_in_github">使用 GitHub 登录</string>
     <string name="cloud_sign_in_google">使用 Google 账号继续</string>
