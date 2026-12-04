@@ -28,6 +28,7 @@ struct ChannelInput: Sendable {
 /// under the rest with how it stands.
 enum ChannelItems {
     static let avatarKind = "message-face"
+    static let fileKind = "message-file"
     static let dividerId = "divider"
     static let olderId = "older"
     static let emptyId = "empty"
@@ -62,7 +63,8 @@ enum ChannelItems {
             let header = MessagingRules.startsGroup(message, after: previous)
             items.append(row(id: messageId(message.id), author: message.authorUserId, text: message.status == .deleted ? Strings.Messaging.deleted : message.text,
                              deleted: message.status == .deleted, mentions: message.status == .deleted ? [] : message.mentions, time: message.createdAt,
-                             edited: message.editedAt != nil && message.status == .active, status: nil, header: header, names: names, input: input, env: env))
+                             edited: message.editedAt != nil && message.status == .active, status: nil, header: header, names: names, input: input, env: env,
+                             files: message.status == .active ? message.attachments : []))
             previous = message
         }
         // On its way: after the rest, under the person's name when it starts a group.
@@ -71,7 +73,8 @@ enum ChannelItems {
         for pending in feed.pending {
             let header = lastAuthor != input.me || pending.createdAt - lastTime > MessagingRules.groupWindow
             items.append(row(id: pendingId(pending.id), author: input.me ?? "", text: pending.text, deleted: false, mentions: pending.mentions, time: pending.createdAt,
-                             edited: false, status: pending.failed ? Strings.Messaging.notSent : Strings.Messaging.sending, header: header, names: names, input: input, env: env))
+                             edited: false, status: pending.failed ? Strings.Messaging.notSent : Strings.Messaging.sending, header: header, names: names, input: input, env: env,
+                             drafts: pending.files ?? []))
             lastAuthor = input.me
             lastTime = pending.createdAt
         }
@@ -102,7 +105,8 @@ enum ChannelItems {
     }
 
     nonisolated static func row(id: String, author: String, text: String, deleted: Bool, mentions: [String], time ms: Double, edited: Bool, status: String?,
-                                header: Bool, names: [String: String], input: ChannelInput, env: PipelineCardEnvironment) -> CardItem {
+                                header: Bool, names: [String: String], input: ChannelInput, env: PipelineCardEnvironment,
+                                files: [MessagingWire.File] = [], drafts: [MessagingDraftFile] = []) -> CardItem {
         typealias M = MessagingMetrics
         let own = author == input.me && !deleted
         let nameFont = CardFont(.semiBold, M.nameSize, scale: input.scale)
@@ -112,11 +116,13 @@ enum ChannelItems {
         let name = author == input.me ? Strings.Messaging.you : MessagingRules.name(of: author, in: names)
         let timeText = time(ms, calendar: input.calendar) + (edited ? " " + Strings.Messaging.edited : "")
         let shown = text.isEmpty ? " " : text
+        let hasText = !text.isEmpty || files.isEmpty && drafts.isEmpty
         let timeSize = CardText.measure(timeText, font: timeFont, width: input.width / 2, maxLines: 1, scale: input.displayScale)
         let layout = MessageRowLayout(
             width: input.width, maxWidth: input.maxWidth,
             header: header ? (CardText.measurable(name, font: nameFont, maxLines: 1, scale: input.displayScale), timeSize) : nil,
-            text: CardText.measurable(shown, font: textFont, maxLines: 0, scale: input.displayScale),
+            text: hasText ? CardText.measurable(shown, font: textFont, maxLines: 0, scale: input.displayScale) : Measurable { _ in .zero },
+            attachments: files.map(attachmentKind) + drafts.map { _ in .upload },
             status: status.map { CardText.measurable($0, font: statusFont, maxLines: 0, scale: input.displayScale) },
             own: own, scale: input.displayScale
         )
@@ -127,9 +133,9 @@ enum ChannelItems {
         let ranges = MessagingRules.mentionRanges(in: shown, mentions: mentions, names: names)
         if deleted {
             drawing.text(shown, textFont, Palette.settingsSecondary, layout.text, wraps: true)
-        } else if ranges.isEmpty {
+        } else if ranges.isEmpty && hasText {
             drawing.text(shown, textFont, Palette.text, layout.text, wraps: true)
-        } else {
+        } else if hasText {
             let highlights = ranges.map { found in
                 CardDrawing.Highlight(location: found.range.location, length: found.range.length,
                                       ink: found.userId == input.me ? Palette.mentionMeInk : Palette.mentionInk,
@@ -140,13 +146,36 @@ enum ChannelItems {
         if let status, let frame = layout.status {
             drawing.text(status, statusFont, status == Strings.Messaging.notSent ? Palette.textDestructive : Palette.settingsSecondary, frame, wraps: true)
         }
+        for (file, frame) in zip(drafts, layout.attachments) {
+            let fraction = input.feed.uploads[file.id, default: 0]
+            let label = "\(file.name)  ·  \(Int((fraction * 100).rounded()))%"
+            let parts = MessageUploadTileLayout(frame: frame, progress: fraction)
+            drawing.marks.append(.tile(frame, radius: 10, Palette.messageOwn))
+            drawing.text(label, statusFont, Palette.text, parts.label)
+            drawing.marks.append(.tile(parts.track, radius: 2, Palette.settingsSeparator))
+            drawing.marks.append(.tile(parts.fill, radius: 2, Palette.rowNewDot))
+        }
         var item = CardItem(id: id, kind: .row, size: layout.size, drawing: drawing)
         if let avatar = layout.avatar {
             item.overlays = [CardOverlay(kind: avatarKind, key: author, frame: avatar, radius: M.avatarRadius)]
         }
-        item.accessibilityLabel = [header ? name : nil, deleted ? Strings.Messaging.deleted : text].compactMap { $0 }.joined(separator: ", ")
+        for (index, pair) in zip(files, layout.attachments).enumerated() {
+            let (file, frame) = pair
+            let key = "\(index):\(file.digest):\(file.photo?.preview?.digest ?? file.video?.poster?.digest ?? "")"
+            item.overlays.append(CardOverlay(kind: fileKind, key: key, frame: frame, radius: 10))
+        }
+        let caption = deleted ? Strings.Messaging.deleted : text.isEmpty && !files.isEmpty ? Strings.Messaging.files : text
+        item.accessibilityLabel = ([header ? name : nil, caption] + drafts.map { "\($0.name) \(Int(input.feed.uploads[$0.id, default: 0] * 100))%" }).compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
         item.accessibilityValue = [timeText, status].compactMap { $0 }.joined(separator: ", ")
         return item
+    }
+
+    nonisolated private static func attachmentKind(_ file: MessagingWire.File) -> MessageAttachmentLayout.Kind {
+        switch file.kind {
+        case .photo: .photo(aspect: CGFloat(file.photo?.width ?? 1) / CGFloat(max(1, file.photo?.height ?? 1)))
+        case .video: .video(aspect: CGFloat(file.video?.width ?? 16) / CGFloat(max(1, file.video?.height ?? 9)))
+        case .document: .document
+        }
     }
 }
 #endif

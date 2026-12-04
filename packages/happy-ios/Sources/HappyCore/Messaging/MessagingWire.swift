@@ -169,13 +169,14 @@ public enum MessagingWire {
         /// Explicit user IDs, deduped and sorted, at most 50; never read
         /// out of the text.
         public var mentions: [String]
+        public var attachments: [File]
         public var status: Status
         public var createdAt: Double
         public var editedAt: Double?
         public var deletedAt: Double?
         public var version: String
 
-        public init(id: String, channelId: String, seq: Int, authorUserId: String, text: String, mentions: [String] = [], status: Status = .active,
+        public init(id: String, channelId: String, seq: Int, authorUserId: String, text: String, mentions: [String] = [], attachments: [File] = [], status: Status = .active,
                     createdAt: Double, editedAt: Double? = nil, deletedAt: Double? = nil, version: String = "") {
             self.id = id
             self.channelId = channelId
@@ -183,6 +184,7 @@ public enum MessagingWire {
             self.authorUserId = authorUserId
             self.text = text
             self.mentions = mentions
+            self.attachments = attachments
             self.status = status
             self.createdAt = createdAt
             self.editedAt = editedAt
@@ -190,7 +192,7 @@ public enum MessagingWire {
             self.version = version
         }
 
-        enum CodingKeys: String, CodingKey { case id, channelId, seq, authorUserId, text, mentions, status, createdAt, editedAt, deletedAt, version }
+        enum CodingKeys: String, CodingKey { case id, channelId, seq, authorUserId, text, mentions, attachments, status, createdAt, editedAt, deletedAt, version }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -200,6 +202,7 @@ public enum MessagingWire {
             authorUserId = (try? c.decodeIfPresent(String.self, forKey: .authorUserId)) ?? ""
             text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? ""
             mentions = (try? c.decodeIfPresent([String].self, forKey: .mentions)) ?? []
+            attachments = ((try? c.decodeIfPresent([Lossy<File>].self, forKey: .attachments)) ?? []).compactMap(\.value)
             status = (try? c.decodeIfPresent(Status.self, forKey: .status)) ?? .active
             createdAt = (try? c.decodeIfPresent(Double.self, forKey: .createdAt)) ?? 0
             editedAt = try? c.decodeIfPresent(Double.self, forKey: .editedAt)

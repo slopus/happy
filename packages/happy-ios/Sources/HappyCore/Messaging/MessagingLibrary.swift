@@ -23,7 +23,8 @@ public protocol MessagingRoutes: Sendable {
     func setChannelNotify(_ id: String, _ notify: MessagingWire.Notify) async throws -> MessagingWire.Membership
     func openDM(userIds: [String]) async throws -> MessagingWire.JoinedChannel
     func channelMessages(_ id: String, beforeSeq: Int?, afterSeq: Int?, limit: Int) async throws -> MessagingWire.MessagePage
-    func postMessage(_ channelId: String, id: String, text: String, mentions: [String], mutationId: String) async throws -> MessagingWire.Message
+    func postMessage(_ channelId: String, id: String, text: String, mentions: [String], attachments: [MessagingWire.AttachmentRef], mutationId: String) async throws -> MessagingWire.Message
+    func uploadMessagingFile(_ channelId: String, file: MessagingDraftFile, progress: @escaping @Sendable (Double) -> Void) async throws -> MessagingWire.File
     func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.Message
     func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.Message
     func markChannelRead(_ id: String, seq: Int) async throws -> MessagingWire.ReadState
@@ -65,6 +66,7 @@ public actor MessagingLibrary {
 
     private let routes: any MessagingRoutes
     private let keep: (any MessagingKeep)?
+    public nonisolated let attachmentDirectory: URL
     private var state = State()
     private var listeners: [UUID: AsyncStream<State>.Continuation] = [:]
     private var running = false
@@ -101,9 +103,10 @@ public actor MessagingLibrary {
         var all: [ChannelFeed] { lock.withLock { Array(entries.values) } }
     }
 
-    public init(routes: any MessagingRoutes, keep: (any MessagingKeep)?) {
+    public init(routes: any MessagingRoutes, keep: (any MessagingKeep)?, attachmentDirectory: URL? = nil) {
         self.routes = routes
         self.keep = keep
+        self.attachmentDirectory = attachmentDirectory ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     }
 
     public var routesForScreens: any MessagingRoutes { routes }
