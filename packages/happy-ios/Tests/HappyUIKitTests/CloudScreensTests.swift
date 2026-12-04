@@ -713,10 +713,10 @@ final class CloudScreensTests: XCTestCase {
     // MARK: Your servers
 
     /// More servers than the phone has room for: only the list scrolls,
-    /// under the scene and the title, which sit where a short list has
-    /// them, while Continue stays inside the safe area; scrolled to its
-    /// end, the list stops over Continue.
-    func testALongListScrollsUnderContinue() async throws {
+    /// under the title, which sits where a short list has it, while Scan QR
+    /// code stays pinned inside the safe area, full width; scrolled to its
+    /// end, the list stops over it.
+    func testALongListScrollsUnderScan() async throws {
         let account = CloudAccount.preview(token: "account", http: CloudHTTP())
         func shown(_ count: Int) async -> CloudServersViewController {
             let servers = (1...count).map { CloudServer(id: "s\($0)", name: "server-\($0)", url: "", role: .member) }
@@ -732,25 +732,29 @@ final class CloudScreensTests: XCTestCase {
         let title = short.titleLabel.frame
         let screen = await shown(7)
         let view = try XCTUnwrap(screen.view)
-        XCTAssertTrue(screen.primary.superview === view, "Continue stays put while the list scrolls")
+        XCTAssertTrue(screen.scan.superview === view, "Scan QR code stays put while the list scrolls")
         XCTAssertTrue(screen.titleLabel.superview === view, "so does the title")
         XCTAssertNil(screen.art, "the compact list doesn't reserve space for a hero")
         XCTAssertEqual(screen.titleLabel.frame.minY, view.safeAreaInsets.top + 8, accuracy: 0.5)
-        XCTAssertLessThan(screen.accountLabel.convert(screen.accountLabel.bounds, to: view).minY, view.bounds.height / 3)
         XCTAssertEqual(screen.titleLabel.frame, title)
-        XCTAssertEqual(screen.primary.frame.maxY, view.bounds.height - max(view.safeAreaInsets.bottom, 16) - 16, "where every step's rests")
+        XCTAssertTrue(screen.primary.isHidden, "no Try Again while the list loaded")
+        XCTAssertEqual(screen.scan.frame.maxY, view.bounds.height - max(view.safeAreaInsets.bottom, 16) - 16, "where every step's action rests")
+        XCTAssertEqual(screen.scan.frame.width, screen.titleLabel.frame.width, accuracy: 0.5, "the content's width")
+        let first = try XCTUnwrap(Self.find("cloud-server-server-1", in: screen.view))
+        XCTAssertLessThan(first.convert(first.bounds, to: view).minY, view.bounds.height / 3, "the list starts right under the title's line")
         XCTAssertGreaterThan(screen.scroll.contentSize.height, view.bounds.height, "it scrolls")
         screen.scroll.contentOffset.y = screen.scroll.contentSize.height - view.bounds.height
-        let note = screen.create.convert(screen.create.bounds, to: view)
-        XCTAssertLessThanOrEqual(note.maxY, screen.primary.frame.minY - CloudStageLayout.Metrics.actionsGap, "scrolled to its end, the list is clear of Continue")
+        let last = try XCTUnwrap(Self.find("cloud-server-server-7", in: screen.view))
+        XCTAssertLessThanOrEqual(last.convert(last.bounds, to: view).maxY, screen.scan.frame.minY - CloudStageLayout.Metrics.actionsGap,
+                                 "scrolled to its end, the list is clear of Scan QR code")
         XCTAssertEqual(screen.titleLabel.frame, title)
     }
 
-    /// One tap: every server's button says Open, joined or not, and a
-    /// single tap signs in as this account, asks the server whether the
-    /// account may use it (`GET /v0/server/access`; a server from before the
-    /// waitlist answers 404, active) and opens it. No Join, no Join → Open
-    /// in between; a second tap while it runs sends nothing more.
+    /// One tap: every server is a row with a chevron, joined or not, and a
+    /// single tap on it signs in as this account, asks the server whether
+    /// the account may use it (`GET /v0/server/access`; a server from before
+    /// the waitlist answers 404, active) and opens it. While it runs the row
+    /// spins and the others are off; a second tap sends nothing more.
     func testOneOpenJoinsAsksAndOpens() async throws {
         let origin = HappyCloud.server(named: "acme")
         let path = "POST /v1/servers/acme/token"
@@ -767,27 +771,37 @@ final class CloudScreensTests: XCTestCase {
         let navigation = UINavigationController(rootViewController: screen)
         show(navigation)
         await settle { Self.find("cloud-server-acme", in: screen.view) != nil }
-        let button = try XCTUnwrap(Self.find("cloud-server-acme", in: screen.view) as? RoundButton)
-        XCTAssertEqual(button.title, "Open")
-        for id in ["cloud-server-server-1", "cloud-server-server-10"] {
-            XCTAssertEqual((Self.find(id, in: screen.view) as? RoundButton)?.title, "Open", id)
+        let row = try XCTUnwrap(Self.find("cloud-server-acme", in: screen.view) as? CloudServerRow)
+        let other = try XCTUnwrap(Self.find("cloud-server-server-1", in: screen.view) as? CloudServerRow)
+        for id in ["cloud-server-acme", "cloud-server-server-1", "cloud-server-server-10"] {
+            let shown = try XCTUnwrap(Self.find(id, in: screen.view) as? CloudServerRow, id)
+            XCTAssertEqual(shown.state, .opens, id)
+            XCTAssertTrue(shown.join.isHidden, "\(id) has a button of its own")
+            XCTAssertTrue(shown.accessibilityTraits.contains(.button), id)
         }
         let connections = screen.context.account.agentConnections
-        button.tapped()
-        button.tapped()
+        row.tapped()
+        row.tapped()
+        other.tapped()
         await settle { await http.requests.contains { $0.url.path == "/v1/servers/acme/token" } }
         XCTAssertNil(connections.activeID)
+        XCTAssertEqual(row.state, .opening, "the tapped row doesn't spin")
+        XCTAssertTrue(row.isEnabled)
+        XCTAssertFalse(other.isEnabled, "another row stays on while one opens")
+        XCTAssertFalse(screen.scan.isEnabled)
+        XCTAssertFalse(screen.create.isEnabled)
         await http.release(path)
         await settle { connections.activeID != nil }
         XCTAssertNotNil(connections.activeID, "one Open didn't open the server")
         let asked = await http.requests.filter { $0.url.path == "/v0/server/access" }.count
         XCTAssertEqual(asked, 1, "the server wasn't asked whether the account may use it")
         let calls = await http.requests.filter { $0.url.path == "/v1/servers/acme/token" }.count
-        XCTAssertEqual(calls, 1, "a repeated Open while pending sent a second request")
-        XCTAssertEqual(button.title, "Open", "the button changed on the way")
+        XCTAssertEqual(calls, 1, "a repeated tap while pending sent a second request")
+        let others = await http.requests.filter { $0.url.path == "/v1/servers/s1/token" }.count
+        XCTAssertEqual(others, 0, "another row opened while one was opening")
     }
 
-    /// Open on a server that wants a profile asks it, then opens the
+    /// A tap on a server that wants a profile asks it, then opens the
     /// server, all from the one tap.
     func testOpenThatNeedsAProfileAsksItThenOpens() async throws {
         let origin = HappyCloud.server(named: "acme")
@@ -804,9 +818,8 @@ final class CloudScreensTests: XCTestCase {
         let navigation = UINavigationController(rootViewController: screen)
         show(navigation)
         await settle { Self.find("cloud-server-acme", in: screen.view) != nil }
-        let button = try XCTUnwrap(Self.find("cloud-server-acme", in: screen.view) as? RoundButton)
-        XCTAssertEqual(button.title, "Open")
-        button.tapped()
+        let row = try XCTUnwrap(Self.find("cloud-server-acme", in: screen.view) as? CloudServerRow)
+        row.tapped()
         await settle { navigation.topViewController is CloudProfileViewController && navigation.transitionCoordinator == nil }
         let profile = try XCTUnwrap(navigation.topViewController as? CloudProfileViewController)
         profile.nameField.text.text = "Alex"
@@ -815,6 +828,43 @@ final class CloudScreensTests: XCTestCase {
         profile.primary.tapped()
         await settle { screen.context.account.agentConnections.activeID != nil }
         XCTAssertNotNil(screen.context.account.agentConnections.activeID, "the profile saved, yet the server didn't open")
+    }
+
+    /// The header is the title and its line alone: no section names, no
+    /// one-of-a-kind button in the list. The bar holds + (Create your
+    /// server) and ⋯, which says who is signed in over Use another account
+    /// and Get help; Use another account signs the account out.
+    func testTheHeaderIsTheTitleAndTheBarHoldsCreateAndMore() async throws {
+        let http = CloudHTTP()
+        await http.answer("GET /v1/me", 200, #"{"account":{"id":"a1","email":"alex@example.com"}}"#)
+        let account = CloudAccount.preview(token: "account", http: http)
+        CloudScreens.account = account
+        defer { CloudScreens.account = nil }
+        let servers = [CloudServer(id: "s1", name: "acme", url: "", role: .owner), CloudServer(id: "s2", name: "globex", url: "", role: .member)]
+        let screen = CloudServersViewController(context: context(), account: account, load: { servers })
+        let navigation = UINavigationController(rootViewController: CloudWelcomeViewController(context: context()))
+        navigation.pushViewController(screen, animated: false)
+        show(navigation)
+        await settle { Self.find("cloud-server-globex", in: screen.view) != nil }
+        let words = Self.texts(in: screen.view)
+        for gone in ["You can join", "In this app", "Signed in to Happy Cloud", "Use another account", "Create your own", "Open", "Join"] {
+            XCTAssertFalse(words.contains(gone), "the screen still says \(gone)")
+        }
+        XCTAssertNil(Self.find("cloud-create", in: screen.view), "Create your own is still in the list")
+        XCTAssertEqual(screen.navigationItem.rightBarButtonItems?.map(\.accessibilityIdentifier), ["cloud-servers-more", "cloud-create"], "⋯ at the edge, + inside it")
+        XCTAssertEqual(screen.create.accessibilityLabel, "Create server")
+
+        await settle { screen.signedInAs == "Signed in as alex@example.com" }
+        let more = screen.moreItems()
+        let who = try XCTUnwrap(more.first as? UIMenu)
+        XCTAssertEqual(who.title, "Signed in as alex@example.com")
+        let another = try XCTUnwrap(who.children.first as? UIAction)
+        XCTAssertEqual(another.title, "Use another account")
+        XCTAssertEqual((more.last as? UIMenu)?.children.compactMap { ($0 as? UIAction)?.title }, [Strings.Onboarding.getHelp])
+
+        another.performWithSender(nil, target: nil)
+        await settle { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
+        XCTAssertNil(CloudScreens.account, "Use another account kept the account")
     }
 
     /// Back in the app after accepting an invite link in the browser: the
@@ -1662,6 +1712,16 @@ final class CloudScreensTests: XCTestCase {
             Data(json.utf8).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         }
         return part(#"{"alg":"ES256"}"#) + "." + part(#"{"sub":"qa","aud":"\#(audience)"}"#) + ".sig"
+    }
+
+    /// Every word shown in `view`: its labels' that aren't hidden.
+    private static func texts(in view: UIView) -> Set<String> {
+        guard !view.isHidden, view.alpha > 0 else { return [] }
+        var found: Set<String> = []
+        if let label = view as? StyledLabel, !label.string.isEmpty { found.insert(label.string) }
+        if let label = view as? UILabel, let text = label.text, !text.isEmpty { found.insert(text) }
+        for child in view.subviews { found.formUnion(texts(in: child)) }
+        return found
     }
 
     private static func find(_ id: String, in view: UIView) -> UIView? {

@@ -39,24 +39,21 @@ extension Strings {
         static let forget = "Forget"
         static func forgetLabel(_ email: String) -> String { "Forget \(email)" }
 
-        /// Your servers, desktop's: the ones in the app, then the ones the
-        /// account can join; creating one is desktop's alone for now.
+        /// Your servers, desktop's: one list, the ones in the app first.
         static let serversTitle = "Your servers"
         static let serversMessage = "Open any server your account is on."
         static let serversEmpty = "Your account isn’t on a server yet. Scan the invite from your team to join one."
         /// The list's way to an invite on the phone: its code scanned, or
         /// its link pasted.
         static let pasteLinkMessage = "Paste an invite link, or the link Happy Desktop shows."
-        static let inThisApp = "In this app"
-        static let youCanJoin = "You can join"
+        /// The ⋯ menu's title over Use another account.
         static func signedInAs(_ email: String) -> String { "Signed in as \(email)" }
         static let signedIn = "Signed in to Happy Cloud"
         static let useAnotherAccount = "Use another account"
-        static let open = "Open"
-        static func openServer(_ name: String) -> String { "Open \(name)" }
         static let join = "Join"
         static let joined = "Joined"
-        static let createOwn = "Create your own"
+        /// The bar's +, to VoiceOver.
+        static let createServer = "Create server"
 
         /// Creating a server, desktop's step 0.
         static let createTitle = "Create your server"

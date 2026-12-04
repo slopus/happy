@@ -654,8 +654,9 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         }
     }
 
-    /// Join a server: the list arriving where the spinner was, a join's
-    /// failure and Continue coming move nothing above them.
+    /// Your servers: the list arriving where the spinner was, a failure
+    /// and Try Again coming move nothing above them, and Scan QR code stays
+    /// pinned at the bottom.
     func testTheServersListMovesNothingAbove() async throws {
         let http = SignInHTTP()
         await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"},{"id":"s2","name":"globex","url":"","role":"member"}]}"#)
@@ -668,7 +669,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         let (window, navigation) = try await present(servers)
         try await settle(navigation)
         var views = stepViews { servers }
-        views["create"] = { servers.create }
+        views["scan"] = { servers.scan }
         let frames = CloudFrames(window: window, navigation: navigation, views: views)
         await frames.sample(seconds: 0.6) {
             await gate.open()
@@ -681,11 +682,11 @@ final class HostedCloudSignInMotionTests: XCTestCase {
             servers.relayout()
         }
         frames.attachStrip("servers-list", to: self)
-        print(frames.summary("servers-list", ["title", "content", "primary"]))
+        print(frames.summary("servers-list", ["title", "content", "scan", "primary"]))
         for name in ["title", "body", "content"] {
-            XCTAssertLessThanOrEqual(frames.topDrift(name), 0.5, "\(name)'s top stays put\n" + frames.log(["title", "content", "create", "primary"]))
+            XCTAssertLessThanOrEqual(frames.topDrift(name), 0.5, "\(name)'s top stays put\n" + frames.log(["title", "content", "scan", "primary"]))
         }
-        XCTAssertLessThanOrEqual(frames.drift("primary"), 0.5, "Continue comes where its room was\n" + frames.log(["title", "content", "create", "primary"]))
+        XCTAssertLessThanOrEqual(frames.drift("scan"), 0.5, "Scan QR code stays pinned\n" + frames.log(["title", "content", "scan", "primary"]))
     }
 
     // MARK: The stack

@@ -1561,23 +1561,25 @@ final class CloudProviderMarkView: UIView {
 }
 
 /// Your servers, desktop's (CloudConnectScreen.tsx), as a phone has it:
-/// who is signed in with Use another account under it; the servers already
-/// in this app, then those the account can join, every one with Open. One
-/// tap does it all: Open signs in to the server as this account (never
-/// with a sign-in kept from before), asks it whether the account may use
-/// it, and opens it, asking a profile first if the server wants one; a
-/// waitlisted or banned server shows its screen instead
-/// (`CloudServerAccessViewController`). One joined here opens the
-/// connection it was given. Back is held while it runs.
+/// the title and its line, then one list of the account's servers, those
+/// already in this app first, each row with a chevron. One tap on a row does it all: it signs in to the server as
+/// this account (never with a sign-in kept from before), asks it whether
+/// the account may use it, and opens it, asking a profile first if the
+/// server wants one; a waitlisted or banned server shows its screen
+/// instead (`CloudServerAccessViewController`). One joined here opens the
+/// connection it was given. While it runs the row spins in its chevron's
+/// place, the other rows are off and Back is held.
 ///
-/// Create your own opens Create your server (`CloudCreateViewController`)
-/// over the list. Scan QR code is the app's one scanner (`HappyScan`), its
-/// ⋯ taking a pasted link: an invite opens over the list
-/// (`CloudInviteViewController`), so Back and Not now come back here; a
-/// computer's or a team server's code goes where it goes from any other
-/// scan; anything else says why. An account with no server says to. The list loads again
-/// whenever the app comes back, so a server joined from an invite link in
-/// the browser shows up.
+/// The bar's + opens Create your server (`CloudCreateViewController`) over
+/// the list; its ⋯ beside it says who is signed in, over Use another
+/// account and Get help. Scan QR code, pinned at the bottom as the first screen's is
+/// under Start, is the app's one scanner (`HappyScan`), its ⋯ taking a
+/// pasted link: an invite opens over the list (`CloudInviteViewController`),
+/// so Back and Not now come back here; a computer's or a team server's
+/// code goes where it goes from any other scan; anything else says why.
+/// The list scrolls between the header and it. An account with no server
+/// says to. The list loads again whenever the app comes back, so a server
+/// joined from an invite link in the browser shows up.
 final class CloudServersViewController: CloudStageViewController {
     private let account: CloudAccount
     /// Where the list comes from: the account's; a preview's own.
@@ -1585,15 +1587,16 @@ final class CloudServersViewController: CloudStageViewController {
     private var servers: [CloudServer]?
     private var rows: [String: CloudServerRow] = [:]
     /// The rows as drawn: in this app first, then the ones to join.
-    private var inApp: [String] = []
-    private var joinable: [String] = []
+    private var order: [String] = []
     private let spinner = UIActivityIndicatorView(style: .medium)
-    let accountLabel = CloudStageViewController.bodyLabel(Strings.CloudConnect.signedIn)
-    let anotherAccount = RoundButton(title: Strings.CloudConnect.useAnotherAccount, size: .normal, display: .inverted)
-    let inAppHeader = CloudServersViewController.header(Strings.CloudConnect.inThisApp)
-    let joinHeader = CloudServersViewController.header(Strings.CloudConnect.youCanJoin)
-    let scan = RoundButton(title: Strings.Onboarding.scanButton, size: .normal)
-    let create = RoundButton(title: Strings.CloudConnect.createOwn, size: .normal)
+    /// Who is signed in, by the email `GET /v1/me` gives: the ⋯ menu's title.
+    private(set) var signedInAs = Strings.CloudConnect.signedIn
+    /// Scan QR code: the step's pinned second action.
+    var scan: RoundButton { secondary! }
+    /// The bar's +: Create your server.
+    let create = UIBarButtonItem(systemItem: .add)
+    /// The bar's ⋯: Use another account and Get help.
+    let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"))
     private var pictures: [String: UIImage] = [:]
     private var loadingPictures: Set<String> = []
     /// Servers being opened, and the connection for each server joined
@@ -1611,19 +1614,12 @@ final class CloudServersViewController: CloudStageViewController {
         self.account = account
         self.load = load ?? { try await account.servers() }
         super.init(context: context, scene: nil, title: Strings.CloudConnect.serversTitle, body: Strings.CloudConnect.serversMessage,
-                   primary: Strings.HappyCloud.tryAgain)
+                   primary: Strings.HappyCloud.tryAgain, secondary: Strings.Onboarding.scanButton, secondaryDisplay: .filled)
         signsOutOnBack = true
         pinsActions = true
+        // Try Again takes room only while it shows: Scan QR code rests at the bottom.
+        keepsActionRoom = false
         header = .compact
-    }
-
-    /// A group's name over its rows.
-    static func header(_ text: String) -> StyledLabel {
-        let label = StyledLabel(style: TextStyle(.semiBold, size: 15, lineHeight: 20, maxScale: CloudStageLayout.Metrics.pillTextMaxScale),
-                                color: Palette.startTextSecondary, lines: 1)
-        label.string = text
-        label.accessibilityTraits = .header
-        return label
     }
 
     override func viewDidLoad() {
@@ -1632,20 +1628,24 @@ final class CloudServersViewController: CloudStageViewController {
         primary.accessibilityIdentifier = "cloud-servers-retry"
         primary.isHidden = true
         primary.action = { [weak self] in await self?.primaryTapped() }
-        accountLabel.accessibilityIdentifier = "cloud-servers-account"
-        Self.quiet(anotherAccount)
-        anotherAccount.accessibilityIdentifier = "cloud-another-account"
-        anotherAccount.onTap = { [weak self] in self?.useAnotherAccount() }
+        // The first screen's Scan QR code: regular glass, the gradient's text.
         scan.accessibilityIdentifier = "cloud-servers-scan"
         scan.glass = .regular
+        scan.label.color = Palette.startText
+        scan.spinner.color = StartViewController.Colors.text
         scan.onTap = { [weak self] in self?.scanCode() }
         create.accessibilityIdentifier = "cloud-create"
-        create.glass = .regular
-        create.onTap = { [weak self] in self?.createServer() }
+        create.accessibilityLabel = Strings.CloudConnect.createServer
+        create.primaryAction = UIAction(image: UIImage(systemName: "plus")) { [weak self] _ in self?.createServer() }
+        more.accessibilityLabel = Strings.Start.more
+        more.accessibilityIdentifier = "cloud-servers-more"
+        more.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
+            MainActor.assumeIsolated { completion(self?.moreItems() ?? []) }
+        }])
+        // ⋯ at the edge, where the welcome's is, and + inside it.
+        navigationItem.rightBarButtonItems = [more, create]
         spinner.color = StartViewController.Colors.text
-        inAppHeader.accessibilityIdentifier = "cloud-servers-in-app"
-        joinHeader.accessibilityIdentifier = "cloud-servers-joinable"
-        for subview in [accountLabel, anotherAccount, inAppHeader, joinHeader, spinner, scan, create] as [UIView] { content.addSubview(subview) }
+        content.addSubview(spinner)
         NotificationCenter.default.addObserver(self, selector: #selector(foregrounded), name: UIApplication.willEnterForegroundNotification, object: nil)
         Task { await readAccount() }
     }
@@ -1671,8 +1671,16 @@ final class CloudServersViewController: CloudStageViewController {
     /// Who is signed in, by the email `GET /v1/me` gives.
     private func readAccount() async {
         guard let email = (try? await account.me())?.email, !email.isEmpty else { return }
-        accountLabel.string = Strings.CloudConnect.signedInAs(email)
-        relayout()
+        signedInAs = Strings.CloudConnect.signedInAs(email)
+    }
+
+    /// ⋯'s menu: who is signed in over Use another account, then Get help.
+    /// Not private, so a test can read it without opening it.
+    func moreItems() -> [UIMenuElement] {
+        let another = UIAction(title: Strings.CloudConnect.useAnotherAccount, image: UIImage(systemName: "person.crop.circle.badge.plus"),
+                               attributes: joining.isEmpty ? [] : .disabled) { [weak self] _ in self?.useAnotherAccount() }
+        another.accessibilityIdentifier = "cloud-another-account"
+        return [UIMenu(title: signedInAs, options: .displayInline, children: [another]), StartMenu.help(from: self)]
     }
 
     /// Signs this account out and goes back to the sign-in; the servers
@@ -1717,54 +1725,50 @@ final class CloudServersViewController: CloudStageViewController {
     private func rebuild() {
         let visible = Set((servers ?? []).filter { $0.origin != nil }.map(\.id))
         for id in Set(rows.keys).subtracting(visible) { rows.removeValue(forKey: id)?.removeFromSuperview() }
-        inApp = []
-        joinable = []
+        var inApp: [String] = []
+        var joinable: [String] = []
         for server in servers ?? [] where server.origin != nil {
-            let opens = connection(for: server) != nil
+            let here = connection(for: server) != nil
             let row = rows[server.id] ?? CloudServerRow()
             row.title.string = server.title
             row.subtitle.string = HappyCloud.handle(server.name)
             row.picture.image = picture(server)
-            configureAction(on: row, for: server, opens: opens)
+            // Its id says whether it is here already; a tap opens it either way.
+            row.accessibilityIdentifier = here ? "cloud-open-\(server.name)" : "cloud-server-\(server.name)"
+            row.accessibilityLabel = "\(server.title), \(HappyCloud.handle(server.name))"
+            row.onTap = { [weak self] in self?.open(server) }
             if row.superview == nil { content.addSubview(row) }
             rows[server.id] = row
-            if opens { inApp.append(server.id) } else { joinable.append(server.id) }
+            if here { inApp.append(server.id) } else { joinable.append(server.id) }
         }
+        order = inApp + joinable
         let none = servers?.isEmpty == true
         bodyLabel.string = none ? Strings.CloudConnect.serversEmpty : Strings.CloudConnect.serversMessage
         update()
     }
 
-    private func configureAction(on row: CloudServerRow, for server: CloudServer, opens: Bool) {
-        row.join.title = Strings.CloudConnect.open
-        row.join.accessibilityIdentifier = opens ? "cloud-open-\(server.name)" : "cloud-server-\(server.name)"
-        row.joinLabel = Strings.CloudConnect.openServer(server.title)
-        row.join.onTap = { [weak self] in self?.open(server) }
-    }
-
-    /// Each row's action, busy or not; Back held while one runs.
+    /// Each row, the one opening spinning and the others off; Back held
+    /// while one runs.
     private func update() {
         for server in servers ?? [] {
             guard let row = rows[server.id] else { continue }
-            let state: CloudServerRow.State = joining.contains(server.id) ? .joining : .join
+            let state: CloudServerRow.State = joining.contains(server.id) ? .opening : .opens
             if row.state != state { row.state = state }
-            row.join.isEnabled = joining.isEmpty
+            row.isEnabled = joining.isEmpty || joining.contains(server.id)
         }
-        inAppHeader.isHidden = inApp.isEmpty
-        joinHeader.isHidden = joinable.isEmpty
         let busy = !joining.isEmpty
         navigationItem.hidesBackButton = busy
         navigationItem.leftBarButtonItem?.isEnabled = !busy
         navigationController?.interactivePopGestureRecognizer?.isEnabled = !busy
-        anotherAccount.isEnabled = !busy
         scan.isEnabled = !busy
         create.isEnabled = !busy
+        more.isEnabled = !busy
         primary.isHidden = !failedToLoad
         primary.isEnabled = !busy
         relayout()
     }
 
-    /// Open: one joined here opens as it was joined; any other, joined if
+    /// A row's tap: one joined here opens as it was joined; any other, joined if
     /// it must be, a new sign-in to the server as this account, its
     /// access asked, then into it (`CloudScreens.join`).
     private func open(_ server: CloudServer) {
@@ -1807,7 +1811,7 @@ final class CloudServersViewController: CloudStageViewController {
         }
     }
 
-    /// Create your own: the account's first server says so.
+    /// The bar's +: the account's first server says so.
     private func createServer() {
         guard joining.isEmpty, CloudScreens.isCurrent(self) else { return }
         warn(nil)
@@ -1858,25 +1862,15 @@ final class CloudServersViewController: CloudStageViewController {
         await reload()
     }
 
-    /// Who is signed in and the way to another account; the servers in
-    /// the app, then those to join, each under its group's name, or the
-    /// spinner while they load; Scan QR code; Create your own.
-    /// They start under the title and scroll with it while Continue stays
-    /// put (`pinsActions`).
+    /// The servers, or the spinner while they load. They start under the
+    /// title and scroll with it while Scan QR code stays put (`pinsActions`).
     private func items(width: CGFloat, steady: Bool = false) -> [CloudColumnLayout.Item] {
-        func label(_ label: StyledLabel, gap: CGFloat) -> CloudColumnLayout.Item {
-            .init(height: label.isHidden || label.string.isEmpty ? 0 : label.measurable.height(fitting: width), gap: label.isHidden ? 0 : gap)
+        let list = steady ? [] : order.enumerated().map { index, id in
+            CloudColumnLayout.Item(height: rows[id]?.height ?? CloudServerRowLayout.Metrics.height, gap: index == 0 ? 0 : 8)
         }
-        func group(_ header: StyledLabel, _ ids: [String]) -> [CloudColumnLayout.Item] {
-            guard !steady, !ids.isEmpty else { return [.init(height: 0, gap: 0)] + [] }
-            return [label(header, gap: 12)] + ids.map { CloudColumnLayout.Item(height: rows[$0]?.height ?? CloudServerRowLayout.Metrics.height, gap: 8) }
-        }
-        return [label(accountLabel, gap: 0), .init(height: anotherAccount.layout(width: width).size.height, gap: 0)]
-            + group(inAppHeader, inApp) + group(joinHeader, joinable) + [
-                .init(size: CGSize(width: 44, height: steady || spinner.isAnimating ? 44 : 0), gap: 12, centred: true),
-                .init(height: scan.layout(width: width).size.height, gap: 16),
-                .init(height: create.layout(width: width).size.height, gap: 8),
-            ]
+        return list + [
+            .init(size: CGSize(width: 44, height: steady || spinner.isAnimating ? 44 : 0), gap: 12, centred: true),
+        ]
     }
 
     override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
@@ -1885,16 +1879,8 @@ final class CloudServersViewController: CloudStageViewController {
     override func layoutContent() {
         var frames = CloudColumnLayout.stack(items(width: content.bounds.width), width: content.bounds.width).frames[...]
         func next() -> CGRect { frames.popFirst() ?? .zero }
-        accountLabel.setLayoutFrame(next())
-        anotherAccount.setLayoutFrame(next())
-        for (header, ids) in [(inAppHeader, inApp), (joinHeader, joinable)] {
-            if ids.isEmpty { _ = next(); continue }
-            header.setLayoutFrame(next())
-            for id in ids { rows[id]?.setLayoutFrame(next()) }
-        }
+        for id in order { rows[id]?.setLayoutFrame(next()) }
         spinner.setLayoutFrame(next())
-        scan.setLayoutFrame(next())
-        create.setLayoutFrame(next())
     }
 
     /// Its picture, else its ThumbHash, else the placeholder its name picks
@@ -2203,8 +2189,9 @@ enum CloudBrowser {
 /// own (Set Up, Connected).
 final class CloudServerRow: UIView {
     /// `opens`: a chevron in the button's place, the whole row its action
-    /// (onboarding's AI rows).
-    enum State { case join, joining, joined, opens }
+    /// (Your servers, onboarding's AI rows); `opening`: a spinner in the
+    /// chevron's place while that action runs.
+    enum State { case join, joining, joined, opens, opening }
 
     private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     let picture = UIImageView()
@@ -2214,6 +2201,28 @@ final class CloudServerRow: UIView {
     let join: RoundButton
     private let joined = UIButton(type: .system)
     private let chevron = UIImageView(image: UIImage(systemName: "chevron.forward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)))
+    private let spinner = UIActivityIndicatorView(style: .medium)
+    private var tap: UITapGestureRecognizer?
+    /// The whole row's action: a tap anywhere on it, and VoiceOver's
+    /// activate (it is one button then).
+    var onTap: (() -> Void)? {
+        didSet {
+            guard onTap != nil, tap == nil else { return }
+            let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+            addGestureRecognizer(tap)
+            self.tap = tap
+            isAccessibilityElement = true
+            accessibilityTraits = .button
+        }
+    }
+    /// Off: dimmed, and a tap does nothing.
+    var isEnabled = true {
+        didSet {
+            guard isEnabled != oldValue else { return }
+            alpha = isEnabled ? 1 : 0.5
+            accessibilityTraits = isEnabled ? .button : [.button, .notEnabled]
+        }
+    }
 
     var state: State = .join {
         didSet { apply() }
@@ -2256,11 +2265,24 @@ final class CloudServerRow: UIView {
         joined.accessibilityLabel = done
         chevron.tintColor = UIColor(Palette.startTextSecondary).withAlphaComponent(0.6)
         chevron.contentMode = .center
-        for view in [glass, picture, title, subtitle, join, joined, chevron] as [UIView] { addSubview(view) }
+        spinner.color = UIColor(Palette.startTextSecondary)
+        spinner.hidesWhenStopped = true
+        for view in [glass, picture, title, subtitle, join, joined, chevron, spinner] as [UIView] { addSubview(view) }
         apply()
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    @objc func tapped() {
+        guard isEnabled else { return }
+        onTap?()
+    }
+
+    override func accessibilityActivate() -> Bool {
+        guard onTap != nil else { return false }
+        tapped()
+        return true
+    }
 
     /// Its height at the person's text size, for the list it is in.
     var height: CGFloat {
@@ -2273,6 +2295,7 @@ final class CloudServerRow: UIView {
         if let joinLabel { join.accessibilityLabel = joinLabel }
         joined.isHidden = state != .joined
         chevron.isHidden = state != .opens
+        if state == .opening { spinner.startAnimating() } else { spinner.stopAnimating() }
         setNeedsLayout()
     }
 
@@ -2282,11 +2305,11 @@ final class CloudServerRow: UIView {
         let natural = ceil(join.label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 40)).width) + 2 * RoundButtonMetrics.of(.small).paddingHorizontal
         let buttonSize = switch state {
         case .joined: joined.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 32))
-        case .opens: CGSize(width: 16, height: 32)
+        case .opens, .opening: CGSize(width: 16, height: 32)
         case .join, .joining: join.layout(width: compactButton ? natural : 0).size
         }
         let button = CGSize(width: buttonSize.width, height: max(32, buttonSize.height))
-        let minButton = compactButton ? 0 : CloudServerRowLayout.Metrics.buttonWidth
+        let minButton = compactButton || state == .opens || state == .opening ? 0 : CloudServerRowLayout.Metrics.buttonWidth
         let lines = (title: title.lineHeight, subtitle: subtitle.lineHeight)
         var layout = CloudServerRowLayout(width: bounds.width, button: button, minButton: minButton, subtitleLines: subtitleLines,
                                           titleHeight: lines.title, subtitleHeight: lines.subtitle)
@@ -2306,6 +2329,8 @@ final class CloudServerRow: UIView {
         join.setLayoutFrame(layout.button)
         joined.setLayoutFrame(layout.button)
         chevron.setLayoutFrame(layout.button)
+        // Centred where the chevron was, a little wider than its room.
+        spinner.setLayoutFrame(layout.button.insetBy(dx: -2, dy: 0))
     }
 }
 

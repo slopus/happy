@@ -70,7 +70,7 @@ final class HappyCloudUITests: XCTestCase {
         throw XCTSkip("creating a server is desktop's alone; phones show Create your own off")
     }
 
-    /// Opens `server` from the servers' list: its row's one Open joins,
+    /// Opens `server` from the servers' list: one tap on its row joins,
     /// signs in and goes in, whether or not it was here already.
     private func open(server: String, login: String) {
         let join = element("cloud-server-\(server)")

@@ -228,17 +228,22 @@ split contract (v1, frozen 2026-11-15).
     keeps the session: the screen says "Happy Cloud couldn't be reached.
     Check your connection and try again." and stays. Earlier builds'
     Keychain item (`happy-ios:cloud-account`) is deleted.
-- **Join a server** (`CloudServersViewController`): "Your account is
-  already on these servers. Join as many as you like." Each of the
-  account's servers (`GET /v1/servers`) is a row with its picture, its
-  `displayName` (its node name) over `@name`, and one Open (Steve,
-  2026-12-03): a single tap joins it if it must, signs this phone in to it
-  as Connecting does, asks its access (The waitlist, below) and goes into
-  it, asking a profile first where the server wants one; there is no Join
-  and no Join → Open in between. Back is held while it runs. Under the
-  list, Scan QR code (the app's scanner, any code to its own flow, an
-  invite over the list; its ⋯ takes a pasted link), then Bootstrap a new
-  one. An account with no server opens on
+- **Your servers** (`CloudServersViewController`, Steve, 2026-12-03):
+  "Your servers" and "Open any server your account is on.", then one list
+  with no section names, the servers already on this phone first. Each of
+  the account's servers (`GET /v1/servers`) is a row with its picture, its
+  `displayName` (its node name) over `@name`, and a chevron; the whole row
+  is the button. A single tap joins it if it must, signs this phone in to
+  it as Connecting does, asks its access (The waitlist, below) and goes
+  into it, asking a profile first where the server wants one. While it
+  runs the row spins where its chevron was, the other rows are dimmed and
+  off, and Back, +, ⋯ and Scan QR code are held. Scan QR code (the app's
+  scanner, any code to its own flow, an invite over the list; its ⋯ takes
+  a pasted link) is pinned at the bottom, full width, in the first
+  screen's regular glass, and the list scrolls between the header and it.
+  The bar's + (VoiceOver: Create server) opens Create your server; its ⋯
+  is titled with who is signed in and holds Use another account and Get
+  help. An account with no server opens on
   Bootstrap a server instead. There is no join with a code: an invite is a
   private link, which opens on a screen of its own (Invite links, below);
   one may also be accepted elsewhere, so the list loads again whenever the
@@ -488,7 +493,7 @@ split contract (v1, frozen 2026-11-15).
     these from the presentation layers, the keyboard's top included.
 - **Sign-in methods.** Apple and Google natively, GitHub in the app's own
   sheet, straight to GitHub, and a code by email typed in the app.
-- **Signing out of Happy Cloud**: Your servers' Use another account,
+- **Signing out of Happy Cloud**: Your servers' ⋯ › Use another account,
   backing out of the flow, or another sign-in ends the session
   (`CloudScreens.account`): nothing more goes under it, and its refresh
   token is revoked at the API, `POST /revoke` (RFC 7009), best effort.
