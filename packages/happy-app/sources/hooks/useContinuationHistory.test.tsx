@@ -6,8 +6,10 @@ import TestRenderer from 'react-test-renderer';
 import { useContinuationHistory } from './useContinuationHistory';
 import { storage } from '@/sync/storage';
 import { sync } from '@/sync/sync';
+import { readFrozenPrefix } from '@/sync/sessionContextHandoff';
 import { ensureSessionHydratedWithRetry } from '@/sync/ensureSessionHydratedWithRetry';
 
+vi.mock('@/sync/sessionContextHandoff', () => ({ readFrozenPrefix: vi.fn() }));
 vi.mock('@/sync/storage', async () => ({ storage: (await import('zustand')).create(() => ({ sessions: {}, sessionMessages: {} })) }));
 vi.mock('@/sync/sync', () => ({ sync: {
     ensureMessagesLoaded: vi.fn().mockResolvedValue(undefined), loadOlderMessages: vi.fn().mockResolvedValue(undefined),
@@ -201,4 +203,91 @@ it('confirms server absence when message sync finishes without a readable parent
     await mount();
     expect(latest.olderError).toBe('session.continueHistoryUnavailable');
     expect(latest.olderRetryable).toBe(false);
+});
+
+function portableFork() {
+    seed({ new: 'old', old: undefined }, { old: { messages: [{ id: 'after-fork', kind: 'agent-text', text: 'Must not leak' }] } });
+    store.setState((state: any) => ({ sessions: { ...state.sessions, new: { ...state.sessions.new,
+        metadata: { continuationOfSessionId: 'old', parentSessionId: 'old', portableFork: 1, portableContext: { id: 'snapshot-1', sha256: 'a'.repeat(64), sourceSessionId: 'old', rootSessionId: 'old', heads: [{ sessionId: 'old', afterSeq: 0, throughSeq: 2 }] }, machineId: 'machine', path: '/project' } } } }));
+}
+const frozenArchive = () => ({ snapshot: { version: 1, id: 'snapshot-1', rootSessionId: 'old', sourceSessionId: 'old',
+    heads: [{ sessionId: 'old', afterSeq: 0, throughSeq: 2 }], items: [
+        { id: 'old/1/0', sourceSessionId: 'old', seq: 1, role: 'user', text: 'Frozen question' },
+        { id: 'old/2/0', sourceSessionId: 'old', seq: 2, role: 'assistant', text: 'Frozen selected answer' },
+    ] }, blobKeys: {} });
+it('uses only the bound frozen archive for a portable fork, never the source live window', async () => {
+    portableFork(); vi.mocked(readFrozenPrefix).mockResolvedValue(frozenArchive() as any);
+    await mount();
+    expect(readFrozenPrefix).toHaveBeenCalledWith('machine', 'new', 'old', expect.any(Function), expect.objectContaining({ id: 'snapshot-1', sha256: 'a'.repeat(64) }));
+    expect(ensureSessionHydratedWithRetry).not.toHaveBeenCalledWith('old', expect.any(Function));
+    expect(sync.ensureMessagesLoaded).not.toHaveBeenCalledWith('old');
+    expect(sync.jumpToLatestMessages).not.toHaveBeenCalledWith('old');
+    expect(latest.sections.flatMap(section => section.messages).map(message => 'text' in message ? message.text : '')).toEqual(['Frozen selected answer', 'Frozen question']);
+    expect(latest.hasMoreOlder).toBe(false);
+    act(() => setWindow('old', { messages: [{ id: 'later', kind: 'agent-text', text: 'Later source edit' }] }));
+    expect(latest.sections.flatMap(section => section.messages).some(message => 'text' in message && message.text.includes('Later'))).toBe(false);
+});
+it('reports an unavailable frozen archive without falling back to live parent history', async () => {
+    portableFork(); vi.mocked(readFrozenPrefix).mockRejectedValue(new Error('archive offline'));
+    await mount();
+    expect(latest.olderError).toBe('session.continueHistoryError');
+    expect(latest.sections.map(section => section.id)).toEqual(['new']);
+    expect(sync.ensureMessagesLoaded).not.toHaveBeenCalledWith('old');
+});
+it('does not publish a frozen archive after its owner descriptor changes', async () => {
+    portableFork(); const pending = deferred();
+    vi.mocked(readFrozenPrefix).mockImplementation(async (_machine, _id, _parent, assertCurrent) => { await pending.promise; assertCurrent(); return frozenArchive() as any; });
+    await mount();
+    act(() => store.setState((state: any) => ({ sessions: { ...state.sessions, new: { ...state.sessions.new, metadata: { ...state.sessions.new.metadata, portableContext: { id: 'replacement' } } } } })));
+    await act(async () => pending.resolve());
+    expect(latest.sections.flatMap(section => section.messages)).toEqual([]);
+});
+
+it('pages a frozen prefix locally without fetching or mutating its source message window', async () => {
+    portableFork(); const archive = frozenArchive();
+    archive.snapshot.items = Array.from({ length: 250 }, (_, index) => ({ id: `old/${index + 1}/0`, sourceSessionId: 'old', seq: index + 1, role: 'assistant', text: `Frozen ${index + 1}` }));
+    vi.mocked(readFrozenPrefix).mockResolvedValue(archive as any);
+    await mount();
+    expect(latest.sections[1].messages).toHaveLength(200);
+    expect(latest.hasMoreOlder).toBe(true);
+    await act(async () => latest.loadOlder());
+    expect(latest.sections[1].messages).toHaveLength(250);
+    expect(latest.hasMoreOlder).toBe(false);
+    expect(readFrozenPrefix).toHaveBeenCalledTimes(1);
+    expect(sync.loadOlderMessages).not.toHaveBeenCalled();
+});
+it('keeps the frozen boundary when a later agent continues from a portable fork', async () => {
+    portableFork();
+    store.setState((state: any) => ({ sessions: { ...state.sessions, later: { id: 'later', metadata: { continuationOfSessionId: 'new' } } }, sessionMessages: { ...state.sessionMessages, later: page() } }));
+    vi.mocked(readFrozenPrefix).mockResolvedValue(frozenArchive() as any);
+    await mount('later');
+    await act(async () => latest.loadOlder());
+    expect(latest.sections.map(section => section.id).slice(0, 2)).toEqual(['later', 'new']);
+    expect(latest.sections.flatMap(section => section.messages).some(message => 'text' in message && message.text === 'Frozen selected answer')).toBe(true);
+    expect(sync.ensureMessagesLoaded).not.toHaveBeenCalledWith('old');
+});
+it('does not restore the frozen prefix after the fork history was explicitly cleared', async () => {
+    portableFork();
+    store.setState((state: any) => ({ sessions: { ...state.sessions, new: { ...state.sessions.new, metadata: { ...state.sessions.new.metadata, portableContextBoundary: { id: 'clear', afterSeq: 0 } } } } }));
+    await mount();
+    expect(latest.sections.map(section => section.id)).toEqual(['new']);
+    expect(latest.hasMoreOlder).toBe(false);
+    expect(readFrozenPrefix).not.toHaveBeenCalled();
+    expect(sync.ensureMessagesLoaded).not.toHaveBeenCalledWith('old');
+});
+
+it('rejects a pending frozen read when the same snapshot id is rebound to a different hash', async () => {
+    portableFork(); const pending = deferred();
+    vi.mocked(readFrozenPrefix).mockImplementation(async (_machine, _id, _parent, assertCurrent) => { await pending.promise; assertCurrent(); return frozenArchive() as any; });
+    await mount();
+    act(() => store.setState((state: any) => ({ sessions: { ...state.sessions, new: { ...state.sessions.new, metadata: { ...state.sessions.new.metadata, portableContext: { ...state.sessions.new.metadata.portableContext, sha256: 'b'.repeat(64) } } } } })));
+    await act(async () => pending.resolve());
+    expect(latest.sections.flatMap(section => section.messages)).toEqual([]);
+});
+it('drops already cached frozen content if the descriptor hash changes without changing its id', async () => {
+    portableFork(); vi.mocked(readFrozenPrefix).mockResolvedValueOnce(frozenArchive() as any).mockRejectedValue(new Error('replacement unavailable'));
+    await mount();
+    expect(latest.sections.flatMap(section => section.messages)).toHaveLength(2);
+    await act(async () => store.setState((state: any) => ({ sessions: { ...state.sessions, new: { ...state.sessions.new, metadata: { ...state.sessions.new.metadata, portableContext: { ...state.sessions.new.metadata.portableContext, sha256: 'b'.repeat(64) } } } } })));
+    expect(latest.sections.flatMap(section => section.messages)).toEqual([]);
 });

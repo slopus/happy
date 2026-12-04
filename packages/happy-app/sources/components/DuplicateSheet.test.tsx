@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
     forkAndSpawn: vi.fn(),
     listRewindPoints: vi.fn(),
     replace: vi.fn(),
+    sourceKind: 'codex',
+    listPortable: vi.fn(),
 }));
 
 vi.mock('react-native', () => ({
@@ -41,13 +43,14 @@ vi.mock('@/sync/storage', () => ({
     useSession: () => ({
         id: 'source-session',
         metadata: {
-            flavor: 'codex',
+            flavor: mocks.sourceKind,
             machineId: 'machine-1',
             path: '/repo',
             codexThreadId: 'thread-1',
         },
     }),
 }));
+vi.mock('@/sync/portableSessionFork', () => ({ listPortableForkPoints: mocks.listPortable }));
 vi.mock('@/sync/ops', () => ({
     forkAndSpawn: mocks.forkAndSpawn,
     claudeListRewindPoints: mocks.listRewindPoints,
@@ -55,7 +58,8 @@ vi.mock('@/sync/ops', () => ({
 }));
 vi.mock('@/utils/sessionFork', () => ({
     getSessionForkSource: () => ({
-        kind: 'codex',
+        kind: mocks.sourceKind,
+        sessionId: 'source-session',
         machineId: 'machine-1',
         directory: '/repo',
         codexThreadId: 'thread-1',
@@ -75,6 +79,8 @@ describe('DuplicateSheet fork errors', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        mocks.sourceKind = 'codex';
+        mocks.listPortable.mockResolvedValue([{ id: 'seq:7', text: 'Portable question', timestamp: 0 }]);
         mocks.listRewindPoints.mockResolvedValue({
             type: 'success',
             points: [{ itemId: 'item-1', text: 'User turn', timestamp: 1 }],
@@ -93,6 +99,20 @@ describe('DuplicateSheet fork errors', () => {
     });
 
     afterEach(() => consoleErrorSpy.mockRestore());
+
+    it.each(['gemini', 'antigravity'])('selects %s history points without calling Claude or Codex rewind RPCs', async flavor => {
+        mocks.sourceKind = flavor;
+        mocks.forkAndSpawn.mockResolvedValue({ type: 'success', sessionId: 'portable-fork' });
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<DuplicateSheet sessionId="source-session" initialRewindPointId="seq:7" />); });
+        expect(mocks.listPortable).toHaveBeenCalledWith('source-session');
+        expect(mocks.listRewindPoints).not.toHaveBeenCalled();
+        expect(renderer.root.findAllByType('Text').some((node: any) => String(node.props.children).startsWith('localized:time.'))).toBe(false);
+        await act(async () => renderer.root.findByProps({ testID: 'duplicate-sheet-confirm' }).props.onPress());
+        expect(mocks.forkAndSpawn).toHaveBeenCalledWith(expect.objectContaining({ kind: flavor }), expect.objectContaining({ cutAfterMessageId: 'seq:7' }));
+        expect(mocks.replace).toHaveBeenCalledWith('/session/portable-fork');
+        act(() => renderer.unmount());
+    });
 
     it('presents hydration exhaustion with localized copy instead of the transport code', async () => {
         let renderer: any;

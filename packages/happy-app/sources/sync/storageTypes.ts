@@ -126,6 +126,8 @@ export const MetadataSchema = z.object({
     portableContextProtocol: z.literal(1).optional(),
     portableContextCompression: z.object({ gzip: z.literal(true), hostPid: z.number().int().positive() }).optional(),
     portableContext: PortableContextDescriptorSchema.optional(),
+    /** Independent branch whose inherited history is the verified frozen archive. */
+    portableFork: z.literal(1).optional(),
     portableContextBoundary: PortableContextBoundarySchema.optional(),
     continuedBySessionId: z.string().optional(),
     /** Logical chat membership; ordinary continuation/fork sessions remain independent. */

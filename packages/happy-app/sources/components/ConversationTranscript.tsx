@@ -556,7 +556,7 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
     } : null;
     const agentForkTargets = React.useMemo<Map<string, MessageForkTarget>>(
         () => getAgentMessageForkTargets(props.messages, {
-            flavor: props.metadata?.flavor === 'codex' ? 'codex' : 'claude',
+            flavor: props.metadata?.flavor === 'gemini' || props.metadata?.flavor === 'antigravity' || props.metadata?.flavor === 'codex' ? props.metadata.flavor : 'claude',
             allowMissingRewindPoint: props.metadata?.flavor === 'codex',
         }),
         [props.messages, props.metadata?.flavor],

@@ -52,9 +52,9 @@ describe('getSessionForkSource', () => {
 
     it('does not reinterpret another Agent flavor as Claude continuation', () => {
         expect(getSessionForkSource({
-            id: 'happy-gemini',
+            id: 'happy-opencode',
             metadata: {
-                flavor: 'gemini',
+                flavor: 'opencode',
                 machineId: 'machine-1',
                 path: '/tmp/project',
                 claudeSessionId: '93a9705e-bc6a-406d-8dce-8acc014dedbd',
@@ -62,3 +62,11 @@ describe('getSessionForkSource', () => {
         } as any)).toBeNull();
     });
 });
+
+for (const flavor of ['gemini', 'antigravity']) {
+    it(`offers an independent portable fork for ${flavor} without a Claude or Codex id`, () => {
+        expect(getSessionForkSource({ id: 'source', metadata: { flavor, machineId: 'machine', path: '/project' } } as any))
+            .toEqual({ kind: flavor, sessionId: 'source', machineId: 'machine', directory: '/project' });
+        expect(getSessionForkSource({ id: 'source', metadata: { flavor, path: '/project' } } as any)).toBeNull();
+    });
+}

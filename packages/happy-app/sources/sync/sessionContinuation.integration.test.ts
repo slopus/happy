@@ -252,3 +252,41 @@ it('does not guess the inheritance boundary of an old excerpt-only independent c
     await expect((await import('./sessionContextHandoff')).prepareSessionContinuationContext('child')).rejects.toThrow('inherited-history-unavailable');
     expect(mock.read).toHaveBeenCalledExactlyOnceWith('child');
 });
+
+
+describe('frozen portable fork identity', () => {
+    function frozen() {
+        const archive = { snapshot: { version: 1, id: '9efc1c63-e694-44c6-b14e-3b1e6fae0706', rootSessionId: 'parent', sourceSessionId: 'parent',
+            heads: [{ sessionId: 'parent', afterSeq: 0, throughSeq: 1 }], items: [
+                { id: 'parent/1/0', sourceSessionId: 'parent', seq: 1, role: 'user', text: 'Immutable goal' },
+            ] }, blobKeys: {} };
+        const text = JSON.stringify(archive);
+        const descriptor = { version: 1 as const, id: archive.snapshot.id, rootSessionId: 'parent', sourceSessionId: 'parent',
+            sha256: createHash('sha256').update(text).digest('hex'), heads: archive.snapshot.heads };
+        mock.machineRpc.mockResolvedValue({ success: true, chunk: text, nextTextOffset: null, descriptor });
+        return { archive, descriptor };
+    }
+    it('accepts only the archive bound to the branch metadata descriptor', async () => {
+        const { archive, descriptor } = frozen();
+        const { readFrozenPrefix } = await import('./sessionContextHandoff');
+        expect(await readFrozenPrefix('machine', 'child', 'parent', () => {}, descriptor)).toEqual(archive);
+        expect(mock.machineRpc).toHaveBeenCalledWith('machine', 'read-conversation-context', { sourceSessionId: 'child', textOffset: 0 });
+    });
+    it.each(['sha256', 'rootSessionId', 'sourceSessionId', 'heads'] as const)('rejects a frozen archive whose %s differs from branch metadata', async field => {
+        const { descriptor } = frozen();
+        const expected: any = { ...descriptor, [field]: field === 'sha256' ? 'b'.repeat(64)
+            : field === 'heads' ? [{ sessionId: 'parent', afterSeq: 0, throughSeq: 2 }] : 'another' };
+        const { readFrozenPrefix } = await import('./sessionContextHandoff');
+        await expect(readFrozenPrefix('machine', 'child', 'parent', () => {}, expected)).rejects.toThrow('portable-context-invalid-inherited-page');
+    });
+    it('allows re-export only with a frozen fork whose descriptor proves its exact parent', async () => {
+        const { descriptor } = frozen();
+        const { assertPortableContextSourceScope } = await import('./portableContextScope');
+        const metadata = { parentSessionId: 'parent', continuationOfSessionId: 'parent', forkedFromMessageId: 'reply', portableFork: 1 as const,
+            portableContext: descriptor };
+        expect(() => assertPortableContextSourceScope(metadata)).not.toThrow();
+        expect(() => assertPortableContextSourceScope({ ...metadata, portableFork: undefined })).toThrow('portable-context-fork-boundary-unverified');
+        expect(() => assertPortableContextSourceScope({ ...metadata, parentSessionId: 'other' })).toThrow('portable-context-fork-boundary-unverified');
+        expect(() => assertPortableContextSourceScope({ ...metadata, portableContext: { ...descriptor, heads: [] } })).toThrow('portable-context-fork-boundary-unverified');
+    });
+});

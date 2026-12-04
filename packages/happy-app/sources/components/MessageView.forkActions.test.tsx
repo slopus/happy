@@ -620,3 +620,18 @@ describe('MessageView structured handoff compatibility', () => {
         act(() => renderer.unmount());
     });
 });
+
+describe('portable Agent message forks', () => {
+    it.each(['gemini', 'antigravity'])('exposes the %s user long-press fork with its exact app message id', flavor => {
+        (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+        const fork = vi.fn();
+        const message = { kind: 'user-text' as const, id: 'portable-question', localId: null, createdAt: 3, text: 'Continue here' };
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<MessageView message={message} metadata={{ flavor } as any} onForkFromMessage={fork} />); });
+        const surface = renderer.root.findAllByType('Pressable').find((node: any) => typeof node.props.onLongPress === 'function');
+        expect(surface).toBeDefined();
+        act(() => surface.props.onLongPress());
+        expect(fork).toHaveBeenCalledWith('portable-question', 'portable-question', 'Continue here', undefined, 3);
+        act(() => renderer.unmount());
+    });
+});

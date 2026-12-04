@@ -219,7 +219,7 @@ function UserTextBlock(props: {
 
   const rewindPointId = getUserMessageForkRewindPointId(
     props.message,
-    props.metadata?.flavor === 'codex' ? 'codex' : 'claude',
+    props.metadata?.flavor === 'gemini' || props.metadata?.flavor === 'antigravity' || props.metadata?.flavor === 'codex' ? props.metadata.flavor : 'claude',
   );
   const canFork = !readOnly && Boolean(props.onForkFromUserMessage) && Boolean(rewindPointId);
   const modeLabel = getMessageExecutionModeLabel(props.message.meta, props.metadata?.flavor, t);

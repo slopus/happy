@@ -89,7 +89,10 @@ export const DuplicateSheet = React.memo(function DuplicateSheet(props: Duplicat
                 }
                 return;
             }
-            const result = source.kind === 'codex'
+            const result = source.kind === 'gemini' || source.kind === 'antigravity'
+                ? await import('@/sync/portableSessionFork').then(module => module.listPortableForkPoints(source.sessionId)).then(points => ({ type: 'success' as const, points }))
+                    .catch((error: unknown) => ({ type: 'error' as const, errorMessage: error instanceof Error ? error.message : t('session.forkErrorGeneric') }))
+                : source.kind === 'codex'
                 ? await codexListRewindPoints({
                     machineId: source.machineId,
                     sourceSessionId: source.sessionId,
@@ -105,7 +108,7 @@ export const DuplicateSheet = React.memo(function DuplicateSheet(props: Duplicat
             if (result.type === 'success') {
                 // Newest first — easier to find a recent rewind point.
                 const normalized = result.points.map((point) => ({
-                    id: 'itemId' in point ? point.itemId : point.uuid,
+                    id: 'id' in point ? point.id : 'itemId' in point ? point.itemId : point.uuid,
                     text: point.text,
                     timestamp: point.timestamp,
                 }));
@@ -149,7 +152,13 @@ export const DuplicateSheet = React.memo(function DuplicateSheet(props: Duplicat
         const forkedFromMessageId = matchesInitialSelection(selected, initialSelectedId, initialMessageText)
             ? initialForkedFromMessageId
             : undefined;
-        const result = source.kind === 'codex'
+        const result = source.kind === 'gemini' || source.kind === 'antigravity'
+            ? await forkAndSpawn(source as ForkSource, {
+                cutAfterMessageId: selected.id,
+                forkedFromMessageId,
+                retainSelectedTurn: initialRetainSelectedTurn,
+            })
+            : source.kind === 'codex'
             ? await forkAndSpawn(source as ForkSource, {
                 cutAfterItemId: selected.id,
                 forkedFromMessageId,
@@ -210,9 +219,9 @@ export const DuplicateSheet = React.memo(function DuplicateSheet(props: Duplicat
                                 <Text style={styles.rowText} numberOfLines={3}>
                                     {truncated}
                                 </Text>
-                                <Text style={styles.rowMeta}>
+                                {p.timestamp > 0 && <Text style={styles.rowMeta}>
                                     {formatRelativeTime(p.timestamp)}
-                                </Text>
+                                </Text>}
                             </Pressable>
                         );
                     })

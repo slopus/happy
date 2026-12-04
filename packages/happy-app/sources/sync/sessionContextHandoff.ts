@@ -71,7 +71,9 @@ function cachedLiveLineage(id: string): string[] | undefined {
 }
 
 /** Read the immutable inherited prefix, not the parent's later live history. */
-async function readFrozenPrefix(machineId: string, rootId: string, predecessor: string, assertCurrent: () => void): Promise<PortableContextArchive> {
+export async function readFrozenPrefix(machineId: string, rootId: string, predecessor: string, assertCurrent: () => void,
+    expectedDescriptor?: PortableContextDescriptor): Promise<PortableContextArchive> {
+    const expected = expectedDescriptor ? PortableContextDescriptorSchema.parse(expectedDescriptor) : undefined;
     let offset = 0;
     const chunks: string[] = [];
     let descriptor: PortableContextDescriptor | undefined;
@@ -81,7 +83,10 @@ async function readFrozenPrefix(machineId: string, rootId: string, predecessor: 
         assertCurrent();
         if (!page?.success || typeof page.chunk !== 'string') throw new Error('portable-context-inherited-history-unavailable');
         const parsed = PortableContextDescriptorSchema.safeParse(page.descriptor);
-        if (!parsed.success || (descriptor && JSON.stringify(descriptor) !== JSON.stringify(parsed.data))
+        if (!parsed.success || (expected && (parsed.data.id !== expected.id || parsed.data.sha256 !== expected.sha256
+                || parsed.data.sourceSessionId !== expected.sourceSessionId || parsed.data.rootSessionId !== expected.rootSessionId
+                || !sameHistoryHeads(parsed.data.heads, expected.heads)))
+            || (descriptor && JSON.stringify(descriptor) !== JSON.stringify(parsed.data))
             || (page.nextTextOffset !== null && (!Number.isSafeInteger(page.nextTextOffset)
                 || page.nextTextOffset !== offset + page.chunk.length || page.nextTextOffset <= offset))) throw new Error('portable-context-invalid-inherited-page');
         descriptor = parsed.data;
@@ -198,7 +203,8 @@ async function awaitPortableContextCapability(id: string, assertCurrent: () => v
 }
 
 /** Commit a complete encrypted archive before persisting its model-visible reference. */
-export async function attachSessionContinuationContext(targetId: string, sourceId: string, prepared: PreparedSessionContinuationContext): Promise<void> {
+export async function attachSessionContinuationContext(targetId: string, sourceId: string, prepared: PreparedSessionContinuationContext,
+    options?: { portableFork?: { forkedFromMessageId?: string } }): Promise<void> {
     const initialTarget = storage.getState().sessions[targetId];
     if (!initialTarget?.metadata || prepared.archive.snapshot.sourceSessionId !== sourceId) throw new Error('portable-context-target-unavailable');
     const assertCurrent = () => {
@@ -238,7 +244,9 @@ export async function attachSessionContinuationContext(targetId: string, sourceI
     const updated = await sessionUpdateMetadata(targetId, target.metadata, target.metadataVersion, metadata => {
         assertCurrent();
         if (metadata.portableContextBoundary) throw new Error('portable-context-target-changed');
-        return { ...metadata, continuationOfSessionId: sourceId, continuationContext: prepared.context, portableContext: descriptor };
+        return { ...metadata, continuationOfSessionId: sourceId, continuationContext: prepared.context, portableContext: descriptor,
+            ...(options?.portableFork ? { portableFork: 1 as const, parentSessionId: sourceId,
+                ...(options.portableFork.forkedFromMessageId ? { forkedFromMessageId: options.portableFork.forkedFromMessageId } : {}) } : {}) };
     });
     assertCurrent();
     const live = storage.getState().sessions[targetId];

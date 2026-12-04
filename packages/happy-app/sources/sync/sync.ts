@@ -2032,7 +2032,7 @@ class Sync {
         assertPortableContextSourceScope(metadata);
         const fingerprint = (value: Metadata | null | undefined) => JSON.stringify([
             value?.machineId, value?.path, value?.conversationRootSessionId, value?.continuationOfSessionId,
-            value?.parentSessionId, value?.forkedFromMessageId, value?.portableContextBoundary,
+            value?.parentSessionId, value?.forkedFromMessageId, value?.portableFork, value?.portableContextBoundary,
             value?.flavor, value?.claudeSessionId, value?.codexThreadId,
             value?.codexAccountProfileId, value?.codexMagpieConnection, value?.claudeModelConnectionKey,
             value?.portableContext?.id, value?.portableContext?.sha256,

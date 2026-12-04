@@ -74,7 +74,7 @@ const ContinuationChatList = React.memo((props: ChatListProps) => {
     const groupToolCalls = useSetting('groupToolCalls');
     const previews = useSessionTextPreviews(props.session.id);
     const { canFork, forkFromMessage, forkingFromMessageId } = useSessionQuickActions(session);
-    const sections = history.sections.map(section => ({ ...section, reading: {
+    const sections = history.sections.map(section => ({ ...section, reading: section.reading ?? {
         key: section.id, read: () => Promise.resolve(null), save: () => {},
         wireId: (id: string) => sync.getMessageWireId(section.id, id),
         wireSeq: (id: string) => sync.getMessageWireSeq(section.id, id),

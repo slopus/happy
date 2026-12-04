@@ -546,9 +546,8 @@ export function useSessionQuickActions(
         performResume();
     }, [performResume]);
 
-    // Fork the session (no truncation) — copies the on-disk Claude JSONL
-    // and spawns a fresh Happy session on the same machine. Works for
-    // both active and inactive sessions; the source row stays untouched.
+    // Provider-native forks or independent portable snapshots spawn a fresh
+    // session on the same machine without changing the source row.
     const [forking, performFork] = useHappyAction(async () => {
         if (!canFork) {
             throw new HappyError(t('session.forkErrorMissingMetadata'), false);

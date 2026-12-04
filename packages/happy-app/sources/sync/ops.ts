@@ -1277,9 +1277,14 @@ type CodexForkSource = {
 };
 
 // Forking source description used by forkAndSpawn.
-export type ForkSource = ClaudeForkSource | CodexForkSource;
+type PortableForkSource = ({ kind: 'gemini' } | { kind: 'antigravity' }) & {
+    sessionId: string; machineId: string; directory: string;
+};
+export type ForkSource = ClaudeForkSource | CodexForkSource | PortableForkSource;
 
-type ForkOptions = {
+export type ForkOptions = {
+    /** Rendered message provenance, or a detached picker sequence (seq:N). */
+    cutAfterMessageId?: string;
     cutAfterUuid?: string;
     cutAfterItemId?: string;
     cutBeforeItemId?: string;
@@ -1317,6 +1322,10 @@ export async function forkAndSpawn(
     source: ForkSource,
     opts: ForkOptions = {},
 ): Promise<SpawnSessionResult> {
+    if (source.kind === 'gemini' || source.kind === 'antigravity') {
+        const { forkPortableSession } = await import('./portableSessionFork');
+        return forkPortableSession(source, opts);
+    }
     const spawnDirectory = opts.targetDirectory ?? source.directory;
     if (source.kind === 'codex') {
         const forkResult = opts.cutAfterItemId || opts.cutBeforeItemId

@@ -331,3 +331,29 @@ describe('buildDirectMessageForkOptions', () => {
         });
     });
 });
+
+for (const flavor of ['gemini', 'antigravity'] as const) {
+    it(`${flavor} response forks select the exact visible response without provider rewind ids`, () => {
+        const messages = [
+            { kind: 'agent-text', id: 'answer-later', localId: null, createdAt: 5, text: 'Later same-turn answer' },
+            { kind: 'agent-text', id: 'answer-selected', localId: null, createdAt: 3, text: 'Selected answer' },
+            { kind: 'agent-text', id: 'reasoning', localId: null, createdAt: 2, text: 'Private', isThinking: true },
+            { kind: 'user-text', id: 'question', localId: null, createdAt: 1, text: 'Question' },
+        ] as Message[];
+        const targets = getAgentMessageForkTargets(messages, { flavor });
+        expect(targets.get('answer-selected')).toEqual({ messageId: 'answer-selected', messageText: 'Question', messageCreatedAt: 1, rewindPointId: undefined });
+        expect(targets.has('reasoning')).toBe(false);
+        expect(buildDirectMessageForkOptions(flavor, { ...targets.get('answer-selected')!, retainSelectedTurn: true }))
+            .toEqual({ cutAfterMessageId: 'answer-selected', forkedFromMessageId: 'answer-selected', retainSelectedTurn: true });
+    });
+    it(`${flavor} user forks use their own message id rather than another provider's id`, () => {
+        expect(getUserMessageForkRewindPointId({ id: 'question', claudeUuid: 'wrong-claude', codexItemId: 'wrong-codex' }, flavor)).toBe('question');
+        expect(buildDirectMessageForkOptions(flavor, { messageId: 'question', rewindPointId: 'question' }))
+            .toEqual({ cutAfterMessageId: 'question', forkedFromMessageId: 'question', retainSelectedTurn: undefined });
+    });
+}
+
+it('offers a portable response fork when its user prompt is outside the loaded history window', () => {
+    expect(getAgentMessageForkTargets([{ kind: 'agent-text', id: 'paged-response', localId: null, createdAt: 10, text: 'Visible response' }], { flavor: 'antigravity' }).get('paged-response'))
+        .toEqual({ messageId: 'paged-response', messageText: 'Visible response', messageCreatedAt: 10, rewindPointId: undefined });
+});

@@ -9,16 +9,18 @@ export type MessageForkTarget = {
     excludeSelectedPrompt?: boolean;
 };
 
-export type MessageForkFlavor = 'claude' | 'codex';
+export type MessageForkFlavor = 'claude' | 'codex' | 'gemini' | 'antigravity';
 
 export function getUserMessageForkRewindPointId(
-    message: Pick<UserTextMessage, 'claudeUuid' | 'codexItemId'>,
+    message: Pick<UserTextMessage, 'claudeUuid' | 'codexItemId'> & Partial<Pick<UserTextMessage, 'id'>>,
     flavor: MessageForkFlavor,
 ): string | undefined {
+    if (flavor === 'gemini' || flavor === 'antigravity') return message.id;
     return flavor === 'codex' ? message.codexItemId : message.claudeUuid;
 }
 
 export type DirectMessageForkOptions = {
+    cutAfterMessageId?: string;
     cutAfterUuid?: string;
     cutAfterItemId?: string;
     cutBeforeItemId?: string;
@@ -27,9 +29,12 @@ export type DirectMessageForkOptions = {
 };
 
 export function buildDirectMessageForkOptions(
-    flavor: 'claude' | 'codex',
+    flavor: MessageForkFlavor,
     target: Pick<MessageForkTarget, 'messageId' | 'rewindPointId' | 'excludeSelectedPrompt'> & { retainSelectedTurn?: boolean },
 ): DirectMessageForkOptions | null {
+    if (flavor === 'gemini' || flavor === 'antigravity') {
+        return { cutAfterMessageId: target.messageId, forkedFromMessageId: target.messageId, retainSelectedTurn: target.retainSelectedTurn };
+    }
     if (!target.rewindPointId) {
         return null;
     }
@@ -76,6 +81,7 @@ export function getAgentMessageForkTargets(
     const targets = new Map<string, MessageForkTarget>();
     let currentUserMessage: UserTextMessage | null = null;
     const flavor = options.flavor ?? 'claude';
+    const portable = flavor === 'gemini' || flavor === 'antigravity';
 
     for (let index = messages.length - 1; index >= 0; index -= 1) {
         const message = messages[index];
@@ -83,19 +89,19 @@ export function getAgentMessageForkTargets(
             currentUserMessage = message;
             continue;
         }
-        if (message.kind !== 'agent-text' || message.isThinking || !currentUserMessage) {
+        if (message.kind !== 'agent-text' || message.isThinking || (!currentUserMessage && !portable)) {
             continue;
         }
 
-        const rewindPointId = getUserMessageForkRewindPointId(currentUserMessage, flavor);
-        if (!rewindPointId && !options.allowMissingRewindPoint) {
+        const rewindPointId = portable ? undefined : getUserMessageForkRewindPointId(currentUserMessage!, flavor);
+        if (!portable && !rewindPointId && !options.allowMissingRewindPoint) {
             continue;
         }
 
         targets.set(message.id, {
             messageId: message.id,
-            messageText: currentUserMessage.text,
-            messageCreatedAt: currentUserMessage.createdAt,
+            messageText: currentUserMessage?.text ?? message.text,
+            messageCreatedAt: currentUserMessage?.createdAt ?? message.createdAt,
             rewindPointId,
         });
     }

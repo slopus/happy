@@ -16,7 +16,13 @@ export type CodexForkSource = {
     codexThreadId: string;
 };
 
-export type ForkSource = ClaudeForkSource | CodexForkSource;
+export type PortableForkSource = ({ kind: 'gemini' } | { kind: 'antigravity' }) & {
+    sessionId: string;
+    machineId: string;
+    directory: string;
+};
+
+export type ForkSource = ClaudeForkSource | CodexForkSource | PortableForkSource;
 
 function nonEmpty(value: unknown): value is string {
     return typeof value === 'string' && value.trim().length > 0;
@@ -27,6 +33,10 @@ export function getSessionForkSource(session: Session): ForkSource | null {
     const directory = session.metadata?.path;
     if (!nonEmpty(machineId) || !nonEmpty(directory)) {
         return null;
+    }
+
+    if (session.metadata?.flavor === 'gemini' || session.metadata?.flavor === 'antigravity') {
+        return { kind: session.metadata.flavor, sessionId: session.id, machineId, directory };
     }
 
     if (session.metadata?.flavor === 'codex') {
