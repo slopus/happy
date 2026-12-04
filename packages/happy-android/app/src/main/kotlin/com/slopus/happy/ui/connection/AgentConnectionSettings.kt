@@ -573,7 +573,7 @@ internal fun rememberAccountsCardActions(graph: AppGraph): AccountsCardActions {
     val switcher = LocalAccountSwitcher.current
     return remember(graph, connect, switcher) {
         AccountsCardActions(
-            onSwitch = { id -> if (switcher != null) switcher.fromSettings(id) else graph.open(id) },
+            onSwitch = { id -> if (switcher != null) switcher.fromSettings(id) else graph.switchTo(id) },
             // Connect: Happy Cloud or Local Happy, as the account menu's.
             onAdd = connect,
             onRemove = { entry ->

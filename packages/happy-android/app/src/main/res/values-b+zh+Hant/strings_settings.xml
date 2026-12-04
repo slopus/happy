@@ -55,4 +55,7 @@
     <string name="settings_analytics_not_saved">分析暫時已關閉，但無法儲存此設定。下次啟動 Happy 時將重新開啟。</string>
     <string name="settings_analytics_not_turned_on">無法開啟分析。請稍後再試。</string>
     <string name="settings_developer_mode_footer">開發者模式已開啟。連續點按「版本」十次即可關閉。</string>
+    <string name="settings_privacy_analytics_what">Happy 會將使用分析資料傳送到 PostHog，以了解大家使用哪些功能、在設定的哪一步離開，以及 App 在哪裡出錯：例如設定步驟、登入、傳送的訊息（不含內容）、建立的任務和開啟的畫面等操作，以及 App、系統和裝置類型。</string>
+    <string name="settings_privacy_analytics_ids">每次安裝都有一個隨機 ID，事件也會帶上你正在使用的帳號的 ID：在 Happy Cloud 上，是你的伺服器 ID 和使用者 ID 的雜湊，Happy 可以將其與你的 Happy Cloud 帳號對應；在 Happy 中繼帳號上，是由其密鑰衍生的 ID，Happy 無法將其與你對應；在你自己的電腦上，是其代理程式 ID 的雜湊；在自行架設的團隊伺服器上，不傳送任何 ID。由於安裝 ID 保持不變，PostHog 可以看出這台裝置上使用了哪些帳號。</string>
+    <string name="settings_privacy_analytics_never">絕不傳送：訊息內容、提示詞、程式碼、檔案名稱或路徑、姓名、電子郵件，以及專案、機器人或帳號的名稱。不會用你的 IP 位址來定位。關閉後會立即停止傳送，並刪除安裝 ID。</string>
 </resources>

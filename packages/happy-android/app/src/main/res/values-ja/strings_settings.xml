@@ -55,4 +55,7 @@
     <string name="settings_analytics_not_saved">アナリティクスは一時的にオフになっていますが、設定を保存できませんでした。次回 Happy を起動すると再びオンになります。</string>
     <string name="settings_analytics_not_turned_on">アナリティクスをオンにできませんでした。しばらくしてからもう一度お試しください。</string>
     <string name="settings_developer_mode_footer">開発者モードがオンです。オフにするには「バージョン」を10回タップしてください。</string>
+    <string name="settings_privacy_analytics_what">Happy は、どの機能が使われているか、セットアップのどこで離脱しているか、アプリのどこで問題が起きているかを知るために、利用状況の分析データを PostHog に送信します。送信するのは、セットアップの手順、サインイン、送信したメッセージ（内容は含みません）、作成したタスク、開いた画面などの操作と、アプリ・OS・デバイスの種類です。</string>
+    <string name="settings_privacy_analytics_ids">インストールごとにランダムな ID があり、イベントには使用中のアカウントの ID も付きます。Happy Cloud ではサーバーの ID とユーザー ID のハッシュで、Happy はこれをあなたの Happy Cloud アカウントと照合できます。Happy リレーアカウントでは秘密鍵から導いた ID で、Happy はあなたと照合できません。自分のコンピューターではそのエージェントの ID のハッシュです。セルフホストのチームサーバーでは何も送りません。インストール ID は変わらないため、PostHog はこのデバイスでどのアカウントが使われているかを把握できます。</string>
+    <string name="settings_privacy_analytics_never">送信しないもの：メッセージの内容、プロンプト、コード、ファイル名やパス、名前、メールアドレス、プロジェクト・ボット・アカウントの名前。IP アドレスを位置情報には使いません。オフにすると送信はすぐに止まり、インストール ID は削除されます。</string>
 </resources>

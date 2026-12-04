@@ -156,6 +156,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
             val nav = rememberNavController()
             shown[0] = nav
             SideEffect { onNavigationReady(nav) }
+            com.slopus.happy.analytics.ScreenViewsEffect(graph, nav)
             val openSession = { id: String -> nav.navigate(SessionRoute(id)) }
             val troubleshoot = { nav.navigate(TroubleshootRoute) }
             val connectAgent = remember(nav) { { code: String, start: PairingStart -> nav.connectAgent(graph, code, start) } }
@@ -401,7 +402,7 @@ private fun RestoreManual(graph: AppGraph, nav: NavHostController) {
                 scope.launch {
                     restoring = true
                     try {
-                        AnalyticsReasons.signingIn(SignInMethod.RelayRestore) { graph.auth.restore(secretKey) }
+                        AnalyticsReasons.signingIn(SignInMethod.RelayRestore, graph.signInSurface(), graph.auth) { graph.auth.restore(secretKey) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

@@ -306,6 +306,8 @@ internal fun AgentSession.makeConversation(
     preferences = modelPreferences,
     onStarted = ::recordStart,
     address = { ChatAddress.of(catalog.value, agentId) },
+    // The conversation's account, whichever is on screen when it sends.
+    record = { event -> Analytics.record(event, com.slopus.happy.analytics.AnalyticsAccounts.of(this)) },
     grouped = toolCallsGrouped,
     partials = { client.messagePartials },
 )

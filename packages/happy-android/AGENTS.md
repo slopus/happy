@@ -1213,6 +1213,7 @@ shared one). It knows none of the app's types: the app calls the
 `Analytics` facade (`start` once in `AppGraph`, then `record`, `errorShown`,
 `failureShown`) with the typed events, and maps its own reasons to the
 catalog's sets in `app/…/analytics/` (`AnalyticsReasons`, `ChatAddress`,
+`AnalyticsAccounts`, `OnboardingWalks`, `ScreenViews`,
 `accountsOptedOut`). Deleting the module, that folder and the call sites
 removes analytics; `docs/product-analytics.md` lists every line.
 
@@ -1231,6 +1232,19 @@ suffix). `AnalyticsClient` adds the common properties and PostHog's own
 an https host or a loopback one only) every 30 s in the foreground and as
 the app goes behind. A failed batch goes again with the same `$insert_id`;
 what a process held when it died is lost.
+
+Every event names its account (catalog v7): `happy_identity`,
+`account_kind`, `connection_hash`, `member_role`, made by
+`AnalyticsIdentity` from an `AnalyticsAccount` with the catalog's `H()`
+(SHA-256 hex, first 32; `AnalyticsCatalogTest` checks the test vectors).
+The account is the action's own (`Analytics.record(event, account)`),
+else the one on screen as it is recorded (`AppGraph.analyticsAgent`),
+else none. `AnalyticsAccounts` names them: a Happy Cloud server by its
+health `instanceId` and the person's `userId` there (never `CloudServer.id`,
+`CloudMe.id` or a local connection id), its role from `/v0/permissions`;
+any other server is `team_server` with nothing of it; a paired computer by
+its Happy Agent's `instanceId`; a Happy relay account by its `anonId`. An
+id not in its catalog form is unknown, and the install id stands in.
 
 Nothing on the phone but the install id (and the switch) in `analytics`
 prefs: the queue, `error_shown`'s throttle and the failure cards seen live
@@ -1251,8 +1265,14 @@ the libraries; in a store build they are R8's names and lines, retraced
 with the build's mapping. Turning analytics off deletes the file.
 
 Fewer events and more privacy: an event is only what no other event
-answers. Nothing is counted on the phone, and no screen, view, navigation,
-picker change, stop, approval or todo is sent; model and effort ride on
+answers. Nothing is counted on the phone (no aggregates: no count of
+accounts, servers or anything else rides on an event), and no view,
+navigation, picker change, stop, approval or todo is sent but the catalog's
+`screen_viewed`: the fixed list of pages, once as each arrives
+(`ScreenViewsEffect`, a back stack entry once; the account menu and the
+invites sheet once as they show), never on a re-render, a rotation or a
+return, and the same screen again within 5 s is dropped
+(`ScreenRepeats`); model and effort ride on
 `message_sent`. Each event goes once its step worked (or failed, for the
 `*_failed`/`_error` ones). The "fires" rules are `AnalyticsRules.kt`:
 `error_shown`'s throttle, `chat_failure_shown`'s fresh-and-unseen check,
@@ -1269,7 +1289,8 @@ is reported only if analytics was on from its start to its end
 
 Only release and preview builds with a key send, never debug, bench, a test
 harness, an instrumented run or Robolectric (`AnalyticsTarget`). Consent is
-this phone's switch (Data and Storage › Analytics, `AnalyticsSwitch`; a
+this phone's switch (Settings › Privacy › Analytics, `AnalyticsSwitch`,
+with what is sent written under it; a
 stored value that can't be read is off) and every Happy account signed in
 here allowing it (`accountsOptedOut`: the open account's setting as it is
 now, the others from their own databases; settings that can't be read, or

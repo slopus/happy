@@ -1,5 +1,7 @@
 package com.slopus.happy.connection
 
+import com.slopus.happy.analytics.AnalyticsReasons
+import com.slopus.happy.analytics.SignInError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -108,6 +110,13 @@ sealed interface EmailSignIn {
     data class Failed(val reason: CloudException.Reason) : EmailSignIn
 }
 
+/**
+ * How the account's sign-ins are told to analytics ([CloudAccount]'s
+ * `report`): [completed] with whether the account has no server yet and
+ * whether it was signed in again after its session ended, [failed] with why.
+ */
+class CloudSignInReport(val completed: (isNewAccount: Boolean, again: Boolean) -> Unit, val failed: (SignInError) -> Unit)
+
 /** Where the Happy Cloud account stands. */
 sealed interface CloudAccountState {
     /** [expired]: it was signed in, and its session ended (its refresh was refused, or the API refused it twice). */
@@ -145,6 +154,13 @@ class CloudAccount(
     private val auth: ServerAuthClient,
     http: OkHttpClient,
     private val now: () -> Long = System::currentTimeMillis,
+    /**
+     * Told how each sign-in ended, for analytics: `sign_in_completed` once
+     * the session began (and `GET /v1/servers` said whether the account has
+     * a server yet), `sign_in_failed` with why; leaving one tells nothing.
+     * Null tells nothing and reads nothing more.
+     */
+    private val report: CloudSignInReport? = null,
 ) : CloudInviteService {
     private val http = http.newBuilder()
         .followRedirects(false)
@@ -195,6 +211,9 @@ class CloudAccount(
      */
     @Volatile var signInMethod: CloudLastSignIn.Method? = null
         private set
+
+    /** The last session ended on its own ([expire]): the next sign-in is that account signed in again. */
+    @Volatile private var ended = false
 
     /** The session, and with it [signIn], changes here only. */
     private fun hold(next: Session?) {
@@ -258,7 +277,7 @@ class CloudAccount(
                 CloudAccountState.Failed(e.reason)
             } catch (_: Exception) {
                 CloudAccountState.Failed(ServerAuthException.Reason.Unreachable)
-            }
+            }.also(::told)
         }
     }
 
@@ -273,6 +292,7 @@ class CloudAccount(
         val (status, body) = try {
             send("POST", origin, "/v2/auth/password", JsonObject(mapOf("login" to JsonPrimitive(login), "password" to JsonPrimitive(password))), token = null)
         } catch (e: CloudException) {
+            told(e.reason)
             return PasswordSignIn.Failed(e.reason)
         }
         return when {
@@ -281,6 +301,13 @@ class CloudAccount(
             status == 401 || status == 400 -> PasswordSignIn.Wrong
             status >= 500 -> PasswordSignIn.Failed(CloudException.Reason.Unreachable)
             else -> PasswordSignIn.Failed(CloudException.Reason.Failed)
+        }.also { result ->
+            when (result) {
+                is PasswordSignIn.Failed -> told(result.reason)
+                is PasswordSignIn.Locked -> report?.failed(SignInError.RateLimited)
+                PasswordSignIn.Wrong -> report?.failed(SignInError.Rejected)
+                PasswordSignIn.SignedIn -> Unit
+            }
         }
     }
 
@@ -308,7 +335,7 @@ class CloudAccount(
                 is GoogleCredential.Token -> signInNatively(CloudProvider.Google, got.idToken, nonce, attempt)
                 GoogleCredential.Cancelled, GoogleCredential.Unavailable -> CloudAccountState.SignedOut()
                 GoogleCredential.Failed -> CloudAccountState.Failed(ServerAuthException.Reason.Denied)
-            }
+            }.also(::told)
             return got != GoogleCredential.Unavailable
         } finally {
             // Left before an answer (the screen went): not waiting any more.
@@ -360,6 +387,7 @@ class CloudAccount(
                 methods.clear()
                 hold(Session(AccessToken(token, now() + life), field("refresh_token")?.takeIf { it.isNotEmpty() }, now() + SESSION_MILLIS, attempt))
                 pending = null
+                completed(attempt)
                 CloudAccountState.SignedIn
             }
             status == 401 -> CloudAccountState.Failed(ServerAuthException.Reason.Rejected)
@@ -376,9 +404,9 @@ class CloudAccount(
         val answer = try {
             send("POST", origin, "/v2/auth/email/start", JsonObject(mapOf("email" to JsonPrimitive(email))), token = null)
         } catch (e: CloudException) {
-            return EmailSignIn.Failed(e.reason)
+            return EmailSignIn.Failed(e.reason).also(::told)
         }
-        return if (answer.status in 200..299) EmailSignIn.Sent else emailRefusal(answer)
+        return if (answer.status in 200..299) EmailSignIn.Sent else emailRefusal(answer).also(::told)
     }
 
     /**
@@ -392,10 +420,10 @@ class CloudAccount(
         val answer = try {
             send("POST", origin, "/v2/auth/email/verify", JsonObject(mapOf("email" to JsonPrimitive(email), "code" to JsonPrimitive(code))), token = null)
         } catch (e: CloudException) {
-            return EmailSignIn.Failed(e.reason)
+            return EmailSignIn.Failed(e.reason).also(::told)
         }
-        if (answer.status == 200) return signedInWith(answer.body, attempt)?.let { EmailSignIn.Failed(it) } ?: EmailSignIn.SignedIn
-        return emailRefusal(answer)
+        if (answer.status == 200) return signedInWith(answer.body, attempt)?.let { EmailSignIn.Failed(it).also(::told) } ?: EmailSignIn.SignedIn
+        return emailRefusal(answer).also(::told)
     }
 
     /** Why the email sign-in said no, by its `code`; a 429 waits for `Retry-After`, or its `retryAfter`. */
@@ -425,6 +453,54 @@ class CloudAccount(
         }
         mutableState.value = state
         return null
+    }
+
+    /**
+     * A sign-in that worked, number [attempt]: `sign_in_completed`, a new
+     * account when it has no server yet, read now for that alone.
+     */
+    private fun completed(attempt: Long) {
+        val report = report ?: return
+        val again = ended
+        ended = false
+        scope.launch {
+            val none = try {
+                servers().isEmpty()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            // Signed out or in again since: that one tells its own.
+            if (mutableSignIn.value == attempt) report.completed(none, again)
+        }
+    }
+
+    /** A sign-in's failure, as `sign_in_failed`; anything else tells nothing. */
+    private fun told(state: CloudAccountState) {
+        if (state is CloudAccountState.Failed) report?.failed(AnalyticsReasons.signIn(state.reason))
+    }
+
+    private fun told(reason: CloudException.Reason) {
+        report?.failed(
+            when (reason) {
+                CloudException.Reason.Unreachable -> SignInError.Unreachable
+                CloudException.Reason.SignInRequired -> SignInError.Expired
+                CloudException.Reason.Failed -> SignInError.Unknown
+                CloudException.Reason.Taken, CloudException.Reason.Invalid, CloudException.Reason.NotFound -> SignInError.Rejected
+            },
+        )
+    }
+
+    private fun told(result: EmailSignIn) {
+        when (result) {
+            is EmailSignIn.Failed -> told(result.reason)
+            EmailSignIn.InvalidEmail, EmailSignIn.InvalidCode -> report?.failed(SignInError.Rejected)
+            is EmailSignIn.RateLimited -> report?.failed(SignInError.RateLimited)
+            EmailSignIn.Unavailable -> report?.failed(SignInError.ServerError)
+            is EmailSignIn.Unsupported -> report?.failed(SignInError.NoSignIn)
+            EmailSignIn.Sent, EmailSignIn.SignedIn -> Unit
+        }
     }
 
     /** After a failure, or the page closed: back to signed out, to sign in again. */
@@ -459,6 +535,7 @@ class CloudAccount(
 
     /** The session is over: its refresh was refused, or the API refused it twice. */
     private fun expire() {
+        ended = true
         hold(null)
         pending = null
         mutableState.value = CloudAccountState.SignedOut(expired = true)
