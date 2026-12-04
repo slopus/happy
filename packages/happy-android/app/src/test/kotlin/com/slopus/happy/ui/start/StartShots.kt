@@ -32,7 +32,7 @@ class StartShots {
         dir!!.mkdirs()
         // The scenes read ahead, as app start does: a held clock never waits for the IO read.
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        for (raw in (StartSlides + com.slopus.happy.ui.connection.CloudSlides).mapNotNull { (it.art as? StartSlide.Art.Scene)?.raw }) {
+        for (raw in (StartSlides + com.slopus.happy.ui.connection.CloudSlides).mapNotNull { (it.art as? StartSlide.Art.Scene)?.raw } + com.slopus.happy.R.raw.state_tickets) {
             com.slopus.happy.ui.components.StateCompositions.get(context, raw)
         }
         rule.mainClock.autoAdvance = false
@@ -54,6 +54,14 @@ class StartShots {
             onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, email = null, onOpenServer = {}, remembered = null, onForget = {},
             onScanInvite = {}, onPasteInvite = {},
         )
+    }
+
+    @Test fun waitlisted() = shot("7-cloud-waitlisted") {
+        com.slopus.happy.ui.connection.CloudAccessScreen(com.slopus.happy.connection.ServerAccess.Waitlisted, onCheck = {}, onBack = {})
+    }
+
+    @Test fun banned() = shot("8-cloud-banned") {
+        com.slopus.happy.ui.connection.CloudAccessScreen(com.slopus.happy.connection.ServerAccess.Banned, onCheck = {}, onBack = {})
     }
 
     @Test fun pair() = shot("6-pair-computer") {

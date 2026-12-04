@@ -116,4 +116,8 @@
     <string name="cloud_last_used">Последний вход</string>
     <string name="cloud_forget">Забыть</string>
     <string name="cloud_forget_label">Забыть %1$s</string>
+    <string name="cloud_waitlist_title">Вы в списке ожидания</string>
+    <string name="cloud_waitlist_body">Мы впустим вас, как только появится место. Загляните позже.</string>
+    <string name="cloud_banned_title">Этот сервер недоступен</string>
+    <string name="cloud_banned_body">Этот сервер Happy Cloud заблокирован. Если вы считаете, что это ошибка, обратитесь в поддержку.</string>
 </resources>

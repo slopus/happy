@@ -135,7 +135,13 @@ class AgentSession internal constructor(
         val renew: (suspend (String) -> String)? = if (credentials.oauth != null) { stale -> connections.renew(connectionId, stale) } else null
         // The sign-in this request is made under: only its refusal signs out, never a newer one's.
         val grant = connections.grant(connectionId)
-        AgentClient.Link(transport, connections.bearer(connectionId, credentials), renew, credentials.oauth?.let { { profile -> connections.signedOut(connectionId, profile, grant) } })
+        AgentClient.Link(
+            transport,
+            connections.bearer(connectionId, credentials),
+            renew,
+            credentials.oauth?.let { { profile -> connections.signedOut(connectionId, profile, grant) } },
+            credentials.oauth?.let { { access -> connections.update(connectionId) { it.copy(access = access) } } },
+        )
     }
 
     // Empty until the kept catalog is read off the main thread (init), then live.

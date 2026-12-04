@@ -47,6 +47,13 @@ sealed interface ServerSignInState {
     data class Done(val account: AgentConnection, val photoFailed: Boolean = false) : ServerSignInState
 
     data class Failed(val server: String?, val reason: ServerAuthException.Reason) : ServerSignInState
+
+    /**
+     * A Happy Cloud server that doesn't let its member in ([ServerAccess]):
+     * on its waitlist, asked again ([ServerSignInFlow.recheck]) until it
+     * does, or banned. The grant is held meanwhile.
+     */
+    data class Restricted(val server: String, val access: ServerAccess) : ServerSignInState
 }
 
 /** The server this sign-in is for; null once done, or when it failed before it had one. */
@@ -58,6 +65,7 @@ val ServerSignInState.server: String? get() = when (this) {
     is ServerSignInState.NeedsName -> server
     is ServerSignInState.Done -> null
     is ServerSignInState.Failed -> server
+    is ServerSignInState.Restricted -> server
 }
 
 /**
@@ -202,18 +210,68 @@ class ServerSignInFlow(
         run(parsed.value, limit = CONNECT_MILLIS) { signedIn(parsed, token(parsed)) }
     }
 
-    /** A grant for [origin] in hand: checked with the server, then kept, or a new member asked for a name first. */
+    /**
+     * A grant for [origin] in hand: on Happy Cloud, let in first (a server
+     * may hold its members on a waitlist); then checked with the server,
+     * kept, or a new member asked for a name first.
+     */
     private suspend fun signedIn(origin: AgentOrigin, signedIn: Pair<OAuthGrant, OAuthCredential>) {
         grant = signedIn
         verified = false
-        val (authenticated, userId) = auth.check(origin, signedIn.first.access.value)
+        if ((tokenSource != null || HappyCloud.isServer(origin.value)) && !admitted(origin)) return
+        enter(origin)
+    }
+
+    /** The grant held, let in: checked with the server, then kept, or a new member asked for a name first. */
+    private suspend fun enter(origin: AgentOrigin) {
+        val token = grant?.first?.access?.value ?: return
+        val (authenticated, userId) = auth.check(origin, token)
         if (!authenticated) throw ServerAuthException(ServerAuthException.Reason.Rejected)
         member = userId
         if (userId != null) return finish()
         // A new member: checked before the name, so none is saved on another server, unless health is behind the profile gate too.
-        verify(origin, signedIn.first.access.value, beforeProfile = true)
-        suggestion = auth.suggestedProfile(origin, signedIn.first.access.value)
+        verify(origin, token, beforeProfile = true)
+        suggestion = auth.suggestedProfile(origin, token)
         mutableState.value = ServerSignInState.NeedsName(origin.value, suggested = suggestion?.name)
+    }
+
+    /** Whether the Happy Cloud server at [origin] lets the grant held in; when it doesn't, that is the screen. */
+    private suspend fun admitted(origin: AgentOrigin): Boolean {
+        var token = grant?.first?.access?.value ?: return false
+        val access = try {
+            auth.access(origin, token)
+        } catch (e: ServerAuthException) {
+            if (e.reason != ServerAuthException.Reason.SignInRequired) throw e
+            token = renewed(token) ?: throw e
+            auth.access(origin, token)
+        }
+        if (access == ServerAccess.Active) return true
+        mutableState.value = ServerSignInState.Restricted(origin.value, access)
+        return false
+    }
+
+    /**
+     * A waitlisted server asked again with the grant held (its screen asks
+     * every so often while shown, and on coming back): in, as if at once,
+     * when it lets the member in. One not reached stays as it was.
+     */
+    fun recheck() {
+        val origin = origin ?: return
+        val restricted = mutableState.value as? ServerSignInState.Restricted ?: return
+        if (grant == null) return
+        run(origin.value) {
+            val admitted = try {
+                admitted(origin)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                mutableState.value = restricted
+                return@run
+            }
+            if (!admitted) return@run
+            mutableState.value = ServerSignInState.Finishing(origin.value)
+            enter(origin)
+        }
     }
 
     /** [jpeg], a prepared picture, as the new member's: sent once their name is. */

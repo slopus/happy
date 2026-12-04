@@ -595,6 +595,7 @@ class TeamServerTest {
         val server = "https://localhost:${sso.port}"
         val flow = ServerSignInFlow(scope, connections, auth)
         val access = jwt(server, tag = "cloud-1")
+        sso.enqueue(json("""{"access":"active"}"""))
         sso.enqueue(json("""{"authenticated":true,"userId":"u-cloud","methods":[]}"""))
         daemon.valid += access
         flow.startWith(server) { origin ->
@@ -609,8 +610,8 @@ class TeamServerTest {
         val kept = connections.credentials(done.account.id)?.oauth
         assertEquals("https://auth.example/token", kept?.refreshUrl)
         assertEquals("cloud-refresh", kept?.refreshToken)
-        // Only the server's check: no discovery, no token endpoint.
-        assertEquals(listOf("GET /v0/authentication"), (0 until sso.requestCount).map { sso.takeRequest().let { r -> "${r.method} ${r.target}" } })
+        // Only whether the server lets the member in, and its check: no discovery, no token endpoint.
+        assertEquals(listOf("GET /v0/server/access", "GET /v0/authentication"), (0 until sso.requestCount).map { sso.takeRequest().let { r -> "${r.method} ${r.target}" } })
     }
 
     /**
@@ -633,6 +634,7 @@ class TeamServerTest {
         suspend fun join(access: String, refresh: String, user: String): AgentConnection {
             daemon.valid += access
             val flow = ServerSignInFlow(scope, connections, auth)
+            sso.enqueue(json("""{"access":"active"}"""))
             sso.enqueue(json("""{"authenticated":true,"userId":"$user","methods":[]}"""))
             flow.startWith(server) { OAuthGrant(AccessToken(access, now + 600_000), refresh) to credential(refresh) }
             val done = withTimeout(5_000) { flow.state.first { it is ServerSignInState.Done || it is ServerSignInState.Failed } }
@@ -692,6 +694,130 @@ class TeamServerTest {
         flow.retry()
         withTimeout(5_000) { while (asked < 2) delay(10) }
         assertEquals(0, sso.requestCount)
+    }
+
+    /** A Happy Cloud server's token, as the account gives it ([ServerSignInFlow.startWith]), refreshed at this mock. */
+    private fun cloudToken(server: String, tag: String) = OAuthGrant(AccessToken(jwt(server, tag = tag).also { daemon.valid += it }, now + 600_000), "cloud-refresh") to
+        OAuthCredential("happy-accounts", "happy", refreshUrl, "cloud-refresh", "$server/")
+
+    private fun requests() = (0 until sso.requestCount).map { sso.takeRequest().let { r -> "${r.method} ${r.target}" } }
+
+    @Test
+    fun aWaitlistedCloudServerIsAskedAgainAndEnteredOnceItLetsTheMemberIn() = runBlocking {
+        val connections = connections()
+        val server = "https://localhost:${sso.port}"
+        val flow = ServerSignInFlow(scope, connections, auth)
+        sso.enqueue(json("""{"access":"waitlisted"}"""))
+        flow.startWith(server) { cloudToken(server, "cloud-1") }
+        val waiting = withTimeout(5_000) { flow.state.first { it is ServerSignInState.Restricted || it is ServerSignInState.Failed } }
+        assertEquals(ServerSignInState.Restricted(server, ServerAccess.Waitlisted), waiting)
+        assertEquals(server, waiting.server)
+        // Nothing kept, and nothing else asked, while it waits.
+        assertEquals(emptyList<AgentConnection>(), connections.accounts.value)
+        // Still waiting: as it was.
+        sso.enqueue(json("""{"access":"waitlisted"}"""))
+        flow.recheck()
+        withTimeout(5_000) { while (sso.requestCount < 2) delay(10) }
+        delay(100)
+        assertEquals(waiting, flow.state.value)
+        // Not reached: still waiting, not failed.
+        sso.enqueue(json("""{"error":"x","code":"x"}""", code = 500))
+        flow.recheck()
+        withTimeout(5_000) { while (sso.requestCount < 3) delay(10) }
+        delay(100)
+        assertEquals(waiting, flow.state.value)
+        // Let in: on, as a sign-in that was let in at once.
+        sso.enqueue(json("""{"access":"active"}"""))
+        sso.enqueue(json("""{"authenticated":true,"userId":"u-cloud","methods":[]}"""))
+        flow.recheck()
+        val done = withTimeout(5_000) { flow.state.first { it is ServerSignInState.Done || it is ServerSignInState.Failed } }
+        assertTrue(done.toString(), done is ServerSignInState.Done)
+        assertEquals(ServerAccess.Active, (done as ServerSignInState.Done).account.access)
+        assertEquals(List(4) { "GET /v0/server/access" } + "GET /v0/authentication", requests())
+    }
+
+    @Test
+    fun aCloudServersAccessDecidesTheSignIn() = runBlocking {
+        val server = "https://localhost:${sso.port}"
+        suspend fun signIn(vararg answers: mockwebserver3.MockResponse): ServerSignInState {
+            val flow = ServerSignInFlow(scope, connections(), auth)
+            answers.forEach(sso::enqueue)
+            flow.startWith(server) { cloudToken(server, "cloud-${sso.requestCount}") }
+            return withTimeout(5_000) { flow.state.first { it is ServerSignInState.Restricted || it is ServerSignInState.Failed || it is ServerSignInState.Done } }
+        }
+        val member = json("""{"authenticated":true,"userId":"u-cloud","methods":[]}""")
+        assertEquals(ServerSignInState.Restricted(server, ServerAccess.Banned), signIn(json("""{"access":"banned"}""")))
+        // A state this app doesn't know waits, as a waitlist does.
+        assertEquals(ServerSignInState.Restricted(server, ServerAccess.Waitlisted), signIn(json("""{"access":"paused"}""")))
+        // A server from before the route lets everyone in.
+        assertTrue(signIn(json("""{"error":"not_found","code":"not_found"}""", code = 404), member) is ServerSignInState.Done)
+        // Not a member: refused.
+        assertEquals(ServerSignInState.Failed(server, ServerAuthException.Reason.Denied), signIn(json("""{"error":"forbidden","code":"forbidden"}""", code = 403)))
+        // An expired token: refreshed once, and asked again with the new one.
+        val access2 = jwt(server, tag = "cloud-2").also { daemon.valid += it }
+        val renewed = signIn(
+            json("""{"error":"unauthorized","code":"unauthorized"}""", code = 401),
+            json("""{"access_token":"$access2","token_type":"Bearer","expires_in":600,"refresh_token":"cloud-refresh-2"}"""),
+            json("""{"access":"active"}"""),
+            member,
+        )
+        assertTrue(renewed.toString(), renewed is ServerSignInState.Done)
+        val asked = (0 until sso.requestCount).map { sso.takeRequest() }.takeLast(4)
+        assertEquals(listOf("/v0/server/access", "/oauth/token", "/v0/server/access", "/v0/authentication"), asked.map { it.target })
+        assertEquals("Bearer $access2", asked[2].headers["Authorization"])
+    }
+
+    @Test
+    fun aServersWaitlistOrBanRefusalIsShownAndNeverSignsOut() = runBlocking {
+        val connections = connections()
+        val account = signedIn(connections)
+        val client = AgentClient.lazy {
+            val credentials = connections.credentials(account.id)!!
+            AgentClient.Link(
+                daemon,
+                connections.bearer(account.id, credentials),
+                renew = { stale -> connections.renew(account.id, stale) },
+                signedOut = { profile -> connections.signedOut(account.id, profile) },
+                accessRefused = { access -> connections.update(account.id) { it.copy(access = access) } },
+            )
+        }
+        for ((code, access, reason) in listOf(
+            Triple("server_waitlisted", ServerAccess.Waitlisted, AgentConnectionException.Reason.ServerWaitlisted),
+            Triple("server_banned", ServerAccess.Banned, AgentConnectionException.Reason.ServerBanned),
+        )) {
+            daemon.edge = daemon.happy(403, code)
+            try { client.send("GET", "/v0/projects"); fail() } catch (e: AgentConnectionException) { assertEquals(reason, e.reason) }
+            try { AgentIdentity.refresh(client.requester, "x", oauth = true); fail() } catch (e: AgentConnectionException) { assertEquals(reason, e.reason) }
+            val refused = connections.accounts.value.single()
+            assertEquals(access, refused.access)
+            // Still signed in, its credentials kept, nothing refreshed.
+            assertFalse(refused.signInRequired)
+            assertTrue(connections.credentials(account.id) != null)
+            assertEquals(0, sso.requestCount)
+        }
+        // Any other 403 of the daemon's stays an ordinary refusal.
+        daemon.edge = null
+        try { client.send("GET", "/v0/forbidden"); fail() } catch (e: AgentApiException) { assertEquals("forbidden", e.code) }
+    }
+
+    @Test
+    fun aRefusedConnectionAsksAgainAndIsLetBackIn() = runBlocking {
+        val server = "https://localhost:${sso.port}"
+        val connections = connections()
+        val access1 = jwt(server, tag = "access-1").also { daemon.valid += it }
+        val account = connections.addServer(AgentOrigin.parse(server), OAuthCredential("happy-accounts", "happy", refreshUrl, "refresh-1", "$server/", userId = "u1"), AccessToken(access1, now + 600_000), fallbackName = "acme")
+        connections.update(account.id) { it.copy(access = ServerAccess.Waitlisted) }
+        sso.enqueue(json("""{"access":"waitlisted"}"""))
+        assertEquals(ServerAccess.Waitlisted, connections.recheckAccess(account.id))
+        // Not reached: nothing changes.
+        sso.enqueue(json("""{"error":"x","code":"x"}""", code = 502))
+        assertEquals(null, connections.recheckAccess(account.id))
+        assertEquals(ServerAccess.Waitlisted, connections.accounts.value.single().access)
+        sso.enqueue(json("""{"access":"active"}"""))
+        assertEquals(ServerAccess.Active, connections.recheckAccess(account.id))
+        assertEquals(ServerAccess.Active, connections.accounts.value.single().access)
+        val asked = (0 until sso.requestCount).map { sso.takeRequest() }
+        assertTrue(asked.all { it.target == "/v0/server/access" && it.headers["Authorization"] == "Bearer $access1" })
     }
 
     private fun discovery(server: String) =

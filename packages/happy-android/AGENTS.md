@@ -1687,6 +1687,26 @@ change its wire behaviour on Android alone.
   out of it, the server's own browser sign-in opens by itself. Each server is its own connection; one already here
   just opens. The addresses are the app's own, never typed or pasted, so no
   code and no `instanceId` check them.
+  **A server may hold its members out (waitlist).** Before the check, every
+  Happy Cloud sign-in asks the server `GET /v0/server/access` with its
+  bearer (`ServerAuthClient.access`, `ServerAccess`): `200
+  {"access":"active"|"waitlisted"|"banned"}`; a 401 refreshes once and asks
+  again; `403 forbidden` is not a member (Denied); a 404 (a server from
+  before the route) is active; an `access` the app doesn't know is the
+  waitlist. Active goes on as above. Waitlisted or banned is
+  `ServerSignInState.Restricted` (`CloudAccessScreen`: "You're on the
+  waitlist" over the tickets scene, or "This server is unavailable" over
+  the closed lock; Back to servers; Get help in the ⋮), the grant held and
+  nothing kept; a waitlist asks again every 30 s while shown and on each
+  resume (`PollWhileShown`, `ServerSignInFlow.recheck`) and goes on by
+  itself once active. Any other route of a kept server may refuse with
+  `403 {"code":"server_waitlisted"|"server_banned"}` (websocket upgrades
+  too): `AgentClient` tells the connection (`AgentConnection.access`) and
+  fails the request (`ServerWaitlisted`/`ServerBanned`), **never a
+  sign-out: the tokens stay**. Home is then the same words
+  (`AgentRestrictedHome`, the account menu still there), any page over it
+  closes, and a waitlist asks again the same way
+  (`AgentConnections.recheckAccess`) until home comes back.
   Every Happy Cloud screen (Connect, welcome, Your servers, and the
   server sign-in, which reads "Connecting to @name…") is full screen on the
   first screen's Grain Gradient (`StartSpec` palettes, onboarding's 28/34

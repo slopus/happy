@@ -587,7 +587,7 @@ internal fun CloudFrame(
                                 menu.forEach { item ->
                                     HappyMenuItem(
                                         label = item.title,
-                                        leading = { Icon(Ionicon.LogOutOutline, StartSpec.menuIcon, LocalContentColor.current) },
+                                        leading = { Icon(item.icon ?: Ionicon.LogOutOutline, StartSpec.menuIcon, LocalContentColor.current) },
                                         onClick = {
                                             open = false
                                             item.onClick()
@@ -661,7 +661,15 @@ private fun Modifier.clearOfFades(below: Dp = 0.dp): Modifier {
 private const val IME_SETTLE = 350L
 
 /** One of a screen's actions: the primary at the bottom, or the quiet one under it. */
-internal class CloudAction(val title: String, val onClick: () -> Unit, val enabled: Boolean = true, val loading: Boolean = false, val tag: String? = null)
+internal class CloudAction(
+    val title: String,
+    val onClick: () -> Unit,
+    val enabled: Boolean = true,
+    val loading: Boolean = false,
+    val tag: String? = null,
+    /** In the ⋮ ([CloudFrame]'s menu): its glyph, Sign out's when none. */
+    val icon: Ionicon? = null,
+)
 
 @Composable
 internal fun Spinner() {

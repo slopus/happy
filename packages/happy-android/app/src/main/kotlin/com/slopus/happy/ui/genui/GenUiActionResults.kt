@@ -303,6 +303,8 @@ fun rememberGenUiResults(api: GenUiActionApi?, artifactId: String, version: Int,
 internal fun AgentConnectionException.actionAnswer(): SubmitAnswer = when (reason) {
     AgentConnectionException.Reason.Revoked,
     AgentConnectionException.Reason.SignInRequired,
-    AgentConnectionException.Reason.ProfileRequired -> SubmitAnswer.Refused
+    AgentConnectionException.Reason.ProfileRequired,
+    AgentConnectionException.Reason.ServerWaitlisted,
+    AgentConnectionException.Reason.ServerBanned -> SubmitAnswer.Refused
     else -> SubmitAnswer.Retry
 }

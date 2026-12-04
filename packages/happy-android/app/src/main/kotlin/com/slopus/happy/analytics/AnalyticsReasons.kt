@@ -43,6 +43,8 @@ object AnalyticsReasons {
         AgentConnectionException.Reason.Disabled -> PairingError.Disabled
         AgentConnectionException.Reason.ProfileRequired -> PairingError.ProfileRequired
         AgentConnectionException.Reason.SignInRequired -> PairingError.SignInRequired
+        // A Happy Cloud server's refusal of a member, never a pairing's: the catalog has no word for it.
+        AgentConnectionException.Reason.ServerWaitlisted, AgentConnectionException.Reason.ServerBanned -> PairingError.Unknown
     }
 
     fun signIn(reason: ServerAuthException.Reason): SignInError = when (reason) {
@@ -133,7 +135,7 @@ object AnalyticsReasons {
             AgentConnectionException.Reason.UpdateRequired -> ErrorCode.VersionMismatch
             AgentConnectionException.Reason.InvalidResponse -> ErrorCode.InvalidResponse
             AgentConnectionException.Reason.Disabled -> ErrorCode.Unsupported
-            AgentConnectionException.Reason.ProfileRequired -> ErrorCode.Forbidden
+            AgentConnectionException.Reason.ProfileRequired, AgentConnectionException.Reason.ServerWaitlisted, AgentConnectionException.Reason.ServerBanned -> ErrorCode.Forbidden
             else -> ErrorCode.Unknown
         }
         is InterruptedIOException -> ErrorCode.Timeout

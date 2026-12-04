@@ -47,6 +47,8 @@ data class AgentConnection(
     /** Last health response's daemon version, shown separately from this phone's build. */
     val daemonVersion: String? = null,
     val protocol: Int? = null,
+    /** A Happy Cloud server's state for its members, as its last refusal or `GET /v0/server/access` said: waitlisted or banned, home is that screen. */
+    val access: ServerAccess = ServerAccess.Active,
 ) {
     /**
      * A team server's session ended (not just a name owed): the phone shows
@@ -340,6 +342,34 @@ class AgentConnections(
 
     /** After [stale] was refused with a 401: a newer token, refreshed unless another request already did. */
     suspend fun renew(id: String, stale: String): String = refresh(id, stale)
+
+    /**
+     * Asks [id]'s Happy Cloud server again whether it lets its member in
+     * (`GET /v0/server/access`, its token renewed once on a 401) and keeps
+     * the answer ([AgentConnection.access]): home leaves the waitlist once
+     * it does. Null, and nothing changed, when it isn't reached or [id] has
+     * no server sign-in.
+     */
+    suspend fun recheckAccess(id: String): ServerAccess? {
+        val auth = serverAuth ?: return null
+        val origin = state.value.firstOrNull { it.id == id }?.server?.let { runCatching { AgentOrigin.parse(it) }.getOrNull() } ?: return null
+        val credentials = credentials(id)?.takeIf { it.oauth != null } ?: return null
+        val access = try {
+            val token = bearer(id, credentials)
+            try {
+                auth.access(origin, token)
+            } catch (e: ServerAuthException) {
+                if (e.reason != ServerAuthException.Reason.SignInRequired) throw e
+                auth.access(origin, renew(id, token))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        update(id) { it.copy(access = access) }
+        return access
+    }
 
     private fun fresh(token: AccessToken) = token.expiresAtMillis == null || token.expiresAtMillis - now() > REFRESH_MARGIN_MILLIS
 

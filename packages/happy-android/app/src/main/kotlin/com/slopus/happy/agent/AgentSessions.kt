@@ -123,7 +123,13 @@ class AgentSessions(
         val client = AgentClient.lazy {
             // The sign-in this request is made under: only its refusal signs out, never a newer one's.
             val grant = connections.grant(id)
-            AgentClient.Link(transport, connections.bearer(id, credentials), renew, credentials.oauth?.let { { profile -> connections.signedOut(id, profile, grant) } })
+            AgentClient.Link(
+                transport,
+                connections.bearer(id, credentials),
+                renew,
+                credentials.oauth?.let { { profile -> connections.signedOut(id, profile, grant) } },
+                credentials.oauth?.let { { access -> connections.update(id) { it.copy(access = access) } } },
+            )
         }
         try {
             while (true) {

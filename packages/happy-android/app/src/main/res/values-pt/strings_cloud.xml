@@ -116,4 +116,8 @@
     <string name="cloud_last_used">Último usado</string>
     <string name="cloud_forget">Esquecer</string>
     <string name="cloud_forget_label">Esquecer %1$s</string>
+    <string name="cloud_waitlist_title">Você está na lista de espera</string>
+    <string name="cloud_waitlist_body">Vamos deixar você entrar assim que houver vaga. Volte em breve.</string>
+    <string name="cloud_banned_title">Este servidor não está disponível</string>
+    <string name="cloud_banned_body">Este servidor do Happy Cloud foi suspenso. Entre em contato com o suporte se achar que isso é um erro.</string>
 </resources>

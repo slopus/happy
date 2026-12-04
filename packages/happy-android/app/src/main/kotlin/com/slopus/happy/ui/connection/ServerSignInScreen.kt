@@ -178,6 +178,12 @@ fun ServerSignInScreen(
                     )
                 }
                 is ServerSignInState.Done -> Spinner()
+                // Only Happy Cloud's servers have a waitlist, and they show it as their own ([CloudAccessScreen]).
+                is ServerSignInState.Restricted -> {
+                    val waitlisted = state.access != com.slopus.happy.connection.ServerAccess.Banned
+                    Line(stringResource(if (waitlisted) R.string.cloud_waitlist_title else R.string.cloud_banned_title), title)
+                    Line(stringResource(if (waitlisted) R.string.cloud_waitlist_body else R.string.cloud_banned_body), body, secondary = true)
+                }
                 is ServerSignInState.Failed -> {
                     Line(stringResource(R.string.team_server_failed), title)
                     Line(stringResource(failureText(state.reason)), body, secondary = true)

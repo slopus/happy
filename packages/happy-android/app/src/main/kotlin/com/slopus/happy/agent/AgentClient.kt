@@ -3,6 +3,7 @@ package com.slopus.happy.agent
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.AgentIdentity
 import com.slopus.happy.connection.AgentInfo
+import com.slopus.happy.connection.ServerAccess
 import com.slopus.happy.connection.SignInRule
 import com.slopus.happy.connection.TransportSocket
 import com.slopus.happy.connection.UpgradeRefused
@@ -59,6 +60,8 @@ class AgentClient private constructor(
         val token: String,
         internal val renew: (suspend (stale: String) -> String)? = null,
         internal val signedOut: (suspend (profileRequired: Boolean) -> Unit)? = null,
+        /** A Happy Cloud server refused for its state ([ServerAccess]): told first, then the request fails, the sign-in kept. */
+        internal val accessRefused: (suspend (ServerAccess) -> Unit)? = null,
     ) {
         val oauth: Boolean get() = renew != null
     }
@@ -131,6 +134,7 @@ class AgentClient private constructor(
     val requester: AgentIdentity.Requester = AgentIdentity.Requester { method, path, headers, category ->
         val link = link()
         val response = authorized(link) { token -> link.transport.request(method, path, token, null, headers, category) }
+        if (link.oauth) ServerAccess.refusal(response)?.let { accessRefused(link, it) }
         if (link.oauth && SignInRule.requiresSignIn(response)) signInRequired(link)
         if (link.oauth && SignInRule.requiresProfile(response)) signInRequired(link, profileRequired = true)
         response
@@ -330,6 +334,12 @@ class AgentClient private constructor(
         throw AgentConnectionException(reason)
     }
 
+    /** A Happy Cloud server waitlisted or banned: the account is told, and the request fails; never a sign-out. */
+    private suspend fun accessRefused(link: Link, access: ServerAccess): Nothing {
+        link.accessRefused?.invoke(access)
+        throw AgentConnectionException(if (access == ServerAccess.Banned) AgentConnectionException.Reason.ServerBanned else AgentConnectionException.Reason.ServerWaitlisted)
+    }
+
     private val serverErrorState = MutableStateFlow<String?>(null)
 
     /**
@@ -341,6 +351,7 @@ class AgentClient private constructor(
     val lastServerError: StateFlow<String?> = serverErrorState.asStateFlow()
 
     private suspend fun check(link: Link, response: TransportResponse, method: String = "GET"): TransportResponse {
+        if (link.oauth) ServerAccess.refusal(response)?.let { accessRefused(link, it) }
         if (link.oauth && SignInRule.requiresSignIn(response)) signInRequired(link)
         if (link.oauth && SignInRule.requiresProfile(response)) signInRequired(link, profileRequired = true)
         if (!link.oauth && response.status == 401) throw AgentConnectionException(AgentConnectionException.Reason.Revoked)

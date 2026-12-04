@@ -184,6 +184,10 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
         )
         return
     }
+    if (state is ServerSignInState.Restricted) {
+        CloudAccessScreen(state.access, onCheck = { flow?.recheck() }, onBack = { nav.popBackStack() })
+        return
+    }
     if (cloud != null) {
         CloudConnectingScreen(
             handle = cloud,

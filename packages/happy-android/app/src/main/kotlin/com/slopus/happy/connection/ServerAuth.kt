@@ -242,6 +242,21 @@ class ServerAuthClient(
     }
 
     /**
+     * Whether a Happy Cloud server lets [token]'s member in (`GET
+     * /v0/server/access`): a server without the route is [ServerAccess.Active].
+     * Throws SignInRequired on a 401, to refresh and ask again; Denied when
+     * the server says the token is no member's (`403 forbidden`).
+     */
+    suspend fun access(origin: AgentOrigin, token: String): ServerAccess {
+        val (status, type, body) = call(
+            Request.Builder().url("${origin.value}/v0/server/access").header("Accept", "application/json").header("Authorization", "Bearer $token").build(),
+        )
+        if (status == 401) throw ServerAuthException(ServerAuthException.Reason.SignInRequired)
+        ServerAccess.answer(status, type, body)?.let { return it }
+        throw ServerAuthException(if (status == 403) ServerAuthException.Reason.Denied else ServerAuthException.Reason.Unreachable)
+    }
+
+    /**
      * What the server suggests for a member who hasn't saved a profile
      * (`GET /v0/profile` while it is the empty onboarding one; on Happy
      * Cloud, the account's name and email), as iOS's `suggestedName`. Null

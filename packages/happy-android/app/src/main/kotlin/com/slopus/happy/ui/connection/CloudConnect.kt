@@ -234,7 +234,7 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
                     picker.joined(server)
                 }
             }
-            is ServerSignInState.NeedsName, is ServerSignInState.Failed, is ServerSignInState.Ready, is ServerSignInState.InBrowser -> {
+            is ServerSignInState.NeedsName, is ServerSignInState.Failed, is ServerSignInState.Ready, is ServerSignInState.InBrowser, is ServerSignInState.Restricted -> {
                 picker.gaveUp(server)
                 nav.navigate(ServerSignInRoute) { launchSingleTop = true }
             }

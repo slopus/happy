@@ -116,4 +116,8 @@
     <string name="cloud_last_used">上次使用</string>
     <string name="cloud_forget">忘记</string>
     <string name="cloud_forget_label">忘记 %1$s</string>
+    <string name="cloud_waitlist_title">你已在候补名单中</string>
+    <string name="cloud_waitlist_body">一有名额我们就会让你进入。请稍后再来看看。</string>
+    <string name="cloud_banned_title">此服务器不可用</string>
+    <string name="cloud_banned_body">此 Happy Cloud 服务器已被停用。如果你认为这是误会，请联系支持团队。</string>
 </resources>
