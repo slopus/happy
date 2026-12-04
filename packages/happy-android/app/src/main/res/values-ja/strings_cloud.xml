@@ -96,12 +96,6 @@
     <string name="cloud_invite_loading_title">招待を開いています</string>
     <string name="cloud_invite_loading">Happy Cloud に問い合わせています…</string>
     <string name="cloud_invite_failed_title">接続できませんでした</string>
-    <string name="cloud_invite_scan_or_paste">招待をスキャンまたは貼り付け</string>
-    <string name="cloud_invite_paste">招待リンクを貼り付け</string>
-    <string name="cloud_invite_paste_title">招待を貼り付け</string>
-    <string name="cloud_invite_paste_message">チームから届いた招待リンクを貼り付けてください。</string>
-    <string name="cloud_invite_open">開く</string>
-    <string name="cloud_invite_not_an_invite">これは Happy Cloud の招待ではありません。チームから届いた招待をスキャンするか貼り付けてください。</string>
     <string name="cloud_servers_title">あなたのサーバー</string>
     <string name="cloud_servers_empty">あなたのアカウントはまだどのサーバーにもありません。チームからの招待をスキャンするか貼り付けて参加してください。</string>
     <string name="cloud_servers_in_app">このアプリ内</string>

@@ -96,12 +96,6 @@
     <string name="cloud_invite_loading_title">Abrindo seu convite</string>
     <string name="cloud_invite_loading">Consultando o Happy Cloud…</string>
     <string name="cloud_invite_failed_title">Não foi possível conectar</string>
-    <string name="cloud_invite_scan_or_paste">Escanear ou colar um convite</string>
-    <string name="cloud_invite_paste">Colar link de convite</string>
-    <string name="cloud_invite_paste_title">Cole um convite</string>
-    <string name="cloud_invite_paste_message">Cole o link de convite que sua equipe enviou.</string>
-    <string name="cloud_invite_open">Abrir</string>
-    <string name="cloud_invite_not_an_invite">Isso não é um convite do Happy Cloud. Escaneie ou cole o convite que sua equipe enviou.</string>
     <string name="cloud_servers_title">Seus servidores</string>
     <string name="cloud_servers_empty">Sua conta ainda não está em nenhum servidor. Escaneie ou cole um convite da sua equipe para entrar em um.</string>
     <string name="cloud_servers_in_app">Neste app</string>

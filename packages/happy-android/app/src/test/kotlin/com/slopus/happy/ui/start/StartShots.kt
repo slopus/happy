@@ -52,7 +52,7 @@ class StartShots {
             state = CloudAccountState.SignedOut(), servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
             onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},
             onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, email = null, onOpenServer = {}, remembered = null, onForget = {},
-            onScanInvite = {}, onPasteInvite = {},
+            onScan = {},
         )
     }
 

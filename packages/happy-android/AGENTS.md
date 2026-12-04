@@ -1560,7 +1560,11 @@ change its wire behaviour on Android alone.
   account (joining it when it isn't on the phone), its token, its access
   (the waitlist), then its home, a new join's through Your Joy. It spins in
   place while it runs, one at a time; a name, a waitlist or a failure goes
-  to the sign-in screen. Under them, "Create your own", off, with
+  to the sign-in screen. Under them, Scan QR code (Steve; one pill
+  where "Scan or paste an invite" was): the app's one scanner, the Add
+  flow's (`ScanRoute`), so an invite opens over the list and a computer's
+  or a server's code goes to its own flow; its ⋮'s Enter link manually
+  takes a pasted link. Under them, "Create your own", off, with
   "New server setup currently only works on desktop.": a phone never makes
   a server (`CloudCreateRoute` stays, unreached). An account with no
   servers stays here, saying to open an invite link from the team.

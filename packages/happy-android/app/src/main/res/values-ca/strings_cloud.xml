@@ -96,12 +96,6 @@
     <string name="cloud_invite_loading_title">S\'està obrint la invitació</string>
     <string name="cloud_invite_loading">S\'està consultant Happy Cloud…</string>
     <string name="cloud_invite_failed_title">No s\'ha pogut connectar</string>
-    <string name="cloud_invite_scan_or_paste">Escaneja o enganxa una invitació</string>
-    <string name="cloud_invite_paste">Enganxa l\'enllaç d\'invitació</string>
-    <string name="cloud_invite_paste_title">Enganxa una invitació</string>
-    <string name="cloud_invite_paste_message">Enganxa l\'enllaç d\'invitació que t\'ha enviat el teu equip.</string>
-    <string name="cloud_invite_open">Obre</string>
-    <string name="cloud_invite_not_an_invite">Això no és una invitació de Happy Cloud. Escaneja o enganxa la invitació que t\'ha enviat el teu equip.</string>
     <string name="cloud_servers_title">Els teus servidors</string>
     <string name="cloud_servers_empty">El teu compte encara no és en cap servidor. Escaneja o enganxa una invitació del teu equip per unir-t’hi.</string>
     <string name="cloud_servers_in_app">En aquesta app</string>

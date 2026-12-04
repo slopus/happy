@@ -96,12 +96,6 @@
     <string name="cloud_invite_loading_title">正在打开你的邀请</string>
     <string name="cloud_invite_loading">正在询问 Happy Cloud…</string>
     <string name="cloud_invite_failed_title">无法连接</string>
-    <string name="cloud_invite_scan_or_paste">扫描或粘贴邀请</string>
-    <string name="cloud_invite_paste">粘贴邀请链接</string>
-    <string name="cloud_invite_paste_title">粘贴邀请</string>
-    <string name="cloud_invite_paste_message">粘贴团队发给你的邀请链接。</string>
-    <string name="cloud_invite_open">打开</string>
-    <string name="cloud_invite_not_an_invite">这不是 Happy Cloud 邀请。请扫描或粘贴团队发给你的邀请。</string>
     <string name="cloud_servers_title">你的服务器</string>
     <string name="cloud_servers_empty">你的账户还不在任何服务器上。扫描或粘贴团队发来的邀请即可加入。</string>
     <string name="cloud_servers_in_app">在此应用中</string>

@@ -96,12 +96,6 @@
     <string name="cloud_invite_loading_title">Открываем приглашение</string>
     <string name="cloud_invite_loading">Запрос к Happy Cloud…</string>
     <string name="cloud_invite_failed_title">Не удалось подключиться</string>
-    <string name="cloud_invite_scan_or_paste">Отсканировать или вставить приглашение</string>
-    <string name="cloud_invite_paste">Вставить ссылку-приглашение</string>
-    <string name="cloud_invite_paste_title">Вставьте приглашение</string>
-    <string name="cloud_invite_paste_message">Вставьте ссылку-приглашение, которую прислала команда.</string>
-    <string name="cloud_invite_open">Открыть</string>
-    <string name="cloud_invite_not_an_invite">Это не приглашение в Happy Cloud. Отсканируйте или вставьте приглашение от команды.</string>
     <string name="cloud_servers_title">Ваши серверы</string>
     <string name="cloud_servers_empty">Вашего аккаунта пока нет ни на одном сервере. Чтобы присоединиться, отсканируйте или вставьте приглашение от команды.</string>
     <string name="cloud_servers_in_app">В этом приложении</string>

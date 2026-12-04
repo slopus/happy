@@ -96,12 +96,6 @@
     <string name="cloud_invite_loading_title">正在開啟你的邀請</string>
     <string name="cloud_invite_loading">正在詢問 Happy Cloud…</string>
     <string name="cloud_invite_failed_title">無法連線</string>
-    <string name="cloud_invite_scan_or_paste">掃描或貼上邀請</string>
-    <string name="cloud_invite_paste">貼上邀請連結</string>
-    <string name="cloud_invite_paste_title">貼上邀請</string>
-    <string name="cloud_invite_paste_message">貼上團隊傳給你的邀請連結。</string>
-    <string name="cloud_invite_open">開啟</string>
-    <string name="cloud_invite_not_an_invite">這不是 Happy Cloud 邀請。請掃描或貼上團隊傳給你的邀請。</string>
     <string name="cloud_servers_title">你的伺服器</string>
     <string name="cloud_servers_empty">你的帳號還不在任何伺服器上。掃描或貼上團隊傳來的邀請即可加入。</string>
     <string name="cloud_servers_in_app">在此 App 中</string>

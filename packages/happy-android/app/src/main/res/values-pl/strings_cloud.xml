@@ -96,12 +96,6 @@
     <string name="cloud_invite_loading_title">Otwieranie zaproszenia</string>
     <string name="cloud_invite_loading">Pytanie Happy Cloud…</string>
     <string name="cloud_invite_failed_title">Nie udało się połączyć</string>
-    <string name="cloud_invite_scan_or_paste">Zeskanuj lub wklej zaproszenie</string>
-    <string name="cloud_invite_paste">Wklej link z zaproszeniem</string>
-    <string name="cloud_invite_paste_title">Wklej zaproszenie</string>
-    <string name="cloud_invite_paste_message">Wklej link z zaproszeniem od zespołu.</string>
-    <string name="cloud_invite_open">Otwórz</string>
-    <string name="cloud_invite_not_an_invite">To nie jest zaproszenie do Happy Cloud. Zeskanuj lub wklej zaproszenie od zespołu.</string>
     <string name="cloud_servers_title">Twoje serwery</string>
     <string name="cloud_servers_empty">Twojego konta nie ma jeszcze na żadnym serwerze. Zeskanuj lub wklej zaproszenie od zespołu, aby dołączyć.</string>
     <string name="cloud_servers_in_app">W tej aplikacji</string>

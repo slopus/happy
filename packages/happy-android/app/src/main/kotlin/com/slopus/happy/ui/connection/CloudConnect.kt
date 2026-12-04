@@ -53,16 +53,7 @@ import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.connection.ServerSignInFlow
 import com.slopus.happy.connection.ServerSignInState
 import com.slopus.happy.ui.HomeRoute
-import com.slopus.happy.ui.components.Alert
-import com.slopus.happy.ui.components.AlertButton
-import com.slopus.happy.ui.components.HappyAlert
-import com.slopus.happy.ui.components.Prompt
-import com.slopus.happy.ui.components.PromptModal
-import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.connect.LocalAddFlow
-import com.slopus.happy.ui.connect.ScanRequest
-import com.slopus.happy.ui.connect.ScanResult
-import com.slopus.happy.ui.connect.rememberQrScanner
 import com.slopus.happy.ui.page
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -246,31 +237,11 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
     }
     // Back leaves the account for the welcome while signed in, then leaves Happy Cloud.
     BackHandler(enabled = state == CloudAccountState.SignedIn) { signOut() }
-    // Scan or paste: what is read goes where any scanner's would (ScanRoute, through the app's one Add flow):
+    // Scan QR code: the app's one scanner (the Add flow's), so what is read goes where any scanner's would (ScanRoute):
     // an invite opens over this list, as the link from anywhere does, and a computer's or a server's code its own flow.
     val add = LocalAddFlow.current
-    val scanner = rememberQrScanner()
-    var pastingInvite by rememberSaveable { mutableStateOf(false) }
-    var notAnInvite by remember { mutableStateOf(false) }
-    val openInvite = { text: String ->
-        if (add != null) add.connectWithUrl(text) else if (!DeepLinks.offerCloudInvite(text.trim())) notAnInvite = true
-    }
     CloudScreen(
-        onScanInvite = {
-            if (add != null) {
-                add.scan(ScanRequest())
-            } else {
-                scope.launch {
-                    when (val result = scanner.scan(ScanRequest())) {
-                        is ScanResult.Scanned -> if (!DeepLinks.offerCloudInvite(result.value.trim())) notAnInvite = true
-                        // No camera to scan with: the link, pasted.
-                        is ScanResult.Failed -> pastingInvite = true
-                        ScanResult.Cancelled, is ScanResult.Chose -> Unit
-                    }
-                }
-            }
-        },
-        onPasteInvite = { pastingInvite = true },
+        onScan = { add?.scan() },
         email = picker.email,
         remembered = remembered,
         onForget = graph.cloudLastSignIn::forget,
@@ -309,24 +280,6 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
         onCreate = { if (picker.joining == null) nav.navigate(CloudCreateRoute(first = picker.servers.isNullOrEmpty())) { launchSingleTop = true } },
         onBack = { nav.popBackStack() },
     )
-    if (pastingInvite) {
-        PromptModal(
-            prompt = Prompt(
-                title = stringResource(R.string.cloud_invite_paste_title),
-                message = stringResource(R.string.cloud_invite_paste_message),
-                placeholder = "https://…",
-                confirmText = stringResource(R.string.cloud_invite_open),
-                onResult = { text -> text?.takeIf { it.isNotBlank() }?.let(openInvite) },
-            ),
-            onDismiss = { pastingInvite = false },
-        )
-    }
-    if (notAnInvite) {
-        HappyAlert(
-            Alert(stringResource(R.string.cloud_invite_scan_or_paste), stringResource(R.string.cloud_invite_not_an_invite), listOf(AlertButton(stringResource(R.string.common_ok)))),
-            onDismiss = { notAnInvite = false },
-        )
-    }
 }
 
 /**

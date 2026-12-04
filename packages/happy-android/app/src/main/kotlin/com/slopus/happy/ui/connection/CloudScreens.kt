@@ -200,9 +200,8 @@ object CloudTags {
     const val SLIDES = "cloud.slides"
     const val CREATE = "cloud.create"
     /** Your servers' Scan or paste an invite, and its two ways. */
-    const val INVITE = "cloud.invite"
-    const val INVITE_SCAN = "cloud.invite.scan"
-    const val INVITE_PASTE = "cloud.invite.paste"
+    /** Scan QR code under the servers: the app's one scanner, an invite or any other code. */
+    const val SCAN = "cloud.scan"
     /** Your servers' "Signed in as", and Use another account under it. */
     const val ACCOUNT = "cloud.account"
     const val ANOTHER_ACCOUNT = "cloud.anotherAccount"
@@ -702,9 +701,9 @@ val CloudSlides = listOf(
  * Open (a new sign-in to it as this account, never one kept from before);
  * then those the account can join, each with Open too, which joins it and
  * goes in: one tap, never a Join that turns into Open (Steve). Create your own opens Create your server
- * ([onCreate]). Scan or paste an invite, over it, offers the
- * scanner ([onScanInvite]) or a field for the invite's link
- * ([onPasteInvite]); the invite opens over this list. An account with no
+ * ([onCreate]). Scan QR code, over it, is the app's one scanner
+ * ([onScan], Steve), any code to its own flow, its ⋮ taking a pasted link;
+ * an invite opens over this list. An account with no
  * server stays here and says to. Back, and Use another account, sign the
  * account out ([onSignOut]); not while a join runs.
  */
@@ -740,9 +739,8 @@ fun CloudScreen(
     /** The last sign-in's label on this phone, for the welcome ([com.slopus.happy.connection.CloudLastSignIn]). */
     remembered: CloudLastSignIn.Label? = null,
     onForget: () -> Unit = {},
-    /** Scan or paste an invite's two ways: the scanner, and a field for its link. */
-    onScanInvite: () -> Unit = {},
-    onPasteInvite: () -> Unit = {},
+    /** Scan QR code: the app's one scanner (an invite, a computer's or a server's code), its ⋮ taking a pasted link. */
+    onScan: () -> Unit = {},
 ) {
     when (state) {
         // Signed out, waiting for the Auth Tab, finishing, or why it failed: all the welcome, the one pressed spinning while it's out.
@@ -808,33 +806,10 @@ fun CloudScreen(
                     }
                 }
                 if (failure == null && servers != null) {
-                    InviteLink(enabled = !joining, onScan = onScanInvite, onPaste = onPasteInvite)
+                    CloudLink(CloudAction(stringResource(R.string.onboarding_scan_button), onScan, enabled = !joining), CloudTags.SCAN)
                     CloudLink(CloudAction(stringResource(R.string.cloud_create_own), onCreate, enabled = !joining), CloudTags.CREATE)
                 }
             }
-        }
-    }
-}
-
-/** Scan or paste an invite: a pill like Create your own's, whose two ways drop down from it. */
-@Composable
-private fun InviteLink(enabled: Boolean, onScan: () -> Unit, onPaste: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        CloudLink(CloudAction(stringResource(R.string.cloud_invite_scan_or_paste), { open = true }, enabled = enabled), CloudTags.INVITE)
-        HappyDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            HappyMenuItem(
-                label = stringResource(R.string.onboarding_scan_button),
-                leading = { Icon(Ionicon.QrCodeOutline, StartSpec.menuIcon, LocalContentColor.current) },
-                onClick = { open = false; onScan() },
-                modifier = Modifier.testTag(CloudTags.INVITE_SCAN),
-            )
-            HappyMenuItem(
-                label = stringResource(R.string.cloud_invite_paste),
-                leading = { Icon(Ionicon.LinkOutline, StartSpec.menuIcon, LocalContentColor.current) },
-                onClick = { open = false; onPaste() },
-                modifier = Modifier.testTag(CloudTags.INVITE_PASTE),
-            )
         }
     }
 }

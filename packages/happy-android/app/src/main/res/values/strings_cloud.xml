@@ -98,12 +98,6 @@
     <string name="cloud_invite_loading_title">Opening your invitation</string>
     <string name="cloud_invite_loading">Asking Happy Cloud…</string>
     <string name="cloud_invite_failed_title">Couldn’t connect</string>
-    <string name="cloud_invite_scan_or_paste">Scan or paste an invite</string>
-    <string name="cloud_invite_paste">Paste invite link</string>
-    <string name="cloud_invite_paste_title">Paste an invite</string>
-    <string name="cloud_invite_paste_message">Paste the invite link your team sent you.</string>
-    <string name="cloud_invite_open">Open</string>
-    <string name="cloud_invite_not_an_invite">That isn’t a Happy Cloud invite. Scan or paste the invite your team sent you.</string>
     <string name="cloud_servers_title">Your servers</string>
     <string name="cloud_servers_empty">Your account isn’t on a server yet. Scan or paste an invite from your team to join one.</string>
     <string name="cloud_servers_in_app">In this app</string>

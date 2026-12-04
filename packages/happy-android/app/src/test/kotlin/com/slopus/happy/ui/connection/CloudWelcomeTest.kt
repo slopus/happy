@@ -81,8 +81,7 @@ class CloudWelcomeTest {
             onOpenServer = { taps += "open ${it.name}" },
             remembered = remembered,
             onForget = { taps += "forget" },
-            onScanInvite = { taps += "scan invite" },
-            onPasteInvite = { taps += "paste invite" },
+            onScan = { taps += "scan" },
         )
     }
 
@@ -253,13 +252,16 @@ class CloudWelcomeTest {
         rule.onNodeWithText("Join").assertDoesNotExist()
         rule.onNodeWithContentDescription("Open Acme").performClick()
         rule.onNodeWithContentDescription("Open beta").performClick()
+        // Under the servers, the app's one scanner, any code to its own flow (Steve); no separate invite pill.
+        rule.node(CloudTags.SCAN).performScrollTo().assert(hasAnyDescendant(hasText("Scan QR code"))).performClick()
+        rule.onNodeWithText("Scan or paste an invite").assertDoesNotExist()
         rule.node(CloudTags.CREATE).performScrollTo().performClick()
         // Invites are links, accepted on the web.
         rule.onNodeWithText("Join with an invite").assertDoesNotExist()
         rule.onNodeWithText("Use another account").performScrollTo().performClick()
         // Back leaves the account, so the welcome can use another.
         rule.node(HeaderTags.LEFT).performClick()
-        assertEquals(listOf("join acme", "open beta", "create", "signOut", "signOut"), taps)
+        assertEquals(listOf("join acme", "open beta", "scan", "create", "signOut", "signOut"), taps)
     }
 
     /** The row being opened spins in its Open, never turning into a second button to press. */
@@ -278,6 +280,7 @@ class CloudWelcomeTest {
         screen(CloudAccountState.SignedIn, servers = listOf(acme, beta), here = setOf("https://beta.happy-clusters.com"), joins = mapOf("s1" to CloudJoin.Joining))
         rule.onNodeWithContentDescription("Open beta").assertIsNotEnabled()
         rule.node(CloudTags.CREATE).assertIsNotEnabled()
+        rule.node(CloudTags.SCAN).assertIsNotEnabled()
         rule.node(HeaderTags.LEFT).performClick()
         assertEquals(emptyList<String>(), taps)
     }
