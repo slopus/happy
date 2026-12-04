@@ -19,6 +19,5 @@ class FeatureFlagsTest {
     @Test
     fun theKeysArePostHogs() {
         assertEquals("direct-connection-migration-note", FeatureFlags.DIRECT_CONNECTION_MIGRATION_NOTE)
-        assertEquals("happy-cloud-onboarding", FeatureFlags.HAPPY_CLOUD_ONBOARDING)
     }
 }

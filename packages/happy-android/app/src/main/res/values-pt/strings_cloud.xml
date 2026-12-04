@@ -103,7 +103,6 @@
     <string name="cloud_invite_paste_message">Cole o link de convite que sua equipe enviou.</string>
     <string name="cloud_invite_open">Abrir</string>
     <string name="cloud_invite_not_an_invite">Isso não é um convite do Happy Cloud. Escaneie ou cole o convite que sua equipe enviou.</string>
-    <string name="cloud_switch_footer">Mostra o Happy Cloud na primeira tela e no menu de contas. Os links de convite e os servidores que já estão neste telefone continuam funcionando de qualquer forma.</string>
     <string name="cloud_servers_title">Seus servidores</string>
     <string name="cloud_servers_empty">Sua conta ainda não está em nenhum servidor. Escaneie ou cole um convite da sua equipe para entrar em um.</string>
     <string name="cloud_servers_in_app">Neste app</string>
@@ -117,5 +116,4 @@
     <string name="cloud_last_used">Último usado</string>
     <string name="cloud_forget">Esquecer</string>
     <string name="cloud_forget_label">Esquecer %1$s</string>
-    <string name="cloud_welcome_body">Escolha como entrar.</string>
 </resources>

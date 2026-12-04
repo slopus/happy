@@ -103,7 +103,6 @@
     <string name="cloud_invite_paste_message">チームから届いた招待リンクを貼り付けてください。</string>
     <string name="cloud_invite_open">開く</string>
     <string name="cloud_invite_not_an_invite">これは Happy Cloud の招待ではありません。チームから届いた招待をスキャンするか貼り付けてください。</string>
-    <string name="cloud_switch_footer">最初の画面とアカウントメニューに Happy Cloud を表示します。招待リンクとこの端末に追加済みのサーバーはどちらの場合も使えます。</string>
     <string name="cloud_servers_title">あなたのサーバー</string>
     <string name="cloud_servers_empty">あなたのアカウントはまだどのサーバーにもありません。チームからの招待をスキャンするか貼り付けて参加してください。</string>
     <string name="cloud_servers_in_app">このアプリ内</string>
@@ -117,5 +116,4 @@
     <string name="cloud_last_used">前回使用</string>
     <string name="cloud_forget">削除</string>
     <string name="cloud_forget_label">%1$s を削除</string>
-    <string name="cloud_welcome_body">サインイン方法を選んでください。</string>
 </resources>

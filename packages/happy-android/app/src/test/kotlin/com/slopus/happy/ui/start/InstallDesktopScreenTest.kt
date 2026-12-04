@@ -63,7 +63,7 @@ class InstallDesktopScreenTest {
         rule.onNodeWithContentDescription("Download from happy.engineering").assertExists()
         rule.node(InstallDesktopTags.BACKGROUND).assertExists()
 
-        // The TV 96, the title 24 under it, the two lines 8 under that, the site 4 under; Scan 48 above the bottom.
+        // The TV 96, the title 24 under it, the two lines 8 under that, the site 4 under; Scan where Start is, over the first screen's "or" (28) and quiet Scan (50), 24 above the bottom.
         val art = rule.node(InstallDesktopTags.ART).bounds
         val title = rule.node(InstallDesktopTags.TITLE).bounds
         val description = rule.node(InstallDesktopTags.DESCRIPTION).bounds
@@ -75,7 +75,7 @@ class InstallDesktopScreenTest {
         assertDp("description 8 under the title", title.bottom + 8.dp, description.top)
         assertDp("site 4 under the description", description.bottom + 4.dp, site.top)
         assertDp("site a 40 target", 40, site.height)
-        assertDp("scan 48 above the bottom", PHONE_HEIGHT.dp - 48.dp, scan.bottom)
+        assertDp("scan where start is", PHONE_HEIGHT.dp - 24.dp - 50.dp - 28.dp, scan.bottom)
         assertTrue("scan at least 280 wide", scan.width >= 280.dp - 0.34.dp)
         for ((name, box) in listOf("art" to art, "title" to title, "scan" to scan, "site" to site)) {
             assertDp("$name centred", (PHONE_WIDTH / 2f).dp, (box.left + box.right) / 2)
@@ -91,7 +91,7 @@ class InstallDesktopScreenTest {
             if (install) {
                 InstallDesktopScreen(false, null, {}, {}, {}, {}, {}, {})
             } else {
-                StartScreen(connecting = false, onStart = {})
+                StartScreen(connecting = false, onStart = {}, onScan = {})
             }
         }
         val slideArt = rule.node(StartGalleryTags.art(0)).bounds
@@ -104,7 +104,7 @@ class InstallDesktopScreenTest {
         assertDp("scan's bottom", start.bottom, scan.bottom)
     }
 
-    /** On a tablet too the bar is the window's, as the first screen's top row is: ⋮ where Start's Get help is, back across from it. */
+    /** On a tablet too the bar is the window's, as the first screen's top row is: ⋮ where Start's is, back across from it. */
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
     fun onATabletTheMenuIsWhereTheFirstScreensIs() {
@@ -113,14 +113,14 @@ class InstallDesktopScreenTest {
             if (install) {
                 InstallDesktopScreen(false, null, {}, {}, {}, {}, {}, {})
             } else {
-                StartScreen(connecting = false, onStart = {})
+                StartScreen(connecting = false, onStart = {}, onScan = {})
             }
         }
-        val help = rule.node(StartTags.HELP).bounds
+        val help = rule.node(StartTags.MORE).bounds
         install = true
         rule.waitForIdle()
         val menu = rule.node(InstallDesktopTags.MORE).bounds
-        assertDp("⋮ at the window's end, as Start's Get help", help.right, menu.right)
+        assertDp("⋮ at the window's end, as Start's", help.right, menu.right)
         assertTrue("back at the window's start, not the column's", rule.node(HeaderTags.LEFT).bounds.left < 16.dp)
     }
 
@@ -159,6 +159,6 @@ class InstallDesktopScreenTest {
         show(dark = true)
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         assertDp("scan centred", (PHONE_WIDTH / 2f).dp, (scan.left + scan.right) / 2)
-        assertDp("scan 48 above the bottom", PHONE_HEIGHT.dp - 48.dp, scan.bottom)
+        assertDp("scan where start is", PHONE_HEIGHT.dp - 24.dp - 50.dp - 28.dp, scan.bottom)
     }
 }

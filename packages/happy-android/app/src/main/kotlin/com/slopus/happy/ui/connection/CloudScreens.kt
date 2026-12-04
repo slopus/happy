@@ -58,6 +58,7 @@ import com.slopus.happy.ui.components.MaterialSymbols
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import com.slopus.happy.ui.start.StartControl
+import com.slopus.happy.ui.start.StartMore
 import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.HappyDropdownMenu
 import androidx.compose.runtime.remember
@@ -267,7 +268,7 @@ object CloudSpec {
     val noteGap = 12.dp
     /** The last sign-in's row under the welcome's buttons: Forget's height, kept with nothing remembered. */
     val rememberedRow = RoundButtonSize.Normal.height
-    /** Happy Cloud's slides on the first screen hold longer than My computer's: their lines run two or three (iOS's 12 s). */
+    /** The welcome's slides hold longer than the first screen's: their lines run two or three (iOS's 12 s). */
     const val ADVANCE_MILLIS = 12_000L
     /** An invite's note: room for three lines in its pill, kept whether or not it says anything. */
     val inviteNote = 70.dp
@@ -672,8 +673,8 @@ internal fun Spinner() {
 enum class CloudJoin { Joining, Joined }
 
 /**
- * Happy Cloud introducing itself on the first screen's toggle: desktop's
- * CLOUD_SLIDES (CloudConnectScreen.tsx), its art and its words.
+ * Happy Cloud introducing itself, as the first screen introduces Happy:
+ * desktop's CLOUD_SLIDES (CloudConnectScreen.tsx), its art and its words.
  */
 val CloudSlides = listOf(
     StartSlide(StartSlide.Art.Cloud, R.string.cloud_title, R.string.cloud_slide_cloud_body),
@@ -681,15 +682,6 @@ val CloudSlides = listOf(
     StartSlide(StartSlide.Art.Scene(R.raw.state_closed_lock), R.string.cloud_slide_permissions_title, R.string.cloud_slide_permissions_body),
     StartSlide(StartSlide.Art.Scene(R.raw.state_sparkles), R.string.cloud_slide_yours_title, R.string.cloud_slide_yours_body),
     StartSlide(StartSlide.Art.Scene(R.raw.state_open_hands), R.string.cloud_slide_source_title, R.string.cloud_slide_source_body),
-)
-
-/**
- * The sign-in's one slide, held: the liquid metal cloud over Sign in to
- * Happy Cloud. What Happy Cloud offers was the first screen's, where the
- * toggle chose it.
- */
-val CloudWelcomeSlides = listOf(
-    StartSlide(StartSlide.Art.Cloud, R.string.start_cloud_action, R.string.cloud_welcome_body),
 )
 
 /**
@@ -853,9 +845,8 @@ private fun ServersHeader(text: String, ink: Color, tag: String) {
 }
 
 /**
- * Signed out: the welcome, with the sign-in in it (Steve): one held slide,
- * Sign in to Happy Cloud ([CloudWelcomeSlides]; the first screen's toggle
- * showed [CloudSlides]), as the first screen's [StartGallery] on its
+ * Signed out: the welcome, desktop's, with the sign-in in it (Steve): Happy
+ * Cloud's slides ([CloudSlides]) as the first screen's [StartGallery] on its
  * gradient, and at the bottom the accounts service's sign-in page's four buttons, the same
  * pill each ([CloudProviderButtons]), Google first on Android: Continue
  * with Google, Sign in with Apple, Sign in with GitHub, Continue with
@@ -1004,8 +995,8 @@ private const val UNLOCK_MILLIS = 4_000L
 
 /**
  * The welcome's frame, the first screen's with back: the gradient, the
- * clear bar, [CloudWelcomeSlides] centred between the bar's row and the
- * buttons (16 kept above and below), then [note] if any, 12
+ * clear bar with a ⋮ holding Get help ([StartMore]), [CloudSlides] centred between the bar's row and the buttons
+ * (16 kept above and below, moving on every 12 s), then [note] if any, 12
  * over [buttons] ([CloudProviderButtons]), then the last sign-in's row in
  * room kept whether or not there is one, so Forget moves nothing, 24 above
  * the bottom inset. It scrolls when it outgrows the window.
@@ -1042,8 +1033,9 @@ private fun CloudDeck(
                     dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
                     art = art,
                     compact = compact,
-                    slides = CloudWelcomeSlides,
+                    slides = CloudSlides,
                     onArtPress = onArtPress,
+                    advanceMillis = CloudSpec.ADVANCE_MILLIS,
                     modifier = Modifier.testTag(CloudTags.SLIDES),
                 )
                 Spacer(Modifier.weight(1f))
@@ -1064,7 +1056,10 @@ private fun CloudDeck(
         }
         Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
             CompositionLocalProvider(LocalBarOnGlass provides true) {
-                StackHeader(title = "", onBack = onBack, fullWidth = true)
+                // The first screen's ⋮, with Get help alone.
+                StackHeader(title = "", onBack = onBack, fullWidth = true) {
+                    StartMore(text, Modifier.testTag(CloudTags.MENU))
+                }
             }
         }
     }

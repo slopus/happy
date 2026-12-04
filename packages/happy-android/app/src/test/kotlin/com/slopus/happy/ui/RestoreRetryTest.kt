@@ -48,14 +48,14 @@ class RestoreRetryTest {
     val rule = createComposeRule()
 
     private val server = FakeHappyServer().start()
-    // Happy Cloud off: no toggle, and Start pairs a computer.
+    // Self Hosted is chosen first: Start pairs a computer.
     private val graph = AppGraph(
         context = ApplicationProvider.getApplicationContext(),
         clientId = "android/test",
         defaultServerUrl = server.url,
         secureStoreKeys = SoftwareKeys(),
         databaseName = null,
-    ).also { it.happyCloud.set(false) }
+    )
 
     @After
     fun tearDown() = server.close()

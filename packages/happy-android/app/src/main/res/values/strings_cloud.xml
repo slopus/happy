@@ -105,7 +105,6 @@
     <string name="cloud_invite_paste_message">Paste the invite link your team sent you.</string>
     <string name="cloud_invite_open">Open</string>
     <string name="cloud_invite_not_an_invite">That isn’t a Happy Cloud invite. Scan or paste the invite your team sent you.</string>
-    <string name="cloud_switch_footer">Offers Happy Cloud on the first screen and in the account menu. Invite links and servers already on this phone keep working either way.</string>
     <string name="cloud_servers_title">Your servers</string>
     <string name="cloud_servers_empty">Your account isn’t on a server yet. Scan or paste an invite from your team to join one.</string>
     <string name="cloud_servers_in_app">In this app</string>
@@ -119,5 +118,4 @@
     <string name="cloud_last_used">Last used</string>
     <string name="cloud_forget">Forget</string>
     <string name="cloud_forget_label">Forget %1$s</string>
-    <string name="cloud_welcome_body">Choose how you’d like to sign in.</string>
 </resources>

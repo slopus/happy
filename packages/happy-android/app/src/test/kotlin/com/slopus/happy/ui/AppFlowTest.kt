@@ -64,8 +64,7 @@ class AppFlowTest {
             secureStoreKeys = SoftwareKeys(),
             databaseName = null,
         )
-        // Happy Cloud off: no toggle, and Start pairs a computer.
-        graph.happyCloud.set(false)
+        // Self Hosted is chosen first: Start pairs a computer.
         rule.setContent { HappyApp(graph) }
     }
 

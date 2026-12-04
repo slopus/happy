@@ -66,9 +66,7 @@ import com.slopus.happy.ui.connection.signInToServerAgain
 import com.slopus.happy.ui.connection.SessionEndedEffect
 import com.slopus.happy.connection.ServerInvite
 import com.slopus.happy.ui.connection.LocalCloudConnect
-import com.slopus.happy.ui.connection.LocalCloudSignOut
 import com.slopus.happy.ui.connection.rememberCloudConnect
-import com.slopus.happy.ui.connection.rememberCloudSignOut
 import com.slopus.happy.ui.connect.rememberAddFlow
 import com.slopus.happy.ui.start.rememberCustomServerLabel
 import com.slopus.happy.ui.tablet.TabletShell
@@ -166,9 +164,8 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
             val happyLinks = rememberHappyLinks(graph, nav, agent)
             // Every scanner, signed in or out, sends happy://direct? codes here.
             CompositionLocalProvider(LocalAgentPairing provides connectAgent, LocalServerSignIn provides signInToServer, LocalHappyLinks provides happyLinks) {
-              // Happy Cloud: Connect's choice (the first screen's Start, the account menu's Connect), or its sign-out.
+              // Happy Cloud's sign-in or servers (the first screen's Start on Happy Cloud).
               val cloud = rememberCloudConnect(graph, nav)
-              val cloudSignOut = rememberCloudSignOut(graph)
               // Add (the first screen's Connect, the account menu's Add): scan, then route the code.
               val add = rememberAddFlow(
                   graph,
@@ -176,9 +173,9 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                   onServer = { nav.navigate(ServerRoute) },
                   serverLabel = rememberCustomServerLabel(graph),
               )
-              // Connect (the account menu's, Settings' Add): Happy Cloud or Local Happy while Happy Cloud is offered.
-              val connect = com.slopus.happy.ui.connection.rememberConnect(nav, add, cloud)
-              CompositionLocalProvider(LocalAddFlow provides add, LocalCloudConnect provides cloud, LocalCloudSignOut provides cloudSignOut, com.slopus.happy.ui.connection.LocalConnect provides connect) {
+              // Connect (the account menu's, Settings' Add): the first screen, Happy Cloud or Self Hosted.
+              val connect = com.slopus.happy.ui.connection.rememberConnect(nav)
+              CompositionLocalProvider(LocalAddFlow provides add, LocalCloudConnect provides cloud, com.slopus.happy.ui.connection.LocalConnect provides connect) {
                 // Links: through the open agent connection in its browser, or as ever on a Happy account.
                 ProvideLinks(rememberLinks(graph, nav, agent)) {
                 // The account's home, sending what it opens through [go]: the stack's own pushes on its page, the

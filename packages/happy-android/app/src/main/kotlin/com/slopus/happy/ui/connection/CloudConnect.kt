@@ -56,17 +56,12 @@ import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
-import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.Prompt
 import com.slopus.happy.ui.components.PromptModal
 import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.connect.ScanRequest
 import com.slopus.happy.ui.connect.ScanResult
 import com.slopus.happy.ui.connect.rememberQrScanner
-import com.slopus.happy.ui.settings.SettingsEntry
-import com.slopus.happy.ui.settings.SettingsSection
-import com.slopus.happy.ui.settings.SettingsTile
-import com.slopus.happy.ui.settings.SettingsTiles
 import com.slopus.happy.ui.page
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -97,60 +92,11 @@ import kotlinx.serialization.Serializable
 @Serializable data class CloudEmailCodeRoute(val email: String)
 
 /**
- * Happy Cloud's way in, provided at the app's root: Connect's choice (from the
- * first screen's Start or the account menu); null while
- * Happy Cloud isn't offered (the build, PostHog's flag, the first screen's taps
- * and Settings' switch, [com.slopus.happy.config.HappyCloudSetting])
- * or the build has no Happy Cloud, and both are left out. The switch only hides
- * ways in (Kirill): a Cloud flow reached anyway (an invite link, a settings
- * link, a server's sign-in) opens and works.
+ * Happy Cloud's way in, provided at the app's root: the first screen's
+ * Start on Happy Cloud (the first screen is also the account menu's
+ * Connect); null where the build has no Happy Cloud.
  */
 val LocalCloudConnect: ProvidableCompositionLocal<(() -> Unit)?> = compositionLocalOf { null }
-
-/**
- * The account menu's "Sign out of Happy Cloud", provided at the app's root
- * ([rememberCloudSignOut]); null while there is nothing to sign out of.
- */
-val LocalCloudSignOut: ProvidableCompositionLocal<(() -> Unit)?> = compositionLocalOf { null }
-
-object HappyCloudSwitchTags {
-    const val ROW = "settings.happyCloud"
-    const val SWITCH = "settings.happyCloud.switch"
-}
-
-/**
- * Settings' Happy Cloud switch, a card of its own above Privacy on both
- * kinds of account's Settings ([com.slopus.happy.config.HappyCloudSetting]),
- * its one place, and only in developer mode (ten taps on Version, Kirill);
- * null otherwise and where the build has no Happy Cloud: no card, no
- * footer, nothing for search to find. Developer mode only shows it: the
- * value is the switch's either way.
- */
-@Composable
-fun rememberHappyCloudSwitch(graph: AppGraph): Boolean? {
-    val on by graph.happyCloud.enabled.collectAsStateWithLifecycle()
-    val local by graph.localSettings.values.collectAsStateWithLifecycle()
-    return on.takeIf { graph.cloudAccount != null && local.devModeEnabled }
-}
-
-/** [rememberHappyCloudSwitch]'s card: the switch and what it offers. */
-@Composable
-fun happyCloudSection(on: Boolean?, onToggle: (Boolean) -> Unit) = SettingsSection(
-    listOfNotNull(
-        on?.let {
-            SettingsEntry(
-                id = HappyCloudSwitchTags.ROW,
-                title = stringResource(R.string.cloud_title),
-                icon = { SettingsTile(Ionicon.CloudOutline, SettingsTiles.indigo) },
-                toggle = it,
-                onToggle = onToggle,
-                toggleTag = HappyCloudSwitchTags.SWITCH,
-                chevron = false,
-            )
-        },
-    ),
-    footer = on?.let { stringResource(R.string.cloud_switch_footer) },
-)
 
 /**
  * Connecting to Happy Cloud: full screen, on the first screen's gradient.
@@ -159,8 +105,7 @@ fun happyCloudSection(on: Boolean?, onToggle: (Boolean) -> Unit) = SettingsSecti
  */
 @Composable
 fun rememberCloudConnect(graph: AppGraph, nav: NavHostController): (() -> Unit)? {
-    val offered by graph.happyCloud.enabled.collectAsStateWithLifecycle()
-    val account = graph.cloudAccount?.takeIf { offered } ?: return null
+    val account = graph.cloudAccount ?: return null
     return remember(account, nav) {
         {
             // A session that is over signs out here: the + opens on the sign-in, not a picker that would refuse.
@@ -173,7 +118,7 @@ fun rememberCloudConnect(graph: AppGraph, nav: NavHostController): (() -> Unit)?
 /**
  * `happy://cloud/servers` ([com.slopus.happy.ui.connect.DeepLink.CloudServers]):
  * Happy Cloud as the account menu's Connect opens it
- * ([rememberCloudConnect]), whatever Settings' switch says. Signed in, the
+ * ([rememberCloudConnect]). Signed in, the
  * account's servers; signed out, or with a session that is over, its
  * sign-in. Always a screen of its own, new: one already on the stack goes,
  * with whatever was opened over it, so the list is loaded now and has the
@@ -185,21 +130,6 @@ fun NavController.openCloudServers(account: CloudAccount) {
     account.signedIn()
     popBackStack<CloudInviteRoute>(inclusive = true)
     navigate(CloudRoute) { popUpTo<CloudRoute> { inclusive = true } }
-}
-
-/**
- * Signing out of Happy Cloud from the account menu, while the account is
- * signed in and its + is left out (Settings' switch off): the switch hides
- * the way in, never the way out. With the + there, Join a server, where it
- * opens, signs out (its menu, and Back). Servers already on the phone stay.
- */
-@Composable
-fun rememberCloudSignOut(graph: AppGraph): (() -> Unit)? {
-    val account = graph.cloudAccount ?: return null
-    val offered by graph.happyCloud.enabled.collectAsStateWithLifecycle()
-    val state by account.state.collectAsStateWithLifecycle()
-    if (offered || state != CloudAccountState.SignedIn) return null
-    return remember(account) { { account.signOut() } }
 }
 
 fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {

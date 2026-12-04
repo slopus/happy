@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -95,8 +96,10 @@ object InstallDesktopTags {
  *                      a slide's line type
  *   the site           4 under: "Download from happy.engineering", the
  *                      domain underlined, a 40 tall target opening it
- *   Scan QR code       as wide as its label (at least 280), 48 above the
- *                      bottom inset: the app's Add flow, the scanner as ever
+ *   Scan QR code       as wide as its label (at least 280), where Start is:
+ *                      the toggle's room over it and the "or" and quiet
+ *                      Scan's under it ([OrScan]) kept, unseen; the app's
+ *                      Add flow, the scanner as ever
  *
  * The standard bar, clear over the gradient, with back and the
  * self-hosted flow's ⋮ ([StartMenu]): the other ways in, and Get help. If
@@ -136,7 +139,7 @@ fun InstallDesktopScreen(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .heightIn(min = viewport)
-                    .padding(bottom = StartSpec.bottomPadding)
+                    .padding(bottom = StartSpec.cloudBottomPadding)
                     .testTag(InstallDesktopTags.CONTENT),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -152,7 +155,7 @@ fun InstallDesktopScreen(
                 // The slides' words and dots, unseen, keep their room: these words take it.
                 Box(contentAlignment = Alignment.TopCenter) {
                     Column(Modifier.fillMaxWidth()) {
-                        SlideWordsRoom(ComputerSlides, own = null, textColor = text, secondaryColor = secondary)
+                        SlideWordsRoom(StartSlides, own = null, textColor = text, secondaryColor = secondary)
                         Spacer(Modifier.height((if (compact) StartGallerySpec.dotsGapCompact else StartGallerySpec.dotsGap) + StartGallerySpec.dotTarget))
                     }
                     // A slide's title and line, in the slides' column.
@@ -187,34 +190,31 @@ fun InstallDesktopScreen(
                 }
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.height(StartGallerySpec.margin))
-                RoundButton(
-                    title = stringResource(R.string.onboarding_scan_button),
-                    onClick = onScan,
-                    loading = scanning,
-                    modifier = Modifier
-                        .widthIn(min = StartSpec.connectMinWidth)
-                        .width(IntrinsicSize.Max)
-                        .testTag(InstallDesktopTags.SCAN),
-                )
+                Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max)) {
+                    Spacer(Modifier.height(ConnectToggleSpec.height + ConnectToggleSpec.gap))
+                    RoundButton(
+                        title = stringResource(R.string.onboarding_scan_button),
+                        onClick = onScan,
+                        loading = scanning,
+                        modifier = Modifier.testTag(InstallDesktopTags.SCAN),
+                    )
+                    OrScan(text, {}, enabled = false, tagged = false, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
+                }
             }
         }
         // Clear: the gradient shows through the bar, over the first screen's top row, its ⋮ where that screen's is.
         Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
             CompositionLocalProvider(LocalBarOnGlass provides true) {
                 StackHeader(title = "", onBack = onBack, fullWidth = true) {
-                    Box {
-                        var open by remember { mutableStateOf(false) }
-                        StartControl(Ionicon.EllipsisVertical, stringResource(R.string.start_more), text, { open = true }, Modifier.testTag(InstallDesktopTags.MORE))
-                        StartMenu(
-                            open = open,
-                            enabled = !scanning,
-                            customServerLabel = customServerLabel,
-                            onDismiss = { open = false },
-                            onEnterLink = onEnterLink,
-                            onRestore = onRestore,
-                            onServer = onServer,
-                        )
-                    }
+                    StartMore(
+                        tint = text,
+                        modifier = Modifier.testTag(InstallDesktopTags.MORE),
+                        enabled = !scanning,
+                        customServerLabel = customServerLabel,
+                        onEnterLink = onEnterLink,
+                        onRestore = onRestore,
+                        onServer = onServer,
+                    )
                 }
             }
         }

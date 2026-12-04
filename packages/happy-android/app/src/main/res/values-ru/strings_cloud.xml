@@ -103,7 +103,6 @@
     <string name="cloud_invite_paste_message">Вставьте ссылку-приглашение, которую прислала команда.</string>
     <string name="cloud_invite_open">Открыть</string>
     <string name="cloud_invite_not_an_invite">Это не приглашение в Happy Cloud. Отсканируйте или вставьте приглашение от команды.</string>
-    <string name="cloud_switch_footer">Happy Cloud появляется на первом экране и в меню аккаунтов. Ссылки-приглашения и серверы, уже добавленные на этот телефон, работают в любом случае.</string>
     <string name="cloud_servers_title">Ваши серверы</string>
     <string name="cloud_servers_empty">Вашего аккаунта пока нет ни на одном сервере. Чтобы присоединиться, отсканируйте или вставьте приглашение от команды.</string>
     <string name="cloud_servers_in_app">В этом приложении</string>
@@ -117,5 +116,4 @@
     <string name="cloud_last_used">Последний вход</string>
     <string name="cloud_forget">Забыть</string>
     <string name="cloud_forget_label">Забыть %1$s</string>
-    <string name="cloud_welcome_body">Выберите, как войти.</string>
 </resources>

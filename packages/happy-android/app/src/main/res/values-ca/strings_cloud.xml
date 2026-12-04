@@ -103,7 +103,6 @@
     <string name="cloud_invite_paste_message">Enganxa l\'enllaç d\'invitació que t\'ha enviat el teu equip.</string>
     <string name="cloud_invite_open">Obre</string>
     <string name="cloud_invite_not_an_invite">Això no és una invitació de Happy Cloud. Escaneja o enganxa la invitació que t\'ha enviat el teu equip.</string>
-    <string name="cloud_switch_footer">Mostra Happy Cloud a la primera pantalla i al menú de comptes. Els enllaços d\'invitació i els servidors que ja són en aquest telèfon continuen funcionant igualment.</string>
     <string name="cloud_servers_title">Els teus servidors</string>
     <string name="cloud_servers_empty">El teu compte encara no és en cap servidor. Escaneja o enganxa una invitació del teu equip per unir-t’hi.</string>
     <string name="cloud_servers_in_app">En aquesta app</string>
@@ -117,5 +116,4 @@
     <string name="cloud_last_used">Últim utilitzat</string>
     <string name="cloud_forget">Oblida</string>
     <string name="cloud_forget_label">Oblida %1$s</string>
-    <string name="cloud_welcome_body">Tria com vols iniciar la sessió.</string>
 </resources>

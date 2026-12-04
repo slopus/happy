@@ -95,16 +95,16 @@ data class StartSlide(val art: Art, val title: Int, val body: Int) {
 }
 
 /**
- * The first screen's toggle on My computer, as iOS's computerSlides: what
- * running Happy on your own computer gives, as Happy Cloud's slides
- * ([com.slopus.happy.ui.connection.CloudSlides]) say what it does. The TV,
- * then desktop's scenes (llama, alien-monster, wand), the same Lottie files.
+ * happy-desktop's welcome deck (happyAgentWelcomeSlides.ts) without
+ * "Secure and compliant", which desktop dropped: what Happy is, whichever
+ * way the toggle points. Its logo, then its scenes (alien-monster, llama,
+ * wand), the same Lottie files as desktop's.
  */
-val ComputerSlides = listOf(
-    StartSlide(StartSlide.Art.Scene(R.raw.state_tv), R.string.start_slide_computer_title, R.string.start_slide_computer_body),
+val StartSlides = listOf(
+    StartSlide(StartSlide.Art.Logo, R.string.start_slide_happy_title, R.string.start_slide_happy_body),
+    StartSlide(StartSlide.Art.Scene(R.raw.state_alien_monster), R.string.start_slide_team_title, R.string.start_slide_team_body),
     StartSlide(StartSlide.Art.Scene(R.raw.state_llama), R.string.start_slide_mix_title, R.string.start_slide_mix_body),
-    StartSlide(StartSlide.Art.Scene(R.raw.state_alien_monster), R.string.start_slide_pocket_title, R.string.start_slide_pocket_body),
-    StartSlide(StartSlide.Art.Scene(R.raw.state_wand), R.string.start_slide_open_title, R.string.start_slide_subscriptions_body),
+    StartSlide(StartSlide.Art.Scene(R.raw.state_wand), R.string.start_slide_open_title, R.string.start_slide_open_body),
 )
 
 /** iOS's StartLayout.Metrics, in dp. */
@@ -176,7 +176,7 @@ fun StartGallery(
     art: Dp,
     compact: Boolean,
     modifier: Modifier = Modifier,
-    slides: List<StartSlide> = ComputerSlides,
+    slides: List<StartSlide> = StartSlides,
     /** Slides that take turns with these in the same place (the toggle's other side's): their words keep their room, unseen. */
     room: List<StartSlide> = emptyList(),
     /** Every press on a slide's art, with its time, watched and never consumed (Happy Cloud's welcome counts them). */

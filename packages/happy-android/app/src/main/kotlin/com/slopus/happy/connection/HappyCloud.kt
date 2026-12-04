@@ -17,8 +17,7 @@ import com.slopus.happy.BuildConfig
 object HappyCloud {
     /**
      * BASE; null when the build's isn't a host, which leaves out every way
-     * in. Every build has it; Settings' Happy Cloud switch
-     * ([com.slopus.happy.config.HappyCloudSetting]) is what offers the ways in.
+     * in. Every build has it, and always offers its ways in.
      */
     val base: String? = BuildConfig.HAPPY_CLOUD_BASE.takeIf { serverOf(it, "x") != null }
 
@@ -48,9 +47,6 @@ object HappyCloud {
     /** [server] in the web app; null for a server that isn't Happy Cloud's. */
     fun webApp(server: String?, base: String? = this.base, web: String = this.web): String? =
         handle(server, base)?.let { "https://${it.removePrefix("@")}.$web/" }
-
-    /** Settings' Happy Cloud switch until it is turned: on in the dev (`debug`) and `preview` builds, off in the store's (`release`, `bench`). */
-    fun offeredByDefault(buildType: String): Boolean = buildType == "debug" || buildType == "preview"
 
     internal fun originOf(url: String): AgentOrigin? = try {
         ServerAuthClient.parseAddress(url)

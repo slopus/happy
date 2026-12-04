@@ -64,6 +64,10 @@ class StartLayoutTest {
                 StartScreen(
                     connecting = false,
                     onStart = { taps += "start" },
+                    onScan = { taps += "scan" },
+                    onEnterLink = { taps += "link" },
+                    onRestore = { taps += "restore" },
+                    onServer = { taps += "server" },
                 )
             }
             val sized = @Composable {
@@ -73,10 +77,22 @@ class StartLayoutTest {
         }
     }
 
-    /** Start 48 above [bottom]; the slides centred between ⋮'s row (52 under [top]) and Start. */
+    /**
+     * The toggle 16 over Start, the faint "or" (20 tall, 4 either side) under
+     * it, Scan QR code (50) under that and 24 above [bottom]; the slides
+     * centred between ⋮'s row (52 under [top]) and the toggle.
+     */
     private fun assertMiddle(gallery: DpRect, connect: DpRect, bottom: Dp, top: Dp = 0.dp) {
-        assertDp("start 48 above the bottom", bottom - 48.dp, connect.bottom)
-        assertDp("slides centred above start", gallery.top - (top + 52.dp), connect.top - gallery.bottom)
+        val scan = rule.node(StartTags.SCAN).bounds
+        val or = rule.node(StartTags.OR).bounds
+        val toggle = rule.node(StartTags.TOGGLE).bounds
+        assertDp("scan 24 above the bottom", bottom - 24.dp, scan.bottom)
+        assertDp("scan height", 50, scan.height)
+        assertDp("or under start", connect.bottom, or.top)
+        assertDp("or's line and 4 either side", 28, or.height)
+        assertDp("scan under or", or.bottom, scan.top)
+        assertDp("toggle 16 over start", connect.top - 16.dp, toggle.bottom)
+        assertDp("slides centred above the toggle", gallery.top - (top + 52.dp), toggle.top - gallery.bottom)
     }
 
     private val gallery get() = rule.node(StartGalleryTags.GALLERY).bounds
@@ -89,8 +105,8 @@ class StartLayoutTest {
         assertBox("background", rule.node(StartTags.BACKGROUND).bounds, 0.dp, 0.dp, PHONE_WIDTH.dp, PHONE_HEIGHT.dp)
         assertBox("content", rule.node(StartTags.CONTENT).bounds, 0.dp, 0.dp, PHONE_WIDTH.dp, PHONE_HEIGHT.dp)
 
-        // Get help top right, a 48 target 4 in.
-        assertBox("help", rule.node(StartTags.HELP).bounds, (PHONE_WIDTH - 4 - 48).dp, 4.dp, 48.dp, 48.dp)
+        // ⋮ top right, a 48 target 4 in.
+        assertBox("more", rule.node(StartTags.MORE).bounds, (PHONE_WIDTH - 4 - 48).dp, 4.dp, 48.dp, 48.dp)
 
         // Connect: centred across, as wide as its label but at least 280 (iOS).
         val connect = rule.node(StartTags.CONNECT).bounds
@@ -105,7 +121,9 @@ class StartLayoutTest {
         assertDp("logo centred across", (PHONE_WIDTH / 2f).dp, (logo.left + logo.right) / 2)
         assertDp("logo on more's row", 4 + 24, (logo.top + logo.bottom) / 2)
 
-        // Start 48 above the bottom, the slides centred in the space above it.
+        // Scan QR code 24 above the bottom, as wide as Start; the slides centred in the space above the toggle.
+        assertEquals(connect.left, rule.node(StartTags.SCAN).bounds.left)
+        assertEquals(connect.right, rule.node(StartTags.SCAN).bounds.right)
         assertMiddle(gallery, connect, PHONE_HEIGHT.dp)
         // The art's 96 square, then the title 24 under it and its line 8 under that, in a 24-inset column.
         val art = rule.node(StartGalleryTags.art(0)).bounds
@@ -113,8 +131,7 @@ class StartLayoutTest {
         val title = rule.node(StartGalleryTags.title(0)).bounds
         assertBox("title", title, 24.dp, art.bottom + 24.dp, (PHONE_WIDTH - 48).dp, title.height)
         val body = rule.node(StartGalleryTags.body(0)).bounds
-        // 8 under the tallest title's room: My computer's longest title runs two lines.
-        assertTrue("body 8 under the title, at least", body.top >= title.bottom + 8.dp - 0.34.dp)
+        assertDp("body 8 under the title", title.bottom + 8.dp, body.top)
         // Four dots, 24 targets, centred 24 under the tallest slide's words.
         val dots = rule.node(StartGalleryTags.DOTS).bounds
         assertBox("dots", dots, ((PHONE_WIDTH - 96) / 2f).dp, dots.top, 96.dp, 24.dp)
@@ -123,20 +140,24 @@ class StartLayoutTest {
         rule.assertActionsLabelled()
     }
 
-    /** No ⋮ (Steve): Start, and Get help where ⋮ was, opening the help dialog with iOS's four links. */
+    /** The toggle, Start, "or", Scan QR code, and the self-hosted flow's ⋮ top right: its ways in, then Get help with iOS's four links. */
     @Test
-    fun startAndGetHelpAreAllThereIs() {
+    fun startScanAndTheMenuAreAllThereIs() {
         show()
         rule.onNodeWithTag(StartTags.CONNECT).performClick()
-        assertEquals(listOf("start"), taps)
-        rule.onNodeWithContentDescription("More").assertDoesNotExist()
-        rule.onNodeWithText("Enter link manually").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Get help").performClick()
+        rule.onNodeWithText("or").assertExists()
+        rule.onNodeWithText("Scan QR code").performClick()
+        assertEquals(listOf("start", "scan"), taps)
+        rule.onNodeWithContentDescription("Get help").assertDoesNotExist()
+        rule.onNodeWithContentDescription("More").performClick()
+        for (row in listOf("Enter link manually", "Restore Happy CLI account", "Happy CLI server")) rule.onNodeWithText(row).assertExists()
+        rule.onNodeWithText("Enter link manually").performClick()
+        assertEquals(listOf("start", "scan", "link"), taps)
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Get help").performClick()
         for (link in listOf("Ask on Discord", "DM @bra1n_dump on X", "DM @Ex3NDR on X", "Browse known issues", "Cancel")) {
             rule.onNodeWithText(link).assertExists()
         }
-        // Happy Cloud's switch is Settings' alone, never here.
-        rule.onNodeWithText("Happy Cloud", substring = true).assertDoesNotExist()
     }
 
     /** The content keeps out of the status and navigation bars; the gradient still fills the window behind them. */
@@ -154,7 +175,7 @@ class StartLayoutTest {
         rule.waitForIdle()
         assertBox("background", rule.node(StartTags.BACKGROUND).bounds, 0.dp, 0.dp, PHONE_WIDTH.dp, PHONE_HEIGHT.dp)
         assertBox("content", rule.node(StartTags.CONTENT).bounds, 0.dp, 24.dp, PHONE_WIDTH.dp, (PHONE_HEIGHT - 24 - 48).dp)
-        assertDp("help under the status bar", 24 + 4, rule.node(StartTags.HELP).bounds.top)
+        assertDp("more under the status bar", 24 + 4, rule.node(StartTags.MORE).bounds.top)
         assertMiddle(gallery, rule.node(StartTags.CONNECT).bounds, (PHONE_HEIGHT - 48).dp, top = 24.dp)
     }
 
@@ -186,10 +207,10 @@ class StartLayoutTest {
         assertDp("connect centred", (PHONE_WIDTH / 2f).dp, (connect.left + connect.right) / 2)
         assertDp("logo keeps its size", 88, logo.width)
         assertDp("art keeps its size", 96, rule.node(StartGalleryTags.art(0)).bounds.width)
-        assertDp("help keeps its size", 48, rule.node(StartTags.HELP).bounds.width)
-        // At least 16 kept between more's row and the slides, and between them and Start.
+        assertDp("more keeps its size", 48, rule.node(StartTags.MORE).bounds.width)
+        // At least 16 kept between more's row and the slides, and between them and the toggle.
         assertTrue("16 under more's row", gallery.top >= (52 + 16).dp - 0.34.dp)
-        assertTrue("16 over start", connect.top - gallery.bottom >= 16.dp - 0.34.dp)
+        assertTrue("16 over the toggle", rule.node(StartTags.TOGGLE).bounds.top - gallery.bottom >= 16.dp - 0.34.dp)
     }
 
     /** Large text on a short window: the screen scrolls from the top instead of squeezing. */
@@ -198,8 +219,8 @@ class StartLayoutTest {
         show(density = LARGE_TEXT, height = 120)
         val content = rule.node(StartTags.CONTENT).bounds
         assertTrue("logo on the top row", rule.node(StartTags.LOGO).bounds.top < content.top + 52.dp)
-        rule.node(StartTags.CONNECT).performScrollTo()
-        assertTrue("connect scrolls into view", rule.node(StartTags.CONNECT).bounds.bottom <= content.bottom + 0.34.dp)
+        rule.node(StartTags.SCAN).performScrollTo()
+        assertTrue("scan scrolls into view", rule.node(StartTags.SCAN).bounds.bottom <= content.bottom + 0.34.dp)
     }
 
     @Test

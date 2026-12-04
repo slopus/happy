@@ -267,15 +267,13 @@ win:
   bottom right of both homes (`ComposeFab`); home has no text input. One account is open at a
   time: a Happy account or an agent connection (`openAgentId`); each has
   its own back stack. **Connect** (the account menu's one add row, and
-  Settings' accounts card's Add, `LocalConnect`) opens desktop's Welcome
-  chooser while Happy Cloud is offered (`ConnectChoice`, as iOS's): Happy
-  Cloud, filled, then Local Happy under it, as large and outlined; Local
-  Happy goes to Open Happy on your computer and then the scanner, which
-  says at its top where the code is (`scan_explanation`: Local Happy's
-  setup, or Settings › Mobile access). Without Happy Cloud it is **Add**,
-  the scanner straight away (the
-  app's one `LocalAddFlow`, the same as the first screen's Connect;
-  without a scanner it asks for the link): a terminal code adds a Happy
+  Settings' accounts card's Add, `LocalConnect`) opens the first screen
+  itself with a ✕ (`ConnectRoute`, as iOS's): Self Hosted or Happy Cloud,
+  and Scan QR code either way. Self Hosted's Start goes to Open Happy on
+  your computer and then the scanner, which says at its top where the code
+  is (`scan_explanation`: Local Happy's setup, or Settings › Mobile
+  access). Scan QR code is **Add**, the scanner straight away (the app's
+  one `LocalAddFlow`; without a scanner it asks for the link): a terminal code adds a Happy
   account that approves it, a pairing code adds an agent connection. The
   open account stays signed in. A Happy account added while one is open
   goes to that account's server; with an agent connection open, to the
@@ -285,15 +283,21 @@ win:
   added. Deliberately not iOS's:
   Paper's Grain Gradient (AGSL port, Apache-2.0, attribution in
   `GrainGradient.kt`) behind everything, edge to edge; the logotype
-  centred on the top row, Get help (a ? opening `GetHelpAlert`, iOS's four
-  links) where a ⋮ would be, and no ⋮ (Steve); one centred Start, 48 above
-  the bottom inset, that goes the way chosen: Pair my computer opens the
-  next screen, which scans; while Happy Cloud is offered (the build,
-  PostHog's flag, ten taps on this screen or Settings' switch; see "Happy
-  Cloud"), a toggle 16 over Start, as wide, chooses between Happy Cloud
-  (Sign in to Happy Cloud) and My computer (`ConnectToggle`, iOS
-  StartLayout); where Happy Cloud can arrive its place is kept while it is
-  hidden. The code is routed
+  centred on the top row, and the self-hosted flow's ⋮ top right
+  (`StartMore`: Enter link manually, Restore Happy CLI account, Happy CLI
+  server, then Get help, `GetHelpAlert`'s iOS four links; Steve); the
+  original welcome deck (`StartSlides`, desktop's happyAgentWelcomeSlides:
+  what Happy is) whichever way is chosen; a toggle (`ConnectToggle`, iOS
+  StartLayout) between Self Hosted, chosen first, and Happy Cloud, its
+  violet Beta pill on the track's top edge, 16 over one centred Start that
+  goes the way chosen: Pair my computer opens the next screen, which
+  scans; Sign in to Happy Cloud opens Happy Cloud's welcome. Under Start a
+  faint "or" (15, the ink at 50%) and Scan QR code, a quiet text button as
+  wide as Start and 24 above the bottom inset (`OrScan`, Steve: the choice
+  isn't important), the Add flow's scanner either way. Happy Cloud is
+  always offered: no build default, PostHog flag, taps or Settings switch
+  hides it. The next screen keeps the toggle's and the "or"'s room, unseen,
+  so its Scan falls where Start is. The code is routed
   (`ConnectKind.Add`): `happy://terminal?` creates a Happy account and
   approves that terminal in one step (`AuthRepository.createAccount`'s
   `prepare`; a failed approval keeps no account; a code whose key isn't
@@ -1421,54 +1425,21 @@ change its wire behaviour on Android alone.
   Servers live under
   one domain, `BuildConfig.HAPPY_CLOUD_BASE` (`happy-clusters.com`; `HAPPY_CLOUD_BASE` or
   `-Phappy.cloudBase`): the server named `acme` is `https://acme.BASE`.
-  Every build has it, and offers its ways in (the first screen's toggle,
-  the account menu's +) only while Happy Cloud is offered
-  (`config/HappyCloudSetting`, Kirill, iOS's `HappyCloud.isOffered`): this
-  phone's own, never synced. It is offered when any of three says so: the
-  build's default (`HappyCloud.offeredByDefault`: on in `debug` and
-  `preview`, off in `release` and `bench`); PostHog's
-  `happy-cloud-onboarding` flag for this install (`FeatureFlags`, which
-  `AppGraph` passes to `HappyCloudSetting.remote`; asked by analytics with
-  its consent each time the app comes to the front, the first screen
-  included, in memory for the launch, off while analytics is or in a build
-  that doesn't ask); or this phone's override, kept in prefs `happy-cloud`
-  only once something turns it: ten taps on the first screen while Happy
-  Cloud isn't offered (`turnOnFromStart`; each within two seconds of the
-  last, Settings › Version's `MultiClick`; a tap on a control doesn't
-  count), or Settings' switch. The tenth tap gives a Confirm haptic and a
-  "Happy Cloud is on" toast (`start_cloud_turned_on`), and the toggle
-  fades in on My computer in the place the first screen keeps for it
-  (with both ways' words' room) wherever Happy Cloud can arrive, so nothing
-  else moves (`StartCloudTapsTest`); once it shows the taps do nothing
-  more. A phone that never turns the override follows each build's
-  default and the flag. The switch shows whether Happy Cloud is offered
-  and turning it writes the override either way: its off wins over the
-  build and the flag, and clears what the taps turned on. The switch is a card above Privacy on
-  both kinds of Settings, in developer mode only (ten taps on Version), and
-  nowhere else: outside developer mode no card, footer or search result,
-  never on Start or in onboarding. Entering or leaving developer mode
-  changes nothing but whether it shows. While developer mode is on, About's
-  footer opens with a line saying so and that ten more taps on Version turn
-  it off (`settings_developer_mode_footer`).
-  The switch is cosmetic (Kirill): it only hides the ways in, and has no say
-  in link claiming, the invite flow, sign-in or sign-out. Servers already
-  added keep working either way, and a Cloud flow reached anyway works with
-  it off. Invite links are claimed by every build whatever it says (their
-  filter is on `MainActivity` in the main manifest; no alias, and nothing
-  enables or disables a component, whose state would outlive an update), and
-  one opens on its invite (`DeepLinkEffect`'s `cloudInvites` is
-  whether the build has Happy Cloud), a `servers` settings link opens
-  Happy Cloud, and signing in again on a cloud server works as ever. While
-  Happy Cloud isn't offered and the account is signed in, the account
-  menu's last row is "Sign out of Happy Cloud" (`LocalCloudSignOut`): the
-  way out stays.
-  Connect's Happy Cloud (with no
-  account yet, the first screen's "Use Happy Cloud") opens a full-screen
+  Every build has it and always offers its ways in (the first screen's
+  toggle, and so Connect's; Steve and Kirill): no build default, PostHog
+  flag, first-screen taps or Settings switch hides it, and the prefs older
+  builds kept that in (`happy-cloud`) are deleted at start. Invite links
+  are claimed by every build (their filter is on `MainActivity` in the main
+  manifest; no alias, and nothing enables or disables a component, whose
+  state would outlive an update), and one opens on its invite
+  (`DeepLinkEffect`'s `cloudInvites` is whether the build has Happy
+  Cloud).
+  The first screen's Sign in to Happy Cloud opens a full-screen
   welcome (no dialog), desktop's (CloudConnectScreen.tsx at dca9b205): its
   CLOUD_SLIDES (`CloudSlides`, the logo then robot, closed-lock, sparkles and
   open-hands, desktop's Lottie files minified, and its words) as the first
-  screen's `StartGallery`, with desktop's scenes drifting down the sides
-  (`CloudDrift`), then the accounts service's sign-in page's four buttons
+  screen's `StartGallery`, moving on every 12 s, under a clear bar with
+  back and a ⋮ holding Get help alone (`StartMore`), then the accounts service's sign-in page's four buttons
   (happy-accounts `src/pages.rs`, `choose`), in its words and Android's
   order, Google first (iOS keeps Apple first): Continue with Google, Sign
   in with Apple, Sign in with GitHub, Continue with email
@@ -1611,7 +1582,7 @@ change its wire behaviour on Android alone.
   `happy://cloud/servers` (exactly that: the scheme and host in any case,
   a query or fragment ignored, `isCloudServersLink`) is where the web join
   page sends someone who joined there: it opens Happy Cloud as the account
-  menu's Connect does, whatever Settings' switch says and with or without
+  menu's Connect does, with or without
   an account in the app (`DeepLink.CloudServers`, `openCloudServers`):
   signed in, the account's servers on a screen made then, so the list is
   loaded now and has the server just joined; signed out, the sign-in. An

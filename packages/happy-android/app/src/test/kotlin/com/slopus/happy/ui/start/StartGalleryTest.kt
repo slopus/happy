@@ -53,24 +53,24 @@ class StartGalleryTest {
 
     private fun show() {
         rule.setHappyContent {
-            StartScreen(connecting = false, onStart = {})
+            StartScreen(connecting = false, onStart = {}, onScan = {})
         }
     }
 
     private fun selected(index: Int) = rule.node(StartGalleryTags.dot(index)).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
 
-    /** Without Happy Cloud, My computer's four slides, the TV first, and no toggle. */
+    /** Desktop's deck less "Secure and compliant": four slides, the logo first. */
     @Test
-    fun theSlidesAreMyComputersFour() {
-        assertEquals(4, ComputerSlides.size)
+    fun theSlidesAreDesktopsFour() {
+        assertEquals(4, StartSlides.size)
+        assertEquals(StartSlide.Art.Logo, StartSlides[0].art)
         assertEquals(
-            listOf(R.raw.state_tv, R.raw.state_llama, R.raw.state_alien_monster, R.raw.state_wand),
-            ComputerSlides.map { (it.art as StartSlide.Art.Scene).raw },
+            listOf(R.raw.state_alien_monster, R.raw.state_llama, R.raw.state_wand),
+            StartSlides.drop(1).map { (it.art as StartSlide.Art.Scene).raw },
         )
         show()
-        rule.onNodeWithText("Happy on your\u00A0computer").assertExists()
-        rule.onNodeWithText("Pair my computer").assertExists()
-        rule.node(StartTags.TOGGLE).assertDoesNotExist()
+        rule.onNodeWithText("Any\u00A0model. Your\u00A0team. One\u00A0app.").assertExists()
+        rule.onNodeWithText("Secure and compliant").assertDoesNotExist()
         selected(0)
     }
 
@@ -113,10 +113,13 @@ class StartGalleryTest {
         val dots = rule.node(StartGalleryTags.DOTS).bounds
         rule.node(StartGalleryTags.PAGER).performTouchInput { swipeLeft() }
         rule.waitForIdle()
-        rule.onNodeWithText("One\u00A0app. Every\u00A0agent.").assertExists()
+        rule.onNodeWithText("Natively multiplayer").assertExists()
         selected(1)
         assertEquals(art, rule.node(StartGalleryTags.art(1)).bounds)
         assertDp("the title's top stays", title.top, rule.node(StartGalleryTags.title(1)).bounds.top)
+        // A one-line title after a two-line one: the line under it stays where it was.
+        val next = rule.node(StartGalleryTags.title(1)).bounds
+        assertTrue("one title line here, two before", next.height < title.height)
         assertDp("the line's top stays", body.top, rule.node(StartGalleryTags.body(1)).bounds.top)
         assertEquals(dots, rule.node(StartGalleryTags.DOTS).bounds)
     }
@@ -134,9 +137,8 @@ class StartGalleryTest {
     /** Left alone it moves on after eight seconds, not before, and wraps from the last to the first. */
     @Test
     fun itMovesOnByItselfAndWraps() {
-        // Held from the start: the first slide's TV plays as it arrives, and an idle wait would run the clock through it.
-        rule.mainClock.autoAdvance = false
         show()
+        rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(7_500)
         selected(0)
         rule.mainClock.advanceTimeBy(1_500)
@@ -183,7 +185,7 @@ class StartGalleryTabletTest {
     @Test
     fun tabletLayout() {
         rule.setHappyContent {
-            StartScreen(connecting = false, onStart = {})
+            StartScreen(connecting = false, onStart = {}, onScan = {})
         }
         val art = rule.node(StartGalleryTags.art(0)).bounds
         assertBox("art", art, ((1280 - 128) / 2f).dp, art.top, 128.dp, 128.dp)
@@ -191,6 +193,7 @@ class StartGalleryTabletTest {
         assertBox("title", title, ((1280 - 440) / 2f).dp, art.bottom + 24.dp, 440.dp, title.height)
         val start = rule.node(StartTags.CONNECT).bounds
         assertDp("start centred", 640.dp, (start.left + start.right) / 2)
-        assertDp("start 48 above the bottom", (800 - 48).dp, start.bottom)
+        // Under Start, "or" (28) and Scan QR code (50), 24 above the bottom.
+        assertDp("start over or and scan", (800 - 24 - 50 - 28).dp, start.bottom)
     }
 }

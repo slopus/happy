@@ -103,7 +103,6 @@
     <string name="cloud_invite_paste_message">Wklej link z zaproszeniem od zespołu.</string>
     <string name="cloud_invite_open">Otwórz</string>
     <string name="cloud_invite_not_an_invite">To nie jest zaproszenie do Happy Cloud. Zeskanuj lub wklej zaproszenie od zespołu.</string>
-    <string name="cloud_switch_footer">Pokazuje Happy Cloud na pierwszym ekranie i w menu kont. Linki z zaproszeniami i serwery dodane już na tym telefonie działają niezależnie od tego.</string>
     <string name="cloud_servers_title">Twoje serwery</string>
     <string name="cloud_servers_empty">Twojego konta nie ma jeszcze na żadnym serwerze. Zeskanuj lub wklej zaproszenie od zespołu, aby dołączyć.</string>
     <string name="cloud_servers_in_app">W tej aplikacji</string>
@@ -117,5 +116,4 @@
     <string name="cloud_last_used">Ostatnio używane</string>
     <string name="cloud_forget">Zapomnij</string>
     <string name="cloud_forget_label">Zapomnij %1$s</string>
-    <string name="cloud_welcome_body">Wybierz sposób logowania.</string>
 </resources>

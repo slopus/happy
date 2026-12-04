@@ -104,8 +104,6 @@ class AppLinksManifestTest {
             val text = File(source).readText()
             assertTrue(source, "happyCloudInviteHost" !in text && "HAPPY_CLOUD_INVITE" !in text && "happy.cloudInvite" !in text)
         }
-        val setting = File("src/main/kotlin/com/slopus/happy/config/HappyCloudSetting.kt").readText()
-        assertTrue("setComponentEnabledSetting" !in setting && "PackageManager" !in setting)
     }
 
     /** Both forms of an invite link, as the system hands them over, reach the invite; the built manifest takes the web one at the default host. */

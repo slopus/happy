@@ -1,9 +1,5 @@
 package com.slopus.happy.ui.start
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,6 +26,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,18 +36,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.ui.components.HappyDropdownMenu
@@ -59,24 +51,27 @@ import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.RoundButton
-import com.slopus.happy.ui.connection.CloudSlides
-import com.slopus.happy.ui.connection.CloudSpec
+import com.slopus.happy.ui.components.RoundButtonDisplay
 import com.slopus.happy.ui.onboarding.GetHelpAlert
-import com.slopus.happy.ui.settings.MultiClick
 import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.theme.happyTextStyle
 
 object StartTags {
     const val BACKGROUND = "start.background"
     const val CONTENT = "start.content"
     const val LOGO = "start.logo"
     const val CONNECT = "start.connect"
-    const val HELP = "start.help"
+    /** The ⋮ at the top right, holding Get help ([StartMore]). */
+    const val MORE = "start.more"
     /** Connect's ✕, at the top left. */
     const val CLOSE = "start.close"
     const val TOGGLE = "start.toggle"
     const val TOGGLE_CLOUD = "start.toggle.cloud"
-    const val TOGGLE_COMPUTER = "start.toggle.computer"
-    /** The self-hosted flow's ⋮ drop-down ([StartMenu]) and its rows, on the next screen. */
+    const val TOGGLE_SELF_HOSTED = "start.toggle.selfHosted"
+    /** The faint "or" between Start and Scan QR code. */
+    const val OR = "start.or"
+    const val SCAN = "start.scan"
+    /** The ⋮ drop-down ([StartMenu]) and its rows; all but Get help only in the self-hosted flow's. */
     const val MENU = "start.menu"
     const val ENTER_LINK = "start.enterLink"
     const val RESTORE = "start.restore"
@@ -114,8 +109,12 @@ object StartSpec {
     /** The onboarding pills' least width, iOS's. */
     val connectMinWidth = 280.dp
     val bottomPadding = 48.dp
-    /** Kept under the Cloud welcome's lower pills, above the bottom inset (iOS StartLayout's second action). */
+    /** Kept under a quiet second action (Scan QR code, the Cloud welcome's lower pills), above the bottom inset (iOS StartLayout's). */
     val cloudBottomPadding = 24.dp
+    /** The "or" between Start and Scan QR code (iOS's): quiet, the text's ink at 50%, 4 kept either side of its line. */
+    const val OR_ALPHA = 0.5f
+    val orGap = 4.dp
+    val or = happyTextStyle(fontSize = 15, lineHeight = 20)
     val controlsPadding = 4.dp
     val control = 48.dp
     val controlIcon = 24.dp
@@ -131,30 +130,27 @@ object StartSpec {
  * to it, as iOS's StartViewController. No header (Steve's exception,
  * AGENTS.md): the Grain Gradient fills the window behind the system bars;
  * everything else keeps out of the bars and the cutout. It ignores the
- * keyboard. No ⋮ (Steve): the other ways in are the self-hosted flow's, in
- * the ⋮ of [InstallDesktopScreen] and the scanner.
+ * keyboard. Its ⋮ is the self-hosted flow's ([StartMore], as
+ * [InstallDesktopScreen]'s and the scanner's): the other ways in, then Get
+ * help.
  *
  *   ✕ (top left)   Connect's close, a 48 target 4 in; none on first launch
- *   ? (top right)  Get help ([GetHelpAlert]), a 48 target 4 in
- *   logo           88 wide, centred on the ?'s row
+ *   ⋮ (top right)  [StartMore], a 48 target 4 in
+ *   logo           88 wide, centred on the ⋮'s row
  *   slides         [StartGallery], centred between that row and the toggle:
- *                  Happy Cloud's ([CloudSlides]) or My computer's
- *                  ([ComputerSlides]), each keeping the other's words' room
- *                  so the toggle moves nothing
- *   toggle         [ConnectToggle], as wide as Start, 16 over it; only
- *                  while Happy Cloud is offered ([cloudOffered]). Where it
- *                  can arrive ([onTurnOnCloud]) its place and the words'
- *                  room are kept while it is hidden, so it fades in and
- *                  nothing else moves
- *   Start          centred across, as wide as its label (at least 280),
- *                  48 above the bottom inset: Sign in to Happy Cloud or
- *                  Pair my computer, [onStart] with the way chosen
+ *                  what Happy is ([StartSlides]), whichever way is chosen
+ *   toggle         [ConnectToggle], Self Hosted (chosen first) or Happy
+ *                  Cloud with its Beta pill, as wide as Start, 16 over it
+ *   Start          centred across, as wide as its label (at least 280):
+ *                  Sign in to Happy Cloud or Pair my computer, [onStart]
+ *                  with the way chosen
+ *   or             a faint "or", 4 under Start and 4 over Scan QR code
+ *   Scan QR code   as wide as Start, quiet ([RoundButtonDisplay.Inverted]),
+ *                  24 above the bottom inset: Add's scanner ([onScan]),
+ *                  which routes any code, either way (Steve: the choice
+ *                  isn't important)
  *
- * A tap on the toggle only chooses; Start moves on. While Happy Cloud isn't
- * offered, ten taps on the screen, each within two seconds of the last
- * (Settings › Version's [MultiClick]), call [onTurnOnCloud]: a haptic and a
- * toast confirm, and the toggle fades in on My computer. A tap on a control
- * doesn't count; once the toggle shows, the taps do nothing more. If it all outgrows the
+ * A tap on the toggle only chooses; Start moves on. If it all outgrows the
  * window (large text, a phone on its side) it scrolls, 16 kept above and
  * below the slides.
  */
@@ -162,32 +158,19 @@ object StartSpec {
 fun StartScreen(
     connecting: Boolean,
     onStart: (StartWay) -> Unit,
+    onScan: () -> Unit,
     modifier: Modifier = Modifier,
-    cloudOffered: Boolean = false,
-    initialWay: StartWay = StartWay.Cloud,
+    initialWay: StartWay = StartWay.SelfHosted,
     onClose: (() -> Unit)? = null,
-    onTurnOnCloud: (() -> Unit)? = null,
+    /** The ⋮'s ways in ([StartMenu]); with none, it holds Get help alone. */
+    customServerLabel: String? = null,
+    onEnterLink: (() -> Unit)? = null,
+    onRestore: (() -> Unit)? = null,
+    onServer: (() -> Unit)? = null,
 ) {
     val dark = HappyTheme.colors.dark
     val tint = if (dark) StartSpec.darkText else StartSpec.lightText
-    // Happy Cloud arriving later finds My computer chosen, so the slides stay.
-    var chosen by rememberSaveable { mutableStateOf(if (cloudOffered) initialWay else StartWay.Computer) }
-    val way = if (cloudOffered) chosen else StartWay.Computer
-    // The toggle's place is kept wherever Happy Cloud can arrive.
-    val keepsToggle = cloudOffered || onTurnOnCloud != null
-    val toggleAlpha by animateFloatAsState(if (cloudOffered) 1f else 0f, tween(StartGallerySpec.CROSSFADE_MILLIS * 2), label = "toggle")
-    val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
-    val turnedOn = stringResource(R.string.start_cloud_turned_on)
-    val taps = remember { MultiClick(required = 10) }
-    val tapToTurnOn = if (cloudOffered || onTurnOnCloud == null) Modifier else Modifier.pointerInput(onTurnOnCloud) {
-        detectTapGestures {
-            if (!taps.click()) return@detectTapGestures
-            onTurnOnCloud()
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            android.widget.Toast.makeText(context, turnedOn, android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
+    var way by rememberSaveable { mutableStateOf(initialWay) }
     Box(modifier = modifier.fillMaxSize()) {
         GrainGradient(
             palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette,
@@ -198,7 +181,6 @@ fun StartScreen(
                 .fillMaxSize()
                 // Bars and cutout, never the keyboard: nothing here takes text, so a dialog's keyboard leaves it still.
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-                .then(tapToTurnOn)
                 .testTag(StartTags.CONTENT),
         ) {
             val viewport = maxHeight
@@ -224,45 +206,33 @@ fun StartScreen(
                 }
                 Spacer(Modifier.height(StartGallerySpec.margin))
                 Spacer(Modifier.weight(1f))
-                // Each way's slides, crossfading; each keeps the other's words' room, so nothing under them moves.
-                Crossfade(way, animationSpec = tween(StartGallerySpec.CROSSFADE_MILLIS * 2), label = "slides") { shown ->
-                    StartGallery(
-                        textColor = tint,
-                        secondaryColor = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
-                        dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
-                        art = art,
-                        compact = compact,
-                        slides = if (shown == StartWay.Cloud) CloudSlides else ComputerSlides,
-                        room = when {
-                            !keepsToggle -> emptyList()
-                            shown == StartWay.Cloud -> ComputerSlides
-                            else -> CloudSlides
-                        },
-                        advanceMillis = if (shown == StartWay.Cloud) CloudSpec.ADVANCE_MILLIS else StartGallerySpec.ADVANCE_MILLIS,
-                    )
-                }
+                StartGallery(
+                    textColor = tint,
+                    secondaryColor = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
+                    dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
+                    art = art,
+                    compact = compact,
+                    slides = StartSlides,
+                )
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.height(StartGallerySpec.margin))
-                Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.bottomPadding)) {
-                    if (keepsToggle) {
-                        // Hidden, it keeps its place, unseen, unheard and untouchable.
-                        val hidden = if (cloudOffered) Modifier else Modifier.clearAndSetSemantics {}
-                        ConnectToggle(
-                            labels = listOf(stringResource(R.string.cloud_title), stringResource(R.string.start_toggle_computer)),
-                            tags = listOf(StartTags.TOGGLE_CLOUD, StartTags.TOGGLE_COMPUTER),
-                            selected = way.ordinal,
-                            onSelect = { chosen = StartWay.entries[it] },
-                            modifier = Modifier.testTag(StartTags.TOGGLE).then(hidden).alpha(toggleAlpha),
-                            enabled = cloudOffered,
-                        )
-                        Spacer(Modifier.height(ConnectToggleSpec.gap))
-                    }
+                Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.cloudBottomPadding)) {
+                    ConnectToggle(
+                        labels = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.cloud_title)),
+                        tags = listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD),
+                        badges = listOf(null, stringResource(R.string.start_toggle_beta)),
+                        selected = way.ordinal,
+                        onSelect = { way = StartWay.entries[it] },
+                        modifier = Modifier.testTag(StartTags.TOGGLE),
+                    )
+                    Spacer(Modifier.height(ConnectToggleSpec.gap))
                     RoundButton(
                         title = stringResource(if (way == StartWay.Cloud) R.string.start_cloud_action else R.string.start_computer_action),
                         onClick = { onStart(way) },
                         loading = connecting,
                         modifier = Modifier.testTag(StartTags.CONNECT),
                     )
+                    OrScan(tint, onScan, enabled = !connecting)
                 }
             }
             Row(modifier = Modifier.fillMaxWidth().padding(StartSpec.controlsPadding)) {
@@ -270,11 +240,44 @@ fun StartScreen(
                     StartControl(Ionicon.Close, stringResource(R.string.start_close), tint, onClose, Modifier.testTag(StartTags.CLOSE))
                 }
                 Spacer(Modifier.weight(1f))
-                var help by remember { mutableStateOf(false) }
-                StartControl(Ionicon.HelpCircleOutline, stringResource(R.string.onboarding_get_help), tint, { help = true }, Modifier.testTag(StartTags.HELP))
-                if (help) GetHelpAlert(onDismiss = { help = false })
+                StartMore(
+                    tint = tint,
+                    modifier = Modifier.testTag(StartTags.MORE),
+                    enabled = !connecting,
+                    customServerLabel = customServerLabel,
+                    onEnterLink = onEnterLink,
+                    onRestore = onRestore,
+                    onServer = onServer,
+                )
             }
         }
+    }
+}
+
+/**
+ * Under Start, the faint "or" and Scan QR code, quiet, as wide as Start:
+ * the first screen's. [InstallDesktopScreen] keeps its room, unseen, so its
+ * Scan falls where Start is.
+ */
+@Composable
+internal fun OrScan(tint: Color, onScan: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier, tagged: Boolean = true) {
+    Column(modifier) {
+        // Quiet, so either way in reads as fine.
+        Text(
+            text = stringResource(R.string.start_or),
+            style = StartSpec.or,
+            color = tint.copy(alpha = StartSpec.OR_ALPHA),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.then(if (tagged) Modifier.testTag(StartTags.OR) else Modifier).fillMaxWidth().padding(vertical = StartSpec.orGap),
+        )
+        RoundButton(
+            title = stringResource(R.string.onboarding_scan_button),
+            onClick = onScan,
+            enabled = enabled,
+            display = RoundButtonDisplay.Inverted,
+            contentColor = tint,
+            modifier = Modifier.fillMaxWidth().then(if (tagged) Modifier.testTag(StartTags.SCAN) else Modifier),
+        )
     }
 }
 
@@ -297,10 +300,41 @@ internal fun StartControl(icon: Ionicon, description: String, tint: Color, onCli
 }
 
 /**
- * The self-hosted flow's ⋮ drop-down, the next screen's
- * ([InstallDesktopScreen]): the ways in besides scanning, then Get help
- * ([GetHelpAlert]), as the scanner's ⋮. Happy Cloud isn't here: its way in
- * is the first screen's toggle.
+ * A ⋮ in the palette's [tint] ([StartControl]) opening [StartMenu]: with
+ * [onEnterLink], [onRestore] and [onServer], the first screen's and the
+ * self-hosted flow's ([InstallDesktopScreen]), the other ways in then Get
+ * help; without, Happy Cloud's sign-in's, Get help alone.
+ */
+@Composable
+internal fun StartMore(
+    tint: Color,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    customServerLabel: String? = null,
+    onEnterLink: (() -> Unit)? = null,
+    onRestore: (() -> Unit)? = null,
+    onServer: (() -> Unit)? = null,
+) {
+    Box {
+        var open by remember { mutableStateOf(false) }
+        StartControl(Ionicon.EllipsisVertical, stringResource(R.string.start_more), tint, { open = true }, modifier)
+        StartMenu(
+            open = open,
+            enabled = enabled,
+            customServerLabel = customServerLabel,
+            onDismiss = { open = false },
+            onEnterLink = onEnterLink,
+            onRestore = onRestore,
+            onServer = onServer,
+        )
+    }
+}
+
+/**
+ * The ⋮ drop-down ([StartMore]): the ways in besides scanning where the
+ * screen has them (the first screen, [InstallDesktopScreen], as the
+ * scanner's ⋮), then Get help ([GetHelpAlert]). Happy Cloud isn't here:
+ * its way in is the first screen's toggle.
  */
 @Composable
 internal fun StartMenu(
@@ -308,9 +342,9 @@ internal fun StartMenu(
     enabled: Boolean,
     customServerLabel: String?,
     onDismiss: () -> Unit,
-    onEnterLink: () -> Unit,
-    onRestore: () -> Unit,
-    onServer: () -> Unit,
+    onEnterLink: (() -> Unit)?,
+    onRestore: (() -> Unit)?,
+    onServer: (() -> Unit)?,
 ) {
     var help by remember { mutableStateOf(false) }
     HappyDropdownMenu(
@@ -332,17 +366,21 @@ internal fun StartMenu(
                 modifier = Modifier.testTag(tag),
             )
         }
-        item(stringResource(R.string.start_enter_link), Ionicon.LinkOutline, StartTags.ENTER_LINK, onClick = onEnterLink)
-        HappyMenuDivider()
-        item(stringResource(R.string.account_kind_restore_cli_account), Ionicon.KeyOutline, StartTags.RESTORE, onClick = onRestore)
-        item(
-            stringResource(R.string.account_kind_cli_server),
-            Ionicon.ServerOutline,
-            StartTags.SERVER,
-            detail = customServerLabel,
-            onClick = onServer,
-        )
-        HappyMenuDivider()
+        if (onEnterLink != null) {
+            item(stringResource(R.string.start_enter_link), Ionicon.LinkOutline, StartTags.ENTER_LINK, onClick = onEnterLink)
+            HappyMenuDivider()
+        }
+        if (onRestore != null) item(stringResource(R.string.account_kind_restore_cli_account), Ionicon.KeyOutline, StartTags.RESTORE, onClick = onRestore)
+        if (onServer != null) {
+            item(
+                stringResource(R.string.account_kind_cli_server),
+                Ionicon.ServerOutline,
+                StartTags.SERVER,
+                detail = customServerLabel,
+                onClick = onServer,
+            )
+        }
+        if (onRestore != null || onServer != null) HappyMenuDivider()
         item(stringResource(R.string.onboarding_get_help), Ionicon.HelpCircleOutline, StartTags.GET_HELP, itemEnabled = true) { help = true }
     }
     if (help) GetHelpAlert(onDismiss = { help = false })

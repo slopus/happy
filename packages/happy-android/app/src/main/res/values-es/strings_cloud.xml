@@ -103,7 +103,6 @@
     <string name="cloud_invite_paste_message">Pega el enlace de invitación que te envió tu equipo.</string>
     <string name="cloud_invite_open">Abrir</string>
     <string name="cloud_invite_not_an_invite">Eso no es una invitación de Happy Cloud. Escanea o pega la invitación que te envió tu equipo.</string>
-    <string name="cloud_switch_footer">Muestra Happy Cloud en la primera pantalla y en el menú de cuentas. Los enlaces de invitación y los servidores que ya están en este teléfono siguen funcionando igualmente.</string>
     <string name="cloud_servers_title">Tus servidores</string>
     <string name="cloud_servers_empty">Tu cuenta aún no está en ningún servidor. Escanea o pega una invitación de tu equipo para unirte a uno.</string>
     <string name="cloud_servers_in_app">En esta app</string>
@@ -117,5 +116,4 @@
     <string name="cloud_last_used">Último usado</string>
     <string name="cloud_forget">Olvidar</string>
     <string name="cloud_forget_label">Olvidar %1$s</string>
-    <string name="cloud_welcome_body">Elige cómo iniciar sesión.</string>
 </resources>

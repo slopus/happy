@@ -103,7 +103,6 @@
     <string name="cloud_invite_paste_message">Incolla il link di invito che ti ha inviato il tuo team.</string>
     <string name="cloud_invite_open">Apri</string>
     <string name="cloud_invite_not_an_invite">Questo non è un invito di Happy Cloud. Scansiona o incolla l\'invito che ti ha inviato il tuo team.</string>
-    <string name="cloud_switch_footer">Mostra Happy Cloud nella prima schermata e nel menu degli account. I link di invito e i server già su questo telefono continuano a funzionare comunque.</string>
     <string name="cloud_servers_title">I tuoi server</string>
     <string name="cloud_servers_empty">Il tuo account non è ancora su nessun server. Scansiona o incolla un invito del tuo team per unirti a uno.</string>
     <string name="cloud_servers_in_app">In questa app</string>
@@ -117,5 +116,4 @@
     <string name="cloud_last_used">Ultimo usato</string>
     <string name="cloud_forget">Dimentica</string>
     <string name="cloud_forget_label">Dimentica %1$s</string>
-    <string name="cloud_welcome_body">Scegli come accedere.</string>
 </resources>

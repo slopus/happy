@@ -32,7 +32,7 @@ class StartShots {
         dir!!.mkdirs()
         // The scenes read ahead, as app start does: a held clock never waits for the IO read.
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        for (raw in (ComputerSlides + com.slopus.happy.ui.connection.CloudSlides).mapNotNull { (it.art as? StartSlide.Art.Scene)?.raw }) {
+        for (raw in (StartSlides + com.slopus.happy.ui.connection.CloudSlides).mapNotNull { (it.art as? StartSlide.Art.Scene)?.raw }) {
             com.slopus.happy.ui.components.StateCompositions.get(context, raw)
         }
         rule.mainClock.autoAdvance = false
@@ -42,10 +42,10 @@ class StartShots {
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun cloud() = shot("1-first-screen-cloud") { StartScreen(connecting = false, onStart = {}, cloudOffered = true) }
-    @Test fun computer() = shot("2-first-screen-computer") { StartScreen(connecting = false, onStart = {}, cloudOffered = true, initialWay = StartWay.Computer) }
-    @Test fun cloudDark() = shot("3-first-screen-dark", dark = true) { StartScreen(connecting = false, onStart = {}, cloudOffered = true) }
-    @Test fun connect() = shot("4-connect-add-server") { StartScreen(connecting = false, onStart = {}, cloudOffered = true, onClose = {}) }
+    @Test fun cloud() = shot("1-first-screen-cloud") { StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.Cloud) }
+    @Test fun selfHosted() = shot("2-first-screen-self-hosted") { StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.SelfHosted) }
+    @Test fun cloudDark() = shot("3-first-screen-dark", dark = true) { StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.Cloud) }
+    @Test fun connect() = shot("4-connect-add-server") { StartScreen(connecting = false, onStart = {}, onScan = {}, onClose = {}) }
 
     @Test fun signIn() = shot("5-cloud-sign-in") {
         CloudScreen(

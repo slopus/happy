@@ -118,13 +118,12 @@ class DeepLinkRoutingTest {
     }
 
     /**
-     * Settings' Happy Cloud switch only hides Cloud's ways in (no
-     * [com.slopus.happy.ui.connection.LocalCloudConnect] here: it is off): an
-     * invite link opens on its invite, signed out too. Only a build without
-     * Happy Cloud drops it.
+     * An invite link opens on its invite, signed out too (no
+     * [com.slopus.happy.ui.connection.LocalCloudConnect] here). Only a build
+     * without Happy Cloud drops it.
      */
     @Test
-    fun aCloudInviteOpensWithTheSwitchOff() {
+    fun aCloudInviteOpensSignedOut() {
         var cloudInvites by mutableStateOf(false)
         rule.setContent {
             nav = rememberNavController()

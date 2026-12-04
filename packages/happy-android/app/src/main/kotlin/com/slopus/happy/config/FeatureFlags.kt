@@ -26,8 +26,5 @@ class FeatureFlags {
 
         /** The Happy CLI home's migration card (ui/migration). */
         const val DIRECT_CONNECTION_MIGRATION_NOTE = "direct-connection-migration-note"
-
-        /** Happy Cloud's ways in, on top of the build's default ([HappyCloudSetting.remote]). */
-        const val HAPPY_CLOUD_ONBOARDING = "happy-cloud-onboarding"
     }
 }

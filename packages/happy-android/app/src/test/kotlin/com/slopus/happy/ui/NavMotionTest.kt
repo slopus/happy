@@ -100,8 +100,7 @@ class NavMotionTest {
 
     private fun show(direction: LayoutDirection = LayoutDirection.Ltr) {
         graph = AppGraph(context, clientId = "android/test", defaultServerUrl = server.url, secureStoreKeys = SoftwareKeys(), databaseName = null)
-        // Happy Cloud off: no toggle, and Start pairs a computer.
-        graph.happyCloud.set(false)
+        // Self Hosted is chosen first: Start pairs a computer.
         rule.setContent {
             events = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
             CompositionLocalProvider(LocalLayoutDirection provides direction) { HappyApp(graph) }

@@ -103,7 +103,6 @@
     <string name="cloud_invite_paste_message">貼上團隊傳給你的邀請連結。</string>
     <string name="cloud_invite_open">開啟</string>
     <string name="cloud_invite_not_an_invite">這不是 Happy Cloud 邀請。請掃描或貼上團隊傳給你的邀請。</string>
-    <string name="cloud_switch_footer">在首頁和帳號選單中提供 Happy Cloud。邀請連結和已在此手機上的伺服器始終可用。</string>
     <string name="cloud_servers_title">你的伺服器</string>
     <string name="cloud_servers_empty">你的帳號還不在任何伺服器上。掃描或貼上團隊傳來的邀請即可加入。</string>
     <string name="cloud_servers_in_app">在此 App 中</string>
@@ -117,5 +116,4 @@
     <string name="cloud_last_used">上次使用</string>
     <string name="cloud_forget">忘記</string>
     <string name="cloud_forget_label">忘記 %1$s</string>
-    <string name="cloud_welcome_body">選擇登入方式。</string>
 </resources>

@@ -174,12 +174,6 @@ class AppGraph(
     /** Animated Avatars, kept on this phone for every account (not cleared with local settings). */
     val liveAvatars = LiveAvatarsSetting(context.getSharedPreferences(LiveAvatarsSetting.PREFS_NAME, Context.MODE_PRIVATE))
 
-    /** Settings' Happy Cloud switch, kept on this phone for every account (not cleared with local settings); the build's default until turned. */
-    val happyCloud = com.slopus.happy.config.HappyCloudSetting(
-        context.getSharedPreferences(com.slopus.happy.config.HappyCloudSetting.PREFS_NAME, Context.MODE_PRIVATE),
-        default = HappyCloud.offeredByDefault(BuildConfig.BUILD_TYPE),
-    )
-
     /** Happy Cloud onboarding as this phone keeps it: servers created here, their pictures, each server's last onboarding. */
     val cloudOnboardingMarks = com.slopus.happy.onboarding.CloudOnboardingMarks(
         context.getSharedPreferences(com.slopus.happy.onboarding.CloudOnboardingMarks.PREFS_NAME, Context.MODE_PRIVATE),
@@ -449,10 +443,7 @@ class AppGraph(
         AnalyticsBuild(debug = BuildConfig.DEBUG, buildType = BuildConfig.BUILD_TYPE, postHogKey = BuildConfig.POSTHOG_KEY, version = BuildConfig.VERSION_NAME),
     )
     /** PostHog's flags for this install, as analytics last heard them; none in a build that doesn't ask. */
-    val featureFlags = FeatureFlags().also { flags ->
-        // Happy Cloud's flag offers its ways in, the first screen's included, as soon as it is heard.
-        scope.launch { flags.on.collect { happyCloud.remote(FeatureFlags.HAPPY_CLOUD_ONBOARDING in it) } }
-    }
+    val featureFlags = FeatureFlags()
     /** This phone's own analytics switch, apart from each Happy account's (Settings › Data and Storage). */
     val analyticsSwitch = AnalyticsSwitch(context.getSharedPreferences(AnalyticsSwitch.PREFS_NAME, Context.MODE_PRIVATE))
 
@@ -744,6 +735,8 @@ class AppGraph(
         scope.launch(Dispatchers.IO) {
             // Older builds kept each account's flags here; they are asked per install now, and kept in memory.
             appContext.deleteSharedPreferences(FeatureFlags.RETIRED_PREFS_NAME)
+            // Older builds kept whether Happy Cloud was offered here; it always is now.
+            appContext.deleteSharedPreferences(RETIRED_HAPPY_CLOUD_PREFS_NAME)
         }
         scope.launch {
             auth.state.collect { state -> accountLock.withLock { openAccount(state) } }
@@ -1173,6 +1166,9 @@ sealed interface OpenAccount {
 }
 
 private const val TAG = "AppGraph"
+
+/** Where older builds kept Happy Cloud's offer (its switch, the first screen's taps); deleted at start. */
+private const val RETIRED_HAPPY_CLOUD_PREFS_NAME = "happy-cloud"
 
 /**
  * Preferences that hold this account's data or choices and go with it on

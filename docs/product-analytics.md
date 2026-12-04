@@ -329,13 +329,11 @@ can stay or go:
 - PostHog's flags are asked for by `:analytics` alone, with the same
   install UUID as `distinct_id` and the same consent, each time the app
   comes to the front (the first screen included, before any account).
-  The app reads two: the migration card's
-  (`direct-connection-migration-note`) and Happy Cloud's
-  (`happy-cloud-onboarding`, which offers its ways in on top of the
-  build's default, `HappyCloudSetting.remote`). The answer is kept in
-  memory for the launch; the app's `FeatureFlags` only holds it, and
-  without the module every flag reads as off: the card never shows and
-  Happy Cloud is the build's default or the phone's own override.
+  The app reads one: the migration card's
+  (`direct-connection-migration-note`); Happy Cloud is always offered and
+  reads no flag. The answer is kept in memory for the launch; the app's
+  `FeatureFlags` only holds it, and without the module every flag reads as
+  off: the card never shows.
 - Crashes, native crashes, hangs and failed starts come from the system's
   `ApplicationExitInfo` at the next start. Only the reason, the importance,
   the status (a native crash's `signal`) and the version that crashed are
@@ -460,9 +458,7 @@ can stay or go:
   and `strictDocument`, `SettingsRepository.document`, and the result
   `SettingsRepository.change` returns.
 - `config/FeatureFlags.kt`, which holds the flag answers and, with nothing
-  setting them, hides the migration card and leaves Happy Cloud to the
-  build's default and the phone's override (`AppGraph` passes
-  `happy-cloud-onboarding` to `HappyCloudSetting.remote`), and the deletion of the retired
+  setting them, hides the migration card, and the deletion of the retired
   `feature-flags` prefs in `AppGraph`.
 - `DataStorageScreen`'s `analytics` and `onAnalytics` parameters, its
   `DataStorageTags.ANALYTICS*` tags, and the `settings_analytics_not_saved`
