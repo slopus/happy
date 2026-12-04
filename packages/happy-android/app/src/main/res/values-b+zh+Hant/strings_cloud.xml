@@ -101,8 +101,6 @@
     <string name="cloud_use_another_account">使用其他帳號</string>
     <string name="cloud_server_open_label">開啟 %1$s</string>
     <string name="cloud_last_used">上次使用</string>
-    <string name="cloud_forget">忘記</string>
-    <string name="cloud_forget_label">忘記 %1$s</string>
     <string name="cloud_waitlist_title">你已在候補名單中</string>
     <string name="cloud_waitlist_body">一有名額我們就會讓你進入。請稍後再來看看。</string>
     <string name="cloud_banned_title">此伺服器無法使用</string>

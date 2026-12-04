@@ -7,7 +7,9 @@
   developer.apple.com/design/resources), with the file's own padding kept as its viewport
   and only its white background left out. Small is the variant whose glyph sits closest to
   the middle of its file, so it looks centred drawn as tall as its button (Apple's HIG,
-  Sign in with Apple: "Using Apple-provided logo files"). Never redrawn or recoloured.
+  Sign in with Apple: "Using Apple-provided logo files"). Never redrawn. Drawn in the button's
+  ink: black on the dark theme's white pill, white on the light theme's black one, which is
+  Apple's White file (the same path, filled white).
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"

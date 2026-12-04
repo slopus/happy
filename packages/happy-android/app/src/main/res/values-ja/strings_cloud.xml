@@ -101,8 +101,6 @@
     <string name="cloud_use_another_account">別のアカウントを使う</string>
     <string name="cloud_server_open_label">%1$s を開く</string>
     <string name="cloud_last_used">前回使用</string>
-    <string name="cloud_forget">削除</string>
-    <string name="cloud_forget_label">%1$s を削除</string>
     <string name="cloud_waitlist_title">ウェイトリストに登録されています</string>
     <string name="cloud_waitlist_body">空きができしだいご案内します。しばらくしてからもう一度ご確認ください。</string>
     <string name="cloud_banned_title">このサーバーは利用できません</string>

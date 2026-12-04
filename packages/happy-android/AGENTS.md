@@ -1450,28 +1450,29 @@ change its wire behaviour on Android alone.
   CLOUD_SLIDES (`CloudSlides`, the logo then robot, closed-lock, sparkles and
   open-hands, desktop's Lottie files minified, and its words) as the first
   screen's `StartGallery`, moving on every 12 s, under a clear bar with
-  back and a ⋮ holding Get help alone (`StartMore`), then the accounts service's sign-in page's four buttons
-  (happy-accounts `src/pages.rs`, `choose`), in its words and Android's
-  order, Google first (iOS keeps Apple first): Continue with Google, Sign
-  in with Apple, Sign in with GitHub, Continue with email
-  (`CloudProviderButtons`). They are one pill, none standing out: 50
-  tall, fully round, 12 apart, up to 320 wide; light rgba(255,255,255,.8)
-  under a 1 rgba(20,17,46,.18) line, dark rgba(24,21,44,.82) under
-  rgba(255,255,255,.2); 17/22 semibold in the gradient's ink. Each has a 20
-  mark 12 before its words (GitHub's and an envelope in the ink, Google's G
-  in its own four colours, never recoloured), laid from
-  the start so the marks make one column and the words start at one x.
-  The page pads them by max(16, 50% − 102), its English words' width; the
-  app measures the widest label instead, so every language and text size
-  stays whole and lined up. Change these with the page, not apart. **Sign
-  in with Apple keeps that layout but follows Apple's button rules**: white
-  with a black logo and title in the light and the dark alike (black only
-  where something requires it), inside the others' hairline, F2F2F2
-  pressed, its title the others' 17/22 semibold, and the logo Apple's own
-  file (`cloud_mark_apple.xml`: the left-aligned Small logo from Apple
-  Design Resources' Logo-Sign-in-with-Apple.dmg, unaltered, the variant
-  whose glyph sits closest to its file's middle, drawn as tall as the
-  button, uncropped and unpadded, centred on the marks' column). Never
+  back and a ⋮ holding Get help alone (`StartMore`), then four buttons in
+  Android's order, Google first (iOS keeps Apple first; Steve kept it):
+  Continue with Google, Sign in with Apple, Sign in with GitHub, Continue
+  with email (`CloudProviderButtons`; placed as iOS 1229277c1's
+  CloudWelcomeLayout). **They are the first screen's button
+  group, in its place** (`CloudDeck`): Start's 50 tall pill, 12 apart,
+  17/22, as wide as Start (280) or the widest label needs; Google's and
+  Apple's where Start is, GitHub's and email's where Scan QR code is,
+  the last 24 above the bottom inset. The slides' top is the first
+  screen's, measured off its own group (`StartActions`, composed unseen
+  in a `Layout`), rising only as far as the taller group needs; no
+  last sign-in row (no Forget), only "Last used" on its pill. Sign in with Apple, second,
+  is Start itself (`RoundButtonFill`: black on the light theme, near-white
+  on the dark, pressed darker; no longer white in both); Google's, GitHub's and email's are Scan QR
+  code's see-through surface with no line, dimmed when pressed. Each has
+  a 20 mark 12 before its words (GitHub's and an envelope in the ink,
+  Google's G in its own four colours, never recoloured), laid from the
+  start so the marks make one column and the words start at one x, the
+  widest line centred. Apple's logo is Apple's own file
+  (`cloud_mark_apple.xml`: the left-aligned Small logo from Apple Design
+  Resources' Logo-Sign-in-with-Apple.dmg, its path unaltered, drawn as
+  tall as the button in the button's ink, which is Apple's White or Black
+  file). Never
   redraw it. From the press until the attempt ends the one pressed spins
   in its mark's 20, in its ink, its words still, and all four, email's
   included, are disabled: through the browser (`InBrowser`), Google's
@@ -1548,8 +1549,8 @@ change its wire behaviour on Android alone.
   `expired`). The phone keeps no session, only the last sign-in's label
   (`CloudLastSignIn`, prefs `happy-cloud-last-sign-in`: the email from
   `GET /v1/me` and the way, Apple, Google, GitHub or email): the welcome
-  marks that way's pill "Last used", shows the email with Forget under the
-  pills, and the email step starts with it. Signed in, Happy Cloud skips the welcome and shows "Your servers"
+  marks that way's pill "Last used" and the email step starts with the
+  email; the next sign-in replaces both (no Forget: Steve). Signed in, Happy Cloud skips the welcome and shows "Your servers"
   (`GET /v1/servers`; Steve's layout, drawn as iOS's `CloudServersViewController`
   to the point, `CloudServersSpec`): no art, the title 8 under the bar
   and "Open any server your account is on." 6 under it, nothing else in

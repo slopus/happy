@@ -158,6 +158,12 @@ import com.slopus.happy.ui.components.RemoteImage
 import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.components.RoundButtonDisplay
 import com.slopus.happy.ui.components.RoundButtonSize
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import com.slopus.happy.ui.start.StartActions
+import com.slopus.happy.ui.start.StartWay
+import com.slopus.happy.ui.start.ConnectToggleSpec
+import com.slopus.happy.ui.components.RoundButtonFill
 import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.components.StackHeader
 import com.slopus.happy.ui.components.PortraitOnPhone
@@ -208,10 +214,8 @@ object CloudTags {
     const val CREATE = "cloud.create"
     /** Scan QR code held under the servers: the app's one scanner, an invite or any other code. */
     const val SCAN = "cloud.scan"
-    /** The welcome's "Last used" on the way the last sign-in was made, and its email with Forget. */
+    /** The welcome's "Last used" on the way the last sign-in was made. */
     const val LAST_USED = "cloud.lastUsed"
-    const val REMEMBERED = "cloud.remembered"
-    const val FORGET = "cloud.forget"
     const val TITLE = "cloud.title"
     const val INVITE_EXPIRY = "cloud.invite.expiry"
     const val INVITE_PROBLEM = "cloud.invite.problem"
@@ -263,8 +267,6 @@ object CloudSpec {
     val spinner = 28.dp
     /** Over the welcome's button, its note. */
     val noteGap = 12.dp
-    /** The last sign-in's row under the welcome's buttons: Forget's height, kept with nothing remembered. */
-    val rememberedRow = RoundButtonSize.Normal.height
     /** The welcome's slides hold longer than the first screen's: their lines run two or three (iOS's 12 s). */
     const val ADVANCE_MILLIS = 12_000L
     /** An invite's note: room for three lines in its pill, kept whether or not it says anything. */
@@ -692,9 +694,8 @@ fun CloudScreen(
     onBack: () -> Unit,
     /** Open: a server already in this app, signed in to again as this account. */
     onOpenServer: (CloudServer) -> Unit = {},
-    /** The last sign-in's label on this phone, for the welcome ([com.slopus.happy.connection.CloudLastSignIn]). */
+    /** The last sign-in's label on this phone, for the welcome's "Last used" ([com.slopus.happy.connection.CloudLastSignIn]). */
     remembered: CloudLastSignIn.Label? = null,
-    onForget: () -> Unit = {},
     /** Scan QR code: the app's one scanner (an invite, a computer's or a server's code), its ⋮ taking a pasted link. */
     onScan: () -> Unit = {},
     /** Who is signed in (`GET /v1/me`), over the ⋮'s items; none until it is read. */
@@ -703,7 +704,7 @@ fun CloudScreen(
     when (state) {
         // Signed out, waiting for the Auth Tab, finishing, or why it failed: all the welcome, the one pressed spinning while it's out.
         is CloudAccountState.SignedOut, CloudAccountState.InBrowser, CloudAccountState.Finishing, is CloudAccountState.Failed ->
-            CloudWelcome(state, onOpenBrowser, onSignInWithGoogle, onEmail, signInWithPassword, onBack, remembered, onForget)
+            CloudWelcome(state, onOpenBrowser, onSignInWithGoogle, onEmail, signInWithPassword, onBack, remembered)
         CloudAccountState.SignedIn -> YourServers(
             servers, failure, here, joins, image, email,
             onOpenServer, onJoinServer, onSignOut, onCreate, onReload, onScan,
@@ -974,10 +975,10 @@ private fun BarControl(icon: Ionicon, description: String, tint: Color, onClick:
 /**
  * Signed out: the welcome, desktop's, with the sign-in in it (Steve): Happy
  * Cloud's slides ([CloudSlides]) as the first screen's [StartGallery] on its
- * gradient, and at the bottom the accounts service's sign-in page's four buttons, the same
- * pill each ([CloudProviderButtons]), Google first on Android: Continue
- * with Google, Sign in with Apple, Sign in with GitHub, Continue with
- * email. Apple and GitHub open that provider's sign-in in the app (Apple
+ * gradient, and at the bottom its four buttons as the first screen's group
+ * ([CloudDeck], [CloudProviderButtons]), Google first on Android (Steve;
+ * iOS keeps Apple first): Continue with Google, Sign in with Apple, Sign
+ * in with GitHub, Continue with email. Apple and GitHub open that provider's sign-in in the app (Apple
  * has no native sign-in on Android); Google's is its own sheet on the
  * phone; email signs in with a code mailed to the person and no browser
  * ([CloudEmailScreen]). Over them, a note: the session ended, or why the
@@ -1004,7 +1005,6 @@ private fun CloudWelcome(
     signInWithPassword: suspend (login: String, password: String) -> PasswordSignIn,
     onBack: () -> Unit,
     remembered: CloudLastSignIn.Label? = null,
-    onForget: () -> Unit = {},
 ) {
     var unlocked by remember { mutableStateOf(false) }
     val presses = remember { ArrayDeque<Long>() }
@@ -1039,7 +1039,6 @@ private fun CloudWelcome(
                 CloudProviderButton(CloudMark.GitHub, github, CloudTags.SECONDARY, remembered?.method == CloudLastSignIn.Method.GitHub),
                 CloudProviderButton(CloudMark.Email, email, CloudTags.EMAIL_SIGN_IN, remembered?.method == CloudLastSignIn.Method.Email),
             ),
-            remembered = remembered?.let { { RememberedRow(it.email, onForget) } },
             onArtPress = remember {
                 { at: Long ->
                     presses.addLast(at)
@@ -1093,40 +1092,22 @@ private fun CloudWelcome(
     }
 }
 
-/** The last sign-in's email, cut in its middle where long, and Forget, which drops the label. */
-@Composable
-private fun RememberedRow(email: String?, onForget: () -> Unit) {
-    val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
-    Row(
-        Modifier.widthIn(max = CloudProviderSpec.maxWidth).testTag(CloudTags.REMEMBERED),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-    ) {
-        if (email != null) {
-            Text(email, style = happyTextStyle(fontSize = 15, lineHeight = 20), color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f, fill = false))
-        }
-        val label = email?.let { stringResource(R.string.cloud_forget_label, it) } ?: stringResource(R.string.cloud_forget)
-        RoundButton(
-            title = stringResource(R.string.cloud_forget),
-            onClick = onForget,
-            size = RoundButtonSize.Normal,
-            display = RoundButtonDisplay.Inverted,
-            contentColor = ink,
-            modifier = Modifier.width(IntrinsicSize.Max).semantics { contentDescription = label }.testTag(CloudTags.FORGET),
-        )
-    }
-}
-
 private const val UNLOCK_TAPS = 10
 private const val UNLOCK_MILLIS = 4_000L
 
 /**
- * The welcome's frame, the first screen's with back: the gradient, the
- * clear bar with a ⋮ holding Get help ([StartMore]), [CloudSlides] centred between the bar's row and the buttons
- * (16 kept above and below, moving on every 12 s), then [note] if any, 12
- * over [buttons] ([CloudProviderButtons]), then the last sign-in's row in
- * room kept whether or not there is one, so Forget moves nothing, 24 above
- * the bottom inset. It scrolls when it outgrows the window.
+ * The welcome's frame, the first screen's with back (iOS's
+ * CloudWelcomeLayout): the gradient, the clear bar with a ⋮ holding Get
+ * help ([StartMore]), [CloudSlides] where the first screen's slides are,
+ * then the four buttons ([CloudProviderButtons]) as the first screen's
+ * group: the first two where Start is, GitHub's and email's where
+ * Scan QR code is, the last 24 above the bottom inset. The last sign-in's
+ * [note], if any, is 12 over the first.
+ *
+ * The slides' top is measured off the first screen's own group
+ * ([StartActions], composed unseen), so the two never drift apart. They
+ * rise from it only as far as the taller group needs, 16 kept between, and
+ * the whole scrolls once even 16 under the bar's row is too low.
  */
 @Composable
 private fun CloudDeck(
@@ -1134,50 +1115,59 @@ private fun CloudDeck(
     buttons: List<CloudProviderButton>,
     onArtPress: (Long) -> Unit,
     onBack: () -> Unit,
-    /** The last sign-in's email and Forget, 8 under the buttons. */
-    remembered: (@Composable () -> Unit)? = null,
 ) {
     val dark = HappyTheme.colors.dark
     val text = if (dark) StartSpec.darkText else StartSpec.lightText
     Box(Modifier.fillMaxSize()) {
         GrainGradient(palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
-            val viewport = maxHeight
+            val viewport = constraints.maxHeight
             val art = StartGallerySpec.artFor(maxWidth, maxHeight)
             val compact = maxHeight < StartGallerySpec.compactHeight
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .heightIn(min = viewport),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Spacer(Modifier.height(StartSpec.controlsPadding + StartSpec.control + StartGallerySpec.margin))
-                Spacer(Modifier.weight(1f))
-                StartGallery(
-                    textColor = text,
-                    secondaryColor = text.copy(alpha = StartSpec.SECONDARY_ALPHA),
-                    dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
-                    art = art,
-                    compact = compact,
-                    slides = CloudSlides,
-                    onArtPress = onArtPress,
-                    advanceMillis = CloudSpec.ADVANCE_MILLIS,
-                    modifier = Modifier.testTag(CloudTags.SLIDES),
-                )
-                Spacer(Modifier.weight(1f))
-                Spacer(Modifier.height(StartGallerySpec.margin))
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (note != null) {
-                        Box(Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth)) { NotePill(note.first, note.second) }
-                        Spacer(Modifier.height(CloudSpec.noteGap))
-                    }
-                    CloudProviderButtons(buttons, Modifier.padding(horizontal = CloudSpec.sidePadding))
-                    Box(
-                        Modifier.padding(start = CloudSpec.sidePadding, end = CloudSpec.sidePadding, top = 8.dp, bottom = StartSpec.cloudBottomPadding)
-                            .heightIn(min = CloudSpec.rememberedRow),
-                        contentAlignment = Alignment.Center,
-                    ) { remembered?.invoke() }
+            Layout(
+                contents = listOf(
+                    {
+                        StartGallery(
+                            textColor = text,
+                            secondaryColor = text.copy(alpha = StartSpec.SECONDARY_ALPHA),
+                            dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
+                            art = art,
+                            compact = compact,
+                            slides = CloudSlides,
+                            onArtPress = onArtPress,
+                            advanceMillis = CloudSpec.ADVANCE_MILLIS,
+                            modifier = Modifier.testTag(CloudTags.SLIDES),
+                        )
+                    },
+                    // Measured, never placed: the first screen's group, for where its slides are.
+                    { Box(Modifier.clearAndSetSemantics {}) { StartActions(StartWay.SelfHosted, {}, false, {}, {}, text, tagged = false) } },
+                    {
+                        // Across the window, so a note over the buttons never moves them.
+                        Column(Modifier.fillMaxWidth().padding(bottom = StartSpec.cloudBottomPadding), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (note != null) {
+                                Box(Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth)) { NotePill(note.first, note.second) }
+                                Spacer(Modifier.height(CloudSpec.noteGap))
+                            }
+                            CloudProviderButtons(buttons)
+                        }
+                    },
+                ),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            ) { (gallery, start, group), constraints ->
+                val width = constraints.maxWidth
+                val loose = Constraints(maxWidth = width)
+                val slides = gallery.single().measure(loose)
+                val reference = start.single().measure(loose)
+                val actions = group.single().measure(loose)
+                val top = (StartSpec.controlsPadding + StartSpec.control + StartGallerySpec.margin).roundToPx()
+                val margin = StartGallerySpec.margin.roundToPx()
+                // The first screen's: centred between the ⋮'s row and its group, 16 kept from each.
+                val first = top + maxOf(0, viewport - top - slides.height - margin - reference.height) / 2
+                val height = maxOf(viewport, top + slides.height + margin + actions.height)
+                val y = first.coerceIn(top, height - actions.height - margin - slides.height)
+                layout(width, height) {
+                    slides.place((width - slides.width) / 2, y)
+                    actions.place(0, height - actions.height)
                 }
             }
         }
@@ -1191,6 +1181,7 @@ private fun CloudDeck(
         }
     }
 }
+
 /** One of the welcome's ways to sign in: its [mark], its press, its test tag, and whether the last sign-in here was made with it. */
 private class CloudProviderButton(val mark: CloudMark, val action: CloudAction, val tag: String, val lastUsed: Boolean = false)
 
@@ -1210,97 +1201,73 @@ private enum class CloudMark(@DrawableRes val drawable: Int, val inked: Boolean,
     Email(R.drawable.cloud_mark_email, inked = true),
 }
 
-/** The welcome's provider buttons, the accounts service's sign-in page's (happy-accounts src/pages.rs, `choose`). */
+/**
+ * The welcome's buttons, the first screen's group's: Start's 50 tall pill,
+ * 12 apart, its label's 17/22, at least its 280 wide.
+ */
 object CloudProviderSpec {
-    val height = 50.dp
-    val gap = 12.dp
-    /** The page's form. */
-    val maxWidth = 320.dp
+    val height = RoundButtonSize.Large.height
+    val gap = StartSpec.buttonGap
+    val minWidth = StartSpec.connectMinWidth
     val mark = 20.dp
     val markGap = 12.dp
     /** The least room before the marks, and after the words. */
     val minInset = 16.dp
     /** Over and under one line of words, in [height]. */
     val inset = 14.dp
+    /** Pressed, the see-through pills dim, as iOS's glass does. */
+    const val PRESSED_ALPHA = 0.7f
+    /** The first screen's toggle's track. */
     val line = 1.dp
     val lightFill = Color.White.copy(alpha = 0.8f)
-    val lightFillPressed = Color.White
     val lightLine = StartSpec.lightText.copy(alpha = 0.18f)
-    val lightLinePressed = StartSpec.lightText.copy(alpha = 0.4f)
     val darkFill = Color(24, 21, 44).copy(alpha = 0.82f)
-    val darkFillPressed = Color(44, 40, 74).copy(alpha = 0.92f)
     val darkLine = Color.White.copy(alpha = 0.2f)
-    val darkLinePressed = Color.White.copy(alpha = 0.44f)
 
-    /**
-     * Sign in with Apple, by Apple's rules for a custom button (HIG, Sign in
-     * with Apple): its fill white and its logo and title black, in the
-     * light and the dark alike (white is the style for dark backgrounds,
-     * with an outline for light ones), the others' hairline its outline, and
-     * the others' title, which Apple leaves to the app. Apple's logo file is
-     * as tall as the button: its 24 by 44 for a 44 tall one, here 50.
-     */
+    /** Apple's logo file is as tall as the button: its 24 by 44 for a 44 tall one, here 50. */
     val appleLogo = DpSize(24.dp * 50 / 44, 50.dp)
-    val applePressed = Color(0xFFF2F2F2)
     /** Last used's capsule, in from the pill's end. */
     val badgeInset = 20.dp
 }
 
 /**
- * The welcome's ways to sign in, as the accounts service's sign-in page
- * draws them: the same pill each, 50 tall and fully round, 12 apart, as
- * wide as the column up to 320; the theme's see-through surface under a
- * hairline, the words 17/22 semibold in the gradient's ink. In each, a 20
- * mark, then 12, then the words, laid from the start: every mark in one
- * column and every label starting at one x, the lot centred. The page
- * starts them at max(16, 50% − 102), its English words' width; here it is
- * the widest label as measured, so a longer language's, or larger text,
- * stays whole and still lines up. Words that can't fit wrap and the pill
- * grows. Disabled is 50%; while one's attempt is out a spinner takes its
- * mark's place, in its ink, and the words stay where they are.
- *
- * Sign in with Apple keeps the layout but follows Apple's rules for its
- * button ([CloudProviderSpec.appleLogo]): white, black words, Apple's
- * logo file.
+ * The welcome's ways to sign in as the first screen's group (iOS's
+ * CloudProviderButton): four of Start's pills, 12 apart, all as
+ * wide as Start (280) or the widest label needs. Sign in with Apple, the
+ * second, is Start itself, filled ([RoundButtonFill]); the other three are Scan QR
+ * code's see-through surface, no line. In each a 20 mark, 12, then the
+ * words, laid from the start so the marks make one column and the words
+ * start at one x, the widest line centred. Words that can't fit wrap and
+ * the pill grows. Disabled is 50%; while one's attempt is out a spinner
+ * takes its mark's place, in its ink, and the words stay where they are.
  */
 @Composable
-private fun CloudProviderButtons(buttons: List<CloudProviderButton>, modifier: Modifier = Modifier) {
-    val style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
+private fun CloudProviderButtons(buttons: List<CloudProviderButton>) {
+    val style = happyTextStyle(fontSize = RoundButtonSize.Large.fontSize, lineHeight = RoundButtonSize.Large.lineHeight, weight = FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    BoxWithConstraints(modifier.widthIn(max = CloudProviderSpec.maxWidth).fillMaxWidth()) {
-        val widest = buttons.maxOf { with(density) { measurer.measure(it.action.title, style, maxLines = 1).size.width.toDp() } }
-        val start = maxOf(CloudProviderSpec.minInset, (maxWidth - widest - CloudProviderSpec.mark - CloudProviderSpec.markGap) / 2)
-        Column(verticalArrangement = Arrangement.spacedBy(CloudProviderSpec.gap)) {
-            buttons.forEach { CloudProviderPill(it, start, style) }
-        }
+    val widest = buttons.maxOf { with(density) { measurer.measure(it.action.title, style, maxLines = 1).size.width.toDp() } }
+    val content = CloudProviderSpec.mark + CloudProviderSpec.markGap + widest
+    val width = maxOf(CloudProviderSpec.minWidth, content + CloudProviderSpec.minInset * 2)
+    // On whole pixels, so a mark and the spinner in its place land on the same ones.
+    val start = with(density) { ((width - content) / 2).roundToPx().toDp() }
+    Column(Modifier.widthIn(max = width).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(CloudProviderSpec.gap)) {
+        buttons.forEach { CloudProviderPill(it, start, style) }
     }
 }
 
 @Composable
 private fun CloudProviderPill(button: CloudProviderButton, start: Dp, style: TextStyle, said: String? = null) {
-    val dark = HappyTheme.colors.dark
+    val colors = HappyTheme.colors
+    val dark = colors.dark
     val action = button.action
-    val apple = button.mark == CloudMark.Apple
-    val ink = when {
-        apple -> Color.Black
-        dark -> StartSpec.darkText
-        else -> StartSpec.lightText
-    }
+    val filled = (button.mark == CloudMark.Apple).takeIf { it }?.let { RoundButtonFill.of(colors) }
+    val ink = filled?.text ?: if (dark) StartSpec.darkText else StartSpec.lightText
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val fill = when {
-        apple -> if (pressed) CloudProviderSpec.applePressed else Color.White
-        dark && pressed -> CloudProviderSpec.darkFillPressed
-        dark -> CloudProviderSpec.darkFill
-        pressed -> CloudProviderSpec.lightFillPressed
-        else -> CloudProviderSpec.lightFill
-    }
-    val line = when {
-        dark && pressed -> CloudProviderSpec.darkLinePressed
-        dark -> CloudProviderSpec.darkLine
-        pressed -> CloudProviderSpec.lightLinePressed
-        else -> CloudProviderSpec.lightLine
+        filled != null -> if (pressed) filled.pressed else filled.background
+        else -> colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA * if (pressed) CloudProviderSpec.PRESSED_ALPHA else 1f)
     }
     val shape = RoundedCornerShape(percent = 50)
     val lastUsed = stringResource(R.string.cloud_last_used)
@@ -1331,7 +1298,6 @@ private fun CloudProviderPill(button: CloudProviderButton, start: Dp, style: Tex
             .alpha(if (action.enabled || action.loading) 1f else 0.5f)
             .clip(shape)
             .background(fill)
-            .border(CloudProviderSpec.line, line, shape)
             .clickable(interaction, indication = null, enabled = action.enabled && !action.loading, role = Role.Button, onClick = action.onClick)
             .testTag(button.tag),
         contentAlignment = Alignment.CenterStart,

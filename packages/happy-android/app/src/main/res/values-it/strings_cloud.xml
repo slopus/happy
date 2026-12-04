@@ -101,8 +101,6 @@
     <string name="cloud_use_another_account">Usa un altro account</string>
     <string name="cloud_server_open_label">Apri %1$s</string>
     <string name="cloud_last_used">Ultimo usato</string>
-    <string name="cloud_forget">Dimentica</string>
-    <string name="cloud_forget_label">Dimentica %1$s</string>
     <string name="cloud_waitlist_title">Sei in lista d\'attesa</string>
     <string name="cloud_waitlist_body">Ti faremo entrare appena c\'è posto. Ricontrolla presto.</string>
     <string name="cloud_banned_title">Questo server non è disponibile</string>

@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * GitHub, email), so the welcome can say "Last used" on that way and fill
  * in the address. It is a label and nothing more: the account's session is
  * never stored (a security rule), so choosing it always starts a real
- * sign-in. Kept until Forget, as a phone can be shared.
+ * sign-in. Kept until the next sign-in replaces it.
  */
 class CloudLastSignIn(private val prefs: SharedPreferences) {
     /** The sign-in ways the phone knows, by the accounts service's names. */
@@ -31,7 +31,7 @@ class CloudLastSignIn(private val prefs: SharedPreferences) {
     data class Label(val email: String?, val method: Method?)
 
     private val mutable = MutableStateFlow(read())
-    /** What was kept; null when nothing was, or it was forgotten. */
+    /** What was kept; null when nothing was. */
     val label: StateFlow<Label?> = mutable.asStateFlow()
 
     private fun read(): Label? {
@@ -48,11 +48,6 @@ class CloudLastSignIn(private val prefs: SharedPreferences) {
         if (label.email == null && label.method == null) return
         prefs.edit().putString(EMAIL, label.email).putString(METHOD, label.method?.id).apply()
         mutable.value = label
-    }
-
-    fun forget() {
-        prefs.edit().remove(EMAIL).remove(METHOD).apply()
-        mutable.value = null
     }
 
     companion object {

@@ -19,6 +19,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
+private const val TABLET = "w800dp-h1280dp-mdpi"
+private const val TABLET_LAND = "w1280dp-h800dp-mdpi"
+
 /** The first screen's two sides, Connect's, and where Start goes, for review: written only when HAPPY_SHOTS_DIR is set. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -51,7 +54,7 @@ class StartShots {
         CloudScreen(
             state = CloudAccountState.SignedOut(), servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
             onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},
-            onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {}, remembered = null, onForget = {},
+            onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {}, remembered = null,
             onScan = {},
         )
     }
@@ -60,7 +63,7 @@ class StartShots {
         CloudScreen(
             state = CloudAccountState.SignedIn, servers = servers, failure = null, here = setOf("https://beta.happy-clusters.com"), joins = joins, image = { null },
             onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},
-            onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {}, remembered = null, onForget = {},
+            onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {}, remembered = null,
             onScan = {},
         )
     private val two = listOf(
@@ -71,6 +74,38 @@ class StartShots {
     @Test fun yourServers() = shot("9-your-servers") { servers(two) }
     @Test fun yourServersDark() = shot("9b-your-servers-dark", dark = true) { servers(two) }
     @Test fun yourServersOpening() = shot("9c-your-servers-opening") { servers(two, joins = mapOf("s1" to com.slopus.happy.ui.connection.CloudJoin.Joining)) }
+
+    @Composable private fun welcome() = CloudScreen(
+        state = CloudAccountState.SignedOut(), servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
+        onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},
+        onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {}, remembered = null,
+        onScan = {},
+    )
+    @Composable private fun create() = com.slopus.happy.ui.connection.CloudCreateScreen(
+        name = "", availability = null, busy = false, failure = null, onName = {}, onCreate = {}, onBack = {}, first = true,
+    )
+    @Composable private fun first() = StartScreen(connecting = false, onStart = {}, onScan = {}, initialWay = StartWay.Cloud)
+
+    @Test fun welcomeDark() = shot("5b-cloud-sign-in-dark", dark = true) { welcome() }
+    @Test fun welcomeRemembered() = shot("5c-cloud-sign-in-last-used") {
+        CloudScreen(
+            state = CloudAccountState.SignedOut(), servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
+            onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},
+            onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {},
+            remembered = com.slopus.happy.connection.CloudLastSignIn.Label("ada@example.com", com.slopus.happy.connection.CloudLastSignIn.Method.Email),
+            onScan = {},
+        )
+    }
+
+    // Tablets, upright and on their side: every column centred at its own width, nothing stretched.
+    @Test @Config(qualifiers = TABLET) fun tabletStart() = shot("t1-tablet-start") { first() }
+    @Test @Config(qualifiers = TABLET) fun tabletWelcome() = shot("t2-tablet-cloud-sign-in") { welcome() }
+    @Test @Config(qualifiers = TABLET) fun tabletServers() = shot("t3-tablet-your-servers") { servers(two) }
+    @Test @Config(qualifiers = TABLET) fun tabletCreate() = shot("t4-tablet-create") { create() }
+    @Test @Config(qualifiers = TABLET_LAND) fun tabletLandStart() = shot("t5-tablet-land-start") { first() }
+    @Test @Config(qualifiers = TABLET_LAND) fun tabletLandWelcome() = shot("t6-tablet-land-cloud-sign-in") { welcome() }
+    @Test @Config(qualifiers = TABLET_LAND) fun tabletLandServers() = shot("t7-tablet-land-your-servers") { servers(two) }
+    @Test @Config(qualifiers = TABLET_LAND) fun tabletLandCreate() = shot("t8-tablet-land-create") { create() }
 
     @Test fun waitlisted() = shot("7-cloud-waitlisted") {
         com.slopus.happy.ui.connection.CloudAccessScreen(com.slopus.happy.connection.ServerAccess.Waitlisted, onCheck = {}, onBack = {})

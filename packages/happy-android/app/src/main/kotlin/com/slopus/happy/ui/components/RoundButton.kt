@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.slopus.happy.ui.theme.HappyColors
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 import kotlin.math.roundToInt
@@ -40,6 +41,21 @@ object RoundButtonTags {
 }
 
 /** RoundButton.tsx sizes: height, label size, horizontal padding. */
+/**
+ * The default display's fill, pressed fill and ink: black on the light
+ * theme, near-white on the dark. Also what draws as a [RoundButton] with a
+ * mark beside its words (Happy Cloud's Sign in with Apple).
+ */
+class RoundButtonFill(val background: Color, val pressed: Color, val text: Color) {
+    companion object {
+        fun of(colors: HappyColors) = RoundButtonFill(
+            background = if (colors.dark) Color(0xFFF5F5F5) else colors.button.primaryBackground,
+            pressed = if (colors.dark) Color(0xFFD9D9D9) else Color(0xFF333333),
+            text = if (colors.dark) Color(0xFF111111) else colors.button.primaryTint,
+        )
+    }
+}
+
 enum class RoundButtonSize(val height: Dp, val fontSize: Int, val paddingHorizontal: Dp) {
     Large(50.dp, 17, 24.dp),
     Normal(44.dp, 15, 20.dp),
@@ -87,9 +103,10 @@ fun RoundButton(
         pressedBackground = colors.surfacePressedOverlay
         textColor = contentColor.takeOrElse { colors.textSecondary }
     } else {
-        background = if (colors.dark) Color(0xFFF5F5F5) else colors.button.primaryBackground
-        pressedBackground = if (colors.dark) Color(0xFFD9D9D9) else Color(0xFF333333)
-        textColor = if (colors.dark) Color(0xFF111111) else colors.button.primaryTint
+        val filled = RoundButtonFill.of(colors)
+        background = filled.background
+        pressedBackground = filled.pressed
+        textColor = filled.text
     }
 
     Box(

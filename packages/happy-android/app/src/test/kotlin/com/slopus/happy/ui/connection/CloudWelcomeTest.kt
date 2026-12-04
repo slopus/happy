@@ -85,7 +85,6 @@ class CloudWelcomeTest {
             onBack = { taps += "back" },
             onOpenServer = { taps += "open ${it.name}" },
             remembered = remembered,
-            onForget = { taps += "forget" },
             onScan = { taps += "scan" },
             email = email,
         )
@@ -105,8 +104,7 @@ class CloudWelcomeTest {
 
     /**
      * Desktop's five slides in its order, with its words (the first in Liquid
-     * Metal), then the accounts service's sign-in page's four buttons, in
-     * Android's order, Google first: Continue with Google, Sign in with
+     * Metal), then the four sign-in buttons, in Android's order, Google first: Continue with Google, Sign in with
      * Apple, Sign in with GitHub, Continue with email.
      */
     @Test
@@ -124,8 +122,8 @@ class CloudWelcomeTest {
         }
         val order = buttons.map { (tag, label) -> rule.node(tag).assert(hasAnyDescendant(hasText(label))).bounds }
         for (i in 1 until order.size) assertDp("${buttons[i].second} 12 under the one before", order[i - 1].bottom + 12.dp, order[i].top)
-        // Under it, the last sign-in's row has its room whether or not there is one: 8, then a button's 44.
-        assertDp("email over the last sign-in's room, 24 above the bottom", (891 - 24 - 44 - 8).dp, order.last().bottom)
+        // Where Scan QR code is on the first screen: 24 above the bottom ([CloudWelcomeLayoutTest]).
+        assertDp("email 24 above the bottom", (891 - 24).dp, order.last().bottom)
         rule.onNodeWithText("Continue").assertDoesNotExist()
         rule.onNodeWithText("Other ways", substring = true).assertDoesNotExist()
         for ((_, label) in buttons) rule.onNodeWithText(label).performClick()

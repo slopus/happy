@@ -277,7 +277,6 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
         onScan = { add?.scan() },
         email = picker.email,
         remembered = remembered,
-        onForget = graph.cloudLastSignIn::forget,
         onOpenServer = { server ->
             val origin = server.origin
             when {
