@@ -78,7 +78,7 @@ class StartLayoutTest {
     }
 
     /**
-     * The toggle 16 over Start, the faint "or" (20 tall, 4 either side) under
+     * The toggle 16 over Start, the faint "or" (20 tall, 12 either side) under
      * it, Scan QR code (50) under that and 24 above [bottom]; the slides
      * centred between ⋮'s row (52 under [top]) and the toggle.
      */
@@ -89,7 +89,7 @@ class StartLayoutTest {
         assertDp("scan 24 above the bottom", bottom - 24.dp, scan.bottom)
         assertDp("scan height", 50, scan.height)
         assertDp("or under start", connect.bottom, or.top)
-        assertDp("or's line and 4 either side", 28, or.height)
+        assertDp("or's line and 12 either side", 44, or.height)
         assertDp("scan under or", or.bottom, scan.top)
         assertDp("toggle 16 over start", connect.top - 16.dp, toggle.bottom)
         assertDp("slides centred above the toggle", gallery.top - (top + 52.dp), toggle.top - gallery.bottom)
@@ -114,12 +114,8 @@ class StartLayoutTest {
         assertDp("connect height", 50, connect.height)
         assertDp("connect centred", (PHONE_WIDTH / 2f).dp, (connect.left + connect.right) / 2)
 
-        // The logotype, small, centred on ⋮'s row.
-        val logo = rule.node(StartTags.LOGO).bounds
-        assertDp("logo width", 88, logo.width)
-        assertDp("logo keeps the logotype's aspect", (88f * 319f / 1200f).dp, logo.height)
-        assertDp("logo centred across", (PHONE_WIDTH / 2f).dp, (logo.left + logo.right) / 2)
-        assertDp("logo on more's row", 4 + 24, (logo.top + logo.bottom) / 2)
+        // No logotype (Steve): the top row holds the ⋮ alone.
+        rule.onNodeWithContentDescription("Happy").assertDoesNotExist()
 
         // Scan QR code 24 above the bottom, as wide as Start; the slides centred in the space above the toggle.
         assertEquals(connect.left, rule.node(StartTags.SCAN).bounds.left)
@@ -197,15 +193,13 @@ class StartLayoutTest {
         assertEquals(before, rule.node(StartTags.CONNECT).bounds)
     }
 
-    /** At font scale 2.0 the words and Start's label grow along the sp curve; the title stops at 1.2; icons, the art and the logo don't grow. */
+    /** At font scale 2.0 the words and Start's label grow along the sp curve; the title stops at 1.2; icons and the art don't grow. */
     @Test
     fun largeText() {
         show(density = LARGE_TEXT)
         val connect = rule.node(StartTags.CONNECT).bounds
-        val logo = rule.node(StartTags.LOGO).bounds
         assertTrue("connect holds its 2x line", connect.height >= with(LARGE_TEXT) { 22.sp.toDp() })
         assertDp("connect centred", (PHONE_WIDTH / 2f).dp, (connect.left + connect.right) / 2)
-        assertDp("logo keeps its size", 88, logo.width)
         assertDp("art keeps its size", 96, rule.node(StartGalleryTags.art(0)).bounds.width)
         assertDp("more keeps its size", 48, rule.node(StartTags.MORE).bounds.width)
         // At least 16 kept between more's row and the slides, and between them and the toggle.
@@ -218,7 +212,7 @@ class StartLayoutTest {
     fun largeTextOnAShortWindowScrolls() {
         show(density = LARGE_TEXT, height = 120)
         val content = rule.node(StartTags.CONTENT).bounds
-        assertTrue("logo on the top row", rule.node(StartTags.LOGO).bounds.top < content.top + 52.dp)
+        assertDp("the slides start under more's row", content.top + 52.dp + 16.dp, rule.node(StartGalleryTags.art(0)).bounds.top)
         rule.node(StartTags.SCAN).performScrollTo()
         assertTrue("scan scrolls into view", rule.node(StartTags.SCAN).bounds.bottom <= content.bottom + 0.34.dp)
     }
@@ -227,6 +221,6 @@ class StartLayoutTest {
     fun darkModeLaysOutTheSame() {
         show(dark = true)
         assertMiddle(gallery, rule.node(StartTags.CONNECT).bounds, PHONE_HEIGHT.dp)
-        assertDp("logo width", 88, rule.node(StartTags.LOGO).bounds.width)
+        assertDp("more top right", (PHONE_WIDTH - 4 - 48).dp, rule.node(StartTags.MORE).bounds.left)
     }
 }

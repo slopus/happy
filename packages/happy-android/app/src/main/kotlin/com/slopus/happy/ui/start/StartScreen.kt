@@ -1,6 +1,5 @@
 package com.slopus.happy.ui.start
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,10 +34,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.slopus.happy.ui.connection.CloudSpec
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -59,7 +59,6 @@ import com.slopus.happy.ui.theme.happyTextStyle
 object StartTags {
     const val BACKGROUND = "start.background"
     const val CONTENT = "start.content"
-    const val LOGO = "start.logo"
     const val CONNECT = "start.connect"
     /** The ⋮ at the top right, holding Get help ([StartMore]). */
     const val MORE = "start.more"
@@ -103,17 +102,14 @@ object StartSpec {
     val darkDot = Color(0x4DFFFFFF)
     val lightDot = Color(0x4014112E)
 
-    /** logotype_*.png is 1200 × 319; small, on the top row. */
-    val logoWidth = 88.dp
-    const val LOGO_ASPECT = 1200f / 319f
     /** The onboarding pills' least width, iOS's. */
     val connectMinWidth = 280.dp
     val bottomPadding = 48.dp
     /** Kept under a quiet second action (Scan QR code, the Cloud welcome's lower pills), above the bottom inset (iOS StartLayout's). */
     val cloudBottomPadding = 24.dp
-    /** The "or" between Start and Scan QR code (iOS's): quiet, the text's ink at 50%, 4 kept either side of its line. */
+    /** The "or" between Start and Scan QR code (iOS's): quiet, the text's ink at 50%, centred with 12 either side of its line. */
     const val OR_ALPHA = 0.5f
-    val orGap = 4.dp
+    val orGap = 12.dp
     val or = happyTextStyle(fontSize = 15, lineHeight = 20)
     val controlsPadding = 4.dp
     val control = 48.dp
@@ -136,17 +132,18 @@ object StartSpec {
  *
  *   ✕ (top left)   Connect's close, a 48 target 4 in; none on first launch
  *   ⋮ (top right)  [StartMore], a 48 target 4 in
- *   logo           88 wide, centred on the ⋮'s row
- *   slides         [StartGallery], centred between that row and the toggle:
+ *   slides         [StartGallery], centred between the ⋮'s row (no logotype,
+ *                  Steve) and the toggle:
  *                  what Happy is ([StartSlides]), whichever way is chosen
  *   toggle         [ConnectToggle], Self Hosted (chosen first) or Happy
  *                  Cloud with its Beta pill, as wide as Start, 16 over it
  *   Start          centred across, as wide as its label (at least 280):
  *                  Sign in to Happy Cloud or Pair my computer, [onStart]
  *                  with the way chosen
- *   or             a faint "or", 4 under Start and 4 over Scan QR code
- *   Scan QR code   as wide as Start, quiet ([RoundButtonDisplay.Inverted]),
- *                  24 above the bottom inset: Add's scanner ([onScan]),
+ *   or             a faint "or", 12 under Start and 12 over Scan QR code
+ *   Scan QR code   Start's size, the secondary pill (Happy Cloud's steps'
+ *                  secondary: the surface under the ink), 24 above the
+ *                  bottom inset: Add's scanner ([onScan]),
  *                  which routes any code, either way (Steve: the choice
  *                  isn't important)
  *
@@ -193,17 +190,8 @@ fun StartScreen(
                     .heightIn(min = viewport),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(
-                    Modifier.fillMaxWidth().padding(top = StartSpec.controlsPadding).height(StartSpec.control),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        painter = painterResource(if (dark) R.drawable.logotype_light else R.drawable.logotype_dark),
-                        contentDescription = stringResource(R.string.start_logo),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.width(StartSpec.logoWidth).aspectRatio(StartSpec.LOGO_ASPECT).testTag(StartTags.LOGO),
-                    )
-                }
+                // The ⋮'s row, kept clear (no logotype, Steve).
+                Spacer(Modifier.height(StartSpec.controlsPadding + StartSpec.control))
                 Spacer(Modifier.height(StartGallerySpec.margin))
                 Spacer(Modifier.weight(1f))
                 StartGallery(
@@ -255,8 +243,9 @@ fun StartScreen(
 }
 
 /**
- * Under Start, the faint "or" and Scan QR code, quiet, as wide as Start:
- * the first screen's. [InstallDesktopScreen] keeps its room, unseen, so its
+ * Under Start, the faint "or" and Scan QR code, a secondary pill of Start's
+ * size (Happy Cloud's steps' secondary, [CloudSpec.SURFACE_ALPHA]): the
+ * first screen's. [InstallDesktopScreen] keeps its room, unseen, so its
  * Scan falls where Start is.
  */
 @Composable
@@ -276,7 +265,11 @@ internal fun OrScan(tint: Color, onScan: () -> Unit, enabled: Boolean, modifier:
             enabled = enabled,
             display = RoundButtonDisplay.Inverted,
             contentColor = tint,
-            modifier = Modifier.fillMaxWidth().then(if (tagged) Modifier.testTag(StartTags.SCAN) else Modifier),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (tagged) Modifier.testTag(StartTags.SCAN) else Modifier)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)),
         )
     }
 }

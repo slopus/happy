@@ -63,7 +63,7 @@ class InstallDesktopScreenTest {
         rule.onNodeWithContentDescription("Download from happy.engineering").assertExists()
         rule.node(InstallDesktopTags.BACKGROUND).assertExists()
 
-        // The TV 96, the title 24 under it, the two lines 8 under that, the site 4 under; Scan where Start is, over the first screen's "or" (28) and quiet Scan (50), 24 above the bottom.
+        // The TV 96, the title 24 under it, the two lines 8 under that, the site 4 under; Scan where Start is, over the first screen's "or" (44) and Scan (50), 24 above the bottom.
         val art = rule.node(InstallDesktopTags.ART).bounds
         val title = rule.node(InstallDesktopTags.TITLE).bounds
         val description = rule.node(InstallDesktopTags.DESCRIPTION).bounds
@@ -75,7 +75,7 @@ class InstallDesktopScreenTest {
         assertDp("description 8 under the title", title.bottom + 8.dp, description.top)
         assertDp("site 4 under the description", description.bottom + 4.dp, site.top)
         assertDp("site a 40 target", 40, site.height)
-        assertDp("scan where start is", PHONE_HEIGHT.dp - 24.dp - 50.dp - 28.dp, scan.bottom)
+        assertDp("scan where start is", PHONE_HEIGHT.dp - 24.dp - 50.dp - 44.dp, scan.bottom)
         assertTrue("scan at least 280 wide", scan.width >= 280.dp - 0.34.dp)
         for ((name, box) in listOf("art" to art, "title" to title, "scan" to scan, "site" to site)) {
             assertDp("$name centred", (PHONE_WIDTH / 2f).dp, (box.left + box.right) / 2)
@@ -159,6 +159,6 @@ class InstallDesktopScreenTest {
         show(dark = true)
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         assertDp("scan centred", (PHONE_WIDTH / 2f).dp, (scan.left + scan.right) / 2)
-        assertDp("scan where start is", PHONE_HEIGHT.dp - 24.dp - 50.dp - 28.dp, scan.bottom)
+        assertDp("scan where start is", PHONE_HEIGHT.dp - 24.dp - 50.dp - 44.dp, scan.bottom)
     }
 }

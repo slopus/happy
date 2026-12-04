@@ -282,8 +282,8 @@ win:
   no Happy account and no agent connection; never again once one is
   added. Deliberately not iOS's:
   Paper's Grain Gradient (AGSL port, Apache-2.0, attribution in
-  `GrainGradient.kt`) behind everything, edge to edge; the logotype
-  centred on the top row, and the self-hosted flow's ⋮ top right
+  `GrainGradient.kt`) behind everything, edge to edge; no logotype (Steve),
+  only the self-hosted flow's ⋮ top right
   (`StartMore`: Enter link manually, Restore Happy CLI account, Happy CLI
   server, then Get help, `GetHelpAlert`'s iOS four links; Steve); the
   original welcome deck (`StartSlides`, desktop's happyAgentWelcomeSlides:
@@ -292,8 +292,9 @@ win:
   violet Beta pill on the track's top edge, 16 over one centred Start that
   goes the way chosen: Pair my computer opens the next screen, which
   scans; Sign in to Happy Cloud opens Happy Cloud's welcome. Under Start a
-  faint "or" (15, the ink at 50%) and Scan QR code, a quiet text button as
-  wide as Start and 24 above the bottom inset (`OrScan`, Steve: the choice
+  faint "or" (15, the ink at 50%, 12 either side) and Scan QR code, a
+  secondary pill of Start's size (the surface under the ink, as Happy
+  Cloud's steps' secondary), 24 above the bottom inset (`OrScan`, Steve: the choice
   isn't important), the Add flow's scanner either way. Happy Cloud is
   always offered: no build default, PostHog flag, taps or Settings switch
   hides it. The next screen keeps the toggle's and the "or"'s room, unseen,

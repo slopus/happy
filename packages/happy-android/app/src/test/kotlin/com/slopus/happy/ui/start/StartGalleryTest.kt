@@ -193,7 +193,7 @@ class StartGalleryTabletTest {
         assertBox("title", title, ((1280 - 440) / 2f).dp, art.bottom + 24.dp, 440.dp, title.height)
         val start = rule.node(StartTags.CONNECT).bounds
         assertDp("start centred", 640.dp, (start.left + start.right) / 2)
-        // Under Start, "or" (28) and Scan QR code (50), 24 above the bottom.
-        assertDp("start over or and scan", (800 - 24 - 50 - 28).dp, start.bottom)
+        // Under Start, "or" (44) and Scan QR code (50), 24 above the bottom.
+        assertDp("start over or and scan", (800 - 24 - 50 - 44).dp, start.bottom)
     }
 }
