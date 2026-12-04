@@ -304,6 +304,119 @@ final class RecordOverlayLayoutTests: XCTestCase {
     }
 }
 
+/// Where "Slide to cancel" and "Cancel" go: before the circle in home's
+/// toolbar, as ever, and after it at the split view sidebar's foot.
+final class RecordOverlayLaneTests: XCTestCase {
+    /// As the overlay measures them: the clock's widest, "‹", "Slide to
+    /// cancel" at 14 and "Cancel" at 17.
+    private func layout(button: CGRect, bar: CGRect, cancelTranslation: CGFloat = 0, lockness: CGFloat = 0, lane: RecordOverlayLayout.Lane? = nil) -> RecordOverlayLayout {
+        let clock = CGSize(width: 55, height: 18), arrow = CGSize(width: 14, height: 14)
+        let label = CGSize(width: 95, height: 17), cancel = CGSize(width: 53, height: 20)
+        guard let lane else {
+            return RecordOverlayLayout(.init(button: button, bar: bar, clock: clock, arrow: arrow, label: label, cancel: cancel, cancelTranslation: cancelTranslation, lockness: lockness))
+        }
+        return RecordOverlayLayout(.init(button: button, bar: bar, clock: clock, arrow: arrow, label: label, cancel: cancel, cancelTranslation: cancelTranslation, lockness: lockness, lane: lane))
+    }
+
+    /// Home's toolbar on an iPhone 17 Pro, the microphone before compose:
+    /// every frame as it was before the sidebar's lane, held, slid and
+    /// locked, whether the lane is left out or named.
+    func testThePhoneToolbarsRecordingBarIsAsItWas() {
+        let button = CGRect(x: 271, y: 803, width: 38, height: 38)
+        let bar = RecordToolbarLayout(width: 402, microphone: button, after: 1).bar
+        XCTAssertEqual(bar, CGRect(x: 28, y: 798, width: 226, height: 48))
+        for lane in [nil, RecordOverlayLayout.Lane.beforeButton] {
+            let held = layout(button: button, bar: bar, lane: lane)
+            XCTAssertEqual(held.inner, CGRect(x: 235, y: 767, width: 110, height: 110))
+            XCTAssertEqual(held.dot, CGRect(x: 44, y: 817, width: 10, height: 10))
+            XCTAssertEqual(held.clock, CGRect(x: 62, y: 813, width: 55, height: 18))
+            XCTAssertEqual(held.cancelLine, CGRect(x: 118, y: 813.5, width: 115, height: 17))
+            XCTAssertEqual(held.cancelArrow, CGRect(x: 118, y: 815, width: 14, height: 14))
+            XCTAssertEqual(held.cancelLabel, CGRect(x: 138, y: 813.5, width: 95, height: 17))
+            XCTAssertEqual(held.cancelLineAlpha, 1)
+            XCTAssertEqual(held.cancelButton, CGRect(x: 149, y: 812, width: 53, height: 20))
+
+            let slid = layout(button: button, bar: bar, cancelTranslation: 40, lane: lane)
+            XCTAssertEqual(slid.cancelLine, CGRect(x: 102, y: 813.5, width: 115, height: 17))
+            XCTAssertEqual(slid.cancelLabel, CGRect(x: 122, y: 813.5, width: 95, height: 17))
+            XCTAssertEqual(slid.cancelLineAlpha, 0, "faded at the clock")
+
+            let locked = layout(button: button, bar: bar, lockness: 1, lane: lane)
+            XCTAssertEqual(locked.cancelButton, CGRect(x: 149, y: 812, width: 53, height: 20))
+            XCTAssertEqual(locked.cancelLine, held.cancelLine)
+        }
+    }
+
+    /// An iPhone Duo open in landscape, in its sidebar's space: the
+    /// microphone's glass 138 to 186 (its view 5 in), compose's 194 to
+    /// 324 and the bar from settings' edge, 16, to compose's end.
+    private let duoButton = CGRect(x: 143, y: 592, width: 38, height: 38)
+    private let duoBar = CGRect(x: 16, y: 587, width: 308, height: 48)
+
+    /// Held: the clock before the circle, "‹ Slide to cancel" after it, in
+    /// what New task left: 217, the circle's edge, to 316, 8 short of the
+    /// bar's end. 99 is too little for the line's 115, so the label gives
+    /// 16 and its type shrinks.
+    func testHeldInTheSidebarTheLineIsAfterTheCircle() {
+        let held = layout(button: duoButton, bar: duoBar, lane: .afterButton)
+        XCTAssertEqual(held.inner, CGRect(x: 107, y: 556, width: 110, height: 110))
+        XCTAssertEqual(held.dot, CGRect(x: 32, y: 606, width: 10, height: 10))
+        XCTAssertEqual(held.clock, CGRect(x: 50, y: 602, width: 55, height: 18))
+        XCTAssertLessThanOrEqual(held.clock.maxX, held.inner.minX, "the clock clear of the circle")
+        XCTAssertEqual(held.cancelLine, CGRect(x: 217, y: 602.5, width: 99, height: 17))
+        XCTAssertEqual(held.cancelArrow, CGRect(x: 217, y: 604, width: 14, height: 14))
+        XCTAssertEqual(held.cancelLabel, CGRect(x: 237, y: 602.5, width: 79, height: 17))
+        XCTAssertEqual(held.cancelLineAlpha, 1)
+        XCTAssertEqual(held.cancelLine.maxX, duoBar.maxX - RecordOverlayLayout.Metrics.laneEnd)
+    }
+
+    /// Slid left it moves at half the finger's pace, as on the phone, and
+    /// fades over the rest of the 150 that cancel.
+    func testSlidInTheSidebarTheLineFadesOverTheWayToTheCancel() {
+        XCTAssertEqual(layout(button: duoButton, bar: duoBar, cancelTranslation: 8, lane: .afterButton).cancelLine.minX, 217)
+        let slid = layout(button: duoButton, bar: duoBar, cancelTranslation: 48, lane: .afterButton)
+        XCTAssertEqual(slid.cancelLine, CGRect(x: 197, y: 602.5, width: 99, height: 17))
+        XCTAssertEqual(slid.cancelLineAlpha, 1 - 40 / 142, accuracy: 1e-9)
+        XCTAssertEqual(layout(button: duoButton, bar: duoBar, cancelTranslation: 150, lane: .afterButton).cancelLineAlpha, 0)
+    }
+
+    /// Locked: "Cancel" centred where the line was, after the circle.
+    func testLockedInTheSidebarCancelIsAfterTheCircle() {
+        let locked = layout(button: duoButton, bar: duoBar, lockness: 1, lane: .afterButton)
+        XCTAssertEqual(locked.cancelButton, CGRect(x: 240, y: 601, width: 53, height: 20))
+        XCTAssertGreaterThanOrEqual(locked.cancelButton.minX, locked.inner.maxX)
+        XCTAssertLessThanOrEqual(locked.cancelButton.maxX, duoBar.maxX - RecordOverlayLayout.Metrics.laneEnd)
+        XCTAssertEqual(locked.lockWrapper, CGRect(x: 142, y: 453, width: 40, height: 72))
+    }
+
+    /// A wider New task (135, as the harness measures it) puts the
+    /// microphone 5 nearer the bar's start: the dot and the clock give 3
+    /// to end at the circle, and the lane after it starts 5 sooner.
+    func testANearerMicrophoneMovesTheClockInToKeepItClear() {
+        let button = CGRect(x: 138, y: 592, width: 38, height: 38)
+        let held = layout(button: button, bar: duoBar, lane: .afterButton)
+        XCTAssertEqual(held.inner.minX, 102)
+        XCTAssertEqual(held.dot, CGRect(x: 29, y: 606, width: 10, height: 10))
+        XCTAssertEqual(held.clock, CGRect(x: 47, y: 602, width: 55, height: 18))
+        XCTAssertEqual(held.cancelLine, CGRect(x: 212, y: 602.5, width: 104, height: 17))
+        XCTAssertEqual(held.cancelLabel.width, 84)
+        // Never more than 8: further in, the clock goes under the circle.
+        let far = layout(button: CGRect(x: 120, y: 592, width: 38, height: 38), bar: duoBar, lane: .afterButton)
+        XCTAssertEqual(far.dot.minX, 24)
+        XCTAssertEqual(far.clock.minX, 42)
+    }
+
+    /// With room enough after the circle the label keeps its measured
+    /// width, centred.
+    func testARoomierLaneKeepsTheLabelsWidth() {
+        let bar = CGRect(x: 16, y: 587, width: 360, height: 48)
+        let held = layout(button: duoButton, bar: bar, lane: .afterButton)
+        XCTAssertEqual(held.cancelLabel.width, 95)
+        // 217 to 368: (151 - 115) / 2 in.
+        XCTAssertEqual(held.cancelLine, CGRect(x: 235, y: 602.5, width: 115, height: 17))
+    }
+}
+
 final class RecordToolbarLayoutTests: XCTestCase {
     func testTheMicrophoneStandsAsTallAsTheToolbarsGlassButtons() {
         XCTAssertEqual(RecordToolbarLayout.Metrics.button, 38, "48 glass less 5 a side")

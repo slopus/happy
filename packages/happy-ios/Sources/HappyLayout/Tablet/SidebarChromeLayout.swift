@@ -16,8 +16,11 @@ import CoreGraphics
 /// With `microphone`, an agent's home has the phone toolbar's microphone
 /// too, a glass circle `microphoneGap` before compose, as the phone keeps
 /// it beside compose. While it records, `recording` is the bar the clock
-/// is written over: from settings' edge to `spacing` before the
-/// microphone, as the phone's search field becomes the bar before its.
+/// is written over: from settings' edge on past the microphone to where
+/// compose ends, as settings and compose give way to it. The clock is
+/// before the microphone and "Slide to cancel" after it
+/// (`RecordOverlayLayout.Lane.afterButton`): before it alone there is no
+/// room for both.
 public struct SidebarBottomBarLayout: Equatable, Sendable {
     public enum Metrics {
         public static let side: CGFloat = GroupedSidebarMetrics.side
@@ -34,7 +37,8 @@ public struct SidebarBottomBarLayout: Equatable, Sendable {
     public var compose: CGRect?
     /// The microphone's glass circle, where there is one.
     public var microphone: CGRect?
-    /// The bar while the microphone records, over where settings was.
+    /// The bar while the microphone records, over where settings and
+    /// compose were, under the microphone.
     public var recording: CGRect?
     /// Everything the bar covers, for the list's bottom inset.
     public var bar: CGRect
@@ -58,8 +62,8 @@ public struct SidebarBottomBarLayout: Equatable, Sendable {
         self.settings = settings
         self.compose = compose
         self.microphone = circle
-        recording = circle.map { circle in
-            CGRect(x: settings.minX, y: top, width: max(M.height, circle.minX - M.spacing - settings.minX), height: M.height)
+        recording = circle == nil ? nil : compose.map { compose in
+            CGRect(x: settings.minX, y: top, width: compose.maxX - settings.minX, height: M.height)
         }
         bar = compose.map { settings.union($0) } ?? settings
     }
