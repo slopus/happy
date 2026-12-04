@@ -186,9 +186,13 @@ final class ViewersStoreTests: XCTestCase {
     func testAPushIsSaidOnceWithBothScreensAndThenTheOneLeft() async {
         let server = FakeViewersServer()
         let store = makeStore(server)
+        // Shown bottom to top before the stream says hello: two tasks each
+        // asking for its own view reach the store in either order.
+        let chatStates = await store.view(chat)
+        let todoStates = await store.view(todo)
+        let below = Task { for await _ in chatStates {} }
+        let above = Task { for await _ in todoStates {} }
         await store.opened(hello("s1"))
-        let below = Task { for await _ in await store.view(chat) {} }
-        let above = Task { for await _ in await store.view(todo) {} }
         await eventually("both said") { await server.said.last == [chat, todo] }
         let observed1 = await server.said
         XCTAssertEqual(observed1, [[chat, todo]])
