@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_attachment_limit">Можно прикрепить до 10 файлов.</string>
+    <string name="messaging_attachment_camera_denied">Разрешите доступ к камере, чтобы сделать фото.</string>
+    <string name="messaging_attachment_too_large">Размер файла превышает ограничение в %1$d МБ.</string>
+    <string name="messaging_attachment_opening">Открытие…</string>
+    <string name="messaging_attachment_open">Открыть</string>
+    <string name="messaging_attachment_share">Поделиться</string>
+    <plurals name="messaging_attachment_pages">
+        <item quantity="one">%1$d страница</item>
+        <item quantity="few">%1$d страницы</item>
+        <item quantity="many">%1$d страниц</item>
+        <item quantity="other">%1$d страницы</item>
+    </plurals>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_attachment_limit">最大 10 個のファイルを添付できます。</string>
+    <string name="messaging_attachment_camera_denied">写真を撮るにはカメラへのアクセスを許可してください。</string>
+    <string name="messaging_attachment_too_large">このファイルは %1$d MB の上限を超えています。</string>
+    <string name="messaging_attachment_opening">開いています…</string>
+    <string name="messaging_attachment_open">開く</string>
+    <string name="messaging_attachment_share">共有</string>
+    <plurals name="messaging_attachment_pages">
+        <item quantity="other">%1$d ページ</item>
+    </plurals>
+</resources>

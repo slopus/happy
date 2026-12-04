@@ -72,6 +72,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.slopus.happy.R
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.messaging.ChannelMessage
+import com.slopus.happy.messaging.MessagingDraftFile
+import com.slopus.happy.messaging.MessagingFile
+import com.slopus.happy.messaging.MAX_MESSAGING_FILES
 import com.slopus.happy.messaging.ChannelView
 import com.slopus.happy.messaging.MAX_MENTIONS
 import com.slopus.happy.messaging.OutgoingMessage
@@ -220,13 +223,20 @@ internal fun transcriptItems(view: ChannelView, me: String?): List<TranscriptIte
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChannelScreen(
+internal fun ChannelScreen(
     view: ChannelView,
     me: String?,
     people: Map<String, TeamUser>,
     actions: ChannelScreenActions,
     notice: String? = null,
     listState: LazyListState = rememberLazyListState(),
+    draftFiles: List<MessagingDraftFile> = emptyList(),
+    pickers: MessagingPickers? = null,
+    media: MessagingMediaAccess? = null,
+    onRemoveAttachment: (String) -> Unit = {},
+    onRetryAttachment: (String) -> Unit = {},
+    onSendAttached: (String, List<String>) -> Boolean = { _, _ -> false },
+    onAttachmentError: (Int) -> Unit = {},
 ) {
     val colors = HappyTheme.colors
     val channel = view.channel
@@ -264,7 +274,7 @@ fun ChannelScreen(
             )
             !view.loaded && view.messages.isEmpty() -> LoadingIndicator()
             else -> Column(Modifier.fillMaxSize()) {
-                Transcript(items, view, me, admin, people, nameOf, listState, actions, Modifier.weight(1f)) { editing = it }
+                Transcript(items, view, me, admin, people, nameOf, listState, actions, Modifier.weight(1f), media, onAttachmentError) { editing = it }
                 val placeholder = when {
                     channel == null -> ""
                     channel.isDm -> stringResource(R.string.messaging_message_dm_placeholder, title)
@@ -276,14 +286,22 @@ fun ChannelScreen(
                     nameOf = nameOf,
                     people = people,
                     editing = editing,
+                    draftFiles = if (editing == null) draftFiles else emptyList(),
+                    pickers = pickers.takeIf { editing == null && draftFiles.size < MAX_MESSAGING_FILES },
+                    onRemoveAttachment = onRemoveAttachment,
+                    onRetryAttachment = onRetryAttachment,
                     onCancelEdit = { editing = null },
                     onSend = { text, mentions ->
                         val edited = editing
                         if (edited != null) {
                             actions.onEdit(edited, text, mentions)
                             editing = null
+                            true
+                        } else if (draftFiles.isNotEmpty()) {
+                            onSendAttached(text, mentions)
                         } else {
                             actions.onSend(text, mentions)
+                            true
                         }
                     },
                 )
@@ -359,6 +377,8 @@ private fun Transcript(
     listState: LazyListState,
     actions: ChannelScreenActions,
     modifier: Modifier,
+    media: MessagingMediaAccess?,
+    onAttachmentError: (Int) -> Unit,
     onEdit: (ChannelMessage) -> Unit,
 ) {
     val channel = view.channel
@@ -393,8 +413,8 @@ private fun Transcript(
         items(items, key = { it.key }, contentType = { it::class }) { item ->
             Box(Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(horizontal = ChannelSpec.side)) {
                 when (item) {
-                    is TranscriptItem.Message -> MessageRow(item, me, admin, people, nameOf, actions, onEdit)
-                    is TranscriptItem.Pending -> PendingRow(item, me, people, nameOf, actions)
+                    is TranscriptItem.Message -> MessageRow(item, me, admin, people, nameOf, actions, media, onAttachmentError, onEdit)
+                    is TranscriptItem.Pending -> PendingRow(item, me, people, nameOf, actions, media, onAttachmentError)
                     TranscriptItem.Divider -> NewMessagesDivider()
                     TranscriptItem.Start -> StartOfChannel(channel?.takeIf { !it.isDm }?.name)
                 }
@@ -433,6 +453,8 @@ private fun MessageRow(
     people: Map<String, TeamUser>,
     nameOf: (String) -> String,
     actions: ChannelScreenActions,
+    media: MessagingMediaAccess?,
+    onAttachmentError: (Int) -> Unit,
     onEdit: (ChannelMessage) -> Unit,
 ) {
     val message = item.message
@@ -461,11 +483,12 @@ private fun MessageRow(
             if (message.deleted) {
                 Text(stringResource(R.string.messaging_deleted), style = ChannelSpec.body.copy(fontStyle = FontStyle.Italic), color = colors.textSecondary)
             } else {
-                Text(mentionText(message.text, message.mentions, me, nameOf, edited = message.editedAt != null, editedWord = stringResource(R.string.messaging_edited)), style = ChannelSpec.body, color = colors.text)
+                if (message.text.isNotEmpty()) Text(mentionText(message.text, message.mentions, me, nameOf, edited = message.editedAt != null, editedWord = stringResource(R.string.messaging_edited)), style = ChannelSpec.body, color = colors.text)
+                MessagingAttachments(message.id, message.attachments, media, onAttachmentError)
             }
         }
         HappyDropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.testTag(ChannelTags.MESSAGE_MENU)) {
-            if (!message.deleted) {
+            if (!message.deleted && message.text.isNotEmpty()) {
                 HappyMenuItem(stringResource(R.string.common_copy), { menu = false; scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, message.text))) } }, Modifier.testTag(ChannelTags.MENU_COPY), leading = { Icon(Ionicon.CopyOutline, 20.dp, colors.text) })
             }
             if (!item.own) {
@@ -495,7 +518,7 @@ private fun MessageRow(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PendingRow(item: TranscriptItem.Pending, me: String?, people: Map<String, TeamUser>, nameOf: (String) -> String, actions: ChannelScreenActions) {
+private fun PendingRow(item: TranscriptItem.Pending, me: String?, people: Map<String, TeamUser>, nameOf: (String) -> String, actions: ChannelScreenActions, media: MessagingMediaAccess?, onAttachmentError: (Int) -> Unit) {
     val outgoing = item.outgoing
     val colors = HappyTheme.colors
     var menu by remember { mutableStateOf(false) }
@@ -509,7 +532,8 @@ private fun PendingRow(item: TranscriptItem.Pending, me: String?, people: Map<St
             people = people,
             modifier = Modifier.combinedClickable(onClick = { if (outgoing.failed != null) menu = true }),
         ) {
-            Text(mentionText(outgoing.text, outgoing.mentions, me, nameOf, edited = false, editedWord = ""), style = ChannelSpec.body, color = colors.text.copy(alpha = if (outgoing.failed == null) 0.55f else 1f))
+            if (outgoing.text.isNotEmpty()) Text(mentionText(outgoing.text, outgoing.mentions, me, nameOf, edited = false, editedWord = ""), style = ChannelSpec.body, color = colors.text.copy(alpha = if (outgoing.failed == null) 0.55f else 1f))
+            MessagingAttachments(outgoing.id, outgoing.attachments, media, onAttachmentError)
             Text(
                 stringResource(if (outgoing.failed == null) R.string.messaging_sending else R.string.messaging_not_sent),
                 style = ChannelSpec.quiet,
@@ -613,8 +637,12 @@ private fun Composer(
     nameOf: (String) -> String,
     people: Map<String, TeamUser>,
     editing: ChannelMessage?,
+    draftFiles: List<MessagingDraftFile>,
+    pickers: MessagingPickers?,
+    onRemoveAttachment: (String) -> Unit,
+    onRetryAttachment: (String) -> Unit,
     onCancelEdit: () -> Unit,
-    onSend: (String, List<String>) -> Unit,
+    onSend: (String, List<String>) -> Boolean,
 ) {
     val colors = HappyTheme.colors
     var value by remember { mutableStateOf(TextFieldValue("")) }
@@ -635,16 +663,19 @@ private fun Composer(
         if (query == null) emptyList()
         else members.filter { nameOf(it).contains(query, ignoreCase = true) }.sortedBy { nameOf(it).lowercase() }.take(ChannelSpec.PICKER_MAX)
     }
+    val ready = draftFiles.all { it.uploaded != null } && (value.text.isNotBlank() || draftFiles.isNotEmpty() || editing?.attachments?.isNotEmpty() == true)
     val send = {
         val text = value.text.trim()
-        if (text.isNotEmpty()) {
+        if (ready) {
             val mentions = picked.filter { (_, name) -> "@$name" in text }.keys.toList().take(MAX_MENTIONS)
-            onSend(text, mentions)
-            value = TextFieldValue("")
-            picked.clear()
+            if (onSend(text, mentions)) {
+                value = TextFieldValue("")
+                picked.clear()
+            }
         }
     }
     Column(Modifier.fillMaxWidth().background(colors.surface)) {
+        MessagingUploadList(draftFiles, onRetryAttachment, onRemoveAttachment)
         if (offered.isNotEmpty()) {
             Column(
                 Modifier
@@ -695,6 +726,7 @@ private fun Composer(
             Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(horizontal = ChannelSpec.side, vertical = 8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
+            if (pickers != null) MessagingAttachButton(pickers, Modifier.padding(end = 4.dp))
             val style = ChannelSpec.body.copy(color = colors.input.text)
             BasicTextField(
                 value = value,
@@ -719,7 +751,6 @@ private fun Composer(
                     }
                 },
             )
-            val ready = value.text.isNotBlank()
             Box(
                 Modifier
                     .padding(start = 8.dp, bottom = (ChannelSpec.composerMin - ChannelSpec.send) / 2)
