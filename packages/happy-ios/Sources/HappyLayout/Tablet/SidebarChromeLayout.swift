@@ -12,6 +12,12 @@ import CoreGraphics
 /// `composeWidth` is the pill's measured width, nil where nothing can be
 /// started (a Happy CLI home with no computer); it is held to what is left
 /// beside settings.
+///
+/// With `microphone`, an agent's home has the phone toolbar's microphone
+/// too, a glass circle `microphoneGap` before compose, as the phone keeps
+/// it beside compose. While it records, `recording` is the bar the clock
+/// is written over: from settings' edge to `spacing` before the
+/// microphone, as the phone's search field becomes the bar before its.
 public struct SidebarBottomBarLayout: Equatable, Sendable {
     public enum Metrics {
         public static let side: CGFloat = GroupedSidebarMetrics.side
@@ -20,24 +26,41 @@ public struct SidebarBottomBarLayout: Equatable, Sendable {
         public static let height: CGFloat = 48
         /// The least room between settings and the pill.
         public static let spacing: CGFloat = 12
+        /// Between the microphone and the pill.
+        public static let microphoneGap: CGFloat = 8
     }
 
     public var settings: CGRect
     public var compose: CGRect?
+    /// The microphone's glass circle, where there is one.
+    public var microphone: CGRect?
+    /// The bar while the microphone records, over where settings was.
+    public var recording: CGRect?
     /// Everything the bar covers, for the list's bottom inset.
     public var bar: CGRect
 
-    public init(size: CGSize, safeArea: LayoutInsets, composeWidth: CGFloat?) {
+    /// `microphone` only counts beside compose: what can't start work
+    /// can't start it by voice either.
+    public init(size: CGSize, safeArea: LayoutInsets, composeWidth: CGFloat?, microphone: Bool = false) {
         typealias M = Metrics
         let top = size.height - max(safeArea.bottom, M.bottom) - M.height
         let settings = CGRect(x: M.side, y: top, width: M.height, height: M.height)
+        let hasMicrophone = microphone && composeWidth != nil
         let compose = composeWidth.map { measured in
-            let room = max(0, size.width - 2 * M.side - M.height - M.spacing)
+            let microphoneRoom = hasMicrophone ? M.height + M.microphoneGap : 0
+            let room = max(0, size.width - 2 * M.side - M.height - M.spacing - microphoneRoom)
             let width = min(measured.rounded(.up), room)
             return CGRect(x: size.width - M.side - width, y: top, width: width, height: M.height)
         }
+        let circle = compose.flatMap { compose in
+            hasMicrophone ? CGRect(x: compose.minX - M.microphoneGap - M.height, y: top, width: M.height, height: M.height) : nil
+        }
         self.settings = settings
         self.compose = compose
+        self.microphone = circle
+        recording = circle.map { circle in
+            CGRect(x: settings.minX, y: top, width: max(M.height, circle.minX - M.spacing - settings.minX), height: M.height)
+        }
         bar = compose.map { settings.union($0) } ?? settings
     }
 }
