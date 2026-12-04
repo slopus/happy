@@ -271,7 +271,7 @@ final class HostedSidebarChromeTests: XCTestCase {
         let home = try XCTUnwrap(agentHome.children.first as? HomeViewController)
         agentHome.view.layoutIfNeeded()
         XCTAssertNil(agentHome.navigationItem.searchController, "no search in the header")
-        XCTAssertEqual(agentHome.navigationItem.rightBarButtonItems ?? [], [], "nothing but the switcher in the header")
+        XCTAssertEqual(agentHome.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), ["voice-call"], "the call alone beside the switcher")
         XCTAssertTrue(app.shell.sidebar.isToolbarHidden)
 
         let search = agentHome.sidebarSearch
@@ -341,7 +341,7 @@ final class HostedSidebarChromeTests: XCTestCase {
         let shell = app.shell
         let home = try XCTUnwrap(legacyHome(shell))
         let list = try XCTUnwrap(home.children.first { $0 is SessionListViewController } as? SessionListViewController)
-        XCTAssertEqual(home.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), ["filter"], "the filter alone beside the switcher")
+        XCTAssertEqual(home.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), ["voice-call", "filter"], "the call and the filter beside the switcher")
         try checkBar(home.bottomBar, in: home, listBottom: try XCTUnwrap(list.contentInsets).listBottom, shell: shell)
         XCTAssertEqual(home.bottomBar.compose.configuration?.title, Strings.Tablet.newSession)
 
@@ -386,7 +386,7 @@ final class HostedSidebarChromeTests: XCTestCase {
         try await until("collapsed") { !shell.isExpanded }
         XCTAssertFalse(agentHome.traitCollection.isSidebarColumn)
         XCTAssertTrue(agentHome.navigationItem.searchController === agentHome.search.controller, "search back in the bar")
-        XCTAssertEqual(agentHome.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), ["settings"])
+        XCTAssertEqual(agentHome.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), ["settings", "voice-call"])
         XCTAssertTrue(agentHome.toolbarItems?.contains { $0.accessibilityIdentifier == "compose" } == true)
         XCTAssertTrue(agentHome.bottomBar.isHidden)
         XCTAssertTrue(agentHome.sidebarSearch.isHidden)
@@ -407,13 +407,13 @@ final class HostedSidebarChromeTests: XCTestCase {
         let wide = app.window.bounds.width
         try await resize(app, width: 700)
         try await until("collapsed") { !shell.isExpanded }
-        XCTAssertEqual(home.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), ["settings", "filter"])
+        XCTAssertEqual(home.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), ["settings", "voice-call", "filter"])
         XCTAssertTrue(home.toolbarItems?.contains { $0.accessibilityIdentifier == "compose" } == true)
         XCTAssertTrue(home.bottomBar.isHidden)
 
         try await resize(app, width: wide)
         try await until("expanded") { shell.isExpanded }
-        XCTAssertEqual(home.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), ["filter"])
+        XCTAssertEqual(home.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), ["voice-call", "filter"])
         XCTAssertFalse(home.bottomBar.isHidden)
         withExtendedLifetime(app.coordinator) {}
     }

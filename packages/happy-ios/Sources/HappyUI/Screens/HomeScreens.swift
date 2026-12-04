@@ -352,8 +352,9 @@ public final class LegacyHomeViewController: UIViewController, ComposeHosting {
             let sidebar = traitCollection.isSidebarColumn
             navigationItem.leftBarButtonItem = switcher?.barItem
             var items: [HeaderBar.Trailing: UIBarButtonItem] = sidebar ? [.filter: filterItem] : [.filter: filterItem, .settings: settingsItem]
-            // Voice, as on an agent's home: once a computer is linked.
-            if !sidebar, mayCall { items[.call] = callItem }
+            // Voice, as on an agent's home: once a computer is linked. The
+            // sidebar keeps it too; only settings goes to its foot.
+            if mayCall { items[.call] = callItem }
             bottomBar.isHidden = !sidebar
             bottomBar.showsCompose = canCompose
             // The same items each time: a button rebuilt under a finger
