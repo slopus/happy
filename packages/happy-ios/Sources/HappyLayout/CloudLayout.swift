@@ -11,10 +11,7 @@ import CoreGraphics
 /// (12 under, 24 above the bottom inset, Apple's and Google's rising to
 /// make room), Continue with email 12 under GitHub's when there is one, in
 /// Scan QR code's place, all as wide as the widest (the first screen's
-/// 280 at least). The last sign-in's email and Forget (`remembered`) sit
-/// 16 over Apple's, where the first screen's toggle sits over Start, in
-/// room the caller keeps whether or not there is one, so Forget moves
-/// nothing.
+/// 280 at least).
 public struct CloudWelcomeLayout: Equatable, Sendable {
     public enum Metrics {
         /// Between Apple's button and Google's.
@@ -35,9 +32,6 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
     public var secondary: CGRect
     /// Continue with email, under GitHub's; zero without it.
     public var tertiary: CGRect = .zero
-    /// The last sign-in's email and Forget, over the buttons where the
-    /// first screen's toggle is, as wide as they are; zero without one.
-    public var remembered: CGRect = .zero
 
     /// The "Last used" badge on `button`: astride its top edge, its end
     /// `badgeInset` in from the button's, so the button's words never move.
@@ -49,13 +43,10 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
     /// `safeArea` is the first screen's (without this one's bar, which
     /// sits over the first screen's top row). `button`, `google`,
     /// `secondary` and `tertiary` are the buttons' own sizes; a zero
-    /// `google` or `tertiary` leaves that one out. `remembered` is the last
-    /// sign-in's row, kept over Apple's where the first screen's toggle is
-    /// over Start, so the last button sits where its Scan QR code does.
-    /// `startGallery` is the first screen's slides' top, which these take
-    /// as far as they fit.
+    /// `google` or `tertiary` leaves that one out. `startGallery` is the
+    /// first screen's slides' top, which these take as far as they fit.
     public init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, google googleSize: CGSize = .zero, secondary: CGSize,
-                tertiary: CGSize = .zero, remembered: CGFloat = 0, slides: [StartLayout.Slide], dots: CGSize, startGallery: CGFloat? = nil) {
+                tertiary: CGSize = .zero, slides: [StartLayout.Slide], dots: CGSize, startGallery: CGFloat? = nil) {
         let googleRoom = googleSize.height > 0 ? Metrics.googleGap + googleSize.height : 0
         // Apple's button and Google's are one block where Start is;
         // GitHub's and email's one block under it, as `StartLayout`'s
@@ -65,7 +56,7 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
             : secondary
         start = StartLayout(size: size, safeArea: safeArea,
                             button: CGSize(width: max(buttonSize.width, googleSize.width), height: buttonSize.height + googleRoom),
-                            cloud: lower, slides: slides, dots: dots, toggle: remembered, galleryTop: startGallery)
+                            cloud: lower, slides: slides, dots: dots, galleryTop: startGallery)
         let block = start.button
         button = CGRect(x: block.minX, y: block.maxY - googleRoom - buttonSize.height, width: block.width, height: buttonSize.height)
         google = googleSize.height > 0
@@ -76,27 +67,6 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
         if tertiary.height > 0 {
             self.tertiary = CGRect(x: cloud.minX, y: cloud.maxY - tertiary.height, width: cloud.width, height: tertiary.height)
         }
-        self.remembered = start.toggle
-    }
-}
-
-/// The last sign-in's row over the welcome's buttons: the email, 8, then
-/// Forget, the pair centred; an email too long for the row is cut short,
-/// never Forget.
-public struct CloudRememberedLayout: Equatable, Sendable {
-    public enum Metrics {
-        public static let gap: CGFloat = 8
-    }
-
-    public var email: CGRect
-    public var forget: CGRect
-
-    public init(size: CGSize, email: CGSize, forget: CGSize) {
-        let forgetWidth = min(ceil(forget.width), size.width)
-        let emailWidth = min(ceil(email.width), max(0, size.width - forgetWidth - Metrics.gap))
-        let x = ((size.width - emailWidth - Metrics.gap - forgetWidth) / 2).rounded()
-        self.email = CGRect(x: x, y: ((size.height - ceil(email.height)) / 2).rounded(), width: emailWidth, height: ceil(email.height))
-        self.forget = CGRect(x: x + emailWidth + Metrics.gap, y: ((size.height - ceil(forget.height)) / 2).rounded(), width: forgetWidth, height: ceil(forget.height))
     }
 }
 

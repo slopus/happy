@@ -33,11 +33,8 @@ extension Strings {
         /// A test account's sign-in.
         static let signInTitle = "Sign in"
 
-        /// The way the last sign-in on this phone was made, and its email,
-        /// which a tap on Forget drops.
+        /// The way the last sign-in on this phone was made.
         static let lastUsed = "Last used"
-        static let forget = "Forget"
-        static func forgetLabel(_ email: String) -> String { "Forget \(email)" }
 
         /// Your servers, desktop's: one list, the ones in the app first.
         static let serversTitle = "Your servers"

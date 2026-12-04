@@ -5,7 +5,7 @@ import Foundation
 /// can say "Last used" on that way and fill in the address. It is a label
 /// and nothing more: the account's session is never stored (a security
 /// rule), so choosing it always starts a real sign-in. Kept in
-/// UserDefaults until Forget, as a phone can be shared.
+/// UserDefaults, replaced by the next sign-in.
 public struct CloudLastSignIn: Codable, Equatable, Sendable {
     /// The sign-in ways the phone knows, by the accounts service's names.
     public enum Method: String, Codable, Sendable { case apple, google, github, email }
@@ -34,10 +34,6 @@ public struct CloudLastSignIn: Codable, Equatable, Sendable {
         let label = CloudLastSignIn(email: email?.isEmpty == false ? email : nil, method: method)
         guard label.email != nil || label.method != nil, let data = try? JSONEncoder().encode(label) else { return }
         defaults.set(data, forKey: key)
-    }
-
-    public static func forget(defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: key)
     }
 }
 

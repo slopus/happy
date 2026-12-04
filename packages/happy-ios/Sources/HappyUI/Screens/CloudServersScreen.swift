@@ -492,8 +492,7 @@ class CloudFullscreenViewController: UIViewController {
 /// gallery, their top where the first screen's slides' is, Sign in with
 /// Apple where Start is, Continue with Google under it, and Sign in with
 /// GitHub and Continue with email under them, the last where the first
-/// screen's Scan QR code is (`CloudWelcomeLayout`); the last sign-in's
-/// email over them, where the first screen's toggle is.
+/// screen's Scan QR code is (`CloudWelcomeLayout`).
 ///
 /// The four are one set of pills (`CloudProviderButton`) in the first
 /// screen's two styles, their marks in one column. From a tap on
@@ -528,13 +527,10 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     let github = CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: "cloud-github")
     let email = CloudProviderButton(.email, title: Strings.CloudEmail.action, identifier: "cloud-email")
     /// The last sign-in this phone keeps (`CloudLastSignIn`): "Last used"
-    /// on its way's pill, its email under the pills with Forget, and the
-    /// email step filled in with it. Only a label: choosing it is a real
-    /// sign-in.
+    /// on its way's pill, and the email step filled in with its email.
+    /// Only a label: choosing it is a real sign-in.
     private(set) var last: CloudLastSignIn?
     let lastUsed = CloudBadgeView(Strings.CloudConnect.lastUsed)
-    let rememberedEmail = StyledLabel(style: TextStyles.cloudRemembered, color: Palette.startTextSecondary, lines: 1)
-    let forget = RoundButton(title: Strings.CloudConnect.forget, size: .normal, display: .inverted)
     /// Where the label is kept; the tests' own.
     var defaults = UserDefaults.standard
     /// The first screen, measured and never shown, so the slides line up
@@ -587,12 +583,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         }
         gallery.onArtTap = { [weak self] in self?.logoTapped(at: Date()) }
         lastUsed.accessibilityIdentifier = "cloud-last-used"
-        rememberedEmail.accessibilityIdentifier = "cloud-remembered-email"
-        rememberedEmail.lineBreakMode = .byTruncatingMiddle
-        forget.accessibilityIdentifier = "cloud-forget"
-        CloudStageViewController.quiet(forget)
-        forget.onTap = { [weak self] in self?.forgetLast() }
-        for subview in [gallery, appleButton, google, github, email, lastUsed, rememberedEmail, forget] as [UIView] { scroll.addSubview(subview) }
+        for subview in [gallery, appleButton, google, github, email, lastUsed] as [UIView] { scroll.addSubview(subview) }
         reference.install(in: view)
         showLast()
     }
@@ -601,21 +592,11 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     /// since may have changed it.
     private func showLast() {
         last = CloudLastSignIn.load(defaults: defaults)
-        rememberedEmail.string = last?.email ?? ""
-        rememberedEmail.isHidden = last?.email == nil
-        forget.isHidden = last == nil
-        forget.accessibilityLabel = last?.email.map(Strings.CloudConnect.forgetLabel) ?? Strings.CloudConnect.forget
         lastUsed.isHidden = last?.method == nil
         for button in [appleButton, google, github, email] {
             button.accessibilityValue = button.provider.method == last?.method ? Strings.CloudConnect.lastUsed : nil
         }
         view.setNeedsLayout()
-    }
-
-    /// Forget: the label goes from this phone; nothing else changes.
-    func forgetLast() {
-        CloudLastSignIn.forget(defaults: defaults)
-        showLast()
     }
 
     private func pill(_ method: CloudLastSignIn.Method) -> CloudProviderButton {
@@ -667,12 +648,6 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         }
         // Each as wide as its mark and words, all as wide as the widest, so
         // their marks stand in one column.
-        let emailSize = rememberedEmail.isHidden ? .zero : rememberedEmail.measurable.size(fitting: .greatestFiniteMagnitude)
-        // Forget as wide as its word: at the button's least width it breaks in two.
-        let forgetWidth = ceil(forget.label.measurable.size(fitting: .greatestFiniteMagnitude).width) + RoundButtonMetrics.of(forget.size).paddingHorizontal * 2
-        let forgetSize = forget.isHidden ? .zero : forget.sizeThatFits(CGSize(width: forgetWidth, height: 0))
-        // The row's room is kept with nothing remembered, so Forget moves nothing.
-        let rememberedRoom = max(rememberedEmail.style.lineHeight ?? 20, forget.sizeThatFits(CGSize(width: forgetWidth, height: 0)).height)
         let layout = CloudWelcomeLayout(
             size: view.bounds.size,
             safeArea: LayoutInsets(insets),
@@ -680,7 +655,6 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             google: google.sizeThatFits(.zero),
             secondary: github.sizeThatFits(.zero),
             tertiary: email.sizeThatFits(.zero),
-            remembered: rememberedRoom,
             slides: gallery.slides,
             dots: gallery.dotsSize,
             startGallery: reference.layout(size: view.bounds.size, safeArea: LayoutInsets(insets)).gallery.minY
@@ -696,9 +670,6 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         if let method = last?.method {
             lastUsed.setLayoutFrame(CloudWelcomeLayout.badge(lastUsed.sizeThatFits(.zero), on: pill(method).frame))
         }
-        let row = CloudRememberedLayout(size: layout.remembered.size, email: emailSize, forget: forgetSize)
-        rememberedEmail.setLayoutFrame(row.email.offsetBy(dx: layout.remembered.minX, dy: layout.remembered.minY))
-        forget.setLayoutFrame(row.forget.offsetBy(dx: layout.remembered.minX, dy: layout.remembered.minY))
     }
 
     /// The tenth tap within four seconds opens a test account's sign-in.

@@ -125,9 +125,10 @@ split contract (v1, frozen 2026-11-15).
   it (`StartViewController.Reference`): the same 280-wide column, 50 tall,
   12 apart, the last (Continue with email) exactly where Scan QR code is,
   and the slides where the first screen's are, so turning from one to the
-  other only the words change. The last sign-in's row (Forget) takes the
-  toggle's place, 16 over Apple's. On an iPad, both columns stay 280 and
-  centred, portrait and landscape.
+  other only the words change. The last sign-in is a "Last used" badge on
+  its way's button and the address filled in on the email step; there is
+  no Forget, the next sign-in replaces it. On an iPad, both columns stay
+  280 and centred, portrait and landscape.
 - **Sign in** (`CloudSignInViewController`, `CloudAccount`): "Sign in or
   create your Happy Cloud account.", with four buttons, all native to the
   app (Apple, Google, GitHub, then email); there is no other way and no

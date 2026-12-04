@@ -35,6 +35,4 @@ extension Palette {
 extension TextStyles {
     /// The "Last used" badge's words.
     public static let cloudBadge = TextStyle(.semiBold, size: 12, lineHeight: 16)
-    /// The last sign-in's email under the welcome's buttons, beside Forget.
-    public static let cloudRemembered = TextStyle(.regular, size: 15, lineHeight: 20)
 }
