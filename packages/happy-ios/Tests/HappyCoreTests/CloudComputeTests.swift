@@ -5,12 +5,19 @@ import XCTest
 
 private actor ComputeTransport: AgentTransport {
     var responses: [HTTP1Response]
+    /// Answers by path instead of `responses`, once each: the list's two
+    /// reads go out together, in either order, as a server answers each by
+    /// its path. A path it has no answer for fails the test.
+    var routes: [String: HTTP1Response]?
     var requests: [(String, String)] = []
     var bodies: [String] = []
     var held: CheckedContinuation<HTTP1Response, Never>?
     var hold = false
 
-    init(_ responses: [HTTP1Response] = []) { self.responses = responses }
+    init(_ responses: [HTTP1Response] = [], routes: [String: HTTP1Response]? = nil) {
+        self.responses = responses
+        self.routes = routes
+    }
     func suspendNext() { hold = true }
     func release(_ response: HTTP1Response) { held?.resume(returning: response); held = nil }
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
@@ -19,6 +26,13 @@ private actor ComputeTransport: AgentTransport {
         if hold {
             hold = false
             return await withCheckedContinuation { held = $0 }
+        }
+        if routes != nil {
+            guard let routed = routes?.removeValue(forKey: path) else {
+                XCTFail("no answer for \(method) \(path)")
+                return HTTP1Response(status: 500)
+            }
+            return routed
         }
         return responses.isEmpty ? HTTP1Response(status: 500) : responses.removeFirst()
     }
@@ -232,10 +246,10 @@ final class CloudComputeTests: XCTestCase {
     func testTheListReadsComputersAndRequestsOnlineFirstAndNamesOwners() async throws {
         let other = Self.mine.replacingOccurrences(of: #""owner":"user-me""#, with: #""owner":"user-alex""#).replacingOccurrences(of: #""node-3""#, with: #""node-4""#)
         let build = Self.member.replacingOccurrences(of: #""id":"node-1","name":null"#, with: #""id":"node-2","name":"build-01""#)
-        let transport = ComputeTransport([
-            response("{\"computers\":[\(Self.mine),\(other),\(build),\(Self.member)]}"),
-            response("{\"approvals\":[\(Self.approval)]}"),
-            response(#"{"users":[{"id":"user-alex","name":"Alex"}]}"#),
+        let transport = ComputeTransport(routes: [
+            "/v0/computers": response("{\"computers\":[\(Self.mine),\(other),\(build),\(Self.member)]}"),
+            "/v0/computers/approvals": response("{\"approvals\":[\(Self.approval)]}"),
+            "/v0/users?ids=user-alex,user-me": response(#"{"users":[{"id":"user-alex","name":"Alex"}]}"#),
         ])
         let monitor = ComputeMonitor(client: AgentClient(transport: transport, token: "test"), page: .computers)
         monitor.appear(allowed: true)
@@ -251,7 +265,7 @@ final class CloudComputeTests: XCTestCase {
     }
 
     func testPermissionLossClearsSnapshotAndStopsRequests() async {
-        let transport = ComputeTransport([computers, approvals])
+        let transport = ComputeTransport(routes: ["/v0/computers": computers, "/v0/computers/approvals": approvals])
         let monitor = ComputeMonitor(client: AgentClient(transport: transport, token: "test"), page: .computers)
         monitor.appear(allowed: true)
         await monitor.reading?.value
