@@ -192,9 +192,13 @@ object AnalyticsReasons {
         return made
     }
 
-    /** An invite the server made, from [surface]: a [link] or an email's. The phone never asks for an owner's invite. */
-    fun inviteCreated(link: Boolean, surface: InviteSurface) {
-        Analytics.record(AnalyticsEvent.InviteCreated(if (link) InviteMethod.Link else InviteMethod.Email, InviteRole.Member, surface))
+    /**
+     * An invite the server made, from [surface]: a [link] or an email's, as
+     * [account]'s, the server it was asked of, read as the ask began. The
+     * phone never asks for an owner's invite.
+     */
+    fun inviteCreated(link: Boolean, surface: InviteSurface, account: AnalyticsAccount) {
+        Analytics.record(AnalyticsEvent.InviteCreated(if (link) InviteMethod.Link else InviteMethod.Email, InviteRole.Member, surface), account)
     }
 
     /** A failed create's reason, as desktop's: the agent said no, wasn't reached, or anything else. */

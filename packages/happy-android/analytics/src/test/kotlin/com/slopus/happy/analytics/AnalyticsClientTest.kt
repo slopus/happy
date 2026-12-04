@@ -782,9 +782,13 @@ class AnalyticsClientTest {
         client.screenViewed(AnalyticsEvent.ScreenViewed(Screen.Home))
         now += ScreenRepeats.WINDOW_MILLIS
         client.screenViewed(AnalyticsEvent.ScreenViewed(Screen.Home))
+        // The account switcher each time it opens.
+        client.screenViewed(AnalyticsEvent.ScreenViewed(Screen.AccountSwitcher))
+        now += 1_000
+        client.screenViewed(AnalyticsEvent.ScreenViewed(Screen.AccountSwitcher))
         client.flush()
         assertEquals(
-            listOf("home", "conversation", "home"),
+            listOf("home", "conversation", "home", "account_switcher", "account_switcher"),
             batch().map { it["properties"]!!.jsonObject["screen"]!!.jsonPrimitive.content },
         )
     }

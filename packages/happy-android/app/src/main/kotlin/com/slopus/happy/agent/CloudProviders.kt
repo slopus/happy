@@ -516,6 +516,8 @@ class CloudSignInRun(
     private val pollMillis: Long = 3_000,
     /** Where leaving's cancel is sent from: it outlives [scope], which goes with the page. */
     private val leaving: kotlinx.coroutines.CoroutineScope = LEAVING,
+    /** Told once, as the server says the sign-in succeeded: the account is connected. */
+    private val signedIn: () -> Unit = {},
 ) : CloudSignInHandle {
     sealed interface State {
         data object Starting : State
@@ -595,6 +597,7 @@ class CloudSignInRun(
     }
 
     private fun show(signIn: CloudSignIn) {
+        if (signIn.status == CloudSignIn.Status.Succeeded && state.value !is State.Done) signedIn()
         state.value = when (signIn.status) {
             CloudSignIn.Status.Succeeded -> State.Done
             CloudSignIn.Status.Failed -> State.Failed(signIn.errorCode, signIn.errorMessage)

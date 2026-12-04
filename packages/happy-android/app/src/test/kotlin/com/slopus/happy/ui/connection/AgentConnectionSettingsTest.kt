@@ -178,7 +178,8 @@ class AgentConnectionSettingsTest {
         rule.setHappyContent { PrivacyScreen(analytics = true, onAnalytics = { set += it }, onBack = {}) }
         rule.onNodeWithText("Privacy").assertIsDisplayed()
         rule.onNodeWithText("Analytics").assertIsDisplayed()
-        rule.onNodeWithText("Happy sends usage analytics to PostHog", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("This switch is this phone’s own", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Happy sends product analytics to PostHog", substring = true).assertExists()
         rule.onNodeWithText("Each install has a random ID", substring = true).assertExists()
         rule.onNodeWithText("Never sent: message content", substring = true).assertExists()
         rule.node(PrivacyTags.POLICY).assertExists()

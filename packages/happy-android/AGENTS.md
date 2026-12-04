@@ -1236,15 +1236,18 @@ what a process held when it died is lost.
 Every event names its account (catalog v7): `happy_identity`,
 `account_kind`, `connection_hash`, `member_role`, made by
 `AnalyticsIdentity` from an `AnalyticsAccount` with the catalog's `H()`
-(SHA-256 hex, first 32; `AnalyticsCatalogTest` checks the test vectors).
+(SHA-256 hex, first 32; `AnalyticsCatalogTest` checks the test vectors
+and `identity.attribution_fixture`).
 The account is the action's own (`Analytics.record(event, account)`),
 else the one on screen as it is recorded (`AppGraph.analyticsAgent`),
 else none. `AnalyticsAccounts` names them: a Happy Cloud server by its
 health `instanceId` and the person's `userId` there (never `CloudServer.id`,
 `CloudMe.id` or a local connection id), its role from `/v0/permissions`;
 any other server is `team_server` with nothing of it; a paired computer by
-its Happy Agent's `instanceId`; a Happy relay account by its `anonId`. An
-id not in its catalog form is unknown, and the install id stands in.
+its Happy Agent's `instanceId`; a Happy relay account by its `anonId` (its
+registry entry's id). An id not in its catalog form is unknown, and the
+install id stands in; a role goes only with a server. Flows that make an
+account follow the catalog's `identity.flow_accounts`.
 
 Nothing on the phone but the install id (and the switch) in `analytics`
 prefs: the queue, `error_shown`'s throttle and the failure cards seen live
@@ -1269,10 +1272,10 @@ answers. Nothing is counted on the phone (no aggregates: no count of
 accounts, servers or anything else rides on an event), and no view,
 navigation, picker change, stop, approval or todo is sent but the catalog's
 `screen_viewed`: the fixed list of pages, once as each arrives
-(`ScreenViewsEffect`, a back stack entry once; the account menu and the
-invites sheet once as they show), never on a re-render, a rotation or a
-return, and the same screen again within 5 s is dropped
-(`ScreenRepeats`); model and effort ride on
+(`ScreenViewsEffect`, a back stack entry once; the invites sheet once as
+it shows, the account menu each time it opens), never on a re-render, a
+rotation or a return, and the same screen again within 5 s is dropped
+(`ScreenRepeats`; never the account menu); model and effort ride on
 `message_sent`. Each event goes once its step worked (or failed, for the
 `*_failed`/`_error` ones). The "fires" rules are `AnalyticsRules.kt`:
 `error_shown`'s throttle, `chat_failure_shown`'s fresh-and-unseen check,
@@ -1285,14 +1288,17 @@ card's `chat_failure_shown` and a failed Happy CLI send's `error_shown`
 row and opt-in) go once the card or row is seen (`Modifier.onSeen`: half on screen, the page
 resumed, no overlay up, as a `PageDialog` leaves the page resumed). A call
 is reported only if analytics was on from its start to its end
-(`Analytics.span`).
+(`Analytics.span`). What the app keeps for analytics alone (onboarding
+walks, screen arrivals) is kept only while analytics is on, under its
+generation (`Analytics.generation`), and dropped as it goes off
+(`Analytics.whenOff`); an action's account is read as it begins.
 
 Only release and preview builds with a key send, never debug, bench, a test
 harness, an instrumented run or Robolectric (`AnalyticsTarget`). Consent is
-this phone's switch (Settings › Privacy › Analytics, `AnalyticsSwitch`,
-with what is sent written under it; a
+this phone's switch (Settings › Privacy › Analytics, `AnalyticsSwitch`; a
 stored value that can't be read is off) and every Happy account signed in
-here allowing it (`accountsOptedOut`: the open account's setting as it is
+here allowing it (the Account screen's switch, the account's on every
+device; `accountsOptedOut`: the open account's setting as it is
 now, the others from their own databases; settings that can't be read, or
 an `analyticsOptOut` that isn't a boolean, are opted out, a missing one is
 not). Nothing is recorded until both are read. Analytics is on in one

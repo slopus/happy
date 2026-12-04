@@ -170,7 +170,15 @@ fun AccountScreen(
                 )
             }
 
-            ItemGroup(footer = stringResource(R.string.settings_account_privacy_description)) {
+            // The account's own switch, on every device signed in to it; what is sent, as Privacy says it.
+            ItemGroup(
+                footer = listOf(
+                    stringResource(R.string.settings_account_analytics_scope),
+                    stringResource(R.string.settings_privacy_analytics_what),
+                    stringResource(R.string.settings_privacy_analytics_ids),
+                    stringResource(R.string.settings_privacy_analytics_never),
+                ).joinToString("\n\n"),
+            ) {
                 val analytics = stringResource(R.string.settings_account_analytics)
                 Item(
                     title = analytics,

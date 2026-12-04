@@ -99,24 +99,25 @@ class AnalyticsAccountsTest {
     @Test
     fun aWalksGatesAreViewedOnceThenCompletedFromThatView() {
         val told = mutableListOf<Pair<AnalyticsEvent, String>>()
-        val walks = OnboardingWalks { event, id -> told += event to id }
+        val walks = OnboardingWalks({ 1L }) { event, id -> told += event to id }
         val profile = OnboardingGate("profile", OnboardingGate.Scope.Member, OnboardingGate.Requirement.Required, OnboardingGate.Status.Open, kind = OnboardingGate.Kind.Profile)
         val inference = OnboardingGate("inference", OnboardingGate.Scope.Server, OnboardingGate.Requirement.Required, OnboardingGate.Status.Open, kind = OnboardingGate.Kind.Inference(emptyList(), false))
         val teammates = OnboardingGate("teammates", OnboardingGate.Scope.Server, OnboardingGate.Requirement.Optional, OnboardingGate.Status.Open, kind = OnboardingGate.Kind.Teammates(false, 1))
         val future = OnboardingGate("billingPortal", OnboardingGate.Scope.Server, OnboardingGate.Requirement.Required, OnboardingGate.Status.Open, kind = OnboardingGate.Kind.Unknown)
 
-        walks.viewed("c", profile, OnboardingPlan.Stance.Act, now = 0)
+        walks.viewed("c", profile, now = 0)
         walks.changed("c", profile, now = 1_000)
         walks.changed("c", profile.copy(status = OnboardingGate.Status.Done), now = 5_000)
         // Done once: a later read says nothing more.
         walks.changed("c", profile.copy(status = OnboardingGate.Status.Done), now = 6_000)
-        walks.viewed("c", inference, OnboardingPlan.Stance.Act, now = 10_000)
+        walks.viewed("c", inference, now = 10_000)
         walks.connected("c", "claude-code")
         walks.changed("c", inference.copy(status = OnboardingGate.Status.Done), now = 50_000)
-        walks.viewed("c", teammates, OnboardingPlan.Stance.Act, now = 60_000)
+        walks.viewed("c", teammates, now = 60_000)
         walks.changed("c", teammates.copy(status = OnboardingGate.Status.Skipped), now = 61_000)
-        walks.viewed("c", future, OnboardingPlan.Stance.Update, now = 62_000)
-        walks.completed("c", LandsOn.ChiefOfStaff, organization = false, now = 200_000)
+        walks.viewed("c", future, now = 62_000)
+        walks.stance("c", future, OnboardingPlan.Stance.Update)
+        walks.completed("c", LandsOn.ChiefOfStaff, now = 200_000)
 
         assertEquals(
             listOf(
@@ -128,25 +129,105 @@ class AnalyticsAccountsTest {
                 AnalyticsEvent.OnboardingGateCompleted(OnboardingGateId.Teammates, OnboardingPart.Organization, skipped = true, DurationBucket.Under10s),
                 AnalyticsEvent.OnboardingGateViewed(OnboardingGateId.Unknown, OnboardingPart.Organization, required = true),
                 AnalyticsEvent.OnboardingGateBlocked(OnboardingGateId.Unknown, GateBlock.UpdateRequired),
-                // The walk had the organization's gates: timed from its first view.
+                // This phone showed the organization's gates: timed from its first view.
                 AnalyticsEvent.OnboardingCompleted(OnboardingPart.Organization, LandsOn.ChiefOfStaff, DurationBucket.From2mTo5m),
             ),
             told.map { it.first },
         )
         assertEquals(setOf("c"), told.map { it.second }.toSet())
-        // A completion with no gate shown here: no duration.
-        walks.completed("d", LandsOn.Home, organization = false, now = 1)
+        // A completion with no gate shown here: a person's, no duration.
+        walks.completed("d", LandsOn.Home, now = 1)
         assertEquals(AnalyticsEvent.OnboardingCompleted(OnboardingPart.Person, LandsOn.Home, null), told.last().first)
     }
 
     @Test
     fun aGateViewedAlreadyDoneIsNotCompletedAgain() {
         val told = mutableListOf<AnalyticsEvent>()
-        val walks = OnboardingWalks { event, _ -> told += event }
+        val walks = OnboardingWalks({ 1L }) { event, _ -> told += event }
         val done = OnboardingGate("profile", OnboardingGate.Scope.Member, OnboardingGate.Requirement.Required, OnboardingGate.Status.Done, kind = OnboardingGate.Kind.Profile)
-        walks.viewed("c", done, OnboardingPlan.Stance.Act, now = 0)
+        walks.viewed("c", done, now = 0)
         walks.changed("c", done, now = 1)
         assertEquals(listOf<AnalyticsEvent>(AnalyticsEvent.OnboardingGateViewed(OnboardingGateId.Profile, OnboardingPart.Person, required = true)), told)
+    }
+
+    /** Arrival, blocked and completed apart: blocked each time it goes from passable to blocked, completed once per walk from the latest arrival. */
+    @Test
+    fun aGatesBlocksAndCompletionAreToldApartFromItsArrivals() {
+        val told = mutableListOf<AnalyticsEvent>()
+        val walks = OnboardingWalks({ 1L }) { event, _ -> told += event }
+        val tools = OnboardingGate("tools", OnboardingGate.Scope.Server, OnboardingGate.Requirement.Optional, OnboardingGate.Status.Open, kind = OnboardingGate.Kind.Unknown)
+        walks.viewed("c", tools, now = 0)
+        walks.stance("c", tools, OnboardingPlan.Stance.Act)
+        // Blocked while shown, staying so, then let through and blocked again.
+        walks.stance("c", tools, OnboardingPlan.Stance.WaitForAdmin)
+        walks.stance("c", tools, OnboardingPlan.Stance.WaitForAdmin)
+        walks.stance("c", tools, OnboardingPlan.Stance.Unavailable)
+        walks.stance("c", tools, OnboardingPlan.Stance.Act)
+        walks.stance("c", tools, OnboardingPlan.Stance.Unavailable)
+        // Left and come back to: a new arrival, its timer from then.
+        walks.viewed("c", tools, now = 100_000)
+        walks.changed("c", tools.copy(status = OnboardingGate.Status.Done), now = 101_000)
+        walks.viewed("c", tools, now = 102_000)
+        walks.changed("c", tools.copy(status = OnboardingGate.Status.Done), now = 103_000)
+        val id = OnboardingGateId.Unknown
+        assertEquals(
+            listOf(
+                AnalyticsEvent.OnboardingGateViewed(id, OnboardingPart.Organization, required = false),
+                AnalyticsEvent.OnboardingGateBlocked(id, GateBlock.WaitingOnOwner),
+                AnalyticsEvent.OnboardingGateBlocked(id, GateBlock.Unavailable),
+                AnalyticsEvent.OnboardingGateViewed(id, OnboardingPart.Organization, required = false),
+                AnalyticsEvent.OnboardingGateCompleted(id, OnboardingPart.Organization, skipped = false, DurationBucket.Under10s),
+                AnalyticsEvent.OnboardingGateViewed(id, OnboardingPart.Organization, required = false),
+            ),
+            told,
+        )
+    }
+
+    /** No account saved there: no provider, and a provider only from a credential this walk connected. */
+    @Test
+    fun theInferenceGatesProviderIsOnlyOneConnectedInTheWalk() {
+        val told = mutableListOf<AnalyticsEvent>()
+        val walks = OnboardingWalks({ 1L }) { event, _ -> told += event }
+        val inference = OnboardingGate("inference", OnboardingGate.Scope.Member, OnboardingGate.Requirement.Required, OnboardingGate.Status.Open, kind = OnboardingGate.Kind.Inference(emptyList(), false))
+        walks.viewed("c", inference, now = 0)
+        walks.changed("c", inference.copy(status = OnboardingGate.Status.Done), now = 1_000)
+        assertEquals(AnalyticsEvent.OnboardingGateCompleted(OnboardingGateId.Inference, OnboardingPart.Person, skipped = false, DurationBucket.Under10s, null), told.last())
+    }
+
+    /** Nothing of a walk is kept while analytics is off or unsettled, and a walk from before it went off is gone. */
+    @Test
+    fun aWalkIsKeptOnlyWhileAnalyticsIsOn() {
+        val told = mutableListOf<AnalyticsEvent>()
+        var generation: Long? = null
+        val walks = OnboardingWalks({ generation }) { event, _ -> told += event }
+        val profile = OnboardingGate("profile", OnboardingGate.Scope.Server, OnboardingGate.Requirement.Required, OnboardingGate.Status.Open, kind = OnboardingGate.Kind.Profile)
+        assertEquals(false, walks.viewed("c", profile, now = 0))
+        walks.connected("c", "claude-code")
+        generation = 1
+        // Turned on after the arrival: nothing of it is timed, completed or counted.
+        walks.changed("c", profile.copy(status = OnboardingGate.Status.Done), now = 1_000)
+        walks.completed("c", LandsOn.Home, now = 2_000)
+        assertEquals(listOf<AnalyticsEvent>(AnalyticsEvent.OnboardingCompleted(OnboardingPart.Person, LandsOn.Home, null)), told)
+        told.clear()
+        // A walk under generation 1, then off and on again (generation 2): it was dropped.
+        assertEquals(true, walks.viewed("d", profile, now = 3_000))
+        generation = 2
+        walks.changed("d", profile.copy(status = OnboardingGate.Status.Done), now = 4_000)
+        walks.completed("d", LandsOn.Home, now = 5_000)
+        assertEquals(
+            listOf(
+                AnalyticsEvent.OnboardingGateViewed(OnboardingGateId.Profile, OnboardingPart.Organization, required = true),
+                AnalyticsEvent.OnboardingCompleted(OnboardingPart.Person, LandsOn.Home, null),
+            ),
+            told,
+        )
+        // Off: nothing at all, and clear forgets what was kept.
+        assertEquals(true, walks.viewed("e", profile, now = 6_000))
+        walks.clear()
+        walks.changed("e", profile.copy(status = OnboardingGate.Status.Done), now = 7_000)
+        generation = null
+        walks.completed("e", LandsOn.Home, now = 8_000)
+        assertEquals(AnalyticsEvent.OnboardingGateViewed(OnboardingGateId.Profile, OnboardingPart.Organization, required = true), told.last())
     }
 
     private fun bot(systemKey: String?, agentId: String): JsonObject =

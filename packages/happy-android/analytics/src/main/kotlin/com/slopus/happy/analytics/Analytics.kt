@@ -44,6 +44,7 @@ import kotlin.coroutines.CoroutineContext
  */
 object Analytics {
     @Volatile private var client: AnalyticsClient? = null
+    private val offs = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
     /**
      * Keeps and sends this build's events toward [target] from now on,
@@ -98,6 +99,7 @@ object Analytics {
             },
             flags = flags.takeIf { target.asksFlags },
             launch = launch,
+            off = { offs.forEach { it() } },
         )
         this.client = client
         switch.onOff = client::revoke
@@ -147,6 +149,18 @@ object Analytics {
      * analytics was on as it began and stayed on until the event.
      */
     fun span(): AnalyticsSpan = client?.span() ?: AnalyticsSpan(null, null)
+
+    /**
+     * The generation analytics is on in now, or null while it is off (or
+     * not yet settled): what the app keeps across events for analytics
+     * alone is kept only under the generation it began in.
+     */
+    fun generation(): Long? = client?.live()
+
+    /** [forget] is called each time analytics goes off, so what the app kept for it alone is dropped at once. */
+    fun whenOff(forget: () -> Unit) {
+        offs += forget
+    }
 
     /** An error a person saw; at most once per (area, code) every ten minutes. */
     fun errorShown(area: ErrorArea, code: ErrorCode) {
@@ -244,6 +258,9 @@ data class AnalyticsAgent(
 
 /** Something that lasts ([Analytics.span]): [record] does nothing if analytics was off as it began, or went off since. */
 class AnalyticsSpan internal constructor(private val client: AnalyticsClient?, private val generation: Long?) {
+    /** Analytics was on as it began and is still on, in the same generation. */
+    val live: Boolean get() = client != null && generation != null && client.isLive(generation)
+
     fun record(event: AnalyticsEvent, account: AnalyticsAccount? = null) {
         if (client != null && generation != null) client.record(event, generation, account)
     }
@@ -364,6 +381,8 @@ internal class AnalyticsClient(
     private val flags: ((Set<String>) -> Unit)? = null,
     /** What this start found before analytics began; told with [crash], in the first generation only. */
     private val launch: List<AnalyticsEvent> = emptyList(),
+    /** Told each time analytics goes off, after the generation ended. */
+    private val off: () -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
     private val lane: CoroutineContext = Dispatchers.IO.limitedParallelism(1),
     private val flushMillis: Long = 30_000,
@@ -391,7 +410,7 @@ internal class AnalyticsClient(
 
     fun span() = AnalyticsSpan(this, live())
 
-    private fun isLive(generation: Long): Boolean = synchronized(lock) { on && this.generation == generation && consent.value == true }
+    internal fun isLive(generation: Long): Boolean = synchronized(lock) { on && this.generation == generation && consent.value == true }
 
     fun start() {
         scope.launch {
@@ -455,6 +474,7 @@ internal class AnalyticsClient(
             held = hold
         }
         posthog.cancelAll()
+        off()
         // Started even if [scope] is going away, and not cancelled once started.
         scope.launch(lane, CoroutineStart.ATOMIC) { withContext(NonCancellable) { forget() } }
         turns.update { it + 1 }

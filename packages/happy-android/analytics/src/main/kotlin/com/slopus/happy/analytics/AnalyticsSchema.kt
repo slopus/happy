@@ -141,7 +141,7 @@ object AnalyticsSchema {
         "onboarding_way_chosen" to mapOf("way" to oneOf<OnboardingWay>(), "surface" to oneOf<StartSurface>()),
         "sign_in_completed" to mapOf(
             "method" to oneOf<SignedInWith>(),
-            "is_new_account" to bool,
+            "is_new_account" to Field(Rule.Bool, optional = true),
             "surface" to oneOf<OnboardingSurface>(),
         ),
         "cloud_server_created" to created + ("duration" to duration),

@@ -58,6 +58,9 @@ data class AgentConnection(
     val sessionEnded: Boolean get() = server != null && signInRequired && !profileRequired
 }
 
+/** A server's connection as [AgentConnections.keepServer] kept it: [added] when this phone had no connection of this member there. */
+data class KeptServer(val account: AgentConnection, val added: Boolean)
+
 /**
  * The paired agents (iOS's AgentConnections). Each one's credentials
  * (address, port, device id and token) are kept in a Keystore-encrypted
@@ -222,7 +225,11 @@ class AgentConnections(
      * session, caches and cursor) is wiped. Its name is the server's own
      * once it answers, else [fallbackName].
      */
-    suspend fun addServer(origin: AgentOrigin, credential: OAuthCredential, access: AccessToken, fallbackName: String, replacing: String? = null): AgentConnection {
+    suspend fun addServer(origin: AgentOrigin, credential: OAuthCredential, access: AccessToken, fallbackName: String, replacing: String? = null): AgentConnection =
+        keepServer(origin, credential, access, fallbackName, replacing).account
+
+    /** [addServer], saying whether the connection is new to this phone ([KeptServer.added]) or one it had, kept again. */
+    suspend fun keepServer(origin: AgentOrigin, credential: OAuthCredential, access: AccessToken, fallbackName: String, replacing: String? = null): KeptServer {
         val credentials = AgentConnectionCredentials(
             address = origin.host,
             port = origin.port,
@@ -280,7 +287,7 @@ class AgentConnections(
                     // One write: the list changes once, from the replaced member's to this one's; then theirs is let go.
                     write(state.value.filterNot { it.id == id || it.id == dropped?.id } + account)
                     if (dropped != null) forget(dropped, keepEntry = true)
-                    account
+                    KeptServer(account, added = existing == null)
                 }
             }
         }

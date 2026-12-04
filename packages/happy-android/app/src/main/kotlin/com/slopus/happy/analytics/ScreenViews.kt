@@ -48,14 +48,14 @@ fun ScreenViewsEffect(graph: AppGraph, nav: NavController) {
     }
 }
 
-/** `screen_viewed` once for what isn't a page (the account menu, the invites sheet), as it shows; not again after a rotation. */
+/** `screen_viewed` once for what isn't a page (the account menu, the invites sheet), as it shows, as [account]'s (else the one on screen); not again after a rotation. */
 @Composable
-fun ScreenViewedOnce(screen: Screen) {
+fun ScreenViewedOnce(screen: Screen, account: (() -> AnalyticsAccount)? = null) {
     var told by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (told) return@LaunchedEffect
+        if (told || Analytics.generation() == null) return@LaunchedEffect
         told = true
-        Analytics.screenViewed(AnalyticsEvent.ScreenViewed(screen))
+        Analytics.screenViewed(AnalyticsEvent.ScreenViewed(screen), account?.invoke())
     }
 }
 
@@ -63,8 +63,14 @@ internal object ScreenViews {
     /** The last page told, by its entry's id: the same page is never an arrival again. */
     @Volatile private var last: String? = null
 
+    /** Analytics went off: the last arrival is forgotten. */
+    fun forget() {
+        last = null
+    }
+
     fun arrived(graph: AppGraph, entry: NavBackStackEntry) {
-        if (entry.id == last) return
+        // Arrivals are kept only while analytics is on.
+        if (entry.id == last || Analytics.generation() == null) return
         last = entry.id
         val (event, connectionId) = of(graph, entry) ?: return
         Analytics.screenViewed(event, connectionId?.let(graph::analyticsAccount))

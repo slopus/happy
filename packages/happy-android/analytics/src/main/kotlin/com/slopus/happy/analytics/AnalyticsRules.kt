@@ -82,8 +82,9 @@ internal class SeenErrors {
 internal class ScreenRepeats {
     private val viewedAt = HashMap<Screen, Long>()
 
-    /** Whether [screen], arriving at [now], goes. */
+    /** Whether [screen], arriving at [now], goes. The account switcher goes each time it opens. */
     fun arrive(screen: Screen, now: Long): Boolean {
+        if (screen == Screen.AccountSwitcher) return true
         val last = viewedAt[screen]
         if (last != null && now - last < WINDOW_MILLIS) return false
         viewedAt[screen] = now

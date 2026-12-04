@@ -7,10 +7,12 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -115,6 +117,28 @@ class AnalyticsCatalogTest {
         assertEquals(mapOf("happy_identity" to install, "account_kind" to "team_server", "connection_hash" to null, "member_role" to null), props(AnalyticsAccount.TeamServer))
         assertEquals(mapOf("happy_identity" to install, "account_kind" to "none", "connection_hash" to null, "member_role" to null), props(AnalyticsAccount.None))
         assertEquals(values(JsonPrimitive("account_kind")), AccountKind.entries.map { it.wire }.toSet())
+    }
+
+    /** `identity.attribution_fixture`: each case's ids, as this client holds them, make the catalog's four values. */
+    @Test
+    fun theAttributionFixtureIsTheCatalogs() {
+        val cases = catalog.getValue("identity").jsonObject.getValue("attribution_fixture").jsonObject.getValue("cases").jsonArray
+        assertTrue(cases.size >= 12)
+        for (case in cases) {
+            val input = case.jsonObject.getValue("input").jsonObject
+            fun id(key: String) = input[key]?.jsonPrimitive?.contentOrNull
+            val owner = input["is_owner"]?.jsonPrimitive?.booleanOrNull
+            val account = when (val kind = id("account_kind")) {
+                "happy_cloud" -> AnalyticsAccount.HappyCloud(id("server_id"), id("user_id"), owner?.let { if (it) MemberRole.Owner else MemberRole.Member })
+                "happy_relay" -> AnalyticsAccount.HappyRelay(id("anon_id"))
+                "my_computer" -> AnalyticsAccount.MyComputer(id("agent_id"))
+                "team_server" -> AnalyticsAccount.TeamServer
+                "none" -> AnalyticsAccount.None
+                else -> error("account_kind $kind")
+            }
+            val expected = case.jsonObject.getValue("output").jsonObject.mapValues { it.value.jsonPrimitive.contentOrNull }
+            assertEquals(case.jsonObject.getValue("name").jsonPrimitive.content, expected, AnalyticsIdentity.properties(account, id("install_id")!!))
+        }
     }
 
     private val device = mapOf("client" to "android", "app_version" to "1.8.0", "os" to "android", "os_version" to "15", "device_class" to "phone", "flavor" to "standard")

@@ -87,8 +87,8 @@ private fun PrivacyPage(graph: AppGraph, nav: NavHostController) {
 /**
  * Privacy: this phone's Analytics switch. Off, nothing is shared from this
  * phone whatever its accounts say, and what waited to be sent is deleted.
- * Under it, what is sent, in PRIVACY.md's words (what, the IDs, what never
- * is), and the privacy policy.
+ * Under it, that it is this phone's, what is sent, in PRIVACY.md's words
+ * (what, the IDs, what never is), and the privacy policy.
  */
 @Composable
 fun PrivacyScreen(analytics: Boolean, onAnalytics: (Boolean) -> Unit, onBack: () -> Unit) {
@@ -105,6 +105,7 @@ fun PrivacyScreen(analytics: Boolean, onAnalytics: (Boolean) -> Unit, onBack: ()
                 chevron = false,
             )),
             footer = listOf(
+                stringResource(R.string.settings_privacy_analytics_device),
                 stringResource(R.string.settings_privacy_analytics_what),
                 stringResource(R.string.settings_privacy_analytics_ids),
                 stringResource(R.string.settings_privacy_analytics_never),

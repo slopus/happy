@@ -275,6 +275,19 @@ class TeamServerTest {
         assertEquals(setOf(b.id, c.id), connections.accounts.value.map { it.id }.toSet())
     }
 
+    /** Only a connection new to this phone is added (a Happy Cloud server's `cloud_server_joined`); the same member's again is kept, not added. */
+    @Test
+    fun keepingAServerSaysWhetherItAddedAConnection(): Unit = runBlocking {
+        val connections = connections()
+        daemon.valid += setOf("access-a", "access-a2")
+        val first = connections.keepServer(origin, member("u-a", "refresh-a"), AccessToken("access-a", now + 300_000), fallbackName = "happy.acme.example")
+        assertTrue(first.added)
+        // Signed in again without saying which it replaces: the one it had, not added.
+        val again = connections.keepServer(origin, member("u-a", "refresh-a2"), AccessToken("access-a2", now + 300_000), fallbackName = "happy.acme.example")
+        assertFalse(again.added)
+        assertEquals(first.account.id, again.account.id)
+    }
+
     @Test
     fun theReplacedMembersCachesAreWipedEvenWhenItWasntOpen(): Unit = runBlocking {
         val connections = connections()

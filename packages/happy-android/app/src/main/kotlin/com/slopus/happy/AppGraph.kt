@@ -39,6 +39,7 @@ import com.slopus.happy.analytics.AnalyticsAccounts
 import com.slopus.happy.analytics.OnboardingSurface
 import com.slopus.happy.analytics.CloudJoinVia
 import com.slopus.happy.analytics.OnboardingWalks
+import com.slopus.happy.analytics.ScreenViews
 import com.slopus.happy.analytics.SignInMethod
 import com.slopus.happy.analytics.SignedInWith
 import com.slopus.happy.connection.CloudSignInReport
@@ -886,16 +887,18 @@ class AppGraph(
 
     /**
      * The account [id] (an agent connection or a Happy account) as
-     * analytics names it ([AnalyticsAccounts]); a Happy account's `anonId`
-     * only while it is the open one, the only one whose key is read.
+     * analytics names it ([AnalyticsAccounts]); a Happy account by its
+     * registry entry, whose id is its `anonId`: the account matched, never
+     * whichever key happens to be open as a switch goes on.
      */
     fun analyticsAccount(id: String?): AnalyticsAccount {
         if (id == null) return AnalyticsAccount.None
         agentConnections.accounts.value.firstOrNull { it.id == id }?.let { connection ->
             return AnalyticsAccounts.of(connection, agentSessions.running(id)?.permissions?.value)
         }
-        if (accountStore.registry.value.entry(id) == null) return AnalyticsAccount.None
-        return AnalyticsAccount.HappyRelay(accountState.value?.takeIf { openAccount.value == OpenAccount.Happy(id) }?.anonId)
+        // A Happy account's entry is named by its anonId ([accountId]), read without its key.
+        val entry = accountStore.registry.value.entry(id) ?: return AnalyticsAccount.None
+        return AnalyticsAccount.HappyRelay(entry.id)
     }
 
     /**
@@ -917,15 +920,22 @@ class AppGraph(
     private fun cloudSignInReport(): CloudSignInReport {
         val cloud = AnalyticsAccount.HappyCloud(null, null, null)
         return CloudSignInReport(
-            completed = { new, again ->
-                Analytics.record(AnalyticsEvent.SignInCompleted(SignedInWith.HappyCloud, new, signInSurface(again)), cloud)
+            // Read as it works: told later, only if analytics stayed on.
+            signedIn = { again ->
+                val span = Analytics.span()
+                val surface = signInSurface(again)
+                if (!span.live) null else { new -> span.record(AnalyticsEvent.SignInCompleted(SignedInWith.HappyCloud, new, surface), cloud) }
             },
             failed = { error -> Analytics.record(AnalyticsEvent.SignInFailed(SignInMethod.HappyCloud, error), cloud) },
         )
     }
 
     /** Happy Cloud servers' onboarding walks, as analytics follows them, each as its connection's. */
-    val onboardingWalks = OnboardingWalks { event, connectionId -> Analytics.record(event, analyticsAccount(connectionId)) }
+    val onboardingWalks = OnboardingWalks(Analytics::generation) { event, connectionId -> Analytics.record(event, analyticsAccount(connectionId)) }
+        .also { walks ->
+            Analytics.whenOff(walks::clear)
+            Analytics.whenOff(ScreenViews::forget)
+        }
 
     /** `app_opened`'s configuration, as it is when the app opens: never a count of anything (no aggregates). */
     private fun analyticsConfiguration() = AnalyticsEvent.AppOpened.Configuration(
