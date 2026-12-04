@@ -1562,13 +1562,13 @@ final class CloudProviderMarkView: UIView {
 
 /// Your servers, desktop's (CloudConnectScreen.tsx), as a phone has it:
 /// who is signed in with Use another account under it; the servers already
-/// in this app, each with Open; then those the account can join, each with
-/// Join. Joining keeps the list, so several can be joined (one after
-/// another, each asking a profile if its server wants one); a server
-/// joined here stays in place with Open. Open signs in to the server
-/// again as this account, never with a sign-in kept from before, and opens
-/// it; one joined here opens the connection it was given. Back is held
-/// while either runs.
+/// in this app, then those the account can join, every one with Open. One
+/// tap does it all: Open signs in to the server as this account (never
+/// with a sign-in kept from before), asks it whether the account may use
+/// it, and opens it, asking a profile first if the server wants one; a
+/// waitlisted or banned server shows its screen instead
+/// (`CloudServerAccessViewController`). One joined here opens the
+/// connection it was given. Back is held while it runs.
 ///
 /// Create your own opens Create your server (`CloudCreateViewController`)
 /// over the list. Scan QR code is the app's one scanner (`HappyScan`), its
@@ -1596,11 +1596,10 @@ final class CloudServersViewController: CloudStageViewController {
     let create = RoundButton(title: Strings.CloudConnect.createOwn, size: .normal)
     private var pictures: [String: UIImage] = [:]
     private var loadingPictures: Set<String> = []
-    /// Servers being joined or opened, and the connection for each server
-    /// joined here. Joining doesn't change the row's section in this list.
+    /// Servers being opened, and the connection for each server joined
+    /// here (a preview's).
     private var joining: Set<String> = []
     fileprivate var joined: [String: String] = [:]
-    private var sectionOverrides: Set<String> = []
     /// The cloud sign-in flow, intercepted only in tests.
     var makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }
     private var failedToLoad = false
@@ -1729,7 +1728,7 @@ final class CloudServersViewController: CloudStageViewController {
             configureAction(on: row, for: server, opens: opens)
             if row.superview == nil { content.addSubview(row) }
             rows[server.id] = row
-            if opens && !sectionOverrides.contains(server.id) { inApp.append(server.id) } else { joinable.append(server.id) }
+            if opens { inApp.append(server.id) } else { joinable.append(server.id) }
         }
         let none = servers?.isEmpty == true
         bodyLabel.string = none ? Strings.CloudConnect.serversEmpty : Strings.CloudConnect.serversMessage
@@ -1737,10 +1736,10 @@ final class CloudServersViewController: CloudStageViewController {
     }
 
     private func configureAction(on row: CloudServerRow, for server: CloudServer, opens: Bool) {
-        row.join.title = opens ? Strings.CloudConnect.open : Strings.CloudConnect.join
+        row.join.title = Strings.CloudConnect.open
         row.join.accessibilityIdentifier = opens ? "cloud-open-\(server.name)" : "cloud-server-\(server.name)"
-        row.joinLabel = opens ? Strings.CloudConnect.openServer(server.title) : Strings.CloudConnect.joinServer(server.title)
-        row.join.onTap = { [weak self] in opens ? self?.open(server) : self?.join(server) }
+        row.joinLabel = Strings.CloudConnect.openServer(server.title)
+        row.join.onTap = { [weak self] in self?.open(server) }
     }
 
     /// Each row's action, busy or not; Back held while one runs.
@@ -1765,20 +1764,12 @@ final class CloudServersViewController: CloudStageViewController {
         relayout()
     }
 
-    private func join(_ server: CloudServer) {
-        guard joining.isEmpty else { return }
-        if connection(for: server) != nil {
-            if let row = rows[server.id] { configureAction(on: row, for: server, opens: true) }
-            return
-        }
-        run(server, open: false)
-    }
-
-    /// Open: one joined here opens as it was joined; any other, a new
-    /// sign-in to the server as this account, then into it.
+    /// Open: one joined here opens as it was joined; any other, joined if
+    /// it must be, a new sign-in to the server as this account, its
+    /// access asked, then into it (`CloudScreens.join`).
     private func open(_ server: CloudServer) {
         guard joining.isEmpty else { return }
-        guard let id = joinedHere(server) else { return run(server, open: true) }
+        guard let id = joinedHere(server) else { return run(server) }
         joining.insert(server.id)
         warn(nil)
         update()
@@ -1794,9 +1785,8 @@ final class CloudServersViewController: CloudStageViewController {
         }
     }
 
-    private func run(_ server: CloudServer, open: Bool) {
+    private func run(_ server: CloudServer) {
         joining.insert(server.id)
-        if !open { sectionOverrides.insert(server.id) }
         warn(nil)
         update()
         Task { [weak self] in
@@ -1806,15 +1796,9 @@ final class CloudServersViewController: CloudStageViewController {
                 update()
             }
             do {
-                let (id, _) = try await CloudScreens.join(server, account: account, context: context, on: self, open: open, makeFlow: makeFlow)
-                if !open {
-                    joined[server.id] = id
-                    if let row = rows[server.id] { configureAction(on: row, for: server, opens: true) }
-                }
+                _ = try await CloudScreens.join(server, account: account, context: context, on: self, open: true, makeFlow: makeFlow)
             } catch CloudAccountError.signInRequired {
                 CloudScreens.signedOut(context: context, from: self)
-            } catch is CloudScreens.NameNeeded where !open {
-                // Back from the optional join attempt leaves this row ready to retry.
             } catch let unavailable as CloudScreens.Unavailable {
                 CloudServerAccessViewController.replace(self, context: context, account: account, unavailable: unavailable)
             } catch {

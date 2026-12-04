@@ -70,15 +70,14 @@ final class HappyCloudUITests: XCTestCase {
         throw XCTSkip("creating a server is desktop's alone; phones show Create your own off")
     }
 
-    /// Joins `server` from Join a server's list, then its row's Open opens it.
+    /// Opens `server` from the servers' list: its row's one Open joins,
+    /// signs in and goes in, whether or not it was here already.
     private func open(server: String, login: String) {
         let join = element("cloud-server-\(server)")
         let open = element("cloud-open-\(server)")
         require(join.waitForExistence(timeout: 30) || open.exists, "@\(server) isn't among \(login)'s servers")
         capture("05-servers")
-        if join.exists { join.tap() }
-        require(open.waitForExistence(timeout: 90), "@\(server) never joined")
-        open.tap()
+        (join.exists ? join : open).tap()
     }
 
     /// From home or Start, through Connect to Happy Cloud (Start's own Use

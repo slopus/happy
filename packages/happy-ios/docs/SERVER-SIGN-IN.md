@@ -231,12 +231,14 @@ split contract (v1, frozen 2026-11-15).
 - **Join a server** (`CloudServersViewController`): "Your account is
   already on these servers. Join as many as you like." Each of the
   account's servers (`GET /v1/servers`) is a row with its picture, its
-  `displayName` (its node name) over `@name`, and Join, which signs this
-  phone in to it as Connecting does but stays on the list; once in, the row
-  says Joined with a check (as it does for a server already on the phone).
-  Joins run one after another, Back is held while one runs, and Continue
-  appears once one is in and opens the last joined. Under the list, a
-  quiet link: Bootstrap a new one. An account with no server opens on
+  `displayName` (its node name) over `@name`, and one Open (Steve,
+  2026-12-03): a single tap joins it if it must, signs this phone in to it
+  as Connecting does, asks its access (The waitlist, below) and goes into
+  it, asking a profile first where the server wants one; there is no Join
+  and no Join → Open in between. Back is held while it runs. Under the
+  list, Scan QR code (the app's scanner, any code to its own flow, an
+  invite over the list; its ⋯ takes a pasted link), then Bootstrap a new
+  one. An account with no server opens on
   Bootstrap a server instead. There is no join with a code: an invite is a
   private link, which opens on a screen of its own (Invite links, below);
   one may also be accepted elsewhere, so the list loads again whenever the
@@ -465,8 +467,6 @@ split contract (v1, frozen 2026-11-15).
     Dismissing it does not unlock a required step or remove Retry.
   - Neutral helper text may be inline. The Your servers title and account
     are near the top without a hero; rows use the remaining scroll space.
-    Join changes that row's button to Open without moving its row or
-    section, resetting scroll, or opening the server.
   - A step that types (email, code, test account, Bootstrap, Join with an
     invite, Your name) is pushed with its keyboard (`KeyboardPush`): the
     push and the keyboard start together, and the step follows the

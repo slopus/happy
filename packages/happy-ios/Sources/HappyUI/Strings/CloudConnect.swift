@@ -42,7 +42,7 @@ extension Strings {
         /// Your servers, desktop's: the ones in the app, then the ones the
         /// account can join; creating one is desktop's alone for now.
         static let serversTitle = "Your servers"
-        static let serversMessage = "Open a server or join one your account is on."
+        static let serversMessage = "Open any server your account is on."
         static let serversEmpty = "Your account isn’t on a server yet. Scan the invite from your team to join one."
         /// The list's way to an invite on the phone: its code scanned, or
         /// its link pasted.
@@ -56,7 +56,6 @@ extension Strings {
         static func openServer(_ name: String) -> String { "Open \(name)" }
         static let join = "Join"
         static let joined = "Joined"
-        static func joinServer(_ name: String) -> String { "Join \(name)" }
         static let createOwn = "Create your own"
 
         /// Creating a server, desktop's step 0.

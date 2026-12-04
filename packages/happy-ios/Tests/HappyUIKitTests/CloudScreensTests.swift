@@ -746,7 +746,12 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(screen.titleLabel.frame, title)
     }
 
-    func testJoinUpdatesTheSameScrolledRowAndOnlyOpenNavigates() async throws {
+    /// One tap: every server's button says Open, joined or not, and a
+    /// single tap signs in as this account, asks the server whether the
+    /// account may use it (`GET /v0/server/access`; a server from before the
+    /// waitlist answers 404, active) and opens it. No Join, no Join → Open
+    /// in between; a second tap while it runs sends nothing more.
+    func testOneOpenJoinsAsksAndOpens() async throws {
         let origin = HappyCloud.server(named: "acme")
         let path = "POST /v1/servers/acme/token"
         let http = CloudHTTP()
@@ -763,34 +768,28 @@ final class CloudScreensTests: XCTestCase {
         show(navigation)
         await settle { Self.find("cloud-server-acme", in: screen.view) != nil }
         let button = try XCTUnwrap(Self.find("cloud-server-acme", in: screen.view) as? RoundButton)
-        let row = try XCTUnwrap(button.superview)
-        screen.view.layoutIfNeeded()
-        screen.scroll.contentOffset.y = 300
-        let before = row.convert(row.bounds, to: screen.view)
-        let section = screen.joinHeader.frame
-        let offset = screen.scroll.contentOffset
+        XCTAssertEqual(button.title, "Open")
+        for id in ["cloud-server-server-1", "cloud-server-server-10"] {
+            XCTAssertEqual((Self.find(id, in: screen.view) as? RoundButton)?.title, "Open", id)
+        }
+        let connections = screen.context.account.agentConnections
         button.tapped()
         button.tapped()
         await settle { await http.requests.contains { $0.url.path == "/v1/servers/acme/token" } }
-        await http.release(path)
-        await settle { Self.find("cloud-open-acme", in: screen.view) != nil }
-        screen.view.layoutIfNeeded()
-        XCTAssertIdentical(Self.find("cloud-open-acme", in: screen.view), button)
-        XCTAssertEqual(row.convert(row.bounds, to: screen.view), before)
-        XCTAssertEqual(screen.joinHeader.frame, section)
-        XCTAssertTrue(screen.inAppHeader.isHidden, "the joined row's section does not change")
-        XCTAssertEqual(screen.scroll.contentOffset, offset)
-        XCTAssertIdentical(navigation.topViewController, screen)
-        let connections = screen.context.account.agentConnections
         XCTAssertNil(connections.activeID)
-        let calls = await http.requests.filter { $0.url.path == "/v1/servers/acme/token" }.count
-        XCTAssertEqual(calls, 1, "a repeated Join while pending doesn't send a second request")
-        button.tapped()
+        await http.release(path)
         await settle { connections.activeID != nil }
-        XCTAssertNotNil(connections.activeID, "Open activates the saved connection")
+        XCTAssertNotNil(connections.activeID, "one Open didn't open the server")
+        let asked = await http.requests.filter { $0.url.path == "/v0/server/access" }.count
+        XCTAssertEqual(asked, 1, "the server wasn't asked whether the account may use it")
+        let calls = await http.requests.filter { $0.url.path == "/v1/servers/acme/token" }.count
+        XCTAssertEqual(calls, 1, "a repeated Open while pending sent a second request")
+        XCTAssertEqual(button.title, "Open", "the button changed on the way")
     }
 
-    func testJoinThatNeedsAProfileReturnsToTheSameRowWithoutOpening() async throws {
+    /// Open on a server that wants a profile asks it, then opens the
+    /// server, all from the one tap.
+    func testOpenThatNeedsAProfileAsksItThenOpens() async throws {
         let origin = HappyCloud.server(named: "acme")
         let http = CloudHTTP()
         await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(token(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
@@ -806,9 +805,7 @@ final class CloudScreensTests: XCTestCase {
         show(navigation)
         await settle { Self.find("cloud-server-acme", in: screen.view) != nil }
         let button = try XCTUnwrap(Self.find("cloud-server-acme", in: screen.view) as? RoundButton)
-        screen.view.layoutIfNeeded()
-        screen.scroll.contentOffset.y = 240
-        let offset = screen.scroll.contentOffset
+        XCTAssertEqual(button.title, "Open")
         button.tapped()
         await settle { navigation.topViewController is CloudProfileViewController && navigation.transitionCoordinator == nil }
         let profile = try XCTUnwrap(navigation.topViewController as? CloudProfileViewController)
@@ -816,12 +813,8 @@ final class CloudScreensTests: XCTestCase {
         profile.edited()
         await http.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":"u1","methods":[]}"#)
         profile.primary.tapped()
-        await settle { Self.find("cloud-open-acme", in: screen.view) != nil && navigation.transitionCoordinator == nil }
-        XCTAssertIdentical(navigation.topViewController, screen)
-        XCTAssertIdentical(Self.find("cloud-open-acme", in: screen.view), button)
-        XCTAssertEqual(screen.scroll.contentOffset, offset)
-        XCTAssertTrue(screen.inAppHeader.isHidden)
-        XCTAssertNil(screen.context.account.agentConnections.activeID)
+        await settle { screen.context.account.agentConnections.activeID != nil }
+        XCTAssertNotNil(screen.context.account.agentConnections.activeID, "the profile saved, yet the server didn't open")
     }
 
     /// Back in the app after accepting an invite link in the browser: the
