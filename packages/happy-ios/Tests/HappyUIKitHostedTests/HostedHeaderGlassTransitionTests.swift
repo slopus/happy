@@ -81,9 +81,15 @@ final class HostedHeaderGlassTransitionTests: XCTestCase {
         sidebar.apply(Self.rows)
         await sidebar.settle()
         try await Task.sleep(for: .milliseconds(300))
-        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItems?.last)
-        XCTAssertEqual(switcher.customView?.accessibilityIdentifier, "account-switcher")
-        XCTAssertFalse(switcher.hidesSharedBackground, "the switcher hides the bar's glass")
+        // An iPhone's switcher is the title, on its own glass as the chat's
+        // is; an item elsewhere, on the bar's.
+        if let title = home.navigationItem.titleView {
+            XCTAssertEqual(title.accessibilityIdentifier, "account-switcher")
+        } else {
+            let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItems?.last)
+            XCTAssertEqual(switcher.customView?.accessibilityIdentifier, "account-switcher")
+            XCTAssertFalse(switcher.hidesSharedBackground, "the switcher hides the bar's glass")
+        }
         XCTAssertEqual(Self.ownGlass(in: navigation.navigationBar, items: [home.navigationItem]), [], "at rest on home")
 
         // The push, as a tap on the row makes it.

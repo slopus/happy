@@ -113,4 +113,14 @@ final class AccountSwitcherLayoutTests: XCTestCase {
         XCTAssertTrue(HomeSearchPresentationLayout.shouldDismiss(distance: 30, velocity: 800))
         XCTAssertFalse(HomeSearchPresentationLayout.shouldDismiss(distance: 10, velocity: 800))
     }
+
+    /// Centred as the bar's title: the wider side decides the room on both.
+    func testTheCentredSwitcherKeepsClearOfTheWiderSide() {
+        // ☰ at the left, the call at the right, on an iPhone 17 Pro.
+        XCTAssertEqual(AccountSwitcherLayout.centredWidth(barWidth: 402, safeArea: .zero, leadingItems: 1, trailingItems: 1), 402 - 2 * 80 - 8)
+        // No call (a reader): ☰ alone still holds the left.
+        XCTAssertEqual(AccountSwitcherLayout.centredWidth(barWidth: 402, safeArea: .zero, leadingItems: 1, trailingItems: 0), 402 - 2 * 80 - 8)
+        XCTAssertEqual(AccountSwitcherLayout.centredWidth(barWidth: 390, safeArea: .zero, leadingItems: 1, trailingItems: 2), 390 - 2 * 128 - 8)
+        XCTAssertEqual(AccountSwitcherLayout.centredWidth(barWidth: 100, safeArea: .zero, leadingItems: 1, trailingItems: 1), 0)
+    }
 }

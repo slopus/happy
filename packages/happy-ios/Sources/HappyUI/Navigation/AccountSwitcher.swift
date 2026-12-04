@@ -3,9 +3,9 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Home's left bar item, after ☰ on a phone's agent home and alone there
-/// otherwise: the active account's picture and name on one line, and a
-/// chevron. A tap opens the native menu: every account and agent
+/// Home's switcher: the bar's title, centred, on an iPhone's agent home
+/// (`isTitle`, ☰ at the left), and the left bar item otherwise: the active
+/// account's picture and name on one line, and a chevron. A tap opens the native menu: every account and agent
 /// connection (the active one ticked; another switches to it), then
 /// Connect (`AccountAdding.connect`: Self Hosted or Happy Cloud). Adding or
 /// a failed switch leaves the active account as it was.
@@ -74,6 +74,20 @@ final class AccountSwitcher: NSObject {
     /// screen places it once and it keeps itself up to date.
     var barItem: UIBarButtonItem { item }
 
+    /// The face is the bar's title (`view` as `navigationItem.titleView`),
+    /// which the bar centres, rather than `barItem`. A title has none of
+    /// the bar's glass round it, so the face draws its own, as a chat's
+    /// title does; it is in no item, so the bar crossfades it whole as a
+    /// chat is pushed.
+    var isTitle = false {
+        didSet {
+            guard isTitle != oldValue else { return }
+            button.ownsGlass = isTitle
+            if !isTitle { item.customView = button }
+            layout()
+        }
+    }
+
     /// The face itself, for a place outside a bar (the drawer's header).
     var view: UIButton { button }
 
@@ -110,7 +124,7 @@ final class AccountSwitcher: NSObject {
         button.liveSeed = ProfilePictures.liveSeed(active, context: context)
         describe()
         button.frame.size = button.sizeThatFits(.zero)
-        item.customView = button
+        if !isTitle { item.customView = button }
         layout()
     }
 
@@ -149,6 +163,15 @@ final class AccountSwitcher: NSObject {
 
     func layout() {
         guard let controller, let navigation = controller.navigationController else { return }
+        if isTitle {
+            button.maximumWidth = AccountSwitcherLayout.centredWidth(
+                barWidth: navigation.navigationBar.bounds.width,
+                safeArea: LayoutInsets(navigation.navigationBar.safeAreaInsets),
+                leadingItems: controller.navigationItem.leftBarButtonItems?.count ?? 0,
+                trailingItems: controller.navigationItem.rightBarButtonItems?.count ?? 0
+            )
+            return
+        }
         button.maximumWidth = AccountSwitcherLayout.availableWidth(
             barWidth: navigation.navigationBar.bounds.width,
             safeArea: LayoutInsets(navigation.navigationBar.safeAreaInsets),
@@ -320,6 +343,24 @@ final class AccountSwitcherButton: UIButton {
     /// The words last shown, kept while they fade away.
     private var lastStatus: String?
 
+    /// Its own glass capsule round it, as the bar's title: the bar's
+    /// buttons' glass, 4 out on every side, as the bar draws round an item.
+    var ownsGlass = false {
+        didSet {
+            guard ownsGlass != oldValue else { return }
+            glass?.removeFromSuperview()
+            glass = nil
+            if ownsGlass {
+                let capsule = GlassCapsuleView(tinted: false)
+                capsule.isUserInteractionEnabled = false
+                insertSubview(capsule, at: 0)
+                glass = capsule
+            }
+            setNeedsLayout()
+        }
+    }
+    private var glass: GlassCapsuleView?
+
     var maximumWidth: CGFloat = .greatestFiniteMagnitude {
         didSet {
             guard maximumWidth != oldValue else { return }
@@ -382,6 +423,8 @@ final class AccountSwitcherButton: UIButton {
     override func layoutSubviews() {
         super.layoutSubviews()
         let layout = measured(maxWidth: bounds.width)
+        let outset = AccountSwitcherLayout.Metrics.barGlassOutset
+        glass?.frame = bounds.insetBy(dx: -outset, dy: -outset)
         pictureView.setLayoutFrame(layout.picture)
         // The lanes are the button's bounds, placed by bounds and centre so
         // a slide's transform leaves their frames alone.

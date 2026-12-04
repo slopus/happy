@@ -693,7 +693,7 @@ final class HostedComposeTests: XCTestCase {
         let field = home.search.bar.searchTextField
         let toolbarFrame = field.convert(field.bounds, to: window)
         XCTAssertGreaterThan(toolbarFrame.minY, window.bounds.midY)
-        let selector = try XCTUnwrap(home.navigationItem.leftBarButtonItems?.last?.customView as? AccountSwitcherButton)
+        let selector = try XCTUnwrap(home.navigationItem.accountSwitcher)
         let name = try XCTUnwrap(Self.subview(StyledLabel.self, in: selector))
         XCTAssertEqual(name.string, "Personal MacBook Pro")
         XCTAssertEqual(name.numberOfLines, 1)

@@ -71,6 +71,17 @@ public struct AccountSwitcherLayout: Equatable, Sendable {
         return max(0, barWidth - safeArea.left - safeArea.right - 32 - actions - 2 * Metrics.barGlassOutset)
     }
 
+    /// Space for the switcher as the bar's title, centred (an iPhone's
+    /// agent home): as far in from either edge as the wider side's buttons
+    /// reach, each side's 16 margin, 48 a button and 16 clear of it (with
+    /// less the bar moved a long status off the middle), less the glass
+    /// round the switcher.
+    public static func centredWidth(barWidth: CGFloat, safeArea: LayoutInsets, leadingItems: Int, trailingItems: Int) -> CGFloat {
+        func side(_ items: Int) -> CGFloat { 16 + (items > 0 ? CGFloat(items) * 48 + 16 : 0) }
+        let inset = max(side(leadingItems), side(trailingItems))
+        return max(0, barWidth - safeArea.left - safeArea.right - 2 * inset - 2 * Metrics.barGlassOutset)
+    }
+
     /// Sizes are single-line measurements; `maxWidth` is the room for the
     /// whole switcher.
     public init(title: CGSize, status: Status? = nil, showing: Showing = .title, chevron: CGSize, maxWidth: CGFloat = .greatestFiniteMagnitude) {

@@ -152,12 +152,13 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         let homeList = try XCTUnwrap(Self.subview(SidebarList.self, in: rig.home.view))
         try await wait("home's bots and tasks") { self.drawn(homeList).contains("task:notes") }
         XCTAssertEqual(drawn(homeList), ["bot:happy", "direct:bots", "bot:research", "direct:tasks", "task:ship", "task:notes"])
-        // ☰ opens the drawer and the face after it the accounts' menu, which
-        // switches; the call is the bar's one other button, no settings.
+        // ☰ at the left opens the drawer and the face, the bar's title,
+        // the accounts' menu, which switches; the call is the bar's one
+        // other button, no settings.
         let left = rig.home.navigationItem.leftBarButtonItems ?? []
-        XCTAssertEqual(left.map { $0.customView?.accessibilityIdentifier ?? $0.accessibilityIdentifier }, ["drawer-menu", "account-switcher"])
+        XCTAssertEqual(left.map { $0.customView?.accessibilityIdentifier ?? $0.accessibilityIdentifier }, ["drawer-menu"])
         XCTAssertEqual(left.first?.accessibilityLabel, Strings.Drawer.open)
-        let face = try XCTUnwrap(left.last?.customView as? AccountSwitcherButton)
+        let face = try XCTUnwrap(rig.home.navigationItem.titleView as? AccountSwitcherButton)
         XCTAssertEqual(face.accessibilityLabel, Strings.AccountSwitcher.switcher)
         XCTAssertTrue(face.showsMenuAsPrimaryAction)
         XCTAssertNotNil(face.menu)
