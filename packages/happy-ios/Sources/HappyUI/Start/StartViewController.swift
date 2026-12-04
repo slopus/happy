@@ -167,10 +167,8 @@ final class StartViewController: UIViewController {
         super.viewDidLayoutSubviews()
         let bounds = view.bounds
         let safeArea = LayoutInsets(view.safeAreaInsets)
-        let layout = StartLayout(size: bounds.size, safeArea: safeArea, button: start.layout(width: StartLayout.Metrics.buttonMinWidth).size,
-                                 cloud: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
-                                 separator: or.measurable.size(fitting: .greatestFiniteMagnitude),
-                                 slides: gallery.slides, dots: gallery.dotsSize, toggle: toggle.sizeThatFits(.zero).height)
+        let layout = Self.layout(size: bounds.size, safeArea: safeArea, start: start, scan: scan, or: or, toggle: toggle,
+                                 slides: gallery.slides, dots: gallery.dotsSize)
         scroll.frame = bounds
         scroll.contentSize = CGSize(width: bounds.width, height: view.safeAreaInsets.top + layout.contentHeight + view.safeAreaInsets.bottom)
         gallery.setLayoutFrame(layout.gallery)
@@ -181,6 +179,44 @@ final class StartViewController: UIViewController {
         scan.setLayoutFrame(layout.cloud)
         more.frame = layout.more
         close.frame = layout.close
+    }
+
+    private static func layout(size: CGSize, safeArea: LayoutInsets, start: RoundButton, scan: RoundButton, or: StyledLabel, toggle: ConnectToggle,
+                               slides: [StartLayout.Slide], dots: CGSize) -> StartLayout {
+        StartLayout(size: size, safeArea: safeArea, button: start.layout(width: StartLayout.Metrics.buttonMinWidth).size,
+                    cloud: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
+                    separator: or.measurable.size(fitting: .greatestFiniteMagnitude),
+                    slides: slides, dots: dots, toggle: toggle.sizeThatFits(.zero).height)
+    }
+
+    /// The first screen's pieces, measured and never shown, for the next
+    /// screen to line up with it (Happy Cloud's welcome). Installed hidden,
+    /// so they measure at the person's text size.
+    @MainActor
+    final class Reference {
+        private let slides = StartGalleryView.Measure()
+        private let toggle = ConnectToggle(titles: [Strings.Start.toggleSelfHosted, Strings.Start.toggleCloud], identifiers: ["", ""],
+                                           tags: [nil, Strings.Start.cloudTag])
+        private let start = RoundButton(title: Strings.Start.cloudAction)
+        private let scan = RoundButton(title: Strings.Onboarding.scanButton)
+        private let or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
+
+        init() { or.string = Strings.Start.or }
+
+        func install(in view: UIView) {
+            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) + [toggle, start, scan, or] as [UIView] {
+                piece.isHidden = true
+                piece.isAccessibilityElement = false
+                piece.accessibilityElementsHidden = true
+                view.addSubview(piece)
+            }
+        }
+
+        /// The first screen's layout in a window this big.
+        func layout(size: CGSize, safeArea: LayoutInsets) -> StartLayout {
+            StartViewController.layout(size: size, safeArea: safeArea, start: start, scan: scan, or: or, toggle: toggle,
+                                       slides: slides.slides, dots: slides.dotsSize)
+        }
     }
 
     private func title(for way: Way) -> String {

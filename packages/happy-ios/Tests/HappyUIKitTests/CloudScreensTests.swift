@@ -403,12 +403,14 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertNil(Self.find("cloud-connect", in: welcome.view), "no Other Ways to Sign In")
     }
 
-    /// The pills look alike, none standing out, in light and dark: the
-    /// page's border, the words 17 semibold, the marks in one column 12
-    /// before words that start together, a little left of the middle.
-    /// Apple's keeps to Apple's rules in the same column: white with black
-    /// ink on both, pressed too, and Apple's logo file as tall as the
-    /// button, centred on the column.
+    /// The pills are the first screen's two styles, in light and dark: no
+    /// border, round ends, the words 17 semibold as Start's, the marks in
+    /// one column 12 before words that start together, a little left of
+    /// the middle. Apple's is Start's fill and keeps to Apple's rules in the
+    /// same column: black with white ink and the White logo file on the
+    /// light sky, white with black ink and the Black file on the dark, the
+    /// file as tall as the button, centred on the column. The other three
+    /// are Scan QR code's regular glass with the gradient's ink.
     func testTheSignInButtonsAreOneSetWithTheirMarksInAColumn() throws {
         for style in [UIUserInterfaceStyle.light, .dark] {
             let welcome = CloudWelcomeViewController(context: context())
@@ -419,9 +421,9 @@ final class CloudScreensTests: XCTestCase {
             let traits = welcome.traitCollection
             for button in [welcome.appleButton, welcome.google, welcome.github, welcome.email] {
                 let name = "\(button.label.string), \(style == .dark ? "dark" : "light")"
-                XCTAssertEqual(button.layer.borderColor, UIColor(Palette.cloudPillLine).resolvedColor(with: traits).cgColor, name)
-                XCTAssertEqual(button.layer.borderWidth, 1, name)
+                XCTAssertEqual(button.layer.borderWidth, 0, name)
                 XCTAssertEqual(button.layer.cornerRadius, 25, name)
+                XCTAssertEqual(button.label.renderedStyle.face, TextStyles.roundButton(.large, display: .filled).face, "\(name): Start's words")
                 let column = CGRect(x: button.bounds.width / 2 - 102, y: 15, width: 20, height: 20)
                 if button.provider != .apple { XCTAssertEqual(button.mark.frame, column, name) }
                 XCTAssertEqual(button.spinner.frame, column, name)
@@ -436,17 +438,20 @@ final class CloudScreensTests: XCTestCase {
                 color?.resolvedColor(with: traits).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
                 return [red, green, blue, alpha]
             }
-            XCTAssertEqual(rgb(apple.backgroundColor), [1, 1, 1, 1])
-            XCTAssertEqual(rgb(UIColor(apple.label.color)), [0, 0, 0, 1])
-            XCTAssertEqual(rgb(apple.spinner.color), [0, 0, 0, 1])
+            let dark = style == .dark
+            let fill: [CGFloat] = dark ? [1, 1, 1, 1] : [0, 0, 0, 1]
+            let ink: [CGFloat] = dark ? [0, 0, 0, 1] : [1, 1, 1, 1]
+            XCTAssertEqual(rgb(apple.backgroundColor), fill)
+            XCTAssertEqual(rgb(UIColor(apple.label.color)), ink)
+            XCTAssertEqual(rgb(apple.spinner.color), ink)
             apple.isHighlighted = true
-            XCTAssertEqual(rgb(apple.backgroundColor), [1, 1, 1, 1], "pressed, still white")
             XCTAssertEqual(apple.transform, CGAffineTransform(scaleX: 0.99, y: 0.99))
             apple.isHighlighted = false
             let logo = try XCTUnwrap((apple.mark as? UIImageView)?.image, "Apple's logo file")
             XCTAssertFalse(logo.isSymbolImage)
-            XCTAssertEqual(logo.pngData(), UIImage.happy("SignInWithAppleLogo")?.pngData())
-            XCTAssertEqual(logo.size, CloudProviderButtonLayout.Metrics.appleLogoFile, "Logo - SIWA - Left-aligned - Black - Medium, 31 by 44")
+            let file = dark ? "SignInWithAppleLogo" : "SignInWithAppleLogoWhite"
+            XCTAssertEqual(logo.pngData(), UIImage.happy(file)?.pngData(), file)
+            XCTAssertEqual(logo.size, CloudProviderButtonLayout.Metrics.appleLogoFile, "Logo - SIWA - Left-aligned - Medium, 31 by 44")
             XCTAssertEqual(apple.mark.frame.height, 50)
             XCTAssertEqual(apple.mark.frame.minY, 0)
             XCTAssertEqual(apple.mark.frame.width / 50, 31 / 44, accuracy: 0.01, "uncropped, in its own proportions")
@@ -455,7 +460,10 @@ final class CloudScreensTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(apple.bounds.width - apple.label.frame.maxX, apple.bounds.width * 0.08, "Apple's 8% after its words")
             for button in [welcome.google, welcome.github, welcome.email] {
                 let name = "\(button.label.string), \(style == .dark ? "dark" : "light")"
-                XCTAssertEqual(button.backgroundColor, UIColor(Palette.cloudPill).resolvedColor(with: traits), name)
+                XCTAssertEqual(button.backgroundColor, .clear, name)
+                let glass = try XCTUnwrap(button.subviews.compactMap { $0 as? UIVisualEffectView }.first, "\(name): Scan QR code's glass")
+                XCTAssertTrue(glass.effect is UIGlassEffect, name)
+                XCTAssertEqual(glass.frame, button.bounds, name)
                 XCTAssertEqual(button.label.color, Palette.startText, name)
                 XCTAssertEqual(button.spinner.color, UIColor(Palette.startText).resolvedColor(with: traits), name)
             }

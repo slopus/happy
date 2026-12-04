@@ -121,6 +121,13 @@ split contract (v1, frozen 2026-11-15).
   its place, moving on every 12 s, and Continue where Start is. Continue
   signs in, or, while the account's session lasts, goes straight to Join a
   server. Opened again after the session ended, a top toast says so.
+  The sign-in buttons are the first screen's button group, measured off
+  it (`StartViewController.Reference`): the same 280-wide column, 50 tall,
+  12 apart, the last (Continue with email) exactly where Scan QR code is,
+  and the slides where the first screen's are, so turning from one to the
+  other only the words change. The last sign-in's row (Forget) takes the
+  toggle's place, 16 over Apple's. On an iPad, both columns stay 280 and
+  centred, portrait and landscape.
 - **Sign in** (`CloudSignInViewController`, `CloudAccount`): "Sign in or
   create your Happy Cloud account.", with four buttons, all native to the
   app (Apple, Google, GitHub, then email); there is no other way and no
@@ -132,7 +139,9 @@ split contract (v1, frozen 2026-11-15).
   (`invalid_token`: expired, already used) is a failed sign-in, said as the
   API words it.
   - *Sign in with Apple* (`CloudApple`): the Apple logo and "Sign in
-    with Apple" on the same pill as the other three (`CloudProviderButton`).
+    with Apple" filled black (white in dark mode) like Start, Apple's
+    own logo files; the other three are Scan QR code's regular glass, all
+    in Start's label face (`CloudProviderButton`).
     `ASAuthorizationAppleIDProvider` asking for the name and email, its
     `nonce` the SHA-256 of a fresh random one. `POST /v2/auth/native` gets
     `provider` `apple`, the identity token, the raw nonce, the
@@ -157,7 +166,7 @@ split contract (v1, frozen 2026-11-15).
   - *Continue with email* (`CloudEmailViewController`,
     `CloudEmailCodeViewController`, `Screens/CloudEmailSignInScreen.swift`):
     a one-time code by email (WorkOS Magic Auth behind the accounts
-    service), with no browser, a filled button 12 under GitHub's, as wide.
+    service), with no browser, a glass button 12 under GitHub's, as wide.
     Two steps, each on the gradient like the rest:
     1. *Sign in with email*: the address (`.emailAddress`), then Send code,
        `POST /v2/auth/email/start` `{ email }`, answered `202 {}`.

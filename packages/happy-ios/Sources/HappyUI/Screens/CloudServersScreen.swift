@@ -489,12 +489,14 @@ class CloudFullscreenViewController: UIViewController {
 
 /// Happy Cloud's welcome, desktop's (`CLOUD_SLIDES` in a `WelcomeScreen`),
 /// with the sign-in in its action's place: its slides in the first screen's
-/// gallery, at the first screen's place, Sign in with Apple where Start is,
-/// Continue with Google under it, and Sign in with GitHub under them in
-/// the room a second action under Start would have (`CloudWelcomeLayout`).
+/// gallery, their top where the first screen's slides' is, Sign in with
+/// Apple where Start is, Continue with Google under it, and Sign in with
+/// GitHub and Continue with email under them, the last where the first
+/// screen's Scan QR code is (`CloudWelcomeLayout`); the last sign-in's
+/// email over them, where the first screen's toggle is.
 ///
-/// The four are one set of pills (`CloudProviderButton`), the accounts
-/// service's sign-in page's, their marks in one column. From a tap on
+/// The four are one set of pills (`CloudProviderButton`) in the first
+/// screen's two styles, their marks in one column. From a tap on
 /// Apple's, Google's or GitHub's until that sign-in ends, its pill spins
 /// and all four are off (`signingIn`): through the provider's sheet and
 /// the accounts service, and on success until the next screen has taken
@@ -535,6 +537,9 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     let forget = RoundButton(title: Strings.CloudConnect.forget, size: .normal, display: .inverted)
     /// Where the label is kept; the tests' own.
     var defaults = UserDefaults.standard
+    /// The first screen, measured and never shown, so the slides line up
+    /// with its slides (`StartViewController.Reference`).
+    private let reference = StartViewController.Reference()
     private var taps = CloudLogoTaps()
     private var browser: ASWebAuthenticationSession?
     private var apple: CloudApple?
@@ -588,6 +593,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         CloudStageViewController.quiet(forget)
         forget.onTap = { [weak self] in self?.forgetLast() }
         for subview in [gallery, appleButton, google, github, email, lastUsed, rememberedEmail, forget] as [UIView] { scroll.addSubview(subview) }
+        reference.install(in: view)
         showLast()
     }
 
@@ -676,7 +682,8 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             tertiary: email.sizeThatFits(.zero),
             remembered: rememberedRoom,
             slides: gallery.slides,
-            dots: gallery.dotsSize
+            dots: gallery.dotsSize,
+            startGallery: reference.layout(size: view.bounds.size, safeArea: LayoutInsets(insets)).gallery.minY
         )
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: view.bounds.width, height: insets.top + layout.start.contentHeight + insets.bottom)
@@ -1379,17 +1386,18 @@ enum CloudGoogle {
     static func handle(_ url: URL) -> Bool { GIDSignIn.sharedInstance.handle(url) }
 }
 
-/// One of the welcome's four sign-in buttons, the accounts service's
-/// pill (`choose` in happy-accounts' pages.rs): `Palette.cloudPill` with a
-/// 1 border, the provider's mark, then its words in the gradient's ink,
-/// laid out by `CloudProviderButtonLayout` so the four marks stand in one
-/// column.
+/// One of the welcome's four sign-in buttons, in the first screen's two
+/// styles (Steve, 2026-12-03): Sign in with Apple filled as Start is, the
+/// other three in regular glass as Scan QR code is, all 50 tall with round
+/// ends and Start's words; the provider's mark, then its words, laid out
+/// by `CloudProviderButtonLayout` so the four marks stand in one column.
 ///
 /// Sign in with Apple's keeps to Apple's rules for a custom button (Human
-/// Interface Guidelines, Sign in with Apple): white with black ink on
-/// both skies (`Palette.cloudApple*`), Apple's own logo file, as tall as
-/// the button and centred on the marks' column, its words the others',
-/// at least 8% clear at the end.
+/// Interface Guidelines, Sign in with Apple): black with white ink on the
+/// light sky and white with black ink on the dark (`Palette.cloudApple*`),
+/// Start's own two, with Apple's logo file for that fill (the White file
+/// on black, the Black on white), as tall as the button and centred on
+/// the marks' column, its words the others', at least 8% clear at the end.
 ///
 /// While its sign-in runs (`isBusy`) a spinner in the ink takes the
 /// mark's place; nothing else moves.
@@ -1401,8 +1409,9 @@ final class CloudProviderButton: UIControl {
     let mark: UIView
     let spinner = UIActivityIndicatorView(style: .medium)
     var onTap: (() -> Void)?
+    /// The other three's regular glass, Scan QR code's.
+    private let glass: UIVisualEffectView?
 
-    private var fill: ColorToken { provider == .apple ? Palette.cloudApplePill : Palette.cloudPill }
     private var ink: ColorToken { provider == .apple ? Palette.cloudAppleInk : Palette.startText }
 
     init(_ provider: CloudSignInProvider, title: String, identifier: String) {
@@ -1413,18 +1422,23 @@ final class CloudProviderButton: UIControl {
             // "Logo - SIWA - Left-aligned - Black - Medium.pdf", unaltered,
             // from Apple Design Resources:
             // https://devimages-cdn.apple.com/design/resources/download/Logo-Sign-in-with-Apple.dmg
-            mark = UIImageView(image: .happy("SignInWithAppleLogo"))
+            // and its White twin, the same file with its two fills swapped.
+            mark = UIImageView()
         }
         label = StyledLabel(style: TextStyles.cloudProviderButton, color: provider == .apple ? Palette.cloudAppleInk : Palette.startText, lines: 1)
+        glass = provider == .apple ? nil : UIVisualEffectView(effect: UIGlassEffect(style: .regular))
         super.init(frame: .zero)
         accessibilityIdentifier = identifier
         isAccessibilityElement = true
         accessibilityLabel = title
         accessibilityTraits = .button
-        layer.borderWidth = 1
         layer.cornerCurve = .continuous
-        // The logo file's own white padding stays inside the round ends.
+        // The logo file's own padding, in the fill's colour, stays inside the round ends.
         clipsToBounds = provider == .apple
+        if let glass {
+            glass.isUserInteractionEnabled = false
+            addSubview(glass)
+        }
         label.string = title
         spinner.hidesWhenStopped = true
         for view in [mark, label, spinner] as [UIView] {
@@ -1453,7 +1467,7 @@ final class CloudProviderButton: UIControl {
     }
 
     /// Off while any sign-in runs: its mark and words half seen, but for
-    /// the one running; the pill itself stays as it is (Apple's white).
+    /// the one running; the pill itself stays as it is (Apple's fill).
     override var isEnabled: Bool { didSet { applyEnabled() } }
 
     private func applyEnabled() {
@@ -1461,8 +1475,8 @@ final class CloudProviderButton: UIControl {
         accessibilityTraits = isEnabled ? .button : [.button, .notEnabled]
     }
 
-    /// Pressed: the page's hover colours (Apple's keeps its white) and its
-    /// 0.99.
+    /// Pressed: Start's pressed fill for Apple's, the glass dimmed as Scan
+    /// QR code's is for the others, and the page's 0.99.
     override var isHighlighted: Bool {
         didSet {
             applyColors()
@@ -1471,8 +1485,13 @@ final class CloudProviderButton: UIControl {
     }
 
     private func applyColors() {
-        backgroundColor = UIColor(isHighlighted && provider != .apple ? Palette.cloudPillPressed : fill).resolvedColor(with: traitCollection)
-        layer.borderColor = UIColor(isHighlighted ? Palette.cloudPillLinePressed : Palette.cloudPillLine).resolvedColor(with: traitCollection).cgColor
+        if provider == .apple {
+            backgroundColor = UIColor(isHighlighted ? Palette.cloudApplePillPressed : Palette.cloudApplePill).resolvedColor(with: traitCollection)
+            (mark as? UIImageView)?.image = .happy(traitCollection.userInterfaceStyle == .dark ? "SignInWithAppleLogo" : "SignInWithAppleLogoWhite")
+        } else {
+            backgroundColor = .clear
+            glass?.alpha = isHighlighted ? 0.7 : 1
+        }
         spinner.color = UIColor(ink).resolvedColor(with: traitCollection)
     }
 
@@ -1485,6 +1504,10 @@ final class CloudProviderButton: UIControl {
     override func layoutSubviews() {
         super.layoutSubviews()
         layer.cornerRadius = bounds.height / 2
+        if let glass {
+            glass.frame = bounds
+            glass.cornerConfiguration = .corners(radius: .fixed(Double(bounds.height / 2)))
+        }
         let layout = CloudProviderButtonLayout(size: bounds.size, label: labelSize, endMargin: provider.endMargin)
         mark.setLayoutFrame(provider.mark == nil ? layout.logo : layout.mark)
         spinner.setLayoutFrame(layout.mark)
