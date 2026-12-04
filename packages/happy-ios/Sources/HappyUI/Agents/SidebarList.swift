@@ -878,6 +878,7 @@ final class SidebarList: UIView {
         if let move { onReorder?(move) }
         let target = self.view(for: carry.rowId).map { $0.convert($0.box, to: self) } ?? carry.box
         let picture = carry.picture
+        let liftedRows = carry.lifted
         UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
             picture.transform = .identity
             picture.center = CGPoint(x: target.midX, y: target.midY)
@@ -889,7 +890,7 @@ final class SidebarList: UIView {
             hideCarried()
             // What home sent meanwhile, with the move laid over it until home
             // has it too; else the rows as they were, the row put back.
-            let base = heldRows ?? carry.lifted
+            let base = heldRows ?? liftedRows
             heldRows = nil
             rows = move.map { SidebarReorder.moved(base, $0) } ?? base
             update()
