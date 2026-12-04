@@ -40,8 +40,9 @@ final class SidebarChromeLayoutTests: XCTestCase {
         XCTAssertEqual(layout.settings, CGRect(x: 16, y: 1265, width: 48, height: 48))
         XCTAssertEqual(layout.compose, CGRect(x: 184, y: 1265, width: 140, height: 48), "compose doesn't move")
         XCTAssertEqual(layout.microphone, CGRect(x: 128, y: 1265, width: 48, height: 48))
-        // Recording: settings' edge to 12 before the microphone.
-        XCTAssertEqual(layout.recording, CGRect(x: 16, y: 1265, width: 100, height: 48))
+        // Recording (option 1): settings' edge on past the microphone to
+        // compose's end.
+        XCTAssertEqual(layout.recording, CGRect(x: 16, y: 1265, width: 308, height: 48))
         XCTAssertEqual(layout.bar, CGRect(x: 16, y: 1265, width: 308, height: 48))
     }
 
@@ -52,7 +53,7 @@ final class SidebarChromeLayoutTests: XCTestCase {
         XCTAssertEqual(layout.settings, CGRect(x: 16, y: 587, width: 48, height: 48))
         XCTAssertEqual(layout.compose, CGRect(x: 194, y: 587, width: 130, height: 48))
         XCTAssertEqual(layout.microphone, CGRect(x: 138, y: 587, width: 48, height: 48))
-        XCTAssertEqual(layout.recording, CGRect(x: 16, y: 587, width: 110, height: 48))
+        XCTAssertEqual(layout.recording, CGRect(x: 16, y: 587, width: 308, height: 48))
     }
 
     /// A long title gives way to the microphone, never the other way.
@@ -62,7 +63,7 @@ final class SidebarChromeLayoutTests: XCTestCase {
         XCTAssertEqual(layout.compose, CGRect(x: 132, y: 1265, width: 192, height: 48))
         XCTAssertEqual(layout.microphone, CGRect(x: 76, y: 1265, width: 48, height: 48))
         XCTAssertEqual(layout.microphone.map { $0.minX - layout.settings.maxX }, 12)
-        XCTAssertEqual(layout.recording, CGRect(x: 16, y: 1265, width: 48, height: 48))
+        XCTAssertEqual(layout.recording, CGRect(x: 16, y: 1265, width: 308, height: 48))
     }
 
     /// No compose, no microphone: settings alone, as before.

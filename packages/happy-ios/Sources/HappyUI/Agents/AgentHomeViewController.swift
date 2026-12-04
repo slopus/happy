@@ -74,13 +74,15 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     }()
     /// The same microphone at the sidebar's foot, 8 before compose
     /// (`SidebarBottomBarLayout`): settings' glass grows into the bar, as
-    /// search's does in the toolbar, and a cancel's bin plays where the
+    /// search's does in the toolbar, on past the microphone to where
+    /// compose ends; the clock is before the microphone and "Slide to
+    /// cancel", then "Cancel", after it. A cancel's bin plays where the
     /// dot was.
     private lazy var sidebarRecord: RecordButton = {
         let button = RecordButton(style: .toolbar)
         button.bar = { [weak self] in
             guard let self, let frame = bottomBar.recordingFrame else { return nil }
-            return RecordBar(frame: bottomBar.convert(frame, to: nil), cornerRadius: frame.height / 2, ground: .host)
+            return RecordBar(frame: bottomBar.convert(frame, to: nil), cornerRadius: frame.height / 2, ground: .host, lane: .afterButton)
         }
         button.onRecording = { [weak self] recording in self?.bottomBar.setRecording(recording) }
         hear(button)
