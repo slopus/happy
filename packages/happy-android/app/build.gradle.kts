@@ -553,6 +553,7 @@ dependencies {
     implementation(libs.firebase.messaging)
     implementation(libs.coil.compose)
     implementation(libs.lottie.compose)
+    implementation(libs.ratex.android)
     implementation(libs.coil.network.okhttp)
     // Animated covers in Feed posts (AnimatedImageDecoder, API 28+), asked for per request.
     implementation(libs.coil.gif)

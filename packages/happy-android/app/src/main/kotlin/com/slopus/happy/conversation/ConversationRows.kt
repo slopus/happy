@@ -3,7 +3,7 @@ package com.slopus.happy.conversation
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.genui.GenUiActionResult
 import com.slopus.happy.chat.markdown.MarkdownBlock
-import com.slopus.happy.chat.markdown.parseMarkdown
+import com.slopus.happy.chat.markdown.parseMessageMarkdown
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
 import com.slopus.happy.pipelines.PipelineRunNotice
@@ -345,7 +345,7 @@ class ConversationRowBuilder(
     private fun live(key: String, text: String, markdown: Boolean): LiveText {
         val live = lives.getOrPut(key) {
             val prepare = typesetter?.let { t -> { content: LiveText.Content, md: Boolean -> t.live(key, content, md) } }
-            LiveText(text, if (markdown) parseMarkdown(text, hasPage) else emptyList(), now, prepare, hasPage).also { created ->
+            LiveText(text, if (markdown) parseMessageMarkdown(text, hasPage) else emptyList(), now, prepare, hasPage).also { created ->
                 // Its first words, too, are laid out before a row reads them.
                 prepare?.invoke(created.content.value, markdown)
             }
@@ -424,7 +424,7 @@ class ConversationRowBuilder(
             }
             if (sender != null && sender != agentId && sender != parentAgentId) {
                 val text = inboundText(message.text, sender).trim()
-                return listOf(ConversationRow.Collaborator("$id:from", sender, plain(text, references), parseMarkdown(resolved(text, references, false, here), hasPage)))
+                return listOf(ConversationRow.Collaborator("$id:from", sender, plain(text, references), parseMessageMarkdown(resolved(text, references, false, here), hasPage)))
             }
             // The agent that manages this one gives it its work: it reads as the person's lane.
             val fromManager = message.role == "agent" && sender != null && sender != agentId
@@ -437,7 +437,7 @@ class ConversationRowBuilder(
                 if (text.isEmpty() && pictures.isEmpty() && files.isEmpty()) return emptyList()
                 val delivery = if (message.status == "pending") Delivery.Pending else Delivery.Sent
                 // What it names reads as an agent's does (desktop's `messagePlainTextSegments`): a link under its live name.
-                val blocks = parseMarkdown(resolved(written, references, false, here), hasPage)
+                val blocks = parseMessageMarkdown(resolved(written, references, false, here), hasPage)
                 return listOf(ConversationRow.User("$id:user", id, text, blocks, pictures, delivery, message.createdAt, author = message.userId, files = files))
             }
             val rows = ArrayList<ConversationRow>()
@@ -449,7 +449,7 @@ class ConversationRowBuilder(
                     is Block.Text -> block.text.trim().takeIf { it.isNotEmpty() }?.let { text ->
                         val shown = resolved(text, references, growing != null, here)
                         val holder = growing?.invoke(key, shown, true)
-                        rows += ConversationRow.Text(key, plain(text, references), holder?.content?.value?.blocks ?: parseMarkdown(shown, hasPage), holder)
+                        rows += ConversationRow.Text(key, plain(text, references), holder?.content?.value?.blocks ?: parseMessageMarkdown(shown, hasPage), holder)
                     }
                     is Block.Reasoning -> block.text.trim().takeIf { it.isNotEmpty() }?.let {
                         rows += ConversationRow.Reasoning(key, it, streaming && index == message.content.lastIndex, growing?.invoke(key, it, false))
