@@ -337,10 +337,13 @@ final class HostedSidebarChromeTests: XCTestCase {
         XCTAssertEqual(microphone.accessibilityIdentifier, "record-button")
         XCTAssertEqual(frame(microphone, in: agentHome.view), try XCTUnwrap(layout.microphone).insetBy(dx: 5, dy: 5))
         XCTAssertEqual(frame(bar.compose, in: agentHome.view).minX - frame(microphone, in: agentHome.view).maxX, 8 + 5)
-        // Recording: settings and compose go, the bar takes settings' place.
+        // Recording: settings and compose go, and the bar runs from
+        // settings' edge on under the microphone to compose's end.
         bar.setRecording(true)
         XCTAssertTrue(bar.isRecording)
         XCTAssertEqual(bar.recordingFrame, layout.recording)
+        XCTAssertEqual(bar.recordingFrame?.minX, layout.settings.minX)
+        XCTAssertEqual(bar.recordingFrame?.maxX, layout.compose?.maxX)
         try await until("settings and compose gone") { bar.settings.alpha == 0 && bar.compose.alpha == 0 }
         bar.setRecording(false)
         try await until("back") { bar.settings.alpha == 1 && bar.compose.alpha == 1 }
