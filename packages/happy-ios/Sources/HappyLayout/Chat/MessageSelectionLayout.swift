@@ -117,11 +117,14 @@ public struct SelectionText: Equatable, Sendable {
         public var lead: String
         /// Copied between the piece before and this one.
         public var joiner: String
+        /// Source of an atomic rendered character, at its UTF-16 offset.
+        public var replacements: [Int: String]
 
-        public init(_ text: String, lead: String = "", joiner: String = "\n\n") {
+        public init(_ text: String, lead: String = "", joiner: String = "\n\n", replacements: [Int: String] = [:]) {
             self.text = text
             self.lead = lead
             self.joiner = joiner
+            self.replacements = replacements
         }
 
         /// Characters as the layouts count them.
@@ -173,7 +176,19 @@ public struct SelectionText: Equatable, Sendable {
             let piece = pieces[part.piece]
             if number > 0 { result += piece.joiner }
             if part.range.lowerBound == 0 { result += piece.lead }
-            result += (piece.text as NSString).substring(with: NSRange(location: part.range.lowerBound, length: part.range.count))
+            let selection = NSRange(location: part.range.lowerBound, length: part.range.count)
+            let words = (piece.text as NSString).substring(with: selection)
+            if piece.replacements.isEmpty {
+                result += words
+            } else {
+                let expanded = NSMutableString(string: words)
+                for offset in piece.replacements.keys.filter(part.range.contains).sorted(by: >) {
+                    if let source = piece.replacements[offset] {
+                        expanded.replaceCharacters(in: NSRange(location: offset - selection.location, length: 1), with: source)
+                    }
+                }
+                result += expanded as String
+            }
         }
         return result
     }
