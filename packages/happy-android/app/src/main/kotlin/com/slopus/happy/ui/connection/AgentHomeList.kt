@@ -72,6 +72,11 @@ import com.slopus.happy.R
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentFeedSection
+import com.slopus.happy.ui.messaging.ChannelHomeRow
+import com.slopus.happy.ui.messaging.DirectMessageHomeRow
+import com.slopus.happy.ui.messaging.MessagingAddHomeRow
+import com.slopus.happy.ui.messaging.MessagingRowActions
+import com.slopus.happy.ui.messaging.MessagingSectionTitle
 import com.slopus.happy.agent.AgentPictures
 import com.slopus.happy.agent.ConversationKind
 import com.slopus.happy.agent.FolderMark
@@ -399,6 +404,8 @@ fun LazyListScope.agentHomeRows(
     onOpenPipelines: () -> Unit = {},
     /** The pin groups' controls; null where the server keeps no pins, and the titles only fold nothing. */
     pins: PinControls? = null,
+    /** What the Channels and Direct messages rows do; null where there are none. */
+    messaging: MessagingRowActions? = null,
 ) {
     items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: (it as? AgentHomeItem.Header)?.row?.let { row -> row::class } ?: it::class }) { item ->
         val motion = if (reduceMotion) Modifier else Modifier.animateItem(
@@ -407,12 +414,20 @@ fun LazyListScope.agentHomeRows(
             fadeOutSpec = tween(140),
         )
         when (item) {
-            is AgentHomeItem.Gap -> Spacer(
-                motion
-                    .contentMaxWidth(LocalWindowLayout.current)
-                    .height(if (item.first) AgentHomeSpec.contentTop else AgentHomeSpec.cardGap)
-                    .testTag(AgentHomeTags.row(item.key)),
-            )
+            is AgentHomeItem.Gap -> if (item.section.titled) {
+                // Happy Messaging's sections are titled, as desktop's sidebar has them.
+                Column(motion.testTag(AgentHomeTags.row(item.key))) {
+                    Spacer(Modifier.contentMaxWidth(LocalWindowLayout.current).height(if (item.first) AgentHomeSpec.contentTop else AgentHomeSpec.cardGap))
+                    MessagingSectionTitle(item.section)
+                }
+            } else {
+                Spacer(
+                    motion
+                        .contentMaxWidth(LocalWindowLayout.current)
+                        .height(if (item.first) AgentHomeSpec.contentTop else AgentHomeSpec.cardGap)
+                        .testTag(AgentHomeTags.row(item.key)),
+                )
+            }
             is AgentHomeItem.Header -> when (val row = item.row) {
                 is AgentFeedRow.PinGroupHeader -> PinGroupHeaderRow(row, motion, pins)
                 else -> RecentHeadingRow(motion)
@@ -420,7 +435,7 @@ fun LazyListScope.agentHomeRows(
             // Drawn from what its line shows: a change to nothing on it composes nothing.
             is AgentHomeItem.Row -> AgentHomeCardRow(
                 item.drawn(), motion, selected != null && selected == item.row.panelKey(), AgentHomeTags.row(item.key),
-                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines,
+                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, messaging,
             )
         }
     }
@@ -444,6 +459,7 @@ internal fun AgentHomeCardRow(
     onOpenFeed: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenPipelines: () -> Unit = {},
+    messaging: MessagingRowActions? = null,
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
@@ -461,6 +477,9 @@ internal fun AgentHomeCardRow(
             AgentFeedRow.Pipelines -> PlaceRow(stringResource(R.string.pipelines_title), { PlaceMark(row) }, onOpenPipelines)
             is AgentFeedRow.Feed -> FeedPlaceRow(row.unread, onOpenFeed)
             is AgentFeedRow.Surface -> SurfaceRow(row) { onOpenSurface(row) }
+            is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging)
+            is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging)
+            is AgentFeedRow.MessagingAdd -> MessagingAddHomeRow(row, messaging)
             is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader, AgentFeedRow.RecentHeading -> Unit
         }
     }
@@ -529,6 +548,8 @@ internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {
     AgentFeedRow.Plugins -> MainPanelKey.PLUGINS
     AgentFeedRow.Pipelines -> MainPanelKey.PIPELINES
     is AgentFeedRow.Feed -> MainPanelKey.FEED
+    is AgentFeedRow.Channel -> MainPanelKey.channel(row.channelId)
+    is AgentFeedRow.DirectMessage -> MainPanelKey.channel(row.channelId)
     else -> null
 }
 
@@ -537,7 +558,8 @@ private fun titleStart(row: AgentFeedRow): Dp {
     val (depth, marked) = when (row) {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
-        AgentFeedRow.Artifacts, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, is AgentFeedRow.Feed, is AgentFeedRow.Surface -> 0 to true
+        AgentFeedRow.Artifacts, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, is AgentFeedRow.Feed, is AgentFeedRow.Surface,
+        is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.MessagingAdd -> 0 to true
         is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader, AgentFeedRow.RecentHeading -> return 0.dp
     }
     return AgentHomeSpec.markInset + AgentHomeSpec.indent * depth + if (marked) AgentHomeSpec.mark + AgentHomeSpec.markGap else 0.dp
@@ -778,6 +800,7 @@ fun AgentHomeList(
     onOpenPlugins: () -> Unit = {},
     onOpenPipelines: () -> Unit = {},
     pins: PinControls? = null,
+    messaging: MessagingRowActions? = null,
 ) {
     val reduceMotion = rememberReduceMotion()
     // The call brings a conversation's row on screen here before it presses it ([VoiceTouch.rows]).
@@ -797,7 +820,7 @@ fun AgentHomeList(
         contentPadding = contentPadding,
     ) {
         header?.invoke(this)
-        agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, pins)
+        agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, pins = pins, messaging = messaging)
         item(key = "bottom", contentType = "bottom") { bottom() }
     }
 }

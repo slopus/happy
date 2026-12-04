@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.ui.messaging.messagingRoutes
 import com.slopus.happy.ui.gates.cloudOnboardingRoutes
 import com.slopus.happy.ui.vaults.vaultRoutes
 import com.slopus.happy.ui.page
@@ -75,6 +76,7 @@ fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostControlle
     artifactRoutes(graph, nav)
     pluginRoutes(graph, nav)
     pipelineRoutes(graph, nav)
+    messagingRoutes(graph, nav)
     cloudOnboardingRoutes(graph, nav)
     feedRoutes(graph, nav)
     sessionsRoutes(graph, nav)

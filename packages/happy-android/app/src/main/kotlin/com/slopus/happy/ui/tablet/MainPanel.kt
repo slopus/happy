@@ -230,6 +230,7 @@ object MainPanelKey {
     fun session(id: String) = "session:$id"
     fun conversation(agentId: String) = "conversation:$agentId"
     fun surface(id: String) = "surface:$id"
+    fun channel(id: String) = "channel:$id"
     fun machine(id: String) = "machine:$id"
     fun info(id: String) = "info:$id"
 
@@ -250,6 +251,7 @@ object MainPanelKey {
             destination.hasRoute<com.slopus.happy.ui.pipelines.PipelinesRoute>() -> PIPELINES
             destination.hasRoute<AgentFeedRoute>() -> FEED
             destination.hasRoute<com.slopus.happy.ui.connection.AgentSessionsRoute>() -> SESSIONS
+            destination.hasRoute<com.slopus.happy.ui.messaging.ChannelRoute>() -> channel(entry.toRoute<com.slopus.happy.ui.messaging.ChannelRoute>().channelId)
             destination.hasRoute<SettingsRoute>() -> SETTINGS
             destination.hasRoute<MachineRoute>() -> machine(entry.toRoute<MachineRoute>().id)
             destination.hasRoute<SessionInfoRoute>() -> info(entry.toRoute<SessionInfoRoute>().id)
