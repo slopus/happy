@@ -15,6 +15,7 @@ public actor ChannelFeed {
         public var mutationId: String
         public var text: String
         public var mentions: [String]
+        public var files: [MessagingDraftFile]?
         public var createdAt: Double
         /// Refused, or out of retries: it waits for the person.
         public var failed = false
@@ -27,6 +28,8 @@ public actor ChannelFeed {
         /// Oldest first.
         public var messages: [MessagingWire.Message] = []
         public var pending: [Pending] = []
+        /// Progress is UI-only; the server's range probe restores it.
+        public var uploads: [String: Double] = [:]
         /// Older messages are there to read.
         public var hasOlder = false
         public var loadingOlder = false
@@ -94,6 +97,10 @@ public actor ChannelFeed {
 
     private func publish() {
         save()
+        publishState()
+    }
+
+    private func publishState() {
         for listener in listeners.values { listener.yield(state) }
     }
 
@@ -261,6 +268,7 @@ public actor ChannelFeed {
     /// Sent messages the server now holds are no longer pending.
     private func settlePending() {
         let held = Set(state.messages.map(\.id))
+        for pending in state.pending where held.contains(pending.id) { removeFiles(pending) }
         state.pending.removeAll { held.contains($0.id) }
     }
 
@@ -303,8 +311,8 @@ public actor ChannelFeed {
 
     /// Shows the message at once and sends it.
     @discardableResult
-    public func send(text: String, mentions: [String], now: Double = Date().timeIntervalSince1970 * 1000) -> String {
-        let pending = Pending(id: ClientID.make(), mutationId: ClientID.make(), text: text, mentions: mentions, createdAt: now)
+    public func send(text: String, mentions: [String], files: [MessagingDraftFile] = [], now: Double = Date().timeIntervalSince1970 * 1000) -> String {
+        let pending = Pending(id: ClientID.make(), mutationId: ClientID.make(), text: text, mentions: mentions, files: files, createdAt: now)
         state.pending.append(pending)
         publish()
         deliver()
@@ -320,8 +328,21 @@ public actor ChannelFeed {
     }
 
     public func discard(_ id: String) {
+        if let pending = state.pending.first(where: { $0.id == id }) { removeFiles(pending) }
         state.pending.removeAll { $0.id == id }
         publish()
+    }
+
+    private func removeFiles(_ pending: Pending) {
+        for file in pending.files ?? [] { state.uploads.removeValue(forKey: file.id); file.remove() }
+    }
+
+    private func progress(_ fraction: Double, fileId: String, messageId: String) {
+        guard state.pending.contains(where: { $0.id == messageId }) else { return }
+        let steps = (fraction * 100).rounded(.down) / 100
+        guard steps > state.uploads[fileId, default: -1] else { return }
+        state.uploads[fileId] = steps
+        publishState()
     }
 
     /// Sends what waits, oldest first, one at a time.
@@ -340,12 +361,22 @@ public actor ChannelFeed {
             await cacheSave?.value
             guard online, !Task.isCancelled, state.pending.first?.id == next.id else { return }
             do {
-                let message = try await routes.postMessage(channelId, id: next.id, text: next.text, mentions: next.mentions, mutationId: next.mutationId)
+                var attachments: [MessagingWire.AttachmentRef] = []
+                for file in next.files ?? [] {
+                    let stored = try await routes.uploadMessagingFile(channelId, file: file) { [weak self] fraction in
+                        Task { await self?.progress(fraction, fileId: file.id, messageId: next.id) }
+                    }
+                    progress(1, fileId: file.id, messageId: next.id)
+                    attachments.append(.init(digest: stored.digest, name: file.name))
+                }
+                try Task.checkCancellation()
+                let message = try await routes.postMessage(channelId, id: next.id, text: next.text, mentions: next.mentions, attachments: attachments, mutationId: next.mutationId)
                 attempt = 0
+                removeFiles(next)
                 state.pending.removeAll { $0.id == next.id }
                 if let merged = MessagingRules.merge([message], into: state.messages) { state.messages = merged }
                 publish()
-            } catch let error as AgentClientError where error.status.map({ (400..<500).contains($0) }) == true || error == .revoked {
+            } catch let error as AgentClientError where error.status.map({ (400..<500).contains($0) && $0 != 408 && $0 != 429 }) == true || error == .revoked {
                 // Refused: it waits, failed, and so do the ones after it.
                 markFailed(from: next.id)
                 return

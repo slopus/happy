@@ -118,9 +118,10 @@ extension AgentClient {
 
     /// Sends a message under the client's own `id`, so a retry after a lost
     /// answer is the same message.
-    public func postMessage(_ channelId: String, id: String, text: String, mentions: [String], mutationId: String) async throws -> MessagingWire.Message {
+    public func postMessage(_ channelId: String, id: String, text: String, mentions: [String], attachments: [MessagingWire.AttachmentRef], mutationId: String) async throws -> MessagingWire.Message {
         var body: [String: JSONValue] = ["id": .string(id), "text": .string(text), "mutationId": .string(mutationId)]
         if !mentions.isEmpty { body["mentions"] = .array(mentions.map(JSONValue.string)) }
+        if !attachments.isEmpty { body["attachments"] = try JSONValue.decode(JSONEncoder().encode(attachments)) }
         return try await messagingValue(MessagingWire.Message.self, "POST", "/channels/\(Self.escape(channelId))/messages", json: .object(body), key: "message")
     }
 
@@ -143,5 +144,90 @@ extension AgentClient {
     public func markChannelUnread(_ id: String, seq: Int?) async throws -> MessagingWire.ReadState {
         let body: JSONValue = .object(seq.map { ["seq": .number(Double($0))] } ?? [:])
         return try await messagingValue(MessagingWire.ReadState.self, "POST", "/channels/\(Self.escape(id))/unread", json: body, key: "read")
+    }
+
+    /// Requests are at most 8 MiB. After an interruption the probe reports
+    /// what landed, including a completed upload whose reply was lost.
+    public func uploadMessagingFile(_ channelId: String, file: MessagingDraftFile, progress: @escaping @Sendable (Double) -> Void) async throws -> MessagingWire.File {
+        struct Answer: Decodable {
+            struct Upload: Decodable { var digest: String; var total: Int; var received: [[Int]] }
+            var upload: Upload?
+            var file: MessagingWire.File?
+        }
+        let upload = "/channels/\(Self.escape(channelId))/uploads/"
+        let path = Self.messaging(upload + Self.escape(file.digest) + "?name=" + Self.escape(file.name))
+        var handle: FileHandle?
+        defer { try? handle?.close() }
+        var received: [ClosedRange<Int>]?
+        var failures = 0
+        var highWater = 0
+        let complete: MessagingWire.File
+        while true {
+            try Task.checkCancellation()
+            let done = received.map(Attachments.count) ?? 0
+            var headers = ["Content-Type": file.mime]
+            var bytes = Data()
+            if let received, let next = Attachments.next(received, size: file.size), !next.isEmpty {
+                if handle == nil { handle = try FileHandle(forReadingFrom: file.url) }
+                try handle?.seek(toOffset: UInt64(next.lowerBound))
+                guard let chunk = try handle?.read(upToCount: next.count), chunk.count == next.count else { throw CocoaError(.fileReadCorruptFile) }
+                bytes = chunk
+                headers["Content-Range"] = "bytes \(next.lowerBound)-\(next.upperBound - 1)/\(file.size)"
+            } else {
+                headers["Content-Range"] = "bytes */\(file.size)"
+            }
+            do {
+                let response = try await send("PUT", path, raw: bytes, headers: headers, category: .file, sent: { sent in
+                    progress(min(0.99, Double(done + sent) / Double(max(1, file.size))))
+                })
+                let answer = try JSONDecoder().decode(Answer.self, from: response.body)
+                if response.status == 200, let stored = answer.file { complete = stored; break }
+                guard response.status == 202, let partial = answer.upload, partial.digest == file.digest, partial.total == file.size else { throw AgentClientError.invalidResponse }
+                let now = try MessagingUploadRanges.merge(partial.received, total: file.size)
+                let kept = Attachments.count(now)
+                if kept > highWater { failures = 0; highWater = kept }
+                else if received != nil { throw AgentClientError.invalidResponse }
+                received = now
+                progress(min(0.99, Double(kept) / Double(max(1, file.size))))
+            } catch is CancellationError { throw CancellationError() }
+            catch let error as AgentClientError where error == .revoked || error.status.map({ (400..<500).contains($0) && $0 != 408 && $0 != 429 }) == true { throw error }
+            catch {
+                failures += 1
+                guard failures < 5 else { throw error }
+                received = nil
+                try await Task.sleep(for: .seconds(1 << (failures - 1)))
+            }
+        }
+        if complete.kind == .video, complete.video?.poster == nil, let poster = file.poster {
+            let bytes = try Data(contentsOf: poster)
+            let response = try await send("PUT", Self.messaging(upload + Self.escape(complete.digest) + "/poster"), raw: bytes,
+                                          headers: ["Content-Type": "image/jpeg"], category: .file, sent: { _ in })
+            guard let stored = try JSONDecoder().decode(Answer.self, from: response.body).file else { throw AgentClientError.invalidResponse }
+            progress(1)
+            return stored
+        }
+        progress(1)
+        return complete
+    }
+
+    public func messagingFile(_ channelId: String, digest: String, variant: MessagingWire.FileVariant? = nil, range: Range<Int>? = nil) async throws -> HTTP1Response {
+        let path = "/channels/\(Self.escape(channelId))/files/\(Self.escape(digest))" + (variant.map { "?variant=" + $0.rawValue } ?? "")
+        return try await send("GET", Self.messaging(path), headers: range.map { ["Range": MediaPiece.header($0)] } ?? [:], category: .file)
+    }
+
+    public func messagingMedia(_ channelId: String, file: MessagingWire.File, variant: MessagingWire.FileVariant? = nil) -> MediaSource {
+        let length = switch variant {
+        case .preview: file.photo?.preview?.size
+        case .poster: file.video?.poster?.size
+        case nil: file.size
+        }
+        return MediaSource(length: length) { range in
+            do {
+                let result = try await self.messagingFile(channelId, digest: file.digest, variant: variant, range: range)
+                return try MediaPiece.http(status: result.status, headers: result.headers, body: result.body)
+            } catch AgentClientError.status(let status, _, _) where (400..<500).contains(status) && status != 408 && status != 429 {
+                throw MediaError.status(status)
+            }
+        }
     }
 }

@@ -73,6 +73,16 @@ extension Strings {
         static let failed = "That didn’t work"
         static let admin = "Admin"
         static let searchPeople = "Search people"
+        static let attach = "Attach files"
+        static let photoLibrary = "Photo Library"
+        static let camera = "Camera"
+        static let files = "Files"
+        static let attachmentLimit = "You can attach up to 10 files per message."
+        static let attachmentFailed = "One or more files couldn’t be added. Photos can be up to 50 MB. Videos and documents can be up to 1 GB."
+        static let attachmentOpenFailed = "This attachment couldn’t be opened."
+        static let share = "Share"
+
+        static func pageCount(_ count: Int) -> String { count == 1 ? "1 page" : "\(count) pages" }
 
         static func placeholder(_ channel: MessagingWire.Channel, title: String) -> String {
             channel.kind == .channel ? "Message #\(channel.name ?? "")" : "Message \(title)"

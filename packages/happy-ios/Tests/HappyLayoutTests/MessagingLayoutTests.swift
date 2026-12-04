@@ -95,4 +95,39 @@ final class MessagingLayoutTests: XCTestCase {
         let layout = ChannelScreenLayout(size: CGSize(width: 1000, height: 800), safeArea: LayoutInsets(top: 50, left: 0, bottom: 20, right: 0), keyboardTop: nil, composerHeight: 50, maxWidth: 700)
         XCTAssertEqual(layout.composer, CGRect(x: 158, y: 722, width: 684, height: 50))
     }
+
+    func testPhotosShareARowAndDocumentsAndVideosTakeTheirOwnRows() {
+        let grid = MessageAttachmentLayout(width: 306, items: [.photo(aspect: 2), .photo(aspect: 1), .document, .video(aspect: 2)])
+        XCTAssertEqual(grid.frames, [
+            CGRect(x: 0, y: 0, width: 150, height: 75),
+            CGRect(x: 156, y: 0, width: 150, height: 75),
+            CGRect(x: 0, y: 81, width: 306, height: 62),
+            CGRect(x: 0, y: 149, width: 306, height: 153),
+        ])
+        XCTAssertEqual(grid.height, 302)
+    }
+
+    func testAnAttachmentOnlyMessageHasNoBlankCaption() {
+        let row = MessageRowLayout(width: 306, header: nil, text: Measurable { _ in .zero }, attachments: [.document], own: false)
+        XCTAssertEqual(row.attachments.first?.minY, row.text.minY)
+        XCTAssertEqual(row.attachments.first?.minX, row.text.minX)
+        XCTAssertEqual(row.attachments.first?.height, 62)
+    }
+
+    func testUploadFillAndVideoDurationBadgeStayInsideTheirTiles() {
+        let upload = MessageUploadTileLayout(frame: CGRect(x: 42, y: 13, width: 200, height: 46), progress: 0.75)
+        XCTAssertEqual(upload.label, CGRect(x: 52, y: 18, width: 180, height: 21))
+        XCTAssertEqual(upload.track, CGRect(x: 52, y: 47, width: 180, height: 4))
+        XCTAssertEqual(upload.fill, CGRect(x: 52, y: 47, width: 135, height: 4))
+        let video = MessageMediaTileLayout(size: CGSize(width: 200, height: 100), badge: CGSize(width: 28, height: 14))
+        XCTAssertEqual(video.play, CGRect(x: 0, y: 0, width: 200, height: 100))
+        XCTAssertEqual(video.duration, CGRect(x: 154, y: 74, width: 40, height: 20))
+    }
+
+    func testTheFullScreenViewerCentresItsLoadingAndErrorMessages() {
+        let viewer = MessagePhotoViewerLayout(viewport: CGSize(width: 390, height: 750), spinner: CGSize(width: 40, height: 40), label: CGSize(width: 200, height: 22))
+        XCTAssertEqual(viewer.image, CGRect(x: 0, y: 0, width: 390, height: 750))
+        XCTAssertEqual(viewer.spinner, CGRect(x: 175, y: 355, width: 40, height: 40))
+        XCTAssertEqual(viewer.failure, CGRect(x: 95, y: 364, width: 200, height: 22))
+    }
 }

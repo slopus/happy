@@ -312,7 +312,7 @@ public actor SyncEngine {
             events: { await spaces.events(matching: ["artifact."]) }
         )
         lookups = FeedLookups(routes: client, keep: keep)
-        messaging = MessagingLibrary(routes: client, keep: keep)
+        messaging = MessagingLibrary(routes: client, keep: keep, attachmentDirectory: directory?.appendingPathComponent("messaging-uploads", isDirectory: true))
         forward.engine = self
         pinDelivery.engine = self
         keep.engine = self
