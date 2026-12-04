@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { act } from 'react';
+import { Text } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error react-test-renderer does not publish declarations.
 import TestRenderer from 'react-test-renderer';
@@ -93,6 +94,20 @@ describe('ChatList streaming output', () => {
         expect(visibleText()).toEqual([]);
         state.isAtLatest = true; render('session-b');
         expect(visibleText()).toEqual([]);
+    });
+
+    it('places Agent startup at the live transcript end and hides it in historical windows', () => {
+        const activity = <Text>正在启动 Antigravity</Text>;
+        const update = () => act(() => {
+            const element = <ChatList session={{ ...session }} activity={activity} />;
+            if (renderer) renderer.update(element); else renderer = TestRenderer.create(element);
+        });
+        state.previews = [preview]; update();
+        expect(visibleText()).toEqual(['First', '正在启动 Antigravity']);
+        state.isAtLatest = false; update();
+        expect(visibleText()).toEqual([]);
+        state.isAtLatest = true; update();
+        expect(visibleText()).toEqual(['First', '正在启动 Antigravity']);
     });
 
     it('renders structured payloads as selectable text without temporary message actions', () => {

@@ -87,11 +87,28 @@ describe('delegated task placement in the real chat transcript', () => {
         state.groupTools = true; state.isAtLatest = true; state.active = false; state.sections = [];
     });
     afterEach(() => { if (renderer) act(() => renderer.unmount()); renderer = undefined; });
-    const render = () => act(() => {
-        const element = <ChatList session={state.sessions.parent} />;
+    const render = (activity?: React.ReactNode) => act(() => {
+        const element = <ChatList session={{ ...state.sessions.parent }} activity={activity} />;
         if (renderer) renderer.update(element); else renderer = TestRenderer.create(element);
     });
     const rows = () => renderer.root.findAll((node: any) => ['MessageRow', 'WorkRow', 'TaskRow'].includes(node.type)).map((node: any) => node.props.id);
+
+    it.each([['web', false], ['web', true], ['android', false], ['android', true]] as const)(
+        'shows Agent startup only at the live end (%s, continuation=%s)', (platform, continuation) => {
+            Platform.OS = platform;
+            try {
+                if (continuation) {
+                    state.sessions.parent.metadata.continuationOfSessionId = 'older';
+                    state.sections = [{ id: 'parent', metadata: state.sessions.parent.metadata, messages: state.messages, readOnly: false }];
+                }
+                const activity = React.createElement('AgentStartingRow');
+                render(activity);
+                expect(renderer.root.findAllByType('AgentStartingRow')).toHaveLength(1);
+                state.isAtLatest = false; render(activity);
+                expect(renderer.root.findAllByType('AgentStartingRow')).toHaveLength(0);
+            } finally { Platform.OS = 'web'; }
+        },
+    );
 
     it.each([false, true])('enables native edit after stopping (continuation=%s)', async continuation => {
         Platform.OS = 'android';

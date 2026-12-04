@@ -1,4 +1,6 @@
 vi.mock('@/components/delegation/RoleDetailPanel', () => ({ RoleDetailPanel: 'RoleDetailPanel' }));
+// Startup state and recovery are covered by ConversationAgentStatus's own suite.
+vi.mock('@/components/ConversationAgentStatus', () => ({ ConversationAgentStatus: 'ConversationAgentStatus' }));
 vi.mock('@/hooks/useRoleConfigurationReturn', () => ({ useRoleConfigurationReturn: () => null }));
 vi.mock('@/sync/conversationWriteFence', () => ({ enrollConversationWriteFence: vi.fn() }));
 vi.mock('@/sync/conversationSubmissionRuntime', () => ({

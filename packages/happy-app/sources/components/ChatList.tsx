@@ -23,7 +23,7 @@ import { StreamingTextPreviews } from './StreamingTextPreviews';
 import type { Message } from '@/sync/typesMessage';
 import { TranscriptReadOnlyContext, TranscriptRestrictedContentContext } from './TranscriptReadOnlyContext';
 
-type ChatListProps = { session: Session; replyAgentRelay?: ReplyAgentRelay; followLatestRequest?: number; desktopMainWidth?: number; turnAvatar?: { id: string; imageUrl: string | null; thumbhash?: string | null } };
+type ChatListProps = { session: Session; activity?: React.ReactNode; replyAgentRelay?: ReplyAgentRelay; followLatestRequest?: number; desktopMainWidth?: number; turnAvatar?: { id: string; imageUrl: string | null; thumbhash?: string | null } };
 function useTurnAvatar(desktopMainWidth?: number) {
     const desktopSkinId = useLocalSetting('desktopSkinId');
     const profile = useProfile();
@@ -112,6 +112,7 @@ const ContinuationChatList = React.memo((props: ChatListProps) => {
         visualBottom={history.isAtLatest ? <>
             <StreamingTextPreviews previews={selectVisibleTextPreviews(props.session.id, true,
                 history.sections.find(section => section.id === props.session.id)?.messages ?? [], previews)} />
+            {props.activity}
             <ListFooter sessionId={props.session.id} />
         </> : null} />;
 });
@@ -209,6 +210,7 @@ const SingleSessionChatList = React.memo((props: ChatListProps) => {
             visualTop={<ListHeader />}
             visualBottom={isAtLatest ? <>
                 <StreamingTextPreviews previews={visibleTextPreviews} />
+                {props.activity}
                 <ListFooter sessionId={props.session.id} />
             </> : null}
             showMessageActions

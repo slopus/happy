@@ -48,7 +48,7 @@ const controllers = new Map<string, { dispose(): void }>();
 const unverifiedPreferenceScopes = new Set<string>();
 const preferenceScopeVerifications = new Map<string, Promise<void>>();
 const ensureActivity = (job: ConversationSubmissionJob) => {
-    if (!activities.has(job.id)) activities.set(job.id, beginConversationSwitchActivity(job.rootId, job.sourceId));
+    if (!activities.has(job.id)) activities.set(job.id, beginConversationSwitchActivity(job.rootId, job.sourceId, job.args.agent, job.id));
 };
 const finishActivity = (id: string) => { activities.get(id)?.(); activities.delete(id); };
 function assertCurrent() { if (!current()) throw new Error('Conversation submission owner changed'); }

@@ -6,7 +6,8 @@ vi.mock('@/sync/stagedAttachmentStorage', () => ({
     deleteStagedAttachments: async () => {}, clearStagedAttachments: async () => {},
 }));
 // Agent switching is exercised through the real shared hook in its own suites.
-vi.mock('@/hooks/useSessionAgentComposer', () => ({ useSessionAgentComposer: () => undefined }));
+vi.mock('@/hooks/useSessionAgentComposer', () => ({ useSessionAgentComposer: () => mocks.agentComposer }));
+vi.mock('@/components/ConversationAgentStatus', () => ({ ConversationAgentStatus: 'ConversationAgentStatus' }));
 vi.mock('@/sync/conversationSubmissionRuntime', () => ({
     getConversationSubmissions: () => mocks.submissionJobs, subscribeConversationSubmissions: () => () => {},
 }));
@@ -19,7 +20,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error react-test-renderer does not publish declarations.
 import TestRenderer from 'react-test-renderer';
 import { SessionView } from './SessionView';
-import { beginConversationSwitchActivity } from '@/sync/conversationSwitchActivity';
 import { messageStagingQueue } from '@/sync/messageStagingQueueRuntime';
 import { initializeMessageStagingPersistence } from '@/sync/messageStagingQueuePersistence';
 import { Modal } from '@/modal';
@@ -28,6 +28,7 @@ vi.mock('@/components/delegation/DelegationPanel', () => ({ DelegationAssistantB
 import { SessionRouteAbandonedError, SessionRouteCoordinationError, SessionRouteOwnership } from '@/sync/sessionRouteOwnership';
 
 const mocks = vi.hoisted(() => ({
+    agentComposer: undefined as any,
     submissionJobs: [] as any[],
     discardBlockedStagedOutbox: vi.fn(async () => {}),
     abandonSessionRoute: vi.fn(),
@@ -329,6 +330,7 @@ describe('SessionView deep-link hydration', () => {
             originalConsoleError(...values);
         });
         mocks.session = null;
+        mocks.agentComposer = undefined;
         mocks.submissionJobs = [];
         mocks.conversationSessions = null;
         mocks.messages = [];
@@ -1147,36 +1149,35 @@ describe('SessionView deep-link hydration', () => {
             expect(mocks.openSession.mock.calls.some(call => call[0] === 'root')).toBe(false);
         } finally { act(() => renderer?.unmount()); }
     });
-    it('keeps switch feedback inside the main column and offers recovery only after the local operation settles', async () => {
+    it('puts startup feedback in the transcript instead of a top banner even for an empty source', async () => {
         mocks.messagesLoaded = true;
         mocks.session = { id: 'root', seq: 1, active: true, activeAt: 10, createdAt: 1, updatedAt: 10,
             metadataVersion: 1, agentState: null, agentStateVersion: 0, thinking: false, thinkingAt: 0,
             metadata: { path: '/test', machineId: 'machine', host: 'test',
                 conversationSwitch: { id: 'request', sourceSessionId: 'root' } } };
-        const finish = beginConversationSwitchActivity('root', 'root');
         let renderer: any;
         try {
             await act(async () => { renderer = TestRenderer.create(<SessionView id="root" />); });
-            const content = renderer.root.findByProps({ testID: 'session-content' });
-            const notice = content.findByProps({ testID: 'conversation-switch-pending' });
-            expect(notice.findAllByType('Pressable').some((button: any) => button.props.accessibilityLabel === 'common.retry')).toBe(false);
-            act(() => finish());
-            expect(content.findByProps({ testID: 'conversation-switch-pending' })
-                .findAllByType('Pressable').some((button: any) => button.props.accessibilityLabel === 'common.retry')).toBe(true);
-        } finally { finish(); act(() => renderer?.unmount()); }
+            await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+            expect(renderer.root.findAllByProps({ testID: 'conversation-switch-pending' })).toHaveLength(0);
+            const activity = renderer.root.findByType('ChatList').props.activity;
+            expect(activity.type).toBe('ConversationAgentStatus');
+            expect(activity.props.sessionId).toBe('root');
+        } finally { act(() => renderer?.unmount()); }
     });
-    it('offers the existing Retry action for an unknown durable ACK while retaining local operation ownership', async () => {
+    it('shows startup in an empty source before its reservation arrives', async () => {
         mocks.messagesLoaded = true;
+        mocks.agentComposer = { sending: true, sendingAction: 'in-chat' };
         mocks.session = { id: 'root', seq: 1, active: true, activeAt: 10, createdAt: 1, updatedAt: 10,
             metadataVersion: 1, agentState: null, agentStateVersion: 0, thinking: false, thinkingAt: 0,
-            metadata: { path: '/test', machineId: 'machine', host: 'test', conversationSwitch: { id: 'request', sourceSessionId: 'root' } } };
-        mocks.submissionJobs = [{ id: 'request', rootId: 'root', status: 'unknown' }];
-        const finish = beginConversationSwitchActivity('root', 'root'); let renderer: any;
+            metadata: { path: '/test', machineId: 'machine', host: 'test' } };
+        let renderer: any;
         try {
             await act(async () => { renderer = TestRenderer.create(<SessionView id="root" />); });
-            const notice = renderer.root.findByProps({ testID: 'conversation-switch-pending' });
-            expect(notice.findAllByType('Pressable').some((button: any) => button.props.accessibilityLabel === 'common.retry')).toBe(true);
-        } finally { finish(); act(() => renderer?.unmount()); }
+            await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+            expect(renderer.root.findAllByProps({ testID: 'conversation-switch-pending' })).toHaveLength(0);
+            expect(renderer.root.findByType('ChatList').props.activity.props.sessionId).toBe('root');
+        } finally { act(() => renderer?.unmount()); }
     });
     function strippedConversation() {
         const base = { seq: 1, active: true, activeAt: 10, createdAt: 1, updatedAt: 10, metadataVersion: 1, agentState: null, agentStateVersion: 0, thinking: false, thinkingAt: 0 };

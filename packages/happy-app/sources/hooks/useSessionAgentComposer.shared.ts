@@ -167,7 +167,7 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
         if (relay) setRelayAgent(target);
         setSendingAction(continueInCurrentConversation ? 'in-chat' : 'new-session');
         const finishActivity = continueInCurrentConversation
-            ? beginConversationSwitchActivity(session.metadata?.conversationRootSessionId ?? session.id, session.id)
+            ? beginConversationSwitchActivity(session.metadata?.conversationRootSessionId ?? session.id, session.id, target)
             : () => {};
         let recovery: Awaited<ReturnType<typeof preserveConversationSwitchDraft>> | undefined;
         let acknowledged = false;
