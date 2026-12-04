@@ -35,7 +35,12 @@ final class FeedViewController: UIViewController {
     let activity = CardListView()
     /// Highlights | All, at the bar's right where the computer keeps Highlights.
     private let filters: UISegmentedControl
-    private lazy var filterItem = UIBarButtonItem(customView: filters)
+    private lazy var filterItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(customView: filters)
+        // The switch is its own glass: no bar capsule around it.
+        if #available(iOS 26.0, *) { item.hidesSharedBackground = true }
+        return item
+    }()
     /// The filter the switch shows as chosen.
     private var shownFilter = FeedFilter.all
     private var pipeline: ApplyPipeline<FeedListInput, Applied, Output>?
