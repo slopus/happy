@@ -2,6 +2,7 @@
 import AuthenticationServices
 @testable import HappyCore
 import HappyLayout
+import HappyWire
 @testable import HappyUI
 import UIKit
 import XCTest
@@ -857,6 +858,43 @@ final class CloudScreensTests: XCTestCase {
         NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
         await settle { Self.find("cloud-server-globex", in: screen.view) != nil }
         XCTAssertNotNil(Self.find("cloud-server-globex", in: screen.view))
+    }
+
+    /// Happy Cloud's servers scan with the app's one scanner: Scan QR code
+    /// (no invite-only button), whose ⋯ takes a pasted link. An invite
+    /// opens over the list; a code that isn't Happy's says so, where the
+    /// invite-only scan said "isn't an invite"; a computer's code goes to
+    /// its pairing as from any scan.
+    func testTheServersScanAnyCodeWithTheAppsScanner() async throws {
+        let account = CloudAccount.preview(token: "account", http: CloudHTTP())
+        let screen = CloudServersViewController(context: context(), account: account, load: { [CloudServer(id: "s1", name: "acme", url: "", role: .owner)] })
+        let navigation = UINavigationController(rootViewController: screen)
+        show(navigation)
+        await settle { Self.find("cloud-server-acme", in: screen.view) != nil }
+        let scan = try XCTUnwrap(Self.find("cloud-servers-scan", in: screen.view) as? RoundButton)
+        XCTAssertEqual(scan.title, "Scan QR code")
+        XCTAssertNil(Self.find("cloud-servers-invite", in: screen.view))
+
+        await screen.opened("https://happybases.com/join#q7Xk2_bN-9vLmR4tY8wE1zA6sD3fG5hJ0kP2oI9uYtR", start: .scan)
+        await settle { navigation.topViewController is CloudInviteViewController && navigation.transitionCoordinator == nil }
+        XCTAssertTrue(navigation.topViewController is CloudInviteViewController, "the invite didn't open over the list")
+        navigation.popViewController(animated: false)
+
+        let garbage = Task { await screen.opened("garbage", start: .scan) }
+        await settle { navigation.presentedViewController is UIAlertController }
+        garbage.cancel()
+        let alert = try XCTUnwrap(navigation.presentedViewController as? UIAlertController)
+        XCTAssertEqual(alert.title, Strings.Scan.notHappyTitle)
+        alert.dismiss(animated: false)
+        await settle { navigation.presentedViewController == nil }
+
+        let bundle: [String: Any] = ["v": 1, "a": "tcAddress", "p": 24781, "t": CanonicalBase64URL.encode(Data(repeating: 3, count: 32)), "n": "Mac", "e": 2_000_000_000_000.0]
+        let computer = PairingLink.prefix + CanonicalBase64URL.encode(try JSONSerialization.data(withJSONObject: bundle))
+        let pairing = Task { await screen.opened(computer, start: .scan) }
+        await settle { navigation.topViewController !== screen || navigation.presentedViewController != nil }
+        pairing.cancel()
+        XCTAssertFalse(navigation.topViewController === screen && navigation.presentedViewController == nil, "a computer's code did nothing")
+        XCTAssertFalse((navigation.presentedViewController as? UIAlertController)?.message?.contains("invite") ?? false)
     }
 
     // MARK: Invite links

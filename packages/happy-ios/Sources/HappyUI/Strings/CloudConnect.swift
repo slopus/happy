@@ -43,15 +43,10 @@ extension Strings {
         /// account can join; creating one is desktop's alone for now.
         static let serversTitle = "Your servers"
         static let serversMessage = "Open a server or join one your account is on."
-        static let serversEmpty = "Your account isn’t on a server yet. Scan or paste an invite from your team to join one."
+        static let serversEmpty = "Your account isn’t on a server yet. Scan the invite from your team to join one."
         /// The list's way to an invite on the phone: its code scanned, or
         /// its link pasted.
-        static let scanOrPasteInvite = "Scan or paste an invite"
-        static let pasteInvite = "Paste invite link"
-        static let pasteInviteTitle = "Paste an invite"
-        static let pasteInviteMessage = "Paste the invite link your team sent you."
-        static let openInvite = "Open"
-        static let notAnInvite = "That isn’t a Happy Cloud invite. Scan or paste the invite your team sent you."
+        static let pasteLinkMessage = "Paste an invite link, or the link Happy Desktop shows."
         static let inThisApp = "In this app"
         static let youCanJoin = "You can join"
         static func signedInAs(_ email: String) -> String { "Signed in as \(email)" }

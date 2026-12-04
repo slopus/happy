@@ -57,14 +57,17 @@ enum HappyScan {
         }
     }
 
-    /// Reads a code and opens it. `busy` brackets the network work.
+    /// Reads a code and opens it. `busy` brackets the network work;
+    /// `invite` takes a Happy Cloud invite where the screen opens it itself
+    /// (`open`).
     @discardableResult
     static func scan(
         intent: ScanIntent,
         context: AppContext,
         on controller: UIViewController,
         otherWays: [ScannerWay] = [],
-        busy: (Bool) -> Void = { _ in }
+        invite: (@MainActor (CloudInviteLink) -> Void)? = nil,
+        busy: (Bool) -> Void
     ) async -> Result {
         // Adding, where a computer's code is found: during its setup, or
         // in its settings.
@@ -73,9 +76,30 @@ enum HappyScan {
             log.debug("scanner closed without a code")
             return .ended
         }
-        return await open(text, intent: intent, context: context, on: controller, start: .scan, busy: busy)
+        return await open(text, intent: intent, context: context, on: controller, start: .scan, invite: invite, busy: busy)
     }
 
+    /// `scan` with nothing to bracket.
+    @discardableResult
+    static func scan(intent: ScanIntent, context: AppContext, on controller: UIViewController, otherWays: [ScannerWay] = [],
+                     invite: (@MainActor (CloudInviteLink) -> Void)? = nil) async -> Result {
+        await scan(intent: intent, context: context, on: controller, otherWays: otherWays, invite: invite, busy: { _ in })
+    }
+
+    /// `open` with nothing to bracket.
+    @discardableResult
+    static func open(_ text: String, intent: ScanIntent, context: AppContext, on controller: UIViewController, start: PairingStart,
+                     invite: (@MainActor (CloudInviteLink) -> Void)? = nil) async -> Result {
+        await open(text, intent: intent, context: context, on: controller, start: start, invite: invite, busy: { _ in })
+    }
+
+    /// Opens whatever `text` is where it goes: a Happy Cloud invite on its
+    /// invite (signing in first, then joining, and the server's waitlist),
+    /// a computer's code to pairing, a team server's to its sign-in, and
+    /// anything else says why it can't be used. `invite` takes an invite
+    /// where the screen opens it itself (Happy Cloud's servers, over their
+    /// list); otherwise it opens as the same link from outside the app does
+    /// (`AppCoordinator`).
     @discardableResult
     static func open(
         _ text: String,
@@ -83,13 +107,16 @@ enum HappyScan {
         context: AppContext,
         on controller: UIViewController,
         start: PairingStart,
-        busy: (Bool) -> Void = { _ in }
+        invite opensInvite: (@MainActor (CloudInviteLink) -> Void)? = nil,
+        busy: (Bool) -> Void
     ) async -> Result {
-        // A Happy Cloud invite opens on its invite, as the same link from
-        // outside the app or met inside it does (`AppCoordinator`).
         if let invite = CloudInviteLink(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
             log.debug("code is a Happy Cloud invite")
-            NotificationCenter.default.post(name: AppCoordinator.openLinkRequested, object: controller.view.window, userInfo: ["invite": invite])
+            if let opensInvite {
+                opensInvite(invite)
+            } else {
+                NotificationCenter.default.post(name: AppCoordinator.openLinkRequested, object: controller.view.window, userInfo: ["invite": invite])
+            }
             return .cloudInvite
         }
         let route = route(text, intent: intent, context: context)

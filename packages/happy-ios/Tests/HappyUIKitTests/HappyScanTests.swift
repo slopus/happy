@@ -78,6 +78,49 @@ final class HappyScanTests: XCTestCase {
         return String(describing: type(of: navigation.topViewController!))
     }
 
+    /// The intents the app's scans use: Add (the first screen, Add, the
+    /// install screen, Happy Cloud's servers), Settings' and the account
+    /// menu's connect, and the migration screen.
+    private static let entryIntents: [ScanIntent] = [.addAccount, .connect, .migrate]
+    private static let invite = "happy://cloud/join#q7Xk2_bN-9vLmR4tY8wE1zA6sD3fG5hJ0kP2oI9uYtR"
+    private static let server = "happy://k3x9q2m7p0a4b8c1d5e6f7g2/server?url=https%3A%2F%2Fhappy.acme.example%2F"
+
+    /// One scanner for everything: from every entry point a Happy Cloud
+    /// invite opens on its invite (where the coordinator opens links, or
+    /// the screen's own `invite`), a team server's code opens its sign-in,
+    /// and a code that isn't Happy's says so.
+    func testEveryEntryPointRoutesEveryKindOfCode() async throws {
+        let controller = try await signedIn()
+        let context = AppContext(account: controller, variant: .development, version: "test")
+        for intent in Self.entryIntents {
+            let (window, navigation) = screens()
+            let host = try XCTUnwrap(navigation.topViewController)
+            var posted: CloudInviteLink?
+            let token = NotificationCenter.default.addObserver(forName: AppCoordinator.openLinkRequested, object: window, queue: nil) { note in
+                posted = note.userInfo?["invite"] as? CloudInviteLink
+            }
+            let opened = await HappyScan.open(Self.invite, intent: intent, context: context, on: host, start: .scan)
+            NotificationCenter.default.removeObserver(token)
+            XCTAssertEqual(opened, .cloudInvite, "\(intent)")
+            XCTAssertEqual(posted, CloudInviteLink(Self.invite), "\(intent): the invite didn't go to the coordinator")
+
+            var taken: CloudInviteLink?
+            let own = await HappyScan.open(Self.invite, intent: intent, context: context, on: host, start: .scan, invite: { taken = $0 })
+            XCTAssertEqual(own, .cloudInvite)
+            XCTAssertEqual(taken, CloudInviteLink(Self.invite), "\(intent): the screen's own invite handler wasn't used")
+
+            let task = Task { await HappyScan.open(Self.server, intent: intent, context: context, on: host, start: .scan) }
+            let signIn = try await until { (navigation.presentedViewController as? UINavigationController)?.viewControllers.first is ServerSignInViewController }
+            task.cancel()
+            XCTAssertTrue(signIn, "\(intent): a server's code didn't open its sign-in (\(String(describing: navigation.presentedViewController)))")
+            window.isHidden = true
+
+            let garbage = try await shown("garbage", intent, context: context)
+            XCTAssertEqual(garbage, "\(Strings.Scan.notHappyTitle) | \(Strings.Scan.notHappy)", "\(intent)")
+        }
+        await controller.signOut()
+    }
+
     func testEveryCodeFromEitherScanShowsSomething() async throws {
         let controller = try await signedIn()
         let context = AppContext(account: controller, variant: .development, version: "test")

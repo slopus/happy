@@ -1571,10 +1571,11 @@ final class CloudProviderMarkView: UIView {
 /// while either runs.
 ///
 /// Create your own opens Create your server (`CloudCreateViewController`)
-/// over the list. Scan or paste an invite, over it,
-/// scans an invite's code or takes its pasted link and opens the invite
-/// over the list (`CloudInviteViewController`), so Back and Not now come
-/// back here; an account with no server says to. The list loads again
+/// over the list. Scan QR code is the app's one scanner (`HappyScan`), its
+/// ⋯ taking a pasted link: an invite opens over the list
+/// (`CloudInviteViewController`), so Back and Not now come back here; a
+/// computer's or a team server's code goes where it goes from any other
+/// scan; anything else says why. An account with no server says to. The list loads again
 /// whenever the app comes back, so a server joined from an invite link in
 /// the browser shows up.
 final class CloudServersViewController: CloudStageViewController {
@@ -1591,7 +1592,7 @@ final class CloudServersViewController: CloudStageViewController {
     let anotherAccount = RoundButton(title: Strings.CloudConnect.useAnotherAccount, size: .normal, display: .inverted)
     let inAppHeader = CloudServersViewController.header(Strings.CloudConnect.inThisApp)
     let joinHeader = CloudServersViewController.header(Strings.CloudConnect.youCanJoin)
-    let invite = RoundButton(title: Strings.CloudConnect.scanOrPasteInvite, size: .normal)
+    let scan = RoundButton(title: Strings.Onboarding.scanButton, size: .normal)
     let create = RoundButton(title: Strings.CloudConnect.createOwn, size: .normal)
     private var pictures: [String: UIImage] = [:]
     private var loadingPictures: Set<String> = []
@@ -1636,16 +1637,16 @@ final class CloudServersViewController: CloudStageViewController {
         Self.quiet(anotherAccount)
         anotherAccount.accessibilityIdentifier = "cloud-another-account"
         anotherAccount.onTap = { [weak self] in self?.useAnotherAccount() }
-        invite.accessibilityIdentifier = "cloud-servers-invite"
-        invite.glass = .regular
-        invite.onTap = { [weak self] in self?.chooseInvite() }
+        scan.accessibilityIdentifier = "cloud-servers-scan"
+        scan.glass = .regular
+        scan.onTap = { [weak self] in self?.scanCode() }
         create.accessibilityIdentifier = "cloud-create"
         create.glass = .regular
         create.onTap = { [weak self] in self?.createServer() }
         spinner.color = StartViewController.Colors.text
         inAppHeader.accessibilityIdentifier = "cloud-servers-in-app"
         joinHeader.accessibilityIdentifier = "cloud-servers-joinable"
-        for subview in [accountLabel, anotherAccount, inAppHeader, joinHeader, spinner, invite, create] as [UIView] { content.addSubview(subview) }
+        for subview in [accountLabel, anotherAccount, inAppHeader, joinHeader, spinner, scan, create] as [UIView] { content.addSubview(subview) }
         NotificationCenter.default.addObserver(self, selector: #selector(foregrounded), name: UIApplication.willEnterForegroundNotification, object: nil)
         Task { await readAccount() }
     }
@@ -1757,7 +1758,7 @@ final class CloudServersViewController: CloudStageViewController {
         navigationItem.leftBarButtonItem?.isEnabled = !busy
         navigationController?.interactivePopGestureRecognizer?.isEnabled = !busy
         anotherAccount.isEnabled = !busy
-        invite.isEnabled = !busy
+        scan.isEnabled = !busy
         create.isEnabled = !busy
         primary.isHidden = !failedToLoad
         primary.isEnabled = !busy
@@ -1829,42 +1830,37 @@ final class CloudServersViewController: CloudStageViewController {
         CloudScreens.pushTyping(CloudCreateViewController(context: context, account: account, first: servers?.isEmpty == true), on: navigationController)
     }
 
-    /// Scan or paste an invite: which, as a sheet from the button.
-    private func chooseInvite() {
+    /// The app's scanner; its ⋯ takes a pasted link instead.
+    private func scanCode() {
         guard joining.isEmpty else { return }
-        let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: Strings.Onboarding.scanButton, style: .default) { [weak self] _ in self?.scanInvite() })
-        sheet.addAction(UIAlertAction(title: Strings.CloudConnect.pasteInvite, style: .default) { [weak self] _ in self?.pasteInvite() })
-        sheet.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
-        sheet.popoverPresentationController?.sourceView = invite
-        sheet.popoverPresentationController?.sourceRect = invite.bounds
-        present(sheet, animated: true)
-    }
-
-    /// The camera, for an invite's code.
-    private func scanInvite() {
-        Task { [weak self] in
-            guard let self, let text = await HappyScan.read(from: self) else { return }
-            openInvite(text)
-        }
-    }
-
-    /// The invite's link, pasted.
-    private func pasteInvite() {
+        let paste = ScannerWay(title: Strings.Start.enterLink, symbol: "link") { [weak self] in self?.pasteLink() }
         Task { [weak self] in
             guard let self else { return }
-            let text = await Alerts.prompt(Strings.CloudConnect.pasteInviteTitle, Strings.CloudConnect.pasteInviteMessage, placeholder: "https://…",
-                                           confirmTitle: Strings.CloudConnect.openInvite, on: self)
-            guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            openInvite(text)
+            await HappyScan.scan(intent: .addAccount, context: context, on: self, otherWays: [paste], invite: { [weak self] in self?.openInvite($0) })
         }
+    }
+
+    /// A link, pasted: an invite's or any other code's.
+    private func pasteLink() {
+        Task { [weak self] in
+            guard let self else { return }
+            let text = await Alerts.prompt(Strings.Start.enterLinkTitle, Strings.CloudConnect.pasteLinkMessage, placeholder: "https://…",
+                                           confirmTitle: Strings.Common.continueAction, on: self)
+            guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+            await opened(text, start: .pasteLink)
+        }
+    }
+
+    /// A scanned or pasted code, where `HappyScan` sends it, an invite
+    /// over this list.
+    func opened(_ text: String, start: PairingStart) async {
+        await HappyScan.open(text, intent: .addAccount, context: context, on: self, start: start, invite: { [weak self] in self?.openInvite($0) })
     }
 
     /// The invite over the list, signed in as the list is, so it offers
-    /// Join; anything else read says it isn't one.
-    func openInvite(_ text: String) {
+    /// Join.
+    func openInvite(_ link: CloudInviteLink) {
         guard CloudScreens.isCurrent(self), joining.isEmpty else { return }
-        guard let link = CloudInviteLink(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return warn(Strings.CloudConnect.notAnInvite) }
         warn(nil)
         CloudScreens.pendingJoin = nil
         navigationController?.pushViewController(CloudInviteViewController(context: context, link: link), animated: true)
@@ -1880,7 +1876,7 @@ final class CloudServersViewController: CloudStageViewController {
 
     /// Who is signed in and the way to another account; the servers in
     /// the app, then those to join, each under its group's name, or the
-    /// spinner while they load; Scan or paste an invite; Create your own.
+    /// spinner while they load; Scan QR code; Create your own.
     /// They start under the title and scroll with it while Continue stays
     /// put (`pinsActions`).
     private func items(width: CGFloat, steady: Bool = false) -> [CloudColumnLayout.Item] {
@@ -1894,7 +1890,7 @@ final class CloudServersViewController: CloudStageViewController {
         return [label(accountLabel, gap: 0), .init(height: anotherAccount.layout(width: width).size.height, gap: 0)]
             + group(inAppHeader, inApp) + group(joinHeader, joinable) + [
                 .init(size: CGSize(width: 44, height: steady || spinner.isAnimating ? 44 : 0), gap: 12, centred: true),
-                .init(height: invite.layout(width: width).size.height, gap: 16),
+                .init(height: scan.layout(width: width).size.height, gap: 16),
                 .init(height: create.layout(width: width).size.height, gap: 8),
             ]
     }
@@ -1913,7 +1909,7 @@ final class CloudServersViewController: CloudStageViewController {
             for id in ids { rows[id]?.setLayoutFrame(next()) }
         }
         spinner.setLayoutFrame(next())
-        invite.setLayoutFrame(next())
+        scan.setLayoutFrame(next())
         create.setLayoutFrame(next())
     }
 
