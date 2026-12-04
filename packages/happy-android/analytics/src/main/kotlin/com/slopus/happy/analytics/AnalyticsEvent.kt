@@ -32,8 +32,7 @@ sealed interface AnalyticsEvent {
         override val properties get() = mapOf(
             "kind" to kind.wire,
             "provider_kind" to providerKind?.wire,
-            // Its set has no Joy of its own: Joy is a bot there.
-            "target" to (if (target == ChatTarget.Joy) ChatTarget.Bot else target).wire,
+            "target" to target.wire,
             "session_client" to sessionClient.wire,
             "is_pool" to isPool,
         )
@@ -365,11 +364,11 @@ enum class ProviderKind(override val wire: String) : Wire {
     }
 }
 
-enum class ChatTarget(override val wire: String) : Wire { ChiefOfStaff("chief_of_staff"), Joy("joy"), Bot("bot"), Session("session") }
+enum class ChatTarget(override val wire: String) : Wire { ChiefOfStaff("chief_of_staff"), Bot("bot"), Session("session") }
 
 /** The bots `message_sent` names by their `systemKey`. */
 enum class BotSystemKey(override val wire: String) : Wire {
-    ChiefOfStaff("chief_of_staff"), Joy("joy");
+    ChiefOfStaff("chief_of_staff");
 
     companion object {
         fun of(systemKey: String?): BotSystemKey? = entries.firstOrNull { it.wire == systemKey }
@@ -513,7 +512,7 @@ enum class OnboardingPart(override val wire: String) : Wire { Person("person"), 
 
 enum class GateBlock(override val wire: String) : Wire { WaitingOnOwner("waiting_on_owner"), Unavailable("unavailable"), UpdateRequired("update_required") }
 
-enum class LandsOn(override val wire: String) : Wire { ChiefOfStaff("chief_of_staff"), Joy("joy"), Home("home") }
+enum class LandsOn(override val wire: String) : Wire { ChiefOfStaff("chief_of_staff"), Home("home") }
 
 enum class InviteMethod(override val wire: String) : Wire { Link("link"), Email("email") }
 
@@ -523,7 +522,7 @@ enum class InviteSurface(override val wire: String) : Wire { Onboarding("onboard
 
 /** Where a task was asked for. */
 enum class TaskSource(override val wire: String) : Wire {
-    Chat("chat"), Joy("joy"), ChiefOfStaff("chief_of_staff"), Sidebar("sidebar"), Home("home"), Voice("voice"),
+    Chat("chat"), ChiefOfStaff("chief_of_staff"), Sidebar("sidebar"), Home("home"), Voice("voice"),
 }
 
 /** The screens `screen_viewed` names; any other sends nothing. */
@@ -535,7 +534,7 @@ enum class Screen(override val wire: String) : Wire {
 }
 
 enum class ConversationKind(override val wire: String) : Wire {
-    Joy("joy"), ChiefOfStaff("chief_of_staff"), Bot("bot"), Task("task"), Session("session"),
+    ChiefOfStaff("chief_of_staff"), Bot("bot"), Task("task"), Session("session"),
 }
 
 enum class ArtifactType(override val wire: String) : Wire {

@@ -71,28 +71,29 @@ class AnalyticsAccountsTest {
     }
 
     @Test
-    fun joyAndTheChiefOfStaffAreToldApartByTheirSystemKey() {
+    fun theChiefOfStaffIsToldApartByItsSystemKey() {
         val catalog = AgentCatalog(
             bots = mapOf(
-                "b1" to bot("joy", "a-joy"),
+                // A key the catalog doesn't name is any other bot.
+                "b1" to bot("concierge", "a-concierge"),
                 "b2" to bot("chief_of_staff", "a-chief"),
                 "b3" to bot(null, "a-scout"),
             ),
             agents = mapOf("a-task" to json("""{"id":"a-task"}"""), "a-sub" to json("""{"id":"a-sub","parentAgentId":"a-task"}""")),
         )
-        assertEquals(ChatAddress(ChatTarget.Joy, BotSystemKey.Joy, 0), ChatAddress.of(catalog, "a-joy"))
+        assertEquals(ChatAddress(ChatTarget.Bot, null, 0), ChatAddress.of(catalog, "a-concierge"))
         assertEquals(ChatAddress(ChatTarget.ChiefOfStaff, BotSystemKey.ChiefOfStaff, 0), ChatAddress.of(catalog, "a-chief"))
         assertEquals(ChatAddress(ChatTarget.Bot, null, 0), ChatAddress.of(catalog, "a-scout"))
         assertEquals(ChatAddress(ChatTarget.Session, null, 1), ChatAddress.of(catalog, "a-sub"))
         assertEquals(
-            listOf(ConversationKind.Joy, ConversationKind.ChiefOfStaff, ConversationKind.Bot, ConversationKind.Task),
-            listOf("a-joy", "a-chief", "a-scout", "a-task").map { ChatAddress.of(catalog, it).kind },
+            listOf(ConversationKind.Bot, ConversationKind.ChiefOfStaff, ConversationKind.Bot, ConversationKind.Task),
+            listOf("a-concierge", "a-chief", "a-scout", "a-task").map { ChatAddress.of(catalog, it).kind },
         )
-        // chat_failure_shown has no Joy of its own: a bot there.
-        val failure = AnalyticsEvent.ChatFailureShown(FailureKind.Network, null, isPool = false, ChatTarget.Joy, SessionClient.HappyAgent)
-        assertEquals("bot", AnalyticsSchema.check(failure.name, failure.properties)?.get("target"))
-        val sent = AnalyticsEvent.MessageSent(MessageSource.Chat, ChatTarget.Joy, SessionClient.HappyAgent, null, null, null, BotSystemKey.Joy, 0, hasAttachment = false, isSteering = false)
-        assertEquals(mapOf("target" to "joy", "bot_system_key" to "joy"), AnalyticsSchema.check(sent.name, sent.properties)?.filterKeys { it == "target" || it == "bot_system_key" })
+        val sent = AnalyticsEvent.MessageSent(MessageSource.Chat, ChatTarget.ChiefOfStaff, SessionClient.HappyAgent, null, null, null, BotSystemKey.ChiefOfStaff, 0, hasAttachment = false, isSteering = false)
+        assertEquals(
+            mapOf("target" to "chief_of_staff", "bot_system_key" to "chief_of_staff"),
+            AnalyticsSchema.check(sent.name, sent.properties)?.filterKeys { it == "target" || it == "bot_system_key" },
+        )
     }
 
     @Test
