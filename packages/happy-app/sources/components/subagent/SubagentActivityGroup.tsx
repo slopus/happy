@@ -8,14 +8,12 @@ import { t } from '@/text';
 import type { ConversationActivityStatus, SubagentConversationActivity } from '@/utils/conversationActivity';
 import { CodingAgentIcon } from '../codingAgents/CodingAgentIcon';
 import { SubagentActivityTooltip } from './SubagentActivityTooltip';
-import { WorkGroupViewport, useWorkGroupViewportIdentity } from '../WorkGroupViewport';
 
 export type SubagentActivityGroupProps = {
     activities: SubagentConversationActivity[];
     selectedId?: string | null;
     onOpen?: (activity: SubagentConversationActivity) => void;
     nested?: boolean;
-    viewportOwnerKey?: string;
 };
 
 function timestamp(value: number | null | undefined): number | null {
@@ -76,9 +74,8 @@ function Avatar({ activity, indicator = false }: { activity: SubagentConversatio
     );
 }
 
-export const SubagentActivityGroup = React.memo(function SubagentActivityGroup({ activities, selectedId, onOpen, nested, viewportOwnerKey }: SubagentActivityGroupProps) {
+export const SubagentActivityGroup = React.memo(function SubagentActivityGroup({ activities, selectedId, onOpen, nested }: SubagentActivityGroupProps) {
     const { theme } = useUnistyles();
-    const viewportIdentity = useWorkGroupViewportIdentity(viewportOwnerKey);
     const [expanded, setExpanded] = React.useState(true);
     const [compact, setCompact] = React.useState(Platform.OS !== 'web');
     const [hintId, setHintId] = React.useState<string | null>(null);
@@ -150,11 +147,8 @@ export const SubagentActivityGroup = React.memo(function SubagentActivityGroup({
                 </View>
             </Pressable>
             {expanded ? (
-                <WorkGroupViewport nativeID={`${groupId}-list`} style={styles.list} testID="subagent-activity-list"
-                    items={activities} getKey={activity => activity.id} estimatedRowHeight={compact ? 69 : 66}
-                    viewportChrome={80} accessibilityLabel={t('toolGroup.subagents.count', { count: activities.length })}
-                    stateKeys={viewportIdentity.stateKeys('subagents', activities)} measurementScope={viewportIdentity.ownerKey}
-                    renderItem={activity => {
+                <View nativeID={`${groupId}-list`} style={styles.list} testID="subagent-activity-list">
+                    {activities.map(activity => {
                         const title = activity.title || activity.id;
                         const selected = selectedId === activity.id;
                         const rowDuration = duration(timestamp(activity.startedAt), activity.status === 'running' ? now : timestamp(activity.completedAt));
@@ -208,7 +202,8 @@ export const SubagentActivityGroup = React.memo(function SubagentActivityGroup({
                                 testID={`activity-subagent-${activity.id}`}
                             >{content}</Pressable>
                         ) : <View {...anchor} key={activity.id} style={rowStyle} testID={`activity-subagent-${activity.id}`}>{content}</View>;
-                    }} />
+                    })}
+                </View>
             ) : null}
         </View>
     );

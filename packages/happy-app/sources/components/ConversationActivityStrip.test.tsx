@@ -81,33 +81,61 @@ function toolMessage(id: string, name: string, input: Record<string, unknown>, c
 }
 
 describe('ConversationActivityStrip', () => {
-    it('bounds expanded subagent rows and can still open a selected later agent', () => {
+    function expectNaturalFlow(node: any) {
+        const style = Object.assign({}, ...[node.props.style].flat(Infinity).filter(Boolean));
+        expect(node.props.onScroll).toBeUndefined();
+        expect(node.props.dataSet?.transcriptInnerScroll).toBeUndefined();
+        expect(style.height).toBeUndefined();
+        expect(style.maxHeight).toBeUndefined();
+        expect(style.overflowY).toBeUndefined();
+    }
+
+    it('shows all expanded subagent summaries without an inner scroll and can open a later agent', () => {
         const activities = Array.from({ length: 300 }, (_, index) => ({ kind: 'subagent', id: `agent-${index}`,
             title: `Agent ${index}`, status: 'completed', depth: 0, order: index, updatedAt: 1, startedAt: 0, completedAt: 1 })) as any;
         const onOpen = vi.fn();
         let renderer: any;
         act(() => { renderer = TestRenderer.create(<SubagentActivityGroup activities={activities} selectedId="agent-290" onOpen={onOpen} />); });
         const rows = () => renderer.root.findAllByType('Pressable').filter((node: any) => node.props.testID?.startsWith('activity-subagent-'));
-        expect(rows().length).toBeLessThan(12);
+        expect(rows()).toHaveLength(300);
         const viewport = renderer.root.findAllByType('View').find((node: any) => node.props.testID === 'subagent-activity-list');
-        act(() => viewport.props.onScroll({ currentTarget: { scrollTop: 19_140 } }));
+        expectNaturalFlow(viewport);
         const selected = rows().find((node: any) => node.props.testID === 'activity-subagent-agent-290');
         expect(selected.props.accessibilityState.expanded).toBe(true);
         act(() => selected.props.onPress());
         expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'agent-290' }));
         act(() => renderer.unmount());
     });
-    it('bounds mounted Skill rows while retaining access to later historical activities', () => {
+    it('shows every Skill summary in the main transcript flow', () => {
         const messages = Array.from({ length: 300 }, (_, index) => toolMessage(String(index + 1), 'Skill', { skill: `skill-${index}` }));
         let renderer: any;
         act(() => { renderer = TestRenderer.create(<ConversationActivityStrip messages={messages} />); });
-        expect(renderer.root.findAllByType('View').filter((node: any) => node.props.testID?.startsWith('activity-skill-')).length).toBeLessThan(24);
+        expect(renderer.root.findAllByType('View').filter((node: any) => node.props.testID?.startsWith('activity-skill-'))).toHaveLength(300);
         const viewport = renderer.root.findAllByType('View').find((node: any) => node.props.testID === 'conversation-activities-content');
-        act(() => viewport.props.onScroll({ currentTarget: { scrollTop: 9800 } }));
+        expectNaturalFlow(viewport);
         expect(renderer.root.findAllByType('View').some((node: any) => node.props.testID === 'activity-skill-skill-290')).toBe(true);
         act(() => renderer.unmount());
     });
-    it('keeps a stable inner scroll anchor when older activities change the display order', () => {
+    it('keeps mixed Skills and three subagents fully visible without either nested scroll owner', () => {
+        const messages = [
+            toolMessage('1', 'Skill', { skill: 'happy-visual-workflow' }),
+            toolMessage('2', 'Skill', { skill: 'dev' }),
+            ...['audit', 'translator', 'review'].map((id, index) => toolMessage(String(index + 3), 'Agent', {
+                sessionSubagent: id, description: `${id} task`,
+            })),
+        ];
+        let renderer: any;
+        act(() => { renderer = TestRenderer.create(<ConversationActivityStrip messages={messages} />); });
+        for (const testID of ['conversation-activities-content', 'subagent-activity-list']) {
+            expectNaturalFlow(renderer.root.findAllByType('View').find((node: any) => node.props.testID === testID));
+        }
+        expect(renderer.root.findAllByType('View').filter((node: any) => node.props.testID?.startsWith('activity-skill-'))).toHaveLength(2);
+        for (const id of ['audit', 'translator', 'review']) {
+            expect(renderer.root.findByProps({ testID: `activity-subagent-${id}` })).toBeDefined();
+        }
+        act(() => renderer.unmount());
+    });
+    it('keeps a stable reading marker when older activities change the display order', () => {
         const skill = toolMessage('2', 'Skill', { skill: 'ego-browser' });
         const older = toolMessage('1', 'Skill', { skill: 'systematic-debugging' });
         let renderer: any;

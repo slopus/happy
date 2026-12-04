@@ -87,8 +87,7 @@ export const ToolGroupView = React.memo<ToolGroupViewProps>((props) => {
                 category={summaryCategory}
                 showChevron
             />
-            <ConversationActivityStrip messages={group.messages} viewportStateKeys={viewportIdentity.stateKeys('tool-activities', group.messages)}
-                viewportOwnerKey={viewportIdentity.ownerKey} />
+            <ConversationActivityStrip messages={group.messages} />
             {expanded && !suppressChildren && (
                 <WorkGroupViewport style={styles.content} items={group.messages} getKey={message => viewportIdentity.keyFor(message.id)}
                     getReadingMessageIds={message => [message.id]}
@@ -241,8 +240,7 @@ export const AgentWorkGroupView = React.memo<AgentWorkGroupViewProps>((props) =>
                     onPress={onToggle}
                     category={summaryCategory}
                 />
-                <ConversationActivityStrip messages={group.messages} viewportStateKeys={viewportIdentity.stateKeys('work-activities', group.messages)}
-                    viewportOwnerKey={viewportIdentity.ownerKey} />
+                <ConversationActivityStrip messages={group.messages} />
                 {expanded && (
                     <ConversationActivitySuppressedContext.Provider value>
                         <WorkGroupViewport style={styles.content} items={nestedItems} getKey={item => JSON.stringify([item.type,

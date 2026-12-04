@@ -5,6 +5,8 @@ Approved scope: ordinary scrolling and older-history paging both need improvemen
 ## Resulting behavior
 
 - Web work groups, tool groups, Skill strips and expanded subagent lists use an internal variable-height virtual viewport, capped at 288 px or half the viewport. Only visible rows plus overscan mount. Short content allows scrolling to continue through the main transcript.
+
+  Subsequent refinement: [activity summaries now use natural transcript flow](activity-summary-natural-flow.md). Skill strips and subagent lists no longer create independent virtual scrollports; work-group and detailed tool bodies retain the bounded viewport described here.
 - Inner tool scrolling does not claim outer-history navigation. Clipped overscan cannot become the saved reading anchor. A saved wire/block is revealed inside nested viewports before outer restoration completes, including a cold reload where numeric geometry is absent and an outer marker shares the target identity.
 - Overlapping committed history rows reuse normalized results on Web, iOS and Android under the exact encryption owner and wire identity. Evicted rows are released. The bounded reducer is still rebuilt; this change does not claim an incremental reducer.
 - Normal encrypted-wire residency remains 8 MiB (6 MiB during compaction). Explicit paging may retain an atomic protected viewport plus up to 100 requested neighboring events within a separate 32 MiB/5,000-event hard bound, evicting unrelated offscreen rows. The pathological hard-cap guard remains. These estimates do not represent total JavaScript/DOM memory.

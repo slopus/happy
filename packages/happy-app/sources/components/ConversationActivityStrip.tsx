@@ -12,7 +12,6 @@ import {
 import { useSubagentInspector } from './subagent/SubagentInspectorContext';
 import { SkillBrowserProgress } from './SkillBrowserProgress';
 import { SubagentActivityGroup } from './subagent/SubagentActivityGroup';
-import { WorkGroupViewport } from './WorkGroupViewport';
 
 export const ConversationActivitySuppressedContext = React.createContext(false);
 
@@ -26,8 +25,6 @@ export const ConversationActivityStrip = React.memo(function ConversationActivit
     messages: Message[];
     nested?: boolean;
     rootSubagentId?: string;
-    viewportStateKeys?: string[];
-    viewportOwnerKey?: string;
 }) {
     const suppressed = React.useContext(ConversationActivitySuppressedContext);
     const inspector = useSubagentInspector();
@@ -47,11 +44,8 @@ export const ConversationActivityStrip = React.memo(function ConversationActivit
     }
 
     return (
-        <WorkGroupViewport style={[styles.container, props.nested && styles.nestedContainer]}
-            stateKeys={props.viewportStateKeys} measurementScope={props.viewportOwnerKey}
-            items={orderedActivities} getKey={activity => `${activity.kind}-${activity.id}`}
-            estimatedRowHeight={34} accessibilityLabel={t('toolGroup.skillLabel')} testID="conversation-activities-content"
-            renderItem={(activity) => activity.kind === 'skill' ? (
+        <View style={[styles.container, props.nested && styles.nestedContainer]} testID="conversation-activities-content">
+            {orderedActivities.map((activity) => activity.kind === 'skill' ? (
                     <SkillActivityRow
                         key={`skill-${activity.id}`}
                         activity={activity}
@@ -63,9 +57,9 @@ export const ConversationActivityStrip = React.memo(function ConversationActivit
                         selectedId={inspector?.selection?.id}
                         onOpen={inspector ? (item) => inspector.open({ id: item.id, title: item.title, status: item.status }) : undefined}
                         nested={props.nested}
-                        viewportOwnerKey={props.viewportOwnerKey}
                     />
-                )} />
+                ))}
+        </View>
     );
 });
 
