@@ -1098,7 +1098,7 @@
         "ios",
         "android"
       ],
-      "fires": "A server's onboarding ended: POST /v0/onboarding/complete returned 200, on the device that sent it. Desktop also keeps its earlier meaning, the end of its local setup, sent without part, lands_on or duration.",
+      "fires": "A server's onboarding ended: POST /v0/onboarding/complete returned 200, on the device that sent it. part: organization when this walk had an organization gate (a gate whose scope is server in GET /v0/onboarding, which only an owner sees), else person. lands_on: where the app opens next: chief_of_staff or joy when it opens that bot's conversation (the response's landingAgentId), else home. duration: from the first onboarding_gate_viewed of this walk on this device; omitted when this device showed no gate. Desktop also keeps its earlier meaning, the end of its local setup, sent without part, lands_on or duration.",
       "properties": {
         "part": {
           "enum": "onboarding_part",
@@ -1243,7 +1243,7 @@
         "ios",
         "android"
       ],
-      "fires": "A Happy Cloud server was added to this app for the account. invite_link: an invite link was accepted; invite_code: a typed invite code was accepted; sign_in: a server the account already belonged to was added when it signed in. One event per server added.",
+      "fires": "A Happy Cloud server was added to this app for the account. invite_link: an invite link was accepted; invite_code: a typed invite code was accepted; sign_in: a server the account already belonged to was added when it signed in. One event per server added. Creating a server sends cloud_server_created, not this.",
       "properties": {
         "via": {
           "enum": [
@@ -1261,7 +1261,7 @@
         "ios",
         "android"
       ],
-      "fires": "A server onboarding gate (step, from GET /v0/onboarding) became the top visible screen. Once per arrival: not again while the person stays on it, on a re-render, or on coming back from the background. A gate this client doesn't know is unknown.",
+      "fires": "A server onboarding gate (step, from GET /v0/onboarding) became the top visible screen. Once per arrival: not again while the person stays on it, on a re-render, or on coming back from the background. A gate this client doesn't know is unknown. part is the gate's scope in GET /v0/onboarding: member is person, server is organization (the same in every onboarding_gate_* event).",
       "properties": {
         "gate": {
           "enum": "onboarding_gate"
@@ -1284,7 +1284,7 @@
         "ios",
         "android"
       ],
-      "fires": "The person finished (done) or skipped (skipped) a gate and the server accepted it. duration runs from that gate's last onboarding_gate_viewed on this device. provider_kind: the inference provider set up, for the inference gate only; omitted for every other gate.",
+      "fires": "The person finished (done) or skipped (skipped) a gate and the server accepted it. duration runs from that gate's last onboarding_gate_viewed on this device. provider_kind: for the inference gate, the provider the person connected in it, mapped to provider_kind; omitted when skipped and for every other gate.",
       "properties": {
         "gate": {
           "enum": "onboarding_gate"
