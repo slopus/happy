@@ -82,6 +82,11 @@ import com.slopus.happy.ui.connection.BarIconButton
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.Icon
+import com.slopus.happy.ui.components.HappyDropdownMenu
+import com.slopus.happy.ui.components.HappyMenuDivider
+import com.slopus.happy.ui.components.HappyMenuItem
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.IconButton
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.media.MediaSizeText
 import com.slopus.happy.ui.conversation.MediaOpening
@@ -150,8 +155,11 @@ class ArtifactActions(
     val resolve: (text: String, references: References) -> String = { text, _ -> text },
     /** An app's own link in a document (a reference, a Happy URL, a share link), opened in the app; false for any other. */
     val openApp: (String) -> Boolean = { false },
-    /** The bar's More menu, before Delete ([ArtifactMenu]'s picture items); null for none. */
-    val more: (@Composable () -> Unit)? = null,
+    /**
+     * The bar's More menu ([ArtifactMenu], adding the picture's items between
+     * [ArtifactMenuItems] `start` and `end`); null draws those alone.
+     */
+    val more: (@Composable (start: ArtifactMenuItems?, end: ArtifactMenuItems?) -> Unit)? = null,
 )
 
 /**
@@ -171,7 +179,7 @@ fun ArtifactScreen(
     media: ArtifactMedia?,
     computer: String,
     actions: ArtifactActions,
-    /** Its versions: History in the bar, and a banner over an older one; null for a linked file or one not read yet. */
+    /** Its versions: History in the More menu, and a banner over an older one; null for a linked file or one not read yet. */
     history: ArtifactHistory? = null,
 ) {
     var viewing by remember { mutableStateOf<Pair<List<ArtifactMediaItem>, Int>?>(null) }
@@ -190,9 +198,9 @@ fun ArtifactScreen(
             if (ui is ArtifactUi.Page && ui.app == null) BrowserControls(browser)
             // A page shares its link from the browser's own menu.
             val link = actions.shareLink?.takeIf { ui !is ArtifactUi.Page && ui !is ArtifactUi.Message }?.invoke()
+            val context = LocalContext.current
+            val haptics = LocalHapticFeedback.current
             if (link != null) {
-                val context = LocalContext.current
-                val haptics = LocalHapticFeedback.current
                 BarIconButton(
                     Ionicon.LinkOutline,
                     stringResource(R.string.share_link_copy_artifact),
@@ -200,19 +208,31 @@ fun ArtifactScreen(
                     Modifier.testTag(ArtifactTags.COPY_LINK),
                 )
             }
-            if (history?.hasVersions == true) {
-                BarIconButton(Ionicon.TimeOutline, stringResource(R.string.artifact_history), { versions = true }, Modifier.testTag(ArtifactHistoryTags.ACTION))
-            }
-            if (ui !is ArtifactUi.Message && ui != ArtifactUi.Loading) actions.more?.invoke()
+            // Desktop's More: Copy link and History, the picture's items, then Delete past a divider.
+            val ready = ui !is ArtifactUi.Message && ui != ArtifactUi.Loading
+            val showsHistory = history?.hasVersions == true
+            val deletes = actions.onDelete != null && ready
+            val start: ArtifactMenuItems? = if (link == null && !showsHistory) null else ({ close ->
+                if (link != null) {
+                    HappyMenuItem(
+                        stringResource(R.string.share_link_copy_artifact),
+                        onClick = { close(); if (copyToClipboard(context, link)) haptics.performHapticFeedback(HapticFeedbackType.Confirm) },
+                        modifier = Modifier.testTag(ArtifactMenuTags.LINK),
+                    )
+                }
+                if (showsHistory) HappyMenuItem(stringResource(R.string.artifact_history), onClick = { close(); versions = true }, modifier = Modifier.testTag(ArtifactHistoryTags.ACTION))
+            })
             // A deleted or unreadable one has nothing left to delete.
-            if (actions.onDelete != null && ui !is ArtifactUi.Message && ui != ArtifactUi.Loading) {
-                BarIconButton(
-                    Ionicon.TrashOutline,
+            val end: ArtifactMenuItems? = if (!deletes) null else ({ close ->
+                HappyMenuItem(
                     stringResource(R.string.common_delete),
-                    { if (deleting != DeleteStep.Running) deleting = DeleteStep.Asking },
-                    Modifier.testTag(ArtifactTags.DELETE),
+                    onClick = { close(); if (deleting != DeleteStep.Running) deleting = DeleteStep.Asking },
+                    destructive = true,
+                    modifier = Modifier.testTag(ArtifactTags.DELETE),
                 )
-            }
+            })
+            val more = actions.more
+            if (more != null && ready) more(start, end) else if (start != null || end != null) ArtifactMoreMenu(start, end)
         },
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -484,3 +504,23 @@ private fun ArtifactOpenable(file: ArtifactFile, actions: ArtifactActions) {
 
 /** Where deleting the artifact is: asked, under way, or failed and saying so. */
 private enum class DeleteStep { None, Asking, Running, Failed }
+
+/** A run of the artifact's More menu items, each closing the menu. */
+typealias ArtifactMenuItems = @Composable ColumnScope.(close: () -> Unit) -> Unit
+
+/** The More menu where there is no [ArtifactMenu]: [start], a divider, then [end]. */
+@Composable
+private fun ArtifactMoreMenu(start: ArtifactMenuItems?, end: ArtifactMenuItems?) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }, modifier = Modifier.size(48.dp).testTag(ArtifactMenuTags.MORE)) {
+            Icon(Ionicon.EllipsisVertical, 24.dp, HappyTheme.colors.text, contentDescription = stringResource(R.string.conversation_composer_more))
+        }
+        HappyDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            val close = { expanded = false }
+            start?.invoke(this, close)
+            if (start != null && end != null) HappyMenuDivider()
+            end?.invoke(this, close)
+        }
+    }
+}
