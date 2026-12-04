@@ -1550,26 +1550,35 @@ change its wire behaviour on Android alone.
   `GET /v1/me` and the way, Apple, Google, GitHub or email): the welcome
   marks that way's pill "Last used", shows the email with Forget under the
   pills, and the email step starts with it. Signed in, Happy Cloud skips the welcome and shows "Your servers"
-  (`GET /v1/servers`) under "Signed in as {email}" and "Use another account"
-  (which signs out to the welcome), in two groups: In this app and You can
-  join; each server titled by its `displayName` over `@name`,
+  (`GET /v1/servers`; Steve's layout, drawn as iOS's `CloudServersViewController`
+  to the point, `CloudServersSpec`): no art, the title 8 under the bar
+  and "Open any server your account is on." 6 under it, nothing else in
+  the header. The bar is back in a round glass control and, at the end,
+  one glass capsule of + (Create server, `CloudCreateRoute`) and the ⋮ at
+  the edge (iOS's order; Android's vertical ⋮ for iOS's ⋯):
+  "Signed in as <email>" (`GET /v1/me`) over Use another account (signing
+  out, back to the welcome) and Get help. Then one list,
+  those in this app first, no group names; each server titled by its
+  `displayName` over `@name`,
   with its picture (the ThumbHash painted first, then the bytes from its
   `url`, which `CloudAccount.image` fetches under the account's session only
   from the API; no picture, the placeholder its bare name picks, as
-  desktop's rail and iOS's list) and **one Open on every row, one tap all
-  the way in** (Steve: never Join, then Open): a new sign-in there as this
-  account (joining it when it isn't on the phone), its token, its access
-  (the waitlist), then its home, a new join's through where the server
-  lands it. It spins in
-  place while it runs, one at a time; a name, a waitlist or a failure goes
-  to the sign-in screen. Under them, Scan QR code (Steve; one pill
-  where "Scan or paste an invite" was): the app's one scanner, the Add
-  flow's (`ScanRoute`), so an invite opens over the list and a computer's
-  or a server's code goes to its own flow; its ⋮'s Enter link manually
-  takes a pasted link. Under them, "Create your own", off, with
-  "New server setup currently only works on desktop.": a phone never makes
-  a server (`CloudCreateRoute` stays, unreached). An account with no
-  servers stays here, saying to open an invite link from the team.
+  desktop's rail and iOS's list) and a chevron. **The whole row is one tap
+  all the way in** (Steve: never Join, then Open): a new sign-in there as
+  this account (joining it when it isn't on the phone), its token, its
+  access (the waitlist), then its home, a new join's through where the
+  server lands it. Its
+  chevron spins while it runs, the other rows dimmed and waiting, back
+  gone and +, ⋮ and Scan QR code greyed until it ends; a name, a
+  waitlist or a failure goes to the sign-in screen. Scan QR code is held at
+  the bottom (16 over the inset), the start screen's secondary pill across
+  the column, the list scrolling alone between the line and it, fading
+  at both (Steve; where "Scan or paste an invite" was): the app's
+  one scanner, the Add flow's (`ScanRoute`), so an invite opens over the
+  list and a computer's or a server's code goes to its own flow; its ⋮'s
+  Enter link manually takes a pasted link. An account with no
+  servers stays here, saying to scan the invite from the team, + still
+  at the top and Scan QR code at the bottom.
   There is no join with a code: an invite is a private link, in exactly two
   forms: `https://WEB/join#<token>` (`HAPPY_CLOUD_WEB`, happybases.com: the
   link people are sent) and `happy://cloud/join#<token>` (the web join

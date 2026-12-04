@@ -60,6 +60,11 @@ import androidx.compose.material3.Text
 import com.slopus.happy.ui.start.StartControl
 import com.slopus.happy.ui.start.StartMore
 import com.slopus.happy.ui.components.HappyMenuItem
+import com.slopus.happy.ui.components.HappyMenuSection
+import com.slopus.happy.ui.components.HappyMenuDivider
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.material3.ripple
+import com.slopus.happy.ui.components.hairline
 import com.slopus.happy.ui.components.HappyDropdownMenu
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -171,6 +176,7 @@ import com.slopus.happy.ui.start.StartGallerySpec
 import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
+import com.slopus.happy.ui.onboarding.GetHelpAlert
 import com.slopus.happy.ui.components.PageProgressIndicator as CircularProgressIndicator
 
 object CloudTags {
@@ -198,15 +204,10 @@ object CloudTags {
     const val LOGIN = "cloud.login"
     const val PASSWORD = "cloud.password"
     const val SLIDES = "cloud.slides"
+    /** Your servers' + at the bar's end: Create server. */
     const val CREATE = "cloud.create"
-    /** Your servers' Scan or paste an invite, and its two ways. */
-    /** Scan QR code under the servers: the app's one scanner, an invite or any other code. */
+    /** Scan QR code held under the servers: the app's one scanner, an invite or any other code. */
     const val SCAN = "cloud.scan"
-    /** Your servers' "Signed in as", and Use another account under it. */
-    const val ACCOUNT = "cloud.account"
-    const val ANOTHER_ACCOUNT = "cloud.anotherAccount"
-    const val IN_APP = "cloud.servers.inApp"
-    const val JOINABLE = "cloud.servers.joinable"
     /** The welcome's "Last used" on the way the last sign-in was made, and its email with Forget. */
     const val LAST_USED = "cloud.lastUsed"
     const val REMEMBERED = "cloud.remembered"
@@ -244,7 +245,6 @@ object CloudSpec {
     val artSlot = 160.dp
     val artGap = 24.dp
     val gap = 16.dp
-    val rowAvatar = 44.dp
     val rowRadius = 20.dp
     val rowPadding = 16.dp
     val rowGap = 10.dp
@@ -258,8 +258,6 @@ object CloudSpec {
     const val RAISED_HEADER_SHARE = 0.6f
     /** How far a pinned screen's words fade at an edge they scroll past. */
     val edgeFade = 32.dp
-    /** A row's Join, desktop's 104. */
-    val joinWidth = 104.dp
     val fieldRadius = 16.dp
     val fieldMinHeight = 56.dp
     val spinner = 28.dp
@@ -279,8 +277,6 @@ object CloudSpec {
     const val SWAP_MILLIS = 150
     /** A status line's room under a field, kept whether or not it says anything: a two-line [NotePill]. */
     val statusRoom = 52.dp
-    /** A step with a field under its title: a line of title, two of body, the field and its status line, with their gaps. */
-    val referenceBlock = 34.dp + gap + 48.dp + gap + fieldMinHeight + gap + statusRoom
 
     /** Cards and fields: the theme's surface, a little see-through so the gradient reads behind them. */
     const val SURFACE_ALPHA = 0.92f
@@ -339,12 +335,6 @@ internal fun CloudFrame(
     steadyButtons: Boolean = false,
     /** The actions held at the bottom, the words scrolling above them: a step whose words may outgrow the screen (large text). */
     pinActions: Boolean = false,
-    /**
-     * With [pinActions], the art, title and body stay where a step with a
-     * field and one action has them, whatever the length of [content],
-     * which alone scrolls under them: a list that can be long (Your servers).
-     */
-    scrollsOnlyContent: Boolean = false,
     /** Without [primary], its room is kept: a step whose action comes and goes in place. */
     keepsPrimaryRoom: Boolean = false,
     /**
@@ -387,7 +377,7 @@ internal fun CloudFrame(
                     enabled = secondary?.enabled ?: false,
                     display = RoundButtonDisplay.Inverted,
                     // A pill of its own, as the cards are: never a bare line of text.
-                    modifier = (if (secondary != null) buttonWidth.testTag(CloudTags.SECONDARY) else buttonWidth.alpha(0f).clearAndSetSemantics {})
+                    modifier = (if (secondary != null) buttonWidth.testTag(secondary.tag ?: CloudTags.SECONDARY) else buttonWidth.alpha(0f).clearAndSetSemantics {})
                         .then(if (steadyButtons) Modifier.clip(RoundedCornerShape(percent = 50)).background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)) else Modifier),
                 )
             }
@@ -501,31 +491,6 @@ internal fun CloudFrame(
                                 raisedHeader(Modifier)
                                 Spacer(Modifier.height(CloudSpec.gap))
                             }
-                            Column(column, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpec.gap), content = content)
-                        }
-                    }
-                    Spacer(Modifier.height(StartGallerySpec.margin))
-                    actions()
-                }
-            } else if (pinActions && scrollsOnlyContent) {
-                // The header where a step with a field and one action has
-                // it, whether or not an action shows; the content scrolls
-                // alone between it and the actions.
-                val bar = StartSpec.controlsPadding + StartSpec.control
-                val reference = CloudSpec.artSlot + CloudSpec.artGap + CloudSpec.referenceBlock
-                val lead = ((viewport - bar - StartSpec.bottomPadding - StartGallerySpec.margin - RoundButtonSize.Large.height - reference) / 2)
-                    .coerceAtLeast(StartGallerySpec.margin)
-                Column(
-                    Modifier.fillMaxSize().padding(top = bar + lead, bottom = StartSpec.bottomPadding),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Column(column, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpec.gap), content = header)
-                    val scroll = rememberScrollState()
-                    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().fadedEdges(scroll)) {
-                        Column(
-                            Modifier.fillMaxWidth().verticalScroll(scroll).padding(top = CloudSpec.gap),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
                             Column(column, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(CloudSpec.gap), content = content)
                         }
                     }
@@ -696,16 +661,16 @@ val CloudSlides = listOf(
  * signing in: the welcome, with Sign in with GitHub in it ([CloudWelcome]),
  * and the last sign-in's label ([remembered]) on it.
  *
- * Signed in: Your servers, as iOS's: who is signed in ([email]) with Use
- * another account under it; the servers already in this app, each with
- * Open (a new sign-in to it as this account, never one kept from before);
- * then those the account can join, each with Open too, which joins it and
- * goes in: one tap, never a Join that turns into Open (Steve). Create your own opens Create your server
- * ([onCreate]). Scan QR code, over it, is the app's one scanner
- * ([onScan], Steve), any code to its own flow, its ⋮ taking a pasted link;
- * an invite opens over this list. An account with no
- * server stays here and says to. Back, and Use another account, sign the
- * account out ([onSignOut]); not while a join runs.
+ * Signed in: Your servers (Steve's): the title and one line, then one
+ * list of the account's servers, those already in this app first, no
+ * group names. Each whole row is one tap all the way in (a new sign-in to
+ * it as this account, joining it when it isn't on the phone), spinning
+ * at its end while it runs, the others waiting. The bar has Create server
+ * as a + ([onCreate]) and a ⋮ with Sign out ([onSignOut], which is using
+ * another account) and Get help; Scan QR code is held at the bottom, the
+ * app's one scanner ([onScan]), any code to its own flow and an invite
+ * over this list. An account with no server stays here and says to. Back
+ * signs the account out too; not while a join runs.
  */
 @Composable
 fun CloudScreen(
@@ -732,8 +697,6 @@ fun CloudScreen(
     /** Create your own: Create your server over the list. */
     onCreate: () -> Unit,
     onBack: () -> Unit,
-    /** The signed-in account's email (`GET /v1/me`); null until read, or where it has none. */
-    email: String? = null,
     /** Open: a server already in this app, signed in to again as this account. */
     onOpenServer: (CloudServer) -> Unit = {},
     /** The last sign-in's label on this phone, for the welcome ([com.slopus.happy.connection.CloudLastSignIn]). */
@@ -741,89 +704,278 @@ fun CloudScreen(
     onForget: () -> Unit = {},
     /** Scan QR code: the app's one scanner (an invite, a computer's or a server's code), its ⋮ taking a pasted link. */
     onScan: () -> Unit = {},
+    /** Who is signed in (`GET /v1/me`), over the ⋮'s items; none until it is read. */
+    email: String? = null,
 ) {
     when (state) {
         // Signed out, waiting for the Auth Tab, finishing, or why it failed: all the welcome, the one pressed spinning while it's out.
         is CloudAccountState.SignedOut, CloudAccountState.InBrowser, CloudAccountState.Finishing, is CloudAccountState.Failed ->
             CloudWelcome(state, onOpenBrowser, onSignInWithGoogle, onEmail, signInWithPassword, onBack, remembered, onForget)
-        CloudAccountState.SignedIn -> {
-            val joining = CloudJoin.Joining in joins.values
-            // In the app already, then the others; every row's one Open goes all the way in.
-            val inApp = servers.orEmpty().filter { it.origin in here }
-            val joinable = servers.orEmpty().filter { it !in inApp }
-            val colors = HappyTheme.colors
-            val ink = if (colors.dark) StartSpec.darkText else StartSpec.lightText
-            CloudFrame(
-                title = stringResource(R.string.cloud_servers_title),
-                art = R.raw.state_cloud_variation,
-                body = when {
-                    failure != null -> stringResource(cloudFailureText(failure))
-                    servers?.isEmpty() == true -> stringResource(R.string.cloud_servers_empty)
-                    else -> stringResource(R.string.cloud_servers_detail)
-                },
-                primary = failure?.let { CloudAction(stringResource(R.string.team_server_try_again), onReload) },
-                menu = listOf(CloudAction(stringResource(R.string.cloud_sign_out), onSignOut)),
-                // Back leaves the account, as desktop's does: the welcome can then use another.
-                onBack = { if (!joining) onSignOut() },
-                pinActions = true,
-                scrollsOnlyContent = true,
-            ) {
+        CloudAccountState.SignedIn -> YourServers(
+            servers, failure, here, joins, image, email,
+            onOpenServer, onJoinServer, onSignOut, onCreate, onReload, onScan,
+        )
+    }
+}
+
+/**
+ * Your servers' measures, iOS's (CloudStageLayout's compact header,
+ * CloudServerRowLayout): no art; the title 8 under the bar and its line 6
+ * under it; the list 12 under that, scrolling alone down to Scan QR code,
+ * which is held 16 over the bottom inset (16 at least).
+ */
+object CloudServersSpec {
+    val barHeight = 64.dp
+    /** The bar's back circle and its + ⋮ capsule, in from the edges. */
+    val barInset = 16.dp
+    val barControl = 44.dp
+    val barIcon = 22.dp
+    val titleTop = 8.dp
+    val titleGap = 6.dp
+    val listTop = 12.dp
+    val rowGap = 8.dp
+    /** Where the list stops over Scan QR code, scrolled to its end. */
+    val listEnd = 24.dp
+    /** The list fades in over this under the line, and out from [fadeOutStart] to [fadeOutEnd] over the actions. */
+    val fadeIn = 12.dp
+    val fadeOutStart = 44.dp
+    val fadeOutEnd = 12.dp
+    val retryGap = 12.dp
+    val bottom = 16.dp
+    val loading = 44.dp
+    val rowHeight = 76.dp
+    val rowRadius = 22.dp
+    val rowPadding = 14.dp
+    val rowPicture = 48.dp
+    val rowTextGap = 12.dp
+    /** A row's end: the chevron's slot, the larger spinner centred on it while the row opens. */
+    val rowTrailing = 16.dp
+    val rowChevron = 14.dp
+    val rowSpinner = 20.dp
+    const val CHEVRON_ALPHA = 0.6f
+    /** The other rows while one opens. */
+    const val DISABLED_ROW_ALPHA = 0.5f
+    /**
+     * The rows and the bar's controls: iOS's thin material and glass, the
+     * theme's surface see-through, as Android draws no blur of what is behind.
+     */
+    const val ROW_ALPHA = 0.6f
+    const val BAR_ALPHA = 0.72f
+    const val DISABLED_ICON_ALPHA = 0.38f
+    val body = happyTextStyle(fontSize = 17, lineHeight = 24)
+    val name = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
+    val handle = happyTextStyle(fontSize = 15, lineHeight = 20)
+}
+
+/**
+ * Your servers, iOS's (CloudServersViewController; Steve's): on the first
+ * screen's gradient, the bar's back circle and, at its end, one capsule of
+ * + (Create server, [onCreate]) and ⋮ ("Signed in as" [email] over Use
+ * another account, which signs out, and Get help). Under the bar the title
+ * and one line, then one list of the account's servers, those already in
+ * this app first, no group names; each whole row is one tap all the way in
+ * (a new sign-in to it as this account, joining it when it isn't on the
+ * phone), its chevron a spinner while it runs. Meanwhile the other rows
+ * dim, back goes, and +, ⋮ and Scan QR code wait. Scan QR code is held at
+ * the bottom, the start screen's pill, the app's one scanner ([onScan]);
+ * the list scrolls alone between the line and it, fading at both. A list
+ * that didn't load says why over the top, with Try again over Scan QR code.
+ * Back signs the account out, so the welcome can use another.
+ */
+@Composable
+private fun YourServers(
+    servers: List<CloudServer>?,
+    failure: CloudException.Reason?,
+    here: Set<String>,
+    joins: Map<String, CloudJoin>,
+    image: suspend (String) -> ByteArray?,
+    email: String?,
+    onOpenServer: (CloudServer) -> Unit,
+    onJoinServer: (CloudServer) -> Unit,
+    onSignOut: () -> Unit,
+    onCreate: () -> Unit,
+    onReload: () -> Unit,
+    onScan: () -> Unit,
+) {
+    PortraitOnPhone()
+    val dark = HappyTheme.colors.dark
+    val ink = if (dark) StartSpec.darkText else StartSpec.lightText
+    val opening = CloudJoin.Joining in joins.values
+    var help by remember { mutableStateOf(false) }
+    if (help) GetHelpAlert(onDismiss = { help = false })
+    val column = Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth).fillMaxWidth()
+    Box(Modifier.fillMaxSize()) {
+        GrainGradient(palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
+        val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        val bottomInset = insets.asPaddingValues().calculateBottomPadding()
+        Column(
+            Modifier.fillMaxSize().windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            ServersBar(ink, opening, email, onBack = { if (!opening) onSignOut() }, onCreate, onSignOut, onHelp = { help = true })
+            Column(column.padding(top = CloudServersSpec.titleTop), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    email?.let { stringResource(R.string.cloud_signed_in_as, it) } ?: stringResource(R.string.cloud_signed_in),
-                    style = happyTextStyle(fontSize = 15, lineHeight = 20),
+                    stringResource(R.string.cloud_servers_title),
+                    style = cappedScale(StartGallerySpec.title.copy(lineBreak = LineBreak.Heading), OnboardingContentSpec.TITLE_MAX_SCALE),
+                    color = ink,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().semantics { heading() }.testTag(CloudTags.TITLE),
+                )
+                Spacer(Modifier.height(CloudServersSpec.titleGap))
+                Text(
+                    stringResource(if (servers?.isEmpty() == true) R.string.cloud_servers_empty else R.string.cloud_servers_detail),
+                    style = CloudServersSpec.body.copy(lineBreak = LineBreak.Paragraph),
                     color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA),
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.MiddleEllipsis,
-                    modifier = Modifier.fillMaxWidth().testTag(CloudTags.ACCOUNT),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                CloudLink(CloudAction(stringResource(R.string.cloud_use_another_account), onSignOut, enabled = !joining), CloudTags.ANOTHER_ACCOUNT)
-                when {
-                    failure != null -> Unit
-                    servers == null -> Spinner()
-                    else -> Column(verticalArrangement = Arrangement.spacedBy(CloudSpec.rowGap), modifier = Modifier.fillMaxWidth()) {
-                        if (inApp.isNotEmpty()) ServersHeader(stringResource(R.string.cloud_servers_in_app), ink, CloudTags.IN_APP)
-                        inApp.forEach { server ->
-                            ServerCard(
-                                server,
-                                join = joins[server.id],
-                                enabled = !joining,
-                                image = image,
-                                onJoin = { onOpenServer(server) },
-                            )
-                        }
-                        if (joinable.isNotEmpty()) ServersHeader(stringResource(R.string.cloud_servers_can_join), ink, CloudTags.JOINABLE)
-                        joinable.forEach { server ->
-                            ServerCard(
-                                server,
-                                join = joins[server.id],
-                                // One sign-in at a time on the phone: the others wait for it.
-                                enabled = !joining,
-                                image = image,
-                                onJoin = { onJoinServer(server) },
-                            )
+            }
+            Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().listFade()) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = CloudServersSpec.listTop, bottom = CloudServersSpec.listEnd),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    when {
+                        failure != null -> Unit
+                        servers == null -> CircularProgressIndicator(color = ink, strokeWidth = 3.dp, modifier = Modifier.size(CloudServersSpec.loading))
+                        // One list, those in the app already first; one sign-in at a time on the phone, the others waiting for it.
+                        else -> Column(column, verticalArrangement = Arrangement.spacedBy(CloudServersSpec.rowGap)) {
+                            val (inApp, joinable) = servers.partition { it.origin in here }
+                            inApp.forEach { server -> ServerRow(server, joins[server.id] == CloudJoin.Joining, !opening, image, ink) { onOpenServer(server) } }
+                            joinable.forEach { server -> ServerRow(server, joins[server.id] == CloudJoin.Joining, !opening, image, ink) { onJoinServer(server) } }
                         }
                     }
                 }
-                if (failure == null && servers != null) {
-                    CloudLink(CloudAction(stringResource(R.string.onboarding_scan_button), onScan, enabled = !joining), CloudTags.SCAN)
-                    CloudLink(CloudAction(stringResource(R.string.cloud_create_own), onCreate, enabled = !joining), CloudTags.CREATE)
+            }
+            if (failure != null) {
+                RoundButton(stringResource(R.string.team_server_try_again), onReload, column.testTag(CloudTags.PRIMARY))
+                Spacer(Modifier.height(CloudServersSpec.retryGap))
+            }
+            RoundButton(
+                title = stringResource(R.string.onboarding_scan_button),
+                onClick = onScan,
+                enabled = !opening,
+                display = RoundButtonDisplay.Inverted,
+                // The start screen's Scan QR code: a pill of its own, never a bare line of text.
+                modifier = column.testTag(CloudTags.SCAN)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)),
+            )
+            Spacer(Modifier.height(maxOf(bottomInset, CloudServersSpec.bottom) + CloudServersSpec.bottom))
+        }
+        // Why the list didn't load, over the top until closed, moving nothing.
+        var closed by remember(failure) { mutableStateOf(false) }
+        Toast(failure?.takeIf { !closed }?.let { stringResource(cloudFailureText(it)) }, { closed = true })
+    }
+}
+
+/**
+ * Clear down the list's top, opaque [CloudServersSpec.fadeIn] under it;
+ * opaque down to [CloudServersSpec.fadeOutStart] over its foot, clear from
+ * [CloudServersSpec.fadeOutEnd] over it: a row never runs into the line or
+ * the actions. Held to the box, not the scroll, as iOS's mask is.
+ */
+private fun Modifier.listFade(): Modifier =
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+        drawContent()
+        val height = size.height
+        if (height <= 0f) return@drawWithContent
+        val fadeIn = CloudServersSpec.fadeIn.toPx().coerceAtMost(height)
+        val outStart = (height - CloudServersSpec.fadeOutStart.toPx()).coerceIn(fadeIn, height)
+        val outEnd = (height - CloudServersSpec.fadeOutEnd.toPx()).coerceIn(outStart, height)
+        drawRect(
+            Brush.verticalGradient(
+                0f to Color.Transparent,
+                fadeIn / height to Color.Black,
+                outStart / height to Color.Black,
+                outEnd / height to Color.Transparent,
+                1f to Color.Transparent,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }
+
+/**
+ * Your servers' bar: back, a round control of its own, and at the end one
+ * capsule of + and ⋮, the ⋮ at the edge as the welcome's is. While a server
+ * opens back is gone and the other two wait.
+ */
+@Composable
+private fun ServersBar(
+    ink: Color,
+    opening: Boolean,
+    email: String?,
+    onBack: () -> Unit,
+    onCreate: () -> Unit,
+    onSignOut: () -> Unit,
+    onHelp: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(CloudServersSpec.barHeight).padding(horizontal = CloudServersSpec.barInset).testTag(HeaderTags.BAR),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!opening) {
+            Box(Modifier.glass(CircleShape)) {
+                BarControl(Ionicon.ArrowBack, stringResource(R.string.common_back), ink, onClick = onBack, modifier = Modifier.testTag(HeaderTags.LEFT))
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.glass(RoundedCornerShape(percent = 50))) {
+            BarControl(Ionicon.Add, stringResource(R.string.cloud_create_server), ink, enabled = !opening, onClick = onCreate, modifier = Modifier.testTag(CloudTags.CREATE))
+            Box {
+                var open by remember { mutableStateOf(false) }
+                BarControl(Ionicon.EllipsisVertical, stringResource(R.string.start_more), ink, enabled = !opening, onClick = { open = true }, modifier = Modifier.testTag(CloudTags.MENU))
+                HappyDropdownMenu(expanded = open && !opening, onDismissRequest = { open = false }, modifier = Modifier.widthIn(min = StartSpec.menuMinWidth)) {
+                    HappyMenuSection(email?.let { stringResource(R.string.cloud_signed_in_as, it) } ?: stringResource(R.string.cloud_signed_in))
+                    HappyMenuItem(
+                        label = stringResource(R.string.cloud_use_another_account),
+                        leading = { Icon(Ionicon.PersonAddOutline, StartSpec.menuIcon, LocalContentColor.current) },
+                        onClick = {
+                            open = false
+                            onSignOut()
+                        },
+                    )
+                    HappyMenuDivider()
+                    HappyMenuItem(
+                        label = stringResource(R.string.onboarding_get_help),
+                        leading = { Icon(Ionicon.HelpCircleOutline, StartSpec.menuIcon, LocalContentColor.current) },
+                        onClick = {
+                            open = false
+                            onHelp()
+                        },
+                    )
                 }
             }
         }
     }
 }
 
-/** A group's name over its servers: In this app, You can join. */
+/** iOS's glass under a bar control: the theme's surface see-through, with a light edge. */
 @Composable
-private fun ServersHeader(text: String, ink: Color, tag: String) {
-    Text(
-        text,
-        style = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.SemiBold),
-        color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA),
-        maxLines = 1,
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp).semantics { heading() }.testTag(tag),
-    )
+private fun Modifier.glass(shape: Shape): Modifier {
+    val colors = HappyTheme.colors
+    return clip(shape)
+        .background(colors.surface.copy(alpha = CloudServersSpec.BAR_ALPHA))
+        .border(hairline(), Color.White.copy(alpha = if (colors.dark) 0.12f else 0.6f), shape)
+}
+
+/** A 44 round target in the bar with a 22 glyph, greyed as Material's are when not [enabled]. */
+@Composable
+private fun BarControl(icon: Ionicon, description: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Box(
+        modifier = modifier
+            .size(CloudServersSpec.barControl)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = false, radius = CloudServersSpec.barControl / 2, color = tint),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, CloudServersSpec.barIcon, if (enabled) tint else tint.copy(alpha = CloudServersSpec.DISABLED_ICON_ALPHA), contentDescription = description)
+    }
 }
 
 /**
@@ -1239,56 +1391,48 @@ private fun CloudLink(action: CloudAction, tag: String) {
 }
 
 /**
- * A server on the gradient, desktop's row: its picture, display name and
- * `@name`, the person's role where the accounts service still lists one,
- * then Open, one tap all the way in (Steve): joined if it isn't on the
- * phone, its token, whether it lets the member in, then its home or why
- * not. A spinner while it runs.
+ * A server on the gradient, iOS's row (CloudServerRow), the whole of it
+ * one tap all the way in (Steve): its picture, display name over `@name`,
+ * then a chevron, a spinner centred on it while the row opens. Not
+ * [enabled] while another opens: dimmed, and a tap does nothing. TalkBack
+ * reads it as its name and handle, a button.
  */
 @Composable
-private fun ServerCard(
+private fun ServerRow(
     server: CloudServer,
-    join: CloudJoin?,
+    opening: Boolean,
     enabled: Boolean,
     image: suspend (String) -> ByteArray?,
-    onJoin: () -> Unit,
-    roleName: String? = null,
+    ink: Color,
+    onOpen: () -> Unit,
 ) {
-    val colors = HappyTheme.colors
+    val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(CloudTags.server(server.name))
-            .clip(RoundedCornerShape(CloudSpec.rowRadius))
-            .background(colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
-            .padding(CloudSpec.rowPadding),
+            .alpha(if (enabled || opening) 1f else CloudServersSpec.DISABLED_ROW_ALPHA)
+            .heightIn(min = CloudServersSpec.rowHeight)
+            .clip(RoundedCornerShape(CloudServersSpec.rowRadius))
+            .background(HappyTheme.colors.surface.copy(alpha = CloudServersSpec.ROW_ALPHA))
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = stringResource(R.string.cloud_server_open_label, server.title), onClick = onOpen)
+            .padding(CloudServersSpec.rowPadding),
     ) {
-        ServerAvatar(server, image, CloudSpec.rowAvatar)
+        ServerAvatar(server, image, CloudServersSpec.rowPicture)
+        Spacer(Modifier.width(CloudServersSpec.rowTextGap))
         Column(Modifier.weight(1f)) {
-            Text(server.title, style = happyTextStyle(fontSize = 18, lineHeight = 24, weight = FontWeight.SemiBold), color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("@${server.name}", style = happyTextStyle(fontSize = 15, lineHeight = 20), color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(server.title, style = CloudServersSpec.name, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("@${server.name}", style = CloudServersSpec.handle, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        // Roles are the server's since the roles cutover: an accounts service that still lists one shows it.
-        val role = when (server.role) {
-            null -> null
-            "owner" -> R.string.cloud_role_owner
-            "admin" -> R.string.cloud_role_admin
-            "viewer" -> R.string.cloud_role_viewer
-            else -> R.string.cloud_role_member
+        Spacer(Modifier.width(CloudServersSpec.rowTextGap))
+        Box(Modifier.width(CloudServersSpec.rowTrailing).testTag(CloudTags.join(server.name)), contentAlignment = Alignment.Center) {
+            if (opening) {
+                CircularProgressIndicator(color = quiet, strokeWidth = 2.dp, modifier = Modifier.requiredSize(CloudServersSpec.rowSpinner))
+            } else {
+                Icon(Ionicon.ChevronForward, CloudServersSpec.rowChevron, quiet.copy(alpha = quiet.alpha * CloudServersSpec.CHEVRON_ALPHA))
+            }
         }
-        val roleText = roleName ?: role?.let { stringResource(it) }
-        if (roleText != null) Text(roleText, style = happyTextStyle(fontSize = 14, lineHeight = 18), color = colors.textSecondary)
-        val label = stringResource(R.string.cloud_server_open_label, server.title)
-        RoundButton(
-            title = stringResource(R.string.cloud_open_button),
-            onClick = onJoin,
-            size = RoundButtonSize.Normal,
-            enabled = enabled || join == CloudJoin.Joining,
-            loading = join == CloudJoin.Joining,
-            modifier = Modifier.width(CloudSpec.joinWidth).semantics { contentDescription = label }.testTag(CloudTags.join(server.name)),
-        )
     }
 }
 

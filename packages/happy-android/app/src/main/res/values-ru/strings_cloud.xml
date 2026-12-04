@@ -26,7 +26,6 @@
     <string name="cloud_connect_timed_out">%1$s не ответил вовремя. Попробуйте ещё раз или вернитесь к своим серверам.</string>
     <string name="cloud_back_to_servers">Вернуться к серверам</string>
     <string name="cloud_session_expired">Вход в Happy Cloud завершён. Войдите снова, чтобы открыть, создать сервер или присоединиться к нему. Серверы, уже добавленные на этот телефон, остаются подключены.</string>
-    <string name="cloud_sign_out">Выйти из Happy Cloud</string>
     <string name="cloud_members">Участники</string>
     <string name="cloud_leave">Покинуть сервер</string>
     <string name="cloud_leave_confirm_title">Покинуть %1$s?</string>
@@ -49,7 +48,7 @@
     <string name="cloud_slide_yours_body">Вы не привязаны к чужим мощностям. Используйте наши или свои, а токены и память берите где угодно.</string>
     <string name="cloud_slide_source_title">Открытый код для своих</string>
     <string name="cloud_slide_source_body">Мы открываем каждую строку Happy Cloud избранным клиентам и компаниям по безопасности для проверки.</string>
-    <string name="cloud_servers_detail">Откройте сервер или присоединитесь к тому, где уже есть ваш аккаунт.</string>
+    <string name="cloud_servers_detail">Откройте любой сервер, на котором есть ваш аккаунт.</string>
     <string name="cloud_create_first_detail">Назовите первый сервер команды. Позже это всегда можно изменить.</string>
     <string name="cloud_sign_in_apple">Вход с Apple</string>
     <string name="cloud_sign_in_github">Войти через GitHub</string>
@@ -97,15 +96,11 @@
     <string name="cloud_invite_loading">Запрос к Happy Cloud…</string>
     <string name="cloud_invite_failed_title">Не удалось подключиться</string>
     <string name="cloud_servers_title">Ваши серверы</string>
-    <string name="cloud_servers_empty">Вашего аккаунта пока нет ни на одном сервере. Чтобы присоединиться, отсканируйте или вставьте приглашение от команды.</string>
-    <string name="cloud_servers_in_app">В этом приложении</string>
-    <string name="cloud_servers_can_join">Можно присоединиться</string>
-    <string name="cloud_signed_in_as">Вы вошли как %1$s</string>
+    <string name="cloud_servers_empty">Вашего аккаунта пока нет ни на одном сервере. Чтобы присоединиться, отсканируйте приглашение от команды.</string>
     <string name="cloud_signed_in">Вы вошли в Happy Cloud</string>
+    <string name="cloud_signed_in_as">Вы вошли как %1$s</string>
     <string name="cloud_use_another_account">Использовать другой аккаунт</string>
-    <string name="cloud_open_button">Открыть</string>
     <string name="cloud_server_open_label">Открыть %1$s</string>
-    <string name="cloud_create_own">Создать свой</string>
     <string name="cloud_last_used">Последний вход</string>
     <string name="cloud_forget">Забыть</string>
     <string name="cloud_forget_label">Забыть %1$s</string>
@@ -113,4 +108,5 @@
     <string name="cloud_waitlist_body">Мы впустим вас, как только появится место. Загляните позже.</string>
     <string name="cloud_banned_title">Этот сервер недоступен</string>
     <string name="cloud_banned_body">Этот сервер Happy Cloud заблокирован. Если вы считаете, что это ошибка, обратитесь в поддержку.</string>
+    <string name="cloud_create_server">Создать сервер</string>
 </resources>

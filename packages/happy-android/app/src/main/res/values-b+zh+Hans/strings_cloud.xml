@@ -26,7 +26,6 @@
     <string name="cloud_connect_timed_out">%1$s 未及时响应。请重试，或返回你的服务器。</string>
     <string name="cloud_back_to_servers">返回你的服务器</string>
     <string name="cloud_session_expired">Happy Cloud 登录已结束。请重新登录以打开、新建或加入服务器。已在此手机上的服务器仍保持登录。</string>
-    <string name="cloud_sign_out">退出 Happy Cloud</string>
     <string name="cloud_members">成员</string>
     <string name="cloud_leave">离开服务器</string>
     <string name="cloud_leave_confirm_title">离开 %1$s？</string>
@@ -49,7 +48,7 @@
     <string name="cloud_slide_yours_body">不被他人的算力绑定。用我们的或你自己的，令牌和内存可以来自任何地方。</string>
     <string name="cloud_slide_source_title">私有开源</string>
     <string name="cloud_slide_source_body">我们向特定客户和安全公司开放 Happy Cloud 的每一行代码供审查。</string>
-    <string name="cloud_servers_detail">打开一个服务器，或加入你的账户所在的服务器。</string>
+    <string name="cloud_servers_detail">打开你的账户所在的任意服务器。</string>
     <string name="cloud_create_first_detail">为团队的第一台服务器命名。之后随时可以修改。</string>
     <string name="cloud_sign_in_apple">通过 Apple 登录</string>
     <string name="cloud_sign_in_github">使用 GitHub 登录</string>
@@ -97,15 +96,11 @@
     <string name="cloud_invite_loading">正在询问 Happy Cloud…</string>
     <string name="cloud_invite_failed_title">无法连接</string>
     <string name="cloud_servers_title">你的服务器</string>
-    <string name="cloud_servers_empty">你的账户还不在任何服务器上。扫描或粘贴团队发来的邀请即可加入。</string>
-    <string name="cloud_servers_in_app">在此应用中</string>
-    <string name="cloud_servers_can_join">可以加入</string>
-    <string name="cloud_signed_in_as">已登录为 %1$s</string>
+    <string name="cloud_servers_empty">你的账户还不在任何服务器上。扫描团队发来的邀请即可加入。</string>
     <string name="cloud_signed_in">已登录 Happy Cloud</string>
+    <string name="cloud_signed_in_as">已登录为 %1$s</string>
     <string name="cloud_use_another_account">使用其他账户</string>
-    <string name="cloud_open_button">打开</string>
     <string name="cloud_server_open_label">打开 %1$s</string>
-    <string name="cloud_create_own">创建自己的</string>
     <string name="cloud_last_used">上次使用</string>
     <string name="cloud_forget">忘记</string>
     <string name="cloud_forget_label">忘记 %1$s</string>
@@ -113,4 +108,5 @@
     <string name="cloud_waitlist_body">一有名额我们就会让你进入。请稍后再来看看。</string>
     <string name="cloud_banned_title">此服务器不可用</string>
     <string name="cloud_banned_body">此 Happy Cloud 服务器已被停用。如果你认为这是误会，请联系支持团队。</string>
+    <string name="cloud_create_server">创建服务器</string>
 </resources>

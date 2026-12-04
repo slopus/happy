@@ -51,10 +51,27 @@ class StartShots {
         CloudScreen(
             state = CloudAccountState.SignedOut(), servers = null, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
             onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},
-            onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, email = null, onOpenServer = {}, remembered = null, onForget = {},
+            onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {}, remembered = null, onForget = {},
             onScan = {},
         )
     }
+
+    @Composable private fun servers(servers: List<com.slopus.happy.connection.CloudServer>, joins: Map<String, com.slopus.happy.ui.connection.CloudJoin> = emptyMap(), dark: Boolean = false) =
+        CloudScreen(
+            state = CloudAccountState.SignedIn, servers = servers, failure = null, here = setOf("https://beta.happy-clusters.com"), joins = joins, image = { null },
+            onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},
+            onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {}, remembered = null, onForget = {},
+            onScan = {},
+        )
+    private val two = listOf(
+        com.slopus.happy.connection.CloudServer(id = "s1", name = "acme", url = "https://acme.happy-clusters.com", displayName = "Acme"),
+        com.slopus.happy.connection.CloudServer(id = "s2", name = "beta", url = "https://beta.happy-clusters.com"),
+    )
+
+    @Test fun yourServers() = shot("9-your-servers") { servers(two) }
+    @Test fun yourServersDark() = shot("9b-your-servers-dark", dark = true) { servers(two) }
+    @Test fun yourServersOpening() = shot("9c-your-servers-opening") { servers(two, joins = mapOf("s1" to com.slopus.happy.ui.connection.CloudJoin.Joining)) }
+    @Test fun yourServersEmpty() = shot("9d-your-servers-empty") { servers(emptyList()) }
 
     @Test fun waitlisted() = shot("7-cloud-waitlisted") {
         com.slopus.happy.ui.connection.CloudAccessScreen(com.slopus.happy.connection.ServerAccess.Waitlisted, onCheck = {}, onBack = {})

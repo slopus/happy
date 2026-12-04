@@ -26,7 +26,6 @@
     <string name="cloud_connect_timed_out">%1$s から時間内に応答がありませんでした。もう一度試すか、サーバー一覧に戻ってください。</string>
     <string name="cloud_back_to_servers">サーバー一覧に戻る</string>
     <string name="cloud_session_expired">Happy Cloud のサインインが終了しました。サーバーを開く・作成する・参加するには、もう一度サインインしてください。この端末にあるサーバーはサインインしたままです。</string>
-    <string name="cloud_sign_out">Happy Cloud からサインアウト</string>
     <string name="cloud_members">メンバー</string>
     <string name="cloud_leave">サーバーから退出</string>
     <string name="cloud_leave_confirm_title">%1$s から退出しますか？</string>
@@ -49,7 +48,7 @@
     <string name="cloud_slide_yours_body">他社の計算資源に縛られません。私たちのものでも自前のものでも使え、トークンやメモリはどこからでも調達できます。</string>
     <string name="cloud_slide_source_title">プライベートなオープンソース</string>
     <string name="cloud_slide_source_body">Happy Cloud のすべてのコードを、選ばれたお客様やセキュリティ企業にレビューのため公開しています。</string>
-    <string name="cloud_servers_detail">サーバーを開くか、アカウントが登録されているサーバーに参加します。</string>
+    <string name="cloud_servers_detail">アカウントが参加しているサーバーを開きます。</string>
     <string name="cloud_create_first_detail">チームの最初のサーバーに名前を付けましょう。後からいつでも変更できます。</string>
     <string name="cloud_sign_in_apple">Appleでサインイン</string>
     <string name="cloud_sign_in_github">GitHub でサインイン</string>
@@ -97,15 +96,11 @@
     <string name="cloud_invite_loading">Happy Cloud に問い合わせています…</string>
     <string name="cloud_invite_failed_title">接続できませんでした</string>
     <string name="cloud_servers_title">あなたのサーバー</string>
-    <string name="cloud_servers_empty">あなたのアカウントはまだどのサーバーにもありません。チームからの招待をスキャンするか貼り付けて参加してください。</string>
-    <string name="cloud_servers_in_app">このアプリ内</string>
-    <string name="cloud_servers_can_join">参加できるサーバー</string>
-    <string name="cloud_signed_in_as">%1$s としてサインイン中</string>
+    <string name="cloud_servers_empty">あなたのアカウントはまだどのサーバーにもありません。チームからの招待をスキャンして参加してください。</string>
     <string name="cloud_signed_in">Happy Cloud にサインイン中</string>
+    <string name="cloud_signed_in_as">%1$s としてサインイン中</string>
     <string name="cloud_use_another_account">別のアカウントを使う</string>
-    <string name="cloud_open_button">開く</string>
     <string name="cloud_server_open_label">%1$s を開く</string>
-    <string name="cloud_create_own">自分で作成</string>
     <string name="cloud_last_used">前回使用</string>
     <string name="cloud_forget">削除</string>
     <string name="cloud_forget_label">%1$s を削除</string>
@@ -113,4 +108,5 @@
     <string name="cloud_waitlist_body">空きができしだいご案内します。しばらくしてからもう一度ご確認ください。</string>
     <string name="cloud_banned_title">このサーバーは利用できません</string>
     <string name="cloud_banned_body">この Happy Cloud サーバーは停止されています。誤りだと思われる場合はサポートにお問い合わせください。</string>
+    <string name="cloud_create_server">サーバーを作成</string>
 </resources>
