@@ -30,8 +30,8 @@ extension Strings {
         public static let footer = "Tap an account to switch to it. Touch and hold an account to sign it out."
         public static let addAccount = "Add Account"
         /// The account switcher's one way to add an account or a connection:
-        /// Self Hosted or Happy Cloud.
-        public static let connect = "Connect"
+        /// Self Hosted or Happy Cloud, or a scanned code.
+        public static let add = "Add"
         /// The bar's switcher, to VoiceOver.
         public static let switcher = "Account"
         public static let signOut = "Sign Out"

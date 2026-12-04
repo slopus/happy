@@ -98,7 +98,7 @@ final class DrawerUITests: XCTestCase {
         let switcher = app.otherElements["drawer"].buttons["account-switcher"]
         XCTAssertTrue(switcher.waitForExistence(timeout: 5), "the drawer has no switcher")
         switcher.tap()
-        XCTAssertTrue(app.buttons["Connect"].waitForExistence(timeout: 5), "the switcher's menu didn't open")
+        XCTAssertTrue(app.buttons["account-add"].waitForExistence(timeout: 5), "the switcher's menu didn't open")
         sleep(1)
         keep("drawer-switcher-menu")
     }

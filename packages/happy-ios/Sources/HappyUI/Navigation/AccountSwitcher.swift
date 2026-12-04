@@ -7,8 +7,9 @@ import UIKit
 /// (`isTitle`, ☰ at the left), and the left bar item otherwise: the active
 /// account's picture and name on one line, and a chevron. A tap opens the native menu: every account and agent
 /// connection (the active one ticked; another switches to it), then
-/// Connect (`AccountAdding.connect`: Self Hosted or Happy Cloud). Adding or
-/// a failed switch leaves the active account as it was.
+/// Add (`AccountAdding.connect`: Self Hosted or Happy Cloud, or a scanned
+/// code), and nothing of any one kind. Adding or a failed switch leaves
+/// the active account as it was.
 ///
 /// Every kind of account is one row in the menu: a legacy account, one made
 /// for a computer and an agent connection differ only in their name and
@@ -256,32 +257,17 @@ final class AccountSwitcher: NSObject {
             action.accessibilityIdentifier = "account-\(account.id)"
             return action
         }
-        // Self Hosted or Happy Cloud, asked every time (`AccountAdding.connect`).
-        let connect = UIAction(title: Strings.AccountSwitcher.connect, image: UIImage(systemName: "plus")) { [weak self] _ in
+        // Self Hosted or Happy Cloud, asked every time, and the scanner
+        // (`AccountAdding.connect`).
+        let add = UIAction(title: Strings.AccountSwitcher.add, image: UIImage(systemName: "plus")) { [weak self] _ in
             guard let self, let controller else { return }
             AccountAdding.connect(context: context, from: controller)
         }
-        connect.accessibilityIdentifier = "account-connect"
-        // Whether or not Happy Cloud is offered: the switch hides the way
-        // in, never the way out.
-        let cloudSignOut = UIDeferredMenuElement.uncached { completion in
-            MainActor.assumeIsolated { completion(Self.cloudSignOut()) }
-        }
+        add.accessibilityIdentifier = "account-add"
         return [
             UIMenu(options: .displayInline, children: choices),
-            UIMenu(options: .displayInline, children: [connect, cloudSignOut]),
+            UIMenu(options: .displayInline, children: [add]),
         ]
-    }
-
-    /// "Sign Out of Happy Cloud", only while the account's session is held.
-    /// It ends the session (revoked at the API), and the servers stay.
-    static func cloudSignOut() -> [UIMenuElement] {
-        guard CloudScreens.account?.isLive() == true else { return [] }
-        let signOut = UIAction(title: Strings.HappyCloud.signOut, image: UIImage(systemName: "rectangle.portrait.and.arrow.right")) { _ in
-            CloudScreens.account = nil
-        }
-        signOut.accessibilityIdentifier = "account-cloud-sign-out"
-        return [signOut]
     }
 
     /// UIKit's compact menu reserves a fixed lane for the check and picture.

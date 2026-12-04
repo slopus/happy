@@ -48,10 +48,10 @@ final class HappyCloudUITests: XCTestCase {
         chooseCloudFromConnect()
     }
 
-    /// The switcher's Connect, then Happy Cloud on the first screen it opens.
+    /// The switcher's Add, then Happy Cloud on the first screen it opens.
     private func chooseCloudFromConnect() {
-        let connect = first([app.buttons["account-connect"]], timeout: 5)
-        require(connect != nil, "no Connect in the switcher")
+        let connect = first([app.buttons["account-add"]], timeout: 5)
+        require(connect != nil, "no Add in the switcher")
         connect?.tap()
         signInFromStart()
     }
@@ -1354,7 +1354,7 @@ final class HappyCloudUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         capture("12-switcher")
         tree("12-switcher", app)
-        let accounts = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'account-' AND NOT (identifier IN %@)", ["account-connect", "account-cloud-sign-out"]))
+        let accounts = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'account-' AND NOT (identifier IN %@)", ["account-add"]))
         require(accounts.count >= 2, "the switcher has \(accounts.count) accounts, not both servers")
         // The switcher names a server from its handle: qa-ios-123456 is "Qa Ios 123456".
         let number = String(server.split(separator: "-").last ?? "")
@@ -1368,18 +1368,11 @@ final class HappyCloudUITests: XCTestCase {
         let current = switcher.value as? String ?? ""
         require(current == title, "switching opened \(current), not @\(server)")
 
-        // Sign out of Happy Cloud: the pass goes, the servers stay.
-        switcher.tap()
-        let signOut = element("account-cloud-sign-out")
-        require(signOut.waitForExistence(timeout: 5), "no Sign Out of Happy Cloud while the pass lasts")
-        capture("14-sign-out-menu")
-        signOut.tap()
-        Thread.sleep(forTimeInterval: 1)
+        // The switcher has nothing of Happy Cloud's own: no way out of it.
         switcher.tap()
         Thread.sleep(forTimeInterval: 1)
-        capture("15-signed-out")
-        XCTAssertFalse(element("account-cloud-sign-out").exists, "still signed in to Happy Cloud")
-        XCTAssertGreaterThanOrEqual(accounts.count, 2, "signing out of Happy Cloud took a server away")
+        capture("14-switcher-again")
+        XCTAssertFalse(app.buttons["Sign Out of Happy Cloud"].exists, "the switcher signs out of Happy Cloud")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.6)).tap()
 
         // And out of this server, from its settings.

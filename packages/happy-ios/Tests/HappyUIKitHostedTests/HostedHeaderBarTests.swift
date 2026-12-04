@@ -304,10 +304,10 @@ final class HostedHeaderBarTests: XCTestCase {
         // The button draws the first active one, so the tick belongs there.
         let shown = try XCTUnwrap(accounts.first(where: \.isActive))
         XCTAssertEqual(ticked.first?.accessibilityIdentifier, "account-\(shown.id)")
-        // Every account is still offered, with one Connect (Happy Cloud or
-        // Local Happy); Manage Accounts is gone (Settings' accounts card
-        // signs one out from its row).
-        XCTAssertEqual(actions.dropFirst(accounts.count).map(\.accessibilityIdentifier), ["account-connect"])
+        // Every account is still offered, with one Add (Self Hosted or
+        // Happy Cloud, or a scanned code); Manage Accounts is gone
+        // (Settings' accounts card signs one out from its row).
+        XCTAssertEqual(actions.dropFirst(accounts.count).map(\.accessibilityIdentifier), ["account-add"])
         XCTAssertEqual(actions.count, accounts.count + 1)
         XCTAssertFalse(actions.contains { $0.accessibilityIdentifier == "account-manage" })
     }

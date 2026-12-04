@@ -272,8 +272,8 @@ split contract (v1, frozen 2026-11-15).
 
   Beside them, **`happy://cloud/servers`** (`CloudLink.servers`): what
   the web's join page opens once someone has joined in a phone's
-  browser. It opens the Happy Cloud flow as the account menu's Connect
-  does (`AppCoordinator.open`, `AccountAdding.connectToCloud`): signed
+  browser. It opens the Happy Cloud flow as the first screen's Happy
+  Cloud does (`AppCoordinator.open`, `AccountAdding.connectToCloud`): signed
   in, the account's servers, asked for as it opens, so the one just
   joined is among them; signed out, the welcome. Like an invite it opens
   whatever the Happy Cloud switch says, and takes the place of a Cloud
@@ -488,11 +488,12 @@ split contract (v1, frozen 2026-11-15).
     these from the presentation layers, the keyboard's top included.
 - **Sign-in methods.** Apple and Google natively, GitHub in the app's own
   sheet, straight to GitHub, and a code by email typed in the app.
-- **Sign Out of Happy Cloud**, in the account switcher's menu while the
-  session is held, ends it: nothing more goes under it, and its refresh
+- **Signing out of Happy Cloud**: Your servers' Use another account,
+  backing out of the flow, or another sign-in ends the session
+  (`CloudScreens.account`): nothing more goes under it, and its refresh
   token is revoked at the API, `POST /revoke` (RFC 7009), best effort.
-  Back out of the flow, or another sign-in, does the same
-  (`CloudScreens.account`). The servers stay connected.
+  The servers stay connected. The account switcher's menu has nothing of
+  Happy Cloud's own: the accounts and one Add.
 - **Removing a cloud server** drops it on the phone and revokes its
   session at the API: `POST https://api.<base>/revoke` (RFC 7009) with its
   refresh token and `client_id`, best effort

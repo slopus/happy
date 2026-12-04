@@ -368,7 +368,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     }
 
     /// Telegram's "Add Account": the one Add flow, Happy Cloud or Local
-    /// Happy as the account menu's Connect asks (`AccountAdding.connect`).
+    /// Happy as the account menu's Add asks (`AccountAdding.connect`).
     private func connectAgent() {
         AccountAdding.connect(context: context, from: self)
     }
