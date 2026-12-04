@@ -64,7 +64,7 @@ final class StartUITests: XCTestCase {
     private func pause(_ seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
 
     /// The first screen asks what Connect asks: a toggle, Self Hosted
-    /// chosen, Happy Cloud with its Beta tag, over desktop's welcome
+    /// chosen, Happy Cloud with its Waitlist tag, over desktop's welcome
     /// slides, which stay whichever side is chosen; the toggle changes only
     /// Start's words, and Start goes straight to that way's next step.
     /// Under Start on both sides, a faint "or" and Scan QR code. Happy
@@ -76,7 +76,7 @@ final class StartUITests: XCTestCase {
         let local = app.buttons["start-toggle-self-hosted"]
         XCTAssertTrue(cloud.exists && local.exists, "no toggle over Start")
         XCTAssertEqual(local.label, "Self Hosted")
-        XCTAssertEqual(cloud.label, "Happy Cloud, Beta")
+        XCTAssertEqual(cloud.label, "Happy Cloud, Waitlist")
         XCTAssertTrue(local.isSelected, "Self Hosted is chosen first")
         XCTAssertLessThan(local.frame.maxX, cloud.frame.minX + 1, "Self Hosted comes first")
         XCTAssertLessThan(cloud.frame.maxY, start.frame.minY, "the toggle is over Start")
@@ -90,7 +90,7 @@ final class StartUITests: XCTestCase {
 
         cloud.tap()
         XCTAssertTrue(cloud.isSelected)
-        XCTAssertEqual(start.label, "Sign in to Happy Cloud")
+        XCTAssertEqual(start.label, "Join the Happy Cloud waitlist")
         XCTAssertEqual(app.pageIndicators["start-dots"].value as? String, "page 1 of 4", "the toggle changed the slides")
         assertOrAndScan(under: start)
         pause(1)

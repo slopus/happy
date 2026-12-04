@@ -12,6 +12,12 @@ import CoreGraphics
 /// make room), Continue with email 12 under GitHub's when there is one, in
 /// Scan QR code's place, all as wide as the widest (the first screen's
 /// 280 at least).
+///
+/// Offered the waitlist first, Join waitlist lies over Apple's button,
+/// centred on it, and its quiet note 8 under it, centred, over the buttons
+/// under Apple's: the sign-in buttons keep their places hidden, so the
+/// slides and their dots stay exactly where they are when Join waitlist
+/// gives way to them.
 public struct CloudWelcomeLayout: Equatable, Sendable {
     public enum Metrics {
         /// Between Apple's button and Google's.
@@ -32,6 +38,21 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
     public var secondary: CGRect
     /// Continue with email, under GitHub's; zero without it.
     public var tertiary: CGRect = .zero
+    /// Join waitlist, over `button`, centred on it; zero without it.
+    public var join: CGRect = .zero
+    /// The quiet note under Join waitlist; zero without it.
+    public var joinNote: CGRect = .zero
+
+    /// The lowest the welcome's slides' top can be in a window this big
+    /// (the first screen's safe area), over its four sign-in pills `pill`
+    /// tall: the first screen puts its own slides no lower
+    /// (`StartLayout.galleryAtMost`), so the art and title keep one place
+    /// from the one to the other.
+    public static func lowestGallery(size: CGSize, safeArea: LayoutInsets, pill: CGFloat, slides: [StartLayout.Slide], dots: CGSize) -> CGFloat {
+        let pill = CGSize(width: StartLayout.Metrics.buttonMinWidth, height: pill)
+        return CloudWelcomeLayout(size: size, safeArea: safeArea, button: pill, google: pill, secondary: pill, tertiary: pill,
+                                  slides: slides, dots: dots, startGallery: .greatestFiniteMagnitude).start.gallery.minY
+    }
 
     /// The "Last used" badge on `button`: astride its top edge, its end
     /// `badgeInset` in from the button's, so the button's words never move.
@@ -45,8 +66,11 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
     /// `secondary` and `tertiary` are the buttons' own sizes; a zero
     /// `google` or `tertiary` leaves that one out. `startGallery` is the
     /// first screen's slides' top, which these take as far as they fit.
+    /// `join` and `joinNote` are Join waitlist's own size and its note's at
+    /// most `button`'s width; zero leaves them out.
     public init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, google googleSize: CGSize = .zero, secondary: CGSize,
-                tertiary: CGSize = .zero, slides: [StartLayout.Slide], dots: CGSize, startGallery: CGFloat? = nil) {
+                tertiary: CGSize = .zero, join joinSize: CGSize = .zero, joinNote noteSize: CGSize = .zero,
+                slides: [StartLayout.Slide], dots: CGSize, startGallery: CGFloat? = nil) {
         let googleRoom = googleSize.height > 0 ? Metrics.googleGap + googleSize.height : 0
         // Apple's button and Google's are one block where Start is;
         // GitHub's and email's one block under it, as `StartLayout`'s
@@ -66,6 +90,14 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
         self.secondary = CGRect(x: cloud.minX, y: cloud.minY, width: cloud.width, height: secondary.height)
         if tertiary.height > 0 {
             self.tertiary = CGRect(x: cloud.minX, y: cloud.maxY - tertiary.height, width: cloud.width, height: tertiary.height)
+        }
+        if joinSize.height > 0 {
+            join = CGRect(x: button.minX, y: (button.midY - joinSize.height / 2).rounded(), width: button.width, height: joinSize.height)
+            if noteSize.height > 0 {
+                let width = min(button.width, ceil(noteSize.width))
+                joinNote = CGRect(x: button.minX + ((button.width - width) / 2).rounded(), y: join.maxY + StartLayout.Metrics.noteGap,
+                                  width: width, height: ceil(noteSize.height))
+            }
         }
     }
 }
@@ -117,6 +149,26 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
 public struct CloudStageLayout: Equatable, Sendable {
     public enum Header: Equatable, Sendable {
         case centered, raised, compact
+    }
+
+    /// Where the first screen's slides put their art (`StartLayout`), for a
+    /// step that keeps its art there (Reserve your team handle, You're on
+    /// the waitlist): the art's top in the view and the gap under it. The
+    /// step's art is then its own side, without the art slot's 136, and
+    /// its title follows at `gap`, as a slide's does.
+    public struct Anchor: Equatable, Sendable {
+        public var top: CGFloat
+        public var gap: CGFloat
+
+        public init(top: CGFloat, gap: CGFloat) {
+            self.top = top
+            self.gap = gap
+        }
+
+        /// Where `start`, the first screen's layout, puts its slides' art.
+        public init(start: StartLayout) {
+            self.init(top: start.gallery.minY + start.art.minY, gap: start.artGap)
+        }
     }
 
     public enum Metrics {
@@ -232,7 +284,8 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// rest scrolls; `raised` puts the header right under the bar.
     public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat? = nil, keyboardViewportTop: CGFloat? = nil, art side: CGFloat = 0, caption captionSize: CGSize = .zero,
                 title: Measurable, body: Measurable, content: Measurable, steadyBody: Measurable? = nil, steadyContent: Measurable? = nil,
-                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, actions: [Action]) {
+                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, anchor: Anchor? = nil,
+                actions: [Action]) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         let column = Self.column(size: size, safeArea: safeArea)
@@ -243,7 +296,9 @@ public struct CloudStageLayout: Equatable, Sendable {
         let steadyBodyHeight = steadyBody?.height(fitting: column) ?? bodyHeight
         let steadyContentHeight = steadyContent?.height(fitting: column) ?? contentHeight
         let captioned = side > 0 && captionSize.height > 0
-        let artSlot = side > 0 ? max(M.artSlot, side + (captioned ? M.captionGap + captionSize.height : 0)) : 0
+        let captionRoom = captioned ? M.captionGap + captionSize.height : 0
+        let artSlot = side > 0 ? (anchor == nil ? max(M.artSlot, side + captionRoom) : side + captionRoom) : 0
+        let artGap = anchor?.gap ?? M.artGap
         let raised = header != .centered
         let titleGap = header == .compact ? M.compactTitleGap : M.titleGap
         let bodyRoom = header == .compact ? 0 : 2 * bodyLine
@@ -259,7 +314,7 @@ public struct CloudStageLayout: Equatable, Sendable {
         let actionsHeight = actions.enumerated().reduce(CGFloat(0)) { $0 + $1.element.height + ($1.offset > 0 ? $1.element.gap : 0) }
         // The reference step every step's art and title are placed by.
         var reference = titleLine + M.titleGap + bodyRoom + M.bodyGap + M.referenceContent
-        if artSlot > 0 { reference += artSlot + M.artGap }
+        if artSlot > 0 { reference += artSlot + artGap }
 
         let edge = max(safeArea.bottom, M.bottomPadding)
         let resting = size.height - edge - M.bottomPadding
@@ -267,21 +322,26 @@ public struct CloudStageLayout: Equatable, Sendable {
         let minTop = safeArea.top + M.top
         let room = bottom - actionsHeight - M.actionsGap - minTop
         // With the keyboard up, art the rest doesn't leave room for goes.
-        artShown = artSlot > 0 && (keyboardTop == nil || pinsActions && !raised || room - block - artSlot - M.artGap >= 0)
+        artShown = artSlot > 0 && (keyboardTop == nil || pinsActions && !raised || room - block - artSlot - artGap >= 0)
         let slot = artShown ? artSlot : 0
-        if slot > 0 { block += slot + M.artGap }
+        if slot > 0 { block += slot + artGap }
         // The reference centred over one action, wherever the keyboard has
         // put it; a taller block rises only as far as it must to fit.
         let referenceAction = actions.first?.height ?? RoundButtonMetrics.of(.large).height
         let place = raised ? safeArea.top + M.raisedTop : minTop + max(0, (bottom - referenceAction - M.actionsGap - minTop - reference) / 2)
         var y = pinsActions || raised ? place : min(place, minTop + max(0, room - block))
+        // Anchored, the art stays where the slides' is while the keyboard is
+        // down, rising only as far as the block must to fit over the actions.
+        if let anchor, keyboardTop == nil, !raised, !pinsActions {
+            y = max(safeArea.top + M.raisedTop, min(anchor.top, bottom - actionsHeight - M.actionsGap - block))
+        }
 
         // Art that goes leaves over the title, fading.
-        let artY = artShown ? y : y - artSlot - M.artGap
+        let artY = artShown ? y : y - artSlot - artGap
         art = side > 0 ? CGRect(x: safeArea.left + (width - side) / 2, y: artY, width: side, height: side) : .zero
         let captionWidth = min(column, captionSize.width)
         caption = captioned ? CGRect(x: safeArea.left + (width - captionWidth) / 2, y: artY + side + M.captionGap, width: captionWidth, height: captionSize.height) : .zero
-        if slot > 0 { y += slot + M.artGap }
+        if slot > 0 { y += slot + artGap }
         self.title = CGRect(x: x, y: y, width: column, height: titleHeight)
         y += titleHeight
         if bodyHeight > 0 || keptBodyRoom > 0 { y += titleGap }

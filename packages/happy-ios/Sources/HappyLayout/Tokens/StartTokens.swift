@@ -13,7 +13,10 @@ extension Palette {
     /// The "or" between Start and Scan QR code: the text at 50%, quiet, so
     /// the two read as equal ways in rather than a choice that matters.
     public static let startTextFaint = ColorToken("#14112E80", "#FFFFFF80")
-    /// The toggle's Beta tag, astride its edge over Happy Cloud's half:
+    /// The quiet notes under an action (the first screen's Happy Cloud
+    /// lines, Join waitlist's): the text at 72%, as desktop's.
+    public static let startTextQuiet = ColorToken("#14112EB8", "#FFFFFFB8")
+    /// The toggle's Waitlist tag, astride its edge over Happy Cloud's half:
     /// apart from the thumb and the track in both modes, white words on
     /// it at 5.7:1.
     public static let connectToggleTag = ColorToken("#7C3AED", "#7C3AED")
@@ -30,6 +33,9 @@ extension TextStyles {
     public static let startSlideBody = TextStyle(.regular, size: 17, lineHeight: 24, maxScale: CloudStageLayout.Metrics.bodyMaxScale)
     /// The "or" between Start and Scan QR code.
     public static let startSeparator = TextStyle(.regular, size: 15, lineHeight: 20)
+    /// A quiet note under an action: desktop's 13. Grown no further than
+    /// the slides' lines, so its kept room stays small.
+    public static let startNote = TextStyle(.regular, size: 13, lineHeight: 18, maxScale: CloudStageLayout.Metrics.bodyMaxScale)
     /// A Happy Cloud step's lines: a slide's, and what the step asks for
     /// stays in sight.
     public static let cloudStageBody = startSlideBody

@@ -239,7 +239,8 @@ final class CloudInviteViewController: CloudStageViewController {
     private func signIn() {
         guard let invite, let offer, let navigation = navigationController else { return }
         phase = .offered(offer)
-        let welcome = CloudWelcomeViewController(context: context)
+        // Joining an invite is no waitlist: the sign-in at once.
+        let welcome = CloudWelcomeViewController(context: context, waitlist: .signIn)
         welcome.http = http
         CloudScreens.pendingJoin = CloudScreens.PendingJoin(invite: invite, offer: offer, step: welcome)
         navigation.pushViewController(welcome, animated: true)

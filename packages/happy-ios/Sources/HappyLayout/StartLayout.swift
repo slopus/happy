@@ -11,7 +11,11 @@ import CoreGraphics
 /// where the screen has one (the first screen's Scan QR code, with a faint
 /// "or" between the two; Happy Cloud's welcome's GitHub: Start rises
 /// when they don't fit in its 48); the slides and their dots are centred
-/// in the space between.
+/// in the space between, never lower than the welcome after it puts its
+/// own (`galleryAtMost`), so the art keeps one place from one to the other.
+/// A quiet note may sit 8 under Start, its room kept whether or not it
+/// shows (the first screen's Happy Cloud lines), so nothing moves when it
+/// comes and goes.
 ///
 /// The slides are happy-desktop's welcome deck (WelcomeDeck.tsx): the art
 /// in a fixed square, then the title and its line. Every slide's title gets
@@ -35,6 +39,8 @@ public struct StartLayout: Equatable, Sendable {
         public static let control: CGFloat = 48
         /// Between the toggle and Start under it.
         public static let toggleGap: CGFloat = 16
+        /// Between Start and the quiet note under it.
+        public static let noteGap: CGFloat = 8
 
         /// The art's square: a phone's, a tablet's, and a short window's.
         public static let art: CGFloat = 96
@@ -84,6 +90,9 @@ public struct StartLayout: Equatable, Sendable {
     /// The "or" between Start and the second action, its own size,
     /// centred; zero without one.
     public var separator: CGRect = .zero
+    /// The quiet note under Start, its own size centred; its room is kept
+    /// whether or not it shows. Zero without one.
+    public var note: CGRect = .zero
     /// ⋯, the other ways in and Get help: a control at the top right of
     /// the safe area.
     public var more: CGRect
@@ -121,9 +130,13 @@ public struct StartLayout: Equatable, Sendable {
     /// out. `toggle` is the toggle's height; zero leaves it out.
     /// `galleryTop` puts the slides' top there rather than centred, as far
     /// as they fit (Happy Cloud's welcome, at the first screen's slides
-    /// over its taller block of buttons); nil centres them.
+    /// over its taller block of buttons); nil centres them, no lower than
+    /// `galleryAtMost` (the welcome's own top, where it can't come down to
+    /// the centre). `note` is the quiet note's own size at the column's
+    /// width (`column(width:)`); zero leaves it out.
     public init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, cloud cloudSize: CGSize = .zero, separator separatorSize: CGSize = .zero,
-                slides: [Slide] = [], dots dotsSize: CGSize = .zero, toggle toggleHeight: CGFloat = 0, galleryTop: CGFloat? = nil) {
+                note noteSize: CGSize = .zero, slides: [Slide] = [], dots dotsSize: CGSize = .zero, toggle toggleHeight: CGFloat = 0,
+                galleryTop: CGFloat? = nil, galleryAtMost: CGFloat? = nil) {
         typealias M = Metrics
         let left = safeArea.left, width = max(0, size.width - safeArea.left - safeArea.right)
         let viewport = max(0, size.height - safeArea.top - safeArea.bottom)
@@ -134,7 +147,7 @@ public struct StartLayout: Equatable, Sendable {
         let dotsGap = compact ? M.dotsGapCompact : M.dotsGap
 
         // The words: the tallest title's room, then the tallest line's.
-        let column = min(M.columnMaxWidth, max(0, width - M.sidePadding * 2))
+        let column = Self.column(width: width)
         let measured = slides.map { (title: $0.title.height(fitting: column), body: $0.body.height(fitting: column)) }
         let titleRoom = measured.map(\.title).max() ?? 0
         let words = measured.isEmpty ? 0 : titleRoom + M.titleGap + (measured.map(\.body).max() ?? 0)
@@ -148,9 +161,12 @@ public struct StartLayout: Equatable, Sendable {
         let buttonWidth = min(width, max(M.buttonMinWidth, buttonSize.width, cloudSize.width))
         // Between Start and the second action: 12, or the "or" 12 from each.
         let separated = cloudSize.height > 0 && separatorSize.height > 0
-        let gap = separated ? M.separatorGap * 2 + ceil(separatorSize.height) : M.buttonGap
+        // The note's room under Start, kept whether or not it shows.
+        let noteRoom = noteSize.height > 0 ? M.noteGap + ceil(noteSize.height) : 0
+        let gap = noteRoom + (separated ? M.separatorGap * 2 + ceil(separatorSize.height) : M.buttonGap)
         // Start keeps its 48 unless the second action and its own 24 need more.
-        let bottom = cloudSize.height > 0 ? max(M.bottomPadding, gap + cloudSize.height + M.cloudBottomPadding) : M.bottomPadding
+        let bottom = cloudSize.height > 0 ? max(M.bottomPadding, gap + cloudSize.height + M.cloudBottomPadding)
+            : max(M.bottomPadding, noteRoom + M.cloudBottomPadding)
         let toggleRoom = toggleHeight > 0 ? toggleHeight + M.toggleGap : 0
         let fixed = top + M.galleryMargin * 2 + galleryHeight + toggleRoom + buttonSize.height + bottom
         let height = max(viewport, fixed)
@@ -164,15 +180,20 @@ public struct StartLayout: Equatable, Sendable {
         }
         if separated {
             let width = min(buttonWidth, ceil(separatorSize.width))
-            separator = CGRect(x: button.minX + ((buttonWidth - width) / 2).rounded(), y: button.maxY + M.separatorGap,
+            separator = CGRect(x: button.minX + ((buttonWidth - width) / 2).rounded(), y: button.maxY + noteRoom + M.separatorGap,
                                width: width, height: ceil(separatorSize.height))
+        }
+        if noteSize.height > 0 {
+            let noteWidth = min(column, ceil(noteSize.width))
+            note = CGRect(x: left + ((width - noteWidth) / 2).rounded(), y: button.maxY + M.noteGap, width: noteWidth, height: ceil(noteSize.height))
         }
         bottomPadding = bottom
         let free = max(0, buttonY - toggleRoom - safeArea.top - top - galleryHeight)
         let centred = safeArea.top + top + free / 2
         // Where it is asked for, but clear of what is under it, and never over the top row.
         let lowest = max(centred, buttonY - toggleRoom - M.galleryMargin - galleryHeight)
-        let galleryY = galleryTop.map { min(max($0, safeArea.top + top), lowest) } ?? centred
+        let galleryY = galleryTop.map { min(max($0, safeArea.top + top), lowest) }
+            ?? galleryAtMost.map { max(safeArea.top + top, min(centred, $0)) } ?? centred
         gallery = CGRect(x: left, y: galleryY, width: width, height: galleryHeight)
         pager = CGRect(x: 0, y: 0, width: width, height: pagerHeight)
         dots = CGRect(x: (width - dotsWidth) / 2, y: pagerHeight + dotsGap, width: dotsWidth, height: dotsSize.height)
@@ -195,6 +216,12 @@ public struct StartLayout: Equatable, Sendable {
         )
         close = CGRect(x: left + M.controlsPadding, y: safeArea.top + M.controlsPadding, width: M.control, height: M.control)
         contentHeight = height
+    }
+
+    /// The words' column in a safe area `width` wide: 24 in from it, at
+    /// most 440. What the slides and the note are measured at.
+    public static func column(width: CGFloat) -> CGFloat {
+        min(Metrics.columnMaxWidth, max(0, width - Metrics.sidePadding * 2))
     }
 
     /// Page `index`'s frame in the pager's content.

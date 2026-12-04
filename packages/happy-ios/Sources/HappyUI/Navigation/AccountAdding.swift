@@ -64,8 +64,11 @@ enum AccountAdding {
     /// Settings' Happy Cloud switch only hides the ways in to here (Start's
     /// and the account menu's); whatever does arrive (a server's Sign In,
     /// an invite link, a settings link) opens whether or not it is on.
-    static func connectToCloud(context: AppContext, from controller: UIViewController, invite: CloudInviteLink? = nil) {
-        let first = CloudScreens.first(context: context, invite: invite)
+    /// The welcome offers the waitlist first, or with `.signIn` (signing in
+    /// again, a link) shows the sign-in straight away.
+    static func connectToCloud(context: AppContext, from controller: UIViewController, invite: CloudInviteLink? = nil,
+                               waitlist: CloudWelcomeViewController.Waitlist = .offer) {
+        let first = CloudScreens.first(context: context, invite: invite, waitlist: waitlist)
         // Over a Happy Cloud flow pushed on the first screen (another
         // invite, say): in its place, not on top of it.
         if controller is CloudFlowScreen, controller.navigationController != nil, !(controller.navigationController is CloudNavigationController) {

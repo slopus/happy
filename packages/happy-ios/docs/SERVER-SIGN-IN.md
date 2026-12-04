@@ -94,8 +94,10 @@ The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
 - **Where.** The first screen's toggle over Start, Self Hosted (chosen
-  first) or Happy Cloud with its Beta tag (`StartViewController`,
-  `ConnectToggle`), and "Connect to Happy Cloud" in the account switcher's
+  first) or Happy Cloud with its Waitlist tag (`StartViewController`,
+  `ConnectToggle`); on Happy Cloud, Start reads "Join the Happy Cloud
+  waitlist" and two quiet lines (13, the text at 72%) sit 8 under it, their
+  room kept on Self Hosted too so the toggle moves nothing, and "Connect to Happy Cloud" in the account switcher's
   menu (the list of accounts and servers, under Add) and in Settings
   (`AccountAdding.connectToCloud`). Always offered, in every build: there
   is no switch, flag or override (removed 2026-12-03, Steve and Kirill;
@@ -114,6 +116,31 @@ split contract (v1, frozen 2026-11-15).
   With no account yet it's pushed on the first screen; otherwise it's
   presented full screen with a Close button. Android has the same steps
   and copy.
+- **The waitlist** (happy-desktop's, word for word; `Strings.CloudWaitlist`).
+  Opened from anywhere but the first screen (the account menu's Add,
+  Settings), the welcome first offers one Join waitlist, Start's filled
+  pill over Sign in with Apple's place, with a quiet note under it; the
+  four sign-in pills are laid out under it all along, hidden and out of
+  VoiceOver, so Join waitlist giving way to them (`Waitlist.signIn`) moves
+  nothing, and Back returns to the offer. The first screen's Join the Happy
+  Cloud waitlist opens the welcome on the sign-in already; Back goes back
+  there. Signing in again (a server's Sign In, an expired session, Use
+  another account, links and invites) goes straight to the sign-in. The
+  first screen's slides sit no lower than the welcome's can
+  (`CloudWelcomeLayout.lowestGallery`, `StartLayout.galleryAtMost`), and
+  the waitlist's steps keep their art where the slides have theirs
+  (`CloudStageLayout.Anchor`), so the art and title never move from one
+  screen to the next (`CloudWaitlistLayoutTests`, on an SE and a Pro Max).
+  An account on no server goes to **Reserve your team handle**
+  (`CloudReserveViewController`): the tickets, the `@handle` field checked
+  as Create's is, and Reserve my team's handle, which asks
+  `POST /v1/servers` with the handle and then shows **You're on the
+  waitlist** (`CloudWaitlistedViewController`): who will write and to the
+  account's email (bold), the handle's card (its placeholder seeded by the
+  handle, "Reserved for your team"), and Done, which closes Happy Cloud
+  without adding anything. A waitlisted server's own screen
+  (`CloudServerAccessViewController`) says the same, with the server's
+  handle and the account's email.
 - **Welcome** (`CloudWelcomeViewController`, `CloudWelcomeLayout`).
   Desktop's five Cloud slides (`CLOUD_SLIDES`: Happy Cloud, Built for lots
   of agents, Programmable permissions, No lock-in, Private open source,
@@ -255,16 +282,16 @@ split contract (v1, frozen 2026-11-15).
   is titled with who is signed in and holds Use another account and Get
   help. There is no empty list (Steve, 2026-12-03): signing in reads the
   servers while the sign-in still spins, and an account with none goes
-  straight to Bootstrap a server for its first, in the sign-in's place, so
+  straight to Reserve your team handle (The waitlist, above), in the sign-in's place, so
   Back returns to where Happy Cloud was opened (the first screen, the
   account menu's Add) and signs out. A list that loads empty later (opened
-  again, back from the browser) gives way to that Bootstrap too
+  again, back from the browser) gives way to that Reserve too
   (`CloudScreens.servers`). An account with servers opens on the list sign-in
   read, without reading it twice. There is no join with a code: an invite is a
   private link, which opens on a screen of its own (Invite links, below);
   one may also be accepted elsewhere, so the list loads again whenever the
   app comes back to the foreground. Back from Your servers, or from that
-  first Bootstrap, signs the account out (revokes the session), so the next
+  Reserve, signs the account out (revokes the session), so the next
   sign-in can use another. The picture is the ThumbHash at once, then
   the bytes from the listed image `url` under the session's token (only
   ever on the API's origin), or the generated placeholder seeded by the

@@ -107,7 +107,7 @@ final class HostedAccountAddingFlowTests: XCTestCase {
     func testAPresentedFlowLeavesOverTheNewHome() async throws {
         let (account, navigation, window, first, context, coordinator) = try await app()
         let old = try XCTUnwrap(navigation.viewControllers.first)
-        let flow = CloudNavigationController(rootViewController: CloudWelcomeViewController(context: context))
+        let flow = CloudNavigationController(rootViewController: CloudWelcomeViewController(context: context, waitlist: .signIn))
         flow.modalPresentationStyle = .fullScreen
         old.present(flow, animated: false)
         XCTAssertTrue(window.rootViewController?.presentedViewController === flow)
@@ -134,7 +134,7 @@ final class HostedAccountAddingFlowTests: XCTestCase {
     func testAPushedFlowDissolvesIntoTheNewHome() async throws {
         let (account, navigation, _, first, context, coordinator) = try await app()
         let old = try XCTUnwrap(navigation.viewControllers.first)
-        navigation.pushViewController(CloudWelcomeViewController(context: context), animated: false)
+        navigation.pushViewController(CloudWelcomeViewController(context: context, waitlist: .signIn), animated: false)
         XCTAssertEqual(navigation.viewControllers.count, 2)
 
         try await account.switchAccount(to: first)

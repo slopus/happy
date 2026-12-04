@@ -17,10 +17,13 @@ final class CloudAccessNavigationController: UINavigationController {
 }
 
 /// A Happy Cloud server the account may not use yet. Waitlisted: "You're
-/// on the waitlist", asked again (`check`) every 15 seconds while it is on
-/// screen with the app in front, and at once when the app comes back; no
-/// button asks. Banned: "This server is unavailable". Both have Back to
-/// servers. ⋯ in the bar has Get help. Nothing here signs the
+/// on the waitlist", who will write and to where (the account's email,
+/// read once, bold) and the server's card (`CloudWaitlistCard`, its handle
+/// from the server's address), as after reserving one; asked again
+/// (`check`) every 15 seconds while it is on screen with the app in front,
+/// and at once when the app comes back; no button asks. Banned: "This
+/// server is unavailable". Both have Back to servers, full screen, their
+/// art where the first screen's slides keep theirs. ⋯ in the bar has Get help. Nothing here signs the
 /// account or the server out; `answered` hears an answer that isn't the
 /// one shown (let in, or banned meanwhile). Joining one (`replace`) and a
 /// signed-in server's home (`AppCoordinator`) show the same screen.
@@ -32,10 +35,17 @@ final class CloudServerAccessViewController: CloudStageViewController {
     private let back: (CloudServerAccessViewController) -> Void
     private var checking = false
     private var polling: Task<Void, Never>?
+    /// Waitlisted: the server's card; nil without its name.
+    let card: CloudWaitlistCard?
+    /// The account's email, read once; nil where none is known.
+    private let email: (() async -> String?)?
     /// Between asks while the screen is up.
     static var pollInterval: Duration = .seconds(15)
 
-    init(context: AppContext, access: CloudServer.Access, check: @escaping () async throws -> CloudServer.Access,
+    /// `name` is the server's (its card's handle), `email` reads the
+    /// account's once; either may be nil.
+    init(context: AppContext, access: CloudServer.Access, name: String? = nil, email: (() async -> String?)? = nil,
+         check: @escaping () async throws -> CloudServer.Access,
          answered: @escaping (CloudServerAccessViewController, CloudServer.Access) -> Void,
          back: @escaping (CloudServerAccessViewController) -> Void) {
         self.access = access
@@ -43,10 +53,13 @@ final class CloudServerAccessViewController: CloudStageViewController {
         self.answered = answered
         self.back = back
         let waitlisted = access == .waitlisted
+        card = waitlisted ? name.map { CloudWaitlistCard(name: $0) } : nil
+        self.email = waitlisted ? email : nil
         super.init(context: context, scene: waitlisted ? .snail : .closedLock,
-                   title: waitlisted ? Strings.HappyCloud.waitlistedTitle : Strings.HappyCloud.bannedTitle,
-                   body: waitlisted ? Strings.HappyCloud.waitlistedBody : Strings.HappyCloud.bannedBody,
+                   title: waitlisted ? Strings.CloudWaitlist.title : Strings.HappyCloud.bannedTitle,
+                   body: waitlisted ? Strings.CloudWaitlist.body(email: nil) : Strings.HappyCloud.bannedBody,
                    primary: Strings.CloudConnect.backToServers)
+        keepsArtWithSlides = true
     }
 
     /// `unavailable` in `step`'s place, over the servers' list where there
@@ -54,7 +67,9 @@ final class CloudServerAccessViewController: CloudStageViewController {
     /// does. Banned meanwhile: the banned screen does.
     static func replace(_ step: UIViewController, context: AppContext, account: CloudAccount, unavailable: CloudScreens.Unavailable) {
         let server = unavailable.server
-        let screen = CloudServerAccessViewController(context: context, access: unavailable.access, check: {
+        let screen = CloudServerAccessViewController(context: context, access: unavailable.access, name: server.name, email: {
+            try? await account.me().email
+        }, check: {
             try await account.admission(to: server).access
         }, answered: { screen, access in
             guard access != .active else { return CloudConnectingViewController.replace(screen, context: context, account: account, server: server) }
@@ -82,7 +97,19 @@ final class CloudServerAccessViewController: CloudStageViewController {
         if access == .waitlisted {
             NotificationCenter.default.addObserver(self, selector: #selector(foregrounded), name: UIApplication.willEnterForegroundNotification, object: nil)
         }
+        if let card { content.addSubview(card.row) }
+        if let email {
+            Task { [weak self] in
+                let address = await email()
+                guard let self else { return }
+                CloudWaitlistCard.say(email: address, on: bodyLabel)
+                relayout()
+            }
+        }
     }
+
+    override func contentHeight(width: CGFloat) -> CGFloat { card?.row.height ?? 0 }
+    override func layoutContent() { card?.row.setLayoutFrame(content.bounds) }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)

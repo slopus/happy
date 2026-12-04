@@ -396,7 +396,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
     /// The keyboard starts with the push, not after it, and the step rides
     /// it up on its curve: no late snap, no turning back.
     func testTheAddressStepComesInWithItsKeyboard() async throws {
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         welcome.http = SignInHTTP()
         let (window, navigation) = try await present(welcome)
         try await settle(navigation)
@@ -424,7 +424,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
     func testBetweenTheTwoEmailStepsTheKeyboardStaysUp() async throws {
         let http = SignInHTTP()
         await http.answer("POST /v2/auth/email/start", 202, "{}")
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         welcome.http = http
         let (window, navigation) = try await present(welcome)
         try await settle(navigation)
@@ -467,7 +467,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
     /// Back to the welcome from the address: the keyboard goes down with
     /// the pop, not once it is over.
     func testBackToTheWelcomeTakesTheKeyboardDownWithThePop() async throws {
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         welcome.http = SignInHTTP()
         let (window, navigation) = try await present(welcome)
         try await settle(navigation)
@@ -518,7 +518,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
     /// The address step, keyboard up and down: a failure in one line and in
     /// two, gone again, and Send code counting down move nothing.
     func testTheAddressStepsLinesMoveNothing() async throws {
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         welcome.http = SignInHTTP()
         let (window, navigation) = try await present(welcome)
         try await settle(navigation)
@@ -554,7 +554,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
     /// Resend code move nothing; the toast itself comes in under the bar
     /// and stays where it rests.
     func testTheCodeStepsLinesMoveNothing() async throws {
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         let (window, navigation) = try await present(welcome)
         let step = CloudEmailCodeViewController(context: context(), email: "steve@example.com", http: SignInHTTP(), sentAt: Date())
         navigation.pushViewController(step, animated: false)
@@ -633,7 +633,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
     /// The welcome: a sign-in's failure over the buttons, and the note an
     /// ended pass shows, move neither the slides nor the buttons.
     func testTheWelcomesToastMovesNothing() async throws {
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         let (window, navigation) = try await present(welcome)
         try await settle(navigation)
         let frames = CloudFrames(window: window, navigation: navigation, views: [
@@ -702,7 +702,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         await http.answer("POST /v2/auth/email/verify", 200, #"{"id_token":"\#(accessToken(for: "happy"))","expires_in":300}"#)
         await http.answer("POST /v1/session", 200, #"{"access_token":"\#(pass)","refresh_token":"ar1","expires_in":3600}"#)
         await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}]}"#)
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         welcome.http = http
         let (window, navigation) = try await present(welcome)
         let close = welcome.navigationItem.leftBarButtonItem

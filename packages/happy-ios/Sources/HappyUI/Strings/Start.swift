@@ -26,9 +26,15 @@ extension Strings {
         /// for each (the next step it opens).
         public static let toggleSelfHosted = "Self Hosted"
         public static let toggleCloud = "Happy Cloud"
-        /// The tag on the toggle's Happy Cloud.
-        public static let cloudTag = "Beta"
-        public static let cloudAction = "Sign in to Happy Cloud"
+        /// The tag on the toggle's Happy Cloud: it is a waitlist for now.
+        public static let cloudTag = "Waitlist"
+        public static let cloudAction = "Join the Happy Cloud waitlist"
+        /// Under Start while Happy Cloud is chosen, quiet, one sentence a
+        /// line (desktop's words); their room is kept on Self Hosted too.
+        public static let cloudNotes = [
+            "Your agents keep working in the cloud, even with your laptop closed.",
+            "Collaborate with your team on tasks and documents, and share a feed.",
+        ]
         public static let computerAction = "Pair my computer"
         /// Between Start and Scan QR code, faint: either way in will do.
         public static let or = "or"

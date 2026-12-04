@@ -255,7 +255,8 @@ public final class AppCoordinator {
         guard clearedForLink(then: { [weak self] in self?.openPendingCloudLink() }),
               let link = pendingCloudLink, let top = linkHost else { return }
         pendingCloudLink = nil
-        AccountAdding.connectToCloud(context: context, from: top, invite: link.invite)
+        // Joined in a browser already, or an invite: no waitlist offer first.
+        AccountAdding.connectToCloud(context: context, from: top, invite: link.invite, waitlist: .signIn)
     }
 
     /// An entity or file link from outside: on the connection whose
@@ -378,14 +379,20 @@ public final class AppCoordinator {
         shownRefusal = refusal
         let present = { [weak self] in
             guard let self, let refusal, self.shownRefusal == refusal else { return }
-            let screen = CloudServerAccessViewController(context: context, access: refusal.access, check: {
+            // The card's handle from the server's address; the email from
+            // Happy Cloud's account, while this phone is signed in to it.
+            let name = HappyCloud.serverName(connections.server(for: refusal.id))
+            let screen = CloudServerAccessViewController(context: context, access: refusal.access, name: name, email: {
+                guard let account = CloudScreens.account, account.isLive() else { return nil }
+                return try? await account.me().email
+            }, check: {
                 try await connections.access(refusal.id)
             }, answered: { [weak self] _, _ in
                 self?.showServerAccess()
             }, back: { [weak self] screen in
                 screen.navigationController?.dismiss(animated: true) {
                     guard let self, let top = self.shell.topViewController else { return }
-                    AccountAdding.connectToCloud(context: self.context, from: top)
+                    AccountAdding.connectToCloud(context: self.context, from: top, waitlist: .signIn)
                 }
             })
             let navigation = CloudAccessNavigationController(rootViewController: screen)

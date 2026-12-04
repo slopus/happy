@@ -167,7 +167,8 @@ final class CloudScreensTests: XCTestCase {
         let screen = try XCTUnwrap(navigation.topViewController as? CloudServerAccessViewController, "\(navigation.viewControllers)")
         XCTAssertEqual(screen.access, .waitlisted)
         XCTAssertEqual(screen.titleLabel.string, "You’re on the waitlist")
-        XCTAssertEqual(screen.bodyLabel.string, "We’ll let you in as soon as there’s room. Check back soon.")
+        XCTAssertEqual(screen.card?.row.title.string, "@happy")
+        XCTAssertEqual(screen.card?.row.subtitle.string, "Reserved for your team")
         XCTAssertEqual(screen.primary.title, Strings.CloudConnect.backToServers)
         XCTAssertNil(screen.secondary)
         XCTAssertEqual(screen.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "cloud-access-more")
@@ -379,7 +380,7 @@ final class CloudScreensTests: XCTestCase {
     /// where Start is, Google's under it, GitHub's and email's under that,
     /// one set of pills, 12 apart, all as wide; ⋯ in the bar.
     func testTheWelcomeShowsTheCloudSlidesOverTheSignIn() {
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         show(UINavigationController(rootViewController: welcome))
         XCTAssertEqual(CloudWelcomeViewController.slides.map(\.title), Strings.CloudConnect.slides.map(\.title))
         XCTAssertEqual(CloudWelcomeViewController.slides.map(\.body), Strings.CloudConnect.slides.map(\.body))
@@ -413,7 +414,7 @@ final class CloudScreensTests: XCTestCase {
     /// are Scan QR code's regular glass with the gradient's ink.
     func testTheSignInButtonsAreOneSetWithTheirMarksInAColumn() throws {
         for style in [UIUserInterfaceStyle.light, .dark] {
-            let welcome = CloudWelcomeViewController(context: context())
+            let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
             let navigation = UINavigationController(rootViewController: welcome)
             navigation.overrideUserInterfaceStyle = style
             show(navigation)
@@ -474,7 +475,7 @@ final class CloudScreensTests: XCTestCase {
     /// sign-in buttons keep one height and their words their designed
     /// size: none is cut short.
     func testTheSignInButtonsKeepTheirSizeAtTheLargestText() {
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         let navigation = UINavigationController(rootViewController: welcome)
         navigation.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
         show(navigation)
@@ -502,7 +503,7 @@ final class CloudScreensTests: XCTestCase {
     /// sheet closed) or failed (no network, said over the buttons), all
     /// four are back as they were.
     func testASignInSpinsItsPillAndHoldsAllFourUntilItEnds() async throws {
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         let navigation = UINavigationController(rootViewController: welcome)
         show(navigation)
         let buttons = [welcome.appleButton, welcome.google, welcome.github, welcome.email]
@@ -556,7 +557,7 @@ final class CloudScreensTests: XCTestCase {
         defer { CloudScreens.account = nil }
         let http = CloudHTTP()
         await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s9","name":"other","displayName":"Other","url":"https://other.happy-clusters.com/","image":null}]}"#)
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         let navigation = UINavigationController(rootViewController: welcome)
         show(navigation)
         let held = HeldSignIn()
@@ -587,7 +588,7 @@ final class CloudScreensTests: XCTestCase {
 
     /// The pass ended: the welcome says so over the buttons.
     func testAnEndedPassSaysSoAtTheTop() {
-        let welcome = CloudWelcomeViewController(context: context(), expired: true)
+        let welcome = CloudWelcomeViewController(context: context(), expired: true, waitlist: .signIn)
         show(UINavigationController(rootViewController: welcome))
         welcome.viewDidAppear(false)
         XCTAssertEqual(welcome.toast.message, "Your Happy Cloud sign-in has ended. Sign in again.")
@@ -595,7 +596,7 @@ final class CloudScreensTests: XCTestCase {
     }
 
     func testNativeAppleFailureIsFriendlyAndDoesNotReflow() async {
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         show(UINavigationController(rootViewController: welcome))
         let before = [welcome.gallery.frame, welcome.appleButton.frame, welcome.email.frame]
         await welcome.signIn(with: .apple) {
@@ -626,7 +627,7 @@ final class CloudScreensTests: XCTestCase {
     /// art's square; it moves while its screen shows and holds still when
     /// the screen goes.
     func testTheFirstSlideIsTheLiquidMetalCloudMovingOnlyWhileItShows() {
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         show(UINavigationController(rootViewController: welcome))
         welcome.gallery.isRunning = true
         let cloud = Self.find("cloud-liquid-metal", in: welcome.view) as? LiquidMetalView
@@ -644,7 +645,7 @@ final class CloudScreensTests: XCTestCase {
 
     func testTenTapsOnTheLogoWithinFourSecondsOpenTheTestSignInAndNothingFewer() async {
         let start = Date(timeIntervalSince1970: 1_000)
-        let slow = CloudWelcomeViewController(context: context())
+        let slow = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         let slowNavigation = UINavigationController(rootViewController: slow)
         show(slowNavigation)
         XCTAssertNotNil(slow.gallery.onArtTap, "the logo hears taps")
@@ -653,7 +654,7 @@ final class CloudScreensTests: XCTestCase {
         Self.tap(slow, 1, every: 0, from: start.addingTimeInterval(4.2))
         XCTAssertEqual(slowNavigation.viewControllers.count, 1, "the tenth came after four seconds")
 
-        let quick = CloudWelcomeViewController(context: context())
+        let quick = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         let navigation = UINavigationController(rootViewController: quick)
         show(navigation)
         Self.tap(quick, 10, every: 0.3, from: start)
@@ -667,7 +668,7 @@ final class CloudScreensTests: XCTestCase {
 
     func testATestAccountSignsInWithItsPasswordAndSaysWhyNot() async throws {
         let http = CloudHTTP()
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         welcome.http = http
         let navigation = UINavigationController(rootViewController: welcome)
         show(navigation)
@@ -729,7 +730,7 @@ final class CloudScreensTests: XCTestCase {
         func shown(_ count: Int) async -> CloudServersViewController {
             let servers = (1...count).map { CloudServer(id: "s\($0)", name: "server-\($0)", url: "", role: .member) }
             let screen = CloudServersViewController(context: context(), account: account, load: { servers })
-            let navigation = UINavigationController(rootViewController: CloudWelcomeViewController(context: context()))
+            let navigation = UINavigationController(rootViewController: CloudWelcomeViewController(context: context(), waitlist: .signIn))
             navigation.pushViewController(screen, animated: false)
             show(navigation)
             await settle { Self.find("cloud-server-server-\(count)", in: screen.view) != nil }
@@ -850,7 +851,7 @@ final class CloudScreensTests: XCTestCase {
         defer { CloudScreens.account = nil }
         let servers = [CloudServer(id: "s1", name: "acme", url: "", role: .owner), CloudServer(id: "s2", name: "globex", url: "", role: .member)]
         let screen = CloudServersViewController(context: context(), account: account, load: { servers })
-        let navigation = UINavigationController(rootViewController: CloudWelcomeViewController(context: context()))
+        let navigation = UINavigationController(rootViewController: CloudWelcomeViewController(context: context(), waitlist: .signIn))
         navigation.pushViewController(screen, animated: false)
         show(navigation)
         await settle { Self.find("cloud-server-globex", in: screen.view) != nil }
@@ -879,22 +880,24 @@ final class CloudScreensTests: XCTestCase {
     /// the sign-in still spins, and Create your server for the first one
     /// takes the welcome's place; its Back goes back to where Happy Cloud
     /// was opened from (the first screen) and signs out, as the list's does.
-    func testSignedInWithNoServerGoesStraightToCreate() async throws {
+    func testSignedInWithNoServerGoesStraightToReserve() async throws {
         let http = CloudHTTP()
         await http.answer("GET /v1/servers", 200, #"{"servers":[]}"#)
         let start = UIViewController()
         let navigation = UINavigationController(rootViewController: start)
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         navigation.pushViewController(welcome, animated: false)
         show(navigation)
         let account = CloudAccount.preview(token: "account", http: http)
         await CloudScreens.signedIn(account, method: nil, context: context(), from: welcome)
-        await settle { navigation.topViewController is CloudCreateViewController && navigation.transitionCoordinator == nil }
-        let create = try XCTUnwrap(navigation.topViewController as? CloudCreateViewController, "\(navigation.viewControllers)")
+        await settle { navigation.topViewController is CloudReserveViewController && navigation.transitionCoordinator == nil }
+        let reserve = try XCTUnwrap(navigation.topViewController as? CloudReserveViewController, "\(navigation.viewControllers)")
         XCTAssertEqual(navigation.viewControllers.count, 2, "in the welcome's place, over where it was opened")
         XCTAssertTrue(navigation.viewControllers.first === start)
         XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudServersViewController }, "an empty list on the way")
-        XCTAssertEqual(create.bodyLabel.string, Strings.CloudConnect.createFirstMessage)
+        XCTAssertEqual(reserve.titleLabel.string, "Reserve your team handle")
+        XCTAssertEqual(reserve.bodyLabel.string, "Pick the handle your team will use. We’ll hold it for you while you’re on the waitlist.")
+        XCTAssertEqual(reserve.primary.title, "Reserve my team’s handle")
         let listed = await http.requests.filter { $0.url.path == "/v1/servers" }.count
         XCTAssertEqual(listed, 1)
         XCTAssertTrue(CloudScreens.account === account)
@@ -910,7 +913,7 @@ final class CloudScreensTests: XCTestCase {
     func testSignedInWithServersShowsTheListItRead() async throws {
         let http = CloudHTTP()
         await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}]}"#)
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         let navigation = UINavigationController(rootViewController: UIViewController())
         navigation.pushViewController(welcome, animated: false)
         show(navigation)
@@ -926,16 +929,16 @@ final class CloudScreensTests: XCTestCase {
     }
 
     /// Your servers opened again, or back from the browser, with none any
-    /// more: Create your server takes its place.
-    func testAListThatLoadsEmptyGivesWayToCreate() async throws {
+    /// more: Reserve your team handle takes its place.
+    func testAListThatLoadsEmptyGivesWayToReserve() async throws {
         let account = CloudAccount.preview(token: "account", http: CloudHTTP())
         let start = UIViewController()
         let navigation = UINavigationController(rootViewController: start)
         let screen = CloudServersViewController(context: context(), account: account, load: { [] })
         navigation.pushViewController(screen, animated: false)
         show(navigation)
-        await settle { navigation.topViewController is CloudCreateViewController && navigation.transitionCoordinator == nil }
-        XCTAssertTrue(navigation.topViewController is CloudCreateViewController, "\(navigation.viewControllers)")
+        await settle { navigation.topViewController is CloudReserveViewController && navigation.transitionCoordinator == nil }
+        XCTAssertTrue(navigation.topViewController is CloudReserveViewController, "\(navigation.viewControllers)")
         XCTAssertEqual(navigation.viewControllers.count, 2)
         XCTAssertTrue((navigation.topViewController as? CloudStageViewController)?.signsOutOnBack == true)
     }
@@ -1535,7 +1538,7 @@ final class CloudScreensTests: XCTestCase {
         await http.answer("POST /v1/invites/preview", 200, Self.offer)
         await http.answer("POST /v1/invites/accept", 200, Self.joined)
         // Another flow's sign-in step, its sheet since gone.
-        let gone = CloudWelcomeViewController(context: context())
+        let gone = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         let closed = UINavigationController(rootViewController: gone)
         closed.loadViewIfNeeded()
         XCTAssertFalse(CloudScreens.isShown(gone))

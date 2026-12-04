@@ -95,7 +95,7 @@ final class CloudEmailScreensTests: XCTestCase {
     /// Continue with email sits 12 under GitHub's, as wide, and opens the
     /// address step.
     func testTheWelcomeOffersEmailUnderGitHub() async {
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         let navigation = UINavigationController(rootViewController: welcome)
         show(navigation)
         XCTAssertEqual(welcome.email.label.string, "Continue with email")
@@ -114,7 +114,7 @@ final class CloudEmailScreensTests: XCTestCase {
     /// a `429` counts Send code down.
     func testSendCodeOpensTheCodeStepAndSaysWhyNot() async throws {
         let http = EmailHTTP(), clock = Clock()
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         let screen = CloudEmailViewController(context: context(), http: http)
         screen.now = { clock.now }
         let navigation = UINavigationController(rootViewController: welcome)
@@ -165,7 +165,7 @@ final class CloudEmailScreensTests: XCTestCase {
     /// to the welcome.
     func testTheCodeSignsInAndSaysWhyNot() async throws {
         let http = EmailHTTP(), clock = Clock()
-        let welcome = CloudWelcomeViewController(context: context())
+        let welcome = CloudWelcomeViewController(context: context(), waitlist: .signIn)
         let address = CloudEmailViewController(context: context(), http: http)
         let screen = CloudEmailCodeViewController(context: context(), email: "steve@example.com", http: http, sentAt: clock.now)
         screen.now = { clock.now }

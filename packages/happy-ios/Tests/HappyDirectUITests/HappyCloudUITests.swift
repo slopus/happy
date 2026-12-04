@@ -56,7 +56,8 @@ final class HappyCloudUITests: XCTestCase {
         signInFromStart()
     }
 
-    /// The first screen's toggle on Happy Cloud, then Sign in to Happy Cloud.
+    /// The first screen's toggle on Happy Cloud, then Join the Happy Cloud
+    /// waitlist, which opens on the sign-in.
     private func signInFromStart() {
         let cloud = element("start-toggle-cloud")
         require(cloud.waitForExistence(timeout: 5), "no Happy Cloud on the first screen's toggle")

@@ -103,15 +103,17 @@ enum CloudScreens {
 
     /// The first screen of the flow: an invite link's invite, whether or
     /// not the account is signed in; else the servers while the account's
-    /// pass lasts, or the welcome.
-    static func first(context: AppContext, invite: CloudInviteLink? = nil) -> UIViewController {
+    /// pass lasts, or the welcome, offering the waitlist first or, where
+    /// the person chose it already (the first screen's Join the Happy Cloud
+    /// waitlist) or is signing in again, with its sign-in showing.
+    static func first(context: AppContext, invite: CloudInviteLink? = nil, waitlist: CloudWelcomeViewController.Waitlist = .offer) -> UIViewController {
         CloudAccount.forgetKeptGrant(backend: SecurityKeychainBackend())
         flow += 1
         pendingJoin = nil
         if let account, !account.isLive() { self.account = nil }
         if let invite { return CloudInviteViewController(context: context, link: invite) }
         if let account { return CloudServersViewController(context: context, account: account) }
-        return CloudWelcomeViewController(context: context)
+        return CloudWelcomeViewController(context: context, waitlist: waitlist)
     }
 
     /// Whether `controller` is still part of what is on screen: in a
@@ -169,15 +171,15 @@ enum CloudScreens {
     }
 
     /// Your servers with `listed` (nil: read as it opens), or, when the
-    /// account has none, Create your server for its first one, whose Back
-    /// signs out as the list's does: there is no empty list.
+    /// account has none, Reserve your team handle, the waitlist's, whose
+    /// Back signs out as the list's does: there is no empty list.
     static func servers(context: AppContext, account: CloudAccount, listed: [CloudServer]?) -> CloudStageViewController {
         guard let listed, !listed.contains(where: { $0.origin != nil }) else {
             return CloudServersViewController(context: context, account: account, listed: listed)
         }
-        let create = CloudCreateViewController(context: context, account: account, first: true)
-        create.signsOutOnBack = true
-        return create
+        let reserve = CloudReserveViewController(context: context, account: account)
+        reserve.signsOutOnBack = true
+        return reserve
     }
 
     /// Back to the welcome when the account's pass has ended, which says
@@ -186,7 +188,7 @@ enum CloudScreens {
     static func signedOut(context: AppContext, from controller: UIViewController) {
         guard isCurrent(controller) else { return }
         account = nil
-        replace(from: controller, with: CloudWelcomeViewController(context: context, expired: true))
+        replace(from: controller, with: CloudWelcomeViewController(context: context, expired: true, waitlist: .signIn))
     }
 
     /// A step done for good (signed in, a server made or joined): `screen`
@@ -209,7 +211,9 @@ enum CloudScreens {
             var stack: [UIViewController]
             if let kept, let index = old.firstIndex(where: { $0 === kept }) { stack = Array(old[...index]) }
             else { stack = Array(old.prefix { !isStep($0) }) }
-            if stack.isEmpty, let close = old.first?.navigationItem.leftBarButtonItem { screen.navigationItem.leftBarButtonItem = close }
+            if stack.isEmpty, let close = (old.first as? CloudWelcomeViewController)?.flowClose ?? old.first?.navigationItem.leftBarButtonItem {
+                screen.navigationItem.leftBarButtonItem = close
+            }
             stack.append(screen)
             navigation.setViewControllers(stack, animated: true)
         }
@@ -513,9 +517,23 @@ class CloudFullscreenViewController: UIViewController {
 /// ⋯ in the bar has Get help (`StartMenu.helpButton`). A toast says when
 /// the account's sign-in has ended, or why one failed. Ten taps on the cloud mark within four seconds open a
 /// test account's sign-in.
+///
+/// Happy Cloud is a waitlist for now (desktop's): opened from anywhere but
+/// the first screen it offers it first (`Waitlist.offer`), one Join
+/// waitlist over Apple's button with a quiet note under it, the sign-in
+/// buttons laid out but hidden (not read out, not focusable), so nothing
+/// moves when Join waitlist gives way to them (`signIn`). Back then
+/// returns to the offer. Opened from the first screen's Join the Happy
+/// Cloud waitlist, the waitlist is chosen already and it opens on the
+/// sign-in; Back goes back there.
 final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlowScreen, ASWebAuthenticationPresentationContextProviding {
     /// Desktop's Cloud slides: the Happy Cloud mark in liquid metal, then 🤖, 🔒, ✨, 👐.
     static let slides = StartGalleryView.cloudSlides
+
+    /// Join waitlist, or the sign-in in its place.
+    enum Waitlist {
+        case offer, signIn
+    }
 
     let context: AppContext
     private static let log = Logger(subsystem: "engineering.happy", category: "cloud-sign-in")
@@ -526,6 +544,18 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     let google = CloudProviderButton(.google, title: Strings.CloudConnect.google, identifier: "cloud-google")
     let github = CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: "cloud-github")
     let email = CloudProviderButton(.email, title: Strings.CloudEmail.action, identifier: "cloud-email")
+    /// The offer: Join waitlist, Start's filled pill over Apple's, and its
+    /// quiet note.
+    let join = RoundButton(title: Strings.CloudWaitlist.join)
+    let joinNote = StyledLabel(style: TextStyles.startNote, color: Palette.startTextQuiet, alignment: .center)
+    /// How it opened: from an offer, Back from the sign-in is the offer again.
+    let opened: Waitlist
+    private(set) var waitlist: Waitlist
+    /// The flow's Close, put back with the offer while Back stands in for it.
+    private var closeItem: UIBarButtonItem?
+    /// The flow's Close, whether or not Back stands in for it now: what a
+    /// screen taking this one's place wears (`CloudScreens.replace`).
+    var flowClose: UIBarButtonItem? { closeItem ?? navigationItem.leftBarButtonItem }
     /// The last sign-in this phone keeps (`CloudLastSignIn`): "Last used"
     /// on its way's pill, and the email step filled in with its email.
     /// Only a label: choosing it is a real sign-in.
@@ -556,9 +586,11 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     /// accounts.
     var http: any HTTPTransport = NoRedirectURLSessionTransport()
 
-    init(context: AppContext, expired: Bool = false) {
+    init(context: AppContext, expired: Bool = false, waitlist: Waitlist = .offer) {
         self.context = context
         self.expired = expired
+        opened = waitlist
+        self.waitlist = waitlist
         super.init(nibName: nil, bundle: nil)
         followsTextSize()
     }
@@ -583,16 +615,70 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         }
         gallery.onArtTap = { [weak self] in self?.logoTapped(at: Date()) }
         lastUsed.accessibilityIdentifier = "cloud-last-used"
-        for subview in [gallery, appleButton, google, github, email, lastUsed] as [UIView] { scroll.addSubview(subview) }
+        join.accessibilityIdentifier = "cloud-join-waitlist"
+        join.onTap = { [weak self] in self?.show(.signIn) }
+        joinNote.string = Strings.CloudWaitlist.joinNote
+        joinNote.decoration = StartGalleryView.noOrphan
+        joinNote.accessibilityIdentifier = "cloud-join-note"
+        for subview in [gallery, appleButton, google, github, email, lastUsed, join, joinNote] as [UIView] { scroll.addSubview(subview) }
         reference.install(in: view)
         showLast()
+        show(waitlist, animated: false)
+    }
+
+    private var providers: [CloudProviderButton] { [appleButton, google, github, email] }
+
+    /// The offer or the sign-in, in place: Join waitlist and its note give
+    /// way to the sign-in buttons laid out under them all along (or the
+    /// other way), fading. What is hidden is neither read out nor focused.
+    func show(_ state: Waitlist, animated: Bool = true) {
+        waitlist = state
+        let offering = state == .offer
+        let shown: [UIView] = offering ? [join, joinNote] : providers + (last?.method == nil ? [] : [lastUsed])
+        let gone: [UIView] = offering ? providers + [lastUsed] : [join, joinNote]
+        if !offering { warn(nil) }
+        for view in shown {
+            if view.isHidden { view.alpha = 0 }
+            view.isHidden = false
+        }
+        let duration = animated && !UIAccessibility.isReduceMotionEnabled ? 0.25 : 0
+        UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            shown.forEach { $0.alpha = 1 }
+            gone.forEach { $0.alpha = 0 }
+        } completion: { _ in
+            guard self.waitlist == state else { return }
+            gone.forEach { $0.isHidden = true }
+        }
+        applyBack()
+        if animated { UIAccessibility.post(notification: .layoutChanged, argument: offering ? join : appleButton) }
+    }
+
+    /// Back from the sign-in an offer opened is the offer again: in a
+    /// stack, the bar's own Back with that action, its edge swipe held;
+    /// as the flow's first screen, a Back in Close's place.
+    private func applyBack() {
+        let toOffer = opened == .offer && waitlist == .signIn
+        if toOffer {
+            if navigationItem.backAction == nil {
+                closeItem = navigationItem.leftBarButtonItem
+                navigationItem.leftBarButtonItem = nil
+                navigationItem.backAction = UIAction(image: UIImage(systemName: "chevron.backward")) { [weak self] _ in self?.show(.offer) }
+                navigationItem.backAction?.accessibilityIdentifier = "cloud-welcome-back"
+            }
+        } else if navigationItem.backAction != nil {
+            navigationItem.backAction = nil
+            navigationItem.leftBarButtonItem = closeItem
+            closeItem = nil
+        }
+        if viewIfLoaded?.window != nil { navigationController?.interactivePopGestureRecognizer?.isEnabled = !toOffer }
     }
 
     /// The kept label, read again each time the welcome shows: a sign-in
     /// since may have changed it.
     private func showLast() {
         last = CloudLastSignIn.load(defaults: defaults)
-        lastUsed.isHidden = last?.method == nil
+        lastUsed.isHidden = last?.method == nil || waitlist == .offer
+        lastUsed.alpha = 1
         for button in [appleButton, google, github, email] {
             button.accessibilityValue = button.provider.method == last?.method ? Strings.CloudConnect.lastUsed : nil
         }
@@ -628,6 +714,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         gallery.isRunning = true
+        applyBack()
         if expired {
             expired = false
             warn(Strings.CloudConnect.expired)
@@ -637,6 +724,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         gallery.isRunning = false
+        navigationController?.interactivePopGestureRecognizer?.isEnabled = true
     }
 
     override func viewDidLayoutSubviews() {
@@ -655,6 +743,8 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
             google: google.sizeThatFits(.zero),
             secondary: github.sizeThatFits(.zero),
             tertiary: email.sizeThatFits(.zero),
+            join: join.layout(width: StartLayout.Metrics.buttonMinWidth).size,
+            joinNote: joinNote.measurable.size(fitting: StartLayout.Metrics.buttonMinWidth),
             slides: gallery.slides,
             dots: gallery.dotsSize,
             startGallery: reference.layout(size: view.bounds.size, safeArea: LayoutInsets(insets)).gallery.minY
@@ -667,6 +757,8 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         google.setLayoutFrame(layout.google)
         github.setLayoutFrame(layout.secondary)
         email.setLayoutFrame(layout.tertiary)
+        join.setLayoutFrame(layout.join)
+        joinNote.setLayoutFrame(layout.joinNote)
         if let method = last?.method {
             lastUsed.setLayoutFrame(CloudWelcomeLayout.badge(lastUsed.sizeThatFits(.zero), on: pill(method).frame))
         }
@@ -739,6 +831,31 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { CloudBrowser.anchor(view) }
+
+    /// The welcome's slides, measured and never shown, for the first
+    /// screen to put its own no lower than these can come down to over the
+    /// sign-in's four pills (`StartLayout.galleryAtMost`). Installed
+    /// hidden, so they measure at the person's text size.
+    @MainActor
+    final class Measure {
+        private let slides = StartGalleryView.Measure(slides: CloudWelcomeViewController.slides)
+
+        func install(in view: UIView) {
+            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) {
+                piece.isHidden = true
+                piece.isAccessibilityElement = false
+                piece.accessibilityElementsHidden = true
+                view.addSubview(piece)
+            }
+        }
+
+        /// The lowest the welcome's slides' top can be in a window this
+        /// big (the first screen's safe area).
+        func lowestGallery(size: CGSize, safeArea: LayoutInsets) -> CGFloat {
+            CloudWelcomeLayout.lowestGallery(size: size, safeArea: safeArea, pill: CloudProviderButtonLayout.Metrics.height,
+                                             slides: slides.slides, dots: slides.dotsSize)
+        }
+    }
 }
 
 /// One Happy Cloud step after the welcome: the gradient, optional art, a
@@ -832,6 +949,13 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         get { header != .centered }
         set { header = newValue ? .raised : .centered }
     }
+    /// The art where the first screen's slides have theirs, at their side,
+    /// the title following as a slide's does (`CloudStageLayout.Anchor`), so
+    /// it stays put from the first screen and the welcome to this step: the
+    /// waitlist's steps. Set before the view loads.
+    var keepsArtWithSlides = false
+    /// The first screen, measured and never shown, for `keepsArtWithSlides`.
+    private var slidesReference: StartViewController.Reference?
     /// The body the block is centred by when the body changes (Connecting's
     /// failure); nil: the body as it is.
     var steadyBody: String? {
@@ -917,6 +1041,11 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             keyboardProbe.heightAnchor.constraint(equalToConstant: 1),
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        if keepsArtWithSlides {
+            let reference = StartViewController.Reference()
+            reference.install(in: view)
+            slidesReference = reference
+        }
     }
 
     /// The field the step types in, which has the keyboard while it shows;
@@ -1068,9 +1197,14 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         }
         let keyboard = followsGuide ? guideTop : keyboardAnchor
         let accessoryRoom = typingField == nil ? 0 : CloudStageLayout.Metrics.keyboardAccessoryRoom
+        // The first screen's safe area: without this one's bar, which sits over its top row.
+        var startInsets = view.safeAreaInsets
+        if let bar = navigationController?.navigationBar, !bar.isHidden { startInsets.top = max(0, startInsets.top - bar.frame.height) }
+        let anchor = art == nil ? nil : slidesReference?.anchor(size: size, safeArea: LayoutInsets(startInsets))
+        let side = anchor == nil ? artSide : slidesReference?.artSide(size: size, safeArea: LayoutInsets(startInsets)) ?? artSide
         let layout = CloudStageLayout(
             size: size, safeArea: safeArea, keyboardTop: keyboard.map { $0 - accessoryRoom }, keyboardViewportTop: followsGuide ? guideTop : keyboardTop,
-            art: artSide, caption: captionSize,
+            art: side, caption: captionSize,
             title: titleLabel.measurable,
             body: bodyLabel.string.isEmpty ? .fixed(.zero) : bodyLabel.measurable,
             content: Measurable { [unowned self] width in CGSize(width: width, height: contentHeight(width: width)) },
@@ -1079,6 +1213,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             titleLine: titleLabel.lineHeight, bodyLine: bodyLabel.lineHeight,
             pinsActions: pinsActions,
             header: header,
+            anchor: anchor,
             actions: actions
         )
         scroll.frame = view.bounds
@@ -1707,7 +1842,7 @@ final class CloudServersViewController: CloudStageViewController {
     private func useAnotherAccount() {
         guard joining.isEmpty, CloudScreens.isCurrent(self) else { return }
         CloudScreens.account = nil
-        CloudScreens.replace(from: self, with: CloudWelcomeViewController(context: context))
+        CloudScreens.replace(from: self, with: CloudWelcomeViewController(context: context, waitlist: .signIn))
     }
 
     private func reload() async {
@@ -2211,8 +2346,9 @@ enum CloudBrowser {
 final class CloudServerRow: UIView {
     /// `opens`: a chevron in the button's place, the whole row its action
     /// (Your servers, onboarding's AI rows); `opening`: a spinner in the
-    /// chevron's place while that action runs.
-    enum State { case join, joining, joined, opens, opening }
+    /// chevron's place while that action runs; `plain`: nothing there, a
+    /// card to read (a handle on the waitlist).
+    enum State { case join, joining, joined, opens, opening, plain }
 
     private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     let picture = UIImageView()
@@ -2311,7 +2447,7 @@ final class CloudServerRow: UIView {
     }
 
     private func apply() {
-        join.isHidden = state == .joined || state == .opens
+        join.isHidden = state == .joined || state == .opens || state == .plain
         join.isLoading = state == .joining
         if let joinLabel { join.accessibilityLabel = joinLabel }
         joined.isHidden = state != .joined
@@ -2328,9 +2464,10 @@ final class CloudServerRow: UIView {
         case .joined: joined.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 32))
         case .opens, .opening: CGSize(width: 16, height: 32)
         case .join, .joining: join.layout(width: compactButton ? natural : 0).size
+        case .plain: CGSize.zero
         }
         let button = CGSize(width: buttonSize.width, height: max(32, buttonSize.height))
-        let minButton = compactButton || state == .opens || state == .opening ? 0 : CloudServerRowLayout.Metrics.buttonWidth
+        let minButton = compactButton || state == .opens || state == .opening || state == .plain ? 0 : CloudServerRowLayout.Metrics.buttonWidth
         let lines = (title: title.lineHeight, subtitle: subtitle.lineHeight)
         var layout = CloudServerRowLayout(width: bounds.width, button: button, minButton: minButton, subtitleLines: subtitleLines,
                                           titleHeight: lines.title, subtitleHeight: lines.subtitle)
@@ -2490,7 +2627,28 @@ public enum CloudScreensPreview {
             if screen == "connect" { start.onClose = {} }
             navigation.setViewControllers([start], animated: false)
         case "startWelcome":
-            navigation.setViewControllers([StartViewController(context: context), welcome], animated: false)
+            let chosen = CloudWelcomeViewController(context: context, waitlist: .signIn)
+            chosen.http = http
+            navigation.setViewControllers([StartViewController(context: context, way: .cloud), chosen], animated: false)
+        // The waitlist: the welcome as "+" opens it (Close), offered then
+        // chosen; Reserve your team handle (empty, or `name` typed and
+        // free); You're on the waitlist after reserving, and a server's.
+        case "welcome", "welcomeSignIn":
+            welcome.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close)
+            if screen == "welcomeSignIn" { welcome.loadViewIfNeeded(); welcome.show(.signIn, animated: false) }
+        case "reserve":
+            let reserve = CloudReserveViewController(context: context, account: account)
+            reserve.availability = { $0 == "taken" ? .taken : .available }
+            reserve.reserve = { CloudServer(id: "reserved", name: $0, url: "", role: .owner) }
+            navigation.pushViewController(reserve, animated: false)
+            if let name { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { reserve.field.text.text = name; reserve.edited() } }
+        case "reserved", "reservedNoEmail":
+            let email = screen == "reserved" ? "alex@example.com" : nil
+            navigation.pushViewController(CloudWaitlistedViewController(context: context, name: name ?? "acme") { email }, animated: false)
+        case "waitlisted":
+            let access = CloudServerAccessViewController(context: context, access: .waitlisted, name: server.name, email: { "alex@example.com" },
+                                                         check: { .waitlisted }, answered: { _, _ in }, back: { _ in })
+            navigation.setViewControllers([access], animated: false)
         case "startInstall":
             navigation.setViewControllers([StartViewController(context: context, way: .computer), InstallDesktopViewController(context: context)], animated: false)
         default: break

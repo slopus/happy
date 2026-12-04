@@ -207,7 +207,8 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     private func signIn() {
         guard let server = context.account.agentConnections.server(for: id) else { return }
-        if HappyCloud.isCloud(server) { return AccountAdding.connectToCloud(context: context, from: self) }
+        // Signing in again to a server already joined: the sign-in, no waitlist offer.
+        if HappyCloud.isCloud(server) { return AccountAdding.connectToCloud(context: context, from: self, waitlist: .signIn) }
         let instanceId = context.account.agentConnections.accounts.first { $0.id == id }?.instanceId
         AccountAdding.signInToServer(context: context, from: self, server: server, instanceId: instanceId)
     }
