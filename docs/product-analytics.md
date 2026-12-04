@@ -32,8 +32,11 @@ The rules every client follows:
   account is open. It is never aliased to anything: no `$identify`, `alias`,
   `$groups` or person properties, and `$process_person_profile: false`,
   `$ip: null` and `$geoip_disable: true` are set on every event. Who did it
-  is a property instead, computed on the client for the event's account
-  (the conversation's or flow's, else the one on screen, else none):
+  is a property instead, computed on the client for the event's account:
+  the conversation's or flow's, else the one on screen, else none. It is
+  taken when the action starts (send, create, invite, sign in), not when
+  its answer arrives. A flow that makes an account takes its kind from
+  where it started (`identity.flow_accounts`), never from the screen.
   - `account_kind`: `happy_cloud`, `happy_relay`, `team_server`,
     `my_computer` or `none`.
   - `happy_identity`: on Happy Cloud
@@ -42,13 +45,21 @@ The rules every client follows:
     as it is, which Happy can't match; on My computer
     `H("happy-identity:agent:" + agentId)`; on a self-hosted team server, or
     with no account, the install ID. While an ID isn't known yet (no
-    profile saved, an older Happy Agent), the install ID.
+    profile saved, an older Happy Agent), the install ID. A Happy Cloud
+    event with no server (the account's sign-in, a failed server create) is
+    `happy_cloud` with the install ID and null `connection_hash` and
+    `member_role`.
   - `connection_hash`: `H("happy-connection:cloud:" + serverId)` or
-    `H("happy-connection:agent:" + agentId)`; null otherwise.
-  - `member_role`: `owner` or `member` on Happy Cloud, else null.
+    `H("happy-connection:agent:" + agentId)`, sent even before the user ID
+    is known; null otherwise.
+  - `member_role`: `owner` or `member` on Happy Cloud (from
+    `GET /v0/permissions`), else null.
 
   `H(x)` is the lowercase hex SHA-256 of the UTF-8 string, first 32
-  characters; the catalog has test vectors (`identity.hash.test_vectors`).
+  characters; the catalog has test vectors (`identity.hash.test_vectors`)
+  and an attribution fixture (`identity.attribution_fixture`: the ids a
+  client holds in, the four common values out) that every client's
+  contract test reads.
   `serverId` and `agentId` are the server's or agent's health `instanceId`,
   `userId` the server's own user ID for the person. A self-hosted team
   server's operator didn't agree to Happy seeing their server, so nothing
@@ -58,9 +69,10 @@ The rules every client follows:
   connected, members, tasks and so on. Count events in PostHog instead.
 - **Nothing on disk but the install id** (and, on Android, the last JVM
   crash's `app_crashed` class names and frames, until the next start reads
-  them or analytics is turned off). The queue, the dedupe set and
-  the throttle times live in memory; unsent events are lost when the app
-  quits. Opting out deletes the install id with everything else, and
+  them or analytics is turned off). The queue, the dedupe sets, the
+  throttle times and the onboarding walk and screen arrival state live in
+  memory, and are only kept while analytics is on and consent is settled;
+  unsent events are lost when the app quits. Opting out deletes the install id with everything else, and
   opting back in makes a new one. A stored switch that can't be read is
   off.
 - **Requests** never follow a redirect, and go only to an https host (or
@@ -68,10 +80,12 @@ The rules every client follows:
 - **Errors come first.** An error is recorded when a person saw it, not
   when it was thrown.
 - **One event per step, named `<object>_<past-tense verb>`.** Each is sent
-  when the step succeeds. Screens are recorded through `screen_viewed`
-  only: once when a listed screen becomes the top visible one, not again
-  for the same screen within 5 seconds, never on a re-render. No other
-  event is sent for opening a screen, viewing something or navigating, and
+  when the step succeeds. Screens are recorded through `screen_viewed`:
+  once when a listed screen becomes the top visible one, not again for the
+  same screen within 5 seconds, never on a re-render. The only exceptions
+  are onboarding's own steps, `onboarding_gate_viewed` and desktop's
+  `onboarding_step_viewed`. No other event is sent for opening a screen,
+  viewing something or navigating, and
   nothing is counted on the device to be sent later. Names already in
   PostHog are kept.
 - **Its own module, easy to switch off.** Analytics lives in its own
@@ -131,8 +145,9 @@ Errors and results:
   (`unreachable`), or keeping the credentials (`storage_failed`).
 - `voice_session_error`: voice failed to start or dropped.
 - `paywall_error`: a purchase or restore failed, or a restore found nothing.
-- `onboarding_gate_blocked`: a server onboarding gate was shown that the
-  person can't pass (waiting on an owner, unavailable, or an update needed).
+- `onboarding_gate_blocked`: a shown server onboarding gate went from
+  passable to blocked (waiting on an owner, unavailable, or an update
+  needed), once each time it does.
 
 Usage:
 
@@ -154,20 +169,25 @@ Usage:
   self-hosted.
 - `sign_in_completed`: a sign-in or account creation succeeded, by how
   (Happy Cloud, a Happy relay account made or restored, a team server, a
-  computer's code), whether it made a new account, and from where.
-- `team_server_signed_in`: signing in to a team server succeeded. Sent with
-  `sign_in_completed` for one release, then removed.
+  computer's code), whether it made a new account (left out when the app
+  doesn't know), and from where (`sign_in_again` for any re-authentication).
+- `team_server_signed_in`: signing in to a team server succeeded. Sent only
+  with a team server's `sign_in_completed`, for one release, then removed.
 - `cloud_server_created` and `cloud_server_joined`: a Happy Cloud server was
-  made (with how long it took), or added by an invite link, an invite code
-  or signing in.
+  made (with how long it took), or a new connection to one was added by an
+  invite link, an invite code or signing in.
 - `onboarding_gate_viewed` and `onboarding_gate_completed`: a server
-  onboarding gate was shown, once per arrival, and then done or skipped.
+  onboarding gate was shown, once per arrival, and then accepted as done or
+  skipped, once per walk, only if it wasn't done before the walk.
 - `onboarding_completed`: `POST /v0/onboarding/complete` returned 200, with
-  the part (person or organization), where the person lands and how long
-  it took. On desktop it also still marks the end of local setup.
+  the part (organization when this device showed an organization gate),
+  where the response lands the person and how long it took. On desktop it
+  also still marks the end of local setup.
 - `invite_created`: an invite link was made or an email invite sent.
-- `screen_viewed`: a listed screen became the top visible screen.
-- `account_switched`: the person opened another account, by kind.
+- `screen_viewed`: a listed screen became the top visible screen; the
+  account switcher counts each time its menu or sheet opens.
+- `account_switched`: the person's own selection changed the open account,
+  by kind.
 - `voice_session_stopped`: a connected voice session ended normally. It is
   also the voice usage event; there is no start event.
 - `paywall_presented`, `paywall_purchased`, `paywall_restored`,
@@ -302,9 +322,9 @@ app's own types. Paths are under `packages/happy-ios`.
 
 After that, `grep -rnE 'HappyAnalytics|AnalyticsEvent|Analytics\.shared|ConnectionWatch|AnalyticsBridge'`
 over `Sources`, `Tests`, `App`, `Harness`, `project.yml` and `Package.swift`
-finds nothing. Before it, outside the module and its tests, it finds 62
-lines: the 6 in `Package.swift`, 19 `import HappyAnalytics` lines (one per
-file above), and the 37 `Analytics.shared` lines listed.
+finds nothing. Before it, outside the module and its tests, it finds the
+lines in `Package.swift`, the `import HappyAnalytics` lines (one per file
+above), and the `Analytics.shared` lines listed.
 
 These neutral pieces stay behind and do nothing without the module. They
 can stay or go:
@@ -483,10 +503,9 @@ grep -rnE 'com\.slopus\.happy\.analytics|":analytics"|graph\.analyticsSwitch|val
 ```
 
 finds nothing. Before it, outside the module and the deleted folders, it
-finds 92 lines in 21 files: the 2 Gradle lines, the
-`import com.slopus.happy.analytics.…` lines of the files above, the 4
-expected events in `AgentConnectionsTest`, and the 3 `analyticsSwitch`
-lines in `AppGraph.kt` and `AgentDataStorage.kt`. It leaves out the
+finds the Gradle lines, the `import com.slopus.happy.analytics.…` lines of
+the files above, the expected events in `AgentConnectionsTest`, and the
+`analyticsSwitch` lines in `AppGraph.kt` and `AgentDataStorage.kt`. It leaves out the
 Account screen's test tag `"account.analyticsSwitch"`
 (`ui/settings/AccountScreen.kt`) on purpose: that switch stays.
 
