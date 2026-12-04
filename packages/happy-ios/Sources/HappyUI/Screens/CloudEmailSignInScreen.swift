@@ -228,8 +228,8 @@ final class CloudEmailCodeViewController: CloudEmailStepViewController {
         say(nil)
         do {
             let account = try await CloudAccount.signIn(email: email, code: code, http: http)
-            view.endEditing(true)
-            CloudScreens.signedIn(account, method: .email, context: context, from: self)
+            // The keyboard stays while the servers are read, and goes down with the push.
+            await CloudScreens.signedIn(account, method: .email, context: context, from: self)
         } catch {
             say(Strings.CloudEmail.failure(error))
             if let ends = waitEnds(error) { verifyAt = ends } else { clear() }

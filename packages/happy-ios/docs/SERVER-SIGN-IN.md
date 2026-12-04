@@ -243,14 +243,19 @@ split contract (v1, frozen 2026-11-15).
   screen's regular glass, and the list scrolls between the header and it.
   The bar's + (VoiceOver: Create server) opens Create your server; its ⋯
   is titled with who is signed in and holds Use another account and Get
-  help. An account with no server opens on
-  Bootstrap a server instead. There is no join with a code: an invite is a
+  help. There is no empty list (Steve, 2026-12-03): signing in reads the
+  servers while the sign-in still spins, and an account with none goes
+  straight to Bootstrap a server for its first, in the sign-in's place, so
+  Back returns to where Happy Cloud was opened (the first screen, the
+  account menu's Add) and signs out. A list that loads empty later (opened
+  again, back from the browser) gives way to that Bootstrap too
+  (`CloudScreens.servers`). An account with servers opens on the list sign-in
+  read, without reading it twice. There is no join with a code: an invite is a
   private link, which opens on a screen of its own (Invite links, below);
   one may also be accepted elsewhere, so the list loads again whenever the
-  app comes back to the foreground, and the first Bootstrap gives way to
-  the list once the account has a server. Back from Join a server,
-  or from that first Bootstrap, signs the account out (revokes the session),
-  so Continue can use another. The picture is the ThumbHash at once, then
+  app comes back to the foreground. Back from Your servers, or from that
+  first Bootstrap, signs the account out (revokes the session), so the next
+  sign-in can use another. The picture is the ThumbHash at once, then
   the bytes from the listed image `url` under the session's token (only
   ever on the API's origin), or the generated placeholder seeded by the
   server's name, as desktop's rail and the connection's own avatar are.

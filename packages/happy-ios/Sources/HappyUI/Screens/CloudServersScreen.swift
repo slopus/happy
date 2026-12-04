@@ -38,11 +38,8 @@ protocol CloudTyping: UIViewController {
 ///    straight from the accounts service) and Continue with email (a code
 ///    sent by email, typed in the app). Skipped while the account's
 ///    hour-long pass lasts.
-/// 2. Your servers: who is signed in and Use another account; the servers
-///    in the app with Open, then those the account can join with Join
-///    (several can be joined, then Continue opens the last). Create your
-///    own is there, off: creating a server is desktop's alone. An account
-///    with none stays here, saying to open an invite link. An invite is a
+/// 2. Your servers: the account's servers, one tap opening any; an account
+///    with none goes to Create your server instead. An invite is a
 ///    link, opened in the app on a screen of its own
 ///    (`CloudInviteViewController`), before any of these; the list loads
 ///    again when the app comes back.
@@ -140,16 +137,18 @@ enum CloudScreens {
     }
 
     /// Signed in, on `controller`: the invite whose Sign in to join opened
-    /// this sign-in, taken now, else the servers, in the place of the
-    /// welcome and every sign-in step (and of the invite under them), so
-    /// Back leaves Happy Cloud rather than going back to a sign-in that is
-    /// over.
+    /// this sign-in, taken now, else the servers, read first while the
+    /// sign-in still spins, or, for an account with none, Create your
+    /// server (`servers`). It takes the place of the welcome and every
+    /// sign-in step (and of the invite under them), so Back leaves Happy
+    /// Cloud, to wherever it was opened from, rather than going back to a
+    /// sign-in that is over.
     ///
     /// A sign-in that finishes after its step has left the screen (the
     /// flow closed, or a link took its place while a code was being
     /// checked) signs nobody in: its session is let go, and neither the
     /// account nor a consent given on the newer screen is touched.
-    static func signedIn(_ account: CloudAccount, method: CloudLastSignIn.Method?, context: AppContext, from controller: UIViewController) {
+    static func signedIn(_ account: CloudAccount, method: CloudLastSignIn.Method?, context: AppContext, from controller: UIViewController) async {
         guard isShown(controller) else {
             Task { await account.signOut() }
             return
@@ -161,9 +160,24 @@ enum CloudScreens {
         let join = pendingJoin.flatMap { $0.belongs(to: controller) ? $0 : nil }
         self.account = account
         pendingJoin = nil
-        let next: UIViewController = join.map { CloudInviteViewController(context: context, link: .invite($0.invite), joining: $0.offer) }
-            ?? CloudServersViewController(context: context, account: account)
-        replace(from: controller, with: next)
+        if let join { return replace(from: controller, with: CloudInviteViewController(context: context, link: .invite(join.invite), joining: join.offer)) }
+        // A list that can't be read now is the servers' to say so, with Try Again.
+        let listed = try? await account.servers()
+        // Left meanwhile (Close, a link's flow), or signed out: nothing moves.
+        guard isShown(controller), self.account === account else { return }
+        replace(from: controller, with: servers(context: context, account: account, listed: listed))
+    }
+
+    /// Your servers with `listed` (nil: read as it opens), or, when the
+    /// account has none, Create your server for its first one, whose Back
+    /// signs out as the list's does: there is no empty list.
+    static func servers(context: AppContext, account: CloudAccount, listed: [CloudServer]?) -> CloudStageViewController {
+        guard let listed, !listed.contains(where: { $0.origin != nil }) else {
+            return CloudServersViewController(context: context, account: account, listed: listed)
+        }
+        let create = CloudCreateViewController(context: context, account: account, first: true)
+        create.signsOutOnBack = true
+        return create
     }
 
     /// Back to the welcome when the account's pass has ended, which says
@@ -732,7 +746,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         do {
             let account = try await attempt()
             signedIn = true
-            CloudScreens.signedIn(account, method: provider.method, context: context, from: self)
+            await CloudScreens.signedIn(account, method: provider.method, context: context, from: self)
             return
         } catch OAuthError.cancelled {
         } catch let error as ASAuthorizationError where provider == .apple {
@@ -1268,7 +1282,7 @@ final class CloudTestSignInViewController: CloudStageViewController, CloudSignIn
             let account = try await CloudAccount.signIn(login: login, password: password, http: http)
             form.password.text.text = nil
             view.endEditing(true)
-            CloudScreens.signedIn(account, method: nil, context: context, from: self)
+            await CloudScreens.signedIn(account, method: nil, context: context, from: self)
         } catch {
             warn(Strings.HappyCloud.failure(error))
         }
@@ -1570,16 +1584,17 @@ final class CloudProviderMarkView: UIView {
 /// connection it was given. While it runs the row spins in its chevron's
 /// place, the other rows are off and Back is held.
 ///
-/// The bar's + opens Create your server (`CloudCreateViewController`) over
-/// the list; its ⋯ beside it says who is signed in, over Use another
+/// An account with no server never sees an empty list: Create your server
+/// for its first takes the list's place (`CloudScreens.servers`). The bar's
+/// + opens Create your server (`CloudCreateViewController`) over the list; its ⋯ beside it says who is signed in, over Use another
 /// account and Get help. Scan QR code, pinned at the bottom as the first screen's is
 /// under Start, is the app's one scanner (`HappyScan`), its ⋯ taking a
 /// pasted link: an invite opens over the list (`CloudInviteViewController`),
 /// so Back and Not now come back here; a computer's or a team server's
 /// code goes where it goes from any other scan; anything else says why.
-/// The list scrolls between the header and it. An account with no server
-/// says to. The list loads again whenever the app comes back, so a server
-/// joined from an invite link in the browser shows up.
+/// The list scrolls between the header and it. The list loads again
+/// whenever the app comes back, so a server joined from an invite link in
+/// the browser shows up.
 final class CloudServersViewController: CloudStageViewController {
     private let account: CloudAccount
     /// Where the list comes from: the account's; a preview's own.
@@ -1610,9 +1625,15 @@ final class CloudServersViewController: CloudStageViewController {
     /// signed in to (`CloudCreateViewController`).
     var arriving: String?
 
-    init(context: AppContext, account: CloudAccount, load: (() async throws -> [CloudServer])? = nil) {
+    /// The list as sign-in read it, shown without reading it again until
+    /// the app comes back (`listed`).
+    private var preloaded = false
+
+    init(context: AppContext, account: CloudAccount, load: (() async throws -> [CloudServer])? = nil, listed: [CloudServer]? = nil) {
         self.account = account
         self.load = load ?? { try await account.servers() }
+        servers = listed
+        preloaded = listed != nil
         super.init(context: context, scene: nil, title: Strings.CloudConnect.serversTitle, body: Strings.CloudConnect.serversMessage,
                    primary: Strings.HappyCloud.tryAgain, secondary: Strings.Onboarding.scanButton, secondaryDisplay: .filled)
         signsOutOnBack = true
@@ -1654,6 +1675,10 @@ final class CloudServersViewController: CloudStageViewController {
         super.viewWillAppear(animated)
         // A profile pushed by Join returns to exactly the list it came from.
         guard joining.isEmpty else { return }
+        if preloaded {
+            preloaded = false
+            return rebuild()
+        }
         Task { await reload() }
     }
 
@@ -1699,6 +1724,10 @@ final class CloudServersViewController: CloudStageViewController {
         do {
             let list = try await load()
             failedToLoad = false
+            // None (any more): Create your server takes the list's place.
+            if !list.contains(where: { $0.origin != nil }), joining.isEmpty, CloudScreens.isCurrent(self) {
+                return CloudScreens.replace(from: self, with: CloudScreens.servers(context: context, account: account, listed: list))
+            }
             servers = list
             if let arriving { warn(arriving); self.arriving = nil }
         } catch CloudAccountError.signInRequired {
@@ -1742,8 +1771,6 @@ final class CloudServersViewController: CloudStageViewController {
             if here { inApp.append(server.id) } else { joinable.append(server.id) }
         }
         order = inApp + joinable
-        let none = servers?.isEmpty == true
-        bodyLabel.string = none ? Strings.CloudConnect.serversEmpty : Strings.CloudConnect.serversMessage
         update()
     }
 
@@ -1815,7 +1842,7 @@ final class CloudServersViewController: CloudStageViewController {
     private func createServer() {
         guard joining.isEmpty, CloudScreens.isCurrent(self) else { return }
         warn(nil)
-        CloudScreens.pushTyping(CloudCreateViewController(context: context, account: account, first: servers?.isEmpty == true), on: navigationController)
+        CloudScreens.pushTyping(CloudCreateViewController(context: context, account: account), on: navigationController)
     }
 
     /// The app's scanner; its ⋯ takes a pasted link instead.
@@ -2379,7 +2406,7 @@ final class CloudField: UIView {
 /// `expired`, `test`, `servers` (two of the preview's own), `serversMany`
 /// (five, two of them joined: taller than a phone's room), `connectingLive`
 /// (Connecting over the list, connecting at once),
-/// `empty` (none: the invite hint), `live` (the account's, under the token),
+/// `empty` (none: Create your server takes the list's place), `live` (the account's, under the token),
 /// `create`, `connecting`, `email` and `code` (email's two steps,
 /// the address in `name`), and `invite` (the invite link in `name`, signed
 /// out; `inviteSignedIn` under the token). `http` is where the welcome's

@@ -42,7 +42,6 @@ extension Strings {
         /// Your servers, desktop's: one list, the ones in the app first.
         static let serversTitle = "Your servers"
         static let serversMessage = "Open any server your account is on."
-        static let serversEmpty = "Your account isn’t on a server yet. Scan the invite from your team to join one."
         /// The list's way to an invite on the phone: its code scanned, or
         /// its link pasted.
         static let pasteLinkMessage = "Paste an invite link, or the link Happy Desktop shows."

@@ -867,6 +867,71 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertNil(CloudScreens.account, "Use another account kept the account")
     }
 
+    /// Signed in with no server: no empty list. The servers are read while
+    /// the sign-in still spins, and Create your server for the first one
+    /// takes the welcome's place; its Back goes back to where Happy Cloud
+    /// was opened from (the first screen) and signs out, as the list's does.
+    func testSignedInWithNoServerGoesStraightToCreate() async throws {
+        let http = CloudHTTP()
+        await http.answer("GET /v1/servers", 200, #"{"servers":[]}"#)
+        let start = UIViewController()
+        let navigation = UINavigationController(rootViewController: start)
+        let welcome = CloudWelcomeViewController(context: context())
+        navigation.pushViewController(welcome, animated: false)
+        show(navigation)
+        let account = CloudAccount.preview(token: "account", http: http)
+        await CloudScreens.signedIn(account, method: nil, context: context(), from: welcome)
+        await settle { navigation.topViewController is CloudCreateViewController && navigation.transitionCoordinator == nil }
+        let create = try XCTUnwrap(navigation.topViewController as? CloudCreateViewController, "\(navigation.viewControllers)")
+        XCTAssertEqual(navigation.viewControllers.count, 2, "in the welcome's place, over where it was opened")
+        XCTAssertTrue(navigation.viewControllers.first === start)
+        XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudServersViewController }, "an empty list on the way")
+        XCTAssertEqual(create.bodyLabel.string, Strings.CloudConnect.createFirstMessage)
+        let listed = await http.requests.filter { $0.url.path == "/v1/servers" }.count
+        XCTAssertEqual(listed, 1)
+        XCTAssertTrue(CloudScreens.account === account)
+
+        navigation.popViewController(animated: false)
+        await settle { CloudScreens.account == nil }
+        XCTAssertTrue(navigation.topViewController === start, "Back returns to where Happy Cloud was opened")
+        XCTAssertNil(CloudScreens.account, "Back from the first server's creation signs out, as the list's does")
+    }
+
+    /// Signed in with servers: the list sign-in read, shown at once and not
+    /// read again until the app comes back.
+    func testSignedInWithServersShowsTheListItRead() async throws {
+        let http = CloudHTTP()
+        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}]}"#)
+        let welcome = CloudWelcomeViewController(context: context())
+        let navigation = UINavigationController(rootViewController: UIViewController())
+        navigation.pushViewController(welcome, animated: false)
+        show(navigation)
+        await CloudScreens.signedIn(CloudAccount.preview(token: "account", http: http), method: nil, context: context(), from: welcome)
+        defer { CloudScreens.account = nil }
+        await settle { navigation.topViewController is CloudServersViewController && navigation.transitionCoordinator == nil }
+        let screen = try XCTUnwrap(navigation.topViewController as? CloudServersViewController)
+        await settle { Self.find("cloud-server-acme", in: screen.view) != nil }
+        XCTAssertNotNil(Self.find("cloud-server-acme", in: screen.view))
+        try await Task.sleep(for: .milliseconds(300))
+        let listed = await http.requests.filter { $0.url.path == "/v1/servers" }.count
+        XCTAssertEqual(listed, 1, "the list was read twice")
+    }
+
+    /// Your servers opened again, or back from the browser, with none any
+    /// more: Create your server takes its place.
+    func testAListThatLoadsEmptyGivesWayToCreate() async throws {
+        let account = CloudAccount.preview(token: "account", http: CloudHTTP())
+        let start = UIViewController()
+        let navigation = UINavigationController(rootViewController: start)
+        let screen = CloudServersViewController(context: context(), account: account, load: { [] })
+        navigation.pushViewController(screen, animated: false)
+        show(navigation)
+        await settle { navigation.topViewController is CloudCreateViewController && navigation.transitionCoordinator == nil }
+        XCTAssertTrue(navigation.topViewController is CloudCreateViewController, "\(navigation.viewControllers)")
+        XCTAssertEqual(navigation.viewControllers.count, 2)
+        XCTAssertTrue((navigation.topViewController as? CloudStageViewController)?.signsOutOnBack == true)
+    }
+
     /// Back in the app after accepting an invite link in the browser: the
     /// list loads again and the new server is there.
     /// The API out of reach, or the session's refresh failing on the
@@ -1020,7 +1085,7 @@ final class CloudScreensTests: XCTestCase {
 
         // The accept waits, so the screen it runs on can be looked at.
         await http.hold("POST /v1/invites/accept")
-        CloudScreens.signedIn(CloudAccount.preview(token: "account", http: http), method: nil, context: context(), from: welcome)
+        await CloudScreens.signedIn(CloudAccount.preview(token: "account", http: http), method: nil, context: context(), from: welcome)
         XCTAssertNil(CloudScreens.pendingJoin, "taken up once")
         await settle { navigation.topViewController is CloudInviteViewController && navigation.transitionCoordinator == nil }
         let joining = try XCTUnwrap(navigation.topViewController as? CloudInviteViewController)
@@ -1278,7 +1343,7 @@ final class CloudScreensTests: XCTestCase {
 
         // The other account's accept is refused as well: nothing goes on to a server here.
         await http.answer("POST /v1/invites/accept", 410, #"{"code":"accepted","error":"This invitation has already been accepted."}"#)
-        CloudScreens.signedIn(CloudAccount.preview(token: "other", http: http), method: nil, context: context(), from: welcome)
+        await CloudScreens.signedIn(CloudAccount.preview(token: "other", http: http), method: nil, context: context(), from: welcome)
         XCTAssertNil(CloudScreens.pendingJoin, "taken up once")
         await settle { navigation.topViewController is CloudInviteViewController && navigation.transitionCoordinator == nil }
         let again = try XCTUnwrap(navigation.topViewController as? CloudInviteViewController)
@@ -1477,7 +1542,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertFalse(CloudScreens.pendingJoin?.belongs(to: screen) == true, "the invite under it is no sign-in")
 
         // The other flow's sign-in comes back now.
-        CloudScreens.signedIn(CloudAccount.preview(token: "stranger", http: http), method: nil, context: context(), from: gone)
+        await CloudScreens.signedIn(CloudAccount.preview(token: "stranger", http: http), method: nil, context: context(), from: gone)
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertNil(CloudScreens.account, "it signs nobody in under this invite")
         XCTAssertEqual(CloudScreens.pendingJoin?.invite, Self.invite, "and the consent is still this sign-in's to use")
@@ -1493,7 +1558,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertFalse(CloudScreens.pendingJoin?.belongs(to: welcome) == true, "off the stack, at once")
         await settle { CloudScreens.pendingJoin == nil }
         XCTAssertNil(CloudScreens.pendingJoin)
-        CloudScreens.signedIn(CloudAccount.preview(token: "late", http: http), method: nil, context: context(), from: welcome)
+        await CloudScreens.signedIn(CloudAccount.preview(token: "late", http: http), method: nil, context: context(), from: welcome)
         try await Task.sleep(for: .milliseconds(300))
         XCTAssertNil(CloudScreens.account)
         XCTAssertTrue(navigation.topViewController === screen)
@@ -1512,7 +1577,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertTrue(CloudScreens.pendingJoin?.belongs(to: email) == true)
         await http.hold("POST /v1/invites/accept")
         let account = CloudAccount.preview(token: "account", http: http)
-        CloudScreens.signedIn(account, method: nil, context: context(), from: email)
+        await CloudScreens.signedIn(account, method: nil, context: context(), from: email)
         XCTAssertTrue(CloudScreens.account === account)
         XCTAssertNil(CloudScreens.pendingJoin, "used once")
         await settle { navigation.topViewController is CloudInviteViewController && navigation.transitionCoordinator == nil }
@@ -1541,7 +1606,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertNotNil(CloudScreens.pendingJoin)
         // The invite's own screen is on the stack, but is not the sign-in
         // its tap opened.
-        CloudScreens.signedIn(CloudAccount.preview(token: "other", http: http), method: nil, context: context(), from: screen)
+        await CloudScreens.signedIn(CloudAccount.preview(token: "other", http: http), method: nil, context: context(), from: screen)
         XCTAssertNil(CloudScreens.pendingJoin, "the account changed: the consent is over")
         await settle { navigation.topViewController is CloudServersViewController && navigation.transitionCoordinator == nil }
         XCTAssertTrue(navigation.topViewController is CloudServersViewController, "\(String(describing: navigation.topViewController))")
@@ -1680,7 +1745,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertIdentical(CloudScreens.account, account, "the flow ending over the server isn't Back")
         XCTAssertTrue(CloudScreens.first(context: context()) is CloudServersViewController, "Happy Cloud again opens signed in")
 
-        let servers = CloudServersViewController(context: context(), account: account, load: { [] })
+        let servers = CloudServersViewController(context: context(), account: account, load: { [CloudServer(id: "s1", name: "acme", url: "", role: .owner)] })
         navigation.setViewControllers([start, servers], animated: false)
         await settle { servers.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil }
         navigation.setViewControllers([UIViewController()], animated: false)
