@@ -72,7 +72,10 @@ import kotlinx.serialization.Serializable
 /** Happy Cloud: the account's sign-in, then its servers. */
 @Serializable data object CloudRoute
 
-/** Create your server, over Your servers; [first] when the account has none yet. */
+/**
+ * Create your server, over Your servers; [first] when the account has none
+ * yet, which comes in its place: back then goes where the sign-in began.
+ */
 @Serializable data class CloudCreateRoute(val first: Boolean = false)
 
 /** An invite link's Join screen; its token waits in [CloudInvites], never in the route. */
@@ -161,16 +164,44 @@ fun NavHostController.openCloudServer(graph: AppGraph, server: CloudServer) {
     when {
         existing == null -> {
             graph.startServerSignIn(origin, cloudId = server.id, cloudTitle = server.title)
-            navigate(ServerSignInRoute) { popUpTo(CloudRoute); launchSingleTop = true }
+            openServerSignIn()
         }
         existing.signInRequired -> {
             graph.startServerSignIn(origin, replacing = existing.id, cloudId = server.id, cloudTitle = server.title)
-            navigate(ServerSignInRoute) { popUpTo(CloudRoute); launchSingleTop = true }
+            openServerSignIn()
         }
         // Already open: opening it changes nothing, so back to its home.
         graph.openAgentId.value == existing.id -> popBackStack(HomeRoute, inclusive = false)
         else -> graph.open(existing.id)
     }
+}
+
+/**
+ * The sign-in to a server from Happy Cloud, over the list; over where the
+ * sign-in began when the first server's Create came in the list's place.
+ */
+internal fun NavController.openServerSignIn() {
+    navigate(ServerSignInRoute) {
+        if (cloudListed()) popUpTo(CloudRoute) else popUpTo<CloudCreateRoute> { inclusive = true }
+        launchSingleTop = true
+    }
+}
+
+/**
+ * No server yet: Create your server in the list's place, never an empty
+ * list (Steve), so its back goes where the sign-in began. Once: the list's
+ * page, still drawn while it leaves, finds itself gone from the stack.
+ */
+internal fun NavController.createFirstServer() {
+    if (!cloudListed()) return
+    navigate(CloudCreateRoute(first = true)) { popUpTo<CloudRoute> { inclusive = true } }
+}
+
+private fun NavController.cloudListed(): Boolean = try {
+    getBackStackEntry<CloudRoute>()
+    true
+} catch (_: IllegalArgumentException) {
+    false
 }
 
 @Composable
@@ -205,6 +236,8 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
         // Back from the browser, where an invite link may have added a server.
         serversOnReturn(graph.isForeground, account::servers).collect(picker::show)
     }
+    val none = state == CloudAccountState.SignedIn && picker.servers?.isEmpty() == true
+    LaunchedEffect(none) { if (none) nav.createFirstServer() }
     // Who is signed in, by the email `GET /v1/me` gives.
     LaunchedEffect(state) { if (state == CloudAccountState.SignedIn) picker.readAccount() }
     // A join from the list signs in here, without leaving it; what needs the person (a name, a failure) goes to the sign-in screen.
@@ -258,7 +291,8 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
             }
         },
         state = state,
-        servers = picker.servers,
+        // Empty only on the way to Create your server: the spinner until it shows.
+        servers = picker.servers?.takeIf { it.isNotEmpty() },
         failure = picker.failure,
         here = accounts.filter { !it.signInRequired }.mapNotNull { it.server }.toSet(),
         joins = picker.joins,
@@ -277,7 +311,7 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
             }
         },
         onSignOut = signOut,
-        onCreate = { if (picker.joining == null) nav.navigate(CloudCreateRoute(first = picker.servers.isNullOrEmpty())) { launchSingleTop = true } },
+        onCreate = { if (picker.joining == null) nav.navigate(CloudCreateRoute()) { launchSingleTop = true } },
         onBack = { nav.popBackStack() },
     )
 }
@@ -395,7 +429,7 @@ private fun CloudCreate(graph: AppGraph, account: CloudAccount, nav: NavHostCont
         availability = try {
             account.availability(name)
         } catch (e: CloudException) {
-            if (e.reason == CloudException.Reason.SignInRequired) nav.popBackStack(CloudRoute, inclusive = false)
+            if (e.reason == CloudException.Reason.SignInRequired) nav.backToCloud()
             null
         }
     }
@@ -419,7 +453,7 @@ private fun CloudCreate(graph: AppGraph, account: CloudAccount, nav: NavHostCont
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: CloudException) {
-                    if (e.reason == CloudException.Reason.SignInRequired) nav.popBackStack(CloudRoute, inclusive = false)
+                    if (e.reason == CloudException.Reason.SignInRequired) nav.backToCloud()
                     failure = e.reason
                     if (e.reason == CloudException.Reason.Taken) availability = CloudName.Taken
                 } finally {
@@ -433,6 +467,15 @@ private fun CloudCreate(graph: AppGraph, account: CloudAccount, nav: NavHostCont
         picture = rememberPhoto(picked),
         onChoosePicture = choose,
     )
+}
+
+/**
+ * The account's session over while creating: back to Happy Cloud, whose
+ * welcome signs in again; the list, or in the first server's Create's
+ * place when that came instead of it.
+ */
+internal fun NavController.backToCloud() {
+    if (!popBackStack(CloudRoute, inclusive = false)) navigate(CloudRoute) { popUpTo<CloudCreateRoute> { inclusive = true } }
 }
 
 /** [seed]'s placeholder as a still JPEG, the picture a server made without one is given. */

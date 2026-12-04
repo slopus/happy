@@ -96,7 +96,6 @@
     <string name="cloud_invite_loading">S\'està consultant Happy Cloud…</string>
     <string name="cloud_invite_failed_title">No s\'ha pogut connectar</string>
     <string name="cloud_servers_title">Els teus servidors</string>
-    <string name="cloud_servers_empty">El teu compte encara no és en cap servidor. Escaneja la invitació del teu equip per unir-t’hi.</string>
     <string name="cloud_signed_in">Has iniciat la sessió a Happy Cloud</string>
     <string name="cloud_signed_in_as">Has iniciat la sessió com a %1$s</string>
     <string name="cloud_use_another_account">Fes servir un altre compte</string>

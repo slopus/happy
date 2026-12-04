@@ -71,7 +71,6 @@ class StartShots {
     @Test fun yourServers() = shot("9-your-servers") { servers(two) }
     @Test fun yourServersDark() = shot("9b-your-servers-dark", dark = true) { servers(two) }
     @Test fun yourServersOpening() = shot("9c-your-servers-opening") { servers(two, joins = mapOf("s1" to com.slopus.happy.ui.connection.CloudJoin.Joining)) }
-    @Test fun yourServersEmpty() = shot("9d-your-servers-empty") { servers(emptyList()) }
 
     @Test fun waitlisted() = shot("7-cloud-waitlisted") {
         com.slopus.happy.ui.connection.CloudAccessScreen(com.slopus.happy.connection.ServerAccess.Waitlisted, onCheck = {}, onBack = {})

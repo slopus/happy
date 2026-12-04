@@ -661,16 +661,9 @@ val CloudSlides = listOf(
  * signing in: the welcome, with Sign in with GitHub in it ([CloudWelcome]),
  * and the last sign-in's label ([remembered]) on it.
  *
- * Signed in: Your servers (Steve's): the title and one line, then one
- * list of the account's servers, those already in this app first, no
- * group names. Each whole row is one tap all the way in (a new sign-in to
- * it as this account, joining it when it isn't on the phone), spinning
- * at its end while it runs, the others waiting. The bar has Create server
- * as a + ([onCreate]) and a ⋮ with Sign out ([onSignOut], which is using
- * another account) and Get help; Scan QR code is held at the bottom, the
- * app's one scanner ([onScan]), any code to its own flow and an invite
- * over this list. An account with no server stays here and says to. Back
- * signs the account out too; not while a join runs.
+ * Signed in: Your servers ([YourServers]). An account with no server
+ * never sees it empty: Create your server comes in its place
+ * ([createFirstServer]).
  */
 @Composable
 fun CloudScreen(
@@ -823,7 +816,7 @@ private fun YourServers(
                 )
                 Spacer(Modifier.height(CloudServersSpec.titleGap))
                 Text(
-                    stringResource(if (servers?.isEmpty() == true) R.string.cloud_servers_empty else R.string.cloud_servers_detail),
+                    stringResource(R.string.cloud_servers_detail),
                     style = CloudServersSpec.body.copy(lineBreak = LineBreak.Paragraph),
                     color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA),
                     textAlign = TextAlign.Center,

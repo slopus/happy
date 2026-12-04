@@ -96,7 +96,6 @@
     <string name="cloud_invite_loading">Happy Cloud に問い合わせています…</string>
     <string name="cloud_invite_failed_title">接続できませんでした</string>
     <string name="cloud_servers_title">あなたのサーバー</string>
-    <string name="cloud_servers_empty">あなたのアカウントはまだどのサーバーにもありません。チームからの招待をスキャンして参加してください。</string>
     <string name="cloud_signed_in">Happy Cloud にサインイン中</string>
     <string name="cloud_signed_in_as">%1$s としてサインイン中</string>
     <string name="cloud_use_another_account">別のアカウントを使う</string>

@@ -1577,8 +1577,9 @@ change its wire behaviour on Android alone.
   one scanner, the Add flow's (`ScanRoute`), so an invite opens over the
   list and a computer's or a server's code goes to its own flow; its ⋮'s
   Enter link manually takes a pasted link. An account with no
-  servers stays here, saying to scan the invite from the team, + still
-  at the top and Scan QR code at the bottom.
+  servers never sees the list empty (Steve): Create your server (first)
+  comes in its place (`createFirstServer`), so its back goes where the
+  sign-in began, and creating opens the sign-in over that.
   There is no join with a code: an invite is a private link, in exactly two
   forms: `https://WEB/join#<token>` (`HAPPY_CLOUD_WEB`, happybases.com: the
   link people are sent) and `happy://cloud/join#<token>` (the web join

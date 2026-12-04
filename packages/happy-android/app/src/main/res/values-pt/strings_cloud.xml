@@ -96,7 +96,6 @@
     <string name="cloud_invite_loading">Consultando o Happy Cloud…</string>
     <string name="cloud_invite_failed_title">Não foi possível conectar</string>
     <string name="cloud_servers_title">Seus servidores</string>
-    <string name="cloud_servers_empty">Sua conta ainda não está em nenhum servidor. Escaneie o convite da sua equipe para entrar em um.</string>
     <string name="cloud_signed_in">Conectado ao Happy Cloud</string>
     <string name="cloud_signed_in_as">Conectado como %1$s</string>
     <string name="cloud_use_another_account">Usar outra conta</string>

@@ -96,7 +96,6 @@
     <string name="cloud_invite_loading">Запрос к Happy Cloud…</string>
     <string name="cloud_invite_failed_title">Не удалось подключиться</string>
     <string name="cloud_servers_title">Ваши серверы</string>
-    <string name="cloud_servers_empty">Вашего аккаунта пока нет ни на одном сервере. Чтобы присоединиться, отсканируйте приглашение от команды.</string>
     <string name="cloud_signed_in">Вы вошли в Happy Cloud</string>
     <string name="cloud_signed_in_as">Вы вошли как %1$s</string>
     <string name="cloud_use_another_account">Использовать другой аккаунт</string>

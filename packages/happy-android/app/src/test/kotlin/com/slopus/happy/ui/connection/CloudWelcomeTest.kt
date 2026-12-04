@@ -1,7 +1,6 @@
 package com.slopus.happy.ui.connection
 
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
@@ -285,16 +284,13 @@ class CloudWelcomeTest {
         assertEquals(listOf("join acme", "open beta", "scan", "create", "signOut", "signOut"), taps)
     }
 
-    /** On no server yet: the line says to scan the team's invite, with + at the top and Scan QR code at the bottom. */
+    /** Before `GET /v1/me` answers, the ⋮ says only that someone is signed in. */
     @Test
-    fun noServerYet() {
-        screen(CloudAccountState.SignedIn, servers = emptyList())
-        rule.onNodeWithText("Your account isn’t on a server yet. Scan the invite from your team to join one.").assertExists()
-        rule.node(CloudTags.CREATE).assertIsEnabled()
-        rule.node(CloudTags.SCAN).assertIsEnabled()
-        // Before `GET /v1/me` answers, the ⋮ says only that someone is.
+    fun theMenuSaysWhoOnceItIsKnown() {
+        screen(CloudAccountState.SignedIn, servers = listOf(acme))
         rule.node(CloudTags.MENU).performClick()
         rule.onNodeWithText("Signed in to Happy Cloud").assertExists()
+        rule.onNodeWithText("Use another account").assertExists()
     }
 
     /** The row being opened spins at its end, and no row takes a second tap meanwhile. */

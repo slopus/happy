@@ -96,7 +96,6 @@
     <string name="cloud_invite_loading">正在詢問 Happy Cloud…</string>
     <string name="cloud_invite_failed_title">無法連線</string>
     <string name="cloud_servers_title">你的伺服器</string>
-    <string name="cloud_servers_empty">你的帳號還不在任何伺服器上。掃描團隊傳來的邀請即可加入。</string>
     <string name="cloud_signed_in">已登入 Happy Cloud</string>
     <string name="cloud_signed_in_as">已登入為 %1$s</string>
     <string name="cloud_use_another_account">使用其他帳號</string>
