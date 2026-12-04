@@ -73,6 +73,7 @@ import com.slopus.happy.ui.tablet.TabletShell
 import com.slopus.happy.ui.tablet.MainPanel
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.ui.tablet.MainPanelKey
+import com.slopus.happy.ui.messaging.openChannel
 import com.slopus.happy.ui.tablet.MainPanelOpener
 import com.slopus.happy.ui.tablet.MainPanelPlaceholder
 import com.slopus.happy.ui.home.LocalHomeInSidebar
@@ -210,6 +211,12 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                                 },
                                 onSignIn = { server -> go.open(null) { nav.signInToServerAgain(graph, server, replacing = account.id) } },
                                 onOpenPerson = { userId -> go.open(null) { nav.navigate(com.slopus.happy.ui.connection.MemberProfileRoute(account.id, userId)) } },
+                                messaging = com.slopus.happy.ui.messaging.MessagingHomeNavigation(
+                                    onOpen = { channelId -> go.open(MainPanelKey.channel(channelId)) { nav.openChannel(account.id, channelId) } },
+                                    onCreate = { go.open(null) { nav.navigate(com.slopus.happy.ui.messaging.CreateChannelRoute(account.id)) } },
+                                    onBrowse = { go.open(null) { nav.navigate(com.slopus.happy.ui.messaging.BrowseChannelsRoute(account.id)) } },
+                                    onNewDm = { go.open(null) { nav.navigate(com.slopus.happy.ui.messaging.NewDirectMessageRoute(account.id)) } },
+                                ),
                             )
                             is OpenAccount.Happy -> LegacyHome(graph, nav, onOpenSession = openSession, onTroubleshoot = troubleshoot, go = go)
                             OpenAccount.None -> Unit

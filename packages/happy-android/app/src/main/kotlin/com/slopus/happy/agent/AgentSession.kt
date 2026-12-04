@@ -485,14 +485,33 @@ class AgentSession internal constructor(
     /** Sends pin changes one at a time, in order. */
     private val pinLock = Mutex()
 
+    /**
+     * Happy Messaging on a Happy Cloud server (happy-cluster `/v0/messaging`):
+     * the person's channels and DMs, kept beside the catalog and read on
+     * every connect; null on any other server.
+     */
+    val messaging: com.slopus.happy.messaging.MessagingSource? =
+        if (client.cloud) {
+            com.slopus.happy.messaging.MessagingSource(
+                com.slopus.happy.messaging.ClusterMessaging(client), events, scope, me = { catalogState.value.userId },
+                kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.messaging.MessagingSource.RESOURCE) } },
+                keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.messaging.MessagingSource.RESOURCE, value) } },
+            )
+        } else {
+            null
+        }
+
     /** Home's rows, derived off the main thread; equal rows keep their instances. */
     val feed: StateFlow<AgentFeed> = combine(
         combine(catalogState, pinChanges, ::Pair), intents.pending, gitSnapshots,
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
-        combine(team.users, pluginsAvailable, pipelinesAvailable, ::Triple),
-    ) { (catalog, changes), pending, git, feedUnread, (users, plugins, pipelines) ->
+        combine(team.users, pluginsAvailable, pipelinesAvailable, messaging?.list ?: MutableStateFlow(null)) { users, plugins, pipelines, channels -> FeedExtras(users, plugins, pipelines, channels) },
+    ) { (catalog, changes), pending, git, feedUnread, extras ->
         val (pins, returned) = shownPins(catalog, changes)
-        AgentFeed.derive(catalog.withSurfaceIntents(pending), git = git, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = users, plugins = plugins, pipelines = pipelines, pins = pins, returned = returned)
+        AgentFeed.derive(
+            catalog.withSurfaceIntents(pending), git = git, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
+            plugins = extras.plugins, pipelines = extras.pipelines, pins = pins, returned = returned, messaging = extras.channels,
+        )
     }
         .distinctUntilChanged()
         .scan(null as AgentFeed?) { previous, next -> AgentFeed.reuse(previous, next) }
@@ -1606,3 +1625,11 @@ class AgentSession internal constructor(
         const val JITTER = 0.5
     }
 }
+
+/** What home's rows take besides the catalog. */
+private data class FeedExtras(
+    val users: Map<String, TeamUser>,
+    val plugins: Boolean,
+    val pipelines: Boolean,
+    val channels: com.slopus.happy.messaging.MessagingList?,
+)

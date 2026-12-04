@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Happy Messaging (messaging/, ui/messaging/): home's Channels and Direct messages, a channel's or DM's
+  page, creating, browsing and joining channels, a new DM, and a channel's settings. Words follow desktop's.
+  Translated in values-*/ (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="messaging_channels">Channels</string>
+    <string name="messaging_direct_messages">Direct messages</string>
+    <string name="messaging_add_channels">Add channels</string>
+    <string name="messaging_new_dm">New message</string>
+    <string name="messaging_create_channel">Create channel</string>
+    <string name="messaging_browse_channels">Browse channels</string>
+    <string name="messaging_mark_read">Mark as read</string>
+    <string name="messaging_mark_unread">Mark as unread</string>
+    <string name="messaging_mark_unread_here">Mark unread from here</string>
+    <string name="messaging_leave">Leave channel</string>
+    <string name="messaging_notifications">Notifications</string>
+    <string name="messaging_notify_all">All messages</string>
+    <string name="messaging_notify_mentions">Mentions only</string>
+    <string name="messaging_notify_none">Nothing</string>
+    <string name="messaging_marked_unread">Marked unread</string>
+    <string name="messaging_private_channel">Private channel</string>
+    <string name="messaging_message_placeholder">Message #%1$s</string>
+    <string name="messaging_message_dm_placeholder">Message %1$s</string>
+    <string name="messaging_new_messages">New messages</string>
+    <string name="messaging_edited">(edited)</string>
+    <string name="messaging_deleted">This message was deleted.</string>
+    <string name="messaging_you">You</string>
+    <string name="messaging_someone">Someone</string>
+    <string name="messaging_edit">Edit message</string>
+    <string name="messaging_editing">Editing message</string>
+    <string name="messaging_delete">Delete message</string>
+    <string name="messaging_delete_title">Delete this message?</string>
+    <string name="messaging_delete_body">It\'s removed for everyone in the conversation.</string>
+    <string name="messaging_sending">Sending…</string>
+    <string name="messaging_not_sent">Not sent</string>
+    <string name="messaging_send">Send</string>
+    <string name="messaging_start_channel">This is the very beginning of #%1$s.</string>
+    <string name="messaging_start_dm">This is the very beginning of your conversation.</string>
+    <string name="messaging_missing">This conversation isn\'t available.</string>
+    <string name="messaging_load_failed">Messages couldn\'t be loaded</string>
+    <string name="messaging_tap_to_retry">Tap to try again.</string>
+    <string name="messaging_details">Details</string>
+    <string name="messaging_settings_title">Channel settings</string>
+    <string name="messaging_name">Name</string>
+    <string name="messaging_name_rules">Lowercase letters, numbers, hyphens and underscores.</string>
+    <string name="messaging_topic">Topic</string>
+    <string name="messaging_topic_placeholder">What\'s it about?</string>
+    <string name="messaging_private">Private</string>
+    <string name="messaging_private_footer">Only people who are added can see a private channel and its messages.</string>
+    <string name="messaging_people">People</string>
+    <string name="messaging_add_people">Add people</string>
+    <string name="messaging_add">Add</string>
+    <string name="messaging_search_people">Search people</string>
+    <string name="messaging_no_people">No one found</string>
+    <string name="messaging_dm_limit">A conversation can have up to 9 people.</string>
+    <string name="messaging_start">Start</string>
+    <string name="messaging_join">Join</string>
+    <string name="messaging_browse_empty">There are no other public channels to join.</string>
+    <string name="messaging_loading">Loading…</string>
+    <string name="messaging_admin">Admin</string>
+    <string name="messaging_remove_member">Remove from channel</string>
+    <string name="messaging_archive">Archive channel</string>
+    <string name="messaging_archive_title">Archive #%1$s?</string>
+    <string name="messaging_archive_body">It goes for everyone. Its messages are kept.</string>
+    <string name="messaging_leave_title">Leave #%1$s?</string>
+    <string name="messaging_leave_public_body">You can join again from Browse channels.</string>
+    <string name="messaging_leave_private_body">Someone in it will have to add you again.</string>
+    <string name="messaging_channel_name_taken">A channel with that name already exists.</string>
+    <string name="messaging_error_offline">Couldn\'t reach the server. Try again.</string>
+    <string name="messaging_error_failed">That didn\'t work. Try again.</string>
+    <string name="messaging_error_missing">It\'s no longer there.</string>
+    <string name="messaging_conversation_with">Conversation with %1$s</string>
+    <plurals name="messaging_unread_count">
+        <item quantity="one">%1$d unread message</item>
+        <item quantity="other">%1$d unread messages</item>
+    </plurals>
+    <plurals name="messaging_mention_count">
+        <item quantity="one">%1$d mention</item>
+        <item quantity="other">%1$d mentions</item>
+    </plurals>
+    <plurals name="messaging_member_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+</resources>

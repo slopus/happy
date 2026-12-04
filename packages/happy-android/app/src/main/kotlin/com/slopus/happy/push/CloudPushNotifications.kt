@@ -15,22 +15,45 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** Navigation identifiers only; title/body are intentionally authored notification copy, kept outside. */
-data class CloudPushNotification(val instanceId: String, val userId: String, val agentId: String, val notificationId: String) {
+/**
+ * Navigation identifiers only; title/body are intentionally authored notification copy, kept outside.
+ * An agent's push names its [agentId]; a Happy Messaging push its [channelId] (a channel or DM) instead.
+ */
+data class CloudPushNotification(
+    val instanceId: String,
+    val userId: String,
+    val agentId: String?,
+    val notificationId: String?,
+    val channelId: String? = null,
+    val messageId: String? = null,
+    val seq: String? = null,
+) {
     fun json(): String = buildJsonObject {
-        put("kind", KIND)
+        put("kind", if (channelId != null) MESSAGING_KIND else KIND)
         put("instanceId", instanceId)
         put("userId", userId)
-        put("agentId", agentId)
-        put("notificationId", notificationId)
+        agentId?.let { put("agentId", it) }
+        channelId?.let { put("channelId", it) }
+        notificationId?.let { put("notificationId", it) }
+        messageId?.let { put("messageId", it) }
+        seq?.let { put("seq", it) }
     }.toString()
 
     /** No delimiter ambiguities between members' opaque identifiers. */
-    val key: String get() = Json.encodeToString(listOf(instanceId, userId, notificationId))
+    val key: String get() = Json.encodeToString(
+        if (channelId == null) listOf(instanceId, userId, notificationId) else listOf(instanceId, userId, MESSAGING_KIND, channelId, messageId),
+    )
+
+    internal val tapUri: Uri get() = Uri.Builder().scheme("happy-push").authority(instanceId).appendPath(userId).apply {
+        if (channelId == null) appendPath(notificationId.orEmpty())
+        else appendPath("messaging").appendPath(channelId).appendPath(messageId.orEmpty())
+    }.build()
 
     companion object {
         const val KIND = "happy.cloud.push.v1"
+        const val MESSAGING_KIND = "happy.cloud.messaging.v1"
         private val fields = setOf("kind", "instanceId", "userId", "agentId", "notificationId")
+        private val channelFields = setOf("kind", "instanceId", "userId", "channelId", "messageId", "seq")
         private val agent = Regex("[A-Za-z0-9_-]{1,128}")
         private fun objectFrom(body: String?): JsonObject? = if (body == null || body.length > 4096) null else try {
             Json.parseToJsonElement(body) as? JsonObject
@@ -40,17 +63,30 @@ data class CloudPushNotification(val instanceId: String, val userId: String, val
 
         /** An unsupported or malformed Cloud payload must never fall through to legacy session routing. */
         fun owns(body: String?): Boolean = objectFrom(body)?.let {
-            it.text("kind")?.startsWith("happy.cloud.push.") == true || it.keys.containsAll(setOf("instanceId", "userId", "agentId"))
+            it.text("kind")?.let { kind -> kind.startsWith("happy.cloud.push.") || kind.startsWith("happy.cloud.messaging.") } == true ||
+                it.keys.containsAll(setOf("instanceId", "userId", "agentId")) || it.keys.containsAll(setOf("instanceId", "userId", "channelId"))
         } == true
 
         fun parse(body: String?): CloudPushNotification? {
             val value = objectFrom(body) ?: return null
+            if (value.text("kind") == MESSAGING_KIND) return parseChannel(value)
             if (value.keys != fields || value.text("kind") != KIND) return null
             val instanceId = value.text("instanceId")?.takeIf(HappyUrls::isInstanceId) ?: return null
             val userId = value.text("userId")?.takeIf(::opaque) ?: return null
             val agentId = value.text("agentId")?.takeIf(agent::matches) ?: return null
             val notificationId = value.text("notificationId")?.takeIf(::opaque) ?: return null
             return CloudPushNotification(instanceId, userId, agentId, notificationId)
+        }
+
+        /** A new message's push identifies its channel or DM. The message and seq are navigation hints, not account identifiers. */
+        private fun parseChannel(value: JsonObject): CloudPushNotification? {
+            if (value.keys != channelFields) return null
+            val instanceId = value.text("instanceId")?.takeIf(HappyUrls::isInstanceId) ?: return null
+            val userId = value.text("userId")?.takeIf(::opaque) ?: return null
+            val channelId = value.text("channelId")?.takeIf(agent::matches) ?: return null
+            val messageId = value.text("messageId")?.takeIf(::opaque) ?: return null
+            val seq = value.text("seq")?.takeIf { (it.toLongOrNull() ?: 0) > 0 } ?: return null
+            return CloudPushNotification(instanceId, userId, null, null, channelId, messageId, seq)
         }
     }
 }
@@ -69,7 +105,7 @@ const val EXTRA_PUSH_CLOUD = "com.slopus.happy.push.cloud"
 internal fun cloudPushTapIntent(context: Context, notice: CloudPushNotification): Intent = pushTapIntent(context, null)
     .putExtra(EXTRA_PUSH_CLOUD, notice.json())
     // PendingIntent equality ignores extras. A distinct data URI prevents hash collisions retargeting another alert.
-    .setData(Uri.Builder().scheme("happy-push").authority(notice.instanceId).appendPath(notice.userId).appendPath(notice.notificationId).build())
+    .setData(notice.tapUri)
 
 /** Bounded, process-restart-safe deduplication. No push capability or displayed message content is stored. */
 class CloudPushSeen(private val prefs: SharedPreferences) {

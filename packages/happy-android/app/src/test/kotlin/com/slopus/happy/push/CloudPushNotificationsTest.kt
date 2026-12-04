@@ -74,6 +74,26 @@ class CloudPushNotificationsTest {
         }
     }
 
+    @Test fun messagingPushOpensItsChannelForTheSameMember() = runBlocking<Unit> {
+        val envelope = """{"kind":"happy.cloud.messaging.v1","instanceId":"${notice.instanceId}","userId":"${notice.userId}","channelId":"channel-one","messageId":"m1","seq":"7"}"""
+        val message = CloudPushNotification(notice.instanceId, notice.userId, null, null, channelId = "channel-one", messageId = "m1", seq = "7")
+        assertEquals(message, CloudPushNotification.parse(envelope))
+        for (invalid in listOf(
+            envelope.replace("channel-one", "../other"),
+            envelope.replace("happy.cloud.messaging.v1", "happy.cloud.push.v1"),
+            envelope.replace("\"7\"", "7"),
+            envelope.replace("}", ",\"agentId\":\"agent-one\"}"),
+            envelope.replace("}", ",\"sessionId\":\"legacy\"}"),
+        )) {
+            assertTrue(CloudPushNotification.owns(invalid))
+            assertNull(CloudPushNotification.parse(invalid))
+        }
+        presentCloudPush(context, push.copy(body = envelope), connections())
+        val intent = shadowOf(shadowOf(manager).allNotifications.single().contentIntent).savedIntent
+        assertTrue(DeepLinks.offer(intent))
+        assertEquals(DeepLink.Instance(notice.instanceId, HappyLink.Channel("channel-one"), notice.userId), DeepLinks.pending.value)
+    }
+
     @Test fun matchingUsesInstanceAndMemberNeverActiveAccountFallback() {
         val other = account.copy(id = "other-login", userId = "member-two")
         val accounts = listOf(other, account)
@@ -93,7 +113,7 @@ class CloudPushNotificationsTest {
         assertEquals("messages", notification.channelId)
         val intent = shadowOf(notification.contentIntent).savedIntent
         assertTrue(DeepLinks.offer(intent))
-        assertEquals(DeepLink.Instance(notice.instanceId, HappyLink.Reference(HappyReferenceKind.Agent, notice.agentId), notice.userId), DeepLinks.pending.value)
+        assertEquals(DeepLink.Instance(notice.instanceId, HappyLink.Reference(HappyReferenceKind.Agent, notice.agentId!!), notice.userId), DeepLinks.pending.value)
     }
 
     @Test fun absentRemovedMismatchedOrKeylessAccountsNeverDisplay() = runBlocking<Unit> {
