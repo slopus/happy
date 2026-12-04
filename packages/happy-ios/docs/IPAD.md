@@ -80,6 +80,13 @@ search and compose in the bottom toolbar. As the sidebar
   or the safe area where that is more; the list's bottom inset clears
   them and iOS's soft edge shades the rows under them. Where nothing can
   be started (Happy CLI with no computer) settings is alone.
+- **An agent's home has the microphone there too**, 8 before compose in a
+  48-point glass circle: the phone toolbar's `RecordButton`, doing what it
+  does there (hold to say a new task, slide to cancel, tap or slide up to
+  keep talking; the words start the task, or open its composer as a
+  draft when stopped). While it records, settings' glass grows into the
+  bar the clock is written over and compose goes, as the phone's search
+  field becomes the bar (`SidebarBottomBarLayout.recording`).
 
 The sidebar floats over the main column, whose ground is the chat's
 (`Palette.surface`), light and dark: one surface behind and beside it.
