@@ -1,5 +1,5 @@
 {
-  "originHash" : "57a1cf0d408b6b33714325ec986b89a577f5d023cc0fbdcdeb7c760f33aef919",
+  "originHash" : "26966dc18da1aff0b1f4abf9c750369c8bb1010e6d4ed440318bc429e6f1d261",
   "pins" : [
     {
       "identity" : "app-check",
@@ -107,6 +107,15 @@
       "state" : {
         "revision" : "04f2fd18cc9404a0a0917265a449002674f24ec9",
         "version" : "4.5.2"
+      }
+    },
+    {
+      "identity" : "ratex",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/erweixin/RaTeX.git",
+      "state" : {
+        "revision" : "e9ecec7ae0a73c4c4e1c2fd1846f2c288f7f2f7f",
+        "version" : "0.1.16"
       }
     },
     {

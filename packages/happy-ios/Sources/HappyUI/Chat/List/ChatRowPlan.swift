@@ -116,7 +116,9 @@ struct ChatSelectable {
     var card: Bool
 
     var run: SelectionText {
-        SelectionText(texts.map { SelectionText.Piece($0.layout.string.string, lead: $0.lead, joiner: $0.joiner) })
+        SelectionText(texts.map {
+            SelectionText.Piece($0.layout.string.string, lead: $0.lead, joiner: $0.joiner, replacements: $0.layout.string.chatSelectionReplacements)
+        })
     }
 
     /// What an agent's words lift as: the marks of `items` together.

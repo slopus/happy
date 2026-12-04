@@ -109,7 +109,8 @@ extension ChatTextStyle {
 /// it only web addresses and settings and file links are links.
 enum ChatSpans {
     static func string(
-        _ spans: [MarkdownSpan], style: ChatTextStyle, color: ColorToken, in environment: TextEnvironment?, everyLink: Bool = false, links: References? = nil
+        _ spans: [MarkdownSpan], style: ChatTextStyle, color: ColorToken, in environment: TextEnvironment?, everyLink: Bool = false, links: References? = nil,
+        displayMath: Bool = false
     ) -> NSAttributedString {
         let result = NSMutableAttributedString()
         let uiColor = UIColor(color)
@@ -123,8 +124,21 @@ enum ChatSpans {
             } else if span.styles.contains(.italic) {
                 spanStyle = style.with(style.emphasisFace)
             }
-            let base = style.attributes(color: uiColor, font: spanStyle.font(in: environment), in: environment)
-            result.append(NSAttributedString(string: span.text, attributes: link(span.url, base, style: style, in: environment, everyLink: everyLink, links: links)))
+            let font = spanStyle.font(in: environment)
+            let base = style.attributes(color: uiColor, font: font, alignment: displayMath ? .center : .natural, in: environment)
+            var attributes = link(span.url, base, style: style, in: environment, everyLink: everyLink, links: links)
+            if let math = span.math, let attachment = ChatMath.attachment(
+                math, display: displayMath, font: font, color: (attributes[.foregroundColor] as? UIColor) ?? uiColor,
+                scale: environment.map { min(3, max(1, $0.displayScale)) } ?? 2
+            ) {
+                attributes[.attachment] = attachment
+                attributes[.chatMathSource] = span.text
+                attributes.removeValue(forKey: .baselineOffset)
+                attributes.removeValue(forKey: .kern)
+                result.append(NSAttributedString(string: "\u{FFFC}", attributes: attributes))
+            } else {
+                result.append(NSAttributedString(string: span.text, attributes: attributes))
+            }
         }
         return result
     }
@@ -212,6 +226,59 @@ extension NSAttributedString.Key {
     /// on (`TextEnvironment.displayScale`), so `ChatTextLayout` rounds its
     /// box up to that screen's pixels. TextKit ignores it.
     static let chatDisplayScale = NSAttributedString.Key("HappyChatDisplayScale")
+    /// The TeX source of a single, atomic attachment, including delimiters.
+    static let chatMathSource = NSAttributedString.Key("HappyChatMathSource")
+}
+
+extension NSAttributedString {
+    var chatSelectionReplacements: [Int: String] {
+        var replacements: [Int: String] = [:]
+        enumerateAttribute(.chatMathSource, in: NSRange(location: 0, length: length)) { value, range, _ in
+            guard let source = value as? String else { return }
+            for offset in range.location..<NSMaxRange(range) { replacements[offset] = source }
+        }
+        return replacements
+    }
+
+    var chatPlainText: String {
+        let replacements = chatSelectionReplacements
+        guard !replacements.isEmpty else { return string }
+        let result = NSMutableString(string: string)
+        for offset in replacements.keys.sorted(by: >) {
+            if let source = replacements[offset] { result.replaceCharacters(in: NSRange(location: offset, length: 1), with: source) }
+        }
+        return result as String
+    }
+
+    /// Keep attachments within a narrow column and allow a formula to grow
+    /// its line. Copy the attributes instead of mutating a cached attachment.
+    fileprivate func fittingChatMath(width: CGFloat) -> NSAttributedString {
+        let replacements = chatSelectionReplacements
+        guard !replacements.isEmpty else { return self }
+        let result = NSMutableAttributedString(attributedString: self)
+        let ns = string as NSString
+        var paragraphs: Set<NSRange> = []
+        for offset in replacements.keys {
+            let range = NSRange(location: offset, length: 1)
+            paragraphs.insert(ns.paragraphRange(for: range))
+            guard let original = attribute(.attachment, at: offset, effectiveRange: nil) as? NSTextAttachment,
+                  original.bounds.width > width else { continue }
+            let fitted = NSTextAttachment()
+            fitted.image = original.image
+            let scale = max(width, 0) / original.bounds.width
+            fitted.bounds = original.bounds.applying(CGAffineTransform(scaleX: scale, y: scale))
+            result.addAttribute(.attachment, value: fitted, range: range)
+        }
+        for paragraph in paragraphs {
+            enumerateAttribute(.paragraphStyle, in: paragraph) { value, range, _ in
+                guard let style = value as? NSParagraphStyle, style.maximumLineHeight > 0,
+                      let mutable = style.mutableCopy() as? NSMutableParagraphStyle else { return }
+                mutable.maximumLineHeight = 0
+                result.addAttribute(.paragraphStyle, value: mutable, range: range)
+            }
+        }
+        return result
+    }
 }
 
 /// Text laid out once at one width and then only drawn.
@@ -242,7 +309,7 @@ final class ChatTextLayout: @unchecked Sendable {
         self.string = string
         self.width = width
         self.maxLines = maxLines
-        storage = NSTextStorage(attributedString: string)
+        storage = NSTextStorage(attributedString: string.fittingChatMath(width: width))
         manager = NSLayoutManager()
         container = NSTextContainer(size: CGSize(width: max(0, width), height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
@@ -461,7 +528,7 @@ class ChatTextView: UIView {
         didSet {
             guard layout !== oldValue, !Self.drawsAlike(layout, oldValue) else { return }
             setNeedsDisplay()
-            accessibilityLabel = layout?.string.string
+            accessibilityLabel = layout?.string.chatPlainText
         }
     }
 

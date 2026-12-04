@@ -22,6 +22,8 @@ public struct MarkdownSpan: Equatable, Hashable, Sendable {
     /// A Happy link titled exactly `button` (API.md, "Buttons"): lifted
     /// out of its block into a `.buttons` after it.
     public var button: Bool
+    /// In chat, `text` remains the complete source, including delimiters.
+    public var math: MarkdownMath? = nil
 
     public init(styles: [Style] = [], text: String, url: String? = nil, button: Bool = false) {
         self.styles = styles
@@ -95,7 +97,7 @@ public enum LegacyMarkdown {
 
     // MARK: Blocks (parseMarkdownBlock.ts)
 
-    static func parseBlocks(_ markdown: String, frontmatter: Bool = false) -> [MarkdownBlock] {
+    static func parseBlocks(_ markdown: String, frontmatter: Bool = false, chatFences: Bool = false) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         let lines = markdown.jsSplit("\n")
         var index = 0
@@ -117,12 +119,13 @@ public enum LegacyMarkdown {
 
             let trimmed = trim(line)
 
-            if trimmed.hasPrefix("```") {
-                let language = trim(String(trimmed.utf16Dropping(3)))
+            let fence = chatFences ? ChatMarkdown.Fence(trimmed) : nil
+            if fence != nil || (!chatFences && trimmed.hasPrefix("```")) {
+                let language = fence?.info ?? trim(String(trimmed.utf16Dropping(3)))
                 var content: [String] = []
                 while index < lines.count {
                     let next = lines[index]
-                    if trim(next) == "```" {
+                    if fence?.closes(trim(next)) ?? (trim(next) == "```") {
                         index += 1
                         break
                     }
