@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -225,8 +226,9 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     val draft = remember(source, route.channelId) { source.attachmentDraft(route.channelId) }
     val draftFlow = remember(draft) { draft?.items ?: flowOf(emptyList()) }
     val draftFiles by draftFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val drafts by source.drafts.text.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val onAttachmentError: (Int) -> Unit = { work.notice = resources.getString(it) }
-    val pickers = if (draft != null) rememberMessagingPickers(draft, onAttachmentError) else null
     val media = remember(source, route.channelId) { source.files?.let { MessagingMediaAccess(it, route.channelId, session.connectionId) } }
     // Left, archived or removed elsewhere while open: the page goes.
     val list by source.list.collectAsStateWithLifecycle()
@@ -254,7 +256,10 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     }
     ChannelScreen(
         view, me(session), people(session), actions, notice = work.notice,
-        draftFiles = draftFiles, pickers = pickers, media = media,
+        draftFiles = draftFiles, media = media,
+        draftText = drafts[route.channelId].orEmpty(), onDraftChange = { source.drafts.change(route.channelId, it) },
+        onAddAttachments = draft?.let { queue -> { files -> queue.add(context, emptyList(), staged = files) } },
+        onPasteAttachments = draft?.let { queue -> { uris -> queue.add(context, uris) } },
         onRemoveAttachment = { draft?.remove(it) }, onRetryAttachment = { draft?.retry(it) },
         onSendAttached = { text, mentions ->
             val files = draft?.takeReady()

@@ -39,7 +39,7 @@ class AttachmentStaging(
                 continue
             }
             try {
-                val staged = if (item.kind == PickedKind.Photo) photo(item) ?: copy(item, accepts.maxFileBytes) else copy(item, accepts.maxFileBytes)
+                val staged = if (item.kind == PickedKind.Photo && accepts.normalizePhotos) photo(item) ?: copy(item, accepts.maxFileBytes) else copy(item, accepts.maxFileBytes)
                 if (staged == null) {
                     problems += StagingProblem.TooLarge(item.name, maxMb)
                 } else if (staged.size > accepts.maxFileBytes) {
