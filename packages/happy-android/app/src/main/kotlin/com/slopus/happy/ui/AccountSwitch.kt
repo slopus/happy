@@ -165,7 +165,7 @@ class AccountSwitcher internal constructor(
     }
 
     private suspend fun open(id: String) {
-        graph.open(id).join()
+        graph.switchTo(id).join()
         // The screens follow once the switch has settled; a switch that fails moves on after a moment.
         withTimeoutOrNull(SETTLE_MILLIS) { graph.openAccount.first { it.id == id } }
     }
@@ -199,7 +199,7 @@ val LocalAccountSwitcher = staticCompositionLocalOf<AccountSwitcher?> { null }
 @Composable
 fun rememberHomeAccountSwitch(graph: AppGraph): (String) -> Unit {
     val switcher = LocalAccountSwitcher.current
-    return remember(graph, switcher) { { id: String -> if (switcher != null) switcher.fromHome(id) else graph.open(id) } }
+    return remember(graph, switcher) { { id: String -> if (switcher != null) switcher.fromHome(id) else graph.switchTo(id) } }
 }
 
 /** Settings' scrolling part's [Dissolve] (AccountSettings); null elsewhere. */

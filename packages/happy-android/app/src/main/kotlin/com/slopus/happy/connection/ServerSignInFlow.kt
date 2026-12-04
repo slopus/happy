@@ -1,7 +1,12 @@
 package com.slopus.happy.connection
 
 import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.AnalyticsAccount
+import com.slopus.happy.analytics.AnalyticsAccounts
 import com.slopus.happy.analytics.AnalyticsEvent
+import com.slopus.happy.analytics.CloudJoinVia
+import com.slopus.happy.analytics.OnboardingSurface
+import com.slopus.happy.analytics.SignedInWith
 import com.slopus.happy.analytics.AnalyticsReasons
 import com.slopus.happy.analytics.SignInError
 import com.slopus.happy.analytics.SignInMethod
@@ -78,9 +83,11 @@ val ServerSignInState.server: String? get() = when (this) {
  * `instanceId` checked against [expectedInstance], and the server kept as
  * an agent connection. [replacing] signs an existing one in again. The
  * verifier and state live only in this object: a sign-in the app was
- * killed during starts over. Closing records how it ended
- * (`team_server_signed_in` or `sign_in_failed`; nothing when it was left),
- * whatever retries came before.
+ * killed during starts over. Closing records how it ended, whatever
+ * retries came before, as the server's ([AnalyticsAccounts]): a team
+ * server's `sign_in_completed` (and, for one release, `team_server_signed_in`),
+ * a Happy Cloud server new to the phone its `cloud_server_joined`
+ * ([joinedVia]), either one's `sign_in_failed`; nothing when it was left.
  */
 class ServerSignInFlow(
     private val scope: CoroutineScope,
@@ -93,7 +100,11 @@ class ServerSignInFlow(
     private val onReplaced: (String) -> Unit = {},
     /** A Happy Cloud server's onboarding, read before it is kept, so it opens on its first step ([com.slopus.happy.onboarding.CloudOnboardingMarks.keepOnboarding]). */
     private val keepOnboarding: (String, JsonObject) -> Unit = { _, _ -> },
-    private val record: (AnalyticsEvent) -> Unit = Analytics::record,
+    /** Where the sign-in began, for a team server's `sign_in_completed`. */
+    private val surface: OnboardingSurface = OnboardingSurface.AddAccount,
+    /** How a Happy Cloud server came to be signed in to; null for one just created, which `cloud_server_created` told. */
+    private val joinedVia: CloudJoinVia? = CloudJoinVia.SignIn,
+    private val record: (AnalyticsEvent, AnalyticsAccount) -> Unit = Analytics::record,
 ) {
     private val mutableState = MutableStateFlow<ServerSignInState>(ServerSignInState.Checking(""))
     val state: StateFlow<ServerSignInState> = mutableState.asStateFlow()
@@ -113,6 +124,8 @@ class ServerSignInFlow(
     private var suggestion: ProfileSuggestion? = null
     private var job: Job? = null
     private var reported = false
+    /** The server had no profile for the person: they were asked for a name. */
+    private var newMember = false
 
     /** Where [startWith] gets its token, kept for [retry]. */
     private var tokenSource: (suspend (AgentOrigin) -> Pair<OAuthGrant, OAuthCredential>)? = null
@@ -140,6 +153,7 @@ class ServerSignInFlow(
             } catch (_: Exception) {
                 null
             }
+            newMember = true
             mutableState.value = ServerSignInState.NeedsName(address, suggested = suggestion?.name)
         }
     }
@@ -232,6 +246,7 @@ class ServerSignInFlow(
         // A new member: checked before the name, so none is saved on another server, unless health is behind the profile gate too.
         verify(origin, token, beforeProfile = true)
         suggestion = auth.suggestedProfile(origin, token)
+        newMember = true
         mutableState.value = ServerSignInState.NeedsName(origin.value, suggested = suggestion?.name)
     }
 
@@ -363,14 +378,24 @@ class ServerSignInFlow(
         grant = null
         if (reported) return
         reported = true
-        // Left without signing in sends nothing.
-        val event = when (val state = mutableState.value) {
-            is ServerSignInState.Done -> AnalyticsEvent.TeamServerSignedIn
-            is ServerSignInState.Failed -> AnalyticsEvent.SignInFailed(SignInMethod.TeamServer, AnalyticsReasons.signIn(state.reason))
-            is ServerSignInState.NeedsName -> if (state.failed) AnalyticsEvent.SignInFailed(SignInMethod.TeamServer, SignInError.ProfileRequired) else null
-            else -> null
+        val cloud = HappyCloud.isServer(origin?.value)
+        val method = if (cloud) SignInMethod.HappyCloud else SignInMethod.TeamServer
+        // Left without signing in sends nothing; signed in again sends no join.
+        val state = mutableState.value
+        val events = when (state) {
+            is ServerSignInState.Done -> when {
+                cloud -> listOfNotNull(joinedVia?.takeIf { replacing == null }?.let(AnalyticsEvent::CloudServerJoined))
+                else -> listOf(
+                    AnalyticsEvent.SignInCompleted(SignedInWith.TeamServer, isNewAccount = newMember, if (replacing != null) OnboardingSurface.SignInAgain else surface),
+                    AnalyticsEvent.TeamServerSignedIn,
+                )
+            }
+            is ServerSignInState.Failed -> listOf(AnalyticsEvent.SignInFailed(method, AnalyticsReasons.signIn(state.reason)))
+            is ServerSignInState.NeedsName -> listOfNotNull(AnalyticsEvent.SignInFailed(method, SignInError.ProfileRequired).takeIf { state.failed })
+            else -> emptyList()
         }
-        event?.let(record)
+        val account = (state as? ServerSignInState.Done)?.account?.let { AnalyticsAccounts.of(it) } ?: AnalyticsAccounts.server(origin?.value)
+        events.forEach { record(it, account) }
     }
 
     private suspend fun finish(photoFailed: Boolean = false) {

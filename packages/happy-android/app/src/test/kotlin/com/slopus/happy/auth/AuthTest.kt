@@ -147,7 +147,7 @@ class AuthTest {
     fun anAccountIsMadeForATerminalOnlyWhenItsCodeHasAKey() = runTest {
         val auth = repository()
         for (url in listOf("happy://terminal?abc", TERMINAL_URL_PREFIX + "a".repeat(42) + "!")) {
-            val error = runCatching { createAccountForTerminal(auth, AuthApi(http()), url) }.exceptionOrNull()
+            val error = runCatching { createAccountForTerminal(auth, AuthApi(http()), url, com.slopus.happy.analytics.OnboardingSurface.FirstLaunch) }.exceptionOrNull()
             assertTrue("$url: $error", error is InvalidLinkException)
         }
         assertTrue(server.requestsTo("/v1/auth").isEmpty())
@@ -155,7 +155,7 @@ class AuthTest {
 
         val terminal = Sodium.boxKeypair()
         server.addTerminalRequest(terminal.publicKey, supportsV2 = true)
-        createAccountForTerminal(auth, AuthApi(http()), TERMINAL_URL_PREFIX + encodeBase64(terminal.publicKey, Base64Variant.Url))
+        createAccountForTerminal(auth, AuthApi(http()), TERMINAL_URL_PREFIX + encodeBase64(terminal.publicKey, Base64Variant.Url), com.slopus.happy.analytics.OnboardingSurface.FirstLaunch)
         assertTrue(auth.state.value is AuthState.SignedIn)
         assertEquals(1, server.requestsTo("/v1/auth").size)
         assertTrue(server.terminalRequests.getValue(encodeBase64(terminal.publicKey)).response != null)

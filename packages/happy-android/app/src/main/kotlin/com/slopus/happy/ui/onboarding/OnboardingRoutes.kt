@@ -127,7 +127,7 @@ internal class RestoreLink(private val graph: AppGraph) : ViewModel() {
             val request = AccountLinkRequest(graph.authApi)
             try {
                 // `sign_in_failed` when this code's restore failed.
-                AnalyticsReasons.signingIn(SignInMethod.RelayRestore) {
+                AnalyticsReasons.signingIn(SignInMethod.RelayRestore, graph.signInSurface(), graph.auth) {
                     request.start()
                     state.value = RestoreCode.Ready(request.url)
                     val linked = request.awaitApproval()

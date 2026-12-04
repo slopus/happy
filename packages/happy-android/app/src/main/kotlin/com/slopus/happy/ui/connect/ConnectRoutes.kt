@@ -47,7 +47,7 @@ fun NavGraphBuilder.connectRoutes(graph: AppGraph, nav: NavHostController) {
                 if (account != null) {
                     approveTerminal(graph.authApi, account.credentials, account.encryption, url)
                 } else {
-                    createAccountForTerminal(graph.auth, graph.authApi, url)
+                    createAccountForTerminal(graph.auth, graph.authApi, url, graph.signInSurface())
                 }
             },
             onSuccess = { nav.popBackStack() },

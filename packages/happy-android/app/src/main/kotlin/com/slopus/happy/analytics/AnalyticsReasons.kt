@@ -2,12 +2,15 @@ package com.slopus.happy.analytics
 
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.auth.AuthRepository
+import com.slopus.happy.auth.AuthState
 import com.slopus.happy.auth.CredentialStorageException
 import com.slopus.happy.auth.InvalidSecretKeyException
 import com.slopus.happy.auth.UnreadableApprovalException
 import com.slopus.happy.auth.UnreadableCredentials
 import com.slopus.happy.auth.UnreadableItem
 import com.slopus.happy.connection.AgentConnectionException
+import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.ServerAuthException
 import com.slopus.happy.conversation.ConversationApiException
 import com.slopus.happy.net.ConnectionStatus
@@ -144,14 +147,54 @@ object AnalyticsReasons {
         else -> ErrorCode.Unknown
     }
 
-    /** Runs a Happy (relay) sign-in [block]: `sign_in_failed` when it failed; nothing when it worked or was left. */
-    suspend fun <T> signingIn(method: SignInMethod, block: suspend () -> T): T = try {
-        block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Analytics.record(AnalyticsEvent.SignInFailed(method, relaySignIn(e)))
-        throw e
+    /**
+     * Runs a Happy (relay) sign-in [block], begun from [surface]: when it
+     * worked, `sign_in_completed` as the account [auth] then holds (its
+     * `anonId`); when it failed, `sign_in_failed`; nothing when it was left.
+     */
+    suspend fun <T> signingIn(method: SignInMethod, surface: OnboardingSurface, auth: AuthRepository, block: suspend () -> T): T {
+        val result = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Analytics.record(AnalyticsEvent.SignInFailed(method, relaySignIn(e)), AnalyticsAccount.HappyRelay(null))
+            throw e
+        }
+        val made = method == SignInMethod.RelayCreate
+        val anonId = (auth.state.value as? AuthState.SignedIn)?.encryption?.anonId
+        Analytics.record(
+            AnalyticsEvent.SignInCompleted(if (made) SignedInWith.HappyRelayCreate else SignedInWith.HappyRelayRestore, isNewAccount = made, surface),
+            AnalyticsAccount.HappyRelay(anonId),
+        )
+        return result
+    }
+
+    /**
+     * Makes a Happy Cloud server with [create] (`POST /v1/servers`):
+     * `cloud_server_created` once it answered or failed, with how long that
+     * took; nothing when it was left.
+     */
+    suspend fun <T> creatingCloudServer(create: suspend () -> T): T {
+        val began = System.nanoTime()
+        fun took() = DurationBucket.of((System.nanoTime() - began) / 1_000_000)
+        val server = AnalyticsAccount.HappyCloud(null, null, null)
+        val made = try {
+            create()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: CloudException) {
+            val code = if (e.reason == CloudException.Reason.Unreachable) CreateError.Offline else CreateError.Refused
+            Analytics.record(AnalyticsEvent.CloudServerCreated(code, took()), server)
+            throw e
+        }
+        Analytics.record(AnalyticsEvent.CloudServerCreated(null, took()), server)
+        return made
+    }
+
+    /** An invite the server made, from [surface]: a [link] or an email's. The phone never asks for an owner's invite. */
+    fun inviteCreated(link: Boolean, surface: InviteSurface) {
+        Analytics.record(AnalyticsEvent.InviteCreated(if (link) InviteMethod.Link else InviteMethod.Email, InviteRole.Member, surface))
     }
 
     /** A failed create's reason, as desktop's: the agent said no, wasn't reached, or anything else. */

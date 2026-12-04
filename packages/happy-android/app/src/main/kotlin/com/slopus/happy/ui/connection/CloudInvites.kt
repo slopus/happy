@@ -61,6 +61,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
+import com.slopus.happy.analytics.AnalyticsReasons
+import com.slopus.happy.analytics.InviteSurface
+import com.slopus.happy.analytics.Screen
+import com.slopus.happy.analytics.ScreenViewedOnce
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.InviteSource
@@ -150,6 +154,7 @@ internal fun CloudInvitesSheet(
     onDismiss: () -> Unit,
 ) {
     val state by invites.invites.collectAsStateWithLifecycle()
+    ScreenViewedOnce(Screen.TeamInvites)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
@@ -221,13 +226,16 @@ internal fun CloudInvitesSheet(
             onSend = {
                 act(InviteBusy.Email) {
                     val made = TeamInvites.invite(client, address, chosen)
+                    AnalyticsReasons.inviteCreated(link = false, InviteSurface.Settings)
                     email = ""
                     if (made.emailFailed) InviteNotice.EmailFailed(address, made.id, System.currentTimeMillis()) else InviteNotice.Sent(address)
                 }
             },
             onLink = {
                 act(InviteBusy.Link) {
-                    TeamInvites.invite(client, null, chosen).link?.let { InviteNotice.Link(it) } ?: InviteNotice.Refused(R.string.cloud_failed)
+                    val made = TeamInvites.invite(client, null, chosen)
+                    AnalyticsReasons.inviteCreated(link = true, InviteSurface.Settings)
+                    made.link?.let { InviteNotice.Link(it) } ?: InviteNotice.Refused(R.string.cloud_failed)
                 }
             },
             onCopy = { link -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(link, link))) } },

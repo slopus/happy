@@ -260,7 +260,7 @@ class AgentConnectionsTest {
     private val recorded = Collections.synchronizedList(ArrayList<AnalyticsEvent>())
 
     private fun flow(daemon: FakeDaemon, accounts: AgentConnections = accounts(), start: PairingStart = PairingStart.Scan) =
-        PairingFlow(scope, accounts, "Pixel 9", start, makeTransport = { daemon }, now = { PAIRING_NOW }, record = { recorded += it })
+        PairingFlow(scope, accounts, "Pixel 9", start, makeTransport = { daemon }, now = { PAIRING_NOW }, record = { event, _ -> recorded += event })
 
     private suspend inline fun <reified S : PairingState> PairingFlow.await(): S =
         withTimeout(10_000) { state.first { it is S } as S }
@@ -342,6 +342,8 @@ class AgentConnectionsTest {
         assertEquals(
             listOf(
                 AnalyticsEvent.MobilePairingCompleted(PairingMethod.Direct, com.slopus.happy.analytics.PairingStart.OpenedLink),
+                // Linked with the computer's code: a sign-in too.
+                AnalyticsEvent.SignInCompleted(com.slopus.happy.analytics.SignedInWith.ComputerCode, isNewAccount = false, com.slopus.happy.analytics.OnboardingSurface.AddAccount),
                 AnalyticsEvent.MobilePairingFailed(PairingMethod.Direct, com.slopus.happy.analytics.PairingStart.Scan, PairingError.EmojiMismatch),
                 AnalyticsEvent.MobilePairingCancelled(PairingMethod.Direct, com.slopus.happy.analytics.PairingStart.PasteLink),
                 AnalyticsEvent.MobilePairingFailed(PairingMethod.Direct, com.slopus.happy.analytics.PairingStart.Scan, PairingError.Expired),

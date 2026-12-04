@@ -63,4 +63,7 @@
     <string name="settings_analytics_not_saved">Analytics is off for now, but the setting couldn’t be saved. It will be on again the next time Happy starts.</string>
     <string name="settings_analytics_not_turned_on">Analytics couldn’t be turned on. Try again later.</string>
     <string name="settings_developer_mode_footer">Developer mode is on. Tap Version ten times to turn it off.</string>
+    <string name="settings_privacy_analytics_what">Happy sends usage analytics to PostHog to learn which features people use, where setup loses them and where the app breaks: actions like onboarding steps, sign-ins, messages sent (not their content), tasks created and screens opened, plus app, OS and device type.</string>
+    <string name="settings_privacy_analytics_ids">Each install has a random ID, and events also carry an ID for the account you’re using: on Happy Cloud, a hash of your server’s ID and your user ID, which Happy can match to your Happy Cloud account; on a Happy relay account, an ID derived from its secret key, which Happy can’t match to you; on your own computer, a hash of its agent’s ID; on a self-hosted team server, none. Because the install ID stays the same, PostHog can see which accounts are used on this device.</string>
+    <string name="settings_privacy_analytics_never">Never sent: message content, prompts, code, file names or paths, names, emails, or project, bot or account names. Your IP address isn’t used for location. Turning this off stops sending at once and deletes the install ID.</string>
 </resources>

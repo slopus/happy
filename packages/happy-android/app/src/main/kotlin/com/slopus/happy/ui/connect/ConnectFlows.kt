@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
+import com.slopus.happy.analytics.OnboardingSurface
 import com.slopus.happy.analytics.SignInMethod
 import com.slopus.happy.auth.AuthApi
 import com.slopus.happy.auth.AuthRepository
@@ -355,7 +356,7 @@ private fun rememberConnectFlow(
  */
 @Composable
 fun rememberAddFlow(graph: AppGraph, onRestore: () -> Unit, onServer: () -> Unit, serverLabel: String?): ConnectFlow = rememberAddConnect(
-    approve = { url -> createAccountForTerminal(graph.auth, graph.authApi, url) },
+    approve = { url -> createAccountForTerminal(graph.auth, graph.authApi, url, graph.signInSurface()) },
     onRestore = onRestore,
     onServer = onServer,
     serverLabel = serverLabel,
@@ -367,9 +368,9 @@ fun rememberAddFlow(graph: AppGraph, onRestore: () -> Unit, onServer: () -> Unit
  * away before the account is made: the server would make an account this
  * phone then drops, and `sign_in_failed` would only say `unknown`.
  */
-internal suspend fun createAccountForTerminal(auth: AuthRepository, api: AuthApi, url: String) {
+internal suspend fun createAccountForTerminal(auth: AuthRepository, api: AuthApi, url: String, surface: OnboardingSurface) {
     if (terminalPublicKey(url) == null) throw InvalidLinkException("Not a terminal link")
-    AnalyticsReasons.signingIn(SignInMethod.RelayCreate) {
+    AnalyticsReasons.signingIn(SignInMethod.RelayCreate, surface, auth) {
         auth.createAccount { account -> approveTerminal(api, account.credentials, account.encryption, url) }
     }
 }

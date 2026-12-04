@@ -464,6 +464,71 @@ can stay or go:
   `feature-flags` prefs) is deleted at start. `Analytics` is the facade the
   app calls; the app maps its own reasons to the catalog's sets in
   `app/…/analytics/`.
+- Identity: `AnalyticsAccount` (in the module) is the account an event
+  belongs to, and `AnalyticsIdentity` makes its `happy_identity`,
+  `account_kind`, `connection_hash` and `member_role` (`H()` is checked
+  against the catalog's test vectors). `Analytics.record(event, account)`
+  takes the action's own account; without one, the event is the account
+  on screen as it is recorded (`AppGraph.analyticsAgent`). The app names
+  its accounts in `AnalyticsAccounts`: a Happy Cloud server by its kept
+  health `instanceId` (`AgentConnection.instanceId`), the person's
+  `userId` there (`AgentConnection.userId`, from `GET /v0/authentication`)
+  and `GET /v0/permissions`' `owner` (the running session's
+  `permissions`, null until read); any other server as a team server,
+  nothing of it sent; a paired computer by its Happy Agent's
+  `instanceId`; a Happy relay account by its `anonId` (only while it is
+  the open one, whose key is read). An id not in its catalog form is
+  unknown, and the install ID stands in. A conversation's events go as
+  its connection's; a sign-in's or pairing's as the server or computer
+  (before it is kept, its kind with no ids); the Happy Cloud account's own
+  sign-in as `happy_cloud` with no ids (it has none analytics may send); a
+  server's onboarding as that server; `account_switched` as the account
+  switched to.
+- `screen_viewed`: a listener on each account's back stack
+  (`ScreenViewsEffect`) tells the top page once as it arrives: a page is
+  its back stack entry, so a rotation (entries keep their ids) or a return
+  from the background tells nothing, and the client drops the same screen
+  again within 5 seconds. Home, a conversation (Joy, Chief of Staff or
+  another bot by its `systemKey`, any other Happy Agent conversation and a
+  new chat `task`, a Happy CLI chat `session`), Activity, Artifacts, an
+  artifact (its type, left out when not listed), Add (`account_add`),
+  Settings, Members, Teams, Computers, model providers, Plugins and a
+  vault's folder. The account menu (`account_switcher`) and the invites
+  sheet (`team_invites`) are no pages, so they tell once as they show.
+  Android has no Handbook.
+- Onboarding and accounts: `onboarding_way_chosen` from Start's Start
+  (Happy Cloud, or Self Hosted's Pair my computer, `my_computer`; Start
+  as Add is `add_account`). `sign_in_completed`: the Happy Cloud
+  account's session (`CloudAccount`, `is_new_account` from a
+  `GET /v1/servers` read right after), a Happy relay account made or
+  restored (`AnalyticsReasons.signingIn`), a team server
+  (`ServerSignInFlow`, with `team_server_signed_in` for one release;
+  new when it asked for a name), a computer's code (`PairingFlow`, with
+  `mobile_pairing_completed`). `sign_in_failed` adds `happy_cloud` (the
+  account's sign-in, and a Happy Cloud server's). `cloud_server_created`
+  times `POST /v1/servers`; `cloud_server_joined` is a Happy Cloud server
+  new to the phone (`invite_link`, or `sign_in` from Your servers), never
+  one just created or signed in again. The onboarding gates
+  (`OnboardingWalks`): viewed once as each comes to the screen (with
+  `_blocked` when the person can't pass it), completed once the server
+  says a gate viewed open is done or skipped, timed from that view (the
+  inference gate with the provider connected there), and
+  `onboarding_completed` when `POST /v0/onboarding/complete` answers,
+  landing on Joy or the Chief of Staff when the app opens that
+  conversation, else home. `invite_created` from the invites sheet
+  (`settings`) and the teammates gate (`onboarding`); `account_switched`
+  when the person picks another account (`AppGraph.switchTo`: the account
+  menu, Settings' accounts, Your servers), once it shows. A task is made
+  only from a new chat, opened from home (or the tablet's sidebar, home
+  there): `task_created` is `home`, or `voice` for a call's.
+- Not on Android, so never sent: `onboarding_way_chosen`'s `team_server`
+  and `self_hosted` (Start offers neither), `cloud_server_joined`'s
+  `invite_code` (no typed codes), `task_created`'s `chat`, `joy`,
+  `chief_of_staff` and `sidebar`, an owner's `invite_created` (the phone
+  never asks for one), `screen_viewed`'s `handbook`, and `vault` while
+  vaults are hidden. `sign_in_completed`'s `sign_in_again` is a team
+  server's sign-in again, or the Happy Cloud account's after its session
+  ended.
 - Events are posted to `https://us.i.posthog.com/batch/` with OkHttp in
   one batch every 30 seconds while the app is in front and once when it
   goes behind, never following a redirect. There is no PostHog SDK. A
@@ -487,7 +552,7 @@ can stay or go:
   settings can't be read, or whose `analyticsOptOut` isn't a boolean,
   counts as opted out; one without the setting doesn't. A stored switch
   that can't be read is off.
-- Sending stops when the Analytics switch (Settings › Data and Storage) is
+- Sending stops when the Analytics switch (Settings › Privacy) is
   off, or when any signed-in Happy account has `analyticsOptOut` on.
   Either switch turned off ends analytics at once, before the setting is
   written or read back: the requests on their way are cancelled, nothing
@@ -537,7 +602,8 @@ app code calls `Analytics` and its typed events, and maps its own types in
 `app/…` is `app/src/main/kotlin/com/slopus/happy`.
 
 1. Delete `analytics/`, `app/…/analytics/` (`AnalyticsReasons.kt`,
-   `ChatAddress.kt`, `AccountsOptedOut.kt`),
+   `ChatAddress.kt`, `AccountsOptedOut.kt`, `AnalyticsAccounts.kt`,
+   `OnboardingWalks.kt`, `ScreenViews.kt`),
    `app/src/test/kotlin/com/slopus/happy/analytics/` and
    `app/src/test/kotlin/com/slopus/happy/ui/conversation/FailureShownTest.kt`.
 2. In `settings.gradle.kts`, remove `include(":analytics")` and its
@@ -548,23 +614,36 @@ app code calls `Analytics` and its typed events, and maps its own types in
    - `AppGraph.kt`: `analyticsTarget`, `analyticsSwitch`,
      `analyticsOptOuts()`, the `init` block that calls `startAnalytics`,
      `startAnalytics`, `analyticsAgent` and `analyticsConfiguration`
-     (with the `NotificationManagerCompat` import).
+     (with the `NotificationManagerCompat` import); `analyticsAccount`,
+     `signInSurface`, `cloudSignInReport`, `onboardingWalks` and
+     `SWITCH_SETTLE_MILLIS`; `report = cloudSignInReport()` in the
+     `CloudAccount`; the `surface = …` arguments to `PairingFlow` and
+     `ServerSignInFlow`, and `startServerSignIn`'s `joinedVia` with its
+     argument; and `switchTo`, each of its callers calling `open` instead
+     (`ui/AccountSwitch.kt`, `ui/connection/AgentConnectionSettings.kt`,
+     `ui/connection/CloudConnect.kt`).
    - `call/CallController.kt`: the `report` field, `val report =
      CallReport(Analytics.span())…` in `start` with its comment,
      `report.observe(state)`, the two `report` lines in `close`, and the
      `CallReport` class.
-   - `connection/PairingFlow.kt`: the `record` parameter, the `mismatch`
+   - `connection/CloudAccount.kt`: the `report` parameter, `ended` and
+     `ended = true` in `expire`, `completed(attempt)` with its call,
+     every `.also(::told)` and `told(…)` call (with the `.also { … }`
+     after the password sign-in), the three `told` functions, and the
+     `CloudSignInReport` class.
+   - `connection/PairingFlow.kt`: the `record` and `surface` parameters, the `mismatch`
      and `reported` fields, `mismatch = true` in `reject`, and `report()`
      with its call in `close`.
-   - `connection/ServerSignInFlow.kt`: the `record` parameter, the
-     `reported` field, and the end of `close` from `if (reported) return`
-     to `event?.let(record)`.
+   - `connection/ServerSignInFlow.kt`: the `record`, `surface` and
+     `joinedVia` parameters, the `reported` and `newMember` fields with
+     `newMember = true`, and the end of `close` from `if (reported) return`
+     to its `record(…)` calls.
    - `conversation/Conversation.kt`: the `address`, `record` and
      `errorShown` parameters; the `errorShown(…)` line in the load; in the
      send loop, `var made` with its comment, `made = true`,
      `if (made) errorShown(…)` and `recordStarted(mode)`; the `try`/`catch`
      around `withRetries { api.createWork(task, choice) }` and
-     `recordCreated(null)`; in `queue`, the `newWork`, `steering` and
+     `recordCreated(null, voice)`, with `ensureCreated`'s `voice`; in `queue`, the `newWork`, `steering` and
      `recordSent(…)` lines (it keeps `outgoing += send`); and
      `recordCreated`, `recordStarted`, `providerKind` and `recordSent`.
    - `sync/MessageSender.kt`: `recordSent(…)` with its call.
@@ -577,15 +656,35 @@ app code calls `Analytics` and its typed events, and maps its own types in
      `restoreError` and `storeError` (with the `BillingClient` import).
    - `ui/HappyApp.kt`, `ui/connect/ConnectFlows.kt`,
      `ui/onboarding/OnboardingRoutes.kt`: unwrap the three
-     `AnalyticsReasons.signingIn(…) { … }` calls, keeping their blocks.
+     `AnalyticsReasons.signingIn(…) { … }` calls, keeping their blocks,
+     and `createAccountForTerminal`'s `surface` (with its two callers'
+     argument, one in `ui/connect/ConnectRoutes.kt`). `ui/HappyApp.kt`
+     also: `ScreenViewsEffect(graph, nav)`.
+   - `ui/home/AccountMenu.kt`: the `ScreenViewedOnce(…AccountSwitcher)`
+     line.
+   - `ui/start/StartRoutes.kt`: `Analytics.record(…OnboardingWayChosen…)`
+     with its comment in `onStart`.
+   - `ui/connection/CloudConnect.kt`: `openCloudServer`'s `created`, with
+     `created = true` and the `joinedVia = …` arguments; unwrap
+     `AnalyticsReasons.creatingCloudServer { … }`.
+   - `ui/connection/CloudInvites.kt`: `ScreenViewedOnce(…TeamInvites)` and
+     the two `AnalyticsReasons.inviteCreated(…)` lines (the link's
+     `TeamInvites.invite(…)` back to one expression).
+   - `ui/gates/CloudOnboardingFlow.kt`: the `graph.onboardingWalks…` calls
+     (`complete`'s `organization`, `bot` and `landsOn` with them, and
+     `complete`'s and `land`'s `graph` and `lands`), `viewedGate` and its
+     two `LaunchedEffect`s, and the `.also { AnalyticsReasons.inviteCreated(…) }`
+     on the teammates gate's invite.
    - `ui/conversation/ConversationRoutes.kt`: `address = { ChatAddress.of(…) }`,
-     `failureShown(…)` and the `onFailureShown = …` line.
+     `record = …` with its comment, `failureShown(…)` and the
+     `onFailureShown = …` line.
    - `ui/conversation/ConversationRowViews.kt`:
      `Analytics.record(…ChatFailureActionClicked…)` in Retry's click.
-   - `ui/connection/AgentDataStorage.kt`: in `MediaStoragePage`,
-     `analytics`, `analyticsNotSaved` with its comment, `analytics =
-     analytics`, `onAnalytics = …` with its two comments, and the
-     `HappyAlert` for `analyticsNotSaved`.
+   - `ui/connection/Privacy.kt`: in `PrivacyPage`, `analytics`,
+     `analyticsNotSaved` with its comment, `analytics = analytics`,
+     `onAnalytics = …` with its two comments, and the `HappyAlert` for
+     `analyticsNotSaved`; in `PrivacyScreen`, the Analytics card with its
+     footer (the Privacy Policy card can stay).
    - `ui/settings/SettingsRoutes.kt`: replace
      `scope.setAnalyticsOptOut(graph.settings, optOut) { … }` with
      `graph.settings.change { it.copy(analyticsOptOut = optOut) }`. The
@@ -594,7 +693,8 @@ app code calls `Analytics` and its typed events, and maps its own types in
    - Tests: `closingAPairingRecordsHowItEndedOnce` with `recorded` and
      `record = …` in `connection/AgentConnectionsTest.kt`;
      `closingASignInRecordsHowItEndedOnce` in
-     `connection/TeamServerTest.kt`; in `conversation/ConversationTest.kt`,
+     `connection/TeamServerTest.kt` (with the `surface` arguments there
+     and in `auth/AuthTest.kt`); in `conversation/ConversationTest.kt`,
      `recorded`, the `record = …` and `errorShown = …` lines in
      `conversation(…)`, and the tests `a message is counted once…` and
      `a refused new work is counted as the create that failed…`.
@@ -606,9 +706,11 @@ grep -rnE 'com\.slopus\.happy\.analytics|":analytics"|graph\.analyticsSwitch|val
 ```
 
 finds nothing. Before it, outside the module and the deleted folders, it
-finds the Gradle lines, the `import com.slopus.happy.analytics.…` lines of
-the files above, the expected events in `AgentConnectionsTest`, and the
-`analyticsSwitch` lines in `AppGraph.kt` and `AgentDataStorage.kt`. It leaves out the
+finds the 2 Gradle lines, the `import com.slopus.happy.analytics.…` lines
+of the files above (and the lines naming `com.slopus.happy.analytics.…` in
+full), those of `accounts/RnUpgradeTest.kt` and `ui/AppFlowTest.kt`, the
+expected events in `AgentConnectionsTest`, and the 3 `analyticsSwitch`
+lines in `AppGraph.kt` and `Privacy.kt`. It leaves out the
 Account screen's test tag `"account.analyticsSwitch"`
 (`ui/settings/AccountScreen.kt`) on purpose: that switch stays.
 
@@ -632,6 +734,8 @@ can stay or go:
 - `config/FeatureFlags.kt`, which holds the flag answers and, with nothing
   setting them, hides the migration card, and the deletion of the retired
   `feature-flags` prefs in `AppGraph`.
-- `DataStorageScreen`'s `analytics` and `onAnalytics` parameters, its
-  `DataStorageTags.ANALYTICS*` tags, and the `settings_analytics_not_saved`
-  and `settings_analytics_not_turned_on` strings in every language.
+- `PrivacyScreen`'s `analytics` and `onAnalytics` parameters, its
+  `PrivacyTags.ANALYTICS*` tags, and the `settings_analytics_not_saved`,
+  `settings_analytics_not_turned_on` and `settings_privacy_analytics_*`
+  strings in every language.
+- `AgentSessions.running` and `AgentSession.connection`.

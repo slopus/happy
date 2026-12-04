@@ -49,8 +49,8 @@ object Analytics {
      * Keeps and sends this build's events toward [target] from now on,
      * only while [switch] is on and [accountsOptedOut] is false: null until
      * the app has read every signed-in account's opt-out, which records
-     * nothing meanwhile. [agent] and [configuration] are read as each event
-     * is made; [links] and [network] feed `agent_connection_lost` while
+     * nothing meanwhile. [agent] (the account on screen, and its agent) and
+     * [configuration] are read as each event is made; [links] and [network] feed `agent_connection_lost` while
      * analytics is on. [flags] is told the PostHog flags on for this
      * install, and nothing (an empty set) whenever analytics is off.
      * [launch] is what this start found before analytics began (an
@@ -106,8 +106,21 @@ object Analytics {
         scope.launch(Dispatchers.IO) { Retired.delete(context, switch.prefs) }
     }
 
-    fun record(event: AnalyticsEvent) {
-        client?.record(event)
+    /**
+     * [event], of [account]: the account the action happened in (a
+     * conversation's, a sign-in's), or null for the one on screen.
+     */
+    fun record(event: AnalyticsEvent, account: AnalyticsAccount? = null) {
+        client?.record(event, account)
+    }
+
+    /**
+     * A screen that came to the top ([AnalyticsEvent.ScreenViewed]): the
+     * app tells each arrival once; the same screen again within
+     * [ScreenRepeats.WINDOW_MILLIS] is dropped here.
+     */
+    fun screenViewed(event: AnalyticsEvent.ScreenViewed, account: AnalyticsAccount? = null) {
+        client?.screenViewed(event, account)
     }
 
     /**
@@ -217,13 +230,22 @@ internal data class AnalyticsDevice(val appVersion: String?, val flavor: String,
     }
 }
 
-/** The common properties that come from the open account: where its agent is, and which Happy Agent ([version] as the agent says it). */
-data class AnalyticsAgent(val location: String? = null, val os: String? = null, val version: String? = null)
+/**
+ * The common properties that come from the open account: where its agent
+ * is, which Happy Agent ([version] as the agent says it), and the account
+ * itself, whose identity an event of no other account carries.
+ */
+data class AnalyticsAgent(
+    val location: String? = null,
+    val os: String? = null,
+    val version: String? = null,
+    val account: AnalyticsAccount = AnalyticsAccount.None,
+)
 
 /** Something that lasts ([Analytics.span]): [record] does nothing if analytics was off as it began, or went off since. */
 class AnalyticsSpan internal constructor(private val client: AnalyticsClient?, private val generation: Long?) {
-    fun record(event: AnalyticsEvent) {
-        if (client != null && generation != null) client.record(event, generation)
+    fun record(event: AnalyticsEvent, account: AnalyticsAccount? = null) {
+        if (client != null && generation != null) client.record(event, generation, account)
     }
 }
 
@@ -350,6 +372,7 @@ internal class AnalyticsClient(
     private var throttle = ErrorThrottle()
     private var exposures = FailureExposures()
     private var seenErrors = SeenErrors()
+    private var screens = ScreenRepeats()
     private val opens = AppOpens()
     private val sending = Mutex()
     private var installId: String? = null
@@ -457,6 +480,7 @@ internal class AnalyticsClient(
         throttle = ErrorThrottle()
         exposures = FailureExposures()
         seenErrors = SeenErrors()
+        screens = ScreenRepeats()
         opens.pause()
         installId = null
         idToDelete = !deleteId()
@@ -475,15 +499,27 @@ internal class AnalyticsClient(
         false
     }
 
-    fun record(event: AnalyticsEvent) {
-        record(event, live() ?: return)
+    fun record(event: AnalyticsEvent, account: AnalyticsAccount? = null) {
+        record(event, live() ?: return, account)
     }
 
-    /** [event], made in [generation]: kept only if that is still the one on. */
-    fun record(event: AnalyticsEvent, generation: Long) {
+    /**
+     * [event], made in [generation]: kept only if that is still the one on.
+     * Its account is [account], else the one on screen as it is made.
+     */
+    fun record(event: AnalyticsEvent, generation: Long, account: AnalyticsAccount? = null) {
         val at = clock()
         if (!isLive(generation)) return
-        scope.launch(lane) { if (isLive(generation)) enqueue(event, at, generation) }
+        val side = side(account)
+        scope.launch(lane) { if (isLive(generation)) enqueue(event, at, generation, side) }
+    }
+
+    /** `screen_viewed`, unless the same screen went within [ScreenRepeats.WINDOW_MILLIS]. */
+    fun screenViewed(event: AnalyticsEvent.ScreenViewed, account: AnalyticsAccount? = null) {
+        val at = clock()
+        val generation = live() ?: return
+        val side = side(account)
+        scope.launch(lane) { if (isLive(generation) && screens.arrive(event.screen, at)) enqueue(event, at, generation, side) }
     }
 
     /**
@@ -496,23 +532,25 @@ internal class AnalyticsClient(
     fun errorShown(area: ErrorArea, code: ErrorCode) {
         val at = clock()
         val generation = live() ?: return
-        scope.launch(lane) { if (isLive(generation)) shown(area, code, at, generation) }
+        val side = side(null)
+        scope.launch(lane) { if (isLive(generation)) shown(area, code, at, generation, side) }
     }
 
     /** [errorShown] for a failure that stays on screen, [key]: the first time it is seen in this generation. */
     fun errorSeen(key: String, area: ErrorArea, code: ErrorCode) {
         val at = clock()
         val generation = live() ?: return
-        scope.launch(lane) { if (isLive(generation) && seenErrors.first(key)) shown(area, code, at, generation) }
+        val side = side(null)
+        scope.launch(lane) { if (isLive(generation) && seenErrors.first(key)) shown(area, code, at, generation, side) }
     }
 
     /** On the lane. */
-    private fun shown(area: ErrorArea, code: ErrorCode, at: Long, generation: Long) {
+    private fun shown(area: ErrorArea, code: ErrorCode, at: Long, generation: Long, side: AnalyticsAgent) {
         val same = queue.pending().lastOrNull {
             it.event == "error_shown" && it.properties["area"] == JsonPrimitive(area.wire) && at - it.at < ErrorThrottle.BURST_MILLIS
         }
         if (same == null) {
-            if (throttle.occur(area, code, at)) enqueue(AnalyticsEvent.ErrorShown(area, code), at, generation)
+            if (throttle.occur(area, code, at)) enqueue(AnalyticsEvent.ErrorShown(area, code), at, generation, side)
             return
         }
         if (same.properties["code"] == JsonPrimitive(ErrorCode.Unknown.wire) && code != ErrorCode.Unknown && throttle.occur(area, code, at)) {
@@ -523,8 +561,9 @@ internal class AnalyticsClient(
     fun failureShown(messageId: String, createdAt: Long, event: AnalyticsEvent.ChatFailureShown) {
         val at = clock()
         val generation = live() ?: return
+        val side = side(null)
         scope.launch(lane) {
-            if (isLive(generation) && exposures.shown(messageId, createdAt, at)) enqueue(event, at, generation)
+            if (isLive(generation) && exposures.shown(messageId, createdAt, at)) enqueue(event, at, generation, side)
         }
     }
 
@@ -593,9 +632,20 @@ internal class AnalyticsClient(
         }
     }
 
-    private fun enqueue(event: AnalyticsEvent, at: Long, generation: Long) {
+    /** The open account's side as it is now, the event's own [account] in its place when it has one. */
+    private fun side(account: AnalyticsAccount?): AnalyticsAgent {
+        val open = try {
+            agent()
+        } catch (e: Exception) {
+            Log.w(TAG, "Agent unreadable: ${e.javaClass.simpleName}")
+            AnalyticsAgent()
+        }
+        return if (account == null) open else open.copy(account = account)
+    }
+
+    private fun enqueue(event: AnalyticsEvent, at: Long, generation: Long, side: AnalyticsAgent = side(null)) {
         val own = AnalyticsSchema.check(event.name, event.properties)
-        val common = AnalyticsSchema.checkCommon(commonProperties())
+        val common = AnalyticsSchema.checkCommon(commonProperties(side))
         if (own == null || common == null) {
             Log.w(TAG, "Dropped ${event.name}: not in the catalog's terms")
             return
@@ -611,8 +661,7 @@ internal class AnalyticsClient(
         queue.add(QueuedEvent(event.name, at, JsonObject(properties), generation))
     }
 
-    private fun commonProperties(): Map<String, Any?> {
-        val agent = agent()
+    private fun commonProperties(agent: AnalyticsAgent): Map<String, Any?> {
         return mapOf(
             "client" to "android",
             "app_version" to device.appVersion,
@@ -623,7 +672,7 @@ internal class AnalyticsClient(
             "agent_location" to agent.location,
             "agent_os" to agent.os,
             "happy_agent_version" to AnalyticsSchema.version(agent.version),
-        )
+        ) + AnalyticsIdentity.properties(agent.account, id())
     }
 
     /** A random id made for this install, and again after each opt-out; never derived from or joined to an account. */

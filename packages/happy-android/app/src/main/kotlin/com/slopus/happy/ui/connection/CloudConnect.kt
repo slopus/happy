@@ -35,6 +35,8 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.toRoute
+import com.slopus.happy.analytics.AnalyticsReasons
+import com.slopus.happy.analytics.CloudJoinVia
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.PolicyDocument
@@ -158,12 +160,13 @@ fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
  * the account, no browser. An invite's server never comes this way: it is
  * added as the account that accepted it ([joinCloudServer]).
  */
-fun NavHostController.openCloudServer(graph: AppGraph, server: CloudServer) {
+fun NavHostController.openCloudServer(graph: AppGraph, server: CloudServer, created: Boolean = false) {
     val origin = server.origin ?: return
     val existing = HappyCloud.connection(graph.agentConnections.accounts.value, origin, graph.openAgentId.value)
     when {
         existing == null -> {
-            graph.startServerSignIn(origin, cloudId = server.id, cloudTitle = server.title)
+            // One just created was told by its `cloud_server_created`, not as a join.
+            graph.startServerSignIn(origin, cloudId = server.id, cloudTitle = server.title, joinedVia = CloudJoinVia.SignIn.takeUnless { created })
             openServerSignIn()
         }
         existing.signInRequired -> {
@@ -172,7 +175,7 @@ fun NavHostController.openCloudServer(graph: AppGraph, server: CloudServer) {
         }
         // Already open: opening it changes nothing, so back to its home.
         graph.openAgentId.value == existing.id -> popBackStack(HomeRoute, inclusive = false)
-        else -> graph.open(existing.id)
+        else -> graph.switchTo(existing.id)
     }
 }
 
@@ -442,13 +445,13 @@ private fun CloudCreate(graph: AppGraph, account: CloudAccount, nav: NavHostCont
             busy = true
             scope.launch {
                 try {
-                    val server = account.create(name)
+                    val server = AnalyticsReasons.creatingCloudServer { account.create(name) }
                     server.origin?.let { origin ->
                         graph.cloudOnboardingMarks.create(origin, picked ?: placeholderJpeg(context, seed))
                         // New to the phone, as a join is: its walk ends in a landing.
                         com.slopus.happy.ui.gates.CloudOnboardingJoins.add(origin)
                     }
-                    nav.openCloudServer(graph, server)
+                    nav.openCloudServer(graph, server, created = true)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: CloudException) {
@@ -594,7 +597,7 @@ private val NavDestination.signInStep: Boolean
  */
 internal fun NavHostController.joinCloudServer(graph: AppGraph, server: CloudServer, signIn: Long) {
     val origin = server.origin ?: return
-    graph.startServerSignIn(origin, cloudId = server.id, cloudSignIn = signIn, cloudTitle = server.title)
+    graph.startServerSignIn(origin, cloudId = server.id, cloudSignIn = signIn, cloudTitle = server.title, joinedVia = CloudJoinVia.InviteLink)
     navigate(ServerSignInRoute) { popUpTo(CloudRoute); launchSingleTop = true }
 }
 

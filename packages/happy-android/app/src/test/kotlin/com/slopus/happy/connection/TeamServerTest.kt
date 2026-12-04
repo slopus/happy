@@ -873,19 +873,21 @@ class TeamServerTest {
     @Test
     fun closingASignInRecordsHowItEndedOnce() = runBlocking {
         val recorded = mutableListOf<AnalyticsEvent>()
-        val done = ServerSignInFlow(scope, connections(), auth, expectedInstance = INSTANCE, record = { recorded += it })
+        val done = ServerSignInFlow(scope, connections(), auth, expectedInstance = INSTANCE, record = { event, _ -> recorded += event })
         throughBrowser(done, "u1", health(INSTANCE))
         withTimeout(5_000) { done.state.first { it is ServerSignInState.Done } }
         done.close()
         done.close()
-        val wrong = ServerSignInFlow(scope, connections(), auth, expectedInstance = INSTANCE, record = { recorded += it })
+        val wrong = ServerSignInFlow(scope, connections(), auth, expectedInstance = INSTANCE, record = { event, _ -> recorded += event })
         throughBrowser(wrong, "u1", health("z9y8x7w6v5u4t3s2r1q0p9o8"))
         withTimeout(5_000) { wrong.state.first { it is ServerSignInState.Failed } }
         wrong.close()
-        val left = ServerSignInFlow(scope, connections(), auth, record = { recorded += it })
+        val left = ServerSignInFlow(scope, connections(), auth, record = { event, _ -> recorded += event })
         left.close()
         assertEquals(
             listOf(
+                AnalyticsEvent.SignInCompleted(com.slopus.happy.analytics.SignedInWith.TeamServer, isNewAccount = false, com.slopus.happy.analytics.OnboardingSurface.AddAccount),
+                // Kept for one release beside it.
                 AnalyticsEvent.TeamServerSignedIn,
                 AnalyticsEvent.SignInFailed(SignInMethod.TeamServer, SignInError.WrongServer),
                 // Left: nothing.

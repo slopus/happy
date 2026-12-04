@@ -10,7 +10,7 @@ import org.junit.Test
 class AnalyticsSchemaTest {
     @Test
     fun anUnknownEventIsDropped() {
-        assertNull(AnalyticsSchema.check("screen_viewed", mapOf("screen" to "home")))
+        assertNull(AnalyticsSchema.check("page_viewed", mapOf("screen" to "home")))
         // Desktop's own events aren't Android's.
         assertNull(AnalyticsSchema.check("onboarding_setup_result", mapOf("result" to "ok", "duration_ms" to 1)))
     }
@@ -41,10 +41,14 @@ class AnalyticsSchemaTest {
             AnalyticsSchema.check("voice_session_error", mapOf("error_code" to "dropped")),
         )
         assertEquals(
-            mapOf("agents_connected" to "1", "is_cold_start" to true),
+            mapOf("is_cold_start" to true),
             AnalyticsSchema.check("app_opened", mapOf("launch_count" to 3, "app_language" to "de-AT", "is_cold_start" to true, "agents_connected" to "1", "theme" to "dark")),
         )
-        assertEquals("a create that worked has no error_code", mapOf("result" to "ok"), AnalyticsSchema.check("task_created", mapOf("result" to "ok")))
+        assertEquals(
+            "a create that worked has no error_code",
+            mapOf("source" to "home", "result" to "ok"),
+            AnalyticsSchema.check("task_created", mapOf("source" to "home", "result" to "ok")),
+        )
         assertNull(AnalyticsSchema.check("sign_in_failed", mapOf("method" to "team_server", "error_code" to null)))
     }
 

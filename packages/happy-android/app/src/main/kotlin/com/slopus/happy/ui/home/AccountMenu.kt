@@ -235,6 +235,7 @@ internal fun AccountMenuDropdown(
     offset: DpOffset = AccountMenuSpec.menuOffset,
 ) {
     val colors = HappyTheme.colors
+    if (expanded) com.slopus.happy.analytics.ScreenViewedOnce(com.slopus.happy.analytics.Screen.AccountSwitcher)
     HappyDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
