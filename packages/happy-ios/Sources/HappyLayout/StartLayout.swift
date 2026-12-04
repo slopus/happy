@@ -5,8 +5,7 @@ import CoreGraphics
 
 /// The first screen, as Android's (ui/start/StartScreen.kt): the gradient
 /// fills the window; ⋯ (the other ways in and Get help) is at the top right, Close (where the
-/// screen is Connect's, presented) at the top left, and the logotype,
-/// small, is centred on the same row; the toggle between Happy Cloud and
+/// screen is Connect's, presented) at the top left; the toggle between Happy Cloud and
 /// Self Hosted sits 16 over Start; Start is centred across, as wide as its label
 /// (at least 200), 48 above the bottom inset, with a second action under it
 /// where the screen has one (the first screen's Scan QR code, with a faint
@@ -22,9 +21,6 @@ import CoreGraphics
 /// its side) nothing is free and it scrolls.
 public struct StartLayout: Equatable, Sendable {
     public enum Metrics {
-        /// logotype-*.png is 1200 × 319.
-        public static let logoWidth: CGFloat = 88
-        public static let logoAspect: CGFloat = 1200.0 / 319.0
         public static let buttonMinWidth: CGFloat = 280
         public static let bottomPadding: CGFloat = 48
         public static let controlsPadding: CGFloat = 4
@@ -79,7 +75,6 @@ public struct StartLayout: Equatable, Sendable {
         }
     }
 
-    public var logo: CGRect
     public var button: CGRect
     /// The toggle over Start, as wide as Start; zero without one.
     public var toggle: CGRect = .zero
@@ -186,12 +181,6 @@ public struct StartLayout: Equatable, Sendable {
         bodies = measured.map { CGRect(x: columnX, y: titleY + titleRoom + M.titleGap, width: column, height: $0.body) }
         self.artGap = artGap
 
-        let logoSize = CGSize(width: M.logoWidth, height: M.logoWidth / M.logoAspect)
-        logo = CGRect(
-            x: left + (width - logoSize.width) / 2,
-            y: safeArea.top + M.controlsPadding + (M.control - logoSize.height) / 2,
-            width: logoSize.width, height: logoSize.height
-        )
         more = CGRect(
             x: size.width - safeArea.right - M.controlsPadding - M.control,
             y: safeArea.top + M.controlsPadding,

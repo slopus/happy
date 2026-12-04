@@ -83,6 +83,7 @@ final class StartUITests: XCTestCase {
         XCTAssertEqual(start.label, "Pair my computer")
         let first = app.staticTexts["Any\u{00A0}model. Your\u{00A0}team. One\u{00A0}app."]
         XCTAssertTrue(first.exists, "the first screen doesn't open on desktop's welcome deck")
+        XCTAssertFalse(app.images["Happy"].exists, "the first screen still has its logotype")
         assertOrAndScan(under: start)
         pause(1)
         capture("start-self-hosted")

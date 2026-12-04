@@ -72,14 +72,6 @@ final class StartLayoutTests: XCTestCase {
         XCTAssertEqual(layout.more, CGRect(x: 393 - 20 - 4 - 48, y: 63, width: 48, height: 48))
     }
 
-    func testTheLogotypeIsSmallAndCentredOnHelpsRow() {
-        let layout = layout()
-        XCTAssertEqual(layout.logo.width, 88)
-        XCTAssertEqual(layout.logo.height, 88 / (1200.0 / 319.0), accuracy: 0.001)
-        XCTAssertEqual(layout.logo.midX, 196.5)
-        XCTAssertEqual(layout.logo.midY, layout.more.midY, accuracy: 0.001)
-    }
-
     /// The art's square, the tallest slide's words and the dots, centred
     /// between ⋯'s row and Start.
     func testTheSlidesAreCentredBetweenTheTopRowAndStart() {

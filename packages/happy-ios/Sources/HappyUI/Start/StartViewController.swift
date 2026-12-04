@@ -9,8 +9,8 @@ import UIKit
 /// Close at the top left: one screen asks where agents run, however the
 /// person arrives. No bar: Grain Gradient fills the window behind the
 /// status bar. ⋯ at the top right is the screen after Start's menu
-/// (`StartMenu`: the other self-hosted ways in, then Get help), with the
-/// logotype, small, on its row. Desktop's welcome slides
+/// (`StartMenu`: the other self-hosted ways in, then Get help); the
+/// slides' first art is the Happy mark, so no logotype. Desktop's welcome slides
 /// (`StartGalleryView.startSlides`), what Happy is, are in the middle
 /// whichever way is chosen. Over Start is a toggle, Self Hosted (chosen
 /// first) or Happy Cloud with its Beta tag (`ConnectToggle`): it only
@@ -52,7 +52,6 @@ final class StartViewController: UIViewController {
     private let context: AppContext
     private let gradient = GrainGradientView(palette: Colors.grain)
     private let scroll = UIScrollView()
-    private let logo = UIImageView()
     private let gallery = StartGalleryView(slides: StartGalleryView.startSlides)
     private let toggle = ConnectToggle(titles: [Strings.Start.toggleSelfHosted, Strings.Start.toggleCloud],
                                        identifiers: ["start-toggle-self-hosted", "start-toggle-cloud"],
@@ -101,11 +100,6 @@ final class StartViewController: UIViewController {
         scroll.showsVerticalScrollIndicator = false
         scroll.alwaysBounceVertical = false
         view.addSubview(scroll)
-        logo.contentMode = .scaleAspectFit
-        logo.isAccessibilityElement = true
-        logo.accessibilityLabel = Strings.Start.logo
-        logo.accessibilityTraits = .header
-        scroll.addSubview(logo)
         start.accessibilityIdentifier = "start-button"
         start.onTap = { [weak self] in self?.next() }
         gallery.accessibilityIdentifier = "start-slides"
@@ -140,8 +134,6 @@ final class StartViewController: UIViewController {
         view.addSubview(close)
         toggle.choose(way.rawValue, animated: false)
         start.title = title(for: way)
-        updateLogo()
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateLogo() }
     }
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
@@ -180,7 +172,6 @@ final class StartViewController: UIViewController {
                                  slides: gallery.slides, dots: gallery.dotsSize, toggle: toggle.sizeThatFits(.zero).height)
         scroll.frame = bounds
         scroll.contentSize = CGSize(width: bounds.width, height: view.safeAreaInsets.top + layout.contentHeight + view.safeAreaInsets.bottom)
-        logo.frame = layout.logo
         gallery.setLayoutFrame(layout.gallery)
         gallery.apply(layout)
         toggle.setLayoutFrame(layout.toggle)
@@ -189,11 +180,6 @@ final class StartViewController: UIViewController {
         scan.setLayoutFrame(layout.cloud)
         more.frame = layout.more
         close.frame = layout.close
-    }
-
-    /// The light logotype on the dark gradient, the dark one on the light.
-    private func updateLogo() {
-        logo.image = UIImage.happy(traitCollection.userInterfaceStyle == .dark ? "logotype-light" : "logotype-dark")
     }
 
     private func title(for way: Way) -> String {
