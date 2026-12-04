@@ -70,10 +70,6 @@
     <string name="conversation_untitled">新しいタスク</string>
     <string name="conversation_permission_auto">自動</string>
     <string name="conversation_permission_auto_description">自分のフォルダ内で作業し、それ以外は先に確認されます。</string>
-    <string name="conversation_permission_workspace_write">ワークスペースに書き込み</string>
-    <string name="conversation_permission_workspace_write_description">どこでも読み取り、書き込みは自分のフォルダ内のみです。</string>
-    <string name="conversation_permission_read_only">読み取り専用</string>
-    <string name="conversation_permission_read_only_description">読み取って回答し、何も変更しません。</string>
     <string name="conversation_permission_full_access">フルアクセス</string>
     <string name="conversation_permission_full_access_description">確認なしでこのコンピュータ上で何でも実行します。</string>
     <string name="conversation_media_reading">開いています…</string>

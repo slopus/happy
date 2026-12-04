@@ -43,7 +43,7 @@ data class Mode(
                 modelId = o["modelId"].str ?: return null,
                 effort = o["effort"].str ?: return null,
                 serviceTier = o["serviceTier"].str,
-                permissionMode = o["permissionMode"].str ?: return null,
+                permissionMode = HappyAgentPermission.read(o["permissionMode"].str ?: return null),
             )
         }
     }

@@ -34,7 +34,7 @@ final class RigSessionCreationTests: XCTestCase {
         ]),
         "operatingModes": .array([
             .object(["code": .string("auto"), "value": .string("Auto"), "description": .string("Safe default"), "kind": .string("safe-yolo")]),
-            .object(["code": .string("read_only"), "value": .string("Read only"), "description": .string("No writes"), "kind": .string("read-only")]),
+            .object(["code": .string("full_access"), "value": .string("Full access"), "description": .string("No limits"), "kind": .string("yolo")]),
         ]),
     ])
 
@@ -51,7 +51,7 @@ final class RigSessionCreationTests: XCTestCase {
         XCTAssertFalse(creation.supportsWorktrees)
         XCTAssertEqual(creation.models.map(\.key), ["codex:shared-model", "claude:shared-model"])
         XCTAssertEqual(creation.models.map(\.description), ["OpenAI Codex", "Anthropic Claude"])
-        XCTAssertEqual(creation.permissionModes.map(\.semanticKind), ["safe-yolo", "read-only"])
+        XCTAssertEqual(creation.permissionModes.map(\.semanticKind), ["safe-yolo", "yolo"])
         XCTAssertEqual(creation.efforts(forModel: "claude:shared-model"), ["low", "max"])
         XCTAssertEqual(creation.defaultEffort(forModel: "claude:shared-model"), "max")
         XCTAssertEqual(creation.efforts(forModel: "unknown"), ["low", "medium", "high"], "falls back to the default model")
@@ -103,7 +103,7 @@ final class RigSessionCreationTests: XCTestCase {
             clientRequestId: "mobile-request-1",
             approvedNewDirectoryCreation: true,
             modelKey: "claude:shared-model",
-            permissionMode: "read_only",
+            permissionMode: "full_access",
             effort: "max"
         )
         let options = config.options(machineId: "m1", target: .project(id: "p1"))
@@ -114,7 +114,7 @@ final class RigSessionCreationTests: XCTestCase {
         XCTAssertTrue(options.approvedNewDirectoryCreation)
         XCTAssertEqual(options.providerId, "claude")
         XCTAssertEqual(options.modelId, "shared-model")
-        XCTAssertEqual(options.permissionMode, "read_only")
+        XCTAssertEqual(options.permissionMode, "full_access")
         XCTAssertEqual(options.effort, "max")
         XCTAssertNil(options.modelMode, "no Happy CLI-only fields")
         XCTAssertEqual(options.happyAgentTarget, .object(["kind": .string("project"), "id": .string("p1")]))
@@ -139,6 +139,30 @@ final class RigSessionCreationTests: XCTestCase {
             ]),
         ])
         XCTAssertEqual(RigSessionCreation(metadata: metadata)?.defaultPermissionMode, "ask")
+    }
+
+    /// An older computer still publishes Read only and Workspace write:
+    /// neither is offered, and a pick or default on one starts on Auto.
+    func testAnOlderComputersRetiredModesAreNotOfferedAndStartOnAuto() throws {
+        let older = with(Self.rigMachine, [
+            "defaults": .object(["providerId": .string("codex"), "modelId": .string("shared-model"), "permissionMode": .string("workspace_write")]),
+            "operatingModes": .array([
+                .object(["code": .string("workspace_write"), "value": .string("Workspace write"), "kind": .string("default")]),
+                .object(["code": .string("auto"), "value": .string("Auto"), "kind": .string("safe-yolo")]),
+                .object(["code": .string("read_only"), "value": .string("Read only"), "kind": .string("read-only")]),
+                .object(["code": .string("full_access"), "value": .string("Full access"), "kind": .string("yolo")]),
+            ]),
+        ])
+        let creation = try XCTUnwrap(RigSessionCreation(metadata: older))
+        XCTAssertEqual(creation.permissionModes.map(\.key), ["auto", "full_access"])
+        XCTAssertEqual(creation.defaultPermissionMode, "auto")
+        for retired in ["read_only", "workspace_write"] {
+            let config = try RigSpawnConfiguration(
+                metadata: older, directory: "/Users/rig/project", clientRequestId: "r",
+                modelKey: "claude:shared-model", permissionMode: retired, effort: "max"
+            )
+            XCTAssertEqual(config.permissionMode, "auto")
+        }
     }
 
     func testNoModesAndNoBackoff() {
@@ -308,7 +332,7 @@ final class SpawnRequestsTests: XCTestCase {
 
     func testAChangedRequestGetsANewKey() async {
         XCTAssertEqual(requests.requestId(for: base), "request-1")
-        XCTAssertEqual(requests.requestId(for: changed { $0.permissionMode = "read_only" }), "request-2")
+        XCTAssertEqual(requests.requestId(for: changed { $0.permissionMode = "full_access" }), "request-2")
         XCTAssertEqual(requests.requestId(for: changed { $0.place = "~/other" }), "request-3")
     }
 
@@ -924,7 +948,7 @@ final class SessionStarterTests: XCTestCase {
         }
         await ops.script([.success(sessionId: "home")])
         let home = makeStarter(spawnRequests: root)
-        let homeResult = await home.start(launch(permission: "read_only"), isCurrentTarget: { true })
+        let homeResult = await home.start(launch(permission: "full_access"), isCurrentTarget: { true })
         XCTAssertEqual(homeResult, "home")
         XCTAssertTrue(strip.isStarting, "a different Home signature must not abandon the strip's created session")
         let prematureStops = await stripOps.stops
@@ -967,7 +991,7 @@ final class SessionStarterTests: XCTestCase {
         }
         let stripID = child.requestId(for: launch(prompt: "").signature)
         await ops.script([.success(sessionId: "home")])
-        let homeResult = await makeStarter(spawnRequests: root).start(launch(permission: "read_only"), isCurrentTarget: { true })
+        let homeResult = await makeStarter(spawnRequests: root).start(launch(permission: "full_access"), isCurrentTarget: { true })
         XCTAssertEqual(homeResult, "home")
         XCTAssertEqual(child.requestId(for: launch(prompt: "").signature), stripID)
         let current = accounts.1.spawnRequests.child(.pendingChats)
@@ -1897,12 +1921,12 @@ extension NewSessionChoicesTests {
         XCTAssertEqual(composer.choices.modelOptions.map(\.key), ["codex:shared-model", "claude:shared-model"])
         composer.selectModel("claude:shared-model")
         composer.selectEffort("max")
-        composer.selectPermission("read_only")
+        composer.selectPermission("full_access")
         await composer.waitForIdle()
         let chips = ComposerChipSet(choices: composer.choices, titles: Self.chipTitles)
         XCTAssertEqual(chips.model.selectedKey, "claude:shared-model")
         XCTAssertEqual(chips.effort?.selectedKey, "max")
-        XCTAssertEqual(chips.permission?.selectedKey, "read_only")
+        XCTAssertEqual(chips.permission?.selectedKey, "full_access")
 
         let ops = FakeOps()
         let sender = FakeSender()
@@ -1926,7 +1950,7 @@ extension NewSessionChoicesTests {
         XCTAssertEqual(spawned.map(\.agent), ["rig", "rig"])
         XCTAssertEqual(spawned.map(\.providerId), ["claude", "claude"])
         XCTAssertEqual(spawned.map(\.modelId), ["shared-model", "shared-model"])
-        XCTAssertEqual(spawned.map(\.permissionMode), ["read_only", "read_only"])
+        XCTAssertEqual(spawned.map(\.permissionMode), ["full_access", "full_access"])
         XCTAssertEqual(spawned.map(\.effort), ["max", "max"])
         XCTAssertEqual(spawned.map(\.happyAgentTarget), [
             .object(["kind": .string("task")]),

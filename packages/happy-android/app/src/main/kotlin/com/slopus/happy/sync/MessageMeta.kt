@@ -1,5 +1,6 @@
 package com.slopus.happy.sync
 
+import com.slopus.happy.conversation.HappyAgentPermission
 import com.slopus.happy.model.AgentAttention
 import com.slopus.happy.model.SessionMetadata
 import com.slopus.happy.model.SessionState
@@ -145,7 +146,7 @@ object MessageMetaResolver {
         val levels = metadata.rigReasoningLevels(selectedKey)
         val effort = mirror.effortLevel?.takeIf { it.isNotEmpty() && it in levels } ?: metadata.rigReasoningSelection(selectedKey)
         return MessageModeMeta(
-            permissionMode = permissionMode?.takeIf { it.isNotEmpty() },
+            permissionMode = permissionMode?.takeIf { it.isNotEmpty() }?.let(HappyAgentPermission::normalized),
             model = model,
             modelProviderId = providerId,
             effort = effort?.takeIf { it.isNotEmpty() }?.let { Present(it) },

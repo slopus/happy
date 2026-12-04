@@ -70,10 +70,6 @@
     <string name="conversation_untitled">Nueva tarea</string>
     <string name="conversation_permission_auto">Automático</string>
     <string name="conversation_permission_auto_description">Trabaja en su carpeta; todo lo demás se revisa antes.</string>
-    <string name="conversation_permission_workspace_write">Escritura en el espacio de trabajo</string>
-    <string name="conversation_permission_workspace_write_description">Lee en cualquier sitio, escribe solo en su carpeta.</string>
-    <string name="conversation_permission_read_only">Solo lectura</string>
-    <string name="conversation_permission_read_only_description">Lee y responde, no cambia nada.</string>
     <string name="conversation_permission_full_access">Acceso completo</string>
     <string name="conversation_permission_full_access_description">Ejecuta cualquier cosa en este ordenador sin preguntar.</string>
     <string name="conversation_media_reading">Abriendo…</string>

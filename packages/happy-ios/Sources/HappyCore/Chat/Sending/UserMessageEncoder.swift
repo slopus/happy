@@ -98,7 +98,7 @@ public enum UserMessageEncoder {
                 c["permissionMode"], mode?["permissionMode"], m["currentOperatingModeCode"],
                 m["permissionMode"], m["session"]?["permissionMode"]
             ), permission.stringValue != "" {
-                result["permissionMode"] = permission
+                result["permissionMode"] = HappyAgentPermission.normalized(permission)
             }
             if let tier = c["serviceTier"] {
                 result["serviceTier"] = tier

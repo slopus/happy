@@ -77,7 +77,7 @@ class SessionStarterTest {
             }
             putJsonArray("operatingModes") {
                 addJsonObject { put("code", "auto"); put("value", "Auto") }
-                addJsonObject { put("code", "read_only"); put("value", "Read only") }
+                addJsonObject { put("code", "full_access"); put("value", "Full access") }
             }
         },
     )
@@ -98,7 +98,7 @@ class SessionStarterTest {
             }
             putJsonArray("operatingModes") {
                 addJsonObject { put("code", "auto"); put("value", "Auto") }
-                addJsonObject { put("code", "read_only"); put("value", "Read only") }
+                addJsonObject { put("code", "full_access"); put("value", "Full access") }
             }
         },
     )
@@ -337,7 +337,7 @@ class SessionStarterTest {
     @Test fun happyAgentStartsInItsProjectByIdentity() = runTest {
         val h = harness(
             listOf(rig),
-            NewSessionDraft(selectedMachineId = "r1", selectedProjectId = "p1", agentType = AgentType.Claude, modelMode = "claude-opus-5-5", permissionMode = "read_only"),
+            NewSessionDraft(selectedMachineId = "r1", selectedProjectId = "p1", agentType = AgentType.Claude, modelMode = "claude-opus-5-5", permissionMode = "full_access"),
         )
         assertEquals(StartResult.Started("s1"), h.starter.start(confirmDirectory = yes))
         val request = h.machines.spawns.single()
@@ -352,11 +352,11 @@ class SessionStarterTest {
     @Test fun happyAgentKeepsThePicksItsCatalogStillOffers() = runTest {
         val h = harness(
             listOf(rig),
-            NewSessionDraft(selectedMachineId = "r1", agentType = AgentType.Rig, modelMode = "codex:gone", permissionMode = "read_only", effortLevel = "low"),
+            NewSessionDraft(selectedMachineId = "r1", agentType = AgentType.Rig, modelMode = "codex:gone", permissionMode = "full_access", effortLevel = "low"),
         )
         assertEquals(StartResult.Started("s1"), h.starter.start(confirmDirectory = yes))
         val request = h.machines.spawns.single()
-        assertEquals(listOf("codex", "gpt", "read_only", "low"), listOf(request.providerId, request.modelId, request.permissionMode, request.effort))
+        assertEquals(listOf("codex", "gpt", "full_access", "low"), listOf(request.providerId, request.modelId, request.permissionMode, request.effort))
         // A plain directory: no catalog destination.
         assertNull(request.happyAgentTarget)
     }

@@ -91,7 +91,7 @@ final class ChatGlassHeaderUITests: XCTestCase {
         keep("chat-detail-\(label)")
         let before = permission.value as? String
         permission.tap()
-        let write = app.buttons["permission\tworkspace_write"]
+        let write = app.buttons["permission\tfull_access"]
         XCTAssertTrue(write.waitForExistence(timeout: 5), "the row opened no menu in \(label)")
         XCTAssertTrue(app.buttons["permission\tauto"].isSelected, "the current mode isn't ticked in \(label)")
         Thread.sleep(forTimeInterval: 1)
@@ -101,8 +101,8 @@ final class ChatGlassHeaderUITests: XCTestCase {
         expectation(for: picked, evaluatedWith: permission)
         waitForExpectations(timeout: 5)
         permission.tap()
-        XCTAssertTrue(app.buttons["permission\tworkspace_write"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["permission\tworkspace_write"].isSelected, "the pick isn't ticked on reopening in \(label)")
+        XCTAssertTrue(app.buttons["permission\tfull_access"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["permission\tfull_access"].isSelected, "the pick isn't ticked on reopening in \(label)")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
     }
 

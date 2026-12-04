@@ -1,6 +1,7 @@
 package com.slopus.happy.model
 
 import androidx.compose.runtime.Immutable
+import com.slopus.happy.conversation.HappyAgentPermission
 
 // sync/rigSessionCreation.ts: a Happy Agent (Rig) machine's published
 // catalog as the new-session pickers offer it, and the spawn it validates.
@@ -71,8 +72,9 @@ fun MachineMetadata?.rigSessionCreation(): RigSessionCreation? {
             defaultThinkingLevel = declared?.takeIf { it in levels } ?: levels.firstOrNull(),
         )
     }
+    // An older computer still lists the retired modes: they are not offered.
     val published = operatingModes.orEmpty().mapNotNull { mode ->
-        val key = nonEmpty(mode.code) ?: return@mapNotNull null
+        val key = nonEmpty(mode.code)?.takeUnless(HappyAgentPermission::isRetired) ?: return@mapNotNull null
         RigModeOption(key, nonEmpty(mode.value) ?: key, nonEmpty(mode.description), nonEmpty(mode.kind))
     }
     val publishedModel = defaults?.let { d ->
@@ -80,7 +82,7 @@ fun MachineMetadata?.rigSessionCreation(): RigSessionCreation? {
         val model = nonEmpty(d.modelId)
         if (provider != null && model != null) qualifyRigModelKey(provider, model) else null
     }
-    val publishedPermission = nonEmpty(defaults?.permissionMode)
+    val publishedPermission = nonEmpty(defaults?.permissionMode)?.let(HappyAgentPermission::normalized)
     return RigSessionCreation(
         models = sortRigModelsForPicker(models),
         permissionModes = sortPermissionModes(published),
@@ -111,7 +113,7 @@ class RigSpawnException(message: String) : IllegalArgumentException(message)
 fun RigSessionCreation.spawnConfiguration(modelKey: String?, permissionMode: String?, effort: String?): RigSpawnConfiguration {
     val key = modelKey ?: defaultModelKey
     val model = models.find { it.key == key } ?: throw RigSpawnException("The selected Rig model is unavailable.")
-    val permission = permissionMode ?: defaultPermissionMode
+    val permission = permissionMode?.let(HappyAgentPermission::normalized) ?: defaultPermissionMode
     if (permission == null || permissionModes.none { it.key == permission }) {
         throw RigSpawnException("The selected Rig permission mode is unavailable.")
     }

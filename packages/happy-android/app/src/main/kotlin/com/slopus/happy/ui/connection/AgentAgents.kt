@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.slopus.happy.R
+import com.slopus.happy.conversation.HappyAgentPermission
 import com.slopus.happy.conversation.ModeCatalog
 import com.slopus.happy.conversation.ModelPreferences
 import com.slopus.happy.conversation.NewSessionStart
@@ -135,7 +136,7 @@ fun AgentAgentsScreen(
                 tag = AgentAgentsTags.ACCESS,
                 title = stringResource(R.string.agent_settings_default_access),
                 detail = permissionName(access),
-                choices = ModeCatalog.PERMISSION_MODES.map { Choice(it, permissionName(it)) },
+                choices = HappyAgentPermission.MODES.map { Choice(it, permissionName(it)) },
                 selected = access,
                 onSelect = onAccess,
             )

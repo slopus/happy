@@ -130,7 +130,7 @@ class ComposerPickerLayoutTest {
         rule.node(PickerSheetTags.option("plan_only")).assertIsNotEnabled()
         rule.onNodeWithText("Uses the workspace sandbox.", useUnmergedTree = true).assertExists()
         // The kind's 14 glyph 6 before the label, after the 20 radio and its 16 gap.
-        assertDp("label after the kind glyph", rule.node(SessionInfoTags.PERMISSION_MENU).bounds.left + (24 + 20 + 16 + 14 + 6).dp, rule.onNodeWithText("Read only", useUnmergedTree = true).bounds.left)
+        assertDp("label after the kind glyph", rule.node(SessionInfoTags.PERMISSION_MENU).bounds.left + (24 + 20 + 16 + 14 + 6).dp, rule.onNodeWithText("Full access", useUnmergedTree = true).bounds.left)
     }
 
     @Test

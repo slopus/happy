@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.conversation.AccountUsage
+import com.slopus.happy.conversation.HappyAgentPermission
 import com.slopus.happy.conversation.Mode
 import com.slopus.happy.conversation.ModeCatalog
 import com.slopus.happy.conversation.ModelMenus
@@ -53,8 +54,6 @@ internal enum class ModePicker { Permission }
 
 /** Each permission mode, least to most trusted, with its name and what it allows. */
 private val permissionText = mapOf(
-    "read_only" to (R.string.conversation_permission_read_only to R.string.conversation_permission_read_only_description),
-    "workspace_write" to (R.string.conversation_permission_workspace_write to R.string.conversation_permission_workspace_write_description),
     "auto" to (R.string.conversation_permission_auto to R.string.conversation_permission_auto_description),
     "full_access" to (R.string.conversation_permission_full_access to R.string.conversation_permission_full_access_description),
 )
@@ -153,7 +152,7 @@ internal fun ConversationModePicker(open: ModePicker?, onClose: () -> Unit, cata
     }
     when (picker) {
         ModePicker.Permission -> ModePanel(expanded, stringResource(R.string.conversation_mode_permission), onClose, anchorCenterY, belowAnchor) {
-            ModeCatalog.PERMISSION_MODES.forEach { key ->
+            HappyAgentPermission.MODES.forEach { key ->
                 val (name, description) = permissionText.getValue(key)
                 item(key) {
                     ModeRow(stringResource(name), stringResource(description), selected = key == current.permissionMode) {

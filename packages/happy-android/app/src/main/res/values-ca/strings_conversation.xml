@@ -70,10 +70,6 @@
     <string name="conversation_untitled">Tasca nova</string>
     <string name="conversation_permission_auto">Automàtic</string>
     <string name="conversation_permission_auto_description">Treballa a la seva carpeta; tota la resta es revisa abans.</string>
-    <string name="conversation_permission_workspace_write">Escriptura a l\'espai de treball</string>
-    <string name="conversation_permission_workspace_write_description">Llegeix a qualsevol lloc, escriu només a la seva carpeta.</string>
-    <string name="conversation_permission_read_only">Només lectura</string>
-    <string name="conversation_permission_read_only_description">Llegeix i respon, no canvia res.</string>
     <string name="conversation_permission_full_access">Accés complet</string>
     <string name="conversation_permission_full_access_description">Executa qualsevol cosa en aquest ordinador sense preguntar.</string>
     <string name="conversation_media_reading">Obrint…</string>

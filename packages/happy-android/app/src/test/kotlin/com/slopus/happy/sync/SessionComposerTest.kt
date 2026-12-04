@@ -166,9 +166,9 @@ class SessionComposerTest {
 
     @Test
     fun opensFromTheDraftKeepsTypingLocalUntilAPauseAndStampsAtTheEdit() = test {
-        apply("s", metadata("draft" to draft("hi", "permissionMode" to "read_only"), stamp(20_000)))
+        apply("s", metadata("draft" to draft("hi", "permissionMode" to "full_access"), stamp(20_000)))
         assertEquals(ComposerMirror(
-            draft = "hi", draftUpdatedAt = 20_000, permissionMode = "read_only", modelMode = "codex:shared-model",
+            draft = "hi", draftUpdatedAt = 20_000, permissionMode = "full_access", modelMode = "codex:shared-model",
             effortLevel = "high", serviceTier = "fast", hasServiceTier = true,
         ), mirror("s"))
 
@@ -186,7 +186,7 @@ class SessionComposerTest {
         val write = writes.single()
         assertEquals("s", write.sid)
         assertEquals(1L, write.expectedVersion)
-        assertEquals(draft("hi there", "permissionMode" to "read_only"), write.draft)
+        assertEquals(draft("hi there", "permissionMode" to "full_access"), write.draft)
         assertEquals(20_002L, write.draftUpdatedAt)
         assertEquals(lastMode, write.metadata["lastMode"])
     }
@@ -232,17 +232,30 @@ class SessionComposerTest {
     @Test
     fun aHappyAgentPickIsNeverALooseMetadataField() = test {
         apply("s", metadata())
-        composer.setAgentModes("s", mapOf(AgentModeField.PERMISSION_MODE to "read_only"))
+        composer.setAgentModes("s", mapOf(AgentModeField.PERMISSION_MODE to "full_access"))
         settle()
         val write = writes.single()
-        assertEquals("read_only", write.draft!!.jsonObject["permissionMode"]!!.jsonPrimitive.content)
+        assertEquals("full_access", write.draft!!.jsonObject["permissionMode"]!!.jsonPrimitive.content)
         assertEquals(JsonPrimitive("auto"), write.metadata["permissionMode"])
+    }
+
+    /** Read only and Workspace write are retired: a draft that still says one reads, and is written back, as Auto. */
+    @Test
+    fun aRetiredPermissionModeInTheDraftReadsAndIsWrittenAsAuto() = test {
+        apply("s", metadata("draft" to draft("hi", "permissionMode" to "read_only"), stamp(20_000)))
+        assertEquals("auto", mirror("s").permissionMode)
+        apply("s", metadata("draft" to draft("hi", "permissionMode" to "workspace_write"), stamp(20_001)), 2)
+        assertEquals("auto", mirror("s").permissionMode)
+
+        composer.setText("s", "hi there")
+        advance(SessionComposer.DRAFT_DEBOUNCE_MS)
+        assertEquals("auto", writes.last().draft!!.jsonObject["permissionMode"]!!.jsonPrimitive.content)
     }
 
     @Test
     fun aConflictMergesOntoTheNewestMetadataAndANewerRemoteDraftIsAdopted() = test {
         apply("s", metadata())
-        composer.setAgentModes("s", mapOf(AgentModeField.PERMISSION_MODE to "read_only"))
+        composer.setAgentModes("s", mapOf(AgentModeField.PERMISSION_MODE to "full_access"))
         val stamp = mirror("s").draftUpdatedAt!!
 
         // Somebody renamed the session first: keep their metadata, re-apply our draft.
@@ -254,21 +267,21 @@ class SessionComposerTest {
         assertEquals(5L, writes[1].expectedVersion)
         assertEquals(JsonPrimitive("Renamed"), writes[1].metadata["name"])
         assertEquals(stamp, writes[1].draftUpdatedAt)
-        assertEquals("read_only", writes[1].draft!!.jsonObject["permissionMode"]!!.jsonPrimitive.content)
+        assertEquals("full_access", writes[1].draft!!.jsonObject["permissionMode"]!!.jsonPrimitive.content)
         assertEquals("", writes[1].draft!!.jsonObject["text"]!!.jsonPrimitive.content)
-        assertEquals("read_only", mirror("s").permissionMode)
+        assertEquals("full_access", mirror("s").permissionMode)
         assertEquals("", mirror("s").draft)
 
         // The desktop typed after us: their draft wins and our stale text is not resent.
         writes.clear()
         baseTime = 30_000 - scheduler.currentTime
         composer.setText("s", "phone text")
-        val newer = metadata(stamp(30_500), "draft" to draft("desktop text", "permissionMode" to "full_access"))
+        val newer = metadata(stamp(30_500), "draft" to draft("desktop text", "permissionMode" to "auto"))
         answers += mismatch(7, "s", newer)
         advance(SessionComposer.DRAFT_DEBOUNCE_MS)
         assertEquals(1, writes.size)
         assertEquals("desktop text", mirror("s").draft)
-        assertEquals("full_access", mirror("s").permissionMode)
+        assertEquals("auto", mirror("s").permissionMode)
         assertEquals(30_500L, mirror("s").draftUpdatedAt)
         assertEquals(7L, store.session("s")!!.metadataVersion)
     }
@@ -297,13 +310,13 @@ class SessionComposerTest {
 
     @Test
     fun aSendClearsWithAFreshStampAndKeepsTheModeUntilLastModeConfirmsIt() = test {
-        apply("s", metadata(stamp(100), "draft" to draft("a", "permissionMode" to "read_only")))
+        apply("s", metadata(stamp(100), "draft" to draft("a", "permissionMode" to "full_access")))
         composer.setText("s", "about to send")
         assertEquals(10_000L, mirror("s").draftUpdatedAt)
         composer.clearDraft("s")
         assertNull(mirror("s").draft)
         assertEquals(10_001L, mirror("s").draftUpdatedAt)
-        assertEquals("read_only", mirror("s").permissionMode)
+        assertEquals("full_access", mirror("s").permissionMode)
         advance(SessionComposer.DRAFT_DEBOUNCE_MS * 2)
         assertEquals(1, writes.size)
         assertEquals(JsonNull, writes[0].draft)
@@ -312,16 +325,16 @@ class SessionComposerTest {
 
         // Echo of the clear with the daemon's previous lastMode: the captured mode stays.
         apply("s", metadata(stamp(10_001)), 3)
-        assertEquals("read_only", mirror("s").permissionMode)
+        assertEquals("full_access", mirror("s").permissionMode)
         // Nothing left to clear: no second write.
         composer.clearDraft("s")
         settle()
         assertEquals(1, writes.size)
         // The daemon ran the message: lastMode moves on and the pickers follow it.
-        apply("s", metadata(stamp(10_001), "lastMode" to JsonObject(lastMode + ("permissionMode" to JsonPrimitive("read_only")))), 4)
-        assertEquals("read_only", mirror("s").permissionMode)
-        apply("s", metadata(stamp(10_001), "lastMode" to JsonObject(lastMode + ("permissionMode" to JsonPrimitive("full_access")))), 5)
+        apply("s", metadata(stamp(10_001), "lastMode" to JsonObject(lastMode + ("permissionMode" to JsonPrimitive("full_access")))), 4)
         assertEquals("full_access", mirror("s").permissionMode)
+        apply("s", metadata(stamp(10_001), "lastMode" to lastMode), 5)
+        assertEquals("auto", mirror("s").permissionMode)
     }
 
     @Test
@@ -662,8 +675,6 @@ class SessionComposerTest {
               "currentOperatingModeCode": "auto",
               "operatingModes": [
                 {"code": "auto", "value": "Auto", "description": "Uses the workspace sandbox.", "kind": "safe-yolo"},
-                {"code": "workspace_write", "value": "Workspace write", "description": "Workspace changes.", "kind": "default"},
-                {"code": "read_only", "value": "Read only", "description": "Inspection only.", "kind": "read-only"},
                 {"code": "full_access", "value": "Full access", "description": "No restrictions.", "kind": "yolo"}
               ],
               "reasoning": {"current": "high", "levels": ["low", "medium", "high"]},

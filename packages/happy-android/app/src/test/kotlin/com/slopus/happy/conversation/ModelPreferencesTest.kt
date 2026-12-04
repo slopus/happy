@@ -16,7 +16,7 @@ class ModelPreferencesTest {
     private val catalog = ModeCatalog.parse(
         Json.parseToJsonElement(
             """{"config":{
-            "defaults":{"providerId":"claude","modelId":"opus","effort":"high","permissionMode":"workspace_write"},
+            "defaults":{"providerId":"claude","modelId":"opus","effort":"high","permissionMode":"full_access"},
             "models":{
                 "opus":{"name":"Opus","efforts":["low","medium","high","max"],"defaultEffort":"high","serviceTiers":[]},
                 "sol":{"name":"Sol","efforts":["low","high","xhigh"],"defaultEffort":"high","serviceTiers":["priority","ultrafast"],
@@ -92,6 +92,15 @@ class ModelPreferencesTest {
             preferences,
         )
         assertEquals(NewSessionStart.DefaultModel, ModelPreferences.parse(values("""{"happy-desktop.model.start":"default"}""")).start)
+    }
+
+    @Test fun `a retired permission mode saved reads as auto`() {
+        for (retired in listOf("read_only", "workspace_write")) {
+            val preferences = ModelPreferences.parse(values("""{"happy-desktop.model.access":"$retired"}"""))
+            assertNull(preferences.access)
+            assertEquals("auto", preferences.startMode(catalog)?.permissionMode)
+        }
+        assertEquals("full_access", ModelPreferences.parse(values("""{"happy-desktop.model.access":"full_access"}""")).access)
     }
 
     @Test fun `a start on Last session writes the model, effort, account and memory`() {

@@ -426,7 +426,7 @@ open class ConversationApi(
             val providerId = defaults["providerId"].str ?: return null
             val modelId = defaults["modelId"].str ?: return null
             val effort = defaults["effort"].str ?: root["models"].obj?.get(modelId).obj?.get("defaultEffort").str ?: "medium"
-            return Mode(providerId, modelId, effort, defaults["serviceTier"].str, defaults["permissionMode"].str ?: "auto")
+            return Mode(providerId, modelId, effort, defaults["serviceTier"].str, HappyAgentPermission.read(defaults["permissionMode"].str))
         }
 
         private fun invalid() = AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)

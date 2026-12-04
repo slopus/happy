@@ -125,7 +125,7 @@ public struct ModelCatalog: Equatable, Sendable {
         self.init(
             defaultProviderId: providerId,
             defaultModelId: modelId,
-            defaultPermissionMode: defaults["permissionMode"]?.stringValue ?? "auto",
+            defaultPermissionMode: HappyAgentPermission.read(defaults["permissionMode"]?.stringValue),
             models: Self.ordered(definitions.keys, by: modelOrder).compactMap { model($0, nil) },
             providers: Self.ordered(providers.keys, by: providerOrder).compactMap { id in
                 guard let provider = providers[id] else { return nil }

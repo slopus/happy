@@ -51,9 +51,26 @@ class ComposerModesTest {
         )
         val modes = ModeOptions.availablePermissionModes("codex", rig(), translate)
         assertEquals(
-            listOf("auto" to "safe-yolo", "workspace_write" to "default", "read_only" to "read-only", "full_access" to "yolo"),
+            listOf("auto" to "safe-yolo", "full_access" to "yolo"),
             modes.map { it.key to it.semanticKind },
         )
+    }
+
+    /** An older computer still lists Read only and Workspace write and may be on one: neither is offered, and it reads as Auto. */
+    @Test
+    fun aRigSessionsRetiredPermissionModesAreNotOfferedAndReadAsAuto() {
+        val retired = buildJsonObject { put("code", "read_only"); put("value", "Read only"); put("kind", "read-only") }
+        val write = buildJsonObject { put("code", "workspace_write"); put("value", "Workspace write"); put("kind", "default") }
+        val metadata = rig {
+            it["operatingModes"] = JsonArray(rigJson["operatingModes"]!!.jsonArray + listOf(write, retired))
+            it["currentOperatingModeCode"] = JsonPrimitive("read_only")
+            it["permissionMode"] = JsonPrimitive("read_only")
+        }
+        assertEquals(listOf("auto", "full_access"), ModeOptions.availablePermissionModes("codex", metadata, translate).map { it.key })
+        assertEquals("auto", ComposerModeResolver.resolve(metadata, ComposerMirror(), null, translate).permissionMode?.key)
+        val picked = ComposerModeResolver.resolve(metadata, ComposerMirror(permissionMode = "workspace_write"), null, translate)
+        assertEquals("auto", picked.permissionMode?.key)
+        assertEquals(listOf("auto", "full_access"), picked.availableModes.map { it.key })
     }
 
     @Test
@@ -155,11 +172,11 @@ class ComposerModesTest {
 
         val picked = ComposerModeResolver.resolve(
             rig(),
-            ComposerMirror(permissionMode = "read_only", modelMode = "claude:shared-model", effortLevel = "max"),
+            ComposerMirror(permissionMode = "full_access", modelMode = "claude:shared-model", effortLevel = "max"),
             null,
             translate,
         )
-        assertEquals("read_only", picked.permissionMode?.key)
+        assertEquals("full_access", picked.permissionMode?.key)
         assertEquals("claude:shared-model", picked.modelMode?.key)
         assertEquals(listOf("low", "high", "max"), picked.availableEffortLevels.map { it.key })
         assertEquals("max", picked.effortLevel?.key)

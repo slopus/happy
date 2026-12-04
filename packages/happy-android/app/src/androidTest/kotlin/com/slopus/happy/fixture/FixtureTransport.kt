@@ -94,13 +94,13 @@ class FixtureTransport {
     companion object {
         const val AGENT = "fx-agent"
 
-        private const val MODE = """{"providerId":"fx","modelId":"fx/model","effort":"medium","serviceTier":null,"permissionMode":"read_only"}"""
+        private const val MODE = """{"providerId":"fx","modelId":"fx/model","effort":"medium","serviceTier":null,"permissionMode":"auto"}"""
 
         private fun bootstrap(pendingQuestionId: String?, mode: String) =
             """{"agent":{"id":"$AGENT","workspaceId":"fx-workspace","status":"idle","title":"Fixture chat","pendingQuestionId":${pendingQuestionId?.let { "\"$it\"" } ?: "null"}},"mode":$mode,"draft":{"value":null,"updatedAt":null},"pending":[]}"""
 
         private const val CONFIG = """{"config":{
-            "defaults":{"providerId":"fx","modelId":"fx/model","permissionMode":"read_only"},
+            "defaults":{"providerId":"fx","modelId":"fx/model","permissionMode":"auto"},
             "models":{"fx/model":{"name":"Fixture model","efforts":["medium"],"defaultEffort":"medium","serviceTiers":[]}},
             "providers":{"fx":{"name":"Fixture","type":"fixture","models":[{"id":"fx/model"}]}}
         }}"""

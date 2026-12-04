@@ -96,8 +96,6 @@
     ],
     "permission_mode": [
       "auto",
-      "workspace_write",
-      "read_only",
       "full_access"
     ],
     "create_error_code": [

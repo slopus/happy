@@ -70,10 +70,6 @@
     <string name="conversation_untitled">Новая задача</string>
     <string name="conversation_permission_auto">Авто</string>
     <string name="conversation_permission_auto_description">Работает в своей папке; всё, что за её пределами, сначала проверяется.</string>
-    <string name="conversation_permission_workspace_write">Запись в рабочей папке</string>
-    <string name="conversation_permission_workspace_write_description">Читает где угодно, пишет только в своей папке.</string>
-    <string name="conversation_permission_read_only">Только чтение</string>
-    <string name="conversation_permission_read_only_description">Читает и отвечает, ничего не меняет.</string>
     <string name="conversation_permission_full_access">Полный доступ</string>
     <string name="conversation_permission_full_access_description">Выполняет что угодно на этом компьютере, не спрашивая.</string>
     <string name="conversation_media_reading">Открытие…</string>

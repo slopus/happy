@@ -135,9 +135,10 @@ final class ModelPickersTests: XCTestCase {
         XCTAssertEqual(ModelPickers.pick(work.key, menus: menus, catalog: catalog)?.providerId, "claude-work")
         let low = options(ModelPickers.effortContent(menus).lines)[0]
         XCTAssertEqual(ModelPickers.pick(low.key, menus: menus, catalog: catalog)?.effort, "low")
-        let readOnly = ModelPickers.permissionMenu(menus).sections[0].options.first { $0.label == "Read only" }!
-        XCTAssertEqual(ModelPickers.pick(readOnly.key, menus: menus, catalog: catalog)?.permissionMode, "read_only")
-        for key in ["benchmarks", "model\tnot-a-pair", "permission\tanything", "nonsense"] {
+        XCTAssertEqual(ModelPickers.permissionMenu(menus).sections[0].options.map(\.label), ["Auto", "Full access"])
+        let full = ModelPickers.permissionMenu(menus).sections[0].options.first { $0.label == "Full access" }!
+        XCTAssertEqual(ModelPickers.pick(full.key, menus: menus, catalog: catalog)?.permissionMode, "full_access")
+        for key in ["benchmarks", "model\tnot-a-pair", "permission\tanything", "permission\tread_only", "permission\tworkspace_write", "nonsense"] {
             XCTAssertNil(ModelPickers.pick(key, menus: menus, catalog: catalog), key)
         }
     }

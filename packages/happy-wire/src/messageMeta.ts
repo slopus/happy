@@ -7,7 +7,7 @@ export const MessageMetaSchema = z.object({
   /** The sending client observed an existing turn blocking this message. */
   queuedWhileBusy: z.boolean().optional(),
   // Native clients may publish their own mode codes (for example Rig's
-  // auto/workspace_write/read_only/full_access), so this stays open-ended.
+  // auto/full_access), so this stays open-ended.
   permissionMode: z.string().optional(),
   model: z.string().nullable().optional(),
   modelProviderId: z.string().optional(),

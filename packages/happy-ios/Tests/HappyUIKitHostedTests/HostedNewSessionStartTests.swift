@@ -337,12 +337,12 @@ final class HostedNewSessionStartTests: XCTestCase {
         XCTAssertEqual(page.shownRow("multilingual-dictation")?.isOn, true)
         try await keep("settings-agents")
 
-        // Default Model, and read only: written to the computer, and the page follows.
-        try await session.engine.updateModelPreferences { $0.start = .defaultModel; $0.permissionMode = "read_only" }
-        try await wait { page.shownRow("agents-start")?.value == "Default Model" && page.shownRow("agents-access")?.value == "Read only" }
+        // Default Model, and full access: written to the computer, and the page follows.
+        try await session.engine.updateModelPreferences { $0.start = .defaultModel; $0.permissionMode = "full_access" }
+        try await wait { page.shownRow("agents-start")?.value == "Default Model" && page.shownRow("agents-access")?.value == "Full access" }
         try await wait {
             let held = await self.computer.settings
-            return held[ModelPreferences.Key.start] == .string("default") && held[ModelPreferences.Key.access] == .string("read_only")
+            return held[ModelPreferences.Key.start] == .string("default") && held[ModelPreferences.Key.access] == .string("full_access")
         }
         XCTAssertEqual(page.shownFooters.prefix(2), [
             "The model and effort chosen below.",
