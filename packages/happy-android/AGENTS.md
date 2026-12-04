@@ -588,9 +588,18 @@ win:
   item goes. A debug build reaches a local bridge with
   `adb shell setprop debug.happy.guest_api http://127.0.0.1:<port>`, never
   from the link. iOS Preview's demo host isn't taken.
-- **QR codes:** every scan is classified (terminal, account, agent
-  connection, or not ours) and routed. A code the screen can't use shows an
-  error; nothing is silently ignored. Scanning works while signed in.
+- **QR codes:** every scanner in the app routes by one table,
+  `ui/connect/ScanRoute.kt` (iOS's `ScanRoute`, Steve: "a global one ...
+  able to scan both cloud and self hosted"): a computer's pairing code
+  pairs, a team or self-hosted server's code signs in to it, a Happy Cloud
+  invite (`https://<web>/join#…`, `happy://cloud/join#…`) opens its invite
+  as the same link from anywhere does (signed in to Happy Cloud first if
+  need be), a Happy CLI terminal or device code is approved where it
+  belongs, and anything else says it isn't a Happy code. Only those last
+  depend on where the scan started (`ConnectKind`). Happy Cloud's own
+  scan and paste go through the app's one Add flow (`LocalAddFlow`). A
+  code the screen can't use shows an error; nothing is silently ignored
+  (`ScanRouteTest`, `ScanRouteTableTest`). Scanning works while signed in.
 
 ## Layout
 

@@ -32,8 +32,8 @@ sealed interface ScanResult {
  * `AccountAdding.otherWays`): a pasted link, restoring a Happy CLI account
  * from its key, the server Happy CLI accounts sign in on, and Get help,
  * which the scanner answers itself ([com.slopus.happy.ui.onboarding.GetHelpAlert]).
- * Happy Cloud isn't one: its ways in are the first screen's button and the
- * account menu's row.
+ * Whatever any scanner reads, a Happy Cloud invite included, goes where
+ * [ScanRoute] sends it.
  */
 enum class ScannerWay { EnterLink, Restore, Server, Help }
 

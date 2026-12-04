@@ -1,0 +1,84 @@
+package com.slopus.happy.ui.connect
+
+import com.slopus.happy.connection.CloudInviteLink
+import com.slopus.happy.connection.ServerInvite
+
+/**
+ * Where a scanned or pasted code goes (iOS's `ScanRoute`): one table for
+ * every scanner in the app, the first screen's, Add's, Settings', Link New
+ * Device's and Happy Cloud's alike. Every code has a route, a wrong one
+ * included: a scan never ends in silence. Only what this flow approves
+ * itself, a Happy CLI account's terminal or device code, depends on where
+ * the scan started ([ConnectKind]).
+ */
+sealed interface ScanRoute {
+    /** This flow's own code: approved here. */
+    data class Approve(val url: String) : ScanRoute
+
+    /** A computer's direct pairing code (`happy://direct?…`): pairing opens. */
+    data class Pair(val code: String) : ScanRoute {
+        override fun toString() = "Pair(…)"
+    }
+
+    /** A team or self-hosted server's code: that server opens, or its sign-in. */
+    data class SignIn(val invite: ServerInvite) : ScanRoute
+
+    /**
+     * A Happy Cloud invite (`https://<web>/join#<token>`, `happy://cloud/join#…`):
+     * its invite opens, signed in to Happy Cloud first if need be, as the
+     * same link from anywhere does; joining then asks the server whether it
+     * lets the member in.
+     */
+    data class CloudInvite(val link: CloudInviteLink) : ScanRoute
+
+    /** Nothing to open: said in words. */
+    data class Problem(val problem: ScanProblem) : ScanRoute
+
+    companion object {
+        /** Where [text], read at [kind]'s way in, goes; [pasted]: typed or pasted rather than scanned. */
+        fun of(text: String, kind: ConnectKind, pasted: Boolean = false): ScanRoute {
+            // First: an invite is at a web address any other code would call not Happy.
+            CloudInviteLink.of(text.trim())?.let { return CloudInvite(it) }
+            return when (val code = HappyCode.classify(text)) {
+                is HappyCode.AgentPairing -> Pair(code.text)
+                is HappyCode.Terminal -> if (kind == ConnectKind.Account) Problem(ScanProblem.TerminalElsewhere) else Approve(code.url)
+                is HappyCode.Account -> when (kind) {
+                    ConnectKind.Account -> Approve(code.url)
+                    ConnectKind.Add -> Problem(ScanProblem.AccountNeedsPhone)
+                    ConnectKind.Terminal -> Problem(ScanProblem.AccountElsewhere)
+                }
+                // A team server is added only from the camera (contract §8), never a pasted link.
+                is HappyCode.Server -> when {
+                    pasted -> Problem(ScanProblem.ServerScanOnly)
+                    else -> ServerInvite.parse(code.text)?.let(::SignIn) ?: Problem(ScanProblem.ServerInvalid)
+                }
+                // Pasted, nothing was scanned: the link is what's wrong.
+                is HappyCode.NotHappy, is HappyCode.UnknownHappy -> Problem(if (pasted) ScanProblem.InvalidUrl else ScanProblem.NotHappy)
+            }
+        }
+    }
+}
+
+/** Why a code opens nothing. */
+enum class ScanProblem {
+    /** No Happy code at all. */
+    NotHappy,
+
+    /** A pasted link of no kind this app knows. */
+    InvalidUrl,
+
+    /** A terminal's code where a device is linked. */
+    TerminalElsewhere,
+
+    /** A new device's code where a terminal is connected. */
+    AccountElsewhere,
+
+    /** A new device's code with no Happy CLI account here to give it. */
+    AccountNeedsPhone,
+
+    /** A server code that isn't well-formed. */
+    ServerInvalid,
+
+    /** A server code pasted: one is taken only from the camera. */
+    ServerScanOnly,
+}

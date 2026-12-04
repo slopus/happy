@@ -59,6 +59,7 @@ import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.Prompt
 import com.slopus.happy.ui.components.PromptModal
 import com.slopus.happy.ui.connect.DeepLinks
+import com.slopus.happy.ui.connect.LocalAddFlow
 import com.slopus.happy.ui.connect.ScanRequest
 import com.slopus.happy.ui.connect.ScanResult
 import com.slopus.happy.ui.connect.rememberQrScanner
@@ -249,19 +250,27 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
     }
     // Back leaves the account for the welcome while signed in, then leaves Happy Cloud.
     BackHandler(enabled = state == CloudAccountState.SignedIn) { signOut() }
-    // Scan or paste an invite: what is read opens its invite over this list, as the link from anywhere does.
+    // Scan or paste: what is read goes where any scanner's would (ScanRoute, through the app's one Add flow):
+    // an invite opens over this list, as the link from anywhere does, and a computer's or a server's code its own flow.
+    val add = LocalAddFlow.current
     val scanner = rememberQrScanner()
     var pastingInvite by rememberSaveable { mutableStateOf(false) }
     var notAnInvite by remember { mutableStateOf(false) }
-    val openInvite = { text: String -> if (!DeepLinks.offerCloudInvite(text.trim())) notAnInvite = true }
+    val openInvite = { text: String ->
+        if (add != null) add.connectWithUrl(text) else if (!DeepLinks.offerCloudInvite(text.trim())) notAnInvite = true
+    }
     CloudScreen(
         onScanInvite = {
-            scope.launch {
-                when (val result = scanner.scan(ScanRequest())) {
-                    is ScanResult.Scanned -> openInvite(result.value)
-                    // No camera to scan with: the link, pasted.
-                    is ScanResult.Failed -> pastingInvite = true
-                    ScanResult.Cancelled, is ScanResult.Chose -> Unit
+            if (add != null) {
+                add.scan(ScanRequest())
+            } else {
+                scope.launch {
+                    when (val result = scanner.scan(ScanRequest())) {
+                        is ScanResult.Scanned -> if (!DeepLinks.offerCloudInvite(result.value.trim())) notAnInvite = true
+                        // No camera to scan with: the link, pasted.
+                        is ScanResult.Failed -> pastingInvite = true
+                        ScanResult.Cancelled, is ScanResult.Chose -> Unit
+                    }
                 }
             }
         },
