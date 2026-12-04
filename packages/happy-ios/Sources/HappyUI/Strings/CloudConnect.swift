@@ -17,6 +17,14 @@ extension Strings {
             ("No lock-in", "Never locked into someone else's compute. Use ours or yours, and source tokens and RAM from anywhere."),
             ("Private open source", "We share every line of Happy Cloud with select customers and security companies to review."),
         ]
+        /// Happy Cloud's slides selling it first (`StartVariant` B and C):
+        /// the first screen's paragraph as two slides, then permissions,
+        /// no lock-in and private open source.
+        static let sellingSlides: [(title: String, body: String)] = [
+            ("Happy Cloud", "Your agents keep working in the cloud, even with your laptop closed."),
+            ("Built for teams", "Collaborate with your team on tasks and documents, and share a feed."),
+            slides[2], slides[3], slides[4],
+        ]
         static let continueAction = "Continue"
         /// Over the sign-in buttons when the account's hour-long sign-in
         /// has ended.

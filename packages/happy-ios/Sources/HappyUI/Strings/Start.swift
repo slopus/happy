@@ -34,6 +34,11 @@ extension Strings {
         /// kept on Self Hosted too.
         public static let cloudNote = "Your agents keep working in the cloud, even with your laptop closed. Collaborate with your team on tasks and documents, and share a feed."
         public static let computerAction = "Pair my computer"
+        /// The plainer words being compared (`StartVariant`): the welcome
+        /// after it does the selling.
+        public static let cloudTellMore = "Tell me more"
+        public static let cloudExplore = "Explore Happy Cloud"
+        public static let cloudBetaTag = "Beta"
         /// Between Start and Scan QR code, faint: either way in will do.
         public static let or = "or"
 

@@ -527,8 +527,11 @@ class CloudFullscreenViewController: UIViewController {
 /// Cloud waitlist, the waitlist is chosen already and it opens on the
 /// sign-in; Back goes back there.
 final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlowScreen, ASWebAuthenticationPresentationContextProviding {
-    /// Desktop's Cloud slides: the Happy Cloud mark in liquid metal, then 🤖, 🔒, ✨, 👐.
-    static let slides = StartGalleryView.cloudSlides
+    /// Desktop's Cloud slides: the Happy Cloud mark in liquid metal, then 🤖, 🔒, ✨, 👐;
+    /// or the selling points first (`StartVariant`).
+    static var slides: [StartGalleryView.Slide] {
+        StartVariant.current.sellsInSlides ? StartGalleryView.cloudSellingSlides : StartGalleryView.cloudSlides
+    }
 
     /// Join waitlist, or the sign-in in its place.
     enum Waitlist {
@@ -2627,7 +2630,7 @@ public enum CloudScreensPreview {
             if screen == "connect" { start.onClose = {} }
             navigation.setViewControllers([start], animated: false)
         case "startWelcome":
-            let chosen = CloudWelcomeViewController(context: context, waitlist: .signIn)
+            let chosen = CloudWelcomeViewController(context: context, waitlist: StartVariant.current.welcomeOpensOn)
             chosen.http = http
             navigation.setViewControllers([StartViewController(context: context, way: .cloud), chosen], animated: false)
         // The waitlist: the welcome as "+" opens it (Close), offered then

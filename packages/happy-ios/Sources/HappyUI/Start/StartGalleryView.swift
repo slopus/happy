@@ -49,6 +49,12 @@ final class StartGalleryView: UIView, UIScrollViewDelegate {
         [Art.cloud, .scene(.robot), .scene(.closedLock), .scene(.sparkles), .scene(.openHands)],
         Strings.CloudConnect.slides
     ).map { Slide(art: $0, title: $1.title, body: $1.body) }
+    /// Happy Cloud's welcome selling it first (`StartVariant` B and C): the
+    /// cloud, 👐 for teams, 🔒, ✨, and 🦉 for those who review its source.
+    static let cloudSellingSlides: [Slide] = zip(
+        [Art.cloud, .scene(.openHands), .scene(.closedLock), .scene(.sparkles), .scene(.owl)],
+        Strings.CloudConnect.sellingSlides
+    ).map { Slide(art: $0, title: $1.title, body: $1.body) }
     /// Their lines run to two or three: longer than the first screen's.
     static let cloudInterval: TimeInterval = 12
 

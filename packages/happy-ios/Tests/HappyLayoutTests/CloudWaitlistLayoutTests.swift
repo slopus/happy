@@ -20,6 +20,8 @@ final class CloudWaitlistLayoutTests: XCTestCase {
         /// Line counts of the first screen's slides and the welcome's.
         let startTitles: [Int], startBodies: [Int]
         let cloudTitles: [Int], cloudBodies: [Int]
+        /// The welcome's slides selling it first (variants B and C).
+        let sellingTitles: [Int], sellingBodies: [Int]
         /// Reserve your team handle's title and line, and You're on the
         /// waitlist's (with an email).
         let reserveLines: (title: Int, body: Int)
@@ -34,10 +36,26 @@ final class CloudWaitlistLayoutTests: XCTestCase {
 
     static let se = Phone(size: CGSize(width: 375, height: 667), safeArea: LayoutInsets(top: 20),
                           startTitles: [2, 1, 1, 2], startBodies: [2, 2, 2, 2], cloudTitles: [1, 1, 2, 1, 1], cloudBodies: [2, 2, 2, 3, 3],
+                          sellingTitles: [1, 1, 2, 1, 1], sellingBodies: [2, 2, 2, 3, 3],
                           reserveLines: (2, 2), waitlistLines: (1, 3))
     static let proMax = Phone(size: CGSize(width: 440, height: 956), safeArea: LayoutInsets(top: 62, bottom: 34),
                               startTitles: [2, 1, 1, 1], startBodies: [2, 1, 2, 1], cloudTitles: [1, 1, 1, 1, 1], cloudBodies: [2, 2, 2, 3, 2],
+                              sellingTitles: [1, 1, 1, 1, 1], sellingBodies: [2, 2, 2, 3, 2],
                               reserveLines: (1, 2), waitlistLines: (1, 3))
+
+    /// The words being compared (`StartVariant`): P sells on the first
+    /// screen with a paragraph over the toggle; A, B and C don't, and B and
+    /// C's welcome opens on the selling points.
+    enum Variant: CaseIterable {
+        case p, a, b, c
+        var hasNote: Bool { self == .p }
+        var sells: Bool { self == .b || self == .c }
+    }
+
+    /// The welcome's slides in `variant`.
+    static func cloudSlides(_ phone: Phone, _ variant: Variant) -> [StartLayout.Slide] {
+        variant.sells ? slides(phone.sellingTitles, phone.sellingBodies) : slides(phone.cloudTitles, phone.cloudBodies)
+    }
 
     /// A slide title's line, a line's, and the quiet notes'.
     static let titleLine: CGFloat = 34, bodyLine: CGFloat = 24, noteLine: CGFloat = 18
@@ -55,10 +73,12 @@ final class CloudWaitlistLayoutTests: XCTestCase {
     /// than the welcome's can be. The paragraph is measured whichever half
     /// of the toggle is chosen (hidden on Self Hosted), so the toggle feeds
     /// the layout nothing and moves nothing.
-    static func home(_ phone: Phone) -> StartLayout {
-        let cloud = slides(phone.cloudTitles, phone.cloudBodies)
-        return StartLayout(size: phone.size, safeArea: phone.safeArea, button: CGSize(width: 260, height: pill), cloud: CGSize(width: 160, height: pill),
-                           separator: CGSize(width: 14, height: 20), note: CGSize(width: phone.column, height: 3 * noteLine),
+    /// Start is measured with the wider of its two labels (every one is
+    /// under the 280 minimum: "Join the Happy Cloud waitlist" is 231 + 48).
+    static func home(_ phone: Phone, _ variant: Variant = .p) -> StartLayout {
+        let cloud = cloudSlides(phone, variant)
+        return StartLayout(size: phone.size, safeArea: phone.safeArea, button: CGSize(width: 279, height: pill), cloud: CGSize(width: 160, height: pill),
+                           separator: CGSize(width: 14, height: 20), note: variant.hasNote ? CGSize(width: phone.column, height: 3 * noteLine) : .zero,
                            slides: slides(phone.startTitles, phone.startBodies), dots: startDots, toggle: 48,
                            galleryAtMost: CloudWelcomeLayout.lowestGallery(size: phone.size, safeArea: phone.safeArea, pill: pill, slides: cloud, dots: cloudDots))
     }
@@ -72,17 +92,17 @@ final class CloudWaitlistLayoutTests: XCTestCase {
 
     /// Happy Cloud's welcome, offering Join waitlist (`offering`) or not:
     /// the sign-in's four pills are laid out either way.
-    static func welcome(_ phone: Phone, offering: Bool) -> CloudWelcomeLayout {
+    static func welcome(_ phone: Phone, offering: Bool, _ variant: Variant = .p) -> CloudWelcomeLayout {
         let pill = CGSize(width: 240, height: pill)
         return CloudWelcomeLayout(size: phone.size, safeArea: phone.safeArea, button: pill, google: pill, secondary: pill, tertiary: pill,
                                   join: offering ? CGSize(width: 150, height: Self.pill) : .zero,
                                   joinNote: offering ? CGSize(width: 280, height: 2 * noteLine) : .zero,
-                                  slides: slides(phone.cloudTitles, phone.cloudBodies), dots: cloudDots, startGallery: home(phone).gallery.minY)
+                                  slides: cloudSlides(phone, variant), dots: cloudDots, startGallery: home(phone, variant).gallery.minY)
     }
 
     /// A waitlist step, its art kept where the first screen's is.
-    static func stage(_ phone: Phone, lines: (title: Int, body: Int), content: CGFloat) -> CloudStageLayout {
-        let start = home(phone)
+    static func stage(_ phone: Phone, lines: (title: Int, body: Int), content: CGFloat, _ variant: Variant = .p) -> CloudStageLayout {
+        let start = home(phone, variant)
         return CloudStageLayout(size: phone.size, safeArea: phone.stageSafeArea, art: start.art.width,
                                 title: .fixed(width: 0, height: CGFloat(lines.title) * titleLine),
                                 body: .fixed(width: 0, height: CGFloat(lines.body) * bodyLine),
@@ -91,9 +111,82 @@ final class CloudWaitlistLayoutTests: XCTestCase {
     }
 
     /// Reserve your team handle: the field and its status line's room.
-    static func reserve(_ phone: Phone) -> CloudStageLayout { stage(phone, lines: phone.reserveLines, content: 58 + 12 + 2 * bodyLine) }
+    static func reserve(_ phone: Phone, _ variant: Variant = .p) -> CloudStageLayout {
+        stage(phone, lines: phone.reserveLines, content: 58 + 12 + 2 * bodyLine, variant)
+    }
     /// You're on the waitlist: the handle's card.
-    static func waitlisted(_ phone: Phone) -> CloudStageLayout { stage(phone, lines: phone.waitlistLines, content: CloudServerRowLayout.Metrics.height) }
+    static func waitlisted(_ phone: Phone, _ variant: Variant = .p) -> CloudStageLayout {
+        stage(phone, lines: phone.waitlistLines, content: CloudServerRowLayout.Metrics.height, variant)
+    }
+
+    // MARK: Every variant
+
+    /// What holds whichever words are shown: the welcome's offer and
+    /// sign-in are laid out alike; the art and title are the same on the
+    /// first screen, the welcome and the waitlist's steps; Start, the
+    /// toggle, "or" and Scan QR code are where main has them and the screen
+    /// is no taller than main's. Without the paragraph (A, B, C) nothing
+    /// else is reserved, and the art and title are main's too, but where
+    /// main's art jumped going to the welcome (the SE): there they are the
+    /// welcome's, as high as it can put its own over its pills.
+    func testEveryVariantKeepsItsGuarantees() {
+        for variant in Variant.allCases {
+            for phone in [Self.se, Self.proMax] {
+                let home = Self.home(phone, variant), main = Self.main(phone)
+                let offer = Self.welcome(phone, offering: true, variant), signIn = Self.welcome(phone, offering: false, variant)
+                let label = "\(variant) on \(phone.size)"
+                XCTAssertEqual(offer.start.gallery, signIn.start.gallery, label)
+                XCTAssertEqual(offer.start.titles, signIn.start.titles, label)
+                XCTAssertEqual(offer.start.dots, signIn.start.dots, label)
+                XCTAssertEqual(offer.button, signIn.button, label)
+                XCTAssertEqual(offer.tertiary, signIn.tertiary, label)
+                XCTAssertEqual(offer.start.contentHeight, signIn.start.contentHeight, label)
+                XCTAssertEqual(offer.join, offer.button, label)
+                let art = home.gallery.minY + home.art.minY, title = home.gallery.minY + home.titles[0].minY
+                XCTAssertEqual(offer.start.gallery.minY + offer.start.art.minY, art, "\(label): the art jumps to the welcome")
+                XCTAssertEqual(offer.start.gallery.minY + offer.start.titles[0].minY, title, "\(label): the title jumps to the welcome")
+                for stage in [Self.reserve(phone, variant), Self.waitlisted(phone, variant)] {
+                    XCTAssertEqual(stage.art.minY, art, "\(label): the art jumps to a waitlist step")
+                    XCTAssertEqual(stage.title.minY, title, "\(label): the title jumps to a waitlist step")
+                }
+                XCTAssertEqual(home.button, main.button, label)
+                XCTAssertEqual(home.toggle, main.toggle, label)
+                XCTAssertEqual(home.separator, main.separator, label)
+                XCTAssertEqual(home.cloud, main.cloud, label)
+                XCTAssertEqual(home.contentHeight, main.contentHeight, "\(label) scrolls more than main")
+                // The welcome scrolls no more than main's did (its own block, unchanged).
+                XCTAssertEqual(offer.start.contentHeight, Self.welcome(phone, offering: false, .a).start.contentHeight, label)
+                guard !variant.hasNote else { continue }
+                XCTAssertEqual(home.note, .zero, label)
+                let lowest = CloudWelcomeLayout.lowestGallery(size: phone.size, safeArea: phone.safeArea, pill: Self.pill,
+                                                              slides: Self.cloudSlides(phone, variant), dots: Self.cloudDots)
+                XCTAssertEqual(home.gallery.minY, min(main.gallery.minY, lowest), label)
+            }
+        }
+    }
+
+    /// A, B and C on both phones: the first screen is main's but for the
+    /// SE's slides, 18.5 higher, where main's welcome already put its own.
+    func testTheVariantsFrames() {
+        for variant in [Variant.a, .b, .c] {
+            let se = Self.home(Self.se, variant), proMax = Self.home(Self.proMax, variant)
+            XCTAssertEqual(se.gallery.minY + se.art.minY, 88)
+            XCTAssertEqual(se.gallery.minY + se.titles[0].minY, 208)
+            XCTAssertEqual(se.toggle, CGRect(x: 47.5, y: 435, width: 280, height: 48))
+            XCTAssertEqual(se.button, CGRect(x: 47.5, y: 499, width: 280, height: 50))
+            XCTAssertEqual(proMax.gallery.minY + proMax.art.minY, 255)
+            XCTAssertEqual(proMax.gallery.minY + proMax.titles[0].minY, 375)
+            XCTAssertEqual(proMax.toggle, CGRect(x: 80, y: 690, width: 280, height: 48))
+            XCTAssertEqual(proMax.button, CGRect(x: 80, y: 754, width: 280, height: 50))
+            let seWelcome = Self.welcome(Self.se, offering: true, variant), proMaxWelcome = Self.welcome(Self.proMax, offering: true, variant)
+            XCTAssertEqual(seWelcome.join, CGRect(x: 47.5, y: 422, width: 280, height: 50))
+            XCTAssertEqual(seWelcome.joinNote, CGRect(x: 47.5, y: 480, width: 280, height: 36))
+            XCTAssertEqual(seWelcome.start.dots.minY + seWelcome.start.gallery.minY, 380)
+            XCTAssertEqual(proMaxWelcome.join, CGRect(x: 80, y: 662, width: 280, height: 50))
+            XCTAssertEqual(proMaxWelcome.joinNote, CGRect(x: 80, y: 720, width: 280, height: 36))
+            XCTAssertEqual(proMaxWelcome.start.dots.minY + proMaxWelcome.start.gallery.minY, 513)
+        }
+    }
 
     // MARK: The welcome: offer and sign-in
 

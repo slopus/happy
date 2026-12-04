@@ -19,7 +19,10 @@ import UIKit
 /// (`InstallDesktopViewController`), with the same ⋯; Join the Happy Cloud
 /// waitlist opens Happy Cloud's welcome with the waitlist already chosen,
 /// its sign-in showing (`CloudScreens.first`), with Happy Cloud's own
-/// slides; Back comes back here. Happy Cloud's quiet paragraph over the
+/// slides; Back comes back here. While the words are compared
+/// (`StartVariant`), Happy Cloud's half may instead say only "Tell me more"
+/// or "Explore Happy Cloud", without the paragraph or its room, and open
+/// the welcome on Join waitlist, which then does the selling. Happy Cloud's quiet paragraph over the
 /// toggle keeps its room on Self Hosted too, so the toggle moves nothing,
 /// and takes it from over the toggle, so Start stays where it was; the
 /// slides sit no lower than the welcome's can (`StartLayout.galleryAtMost`),
@@ -61,8 +64,11 @@ final class StartViewController: UIViewController {
     private let gallery = StartGalleryView(slides: StartGalleryView.startSlides)
     private let toggle = ConnectToggle(titles: [Strings.Start.toggleSelfHosted, Strings.Start.toggleCloud],
                                        identifiers: ["start-toggle-self-hosted", "start-toggle-cloud"],
-                                       tags: [nil, Strings.Start.cloudTag])
+                                       tags: [nil, StartVariant.current.cloudTag])
     private let start = RoundButton(title: Strings.Start.computerAction)
+    /// Start with each half's words, measured and never shown: Start is as
+    /// wide as the wider, whichever is chosen, so the toggle moves nothing.
+    private let starts = StartViewController.startMeasures()
     /// Over the toggle, quiet: what Happy Cloud gives, shown while it is chosen.
     private let note = StartViewController.noteLabel()
     /// Happy Cloud's welcome, measured and never shown: the slides sit no
@@ -120,6 +126,7 @@ final class StartViewController: UIViewController {
         scroll.addSubview(start)
         note.accessibilityIdentifier = "start-note"
         scroll.addSubview(note)
+        Self.installHidden(starts, in: view)
         welcome.install(in: view)
         or.string = Strings.Start.or
         or.accessibilityIdentifier = "start-or"
@@ -149,7 +156,7 @@ final class StartViewController: UIViewController {
         view.addSubview(close)
         toggle.choose(way.rawValue, animated: false)
         start.title = title(for: way)
-        note.isHidden = way != .cloud
+        note.isHidden = way != .cloud || !StartVariant.current.hasNote
     }
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
@@ -182,7 +189,7 @@ final class StartViewController: UIViewController {
         super.viewDidLayoutSubviews()
         let bounds = view.bounds
         let safeArea = LayoutInsets(view.safeAreaInsets)
-        let layout = Self.layout(size: bounds.size, safeArea: safeArea, start: start, scan: scan, or: or, note: note, toggle: toggle,
+        let layout = Self.layout(size: bounds.size, safeArea: safeArea, starts: starts, scan: scan, or: or, note: note, toggle: toggle,
                                  slides: gallery.slides, dots: gallery.dotsSize, welcome: welcome)
         scroll.frame = bounds
         scroll.contentSize = CGSize(width: bounds.width, height: view.safeAreaInsets.top + layout.contentHeight + view.safeAreaInsets.bottom)
@@ -197,14 +204,32 @@ final class StartViewController: UIViewController {
         close.frame = layout.close
     }
 
-    private static func layout(size: CGSize, safeArea: LayoutInsets, start: RoundButton, scan: RoundButton, or: StyledLabel, note: StyledLabel,
+    private static func layout(size: CGSize, safeArea: LayoutInsets, starts: [RoundButton], scan: RoundButton, or: StyledLabel, note: StyledLabel,
                                toggle: ConnectToggle, slides: [StartLayout.Slide], dots: CGSize, welcome: CloudWelcomeViewController.Measure) -> StartLayout {
-        StartLayout(size: size, safeArea: safeArea, button: start.layout(width: StartLayout.Metrics.buttonMinWidth).size,
+        let sizes = starts.map { $0.layout(width: StartLayout.Metrics.buttonMinWidth).size }
+        return StartLayout(size: size, safeArea: safeArea,
+                    button: CGSize(width: sizes.map(\.width).max() ?? 0, height: sizes.map(\.height).max() ?? 0),
                     cloud: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
                     separator: or.measurable.size(fitting: .greatestFiniteMagnitude),
-                    note: note.measurable.size(fitting: StartLayout.column(width: size.width - safeArea.horizontal)),
+                    note: StartVariant.current.hasNote ? note.measurable.size(fitting: StartLayout.column(width: size.width - safeArea.horizontal)) : .zero,
                     slides: slides, dots: dots, toggle: toggle.sizeThatFits(.zero).height,
                     galleryAtMost: welcome.lowestGallery(size: size, safeArea: safeArea))
+    }
+
+    /// Start with each half's words, for measuring.
+    static func startMeasures() -> [RoundButton] {
+        [RoundButton(title: Strings.Start.computerAction), RoundButton(title: StartVariant.current.cloudAction)]
+    }
+
+    /// Pieces measured and never shown: in the view, so they measure at the
+    /// person's text size.
+    static func installHidden(_ pieces: [UIView], in view: UIView) {
+        for piece in pieces {
+            piece.isHidden = true
+            piece.isAccessibilityElement = false
+            piece.accessibilityElementsHidden = true
+            view.addSubview(piece)
+        }
     }
 
     /// Happy Cloud's quiet paragraph over the toggle, wrapping to the column.
@@ -222,8 +247,8 @@ final class StartViewController: UIViewController {
     final class Reference {
         private let slides = StartGalleryView.Measure()
         private let toggle = ConnectToggle(titles: [Strings.Start.toggleSelfHosted, Strings.Start.toggleCloud], identifiers: ["", ""],
-                                           tags: [nil, Strings.Start.cloudTag])
-        private let start = RoundButton(title: Strings.Start.cloudAction)
+                                           tags: [nil, StartVariant.current.cloudTag])
+        private let starts = StartViewController.startMeasures()
         private let scan = RoundButton(title: Strings.Onboarding.scanButton)
         private let or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
         private let note = StartViewController.noteLabel()
@@ -232,18 +257,13 @@ final class StartViewController: UIViewController {
         init() { or.string = Strings.Start.or }
 
         func install(in view: UIView) {
-            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) + [toggle, start, scan, or, note] as [UIView] {
-                piece.isHidden = true
-                piece.isAccessibilityElement = false
-                piece.accessibilityElementsHidden = true
-                view.addSubview(piece)
-            }
+            StartViewController.installHidden(slides.labels.flatMap { [$0.title, $0.body] } + [toggle, scan, or, note] + starts, in: view)
             welcome.install(in: view)
         }
 
         /// The first screen's layout in a window this big.
         func layout(size: CGSize, safeArea: LayoutInsets) -> StartLayout {
-            StartViewController.layout(size: size, safeArea: safeArea, start: start, scan: scan, or: or, note: note, toggle: toggle,
+            StartViewController.layout(size: size, safeArea: safeArea, starts: starts, scan: scan, or: or, note: note, toggle: toggle,
                                        slides: slides.slides, dots: slides.dotsSize, welcome: welcome)
         }
 
@@ -260,7 +280,7 @@ final class StartViewController: UIViewController {
     }
 
     private func title(for way: Way) -> String {
-        way == .cloud ? Strings.Start.cloudAction : Strings.Start.computerAction
+        way == .cloud ? StartVariant.current.cloudAction : Strings.Start.computerAction
     }
 
     /// The toggle chose `way`: Start's words, the quiet paragraph over the
@@ -271,16 +291,17 @@ final class StartViewController: UIViewController {
         start.title = title(for: way)
         let duration = UIAccessibility.isReduceMotionEnabled ? 0 : 0.2
         UIView.transition(with: note, duration: duration, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-            self.note.isHidden = way != .cloud
+            self.note.isHidden = way != .cloud || !StartVariant.current.hasNote
         }
         view.setNeedsLayout()
     }
 
-    /// The chosen way's next step: Happy Cloud's welcome with the waitlist
-    /// chosen, its sign-in showing, or getting Happy for the computer,
-    /// then its code.
+    /// The chosen way's next step: Happy Cloud's welcome, on its sign-in
+    /// where this screen sold it (`StartVariant`), else on Join waitlist;
+    /// or getting Happy for the computer, then its code.
     private func next() {
-        let next: UIViewController = way == .cloud ? CloudScreens.first(context: context, waitlist: .signIn) : InstallDesktopViewController(context: context)
+        let next: UIViewController = way == .cloud ? CloudScreens.first(context: context, waitlist: StartVariant.current.welcomeOpensOn)
+            : InstallDesktopViewController(context: context)
         navigationController?.pushViewController(next, animated: true)
     }
 
