@@ -143,6 +143,7 @@ final class PushNotifications: NSObject {
         switch tap {
         case .session(let sessionId): coordinator.openSession(fromNotification: sessionId)
         case .agent(let push): coordinator.openAgent(fromNotification: push)
+        case .channel(let target): coordinator.openChannel(fromNotification: target)
         case .nothing: break
         }
     }
@@ -204,12 +205,13 @@ final class PushNotifications: NSObject {
 
     nonisolated static func tap(_ response: UNNotificationResponse) -> Tap {
         let request = response.notification.request
-        let data = NotificationRouting.data(userInfo: request.content.userInfo, isRemote: request.trigger is UNPushNotificationTrigger)
+        let info = request.content.userInfo
+        let data = NotificationRouting.data(userInfo: info, isRemote: request.trigger is UNPushNotificationTrigger)
         return Tap(
             identifier: request.identifier,
             delivered: response.notification.date,
             isDefaultAction: response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-            opens: NotificationRouting.tap(fromData: data)
+            opens: NotificationRouting.messagingTarget(userInfo: info).map(NotificationTap.channel) ?? NotificationRouting.tap(fromData: data)
         )
     }
 

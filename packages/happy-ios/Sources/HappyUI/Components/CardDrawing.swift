@@ -150,6 +150,18 @@ struct CardDrawing: Drawing, Equatable {
         case bars([Double?], CGRect, gap: CGFloat)
         /// A rounded track filled to `percent`, coloured by its level.
         case meter(Double?, CGRect)
+        /// Wrapped text with some of its words inked and lit (a message's
+        /// mentions); laid out as `.text` measures it.
+        case highlighted(String, CardFont, ColorToken, CGRect, [Highlight])
+    }
+
+    /// Words of a `.highlighted` text, by UTF-16 range, in their own ink
+    /// on a fill.
+    struct Highlight: Equatable, Sendable {
+        var location: Int
+        var length: Int
+        var ink: ColorToken
+        var fill: ColorToken
     }
 
     /// One line of a chart: values from 0 to 1, oldest first, nil where
@@ -246,6 +258,13 @@ struct CardDrawing: Drawing, Equatable {
                     context.addPath(UIBezierPath(roundedRect: CGRect(x: x, y: frame.maxY - height, width: width, height: height), cornerRadius: radius).cgPath)
                     context.fillPath()
                 }
+            case .highlighted(let value, let font, let color, let frame, let highlights):
+                let text = NSMutableAttributedString(string: value, attributes: CardText.attributes(font, color: resolved(color), wraps: true))
+                for highlight in highlights where highlight.location >= 0 && highlight.location + highlight.length <= text.length {
+                    let range = NSRange(location: highlight.location, length: highlight.length)
+                    text.addAttributes([.foregroundColor: resolved(highlight.ink), .backgroundColor: resolved(highlight.fill)], range: range)
+                }
+                text.draw(with: frame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
             case .meter(let percent, let frame):
                 let radius = frame.height / 2
                 context.setFillColor(resolved(Palette.monitorTrack).cgColor)

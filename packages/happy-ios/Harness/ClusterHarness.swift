@@ -39,6 +39,52 @@ private struct ClusterNoSocket: WebSocketConnector {
 /// what it lists, as the server's do. `manager: false` refuses the
 /// installations, as the server does a member without `mcp.manage`.
 actor ClusterServer: AgentTransport {
+    private let servesMessaging = ProcessInfo.processInfo.arguments.contains("-messaging")
+
+    /// Read fixtures for `-cluster -messaging`: a counted mention, a dot
+    /// on a private channel, and a DM. No remote account or API calls.
+    private func messagingPreview(_ path: String) -> String? {
+        let root = "/v0/messaging"
+        let general = MessagingWire.Channel(id: "general", kind: .channel, name: "general", topic: "Team updates and launch notes",
+            visibility: .public, createdBy: "steve", lastSeq: 3, memberCount: 3, version: "preview")
+        let design = MessagingWire.Channel(id: "design", kind: .channel, name: "design", visibility: .private, createdBy: "steve", memberCount: 2, version: "preview")
+        let direct = MessagingWire.Channel(id: "olga", kind: .dm, name: nil, visibility: .private, dmUserIds: ["olga", "steve"], createdBy: "steve", memberCount: 2, version: "preview")
+        let bakery = MessagingWire.Channel(id: "bakery", kind: .channel, name: "bakery", topic: "What should we bake next?", visibility: .public, createdBy: "sam", memberCount: 1, version: "preview")
+        let items: [MessagingWire.JoinedChannel] = [
+            .init(channel: general, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 1, lastSeq: 3, unread: 2, mentions: 1)),
+            .init(channel: design, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 0, lastSeq: 0, markedUnread: true)),
+            .init(channel: direct, membership: .init(notify: .all), read: .init(readSeq: 0, lastSeq: 0)),
+        ]
+        func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
+        switch path {
+        case "/v0/members":
+            return #"{"members":[{"accountId":"steve","userId":"steve","name":"Steve"},{"accountId":"olga","userId":"olga","name":"Olga"},{"accountId":"sam","userId":"sam","name":"Sam"}]}"#
+        case root + "/channels":
+            return #"{"channels":\#(json(items)),"cursor":"cursor-1"}"#
+        case root + "/channels/browse":
+            return #"{"channels":\#(json([bakery]))}"#
+        default:
+            guard path.hasPrefix(root + "/channels/") else { return nil }
+            let parts = path.split(separator: "/")
+            guard parts.count >= 4, let item = items.first(where: { $0.id == parts[3] }) else { return nil }
+            if parts.count == 4 { return json(item) }
+            if parts[4] == "members" {
+                let members = (item.id == "general" ? ["steve", "olga", "sam"] : ["steve", "olga"])
+                    .map { MessagingWire.Member(userId: $0, role: $0 == "steve" ? .admin : .member) }
+                return #"{"members":\#(json(members))}"#
+            }
+            if parts[4].hasPrefix("messages?") {
+                let messages: [MessagingWire.Message] = item.id == "general" ? [
+                    .init(id: "msgone", channelId: item.id, seq: 1, authorUserId: "steve", text: "I’ve started a checklist for Friday’s launch.", createdAt: 1_796_413_500_000, version: "preview"),
+                    .init(id: "msgtwo", channelId: item.id, seq: 2, authorUserId: "olga", text: "Thanks! @Steve, can you review the final screenshots?", mentions: ["steve"], createdAt: 1_796_414_100_000, version: "preview"),
+                    .init(id: "msgthree", channelId: item.id, seq: 3, authorUserId: "olga", text: "I’ll take care of the release notes.", createdAt: 1_796_414_120_000, version: "preview"),
+                ] : []
+                return #"{"messages":\#(json(messages)),"nextBeforeSeq":null,"nextAfterSeq":null,"cursor":"cursor-1"}"#
+            }
+            return nil
+        }
+    }
+
     static let bootstrap = #"""
     {"cursor":"cursor-1","profile":{"userId":"steve","name":"Steve","photo":null},"userSettings":[],
      "projects":[],"workspaces":[],
@@ -243,6 +289,7 @@ actor ClusterServer: AgentTransport {
         func ok(_ text: String, status: Int = 200) -> HTTP1Response { HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(text.utf8)) }
         func refuse(_ status: Int, _ code: String, _ error: String) -> HTTP1Response { ok(#"{"code":"\#(code)","error":"\#(error)"}"#, status: status) }
         let sent = body.flatMap { try? JSONValue.decode($0) }
+        if servesMessaging, method == "GET", let preview = messagingPreview(path) { return ok(preview) }
         let installation = path.hasPrefix("/v0/plugins/installations/") ? path.dropFirst("/v0/plugins/installations/".count).split(separator: "/").map(String.init) : []
         if servesPipelines, let answer = pipelines.answer(method, path) {
             publish(answer.events)
@@ -298,7 +345,8 @@ actor ClusterServer: AgentTransport {
         case ("GET", "/v0/permissions"):
             let catalog = (["content.write", "bots.manage", "mcp.manage", "config.manage", "providers.manage", "providers.own"] + (production ? [] : ["policy.edit"]))
                 .map { #"{"id":"\#($0)","description":""}"# }.joined(separator: ",")
-            let granted = manager ? #""content.write","bots.manage","mcp.manage","config.manage","providers.manage","providers.own"\#(production ? "" : #","policy.edit""#)"# : #""content.write","providers.own""#
+            var granted = manager ? #""content.write","bots.manage","mcp.manage","config.manage","providers.manage","providers.own"\#(production ? "" : #","policy.edit""#)"# : #""content.write","providers.own""#
+            if servesMessaging { granted += #","messaging.channels.create""# }
             return ok(#"{"role":"\#(manager ? "owner" : "member")","granted":[\#(granted)],"permissions":[\#(catalog)]}"#)
         case ("GET", "/v0/surfaces"):
             // A Files vault; beside it the flagged Policy vault while it is
