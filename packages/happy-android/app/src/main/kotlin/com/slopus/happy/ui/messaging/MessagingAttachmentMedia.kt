@@ -186,7 +186,7 @@ private fun MessagingThumbnail(item: MessagingMediaItem, media: MessagingMediaAc
         RemoteImage(bytes, file.name, Modifier.matchParentSize(), contentScale = ContentScale.Crop, placeholder = hash, cacheKey = "${item.key}:thumb:${variant?.digest.orEmpty()}")
         if (file.kind == MessagingFileKind.Video) {
             Box(Modifier.size(42.dp).background(Color.Black.copy(alpha = .58f), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(MaterialSymbols.PlayArrow, 20.dp, Color.White)
+                androidx.compose.material3.Icon(MaterialSymbols.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp), tint = Color.White)
             }
             file.durationMs?.let { duration ->
                 Text(formatDuration(duration / 1000.0), color = Color.White, style = ChannelSpec.quiet,
