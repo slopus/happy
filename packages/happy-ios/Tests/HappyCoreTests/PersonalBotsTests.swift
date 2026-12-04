@@ -3,14 +3,12 @@ import HappyWire
 import XCTest
 @testable import HappyCore
 
-/// A Happy Cloud server's bots carry a `kind`: the shared one, which only
-/// owners receive, closes home's first group, after Activity, Artifacts
-/// and the rest, as desktop orders it;
-/// personal ones stay among the bots, each opening the reader's own
-/// conversation. Where a bot goes is its kind's alone, never `isAdmin`
-/// or `systemKey`, and a daemon's bots, which carry no kind, are listed
-/// as they always were.
-final class BotKindTests: XCTestCase {
+/// A Happy Cloud server's bots are all personal: each a definition every
+/// member talks to in a conversation of their own, the Chief of Staff
+/// among them. They are listed together, after home's first group, in the
+/// server's order, whoever reads them; a daemon's bots, which carry no
+/// kind, are listed as they always were.
+final class PersonalBotsTests: XCTestCase {
     // MARK: Decoding
 
     func testABotDecodesItsKindEditabilityInstructionsAndRevision() throws {
@@ -21,7 +19,6 @@ final class BotKindTests: XCTestCase {
         """#
         let bot = try JSONDecoder().decode(AgentWire.Bot.self, from: Data(json.utf8))
         XCTAssertEqual(bot.kind, "personal")
-        XCTAssertEqual(bot.botKind, .personal)
         XCTAssertEqual(bot.isAdmin, false)
         XCTAssertEqual(bot.editable, true)
         XCTAssertEqual(bot.instructions, "Ship on Fridays.")
@@ -35,18 +32,16 @@ final class BotKindTests: XCTestCase {
         let json = #"{"id":"research","name":"Research","status":"active","agent":{"id":"a","workspaceId":"w","status":"idle"}}"#
         let bot = try JSONDecoder().decode(AgentWire.Bot.self, from: Data(json.utf8))
         XCTAssertNil(bot.kind)
-        XCTAssertNil(bot.botKind)
         XCTAssertNil(bot.editable)
         XCTAssertNil(bot.instructions)
         XCTAssertNil(bot.revision)
     }
 
-    /// A field this build can't read is none, never a lost bot; a kind it
-    /// doesn't know is drawn as a personal one.
-    func testFieldsItCantReadAreNoneAndAnUnknownKindIsPersonal() throws {
+    /// A field this build can't read is none, never a lost bot.
+    func testFieldsItCantReadAreNone() throws {
         let json = #"{"id":"b","name":"B","kind":"team","editable":"yes","instructions":7,"revision":"3","isAdmin":"no"}"#
         let bot = try JSONDecoder().decode(AgentWire.Bot.self, from: Data(json.utf8))
-        XCTAssertEqual(bot.botKind, .personal)
+        XCTAssertEqual(bot.kind, "team")
         XCTAssertNil(bot.editable)
         XCTAssertNil(bot.instructions)
         XCTAssertNil(bot.revision)
@@ -58,17 +53,7 @@ final class BotKindTests: XCTestCase {
         XCTAssertNil(desktop.bots?.first?.editable)
     }
 
-    /// Any kind may be admin or not: both pairs the server may send decode.
-    func testKindAndAdminAreIndependent() throws {
-        for (kind, admin) in [("shared", true), ("shared", false), ("personal", true), ("personal", false)] {
-            let json = #"{"id":"b","name":"B","kind":"\#(kind)","isAdmin":\#(admin)}"#
-            let bot = try JSONDecoder().decode(AgentWire.Bot.self, from: Data(json.utf8))
-            XCTAssertEqual(bot.kind, kind)
-            XCTAssertEqual(bot.isAdmin, admin)
-        }
-    }
-
-    // MARK: Sectioning
+    // MARK: Listing
 
     private static func bootstrap(bots: String) -> String {
         #"""
@@ -79,7 +64,7 @@ final class BotKindTests: XCTestCase {
         """#
     }
 
-    private static let chief = #"{"id":"cos","name":"Chief of Staff","systemKey":"chief_of_staff","isAdmin":true,"kind":"shared","editable":false,"status":"active","agent":{"id":"cos-agent","workspaceId":"cw","status":"idle","subtasks":[{"id":"cos-sub","workspaceId":"cw","parentAgentId":"cos-agent","title":"Hiring","status":"idle"}]}}"#
+    private static let chief = #"{"id":"cos","name":"Chief of Staff","systemKey":"chief_of_staff","isAdmin":true,"kind":"personal","editable":false,"status":"active","agent":{"id":"cos-mine","workspaceId":"cw","status":"idle","subtasks":[{"id":"cos-sub","workspaceId":"cw","parentAgentId":"cos-mine","title":"Hiring","status":"idle"}]}}"#
     private static let helper = #"{"id":"helper","name":"Release helper","isAdmin":false,"kind":"personal","editable":true,"revision":2,"status":"active","agent":{"id":"helper-mine","workspaceId":"hw","status":"idle"}}"#
     private static let notes = #"{"id":"notes","name":"Notes","isAdmin":false,"kind":"personal","editable":false,"status":"active","agent":{"id":"notes-mine","workspaceId":"nw","status":"idle"}}"#
 
@@ -88,75 +73,59 @@ final class BotKindTests: XCTestCase {
         return SidebarRows.make(desktop, settings: settings, feed: .init(unread: 0))
     }
 
-    /// An owner: the shared bot (and its subtask) closes the first group,
-    /// after Activity and Artifacts; the personal bots are the bots.
-    func testAnOwnerSeesTheSharedBotInTheMainGroup() throws {
+    /// The Chief of Staff (and its subtask) is a bot like the others, each
+    /// opening the reader's own conversation; it alone is nobody's to edit
+    /// or archive.
+    func testTheChiefOfStaffIsListedAmongTheBots() throws {
         let rows = try rows([Self.chief, Self.helper, Self.notes].joined(separator: ","))
         XCTAssertEqual(rows.map(\.id), [
-            "direct:feed", "direct:artifacts", "bot:cos", "session:cos-sub",
-            "direct:bots", "bot:helper", "bot:notes",
+            "direct:feed", "direct:artifacts",
+            "direct:bots", "bot:cos", "session:cos-sub", "bot:helper", "bot:notes",
             "direct:tasks", "task:t1",
             "direct:projects",
         ])
-        let shared = try XCTUnwrap(rows.first { $0.id == "bot:cos" })
-        XCTAssertTrue(shared.sharedBot)
-        XCTAssertFalse(shared.editable)
-        XCTAssertEqual(shared.agentId, "cos-agent")
-        XCTAssertEqual(shared.targetKind, "bot")
-        XCTAssertEqual(shared.targetId, "cos")
-        XCTAssertFalse(SidebarReorder.movable(shared), "the shared bot moved among the bots")
+        let chief = try XCTUnwrap(rows.first { $0.id == "bot:cos" })
+        XCTAssertTrue(chief.isHappy)
+        XCTAssertFalse(chief.editable)
+        XCTAssertFalse(chief.canArchive)
+        XCTAssertEqual(chief.agentId, "cos-mine")
+        XCTAssertEqual(chief.targetKind, "bot")
+        XCTAssertEqual(chief.targetId, "cos")
+        XCTAssertTrue(SidebarReorder.movable(chief))
         let helper = try XCTUnwrap(rows.first { $0.id == "bot:helper" })
-        XCTAssertFalse(helper.sharedBot)
         XCTAssertTrue(helper.editable)
         XCTAssertEqual(helper.agentId, "helper-mine")
-        XCTAssertTrue(SidebarReorder.movable(helper))
         XCTAssertFalse(try XCTUnwrap(rows.first { $0.id == "bot:notes" }).editable)
         // The bots move among themselves only.
-        XCTAssertEqual(SidebarReorder.family(rows, at: rows.firstIndex { $0.id == "bot:helper" }!)?.count, 2)
+        XCTAssertEqual(SidebarReorder.family(rows, at: rows.firstIndex { $0.id == "bot:helper" }!)?.count, 3)
     }
 
-    /// A member is never sent the shared bot: the first group is Activity,
-    /// and Artifacts, and the personal bots open their own conversations.
-    func testAMemberSeesOnlyPersonalBots() throws {
-        let rows = try rows([Self.helper, Self.notes].joined(separator: ","))
-        XCTAssertEqual(Array(rows.map(\.id).prefix(3)), ["direct:feed", "direct:artifacts", "direct:bots"])
-        XCTAssertEqual(rows.filter { $0.targetKind == "bot" }.map(\.agentId), ["helper-mine", "notes-mine"])
-        XCTAssertFalse(rows.contains { $0.sharedBot })
+    /// An older server's `shared` bot is listed with the others too: nothing
+    /// is placed by kind any more.
+    func testASharedBotFromAnOlderServerIsListedWithTheBots() throws {
+        let shared = #"{"id":"desk","name":"Front desk","isAdmin":false,"kind":"shared","status":"active","agent":{"id":"desk-agent","workspaceId":"d","status":"idle"}}"#
+        let rows = try rows([shared, Self.helper].joined(separator: ","))
+        XCTAssertEqual(Array(rows.map(\.id).prefix(5)), ["direct:feed", "direct:artifacts", "direct:bots", "bot:desk", "bot:helper"])
     }
 
-    /// Placed by kind, never by `isAdmin` or `systemKey`: a shared bot that
-    /// isn't admin closes the first group; an admin personal one stays a bot.
-    func testPlacementGoesByKindAlone() throws {
-        let sharedPlain = #"{"id":"desk","name":"Front desk","isAdmin":false,"kind":"shared","status":"active","agent":{"id":"desk-agent","workspaceId":"d","status":"idle"}}"#
-        let personalAdmin = #"{"id":"ops","name":"Ops","isAdmin":true,"systemKey":"chief_of_staff","kind":"personal","editable":true,"status":"active","agent":{"id":"ops-mine","workspaceId":"o","status":"idle"}}"#
-        let rows = try rows([sharedPlain, personalAdmin].joined(separator: ","))
-        let bots = try XCTUnwrap(rows.firstIndex { $0.id == "direct:bots" })
-        XCTAssertEqual(rows[bots - 1].id, "bot:desk")
-        XCTAssertTrue(rows[bots - 1].sharedBot)
-        XCTAssertEqual(rows[bots + 1].id, "bot:ops")
-        XCTAssertTrue(rows[bots + 1].editable)
-    }
-
-    /// A shared bot is a destination of its own: a setting desktop hid
-    /// bots with doesn't take it away. A personal one hides as before.
-    func testHidingTakesOnlyPersonalBots() throws {
+    /// A setting desktop hid a bot with takes it away, the Chief of Staff's too.
+    func testHidingTakesAnyBot() throws {
         let hidden: [String: JSONValue] = [
             "happy-desktop.bot.cos": .object(["hidden": .bool(true)]),
             "happy-desktop.bot.helper": .object(["hidden": .bool(true)]),
         ]
-        let rows = try rows([Self.chief, Self.helper].joined(separator: ","), settings: hidden)
-        XCTAssertTrue(rows.contains { $0.id == "bot:cos" })
-        XCTAssertFalse(rows.contains { $0.id == "bot:helper" })
+        let rows = try rows([Self.chief, Self.helper, Self.notes].joined(separator: ","), settings: hidden)
+        XCTAssertEqual(rows.filter { $0.targetKind == "bot" }.map(\.id), ["bot:notes"])
     }
 
     /// A daemon's bots carry no kind: listed after the separator, as they
-    /// always were, the Chief of Staff among them; none is shared or editable.
+    /// always were, the Chief of Staff among them; none is editable.
     func testADaemonsBotsAreListedAsBefore() throws {
         let legacyChief = #"{"id":"cos","name":"Happy","systemKey":"chief_of_staff","status":"active","agent":{"id":"cos-agent","workspaceId":"cw","status":"idle"}}"#
         let legacy = #"{"id":"research","name":"Research","status":"active","agent":{"id":"research-agent","workspaceId":"r","status":"idle"}}"#
         let rows = try rows([legacyChief, legacy].joined(separator: ","))
         XCTAssertEqual(Array(rows.map(\.id).prefix(5)), ["direct:feed", "direct:artifacts", "direct:bots", "bot:cos", "bot:research"])
-        XCTAssertFalse(rows.contains { $0.sharedBot || $0.editable })
+        XCTAssertFalse(rows.contains { $0.editable })
         XCTAssertTrue(try XCTUnwrap(rows.first { $0.id == "bot:cos" }).isHappy)
     }
 }

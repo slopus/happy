@@ -47,15 +47,15 @@ actor ClusterServer: AgentTransport {
      "taskMemberships":[{"taskId":"t1"}],"surfaces":[]}
     """#
 
-    /// Bots as a server with bot kinds sends them (`-botkinds`): to an
-    /// owner the shared Chief of Staff and two personal bots, one they may
-    /// edit; to a member (`-member`) the personal ones alone, neither editable.
+    /// Bots as a server with bot kinds sends them (`-botkinds`): the Chief
+    /// of Staff, every member's own and nobody's to edit, and two more, one
+    /// an owner may edit; to a member (`-member`) neither is editable.
     /// It keeps a Feed too, so home's first group is drawn whole.
     var botsBootstrap: String {
-        let chief = #"{"id":"cos","name":"Chief of Staff","systemKey":"chief_of_staff","isAdmin":true,"kind":"shared","editable":false,"status":"active","agent":{"id":"cos-agent","workspaceId":"cos-w","status":"idle"}}"#
+        let chief = #"{"id":"cos","name":"Chief of Staff","systemKey":"chief_of_staff","isAdmin":true,"kind":"personal","editable":false,"status":"active","agent":{"id":"cos-\#(manager ? "steve" : "olga")","workspaceId":"cos-w","status":"idle"}}"#
         let helper = #"{"id":"helper","name":"\#(helperName)","isAdmin":false,"kind":"personal","editable":\#(manager),"revision":\#(helperVersion),"status":"active","avatar":null,"agent":{"id":"helper-\#(manager ? "steve" : "olga")","workspaceId":"helper-w","status":"idle"}}"#
         let notes = #"{"id":"notes","name":"Meeting notes","isAdmin":false,"kind":"personal","editable":false,"revision":1,"status":"active","agent":{"id":"notes-\#(manager ? "steve" : "olga")","workspaceId":"notes-w","status":"idle"}}"#
-        let bots = (manager ? [chief, helper, notes] : [helper, notes]).joined(separator: ",")
+        let bots = [chief, helper, notes].joined(separator: ",")
         return #"""
         {"cursor":"cursor-1","profile":{"userId":"steve","name":"Steve","photo":null},"userSettings":[],
          "projects":[],"workspaces":[],"bots":[\#(bots)],

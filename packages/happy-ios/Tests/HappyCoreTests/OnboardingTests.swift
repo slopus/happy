@@ -119,8 +119,12 @@ final class OnboardingTests: XCTestCase {
         } catch let refusal as OnboardingIncomplete {
             XCTAssertEqual(refusal.blocking, ["adminBot"])
         }
-        await server.answer("POST /v0/onboarding/complete", 200, #"{"completed":true}"#)
-        try await client.completeOnboarding()
+        await server.answer("POST /v0/onboarding/complete", 200, #"{"completed":true,"landOn":"home"}"#)
+        let home = try await client.completeOnboarding()
+        XCTAssertNil(home, "a server that names no conversation lands on home")
+        await server.answer("POST /v0/onboarding/complete", 200, #"{"completed":true,"landOn":"chief","landingAgentId":"cos-mine"}"#)
+        let chief = try await client.completeOnboarding()
+        XCTAssertEqual(chief, "cos-mine", "everyone lands in their own Chief of Staff")
     }
 
     /// Legacy: a server from before gates (happy-cluster's route as deployed)

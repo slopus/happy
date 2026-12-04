@@ -323,13 +323,17 @@ extension AgentClient {
 
     /// Finishes onboarding, skipping every optional gate still open that the
     /// person can complete. Throws `OnboardingIncomplete` while a gate blocks.
-    public func completeOnboarding() async throws {
+    /// Answers the conversation the person lands in (`landingAgentId`):
+    /// their own Chief of Staff; nil for home.
+    @discardableResult
+    public func completeOnboarding() async throws -> String? {
         let body = try JSONEncoder().encode(JSONValue.object([:]))
         let response = try await transport.request(method: "POST", path: "/v0/onboarding/complete", credential: token, body: body, headers: [:], category: .query)
         if response.status == 401 { throw AgentClientError.revoked }
         if response.status == 409, let body = try? JSONValue.decode(response.body), body["code"]?.stringValue == "onboarding_incomplete" {
             throw OnboardingIncomplete(blocking: body["blocking"]?.arrayValue?.compactMap(\.stringValue) ?? [])
         }
-        _ = try Self.checked(response)
+        let answer = try? JSONValue.decode(try Self.checked(response).body)
+        return answer?["landingAgentId"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
     }
 }

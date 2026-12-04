@@ -74,7 +74,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         /// A task's: the team member it belongs to, who made it; nil on a
         /// standalone computer, for a bot, or when nobody was identified.
         public var ownerUserId: String?
-        /// A Happy Cloud bot's `kind` (`BotKind`), and whether the reader
+        /// A Happy Cloud bot's `kind` (always `personal`), and whether the reader
         /// may change its name, picture and instructions; nil elsewhere.
         public var kind: String?
         public var editable: Bool?
