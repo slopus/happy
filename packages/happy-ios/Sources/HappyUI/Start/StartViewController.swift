@@ -19,8 +19,9 @@ import UIKit
 /// (`InstallDesktopViewController`), with the same ⋯; Join the Happy Cloud
 /// waitlist opens Happy Cloud's welcome with the waitlist already chosen,
 /// its sign-in showing (`CloudScreens.first`), with Happy Cloud's own
-/// slides; Back comes back here. Happy Cloud's two quiet lines under Start
-/// keep their room on Self Hosted too, so the toggle moves nothing; the
+/// slides; Back comes back here. Happy Cloud's quiet paragraph over the
+/// toggle keeps its room on Self Hosted too, so the toggle moves nothing,
+/// and takes it from over the toggle, so Start stays where it was; the
 /// slides sit no lower than the welcome's can (`StartLayout.galleryAtMost`),
 /// so the art stays put from one screen to the next. Under Start, after a faint "or" 12 from each, Scan QR code (Start's size, in regular glass) opens the scanner
 /// straight away on either side (`AccountAdding.begin`): `HappyScan` routes
@@ -62,7 +63,7 @@ final class StartViewController: UIViewController {
                                        identifiers: ["start-toggle-self-hosted", "start-toggle-cloud"],
                                        tags: [nil, Strings.Start.cloudTag])
     private let start = RoundButton(title: Strings.Start.computerAction)
-    /// Under Start, quiet: what Happy Cloud gives, shown while it is chosen.
+    /// Over the toggle, quiet: what Happy Cloud gives, shown while it is chosen.
     private let note = StartViewController.noteLabel()
     /// Happy Cloud's welcome, measured and never shown: the slides sit no
     /// lower than its can.
@@ -206,11 +207,10 @@ final class StartViewController: UIViewController {
                     galleryAtMost: welcome.lowestGallery(size: size, safeArea: safeArea))
     }
 
-    /// Happy Cloud's quiet lines under Start, one sentence a line, wrapping
-    /// in the column where a phone is too narrow for one.
+    /// Happy Cloud's quiet paragraph over the toggle, wrapping to the column.
     static func noteLabel() -> StyledLabel {
         let label = StyledLabel(style: TextStyles.startNote, color: Palette.startTextQuiet, alignment: .center)
-        label.string = Strings.Start.cloudNotes.joined(separator: "\n")
+        label.string = Strings.Start.cloudNote
         label.decoration = StartGalleryView.noOrphan
         return label
     }
@@ -263,8 +263,8 @@ final class StartViewController: UIViewController {
         way == .cloud ? Strings.Start.cloudAction : Strings.Start.computerAction
     }
 
-    /// The toggle chose `way`: Start's words, the quiet lines under it,
-    /// and the next step it opens. The lines' room stays either way.
+    /// The toggle chose `way`: Start's words, the quiet paragraph over the
+    /// toggle, and the next step it opens. The paragraph's room stays either way.
     private func choose(_ way: Way) {
         guard way != self.way else { return }
         self.way = way

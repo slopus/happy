@@ -13,8 +13,8 @@ extension Palette {
     /// The "or" between Start and Scan QR code: the text at 50%, quiet, so
     /// the two read as equal ways in rather than a choice that matters.
     public static let startTextFaint = ColorToken("#14112E80", "#FFFFFF80")
-    /// The quiet notes under an action (the first screen's Happy Cloud
-    /// lines, Join waitlist's): the text at 72%, as desktop's.
+    /// The quiet notes (the first screen's Happy Cloud paragraph, Join
+    /// waitlist's): the text at 72%, as desktop's.
     public static let startTextQuiet = ColorToken("#14112EB8", "#FFFFFFB8")
     /// The toggle's Waitlist tag, astride its edge over Happy Cloud's half:
     /// apart from the thumb and the track in both modes, white words on

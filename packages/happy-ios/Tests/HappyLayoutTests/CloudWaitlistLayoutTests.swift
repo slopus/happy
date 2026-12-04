@@ -50,15 +50,24 @@ final class CloudWaitlistLayoutTests: XCTestCase {
         }
     }
 
-    /// The first screen: toggle, Start, Happy Cloud's two lines (two lines
-    /// each on a phone), "or", Scan QR code, its slides no lower than the
-    /// welcome's can be.
+    /// The first screen: Happy Cloud's paragraph (three lines on both
+    /// phones), the toggle, Start, "or", Scan QR code, its slides no lower
+    /// than the welcome's can be. The paragraph is measured whichever half
+    /// of the toggle is chosen (hidden on Self Hosted), so the toggle feeds
+    /// the layout nothing and moves nothing.
     static func home(_ phone: Phone) -> StartLayout {
         let cloud = slides(phone.cloudTitles, phone.cloudBodies)
         return StartLayout(size: phone.size, safeArea: phone.safeArea, button: CGSize(width: 260, height: pill), cloud: CGSize(width: 160, height: pill),
-                           separator: CGSize(width: 14, height: 20), note: CGSize(width: phone.column, height: 4 * noteLine),
+                           separator: CGSize(width: 14, height: 20), note: CGSize(width: phone.column, height: 3 * noteLine),
                            slides: slides(phone.startTitles, phone.startBodies), dots: startDots, toggle: 48,
                            galleryAtMost: CloudWelcomeLayout.lowestGallery(size: phone.size, safeArea: phone.safeArea, pill: pill, slides: cloud, dots: cloudDots))
+    }
+
+    /// The first screen before the waitlist (main): no paragraph, its
+    /// slides centred whatever the welcome does.
+    static func main(_ phone: Phone) -> StartLayout {
+        StartLayout(size: phone.size, safeArea: phone.safeArea, button: CGSize(width: 260, height: pill), cloud: CGSize(width: 160, height: pill),
+                    separator: CGSize(width: 14, height: 20), slides: slides(phone.startTitles, phone.startBodies), dots: startDots, toggle: 48)
     }
 
     /// Happy Cloud's welcome, offering Join waitlist (`offering`) or not:
@@ -107,10 +116,11 @@ final class CloudWaitlistLayoutTests: XCTestCase {
 
     func testTheWelcomeOnTheSmallestPhone() {
         let offer = Self.welcome(Self.se, offering: true)
-        XCTAssertEqual(offer.start.gallery, CGRect(x: 0, y: 88, width: 375, height: 318))
+        XCTAssertEqual(offer.start.gallery, CGRect(x: 0, y: 73.5, width: 375, height: 318))
         XCTAssertEqual(offer.start.art, CGRect(x: 139.5, y: 0, width: 96, height: 96))
         XCTAssertEqual(offer.start.titles[0], CGRect(x: 24, y: 120, width: 327, height: 34))
         XCTAssertEqual(offer.start.dots, CGRect(x: 133.5, y: 292, width: 108, height: 26))
+        XCTAssertEqual(offer.start.art, CGRect(x: 139.5, y: 0, width: 96, height: 96))
         XCTAssertEqual(offer.button, CGRect(x: 47.5, y: 422, width: 280, height: 50))
         XCTAssertEqual(offer.google, CGRect(x: 47.5, y: 484, width: 280, height: 50))
         XCTAssertEqual(offer.secondary, CGRect(x: 47.5, y: 546, width: 280, height: 50))
@@ -123,7 +133,7 @@ final class CloudWaitlistLayoutTests: XCTestCase {
 
     func testTheWelcomeOnALargePhone() {
         let offer = Self.welcome(Self.proMax, offering: true)
-        XCTAssertEqual(offer.start.gallery, CGRect(x: 0, y: 215, width: 440, height: 284))
+        XCTAssertEqual(offer.start.gallery, CGRect(x: 0, y: 222, width: 440, height: 284))
         XCTAssertEqual(offer.start.art, CGRect(x: 172, y: 0, width: 96, height: 96))
         XCTAssertEqual(offer.start.titles[0], CGRect(x: 24, y: 120, width: 392, height: 34))
         XCTAssertEqual(offer.start.dots, CGRect(x: 166, y: 258, width: 108, height: 26))
@@ -144,31 +154,52 @@ final class CloudWaitlistLayoutTests: XCTestCase {
         }
     }
 
-    /// Happy Cloud's two lines keep their room on Self Hosted, so the
-    /// toggle moves nothing; they sit 8 under Start.
+    /// The paragraph's room comes from over the toggle: Start, the toggle,
+    /// "or" and Scan QR code are where main has them, and the screen is no
+    /// taller (the SE doesn't scroll, as on main). The slides rise into
+    /// their own margins instead; the paragraph sits 8 over the toggle, at
+    /// least 4 under the dots.
+    func testTheParagraphTakesItsRoomFromOverTheToggle() {
+        for phone in [Self.se, Self.proMax] {
+            let home = Self.home(phone), main = Self.main(phone)
+            XCTAssertEqual(home.button, main.button, "Start moved")
+            XCTAssertEqual(home.toggle, main.toggle, "the toggle moved")
+            XCTAssertEqual(home.separator, main.separator)
+            XCTAssertEqual(home.cloud, main.cloud, "Scan QR code moved")
+            XCTAssertEqual(home.bottomPadding, main.bottomPadding, "the next screen's button sits elsewhere")
+            XCTAssertEqual(home.contentHeight, main.contentHeight, "it scrolls more than main")
+            XCTAssertEqual(home.note.maxY + 8, home.toggle.minY)
+            XCTAssertGreaterThanOrEqual(home.note.minY - home.gallery.maxY, 4, "the dots run into the paragraph")
+            XCTAssertGreaterThanOrEqual(home.gallery.minY, phone.safeArea.top + 52, "the slides run under the top row")
+        }
+    }
+
     func testTheFirstScreenOnTheSmallestPhone() {
-        let home = Self.home(Self.se)
-        XCTAssertEqual(home.gallery, CGRect(x: 0, y: 88, width: 375, height: 294))
+        let home = Self.home(Self.se), main = Self.main(Self.se)
+        XCTAssertEqual(home.gallery, CGRect(x: 0, y: 73.5, width: 375, height: 294))
         XCTAssertEqual(home.art, CGRect(x: 139.5, y: 0, width: 96, height: 96))
         XCTAssertEqual(home.titles[0], CGRect(x: 24, y: 120, width: 327, height: 68))
-        XCTAssertEqual(home.toggle, CGRect(x: 47.5, y: 398, width: 280, height: 48))
-        XCTAssertEqual(home.button, CGRect(x: 47.5, y: 462, width: 280, height: 50))
-        XCTAssertEqual(home.note, CGRect(x: 24, y: 520, width: 327, height: 72))
-        XCTAssertEqual(home.separator, CGRect(x: 180.5, y: 604, width: 14, height: 20))
-        XCTAssertEqual(home.cloud, CGRect(x: 47.5, y: 636, width: 280, height: 50))
-        // The two lines wrap to four on a phone at 13: taller than the SE's 647, it scrolls by 43.
-        XCTAssertEqual(home.contentHeight, 690)
+        XCTAssertEqual(home.note, CGRect(x: 24, y: 373, width: 327, height: 54))
+        XCTAssertEqual(home.toggle, CGRect(x: 47.5, y: 435, width: 280, height: 48))
+        XCTAssertEqual(home.button, CGRect(x: 47.5, y: 499, width: 280, height: 50))
+        XCTAssertEqual(home.separator, CGRect(x: 180.5, y: 561, width: 14, height: 20))
+        XCTAssertEqual(home.cloud, CGRect(x: 47.5, y: 593, width: 280, height: 50))
+        XCTAssertEqual(home.contentHeight, 647, "the SE's whole viewport: no scroll, as on main")
+        // Main's slides, 33 lower: there the welcome after it put its own 18.5 higher.
+        XCTAssertEqual(main.gallery.minY, 106.5)
     }
 
     func testTheFirstScreenOnALargePhone() {
-        let home = Self.home(Self.proMax)
-        XCTAssertEqual(home.gallery, CGRect(x: 0, y: 215, width: 440, height: 294))
+        let home = Self.home(Self.proMax), main = Self.main(Self.proMax)
+        XCTAssertEqual(home.gallery, CGRect(x: 0, y: 222, width: 440, height: 294))
         XCTAssertEqual(home.titles[0], CGRect(x: 24, y: 120, width: 392, height: 68))
-        XCTAssertEqual(home.toggle, CGRect(x: 80, y: 610, width: 280, height: 48))
-        XCTAssertEqual(home.button, CGRect(x: 80, y: 674, width: 280, height: 50))
-        XCTAssertEqual(home.note, CGRect(x: 24, y: 732, width: 392, height: 72))
+        XCTAssertEqual(home.note, CGRect(x: 24, y: 628, width: 392, height: 54))
+        XCTAssertEqual(home.toggle, CGRect(x: 80, y: 690, width: 280, height: 48))
+        XCTAssertEqual(home.button, CGRect(x: 80, y: 754, width: 280, height: 50))
         XCTAssertEqual(home.cloud, CGRect(x: 80, y: 848, width: 280, height: 50))
         XCTAssertEqual(home.contentHeight, 860)
+        // Main's slides, 33 lower.
+        XCTAssertEqual(main.gallery.minY, 255)
     }
 
     // MARK: Reserve your team handle and You're on the waitlist
@@ -189,29 +220,40 @@ final class CloudWaitlistLayoutTests: XCTestCase {
 
     func testTheWaitlistStepsOnTheSmallestPhone() {
         let reserve = Self.reserve(Self.se)
-        XCTAssertEqual(reserve.art, CGRect(x: 139.5, y: 88, width: 96, height: 96))
-        XCTAssertEqual(reserve.title, CGRect(x: 24, y: 208, width: 327, height: 68))
-        XCTAssertEqual(reserve.body, CGRect(x: 24, y: 288, width: 327, height: 48))
-        XCTAssertEqual(reserve.content, CGRect(x: 24, y: 368, width: 327, height: 118))
+        XCTAssertEqual(reserve.art, CGRect(x: 139.5, y: 73.5, width: 96, height: 96))
+        XCTAssertEqual(reserve.title, CGRect(x: 24, y: 193.5, width: 327, height: 68))
+        XCTAssertEqual(reserve.body, CGRect(x: 24, y: 273.5, width: 327, height: 48))
+        XCTAssertEqual(reserve.content, CGRect(x: 24, y: 353.5, width: 327, height: 118))
         XCTAssertEqual(reserve.actions, [CGRect(x: 24, y: 585, width: 327, height: 50)])
         let waitlisted = Self.waitlisted(Self.se)
-        XCTAssertEqual(waitlisted.art, CGRect(x: 139.5, y: 88, width: 96, height: 96))
-        XCTAssertEqual(waitlisted.title, CGRect(x: 24, y: 208, width: 327, height: 34))
-        XCTAssertEqual(waitlisted.body, CGRect(x: 24, y: 254, width: 327, height: 72))
-        XCTAssertEqual(waitlisted.content, CGRect(x: 24, y: 358, width: 327, height: 76))
+        XCTAssertEqual(waitlisted.art, CGRect(x: 139.5, y: 73.5, width: 96, height: 96))
+        XCTAssertEqual(waitlisted.title, CGRect(x: 24, y: 193.5, width: 327, height: 34))
+        XCTAssertEqual(waitlisted.body, CGRect(x: 24, y: 239.5, width: 327, height: 72))
+        XCTAssertEqual(waitlisted.content, CGRect(x: 24, y: 343.5, width: 327, height: 76))
         XCTAssertEqual(waitlisted.actions, [CGRect(x: 24, y: 585, width: 327, height: 50)])
     }
 
     func testTheWaitlistStepsOnALargePhone() {
         let reserve = Self.reserve(Self.proMax)
-        XCTAssertEqual(reserve.art, CGRect(x: 172, y: 215, width: 96, height: 96))
-        XCTAssertEqual(reserve.title, CGRect(x: 24, y: 335, width: 392, height: 34))
-        XCTAssertEqual(reserve.content, CGRect(x: 24, y: 461, width: 392, height: 118))
+        XCTAssertEqual(reserve.art, CGRect(x: 172, y: 222, width: 96, height: 96))
+        XCTAssertEqual(reserve.title, CGRect(x: 24, y: 342, width: 392, height: 34))
+        XCTAssertEqual(reserve.content, CGRect(x: 24, y: 468, width: 392, height: 118))
         let waitlisted = Self.waitlisted(Self.proMax)
-        XCTAssertEqual(waitlisted.art, CGRect(x: 172, y: 215, width: 96, height: 96))
-        XCTAssertEqual(waitlisted.title, CGRect(x: 24, y: 335, width: 392, height: 34))
-        XCTAssertEqual(waitlisted.content, CGRect(x: 24, y: 485, width: 392, height: 76))
+        XCTAssertEqual(waitlisted.art, CGRect(x: 172, y: 222, width: 96, height: 96))
+        XCTAssertEqual(waitlisted.title, CGRect(x: 24, y: 342, width: 392, height: 34))
+        XCTAssertEqual(waitlisted.content, CGRect(x: 24, y: 492, width: 392, height: 76))
         XCTAssertEqual(waitlisted.actions, [CGRect(x: 24, y: 856, width: 392, height: 50)])
+    }
+
+    /// The lowest the welcome's slides can sit over its four pills. On main
+    /// the SE's first screen centred its slides at 106.5, under this, so
+    /// the art jumped 18.5 going to the welcome; the Pro Max's welcome
+    /// could follow its 255. Now neither first screen is near it.
+    func testTheWelcomesLowestSlides() {
+        for (phone, lowest) in [(Self.se, CGFloat(88)), (Self.proMax, 362)] {
+            XCTAssertEqual(CloudWelcomeLayout.lowestGallery(size: phone.size, safeArea: phone.safeArea, pill: Self.pill,
+                                                            slides: Self.slides(phone.cloudTitles, phone.cloudBodies), dots: Self.cloudDots), lowest)
+        }
     }
 
     /// Where the welcome can't come down to the first screen's centre (the

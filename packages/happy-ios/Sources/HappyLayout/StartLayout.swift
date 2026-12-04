@@ -13,9 +13,11 @@ import CoreGraphics
 /// when they don't fit in its 48); the slides and their dots are centred
 /// in the space between, never lower than the welcome after it puts its
 /// own (`galleryAtMost`), so the art keeps one place from one to the other.
-/// A quiet note may sit 8 under Start, its room kept whether or not it
-/// shows (the first screen's Happy Cloud lines), so nothing moves when it
-/// comes and goes.
+/// A quiet note may sit 8 over the toggle (the first screen's Happy Cloud
+/// paragraph), its room kept whether or not it shows, so nothing moves when
+/// it comes and goes. Its room comes out of the space between the dots and
+/// the toggle, never from under Start: Start stays where it is without one,
+/// and the slides rise into their own margins to make room.
 ///
 /// The slides are happy-desktop's welcome deck (WelcomeDeck.tsx): the art
 /// in a fixed square, then the title and its line. Every slide's title gets
@@ -39,8 +41,13 @@ public struct StartLayout: Equatable, Sendable {
         public static let control: CGFloat = 48
         /// Between the toggle and Start under it.
         public static let toggleGap: CGFloat = 16
-        /// Between Start and the quiet note under it.
+        /// Between the quiet note and the toggle under it (Join waitlist's
+        /// note: between it and the pill over it).
         public static let noteGap: CGFloat = 8
+        /// Kept clear between the dots and a note under them, in place of
+        /// `galleryMargin`: the page control's frame already has air around
+        /// its dots.
+        public static let noteClearance: CGFloat = 4
 
         /// The art's square: a phone's, a tablet's, and a short window's.
         public static let art: CGFloat = 96
@@ -90,8 +97,8 @@ public struct StartLayout: Equatable, Sendable {
     /// The "or" between Start and the second action, its own size,
     /// centred; zero without one.
     public var separator: CGRect = .zero
-    /// The quiet note under Start, its own size centred; its room is kept
-    /// whether or not it shows. Zero without one.
+    /// The quiet note over the toggle, its own size centred; its room is
+    /// kept whether or not it shows. Zero without one.
     public var note: CGRect = .zero
     /// ⋯, the other ways in and Get help: a control at the top right of
     /// the safe area.
@@ -161,14 +168,18 @@ public struct StartLayout: Equatable, Sendable {
         let buttonWidth = min(width, max(M.buttonMinWidth, buttonSize.width, cloudSize.width))
         // Between Start and the second action: 12, or the "or" 12 from each.
         let separated = cloudSize.height > 0 && separatorSize.height > 0
-        // The note's room under Start, kept whether or not it shows.
-        let noteRoom = noteSize.height > 0 ? M.noteGap + ceil(noteSize.height) : 0
-        let gap = noteRoom + (separated ? M.separatorGap * 2 + ceil(separatorSize.height) : M.buttonGap)
+        let gap = separated ? M.separatorGap * 2 + ceil(separatorSize.height) : M.buttonGap
         // Start keeps its 48 unless the second action and its own 24 need more.
-        let bottom = cloudSize.height > 0 ? max(M.bottomPadding, gap + cloudSize.height + M.cloudBottomPadding)
-            : max(M.bottomPadding, noteRoom + M.cloudBottomPadding)
+        let bottom = cloudSize.height > 0 ? max(M.bottomPadding, gap + cloudSize.height + M.cloudBottomPadding) : M.bottomPadding
         let toggleRoom = toggleHeight > 0 ? toggleHeight + M.toggleGap : 0
-        let fixed = top + M.galleryMargin * 2 + galleryHeight + toggleRoom + buttonSize.height + bottom
+        // The note's room over the toggle, kept whether or not it shows. It
+        // takes the slides' margins: only `noteClearance` under the dots,
+        // none over the slides but what is free.
+        let noted = noteSize.height > 0
+        let noteRoom = noted ? ceil(noteSize.height) + M.noteGap : 0
+        let aboveButton = toggleRoom + noteRoom
+        let underGallery = noted ? M.noteClearance : M.galleryMargin
+        let fixed = top + (noted ? 0 : M.galleryMargin) + galleryHeight + underGallery + aboveButton + buttonSize.height + bottom
         let height = max(viewport, fixed)
         let buttonY = safeArea.top + height - bottom - buttonSize.height
         button = CGRect(x: left + (width - buttonWidth) / 2, y: buttonY, width: buttonWidth, height: buttonSize.height)
@@ -180,18 +191,19 @@ public struct StartLayout: Equatable, Sendable {
         }
         if separated {
             let width = min(buttonWidth, ceil(separatorSize.width))
-            separator = CGRect(x: button.minX + ((buttonWidth - width) / 2).rounded(), y: button.maxY + noteRoom + M.separatorGap,
+            separator = CGRect(x: button.minX + ((buttonWidth - width) / 2).rounded(), y: button.maxY + M.separatorGap,
                                width: width, height: ceil(separatorSize.height))
         }
-        if noteSize.height > 0 {
+        if noted {
             let noteWidth = min(column, ceil(noteSize.width))
-            note = CGRect(x: left + ((width - noteWidth) / 2).rounded(), y: button.maxY + M.noteGap, width: noteWidth, height: ceil(noteSize.height))
+            note = CGRect(x: left + ((width - noteWidth) / 2).rounded(), y: buttonY - toggleRoom - noteRoom,
+                          width: noteWidth, height: ceil(noteSize.height))
         }
         bottomPadding = bottom
-        let free = max(0, buttonY - toggleRoom - safeArea.top - top - galleryHeight)
+        let free = max(0, buttonY - aboveButton - (noted ? M.noteClearance : 0) - safeArea.top - top - galleryHeight)
         let centred = safeArea.top + top + free / 2
         // Where it is asked for, but clear of what is under it, and never over the top row.
-        let lowest = max(centred, buttonY - toggleRoom - M.galleryMargin - galleryHeight)
+        let lowest = max(centred, buttonY - aboveButton - underGallery - galleryHeight)
         let galleryY = galleryTop.map { min(max($0, safeArea.top + top), lowest) }
             ?? galleryAtMost.map { max(safeArea.top + top, min(centred, $0)) } ?? centred
         gallery = CGRect(x: left, y: galleryY, width: width, height: galleryHeight)

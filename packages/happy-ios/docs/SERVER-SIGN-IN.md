@@ -96,8 +96,9 @@ split contract (v1, frozen 2026-11-15).
 - **Where.** The first screen's toggle over Start, Self Hosted (chosen
   first) or Happy Cloud with its Waitlist tag (`StartViewController`,
   `ConnectToggle`); on Happy Cloud, Start reads "Join the Happy Cloud
-  waitlist" and two quiet lines (13, the text at 72%) sit 8 under it, their
-  room kept on Self Hosted too so the toggle moves nothing, and "Connect to Happy Cloud" in the account switcher's
+  waitlist" and a quiet paragraph (13, the text at 72%) sits 8 over the
+  toggle, its room kept on Self Hosted too so the toggle moves nothing, and
+  taken from over the toggle so Start stays put, and "Connect to Happy Cloud" in the account switcher's
   menu (the list of accounts and servers, under Add) and in Settings
   (`AccountAdding.connectToCloud`). Always offered, in every build: there
   is no switch, flag or override (removed 2026-12-03, Steve and Kirill;
