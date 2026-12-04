@@ -23,11 +23,13 @@ Happy Coder is committed to protecting your privacy. This policy explains how we
 Happy sends product analytics to PostHog so we can see which features people use, where onboarding loses people, and where the app breaks. This applies to the desktop, iOS and Android apps.
 
 - **What we record:** actions such as onboarding steps, sign-ins, messages sent (not their content), tasks created and screens opened, plus app, OS and device type.
-- **IDs:** each install has a random ID. Events also carry an ID for the account you're using:
-  - Happy Cloud: a hash of your server's ID and your user ID. Happy can match this to your Happy Cloud account. It links your activity in that account across desktop and phone, and lets us count people per server.
+- **IDs:** each install has a random ID. Events also carry IDs for the account you're using:
+  - Happy Cloud: a hash of your server's ID and your user ID. Happy can match this to your Happy Cloud account. It links your activity in that account across desktop and phone. Events also carry a separate hash of the server's ID, which lets us group events by server and count people per server, and your role on that server (owner or member).
   - Happy relay account: an ID derived from your account's secret key. Happy can't match it to your account.
-  - Your own computer: a hash of its agent's ID.
+  - Your own computer: a hash of its agent's ID, and a separate hash that lets us group events by computer.
   - Self-hosted team servers: no account or server ID is sent.
+
+  Until you save your profile on a Happy Cloud server, events use the install ID instead of the account hash, but the server hash is still sent. Happy Cloud events that belong to no server yet, such as signing in, carry the install ID and no server hash. On a computer whose Happy Agent is too old to report an ID, events use the install ID and no hash.
 
   Because the install ID stays the same, PostHog can see which accounts are used on the same device.
 - **Never sent:** message content, prompts, code, file names or paths, names, emails, and project, bot or account names.
