@@ -50,7 +50,6 @@
     <string name="cloud_slide_source_title">Código abierto privado</string>
     <string name="cloud_slide_source_body">Compartimos cada línea de Happy Cloud con clientes seleccionados y empresas de seguridad para que la revisen.</string>
     <string name="cloud_servers_detail">Abre un servidor o únete a uno en el que esté tu cuenta.</string>
-    <string name="cloud_server_join_label">Unirse a %1$s</string>
     <string name="cloud_create_first_detail">Ponle nombre al primer servidor de tu equipo. Siempre puedes pedirle a Joy, tu asistente, que lo cambie más tarde.</string>
     <string name="cloud_sign_in_apple">Iniciar sesión con Apple</string>
     <string name="cloud_sign_in_github">Iniciar sesión con GitHub</string>

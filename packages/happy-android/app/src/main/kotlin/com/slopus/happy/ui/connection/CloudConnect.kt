@@ -225,15 +225,11 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
             is ServerSignInState.Done -> {
                 val replacing = flow?.replacing
                 flow?.let(graph::endServerSignIn)
-                if (picker.opening == server) {
-                    // Open: into the server, signed in again as this account.
-                    picker.gaveUp(server)
-                    if (graph.openAgentId.value == signIn.account.id) nav.popBackStack(HomeRoute, inclusive = false) else graph.open(signIn.account.id)
-                } else {
-                    // New to the phone: a join, which ends in Your Joy.
-                    if (replacing == null) signIn.account.server?.let(com.slopus.happy.ui.gates.CloudOnboardingJoins::add)
-                    picker.joined(server)
-                }
+                // New to the phone: a join, which ends in Your Joy.
+                if (picker.opening != server && replacing == null) signIn.account.server?.let(com.slopus.happy.ui.gates.CloudOnboardingJoins::add)
+                // Either way, one tap: into the server, as this account.
+                picker.gaveUp(server)
+                if (graph.openAgentId.value == signIn.account.id) nav.popBackStack(HomeRoute, inclusive = false) else graph.open(signIn.account.id)
             }
             is ServerSignInState.NeedsName, is ServerSignInState.Failed, is ServerSignInState.Ready, is ServerSignInState.InBrowser, is ServerSignInState.Restricted -> {
                 picker.gaveUp(server)
@@ -282,8 +278,6 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
             val origin = server.origin
             when {
                 origin == null || picker.joining != null -> Unit
-                // Joined here: the connection it was given.
-                picker.joins[server.id] == CloudJoin.Joined -> nav.openCloudServer(graph, server)
                 else -> {
                     // Never a sign-in kept from before: a new one, as this account, in the old one's place.
                     val existing = HappyCloud.connection(accounts, origin, graph.openAgentId.value)
@@ -405,10 +399,6 @@ private class CloudServers(private val account: CloudAccount) : ViewModel() {
     fun open(id: String) {
         opening = id
         joins[id] = CloudJoin.Joining
-    }
-
-    fun joined(id: String) {
-        joins[id] = CloudJoin.Joined
     }
 
     fun gaveUp(id: String) {

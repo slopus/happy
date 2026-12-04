@@ -1550,16 +1550,17 @@ change its wire behaviour on Android alone.
   marks that way's pill "Last used", shows the email with Forget under the
   pills, and the email step starts with it. Signed in, Happy Cloud skips the welcome and shows "Your servers"
   (`GET /v1/servers`) under "Signed in as {email}" and "Use another account"
-  (which signs out to the welcome), in two groups: In this app (Open, which
-  signs in there again as this account and opens it) and You can join
-  (Join); each server titled by its `displayName` over `@name`,
+  (which signs out to the welcome), in two groups: In this app and You can
+  join; each server titled by its `displayName` over `@name`,
   with its picture (the ThumbHash painted first, then the bytes from its
   `url`, which `CloudAccount.image` fetches under the account's session only
   from the API; no picture, the placeholder its bare name picks, as
-  desktop's rail and iOS's list) and Join, which signs in there without
-  leaving the list (one at a time; a name or a failure goes to the sign-in
-  screen) and reads Joined once it is on the phone. Continue appears once one
-  is, and opens the last joined. Under them, "Create your own", off, with
+  desktop's rail and iOS's list) and **one Open on every row, one tap all
+  the way in** (Steve: never Join, then Open): a new sign-in there as this
+  account (joining it when it isn't on the phone), its token, its access
+  (the waitlist), then its home, a new join's through Your Joy. It spins in
+  place while it runs, one at a time; a name, a waitlist or a failure goes
+  to the sign-in screen. Under them, "Create your own", off, with
   "New server setup currently only works on desktop.": a phone never makes
   a server (`CloudCreateRoute` stays, unreached). An account with no
   servers stays here, saying to open an invite link from the team.

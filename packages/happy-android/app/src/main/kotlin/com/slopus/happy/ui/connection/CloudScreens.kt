@@ -677,8 +677,8 @@ internal fun Spinner() {
     CircularProgressIndicator(color = if (dark) StartSpec.darkText else StartSpec.lightText, strokeWidth = 2.5.dp, modifier = Modifier.size(CloudSpec.spinner))
 }
 
-/** Where joining one of the account's servers from its list stands: on its row's button. */
-enum class CloudJoin { Joining, Joined }
+/** Where opening one of the account's servers from its list stands: on its row's button. */
+enum class CloudJoin { Joining }
 
 /**
  * Happy Cloud introducing itself, as the first screen introduces Happy:
@@ -700,8 +700,8 @@ val CloudSlides = listOf(
  * Signed in: Your servers, as iOS's: who is signed in ([email]) with Use
  * another account under it; the servers already in this app, each with
  * Open (a new sign-in to it as this account, never one kept from before);
- * then those the account can join, each with Join. One joined moves up to
- * the app's, with Open. Create your own opens Create your server
+ * then those the account can join, each with Open too, which joins it and
+ * goes in: one tap, never a Join that turns into Open (Steve). Create your own opens Create your server
  * ([onCreate]). Scan or paste an invite, over it, offers the
  * scanner ([onScanInvite]) or a field for the invite's link
  * ([onPasteInvite]); the invite opens over this list. An account with no
@@ -750,8 +750,8 @@ fun CloudScreen(
             CloudWelcome(state, onOpenBrowser, onSignInWithGoogle, onEmail, signInWithPassword, onBack, remembered, onForget)
         CloudAccountState.SignedIn -> {
             val joining = CloudJoin.Joining in joins.values
-            // In the app, joined here or before: Open.
-            val inApp = servers.orEmpty().filter { it.origin in here || joins[it.id] == CloudJoin.Joined }
+            // In the app already, then the others; every row's one Open goes all the way in.
+            val inApp = servers.orEmpty().filter { it.origin in here }
             val joinable = servers.orEmpty().filter { it !in inApp }
             val colors = HappyTheme.colors
             val ink = if (colors.dark) StartSpec.darkText else StartSpec.lightText
@@ -792,7 +792,6 @@ fun CloudScreen(
                                 enabled = !joining,
                                 image = image,
                                 onJoin = { onOpenServer(server) },
-                                opens = true,
                             )
                         }
                         if (joinable.isNotEmpty()) ServersHeader(stringResource(R.string.cloud_servers_can_join), ink, CloudTags.JOINABLE)
@@ -1267,7 +1266,9 @@ private fun CloudLink(action: CloudAction, tag: String) {
 /**
  * A server on the gradient, desktop's row: its picture, display name and
  * `@name`, the person's role where the accounts service still lists one,
- * then Join, or Open once it is on the phone: a spinner while either runs.
+ * then Open, one tap all the way in (Steve): joined if it isn't on the
+ * phone, its token, whether it lets the member in, then its home or why
+ * not. A spinner while it runs.
  */
 @Composable
 private fun ServerCard(
@@ -1277,8 +1278,6 @@ private fun ServerCard(
     image: suspend (String) -> ByteArray?,
     onJoin: () -> Unit,
     roleName: String? = null,
-    /** Already in the app: Open. */
-    opens: Boolean = false,
 ) {
     val colors = HappyTheme.colors
     Row(
@@ -1306,9 +1305,9 @@ private fun ServerCard(
         }
         val roleText = roleName ?: role?.let { stringResource(it) }
         if (roleText != null) Text(roleText, style = happyTextStyle(fontSize = 14, lineHeight = 18), color = colors.textSecondary)
-        val label = stringResource(if (opens) R.string.cloud_server_open_label else R.string.cloud_server_join_label, server.title)
+        val label = stringResource(R.string.cloud_server_open_label, server.title)
         RoundButton(
-            title = stringResource(if (opens) R.string.cloud_open_button else R.string.cloud_join_button),
+            title = stringResource(R.string.cloud_open_button),
             onClick = onJoin,
             size = RoundButtonSize.Normal,
             enabled = enabled || join == CloudJoin.Joining,

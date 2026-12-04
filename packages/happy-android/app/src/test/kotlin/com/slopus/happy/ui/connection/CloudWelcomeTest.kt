@@ -237,8 +237,8 @@ class CloudWelcomeTest {
 
     /**
      * Your servers: who is signed in, with Use another account; the servers
-     * already in the app with Open, then those to join with Join; Create
-     * your own; no invite code, invites being links.
+     * already in the app, then those to join, each with the one Open that
+     * goes all the way in (Steve: never Join, then Open); Create your own.
      */
     @Test
     fun yourServers() {
@@ -249,7 +249,9 @@ class CloudWelcomeTest {
         rule.onNodeWithText("You can join").assertExists()
         rule.onNodeWithText("@acme").assertExists()
         rule.node(CloudTags.PRIMARY).assertDoesNotExist()
-        rule.onNodeWithContentDescription("Join Acme").performClick()
+        rule.onNodeWithContentDescription("Join Acme").assertDoesNotExist()
+        rule.onNodeWithText("Join").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Open Acme").performClick()
         rule.onNodeWithContentDescription("Open beta").performClick()
         rule.node(CloudTags.CREATE).performScrollTo().performClick()
         // Invites are links, accepted on the web.
@@ -260,15 +262,14 @@ class CloudWelcomeTest {
         assertEquals(listOf("join acme", "open beta", "create", "signOut", "signOut"), taps)
     }
 
-    /** A server joined here moves up to the app's, with Open: no Continue. */
+    /** The row being opened spins in its Open, never turning into a second button to press. */
     @Test
-    fun aJoinedServerOpensFromItsRow() {
-        screen(CloudAccountState.SignedIn, servers = listOf(acme, beta), joins = mapOf("s2" to CloudJoin.Joined))
-        rule.onNodeWithText("In this app").assertExists()
+    fun theServerBeingOpenedSpinsInItsOneButton() {
+        screen(CloudAccountState.SignedIn, servers = listOf(acme, beta), joins = mapOf("s2" to CloudJoin.Joining))
         rule.onNodeWithContentDescription("Join beta").assertDoesNotExist()
         rule.node(CloudTags.PRIMARY).assertDoesNotExist()
-        rule.onNodeWithContentDescription("Open beta").performClick()
-        assertEquals(listOf("open beta"), taps)
+        rule.onNodeWithContentDescription("Open beta").assertExists()
+        rule.onNodeWithContentDescription("Open Acme").assertIsNotEnabled()
     }
 
     /** While one joins, the others wait, Open waits, and Back stays. */
