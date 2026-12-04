@@ -28,7 +28,7 @@ import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.StateArt
 import com.slopus.happy.ui.components.StatePage
 import com.slopus.happy.ui.home.AccountMenu
-import com.slopus.happy.ui.home.AccountMenuButton
+import com.slopus.happy.ui.tablet.LocalMainPanel
 import com.slopus.happy.ui.onboarding.GetHelpAlert
 import com.slopus.happy.ui.start.StartMore
 import com.slopus.happy.ui.theme.HappyTheme
@@ -97,7 +97,7 @@ fun AgentRestrictedHome(
             AgentTopBar(
                 tag = AgentHomeTags.BAR,
                 container = ground,
-                navigationIcon = { AccountMenuButton(accounts, onSwitchAccount, onAdd) },
+                navigationIcon = { AgentHomeLeading(LocalMainPanel.current?.drawer == true, accounts, onSwitchAccount, onAdd) },
                 title = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(AgentHomeTags.TITLE)) },
                 actions = { StartMore(HappyTheme.colors.text, Modifier.testTag(ServerAccessTags.MORE)) },
                 inset = HomeCardSpec.inset,

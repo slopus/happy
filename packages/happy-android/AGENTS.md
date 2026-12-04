@@ -3181,7 +3181,11 @@ account menu and switches as the drawer's header does
 (`AccountMenuButton`; Steve wants the instance's picture kept), the
 name and search; home lists the shared
 bot, bots and tasks alone (`AgentFeed.withoutPlaces`; projects' chats are
-found by search), as iOS's does. The drawer
+found by search), as iOS's does. Every home of an agent connection
+starts so (`AgentHomeLeading`), the signed-out one and a Happy Cloud
+server's waitlist or ban included (Steve: "no hamburger menu ... it should
+be there"); their drawer has Home, the accounts and Settings, no places
+(a session ended has none, a server holding its member out serves none). The drawer
 opens from home's ☰, a root's ☰, and by a swipe on any screen of the
 stack (Steve: "swipe should work as well on any screen"), pushed ones
 included, but Happy Cloud's onboarding, a gate. The swipe is Material's

@@ -262,16 +262,22 @@ fun AgentDrawerHost(
     route: (AgentFeedRow) -> Any?,
     onSettings: () -> Unit,
 ) {
-    val session = remember(id) { graph.agentSessions.session(id) } ?: return
-    val feed by session.feed.collectAsStateWithLifecycle()
     val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
+    // A server signed out (no session) or holding its member out offers no places: Home, the accounts and Settings still.
+    val connection = agents.firstOrNull { it.id == id }
+    val ended = connection?.sessionEnded == true
+    // Asked again once signed in again: a session ended has none.
+    val session = remember(id, ended) { graph.agentSessions.session(id) }
+    val open = connection != null && !ended && connection.access == com.slopus.happy.connection.ServerAccess.Active
+    val live = session?.feed?.collectAsStateWithLifecycle()?.value
+    val feed = live?.takeIf { open } ?: AgentFeed.Empty
     val stack by nav.backStackEntries.collectAsState()
     val root = MainPanel.root(stack.filter { it.destination !is NavGraph })?.let(MainPanelKey::of)
     val items = remember(feed) { AgentDrawerItems.of(feed) }
     val connect = rememberConnectAction()
     val switchAccount = rememberHomeAccountSwitch(graph)
     AgentDrawer(
-        name = agents.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
+        name = connection?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
         accounts = rememberAccountMenu(graph),
         items = items,
         selected = remember(root, feed) { AgentDrawerItems.selected(root, feed) },

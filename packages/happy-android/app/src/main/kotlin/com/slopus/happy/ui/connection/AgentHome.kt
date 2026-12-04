@@ -386,17 +386,7 @@ fun AgentHomeScreen(
                     AgentTopBar(
                         tag = AgentHomeTags.BAR,
                         container = ground,
-                        navigationIcon = {
-                            // With the drawer (Steve): its ☰ first, then the account's picture, which still switches.
-                            if (drawer) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    DrawerButton()
-                                    AccountMenuButton(accounts, actions.onSwitchAccount, actions.onConnect)
-                                }
-                            } else {
-                                AccountMenuButton(accounts, actions.onSwitchAccount, actions.onConnect)
-                            }
-                        },
+                        navigationIcon = { AgentHomeLeading(drawer, accounts, actions.onSwitchAccount, actions.onConnect) },
                         title = { BarTitle(name, link, AgentHomeTags.TITLE, AgentHomeTags.STATUS) },
                         actions = {
                             if (sidebar == null) {
@@ -811,6 +801,28 @@ fun AgentHome(
 }
 
 /**
+ * Home's bar start: with the drawer (Steve) its ☰ first, then the
+ * account's picture, which still switches; without, the picture alone.
+ * Every home of an agent connection wears it, signed in or not.
+ */
+@Composable
+internal fun AgentHomeLeading(
+    drawer: Boolean,
+    accounts: AccountMenu,
+    onSwitchAccount: (String) -> Unit,
+    onAdd: () -> Unit,
+) {
+    if (drawer) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DrawerButton()
+            AccountMenuButton(accounts, onSwitchAccount, onAdd)
+        }
+    } else {
+        AccountMenuButton(accounts, onSwitchAccount, onAdd)
+    }
+}
+
+/**
  * Home for a team server whose session ended ([AgentConnection.sessionEnded]):
  * the account menu to go elsewhere, the server's name, and Sign in again.
  * Nothing of the server shows, as nothing of it is kept.
@@ -832,7 +844,7 @@ fun AgentSignedOutHome(
             AgentTopBar(
                 tag = AgentHomeTags.BAR,
                 container = ground,
-                navigationIcon = { AccountMenuButton(accounts, onSwitchAccount, onAdd) },
+                navigationIcon = { AgentHomeLeading(LocalMainPanel.current?.drawer == true, accounts, onSwitchAccount, onAdd) },
                 title = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(AgentHomeTags.TITLE)) },
                 inset = HomeCardSpec.inset,
             )
