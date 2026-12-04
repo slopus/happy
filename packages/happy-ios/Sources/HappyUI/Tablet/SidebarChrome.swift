@@ -11,8 +11,9 @@ import UIKit
 ///
 /// An agent's home also gives it the phone toolbar's microphone
 /// (`setMicrophone`), in a glass circle just before compose. While it
-/// records, settings' glass grows into the bar the clock is written over
-/// and compose goes, as the phone's toolbar morphs (`setRecording`).
+/// records, settings' glass grows on under the microphone into the bar
+/// the recording is written over, as far as compose, which goes, as the
+/// phone's toolbar morphs (`setRecording`).
 ///
 /// The list scrolls under it with iOS 26's soft edge at its foot, as it
 /// does under a toolbar (`follow`).
