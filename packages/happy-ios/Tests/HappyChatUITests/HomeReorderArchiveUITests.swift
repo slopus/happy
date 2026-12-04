@@ -27,6 +27,87 @@ final class HomeReorderArchiveUITests: XCTestCase {
         return condition()
     }
 
+    private func scrollToTasks(_ list: XCUIElement) {
+        let lower = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        let upper = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        lower.press(forDuration: 0.05, thenDragTo: upper, withVelocity: .slow, thenHoldForDuration: 0.3)
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    func testConversationMenuArchivesAndRestores() {
+        continueAfterFailure = false
+        _ = skipsQuiescence
+        let app = XCUIApplication()
+        app.launchArguments = ["-screen", "groupedHome", "-openChat", "onboardingagent", "-shimmerPhase", "0.5", "-AppleLanguages", "(en)"]
+        app.launch()
+
+        let list = app.descendants(matching: .any)["home-list"]
+        let onboarding = app.descendants(matching: .any)["row:space:Onboarding emails"]
+        let archivedOne = app.descendants(matching: .any)["row:section:Archived · 1"]
+        let more = app.buttons["conversation.more"]
+
+        func conversationAction(_ label: String) {
+            XCTAssertTrue(more.waitForExistence(timeout: 15))
+            more.tap()
+            let action = app.buttons[label]
+            XCTAssertTrue(action.waitForExistence(timeout: 5))
+            action.tap()
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
+
+        conversationAction("Archive")
+        XCTAssertTrue(list.waitForExistence(timeout: 15))
+        if !onboarding.isHittable { scrollToTasks(list) }
+        XCTAssertTrue(archivedOne.waitForExistence(timeout: 10))
+        XCTAssertTrue(wait { onboarding.isHittable && onboarding.frame.minY > archivedOne.frame.minY })
+        shot("menu-archived")
+
+        onboarding.tap()
+        conversationAction("Restore")
+        XCTAssertTrue(wait { !archivedOne.exists })
+        if !onboarding.isHittable { scrollToTasks(list) }
+        XCTAssertTrue(wait { onboarding.isHittable })
+        shot("menu-restored")
+    }
+
+    func testBatchArchiveMovesBothSelectedTasks() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-screen", "groupedHome", "-AppleLanguages", "(en)"]
+        app.launch()
+
+        let list = app.descendants(matching: .any)["home-list"]
+        let onboarding = app.descendants(matching: .any)["row:space:Onboarding emails"]
+        let crash = app.descendants(matching: .any)["row:space:Fix login crash"]
+        let archivedTwo = app.descendants(matching: .any)["row:section:Archived · 2"]
+
+        XCTAssertTrue(list.waitForExistence(timeout: 30))
+        scrollToTasks(list)
+        XCTAssertTrue(wait { onboarding.isHittable && crash.isHittable })
+
+        let select = app.buttons["home-select"]
+        if select.exists {
+            select.tap()
+        } else {
+            app.buttons["OverflowBarButtonItem"].tap()
+            let menuSelect = app.buttons["Select"]
+            XCTAssertTrue(menuSelect.waitForExistence(timeout: 5))
+            menuSelect.tap()
+        }
+        let archiveSelected = app.buttons["Archive Selected"]
+        XCTAssertTrue(archiveSelected.waitForExistence(timeout: 5))
+        XCTAssertFalse(archiveSelected.isEnabled)
+        onboarding.tap()
+        crash.tap()
+        XCTAssertTrue(archiveSelected.isEnabled)
+        shot("batch-selected")
+        archiveSelected.tap()
+        if !archivedTwo.exists { scrollToTasks(list) }
+        XCTAssertTrue(archivedTwo.waitForExistence(timeout: 10))
+        XCTAssertTrue(wait { onboarding.exists && crash.exists && onboarding.frame.minY > archivedTwo.frame.minY && crash.frame.minY > archivedTwo.frame.minY })
+        shot("batch-archived")
+    }
+
     func testAHeldTaskMovesAndASwipedTaskLeavesTheListAndComesBack() {
         let app = XCUIApplication()
         app.launchArguments = ["-screen", "groupedHome"]
@@ -76,14 +157,15 @@ final class HomeReorderArchiveUITests: XCTestCase {
         across(onboarding)
         XCTAssertTrue(archived.waitForExistence(timeout: 5), "no Archived section")
         XCTAssertTrue(wait { onboarding.exists && onboarding.frame.minY > archived.frame.minY }, "the swiped task isn't under Archived")
-        shot("3-archived")
         Thread.sleep(forTimeInterval: 2.5)
         XCTAssertTrue(onboarding.exists && onboarding.frame.minY > archived.frame.minY, "the task left Archived on its own")
+        shot("3-archived")
 
         // Swiped across there: Restore, and it is among the tasks again.
         across(onboarding)
         XCTAssertTrue(wait { !archived.exists }, "Restore left the Archived section")
         XCTAssertTrue(wait { onboarding.exists && onboarding.frame.minY > landing.frame.minY }, "the task didn't come back among the tasks")
+        Thread.sleep(forTimeInterval: 1.7)
         shot("3b-restored")
 
         // A short swipe stands it open on Archive; a tap elsewhere puts it back.
