@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -38,6 +40,9 @@ import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.AccountMenuEntry
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
+import com.slopus.happy.ui.autocomplete.AutocompleteTags
+import com.slopus.happy.ui.conversation.ConversationComposerTags
+import com.slopus.happy.ui.conversation.ConversationComposerSpec
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -145,7 +150,7 @@ class MessagingLayoutTest {
     private var sent = mutableListOf<Pair<String, List<String>>>()
 
     private fun showChannel(view: com.slopus.happy.messaging.ChannelView = MessagingFixtures.general) = rule.setHappyContent {
-        ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onSend = { text, mentions -> sent += text to mentions }))
+        ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onSend = { text, mentions -> sent += text to mentions }), onAddAttachments = {})
     }
 
     @Test
@@ -155,9 +160,10 @@ class MessagingLayoutTest {
         rule.onNodeWithText("#general", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Company-wide announcements", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Message #general", useUnmergedTree = true).assertExists()
-        val field = rule.node(ChannelTags.FIELD).bounds
-        assertTrue("the composer at least 44 high", field.height >= ChannelSpec.composerMin - com.slopus.happy.ui.TOLERANCE)
-        assertDp("16 from the side", ChannelSpec.side, field.left)
+        rule.node(ConversationComposerTags.MORE).assertExists()
+        val pill = rule.node(ConversationComposerTags.PILL).bounds
+        assertDp("agent composer's 12 dp side inset", 12, pill.left)
+        assertDp("agent composer's send button", ConversationComposerSpec.primary, rule.node(ChannelTags.SEND).bounds.width)
     }
 
     @Test
@@ -189,7 +195,7 @@ class MessagingLayoutTest {
         showChannel()
         rule.node(ChannelTags.FIELD).performTextInput("Thanks @Gra")
         rule.node(ChannelTags.MENTIONS).assertExists()
-        rule.node(ChannelTags.mention("u-grace")).performClick()
+        rule.onNode(hasTestTag(AutocompleteTags.ROW) and hasAnyDescendant(hasText("Grace Hopper")), useUnmergedTree = true).performClick()
         rule.node(ChannelTags.SEND).performClick()
         assertEquals(listOf("Thanks @Grace Hopper" to listOf("u-grace")), sent)
     }
@@ -201,11 +207,11 @@ class MessagingLayoutTest {
         val attached = mutableListOf<String>()
         rule.setHappyContent {
             ChannelScreen(MessagingFixtures.general, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(),
-                draftFiles = draft.value, pickers = MessagingPickers({}, {}, {}),
+                draftFiles = draft.value, onAddAttachments = {},
                 onSendAttached = { text, _ -> attached += text; true })
         }
-        rule.node("channel.attach").assertExists()
-        rule.node("channel.upload.one").assertExists()
+        rule.node(ConversationComposerTags.MORE).assertExists()
+        rule.node(ConversationComposerTags.PICTURES).assertExists()
         rule.node(ChannelTags.SEND).assertIsNotEnabled()
         rule.runOnIdle { draft.value = listOf(MessagingDraftFile("one", file.name, uploaded = file)) }
         rule.node(ChannelTags.SEND).performClick()
@@ -243,11 +249,13 @@ class MessagingLayoutTest {
 
     @Test
     fun theMentionQueryIsTheAtWordAtTheCaret() {
-        fun at(text: String) = mentionQuery(androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length)))
-        assertEquals("Gra", at("hi @Gra"))
-        assertEquals("", at("@"))
+        val source = ChannelMentionSuggestions(emptyList())
+        fun at(text: String) = source.query(text, com.slopus.happy.autocomplete.TextSelection(text.length, text.length))
+        assertEquals("@Gra", at("hi @Gra"))
+        assertEquals("@", at("@"))
         assertNull(at("mail@example"))
         assertNull(at("no mention"))
+        assertNull(at("/not-a-channel-command"))
     }
 
     @Test

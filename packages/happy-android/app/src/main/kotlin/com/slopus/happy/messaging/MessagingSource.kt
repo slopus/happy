@@ -58,7 +58,10 @@ class MessagingSource(
     kept: suspend () -> JsonObject? = { null },
     private val keep: suspend (JsonObject) -> Unit = {},
     fileClient: AgentClient? = null,
+    keptDrafts: suspend () -> JsonObject? = { null },
+    keepDrafts: suspend (JsonObject) -> Unit = {},
 ) {
+    internal val drafts = MessagingTextDrafts(scope, keptDrafts, keepDrafts)
     internal val files = fileClient?.let(::MessagingFiles)
     private val attachmentDrafts = HashMap<String, MessagingAttachmentDraft>()
     private val uploadPermits = Semaphore(2)
