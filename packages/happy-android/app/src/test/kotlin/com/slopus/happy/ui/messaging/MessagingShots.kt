@@ -94,7 +94,7 @@ class MessagingShots {
         }
         show {
             ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(),
-                draftFiles = listOf(MessagingDraftFile("draft", "Review notes.pdf", fraction = .48f)), pickers = MessagingPickers({}, {}, {}))
+                draftFiles = listOf(MessagingDraftFile("draft", "Review notes.pdf", fraction = .48f)), onAddAttachments = {})
         }
         save("channel-attachments")
     }

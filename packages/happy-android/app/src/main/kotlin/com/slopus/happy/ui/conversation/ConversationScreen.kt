@@ -585,17 +585,7 @@ fun ConversationScreen(
                         }
                         if (state.canSend && roleCanSend) {
                             // Over the transcript, in the pill's width and 8 above it (the composer's own margin under it).
-                            Box(
-                                Modifier
-                                    .contentMaxWidth(LocalWindowLayout.current)
-                                    .fillMaxWidth()
-                                    .height(0.dp)
-                                    .offset(y = ConversationComposerSpec.margin.calculateTopPadding())
-                                    .padding(horizontal = 12.dp)
-                                    .wrapContentHeight(Alignment.Bottom, unbounded = true),
-                            ) {
-                                com.slopus.happy.ui.autocomplete.ComposerSuggestions(autocomplete, backdrop = glass)
-                            }
+                            ComposerSuggestionDock(autocomplete, backdrop = glass)
                         }
                         if ((state.created && !state.canSend) || !roleCanSend) {
                             Text(

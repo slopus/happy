@@ -9,6 +9,7 @@ import android.provider.OpenableColumns
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.attachments.safeAttachmentName
+import com.slopus.happy.attachments.AttachmentPreview
 import com.slopus.happy.conversation.AttachmentUploads
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +33,7 @@ internal data class MessagingDraftFile(
     val fraction: Float? = null,
     val uploaded: MessagingFile? = null,
     val failure: MessagingRefusal? = null,
+    val preview: AttachmentPreview? = null,
 )
 
 /** Connection-owned, like the other long uploads: no activity, page, or foreground stream owns these jobs. */
@@ -41,8 +43,8 @@ internal class MessagingAttachmentDraft(
     private val scope: CoroutineScope,
     private val permits: Semaphore,
 ) {
-    private data class Local(val directory: File, val uri: Uri, val cameraFile: File?, val context: Context) {
-        val file = File(directory, "picked")
+    private data class Local(val directory: File, val uri: Uri, val context: Context, val staged: AttachmentPreview? = null) {
+        val file = staged?.let { Uri.parse(it.uri).path?.let(::File) } ?: File(directory, "picked")
         var name: String? = null
         var mime = "application/octet-stream"
         var digest: String? = null
@@ -54,17 +56,13 @@ internal class MessagingAttachmentDraft(
     private val locals = HashMap<String, Local>()
 
     @Synchronized
-    fun add(context: Context, uris: List<Uri>, cameraFile: File? = null) {
-        val accepted = uris.take(MAX_MESSAGING_FILES - state.value.size)
-        if (accepted.isEmpty()) {
-            cameraFile?.delete()
-            return
-        }
-        for (uri in accepted) {
-            val id = AgentClient.newId()
-            val local = Local(File(context.cacheDir, "messaging-uploads/$id"), uri, cameraFile, context.applicationContext)
+    fun add(context: Context, uris: List<Uri>, staged: List<AttachmentPreview> = emptyList()) {
+        val accepted = (staged.map { Uri.parse(it.uri) to it } + uris.map { it to null }).take(MAX_MESSAGING_FILES - state.value.size)
+        for ((uri, preview) in accepted) {
+            val id = preview?.id ?: AgentClient.newId()
+            val local = Local(File(context.cacheDir, "messaging-uploads/$id"), uri, context.applicationContext, preview)
             locals[id] = local
-            state.update { it + MessagingDraftFile(id) }
+            state.update { it + MessagingDraftFile(id, name = preview?.name, preview = preview) }
             start(id, local)
         }
     }
@@ -104,7 +102,10 @@ internal class MessagingAttachmentDraft(
 
     private fun clean(local: Local) {
         local.directory.deleteRecursively()
-        local.cameraFile?.delete()
+        if (local.staged != null) {
+            local.file.delete()
+            local.file.parentFile?.delete() // attachment staging gives each pick its own directory
+        }
     }
 
     private fun change(id: String, transform: (MessagingDraftFile) -> MessagingDraftFile) {
@@ -142,17 +143,23 @@ internal class MessagingAttachmentDraft(
 
     private suspend fun stage(id: String, local: Local) {
         val resolver = local.context.contentResolver
-        local.mime = if (local.cameraFile != null) "image/jpeg" else resolver.getType(local.uri) ?: "application/octet-stream"
-        val name = local.cameraFile?.name ?: resolver.query(local.uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+        local.mime = local.staged?.mimeType ?: resolver.getType(local.uri) ?: "application/octet-stream"
+        val name = local.staged?.name ?: resolver.query(local.uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
         } ?: local.uri.lastPathSegment.orEmpty()
         local.name = safeAttachmentName(name)
         change(id) { it.copy(name = local.name) }
         val max = if (local.mime.startsWith("image/")) MESSAGING_PHOTO_LIMIT else MESSAGING_FILE_LIMIT
+        if (local.staged != null) {
+            check(local.file.isFile)
+            if (local.file.length() > max) throw MessagingException(MessagingRefusal.FileTooLarge(max))
+            local.digest = "sha256:${AttachmentUploads.digest(local.file)}"
+            return
+        }
         val coroutine = currentCoroutineContext()
         try {
             local.directory.mkdirs()
-            val source = local.cameraFile?.inputStream() ?: checkNotNull(resolver.openInputStream(local.uri))
+            val source = checkNotNull(resolver.openInputStream(local.uri))
             source.use { input ->
                 local.file.outputStream().use { output ->
                     val buffer = ByteArray(256 * 1024)
@@ -172,7 +179,9 @@ internal class MessagingAttachmentDraft(
             throw e
         }
         local.digest = "sha256:${AttachmentUploads.digest(local.file)}"
-        local.cameraFile?.delete()
+        change(id) { row ->
+            row.copy(preview = AttachmentPreview(id, Uri.fromFile(local.file).toString(), 0, 0, local.mime, local.file.length(), checkNotNull(local.name)))
+        }
     }
 
     private fun videoPoster(file: File): ByteArray? = runCatching {

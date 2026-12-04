@@ -1,7 +1,6 @@
 package com.slopus.happy.ui.messaging
 
 import android.content.ClipData
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -24,8 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -36,7 +33,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -59,24 +54,19 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.slopus.happy.R
 import com.slopus.happy.agent.TeamUser
+import com.slopus.happy.attachments.AttachmentPreview
 import com.slopus.happy.messaging.ChannelMessage
 import com.slopus.happy.messaging.MessagingDraftFile
-import com.slopus.happy.messaging.MessagingFile
-import com.slopus.happy.messaging.MAX_MESSAGING_FILES
 import com.slopus.happy.messaging.ChannelView
-import com.slopus.happy.messaging.MAX_MENTIONS
 import com.slopus.happy.messaging.OutgoingMessage
 import com.slopus.happy.ui.components.HappyDropdownMenu
 import com.slopus.happy.ui.components.HappyMenuItem
@@ -88,6 +78,12 @@ import com.slopus.happy.ui.components.Screen
 import com.slopus.happy.ui.components.StatePage
 import com.slopus.happy.ui.components.Toast
 import com.slopus.happy.ui.components.TopBar
+import com.slopus.happy.ui.components.GlassSource
+import com.slopus.happy.ui.components.glassSource
+import com.slopus.happy.ui.components.rememberGlassSource
+import com.slopus.happy.ui.conversation.keyboardPadding
+import com.slopus.happy.ui.conversation.rememberKeyboardLift
+import com.slopus.happy.ui.conversation.riding
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.tablet.BackOrSidebarToggle
@@ -100,13 +96,12 @@ object ChannelTags {
     const val TITLE = "channel.title"
     const val SUBTITLE = "channel.subtitle"
     const val DETAILS = "channel.details"
-    const val FIELD = "channel.field"
-    const val SEND = "channel.send"
+    const val FIELD = com.slopus.happy.ui.conversation.ConversationComposerTags.INPUT
+    const val SEND = com.slopus.happy.ui.conversation.ConversationComposerTags.PRIMARY
     const val DIVIDER = "channel.divider"
     const val EDITING = "channel.editing"
     const val EDIT_CANCEL = "channel.editCancel"
-    const val MENTIONS = "channel.mentions"
-    fun mention(userId: String) = "channel.mention.$userId"
+    const val MENTIONS = com.slopus.happy.ui.autocomplete.AutocompleteTags.LIST
     fun message(id: String) = "channel.message.$id"
     const val AUTHOR = "channel.author"
     const val FACE = "channel.face"
@@ -231,7 +226,10 @@ internal fun ChannelScreen(
     notice: String? = null,
     listState: LazyListState = rememberLazyListState(),
     draftFiles: List<MessagingDraftFile> = emptyList(),
-    pickers: MessagingPickers? = null,
+    draftText: String? = null,
+    onDraftChange: (String) -> Unit = {},
+    onAddAttachments: ((List<AttachmentPreview>) -> Unit)? = null,
+    onPasteAttachments: ((List<android.net.Uri>) -> Unit)? = null,
     media: MessagingMediaAccess? = null,
     onRemoveAttachment: (String) -> Unit = {},
     onRetryAttachment: (String) -> Unit = {},
@@ -256,12 +254,15 @@ internal fun ChannelScreen(
         else -> null
     }
     val admin = view.joined?.membership?.isAdmin == true
-    var editing by remember { mutableStateOf<ChannelMessage?>(null) }
+    var editingId by rememberSaveable(view.channel?.id) { mutableStateOf<String?>(null) }
+    val editing = view.messages.firstOrNull { it.id == editingId && !it.deleted }
     val items = remember(view, me) { transcriptItems(view, me).asReversed() }
+    val keyboard = rememberKeyboardLift()
+    val glass = rememberGlassSource(colors.surface)
 
     Screen(
         header = { ChannelHeader(title, subtitle, dmPeople.takeIf { channel?.isDm == true }, people, actions) },
-        avoidKeyboard = true,
+        avoidKeyboard = false,
         ground = colors.surface,
     ) {
         when {
@@ -273,29 +274,32 @@ internal fun ChannelScreen(
                 action = stringResource(R.string.common_retry) to actions.onRetryOpen,
             )
             !view.loaded && view.messages.isEmpty() -> LoadingIndicator()
-            else -> Column(Modifier.fillMaxSize()) {
-                Transcript(items, view, me, admin, people, nameOf, listState, actions, Modifier.weight(1f), media, onAttachmentError) { editing = it }
+            else -> Column(Modifier.fillMaxSize().riding(keyboard).keyboardPadding(keyboard)) {
+                Transcript(items, view, me, admin, people, nameOf, listState, actions, Modifier.weight(1f), media, onAttachmentError, glass) { editingId = it.id }
                 val placeholder = when {
                     channel == null -> ""
                     channel.isDm -> stringResource(R.string.messaging_message_dm_placeholder, title)
                     else -> stringResource(R.string.messaging_message_placeholder, channel.name.orEmpty())
                 }
-                Composer(
+                ChannelComposerDock(
                     placeholder = placeholder,
                     members = view.members.map { it.userId }.filter { it != me },
-                    nameOf = nameOf,
                     people = people,
+                    glass = glass,
                     editing = editing,
-                    draftFiles = if (editing == null) draftFiles else emptyList(),
-                    pickers = pickers.takeIf { editing == null && draftFiles.size < MAX_MESSAGING_FILES },
+                    draftText = draftText,
+                    onDraftChange = onDraftChange,
+                    draftFiles = draftFiles,
+                    onAddAttachments = onAddAttachments,
+                    onPasteAttachments = onPasteAttachments,
                     onRemoveAttachment = onRemoveAttachment,
                     onRetryAttachment = onRetryAttachment,
-                    onCancelEdit = { editing = null },
+                    onCancelEdit = { editingId = null },
                     onSend = { text, mentions ->
                         val edited = editing
                         if (edited != null) {
                             actions.onEdit(edited, text, mentions)
-                            editing = null
+                            editingId = null
                             true
                         } else if (draftFiles.isNotEmpty()) {
                             onSendAttached(text, mentions)
@@ -379,6 +383,7 @@ private fun Transcript(
     modifier: Modifier,
     media: MessagingMediaAccess?,
     onAttachmentError: (Int) -> Unit,
+    glass: GlassSource,
     onEdit: (ChannelMessage) -> Unit,
 ) {
     val channel = view.channel
@@ -407,7 +412,7 @@ private fun Transcript(
     LazyColumn(
         state = listState,
         reverseLayout = true,
-        modifier = modifier.fillMaxSize().testTag(ChannelTags.TRANSCRIPT),
+        modifier = modifier.fillMaxSize().glassSource(glass).testTag(ChannelTags.TRANSCRIPT),
         contentPadding = PaddingValues(top = 12.dp, bottom = 8.dp),
     ) {
         items(items, key = { it.key }, contentType = { it::class }) { item ->
@@ -611,161 +616,4 @@ internal fun mentionText(text: String, mentions: List<String>, me: String?, name
     }
     append(text.substring(at))
     if (edited) withStyle(SpanStyle(color = Color(0xFF8E8E93), fontSize = ChannelSpec.quiet.fontSize)) { append(" $editedWord") }
-}
-
-/** The `@` word at the caret, without its `@`; null when the caret isn't in one. */
-internal fun mentionQuery(value: TextFieldValue): String? {
-    val caret = value.selection.start.takeIf { value.selection.collapsed } ?: return null
-    val before = value.text.substring(0, caret)
-    val at = before.lastIndexOf('@')
-    if (at < 0 || (at > 0 && !before[at - 1].isWhitespace())) return null
-    val query = before.substring(at + 1)
-    return query.takeIf { it.length <= 40 && '\n' !in it && query.count { c -> c == ' ' } <= 2 }
-}
-
-/**
- * The composer: one field growing to five lines, then send. While a
- * message is being edited a line above says so, with ✕ to stop. An `@`
- * word offers up to five of [members] by name above the field; a pick
- * writes "@Name " and is what [onSend]'s mentions carry, for as long as
- * those words stay in the text.
- */
-@Composable
-private fun Composer(
-    placeholder: String,
-    members: List<String>,
-    nameOf: (String) -> String,
-    people: Map<String, TeamUser>,
-    editing: ChannelMessage?,
-    draftFiles: List<MessagingDraftFile>,
-    pickers: MessagingPickers?,
-    onRemoveAttachment: (String) -> Unit,
-    onRetryAttachment: (String) -> Unit,
-    onCancelEdit: () -> Unit,
-    onSend: (String, List<String>) -> Boolean,
-) {
-    val colors = HappyTheme.colors
-    var value by remember { mutableStateOf(TextFieldValue("")) }
-    val picked = remember { mutableStateMapOf<String, String>() }
-    LaunchedEffect(editing) {
-        val message = editing
-        if (message != null) {
-            value = TextFieldValue(message.text, TextRange(message.text.length))
-            picked.clear()
-            message.mentions.forEach { picked[it] = nameOf(it) }
-        } else {
-            value = TextFieldValue("")
-        }
-    }
-    BackHandler(enabled = editing != null, onBack = onCancelEdit)
-    val query = mentionQuery(value)
-    val offered = remember(query, members, people) {
-        if (query == null) emptyList()
-        else members.filter { nameOf(it).contains(query, ignoreCase = true) }.sortedBy { nameOf(it).lowercase() }.take(ChannelSpec.PICKER_MAX)
-    }
-    val ready = draftFiles.all { it.uploaded != null } && (value.text.isNotBlank() || draftFiles.isNotEmpty() || editing?.attachments?.isNotEmpty() == true)
-    val send = {
-        val text = value.text.trim()
-        if (ready) {
-            val mentions = picked.filter { (_, name) -> "@$name" in text }.keys.toList().take(MAX_MENTIONS)
-            if (onSend(text, mentions)) {
-                value = TextFieldValue("")
-                picked.clear()
-            }
-        }
-    }
-    Column(Modifier.fillMaxWidth().background(colors.surface)) {
-        MessagingUploadList(draftFiles, onRetryAttachment, onRemoveAttachment)
-        if (offered.isNotEmpty()) {
-            Column(
-                Modifier
-                    .contentMaxWidth(LocalWindowLayout.current)
-                    .fillMaxWidth()
-                    .padding(horizontal = ChannelSpec.side)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(colors.surfaceHigh)
-                    .testTag(ChannelTags.MENTIONS),
-            ) {
-                offered.forEach { id ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .combinedClickable(onClick = {
-                                val caret = value.selection.start
-                                val start = value.text.lastIndexOf('@', caret - 1)
-                                val name = nameOf(id)
-                                val inserted = "@$name "
-                                val text = value.text.substring(0, start) + inserted + value.text.substring(caret)
-                                value = TextFieldValue(text, TextRange(start + inserted.length))
-                                picked[id] = name
-                            })
-                            .padding(horizontal = 12.dp)
-                            .testTag(ChannelTags.mention(id)),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PersonFace(people[id], id, 28.dp)
-                        Text(nameOf(id), style = ChannelSpec.body, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp))
-                    }
-                }
-            }
-        }
-        if (editing != null) {
-            Row(
-                Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(start = ChannelSpec.side + 4.dp, end = 4.dp, top = 6.dp).testTag(ChannelTags.EDITING),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Ionicon.CreateOutline, 16.dp, colors.textSecondary)
-                Text(stringResource(R.string.messaging_editing), style = ChannelSpec.quiet, color = colors.textSecondary, modifier = Modifier.padding(start = 6.dp).weight(1f))
-                IconButton(onClick = onCancelEdit, modifier = Modifier.testTag(ChannelTags.EDIT_CANCEL)) {
-                    Icon(Ionicon.Close, 18.dp, colors.textSecondary, contentDescription = stringResource(R.string.common_cancel))
-                }
-            }
-        }
-        Row(
-            Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(horizontal = ChannelSpec.side, vertical = 8.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            if (pickers != null) MessagingAttachButton(pickers, Modifier.padding(end = 4.dp))
-            val style = ChannelSpec.body.copy(color = colors.input.text)
-            BasicTextField(
-                value = value,
-                onValueChange = { value = it },
-                textStyle = style,
-                maxLines = 5,
-                cursorBrush = SolidColor(colors.text),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.weight(1f).testTag(ChannelTags.FIELD),
-                decorationBox = { inner ->
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = ChannelSpec.composerMin)
-                            .clip(RoundedCornerShape(ChannelSpec.composerRadius))
-                            .background(colors.input.background)
-                            .padding(horizontal = 16.dp, vertical = 11.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        if (value.text.isEmpty()) Text(placeholder, style = style.copy(color = colors.input.placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        inner()
-                    }
-                },
-            )
-            Box(
-                Modifier
-                    .padding(start = 8.dp, bottom = (ChannelSpec.composerMin - ChannelSpec.send) / 2)
-                    .size(ChannelSpec.send)
-                    .clip(CircleShape)
-                    .background(if (ready) colors.button.primaryBackground else colors.button.primaryDisabled)
-                    .combinedClickable(enabled = ready, onClick = send)
-                    .testTag(ChannelTags.SEND),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (editing != null) Ionicon.Checkmark else Ionicon.ArrowUp, 20.dp, colors.button.primaryTint,
-                    contentDescription = stringResource(if (editing != null) R.string.common_save else R.string.messaging_send),
-                )
-            }
-        }
-    }
 }
