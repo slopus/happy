@@ -27,6 +27,7 @@ data class OutgoingMessage(
     val createdAt: Long,
     /** Null while it is being sent; why it wasn't once it gave up. */
     val failed: MessagingRefusal? = null,
+    val attachments: List<MessagingFile> = emptyList(),
 )
 
 /** What a channel's page shows. [dividerSeq] is where "New messages" stood when it opened, fixed while it stays open. */
@@ -242,11 +243,11 @@ class ChannelFeed internal constructor(
     }
 
     /** Sends [text] naming [mentions]: shown at once, then sent under the same ids until the server takes it or refuses. */
-    fun send(text: String, mentions: List<String>) {
+    fun send(text: String, mentions: List<String>, attachments: List<MessagingFile> = emptyList()) {
         val words = text.trim()
-        if (words.isEmpty()) return
+        if (words.isEmpty() && attachments.isEmpty()) return
         holdRead = false
-        val outgoing = OutgoingMessage(AgentClient.newId(), AgentClient.newId(), words, mentions.distinct().sorted().take(MAX_MENTIONS), System.currentTimeMillis())
+        val outgoing = OutgoingMessage(AgentClient.newId(), AgentClient.newId(), words, mentions.distinct().sorted().take(MAX_MENTIONS), System.currentTimeMillis(), attachments = attachments)
         state.update { it.copy(pending = it.pending + outgoing) }
         deliver(outgoing)
     }
@@ -262,11 +263,11 @@ class ChannelFeed internal constructor(
     }
 
     private fun deliver(outgoing: OutgoingMessage) {
-        scope.launch {
+        source.scope.launch {
             var attempt = 0
             while (true) {
                 try {
-                    val sent = backend.send(channelId, outgoing.id, outgoing.text, outgoing.mentions, outgoing.mutationId)
+                    val sent = backend.send(channelId, outgoing.id, outgoing.text, outgoing.mentions, outgoing.mutationId, outgoing.attachments)
                     state.update { it.copy(messages = merge(it.messages, listOf(sent)), pending = it.pending.filter { p -> p.id != outgoing.id }) }
                     // Writing moves the author's own read on.
                     source.list.value[channelId]?.let { joined ->
@@ -291,7 +292,7 @@ class ChannelFeed internal constructor(
     /** Changes the reader's own [message] to [text]; a stale version is read again and tried once more. */
     suspend fun edit(message: ChannelMessage, text: String, mentions: List<String>) {
         val words = text.trim()
-        if (words.isEmpty() || words == message.text) return
+        if (words.isEmpty() && message.attachments.isEmpty() || words == message.text && mentions == message.mentions) return
         val mutationId = AgentClient.newId()
         val picked = mentions.distinct().sorted().take(MAX_MENTIONS)
         val edited = try {
