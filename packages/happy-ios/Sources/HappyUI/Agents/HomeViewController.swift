@@ -84,14 +84,36 @@ final class HomeViewController: UIViewController {
     /// Home's rows changed (`HomeSnapshot.rows`): the phone's drawer lists
     /// its places from them.
     var onRows: (([Row]) -> Void)?
-    /// The phone's home, with the drawer beside it: the bots and tasks
-    /// alone (`Drawer.home`). Its places are the drawer's.
-    var botsAndTasksOnly = false {
-        didSet { if botsAndTasksOnly != oldValue { sidebar.apply(listed(snapshot.rows)) } }
+    /// What home's list draws of its rows.
+    enum Listing {
+        /// Every row, as the iPad's sidebar.
+        case all
+        /// The phone's home, with the drawer beside it: the bots and tasks
+        /// alone (`Drawer.home`). Its places are the drawer's.
+        case botsAndTasks
+        /// An iPhone's home as the split's sidebar, with no drawer: the
+        /// drawer's places, then the bots and tasks (`Drawer.sidebar`).
+        case drawerThenHome
+    }
+
+    var listing = Listing.all {
+        didSet { if listing != oldValue { sidebar.apply(listed(snapshot.rows)) } }
+    }
+
+    /// The phone's home with the drawer beside it (`Listing.botsAndTasks`).
+    var botsAndTasksOnly: Bool {
+        get { listing == .botsAndTasks }
+        set { listing = newValue ? .botsAndTasks : .all }
     }
 
     /// The rows home's list draws.
-    private func listed(_ rows: [Row]) -> [Row] { botsAndTasksOnly ? Drawer.home(rows) : rows }
+    private func listed(_ rows: [Row]) -> [Row] {
+        switch listing {
+        case .all: rows
+        case .botsAndTasks: Drawer.home(rows)
+        case .drawerThenHome: Drawer.sidebar(rows)
+        }
+    }
 
     /// Home's rows as last derived, for the drawer opening before the next change.
     var rows: [Row] { snapshot.rows }
@@ -173,9 +195,10 @@ final class HomeViewController: UIViewController {
         // On a phone the row opened stays lit while its screen comes in,
         // then lets go, as Telegram's chat list does: coming back, by the
         // back button or a swipe, finds nothing selected. Beside the main
-        // panel home never disappears, and its selection follows what the
-        // panel shows (`shownBeside`).
-        sidebar.selectedRowId = nil
+        // panel its selection follows what the panel shows (`shownBeside`),
+        // and stays while home slides away over it (an iPhone Duo open in
+        // portrait), lit again when it slides back.
+        if shownBeside == nil { sidebar.selectedRowId = nil }
         if let store = session?.store { Task { await store.attentionVisibleUpdate(false) } }
         keepPlace()
     }

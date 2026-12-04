@@ -17,8 +17,9 @@ import UIKit
 /// accounts too, the places and Settings, and home lists the bots and tasks
 /// alone (`Drawer.home`).
 ///
-/// As the iPad's sidebar (`SidebarColumnTrait`) the header keeps the
-/// switcher alone: search is a field at the top of the list
+/// As the split's sidebar (`SidebarColumnTrait`), an iPad's or an iPhone
+/// Duo's open, there is no drawer and home lists every place; the header
+/// keeps the switcher alone: search is a field at the top of the list
 /// (`SidebarSearchField`), and settings and compose are the sidebar's own
 /// bar at its foot (`SidebarBottomBar`).
 final class AgentHomeViewController: UIViewController, ComposeHosting {
@@ -137,6 +138,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         applyGround()
         registerForTraitChanges([SidebarColumnTrait.self]) { (self: Self, _) in
             self.applyGround()
+            self.updateDrawer()
             self.applyChrome()
         }
         addChild(v2)
@@ -164,7 +166,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         }
         v2.onListScroll = { [weak self] in self?.placeSearchField() }
         switcher = AccountSwitcher(context: context, controller: self)
-        if usesDrawer { v2.botsAndTasksOnly = true }
+        v2.listing = listing
         headerWatch = Session.session(for: id, context: context)?.watchHeader { [weak self] in self?.headerState = $0 }
         accessWatch = Session.session(for: id, context: context)?.watchAccess { [weak self] in
             guard let self, shownMayWrite != mayWrite else { return }
@@ -328,9 +330,22 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         navigationItem.titleView = usesDrawer ? switcher.view : nil
     }
 
-    /// An iPhone's: the iPad keeps its sidebar, and Settings in the bar
-    /// where it shows none.
-    private var usesDrawer: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    /// An iPhone's one stack: the iPad keeps its sidebar, and Settings in
+    /// the bar where it shows none; so does an iPhone Duo open, whose home
+    /// is the split's sidebar. The stack's trait, which home's own follows
+    /// only once it shows.
+    private var usesDrawer: Bool {
+        UIDevice.current.userInterfaceIdiom == .phone && !(navigationController ?? self).traitCollection.isSidebarColumn
+    }
+
+    /// An iPhone's home lists what its drawer would: with the drawer, the
+    /// bots and tasks; as the split's sidebar, where none opens, the
+    /// drawer's places first and then those, one list. The iPad's sidebar
+    /// lists every row, as it did.
+    private var listing: HomeViewController.Listing {
+        if usesDrawer { return .botsAndTasks }
+        return UIDevice.current.userInterfaceIdiom == .phone ? .drawerThenHome : .all
+    }
 
     /// The drawer of the stack this home is the root of.
     private var drawer: PhoneDrawer? { navigationController.flatMap(PhoneDrawer.of) }
@@ -359,10 +374,25 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         HomeToolbar.show(for: self, animated: animated)
-        if usesDrawer, let navigation = navigationController, navigation.viewControllers.first === self {
-            PhoneDrawer.attach(home: self, context: context, id: id, to: navigation)
-        }
+        updateDrawer()
         onboardingFlow?.homeWillAppear()
+    }
+
+    /// With the drawer, home lists the bots and tasks alone and the drawer
+    /// is its stack's; as the sidebar, home lists every place itself and
+    /// lets a drawer go that came before the sidebar's trait did. The shell
+    /// asks too whenever it moves home between its stacks (an iPhone Duo
+    /// folded or opened), which may not show it: the drawer is there for
+    /// the swipe, and the list right, before home next shows.
+    func updateDrawer() {
+        v2.listing = listing
+        updateBar()
+        guard let navigation = navigationController, navigation.viewControllers.first === self else { return }
+        if usesDrawer {
+            PhoneDrawer.attach(home: self, context: context, id: id, to: navigation)
+        } else if PhoneDrawer.of(navigation)?.home === self {
+            _ = PhoneDrawer.release(navigation)
+        }
     }
 
     /// The bar shades whichever list is under it: the results while they
