@@ -57,6 +57,7 @@ import com.slopus.happy.chat.ChatRow
 import com.slopus.happy.chat.UserDisplay
 import com.slopus.happy.chat.WorkGroupExpansion
 import com.slopus.happy.chat.chatListItems
+import com.slopus.happy.chat.collapseToolRuns
 import com.slopus.happy.chat.groupChatRowsForDisplay
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
@@ -207,6 +208,12 @@ fun olderStatus(blocked: OlderBlock?, hasMoreOlder: Boolean, isLoadingOlder: Boo
  * out flat under it with a "Hide" header where the tap was. Turns watched
  * live stay open when they finish; going to the background folds what
  * has finished. Invisible rows are dropped either way.
+ *
+ * Tool runs (fork-only, also with [groupToolCalls] on, for every flavor):
+ * two or more consecutive tool calls fold into one [ToolRunHeader] ("12 tool calls" and the latest call), growing
+ * live, in the running turn too (which work groups leave flat), and inside
+ * an open work group; a tap lays them out flat with "Hide" under them. A call awaiting
+ * approval, a question or an attachment is never folded ([collapseToolRuns]).
  */
 @Composable
 fun ChatList(
@@ -282,7 +289,12 @@ fun ChatList(
     SideEffect { if (observed !== expansion) expansion = observed }
     val latestItems by rememberUpdatedState(displayItems)
     LaunchedEffect(foreground) { if (!foreground) expansion = expansion.backgrounded(latestItems) }
-    val listItems = remember(displayItems, observed) { chatListItems(displayItems, observed::isExpanded) }
+    // With the same setting, runs of tool calls fold too, the running turn's included (fork-only); open ones are the reader's, per session.
+    var openRuns by remember(sessionId) { mutableStateOf(emptySet<String>()) }
+    val listItems = remember(displayItems, observed, openRuns, groupToolCalls) {
+        val items = chatListItems(displayItems, observed::isExpanded)
+        if (groupToolCalls) collapseToolRuns(items) { it.id in openRuns } else items
+    }
     val blocked = pager.blocked
     LaunchedEffect(nearOldest, hasMoreOlder, isLoadingOlder, blocked, rows) {
         if (nearOldest && hasMoreOlder && !isLoadingOlder && blocked == null) {
@@ -305,7 +317,13 @@ fun ChatList(
             modifier = Modifier.testTag(ChatListTags.LIST).fillMaxSize().graphicsLayer { translationY = reveal.lag() },
         ) {
             item(key = "footer", contentType = "footer") { ChatFooter(controlledByUser) }
-            items(listItems, key = { it.key }, contentType = { item -> if (item is ChatListItem.Row) item.row::class else WORK_HEADER }) { item ->
+            items(listItems, key = { it.key }, contentType = { item ->
+                when (item) {
+                    is ChatListItem.Row -> item.row::class
+                    is ChatListItem.WorkHeader -> WORK_HEADER
+                    is ChatListItem.ToolRunHeader -> TOOL_RUN_HEADER
+                }
+            }) { item ->
                 when (item) {
                     is ChatListItem.Row -> CompositionLocalProvider(LocalRevealHost provides reveal, LocalSendFlight provides flight) {
                         val row = item.row
@@ -320,6 +338,12 @@ fun ChatList(
                         group = item.group,
                         expanded = observed.isExpanded(item.group),
                         onToggle = { expansion = expansion.toggled(item.group) },
+                        placement = item.placement,
+                    )
+                    is ChatListItem.ToolRunHeader -> ToolRunHeader(
+                        run = item.run,
+                        expanded = item.run.id in openRuns,
+                        onToggle = { openRuns = if (item.run.id in openRuns) openRuns - item.run.id else openRuns + item.run.id },
                         placement = item.placement,
                     )
                 }
@@ -364,6 +388,7 @@ fun ChatList(
 }
 
 private const val WORK_HEADER = "workHeader"
+private const val TOOL_RUN_HEADER = "toolRunHeader"
 
 /**
  * SessionView's `chatListTopContentInset` as the spacer beyond the oldest

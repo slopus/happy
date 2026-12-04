@@ -35,4 +35,9 @@
     <string name="link_status_waiting_for_network">aguardando rede…</string>
     <string name="link_status_restarting">reiniciando o agente…</string>
     <string name="message_select">Selecionar</string>
+    <plurals name="chat_tool_run_count">
+        <item quantity="one">%1$d chamada de ferramenta</item>
+        <item quantity="many">%1$d chamadas de ferramentas</item>
+        <item quantity="other">%1$d chamadas de ferramentas</item>
+    </plurals>
 </resources>
