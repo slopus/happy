@@ -53,6 +53,41 @@ sealed interface AgentFeedRow {
         override val key get() = "folder-$id"
     }
 
+    /**
+     * A channel the person is in, under Channels: "# name", a lock for a
+     * [private] one. Unread, its name is bold with [unread] beside it,
+     * [mentions] of the person standing out; [marked] alone (marked unread,
+     * no count) is a dot.
+     */
+    data class Channel(
+        val channelId: String,
+        val name: String,
+        val private: Boolean = false,
+        val unread: Int = 0,
+        val mentions: Int = 0,
+        val marked: Boolean = false,
+        val notify: com.slopus.happy.messaging.NotifyLevel = com.slopus.happy.messaging.NotifyLevel.Mentions,
+    ) : AgentFeedRow {
+        override val key get() = "channel-$channelId"
+    }
+
+    /** A direct message, under Direct messages: the [people] in it but the reader, by name and face; unread as a channel is. */
+    data class DirectMessage(
+        val channelId: String,
+        val people: List<TeamUser>,
+        val unread: Int = 0,
+        val mentions: Int = 0,
+        val marked: Boolean = false,
+        val notify: com.slopus.happy.messaging.NotifyLevel = com.slopus.happy.messaging.NotifyLevel.All,
+    ) : AgentFeedRow {
+        override val key get() = "dm-$channelId"
+    }
+
+    /** The foot of Channels (add: create or browse) or of Direct messages (a new one). */
+    data class MessagingAdd(val section: AgentFeedSection) : AgentFeedRow {
+        override val key get() = "add-${section.key}"
+    }
+
     /** One conversation; its subtasks follow it, a level in. */
     data class Conversation(
         val agentId: String,
@@ -139,7 +174,14 @@ sealed interface FolderMark {
     }
 }
 
-enum class AgentFeedSection(val key: String) { Places("places"), Bots("bots"), Tasks("tasks"), Projects("projects") }
+enum class AgentFeedSection(val key: String) {
+    Places("places"), Bots("bots"), Tasks("tasks"), Projects("projects"),
+    /** Happy Messaging's, each under its title: the person's channels, then their DMs. */
+    Channels("channels"), DirectMessages("dms");
+
+    /** A section with its title over it (the messaging ones); the rest have none, as on iOS. */
+    val titled: Boolean get() = this == Channels || this == DirectMessages
+}
 
 /** What home shows for an agent connection. [loaded] is false until a snapshot (cached or read) is in. */
 @Immutable
@@ -188,6 +230,8 @@ data class AgentFeed(
             plugins: Boolean = false,
             /** The server runs pipelines: a Pipelines row under Plugins. */
             pipelines: Boolean = false,
+            /** Happy Messaging's channels and DMs, where the server has it: their sections after everything else. */
+            messaging: com.slopus.happy.messaging.MessagingList? = null,
         ): AgentFeed {
             if (!catalog.loaded) return Empty
             val removed = intents.removed
@@ -334,6 +378,21 @@ data class AgentFeed(
                         }
                     folderActivity(projectAt)
                 }
+            }
+            if (messaging?.available == true) {
+                rows += AgentFeedRow.Section(AgentFeedSection.Channels)
+                messaging.named.forEach { joined ->
+                    val read = joined.read
+                    rows += AgentFeedRow.Channel(joined.id, joined.channel.name.orEmpty(), joined.channel.isPrivate, read.unread, read.mentions, read.markedUnread, joined.membership.notify)
+                }
+                rows += AgentFeedRow.MessagingAdd(AgentFeedSection.Channels)
+                rows += AgentFeedRow.Section(AgentFeedSection.DirectMessages)
+                messaging.dms.forEach { joined ->
+                    val read = joined.read
+                    val people = joined.channel.others(catalog.userId).map { id -> users[id] ?: TeamUser(id) }
+                    rows += AgentFeedRow.DirectMessage(joined.id, people, read.unread, read.mentions, read.markedUnread, joined.membership.notify)
+                }
+                rows += AgentFeedRow.MessagingAdd(AgentFeedSection.DirectMessages)
             }
             return AgentFeed(loaded = true, rows = rows)
         }

@@ -186,6 +186,8 @@ class AgentHomeActions(
     val cloudSettingsAvailable: Boolean = false,
     /** Opens a team member's profile; null where there are none (any server but Happy Cloud's), and search finds no people. */
     val onOpenPerson: ((userId: String) -> Unit)? = null,
+    /** What the Channels and Direct messages rows do; null on a server without Happy Messaging. */
+    val messaging: com.slopus.happy.ui.messaging.MessagingRowActions? = null,
 )
 
 /** A Material icon button around one of the app's glyphs, at Material's 24. */
@@ -340,7 +342,9 @@ fun AgentHomeScreen(
                 AgentFeedRow.Plugins -> plugins
                 AgentFeedRow.Pipelines -> pipelines
                 is AgentFeedRow.Feed -> feedTitle
-                is AgentFeedRow.Section -> null
+                is AgentFeedRow.Channel -> "#${row.name}"
+                is AgentFeedRow.DirectMessage -> row.people.joinToString(", ") { it.name }.ifBlank { null }
+                is AgentFeedRow.MessagingAdd, is AgentFeedRow.Section -> null
             }
         }
         // Only the answer to what is typed now joins in; an earlier query's would bring in what no longer answers.
@@ -437,6 +441,7 @@ fun AgentHomeScreen(
                             onOpenFeed = actions.onOpenFeed,
                             onOpenPlugins = actions.onOpenPlugins,
                             onOpenPipelines = actions.onOpenPipelines,
+                            messaging = actions.messaging,
                             onOpenSurface = actions.onOpenSurface,
                             onHold = preview?.let { { row, source -> chatPreview.open(row, source) } },
                             // The list starts under the glass bar and scrolls on beneath it.
@@ -770,6 +775,8 @@ fun AgentHome(
     onOpenVaultItem: (surfaceId: String, itemId: String, folder: Boolean, name: String) -> Unit = { _, _, _, _ -> },
     /** Opens a team member's profile, which only a Happy Cloud server has. */
     onOpenPerson: (userId: String) -> Unit = {},
+    /** Where home's Channels and Direct messages go, on a server with Happy Messaging. */
+    messaging: com.slopus.happy.ui.messaging.MessagingHomeNavigation? = null,
 ) {
     val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val connection = agents.firstOrNull { it.id == id } ?: return
@@ -797,7 +804,7 @@ fun AgentHome(
         )
         return
     }
-    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson)
+    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging)
 }
 
 /**
@@ -901,6 +908,7 @@ private fun SignedInAgentHome(
     onOpenPipelines: () -> Unit,
     onOpenVaultItem: (surfaceId: String, itemId: String, folder: Boolean, name: String) -> Unit,
     onOpenPerson: (userId: String) -> Unit,
+    messagingNavigation: com.slopus.happy.ui.messaging.MessagingHomeNavigation?,
 ) {
     val session = remember(id) { graph.agentSessions.session(id) } ?: return
     val people by session.team.users.collectAsStateWithLifecycle()
@@ -926,7 +934,8 @@ private fun SignedInAgentHome(
     val canAskChief = permissions.allows(com.slopus.happy.agent.Permission.BOTS_MANAGE)
     val providerSignIn by session.providerSignInAvailable.collectAsStateWithLifecycle()
     val connect = com.slopus.happy.ui.home.rememberConnectAction()
-    val actions = remember(graph, session, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn) {
+    val (messaging, messagingNotice) = com.slopus.happy.ui.messaging.rememberMessagingRowActions(session, permissions, messagingNavigation)
+    val actions = remember(messaging, graph, session, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn) {
         AgentHomeActions(
             onOpenConversation = onOpenConversation,
             onCompose = onCompose,
@@ -952,6 +961,7 @@ private fun SignedInAgentHome(
             providerAccountsAvailable = providerSignIn && !session.client.cloud,
             cloudSettingsAvailable = session.client.cloud,
             onOpenPerson = onOpenPerson.takeIf { session.client.cloud },
+            messaging = messaging,
         )
     }
     CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
@@ -963,7 +973,7 @@ private fun SignedInAgentHome(
             actions = actions,
             profileRequired = agents.firstOrNull { it.id == id }?.profileRequired == true,
             link = link,
-            notice = notice,
+            notice = notice ?: messagingNotice,
             preview = { row -> ConversationPreview(session, row, settings.userMessageBubbleColor) },
             listState = rememberAgentHomeListState(graph, id),
             searchSources = remember(session) {

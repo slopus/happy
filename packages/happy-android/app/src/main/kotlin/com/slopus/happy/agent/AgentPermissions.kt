@@ -38,6 +38,8 @@ object Permission {
     const val MEMBERS_MANAGE = "members.manage"
     /** Making, renaming and deleting teams, and putting people in them and taking them out. */
     const val TEAMS_MANAGE = "teams.manage"
+    /** Making Happy Messaging channels; members have it by default. */
+    const val MESSAGING_CHANNELS_CREATE = "messaging.channels.create"
 
     /**
      * A server's refusal for want of a permission (`403 { "error":
