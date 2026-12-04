@@ -18,15 +18,13 @@ extension Strings {
         static let couldntCheck = "Couldn’t reach the server. Try again."
         /// The server, where its name isn't known yet.
         static let yourServer = "your server"
-        /// Each person's own Joy, as the app labels it.
-        static let joy = "Your Joy"
-        /// The server's admin bot, where its row isn't read yet.
+        /// Each person's own Chief of Staff, where its row isn't read yet.
         static let chiefOfStaff = "Chief of Staff"
 
         /// Said on the steps that name the server and the person: nothing
         /// chosen there is final.
-        static let changeLater = "You can always ask your assistant Joy to change this later."
-        /// The server's name is drawn bold; Joy's sentence follows in the same paragraph.
+        static let changeLater = "You can always change this later."
+        /// The server's name is drawn bold; `changeLater` follows in the same paragraph.
         static func profileBody(_ server: String) -> String {
             "How your team sees you on \(server). \(changeLater)"
         }

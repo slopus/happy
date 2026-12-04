@@ -24,7 +24,7 @@ public enum Drawer {
     }
 
     /// Home, the places, then a divider and the other Surfaces the person
-    /// is in, in home's order. The shared bot stays on home.
+    /// is in, in home's order.
     public static func items(_ rows: [Row], home: Row) -> [Row] {
         let top = rows.filter { $0.depth == 0 && $0.kind == .space }
         let places = placeKinds.compactMap { kind in top.first { $0.targetKind == kind } }
@@ -35,8 +35,8 @@ public enum Drawer {
 
     /// Home on a phone: what is left once the drawer's places, the other
     /// Surfaces and the projects (each with what nests under it) are taken
-    /// out: the shared bot, the bots and the tasks, each group parted from
-    /// the one before. Search still finds what went.
+    /// out: the bots and the tasks, each group parted from the one before.
+    /// Search still finds what went.
     public static func home(_ rows: [Row]) -> [Row] {
         let drawn = Set(placeKinds + ["surface", "project", "workspace"])
         var kept: [Row] = []

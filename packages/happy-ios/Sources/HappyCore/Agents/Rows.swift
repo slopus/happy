@@ -53,16 +53,6 @@ public struct Places: Equatable, Sendable {
     var chiefOfStaffAgentId: String? {
         bots.first { $0.systemKey == Self.happyBotKey && ($0.status ?? "active") == "active" }?.agent?.id
     }
-
-    /// The system key of each person's own Joy, which Happy Cloud shows as
-    /// "Your Joy".
-    static let joyBotKey = "joy"
-
-    /// The person's own Joy's conversation, where onboarding ends for
-    /// someone who joined a server.
-    var joyAgentId: String? {
-        bots.first { $0.systemKey == Self.joyBotKey && ($0.status ?? "active") == "active" }?.agent?.id
-    }
 }
 
 /// One drawn row of the V2 sidebar, as `happyAgentSpacesItems` makes
@@ -147,9 +137,6 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var lineChanges: GitLineChanges?
     /// A muted bot's, or under one: drawn with no status or dot.
     public var muted = false
-    /// A shared bot's (`BotKind.shared`): last of the first group, with
-    /// Activity and Artifacts, never among the bots, and never moved.
-    public var sharedBot = false
     /// A bot whose name, picture and instructions the person may change
     /// (its `editable`).
     public var editable = false

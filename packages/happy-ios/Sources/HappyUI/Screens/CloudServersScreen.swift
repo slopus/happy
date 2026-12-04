@@ -314,7 +314,7 @@ enum CloudScreens {
         }
         OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
         // This member new to the phone, the server there under another account
-        // or not: a join, which ends in Your Joy (`OnboardingFlow.joined`),
+        // or not: a join, which ends where the server lands it (`OnboardingFlow.joined`),
         // and whose onboarding's Exit goes back to what was open (`cameFrom`).
         let connections = context.account.agentConnections
         let member = signedIn.record.userId

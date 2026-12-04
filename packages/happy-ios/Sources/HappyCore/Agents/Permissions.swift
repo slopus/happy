@@ -45,7 +45,7 @@ public struct Permissions: Decodable, Equatable, Sendable {
         /// Surfaces, vault files, artifacts, bots, tasks, messages to agents.
         case contentWrite = "content.write"
         case projectsManage = "projects.manage"
-        /// Admin bots, the Chief of Staff among them, and input to them.
+        /// Every bot's definition, and naming the Chief of Staff.
         case botsManage = "bots.manage"
         /// The server's own settings, its name among them.
         case configManage = "config.manage"
@@ -83,8 +83,10 @@ public enum RoleGate: Equatable, Sendable {
         }
     }
 
-    /// Writing in a conversation: `content.write`, and for the Chief of
-    /// Staff, an admin bot, `bots.manage` too.
+    /// Writing in a conversation: `content.write`. Each person's Chief of
+    /// Staff conversation is their own, which they write to as to any;
+    /// asking it for an admin's work (renaming it, the server's agent's
+    /// name or picture) takes `bots.manage` too.
     public func allowsSending(toChiefOfStaff: Bool) -> Bool {
         allows(.contentWrite) && (!toChiefOfStaff || allows(.botsManage))
     }

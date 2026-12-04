@@ -273,8 +273,8 @@ extension AgentWire {
         public var avatar: Avatar?
         public var version: String?
         public var agent: Agent?
-        /// A Happy Cloud bot's: `shared` or `personal` (`BotKind`), nil
-        /// from a daemon. Independent of `isAdmin`: any kind may be admin.
+        /// A Happy Cloud bot's: always `personal`, its `agent` the reader's
+        /// own conversation; nil from a daemon.
         public var kind: String?
         public var isAdmin: Bool?
         /// The reader may change its name, picture and instructions.

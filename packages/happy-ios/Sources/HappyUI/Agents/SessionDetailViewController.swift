@@ -501,8 +501,8 @@ final class SessionDetailViewController: UIViewController, UIGestureRecognizerDe
     }
 
     /// A bot whose `editable` says the person may change it: its name,
-    /// picture and instructions (`BotSettingsViewController`). A shared
-    /// bot, and one they may not change, has none.
+    /// picture and instructions (`BotSettingsViewController`). One they
+    /// may not change, an admin bot such as the Chief of Staff, has none.
     private func editBotRow(_ botId: String, mark: Row.Mark) -> SettingsRow {
         SettingsRow(id: "bot-edit", title: Strings.Bots.editRow, icon: ("create-outline", .blue), accessory: .chevron, action: { [weak self] in
             guard let self else { return }
