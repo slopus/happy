@@ -145,7 +145,6 @@ Usage:
   when a Happy CLI session started; never when the message is only queued.
 - `message_sent`: the person sends a message. A new conversation is
   `source: new_session`; a send while the agent works is `is_steering`.
-  Joy (the bot whose `systemKey` is `joy`) is `target: joy`.
 - `bot_created` and `task_created`: a create ends, `ok` or `failed`.
   `task_created` says where it was asked for (`source`).
 - `mobile_pairing_completed` and `mobile_pairing_cancelled`: a phone
