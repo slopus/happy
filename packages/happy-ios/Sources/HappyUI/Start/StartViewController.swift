@@ -17,7 +17,7 @@ import UIKit
 /// chooses Start's words and next step. Pair my computer opens Open Happy
 /// on your computer and its scanner (`InstallDesktopViewController`), with
 /// the same ⋯; Sign in to Happy Cloud opens the sign-in
-/// (`CloudScreens.first`), with Happy Cloud's own slides. Under Start, after a faint "or", Scan QR code opens the scanner
+/// (`CloudScreens.first`), with Happy Cloud's own slides. Under Start, after a faint "or" 12 from each, Scan QR code (Start's size, in regular glass) opens the scanner
 /// straight away on either side (`AccountAdding.begin`): `HappyScan` routes
 /// whatever it reads, a computer's code, a team server's or a Happy Cloud
 /// invite, so the choice above it never has to be right. There is no Create
@@ -59,9 +59,9 @@ final class StartViewController: UIViewController {
     private let start = RoundButton(title: Strings.Start.computerAction)
     /// Between Start and Scan QR code, faint.
     private let or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
-    /// Scan QR code: a text action in the words' colour, so Start stays the
-    /// one filled button.
-    private let scan = RoundButton(title: Strings.Onboarding.scanButton, size: .normal, display: .inverted)
+    /// Scan QR code: Start's size in regular glass, the secondary action
+    /// beside the filled one.
+    private let scan = RoundButton(title: Strings.Onboarding.scanButton)
     /// ⋯: the other ways in and Get help (`StartMenu`).
     private let more = UIButton(type: .system)
     /// Close, where this is Connect's (`onClose`).
@@ -110,6 +110,7 @@ final class StartViewController: UIViewController {
         or.string = Strings.Start.or
         or.accessibilityIdentifier = "start-or"
         scroll.addSubview(or)
+        scan.glass = .regular
         scan.label.color = Palette.startText
         scan.spinner.color = Colors.text
         scan.accessibilityIdentifier = "start-scan"

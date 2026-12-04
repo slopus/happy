@@ -189,14 +189,17 @@ final class StartLayoutToggleTests: XCTestCase {
     /// code, centred at its own width; Scan keeps 24 above the bottom
     /// inset, and Start and the toggle rise to make room.
     func testTheOrSitsBetweenStartAndTheScan() {
-        let layout = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), cloud: CGSize(width: 140, height: 44),
+        let layout = StartLayout(size: phone, safeArea: safe, button: CGSize(width: 120, height: 56), cloud: CGSize(width: 140, height: 56),
                                  separator: CGSize(width: 19.5, height: 20), slides: slides(1, 2), dots: dots, toggle: 48)
-        XCTAssertEqual(layout.button, CGRect(x: 56.5, y: 666, width: 280, height: 56))
-        XCTAssertEqual(layout.separator, CGRect(x: 186.5, y: 726, width: 20, height: 20))
-        XCTAssertEqual(layout.cloud, CGRect(x: 56.5, y: 750, width: 280, height: 44))
+        XCTAssertEqual(layout.button, CGRect(x: 56.5, y: 638, width: 280, height: 56))
+        XCTAssertEqual(layout.separator, CGRect(x: 186.5, y: 706, width: 20, height: 20))
+        XCTAssertEqual(layout.cloud, CGRect(x: 56.5, y: 738, width: 280, height: 56))
+        // The "or" is 12 from each, centred between the two.
+        XCTAssertEqual(layout.separator.minY - layout.button.maxY, 12)
+        XCTAssertEqual(layout.cloud.minY - layout.separator.maxY, 12)
         XCTAssertEqual(layout.cloud.maxY, 852 - 34 - 24)
-        XCTAssertEqual(layout.bottomPadding, 96)
-        XCTAssertEqual(layout.toggle, CGRect(x: 56.5, y: 602, width: 280, height: 48))
+        XCTAssertEqual(layout.bottomPadding, 124)
+        XCTAssertEqual(layout.toggle, CGRect(x: 56.5, y: 574, width: 280, height: 48))
         XCTAssertEqual(layout.gallery.minY - layout.more.maxY, layout.toggle.minY - layout.gallery.maxY, accuracy: 0.001)
         XCTAssertEqual(layout.contentHeight, 759)
         // Without a second action there is nothing for the "or" to stand between.

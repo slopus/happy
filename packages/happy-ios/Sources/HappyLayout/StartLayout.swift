@@ -27,8 +27,8 @@ public struct StartLayout: Equatable, Sendable {
         /// Between Start and the second action under it.
         public static let buttonGap: CGFloat = 12
         /// Above and below the "or" between Start and the second action,
-        /// in place of `buttonGap`.
-        public static let separatorGap: CGFloat = 4
+        /// the same both sides, in place of `buttonGap`.
+        public static let separatorGap: CGFloat = 12
         /// Kept under the second action, above the bottom inset; Start
         /// rises only when the two don't fit in its own 48.
         public static let cloudBottomPadding: CGFloat = 24
@@ -143,7 +143,7 @@ public struct StartLayout: Equatable, Sendable {
         let top = M.controlsPadding + M.control
         // Both buttons as wide as the wider, so neither reads as the lesser.
         let buttonWidth = min(width, max(M.buttonMinWidth, buttonSize.width, cloudSize.width))
-        // Between Start and the second action: 12, or the "or" 4 from each.
+        // Between Start and the second action: 12, or the "or" 12 from each.
         let separated = cloudSize.height > 0 && separatorSize.height > 0
         let gap = separated ? M.separatorGap * 2 + ceil(separatorSize.height) : M.buttonGap
         // Start keeps its 48 unless the second action and its own 24 need more.
