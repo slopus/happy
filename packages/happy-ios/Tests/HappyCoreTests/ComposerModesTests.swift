@@ -407,7 +407,7 @@ final class ModelModeOptionsTests: XCTestCase {
             description: "Unavailable in the current Happy mode catalog",
             isDisabled: true
         ))
-        XCTAssertEqual(modes.count, 5)
+        XCTAssertEqual(modes.map(\.key), ["bespoke", "auto", "full_access"])
     }
 
     func testAstraLeadsTheHappyAgentPicker() {
