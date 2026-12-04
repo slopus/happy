@@ -1,6 +1,6 @@
 package com.slopus.happy.ui.start
 
-import com.slopus.happy.ui.connection.LocalCloudConnect
+import com.slopus.happy.ui.connection.joinCloudWaitlist
 import androidx.activity.compose.ReportDrawn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -20,8 +20,10 @@ import kotlinx.serialization.Serializable
 
 /**
  * The first screen: its toggle between Happy Cloud and Self Hosted, Start
- * straight to the way chosen: Happy Cloud's sign-in ([LocalCloudConnect])
- * or [InstallDesktopRoute], whose ⋮ has the other ways in; and under it
+ * straight to the way chosen: Happy Cloud's welcome with its waitlist
+ * already joined, the ways to sign in showing and Back coming here
+ * ([joinCloudWaitlist]), or [InstallDesktopRoute], whose ⋮ has the other
+ * ways in; and under it
  * Scan QR code, Add's scanner ([add]), either way. Connect's is the same
  * screen ([com.slopus.happy.ui.connection.Connect]). Its ⋮ is
  * [InstallDesktop]'s.
@@ -31,10 +33,11 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
     // Nothing to read from disk: the first frame is the whole screen.
     ReportDrawn()
 
-    val cloud = LocalCloudConnect.current
+    // Null in a build without Happy Cloud: Start then pairs a computer either way.
+    val cloud = graph.cloudAccount
     StartScreen(
         connecting = add.isLoading,
-        onStart = { way -> if (way == StartWay.Cloud && cloud != null) cloud() else nav.navigate(InstallDesktopRoute) },
+        onStart = { way -> if (way == StartWay.Cloud && cloud != null) nav.joinCloudWaitlist(cloud) else nav.navigate(InstallDesktopRoute) },
         onScan = add::scan,
         onClose = onClose,
         customServerLabel = rememberCustomServerLabel(graph),

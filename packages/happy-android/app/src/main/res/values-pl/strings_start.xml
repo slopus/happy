@@ -21,9 +21,11 @@
     <string name="start_install_download">Pobierz z %1$s</string>
     <string name="start_cloud">Użyj Happy Cloud</string>
     <string name="start_toggle_self_hosted">Własny serwer</string>
-    <string name="start_toggle_beta">Beta</string>
-    <string name="start_cloud_action">Zaloguj się do Happy\u00A0Cloud</string>
+    <string name="start_toggle_waitlist">Kolejka</string>
+    <string name="start_cloud_action">Dołącz do listy oczekujących</string>
     <string name="start_computer_action">Sparuj mój komputer</string>
     <string name="start_close">Zamknij</string>
     <string name="start_or">lub</string>
+    <string name="start_cloud_note_agents">Twoi agenci pracują dalej w chmurze, nawet gdy laptop jest zamknięty.</string>
+    <string name="start_cloud_note_team">Pracuj z zespołem nad zadaniami i dokumentami i dzielcie wspólny kanał.</string>
 </resources>

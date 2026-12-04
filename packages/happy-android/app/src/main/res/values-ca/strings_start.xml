@@ -21,9 +21,11 @@
     <string name="start_install_download">Descarrega\'l de %1$s</string>
     <string name="start_cloud">Utilitza Happy Cloud</string>
     <string name="start_toggle_self_hosted">Autoallotjat</string>
-    <string name="start_toggle_beta">Beta</string>
-    <string name="start_cloud_action">Inicia la sessió a Happy\u00A0Cloud</string>
+    <string name="start_toggle_waitlist">En espera</string>
+    <string name="start_cloud_action">Uneix-te a la llista d\'espera</string>
     <string name="start_computer_action">Vincula el meu ordinador</string>
     <string name="start_close">Tanca</string>
     <string name="start_or">o</string>
+    <string name="start_cloud_note_agents">Els teus agents continuen treballant al núvol, fins i tot amb el portàtil tancat.</string>
+    <string name="start_cloud_note_team">Col·labora amb el teu equip en tasques i documents, i comparteix un feed.</string>
 </resources>

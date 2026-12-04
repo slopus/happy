@@ -87,9 +87,9 @@ fun NavHostController.openSettingsLink(graph: AppGraph, connectionId: String, pa
         SettingsPlace.Secrets -> navigate(CloudSecretsRoute(connectionId))
         is SettingsPlace.Providers -> openCloudProviders(connectionId, place.add, place.destination)
         SettingsPlace.Servers -> {
-            // As the account menu's Connect: a pass whose hour is up opens on the sign-in.
+            // As the account menu's Connect: a pass whose hour is up opens on the sign-in, a member's, with no waitlist to offer.
             graph.cloudAccount?.signedIn()
-            navigate(CloudRoute) { launchSingleTop = true }
+            openCloud(CloudWaitlist.SignIn)
         }
         is SettingsPlace.Web -> openWeb(place.url)
         null -> Unit

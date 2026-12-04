@@ -106,4 +106,13 @@
     <string name="cloud_banned_title">Este servidor no está disponible</string>
     <string name="cloud_banned_body">Este servidor de Happy Cloud se ha suspendido. Contacta con soporte si crees que es un error.</string>
     <string name="cloud_create_server">Crear servidor</string>
+    <string name="cloud_waitlist_join">Únete a la lista de espera</string>
+    <string name="cloud_waitlist_join_note">Reserva el identificador de tu equipo. Te escribiremos en cuanto haya sitio.</string>
+    <string name="cloud_reserve_title">Reserva el identificador de tu equipo</string>
+    <string name="cloud_reserve_detail">Elige el identificador que usará tu equipo. Te lo guardamos mientras estés en la lista de espera.</string>
+    <string name="cloud_reserve_button">Reservar el identificador de mi equipo</string>
+    <string name="cloud_waitlist_email">Kirill, cofundador de Happy, te escribirá a %1$s en cuanto haya sitio para tu equipo.</string>
+    <string name="cloud_waitlist_no_email">Kirill, cofundador de Happy, te escribirá en cuanto haya sitio para tu equipo.</string>
+    <string name="cloud_waitlist_reserved">Reservado para tu equipo</string>
+    <string name="cloud_waitlist_done">Listo</string>
 </resources>

@@ -290,9 +290,14 @@ win:
   original welcome deck (`StartSlides`, desktop's happyAgentWelcomeSlides:
   what Happy is) whichever way is chosen; a toggle (`ConnectToggle`, iOS
   StartLayout) between Self Hosted, chosen first, and Happy Cloud, its
-  violet Beta pill on the track's top edge, 16 over one centred Start that
+  violet Waitlist pill on the track's top edge, 16 over one centred Start that
   goes the way chosen: Pair my computer opens the next screen, which
-  scans; Sign in to Happy Cloud opens Happy Cloud's welcome. Under Start a
+  scans; Join the Happy Cloud waitlist opens Happy Cloud's welcome with the
+  waitlist already joined (`joinCloudWaitlist`), Back coming here. Start is
+  as wide as its longer label either way (`StartWidth`), and under it Happy
+  Cloud's two quiet lines (`CloudNotes`, 13, the ink at 72%), their room
+  kept on Self Hosted and on the next screen, so the toggle moves nothing.
+  Under them a
   faint "or" (15, the ink at 50%, 12 either side) and Scan QR code, a
   secondary pill of Start's size (the surface under the ink, as Happy
   Cloud's steps' secondary), 24 above the bottom inset (`OrScan`, Steve: the choice
@@ -1445,7 +1450,25 @@ change its wire behaviour on Android alone.
   state would outlive an update), and one opens on its invite
   (`DeepLinkEffect`'s `cloudInvites` is whether the build has Happy
   Cloud).
-  The first screen's Sign in to Happy Cloud opens a full-screen
+  **The waitlist** (desktop's): the welcome has `CloudWaitlist.Offer`, one
+  Join waitlist (Start's filled pill) over the first way to sign in with a
+  quiet line under it, the four laid out unseen, unheard and unpressable
+  beneath so nothing above them moves, and `SignIn`, the four. Happy Cloud
+  opens on the offer (`navigate(CloudRoute)`, Unlock failed's Use Happy
+  Cloud); `openCloud(CloudWaitlist.SignIn)` opens it joined, Back leaving:
+  the first screen's Start, an invite's sign-in, `happy://cloud/servers`,
+  Settings › Servers and a server sign-in whose account ran out. Join
+  waitlist shows the four; Back and system back from them go back to the
+  offer only when Happy Cloud opened on it (kept on the entry's
+  `SavedStateHandle`). An account on no server gets Reserve your team
+  handle (`CloudReserveRoute`, `reserveFirstHandle`) in the list's place
+  instead of Create your server: the tickets scene, the handle checked as
+  Create's, then `POST /v1/servers` as Create, nothing added or opened,
+  and You're on the waitlist (`CloudWaitlistScreen`: Kirill will write to
+  the account's email in bold, the handle's card), whose Done closes
+  Happy Cloud. A waitlisted server's sign-in shows the same screen with
+  Back to servers.
+  The first screen's Join the Happy Cloud waitlist opens a full-screen
   welcome (no dialog), desktop's (CloudConnectScreen.tsx at dca9b205): its
   CLOUD_SLIDES (`CloudSlides`, the logo then robot, closed-lock, sparkles and
   open-hands, desktop's Lottie files minified, and its words) as the first
@@ -1578,9 +1601,11 @@ change its wire behaviour on Android alone.
   one scanner, the Add flow's (`ScanRoute`), so an invite opens over the
   list and a computer's or a server's code goes to its own flow; its ⋮'s
   Enter link manually takes a pasted link. An account with no
-  servers never sees the list empty (Steve): Create your server (first)
-  comes in its place (`createFirstServer`), so its back goes where the
-  sign-in began, and creating opens the sign-in over that.
+  servers never sees the list empty (Steve): while Happy Cloud has a
+  waitlist, Reserve your team handle comes in its place
+  (`reserveFirstHandle`, above), so its back goes where the sign-in began;
+  Create your server (`createFirstServer`, the list's +) creates and opens
+  the sign-in over that.
   There is no join with a code: an invite is a private link, in exactly two
   forms: `https://WEB/join#<token>` (`HAPPY_CLOUD_WEB`, happybases.com: the
   link people are sent) and `happy://cloud/join#<token>` (the web join

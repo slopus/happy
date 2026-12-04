@@ -106,4 +106,13 @@
     <string name="cloud_banned_title">このサーバーは利用できません</string>
     <string name="cloud_banned_body">この Happy Cloud サーバーは停止されています。誤りだと思われる場合はサポートにお問い合わせください。</string>
     <string name="cloud_create_server">サーバーを作成</string>
+    <string name="cloud_waitlist_join">ウェイトリストに登録</string>
+    <string name="cloud_waitlist_join_note">チームのハンドルを予約しましょう。空きが出しだいメールでお知らせします。</string>
+    <string name="cloud_reserve_title">チームのハンドルを予約</string>
+    <string name="cloud_reserve_detail">チームで使うハンドルを選んでください。ウェイトリストに登録されている間、確保しておきます。</string>
+    <string name="cloud_reserve_button">チームのハンドルを予約する</string>
+    <string name="cloud_waitlist_email">Happy の共同創業者 Kirill が、チームの枠が空きしだい %1$s にメールでお知らせします。</string>
+    <string name="cloud_waitlist_no_email">Happy の共同創業者 Kirill が、チームの枠が空きしだいメールでお知らせします。</string>
+    <string name="cloud_waitlist_reserved">チーム用に予約済み</string>
+    <string name="cloud_waitlist_done">完了</string>
 </resources>

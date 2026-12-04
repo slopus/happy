@@ -185,7 +185,22 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
         return
     }
     if (state is ServerSignInState.Restricted) {
-        CloudAccessScreen(state.access, onCheck = { flow?.recheck() }, onBack = { nav.popBackStack() })
+        // Who Kirill will write to, read once: the signed-in account's email, else the last sign-in's on this phone.
+        val email by androidx.compose.runtime.produceState(graph.cloudLastSignIn.label.value?.email, graph.cloudAccount) {
+            val account = graph.cloudAccount ?: return@produceState
+            if (account.state.value != com.slopus.happy.connection.CloudAccountState.SignedIn) return@produceState
+            try {
+                account.me().email?.let { value = it }
+            } catch (_: com.slopus.happy.connection.CloudException) {
+            }
+        }
+        CloudAccessScreen(
+            state.access,
+            onCheck = { flow?.recheck() },
+            onBack = { nav.popBackStack() },
+            handle = cloud?.removePrefix("@"),
+            email = email,
+        )
         return
     }
     if (cloud != null) {
@@ -198,7 +213,7 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
                 // The account's hour ran out on the way: its sign-in, not the same refusal again.
                 val account = graph.cloudAccount
                 if (account != null && (state as? ServerSignInState.Failed)?.reason == com.slopus.happy.connection.ServerAuthException.Reason.SignInRequired && !account.signedIn()) {
-                    nav.navigate(CloudRoute) { popUpTo<ServerSignInRoute> { inclusive = true }; launchSingleTop = true }
+                    nav.openCloud(CloudWaitlist.SignIn) { popUpTo<ServerSignInRoute> { inclusive = true }; launchSingleTop = true }
                 } else {
                     flow?.retry()
                 }

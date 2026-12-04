@@ -106,4 +106,13 @@
     <string name="cloud_banned_title">此伺服器無法使用</string>
     <string name="cloud_banned_body">此 Happy Cloud 伺服器已被停用。如果你認為這是誤會，請聯絡支援團隊。</string>
     <string name="cloud_create_server">建立伺服器</string>
+    <string name="cloud_waitlist_join">加入候補名單</string>
+    <string name="cloud_waitlist_join_note">預留你團隊的帳號名稱。一有名額，我們就會寄電子郵件通知你。</string>
+    <string name="cloud_reserve_title">預留團隊帳號名稱</string>
+    <string name="cloud_reserve_detail">選擇你的團隊將使用的帳號名稱。在你候補期間，我們會為你保留。</string>
+    <string name="cloud_reserve_button">預留我的團隊帳號名稱</string>
+    <string name="cloud_waitlist_email">Happy 共同創辦人 Kirill 會在你的團隊有名額時，寄電子郵件到 %1$s 通知你。</string>
+    <string name="cloud_waitlist_no_email">Happy 共同創辦人 Kirill 會在你的團隊有名額時，寄電子郵件通知你。</string>
+    <string name="cloud_waitlist_reserved">已為你的團隊預留</string>
+    <string name="cloud_waitlist_done">完成</string>
 </resources>

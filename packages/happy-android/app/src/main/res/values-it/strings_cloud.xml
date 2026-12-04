@@ -106,4 +106,13 @@
     <string name="cloud_banned_title">Questo server non è disponibile</string>
     <string name="cloud_banned_body">Questo server Happy Cloud è stato sospeso. Contatta l\'assistenza se pensi che sia un errore.</string>
     <string name="cloud_create_server">Crea server</string>
+    <string name="cloud_waitlist_join">Iscriviti alla lista d\'attesa</string>
+    <string name="cloud_waitlist_join_note">Prenota il nome del tuo team. Ti scriveremo appena ci sarà posto.</string>
+    <string name="cloud_reserve_title">Prenota il nome del tuo team</string>
+    <string name="cloud_reserve_detail">Scegli il nome che userà il tuo team. Lo terremo da parte per te mentre sei in lista d\'attesa.</string>
+    <string name="cloud_reserve_button">Prenota il nome del mio team</string>
+    <string name="cloud_waitlist_email">Kirill, cofondatore di Happy, ti scriverà a %1$s appena ci sarà posto per il tuo team.</string>
+    <string name="cloud_waitlist_no_email">Kirill, cofondatore di Happy, ti scriverà appena ci sarà posto per il tuo team.</string>
+    <string name="cloud_waitlist_reserved">Riservato al tuo team</string>
+    <string name="cloud_waitlist_done">Fine</string>
 </resources>

@@ -78,17 +78,21 @@ class StartLayoutTest {
     }
 
     /**
-     * The toggle 16 over Start, the faint "or" (20 tall, 12 either side) under
-     * it, Scan QR code (50) under that and 24 above [bottom]; the slides
-     * centred between ⋮'s row (52 under [top]) and the toggle.
+     * The toggle 16 over Start, Happy Cloud's lines' room under it (8, then
+     * their own), the faint "or" (20 tall, 12 either side) under that, Scan
+     * QR code (50) under that and 24 above [bottom]; the slides centred
+     * between ⋮'s row (52 under [top]) and the toggle.
      */
     private fun assertMiddle(gallery: DpRect, connect: DpRect, bottom: Dp, top: Dp = 0.dp) {
         val scan = rule.node(StartTags.SCAN).bounds
         val or = rule.node(StartTags.OR).bounds
         val toggle = rule.node(StartTags.TOGGLE).bounds
+        val notes = rule.node(StartTags.CLOUD_NOTES).bounds
         assertDp("scan 24 above the bottom", bottom - 24.dp, scan.bottom)
         assertDp("scan height", 50, scan.height)
-        assertDp("or under start", connect.bottom, or.top)
+        assertDp("cloud's lines under start", connect.bottom, notes.top)
+        assertDp("cloud's lines as wide as start", connect.width, notes.width)
+        assertDp("or under cloud's lines", notes.bottom, or.top)
         assertDp("or's line and 12 either side", 44, or.height)
         assertDp("scan under or", or.bottom, scan.top)
         assertDp("toggle 16 over start", connect.top - 16.dp, toggle.bottom)
@@ -108,9 +112,9 @@ class StartLayoutTest {
         // ⋮ top right, a 48 target 4 in.
         assertBox("more", rule.node(StartTags.MORE).bounds, (PHONE_WIDTH - 4 - 48).dp, 4.dp, 48.dp, 48.dp)
 
-        // Connect: centred across, as wide as its label but at least 280 (iOS).
+        // Connect: centred across, as wide as its longer label (either way's) but at least 280 (iOS).
         val connect = rule.node(StartTags.CONNECT).bounds
-        assertDp("connect width", 280, connect.width)
+        assertTrue("connect at least 280 wide", connect.width >= 280.dp - 0.34.dp)
         assertDp("connect height", 50, connect.height)
         assertDp("connect centred", (PHONE_WIDTH / 2f).dp, (connect.left + connect.right) / 2)
 

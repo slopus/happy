@@ -21,9 +21,11 @@
     <string name="start_install_download">Baixe em %1$s</string>
     <string name="start_cloud">Usar o Happy Cloud</string>
     <string name="start_toggle_self_hosted">Auto-hospedado</string>
-    <string name="start_toggle_beta">Beta</string>
-    <string name="start_cloud_action">Entrar no Happy\u00A0Cloud</string>
+    <string name="start_toggle_waitlist">Em espera</string>
+    <string name="start_cloud_action">Entrar na lista de espera</string>
     <string name="start_computer_action">Parear meu computador</string>
     <string name="start_close">Fechar</string>
     <string name="start_or">ou</string>
+    <string name="start_cloud_note_agents">Seus agentes continuam trabalhando na nuvem, mesmo com o notebook fechado.</string>
+    <string name="start_cloud_note_team">Colabore com sua equipe em tarefas e documentos e compartilhe um feed.</string>
 </resources>

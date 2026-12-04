@@ -106,4 +106,13 @@
     <string name="cloud_banned_title">Этот сервер недоступен</string>
     <string name="cloud_banned_body">Этот сервер Happy Cloud заблокирован. Если вы считаете, что это ошибка, обратитесь в поддержку.</string>
     <string name="cloud_create_server">Создать сервер</string>
+    <string name="cloud_waitlist_join">Встать в список ожидания</string>
+    <string name="cloud_waitlist_join_note">Забронируйте имя для своей команды. Мы напишем вам, как только появится место.</string>
+    <string name="cloud_reserve_title">Забронируйте имя команды</string>
+    <string name="cloud_reserve_detail">Выберите имя, которым будет пользоваться ваша команда. Мы сохраним его за вами, пока вы в списке ожидания.</string>
+    <string name="cloud_reserve_button">Забронировать имя команды</string>
+    <string name="cloud_waitlist_email">Кирилл, сооснователь Happy, напишет вам на %1$s, как только для вашей команды появится место.</string>
+    <string name="cloud_waitlist_no_email">Кирилл, сооснователь Happy, напишет вам, как только для вашей команды появится место.</string>
+    <string name="cloud_waitlist_reserved">Забронировано для вашей команды</string>
+    <string name="cloud_waitlist_done">Готово</string>
 </resources>

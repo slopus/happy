@@ -106,4 +106,13 @@
     <string name="cloud_banned_title">Aquest servidor no està disponible</string>
     <string name="cloud_banned_body">Aquest servidor de Happy Cloud s\'ha suspès. Contacta amb el suport si creus que és un error.</string>
     <string name="cloud_create_server">Crea un servidor</string>
+    <string name="cloud_waitlist_join">Uneix-te a la llista d\'espera</string>
+    <string name="cloud_waitlist_join_note">Reserva l\'identificador del teu equip. T\'escriurem tan bon punt hi hagi lloc.</string>
+    <string name="cloud_reserve_title">Reserva l\'identificador del teu equip</string>
+    <string name="cloud_reserve_detail">Tria l\'identificador que farà servir el teu equip. El guardarem per a tu mentre siguis a la llista d\'espera.</string>
+    <string name="cloud_reserve_button">Reserva l\'identificador del meu equip</string>
+    <string name="cloud_waitlist_email">En Kirill, cofundador de Happy, t\'escriurà a %1$s tan bon punt hi hagi lloc per al teu equip.</string>
+    <string name="cloud_waitlist_no_email">En Kirill, cofundador de Happy, t\'escriurà tan bon punt hi hagi lloc per al teu equip.</string>
+    <string name="cloud_waitlist_reserved">Reservat per al teu equip</string>
+    <string name="cloud_waitlist_done">Fet</string>
 </resources>

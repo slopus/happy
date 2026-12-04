@@ -47,25 +47,34 @@ object ServerAccessSpec {
 
 /**
  * A Happy Cloud server that won't let its member in, while signing in
- * ([com.slopus.happy.connection.ServerSignInState.Restricted]): on its
- * waitlist, asked again ([PollWhileShown]) and in without a tap once it
- * lets them, or banned. Back to the servers; Get help in the ⋮.
+ * ([com.slopus.happy.connection.ServerSignInState.Restricted]), full screen
+ * on the gradient: on its waitlist, You're on the waitlist
+ * ([CloudWaitlistScreen]: who will write to the account's [email], and the
+ * server's [handle], its bare name, held), asked again ([PollWhileShown])
+ * and in without a tap once it lets them; or banned. Back to the servers;
+ * Get help in the ⋮.
  */
 @Composable
-internal fun CloudAccessScreen(access: ServerAccess, onCheck: () -> Unit, onBack: () -> Unit) {
+internal fun CloudAccessScreen(access: ServerAccess, onCheck: () -> Unit, onBack: () -> Unit, handle: String? = null, email: String? = null) {
     if (access == ServerAccess.Waitlisted) PollWhileShown(onCheck)
     var help by remember { mutableStateOf(false) }
     val waitlisted = access != ServerAccess.Banned
+    val back = CloudAction(stringResource(R.string.cloud_back_to_servers), onBack)
+    val menu = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline))
     Box(Modifier.fillMaxSize().testTag(if (waitlisted) ServerAccessTags.WAITLISTED else ServerAccessTags.BANNED)) {
-        CloudFrame(
-            title = stringResource(if (waitlisted) R.string.cloud_waitlist_title else R.string.cloud_banned_title),
-            body = stringResource(if (waitlisted) R.string.cloud_waitlist_body else R.string.cloud_banned_body),
-            art = if (waitlisted) R.raw.state_tickets else R.raw.state_closed_lock,
-            secondary = CloudAction(stringResource(R.string.cloud_back_to_servers), onBack),
-            menu = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline)),
-            steadyButtons = true,
-            onBack = onBack,
-        )
+        if (waitlisted) {
+            CloudWaitlistScreen(handle = handle, email = email, onBack = onBack, secondary = back, menu = menu, steadyButtons = true)
+        } else {
+            CloudFrame(
+                title = stringResource(R.string.cloud_banned_title),
+                body = stringResource(R.string.cloud_banned_body),
+                art = R.raw.state_closed_lock,
+                secondary = back,
+                menu = menu,
+                steadyButtons = true,
+                onBack = onBack,
+            )
+        }
     }
     if (help) GetHelpAlert(onDismiss = { help = false })
 }
@@ -109,7 +118,7 @@ fun AgentRestrictedHome(
             art = if (waitlisted) StateArt.Tickets else null,
             icon = if (waitlisted) null else Ionicon.LockClosedOutline,
             title = stringResource(if (waitlisted) R.string.cloud_waitlist_title else R.string.cloud_banned_title),
-            body = stringResource(if (waitlisted) R.string.cloud_waitlist_body else R.string.cloud_banned_body),
+            body = stringResource(if (waitlisted) R.string.cloud_waitlist_no_email else R.string.cloud_banned_body),
             modifier = Modifier.padding(top = top - GlassSpec.feather),
         )
     }

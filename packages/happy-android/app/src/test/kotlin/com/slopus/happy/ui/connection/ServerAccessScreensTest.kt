@@ -41,8 +41,8 @@ class ServerAccessScreensTest {
         var backs = 0
         rule.setHappyContent { CloudAccessScreen(access, onCheck = {}, onBack = { backs++ }) }
         rule.onNodeWithTag(ServerAccessTags.WAITLISTED).assertIsDisplayed()
-        rule.onNodeWithText("You're on the waitlist").assertIsDisplayed()
-        rule.onNodeWithText("We'll let you in as soon as there's room. Check back soon.").assertIsDisplayed()
+        rule.onNodeWithText("You’re on the waitlist").assertIsDisplayed()
+        rule.onNodeWithText("Kirill, Happy’s cofounder, will email you as soon as there’s room for your team.").assertIsDisplayed()
         rule.onNodeWithTag(CloudTags.SECONDARY).performClick()
         assertEquals(1, backs)
         // No action but leaving: the waitlist lets the person in by itself.
@@ -115,7 +115,7 @@ class ServerAccessScreensTest {
         rule.onNodeWithTag(ServerAccessTags.WAITLISTED).assertIsDisplayed()
         rule.onNodeWithTag(AccountMenuTags.BUTTON).assertIsDisplayed()
         rule.onNodeWithText("Acme").assertIsDisplayed()
-        rule.onNodeWithText("You're on the waitlist").assertIsDisplayed()
+        rule.onNodeWithText("You’re on the waitlist").assertIsDisplayed()
         for (tag in listOf(AgentHomeTags.LIST, AgentHomeTags.SEARCH, AgentHomeTags.SETTINGS, AgentHomeTags.COMPOSE, AgentHomeTags.VOICE, AgentHomeTags.SIGNED_OUT)) {
             assertEquals(tag, 0, rule.onAllNodesWithTag(tag).fetchSemanticsNodes().size)
         }

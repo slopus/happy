@@ -35,7 +35,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.slopus.happy.ui.connection.CloudSpec
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
@@ -67,6 +77,8 @@ object StartTags {
     const val TOGGLE = "start.toggle"
     const val TOGGLE_CLOUD = "start.toggle.cloud"
     const val TOGGLE_SELF_HOSTED = "start.toggle.selfHosted"
+    /** Happy Cloud's two quiet lines under Start ([CloudNotes]), their room kept on Self Hosted. */
+    const val CLOUD_NOTES = "start.cloudNotes"
     /** The faint "or" between Start and Scan QR code. */
     const val OR = "start.or"
     const val SCAN = "start.scan"
@@ -113,6 +125,10 @@ object StartSpec {
     /** Between two buttons of the group stacked with no "or" (Happy Cloud's sign-in's four). */
     val buttonGap = 12.dp
     val or = happyTextStyle(fontSize = 15, lineHeight = 20)
+    /** Happy Cloud's quiet lines (desktop's): under Start, and under the Cloud welcome's Join waitlist; 13, the ink at 72%, 8 under their button. */
+    val cloudNote = happyTextStyle(fontSize = 13, lineHeight = 18)
+    const val CLOUD_NOTE_ALPHA = 0.72f
+    val cloudNoteGap = 8.dp
     val controlsPadding = 4.dp
     val control = 48.dp
     val controlIcon = 24.dp
@@ -138,11 +154,14 @@ object StartSpec {
  *                  Steve) and the toggle:
  *                  what Happy is ([StartSlides]), whichever way is chosen
  *   toggle         [ConnectToggle], Self Hosted (chosen first) or Happy
- *                  Cloud with its Beta pill, as wide as Start, 16 over it
+ *                  Cloud with its Waitlist pill, as wide as Start, 16 over it
  *   Start          centred across, as wide as its label (at least 280):
- *                  Sign in to Happy Cloud or Pair my computer, [onStart]
- *                  with the way chosen
- *   or             a faint "or", 12 under Start and 12 over Scan QR code
+ *                  Join the Happy Cloud waitlist or Pair my computer,
+ *                  [onStart] with the way chosen
+ *   lines          on Happy Cloud, its two quiet lines ([CloudNotes]), 8
+ *                  under Start; their room kept on Self Hosted, so the
+ *                  toggle moves nothing
+ *   or             a faint "or", 12 under the lines and 12 over Scan QR code
  *   Scan QR code   Start's size, the secondary pill (Happy Cloud's steps'
  *                  secondary: the surface under the ink), 24 above the
  *                  bottom inset: Add's scanner ([onScan]),
@@ -229,7 +248,8 @@ fun StartScreen(
 
 /**
  * The first screen's group of buttons, at the bottom: the toggle, 16, Start,
- * then the "or" and Scan QR code ([OrScan]), 24 above the bottom inset;
+ * Happy Cloud's lines' room ([CloudNotes]), then the "or" and Scan QR code
+ * ([OrScan]), 24 above the bottom inset;
  * as wide as Start's label, at least 280. Happy Cloud's sign-in measures
  * it, unseen ([tagged] false), to put its slides where these put the
  * first screen's.
@@ -246,10 +266,12 @@ internal fun StartActions(
 ) {
     fun Modifier.tag(tag: String) = if (tagged) testTag(tag) else this
     Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.cloudBottomPadding)) {
+        // As wide as Start's longer label whichever way is chosen, so choosing moves nothing.
+        StartWidth()
         ConnectToggle(
             labels = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.cloud_title)),
             tags = if (tagged) listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD) else listOf("", ""),
-            badges = listOf(null, stringResource(R.string.start_toggle_beta)),
+            badges = listOf(null, stringResource(R.string.start_toggle_waitlist)),
             selected = way.ordinal,
             onSelect = { onWay(StartWay.entries[it]) },
             modifier = Modifier.tag(StartTags.TOGGLE),
@@ -261,8 +283,104 @@ internal fun StartActions(
             loading = connecting,
             modifier = Modifier.tag(StartTags.CONNECT),
         )
+        CloudNotes(tint, shown = way == StartWay.Cloud, tagged = tagged)
         OrScan(tint, onScan, enabled = !connecting, tagged = tagged)
     }
+}
+
+/**
+ * Under Start on Happy Cloud, its two quiet lines (desktop's): what the
+ * cloud adds, a sentence each, 13 in the ink at 72%, centred, 8 under
+ * Start. Their room is kept when not [shown] (Self Hosted, and the next
+ * screen, [InstallDesktopScreen]), unseen and unheard, so choosing a way
+ * moves nothing. They wrap at the group's width and ask for none of their
+ * own, so a long line never widens the buttons.
+ */
+@Composable
+internal fun CloudNotes(tint: Color, shown: Boolean, modifier: Modifier = Modifier, tagged: Boolean = true) {
+    NoIntrinsicWidth(
+        modifier
+            .then(if (tagged) Modifier.testTag(StartTags.CLOUD_NOTES) else Modifier)
+            .fillMaxWidth()
+            .padding(top = StartSpec.cloudNoteGap)
+            .then(if (shown) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            for (line in listOf(R.string.start_cloud_note_agents, R.string.start_cloud_note_team)) {
+                Text(
+                    text = stringResource(line),
+                    style = StartSpec.cloudNote,
+                    color = tint.copy(alpha = StartSpec.CLOUD_NOTE_ALPHA),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+/** Start's two labels, Happy Cloud's and Self Hosted's: a group as wide as Start is as wide as the longer. */
+@Composable
+internal fun startTitles(): List<String> = listOf(stringResource(R.string.start_cloud_action), stringResource(R.string.start_computer_action))
+
+/**
+ * Takes no room and draws nothing, but asks for the width of Start with
+ * its longer label ([startTitles]): in a group as wide as its widest
+ * button ([IntrinsicSize.Max]), the buttons are that wide whichever way is
+ * chosen. [InstallDesktopScreen]'s Scan takes it too, to be where Start is.
+ */
+@Composable
+internal fun StartWidth() {
+    Layout(
+        content = { startTitles().forEach { RoundButton(title = it, onClick = {}, enabled = false) } },
+        modifier = Modifier.clearAndSetSemantics {},
+        measurePolicy = WidthOnlyPolicy,
+    )
+}
+
+private object WidthOnlyPolicy : MeasurePolicy {
+    // Never measured, so never placed or drawn: only their width is asked for.
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult =
+        layout(constraints.minWidth, 0) {}
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables.maxOfOrNull { it.minIntrinsicWidth(height) } ?: 0
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        measurables.maxOfOrNull { it.maxIntrinsicWidth(height) } ?: 0
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int = 0
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int = 0
+}
+
+/**
+ * Lays [content] out at the width it is given but asks for none
+ * (intrinsically 0 wide), so a group as wide as its widest button
+ * ([IntrinsicSize.Max]) isn't widened by a line of text.
+ */
+@Composable
+internal fun NoIntrinsicWidth(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content = content, modifier = modifier, measurePolicy = NoIntrinsicWidthPolicy)
+}
+
+private object NoIntrinsicWidthPolicy : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val placeables = measurables.map { it.measure(constraints) }
+        val width = placeables.maxOfOrNull { it.width } ?: constraints.minWidth
+        val height = placeables.maxOfOrNull { it.height } ?: constraints.minHeight
+        return layout(width, height) { placeables.forEach { it.place(0, 0) } }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int = 0
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int = 0
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        measurables.maxOfOrNull { it.minIntrinsicHeight(width) } ?: 0
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        measurables.maxOfOrNull { it.maxIntrinsicHeight(width) } ?: 0
 }
 
 /**

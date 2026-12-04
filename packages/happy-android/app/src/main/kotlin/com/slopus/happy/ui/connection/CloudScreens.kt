@@ -161,6 +161,7 @@ import com.slopus.happy.ui.components.RoundButtonSize
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import com.slopus.happy.ui.start.StartActions
+import com.slopus.happy.ui.start.startTitles
 import com.slopus.happy.ui.start.StartWay
 import com.slopus.happy.ui.start.ConnectToggleSpec
 import com.slopus.happy.ui.components.RoundButtonFill
@@ -228,6 +229,13 @@ object CloudTags {
     const val EMAIL = "cloud.email"
     const val EMAIL_CODE = "cloud.email.code"
     const val EMAIL_SIGN_IN = "cloud.email.signIn"
+    /** The welcome's Join waitlist, over the first way to sign in, and its quiet line ([CloudWaitlist.Offer]). */
+    const val JOIN_WAITLIST = "cloud.joinWaitlist"
+    const val WAITLIST_NOTE = "cloud.waitlistNote"
+    /** The ways to sign in, laid out whether or not they show. */
+    const val SIGN_IN_WAYS = "cloud.signInWays"
+    /** You're on the waitlist's card: the team's handle, reserved. */
+    const val WAITLIST_CARD = "cloud.waitlistCard"
     fun server(name: String) = "cloud.server.$name"
     fun join(name: String) = "cloud.join.$name"
     fun member(accountId: String) = "cloud.member.$accountId"
@@ -647,6 +655,13 @@ internal fun Spinner() {
 enum class CloudJoin { Joining }
 
 /**
+ * Happy Cloud's welcome while it has a waitlist (desktop's): [Offer] holds
+ * one Join waitlist where the ways to sign in are; [SignIn], the waitlist
+ * joined, shows them in its place. Nothing else on the welcome moves.
+ */
+enum class CloudWaitlist { Offer, SignIn }
+
+/**
  * Happy Cloud introducing itself, as the first screen introduces Happy:
  * desktop's CLOUD_SLIDES (CloudConnectScreen.tsx), its art and its words.
  */
@@ -700,11 +715,14 @@ fun CloudScreen(
     onScan: () -> Unit = {},
     /** Who is signed in (`GET /v1/me`), over the ⋮'s items; none until it is read. */
     email: String? = null,
+    /** The welcome's waitlist: Join waitlist ([onJoinWaitlist]) in the ways to sign in's place, or them. */
+    waitlist: CloudWaitlist = CloudWaitlist.SignIn,
+    onJoinWaitlist: () -> Unit = {},
 ) {
     when (state) {
         // Signed out, waiting for the Auth Tab, finishing, or why it failed: all the welcome, the one pressed spinning while it's out.
         is CloudAccountState.SignedOut, CloudAccountState.InBrowser, CloudAccountState.Finishing, is CloudAccountState.Failed ->
-            CloudWelcome(state, onOpenBrowser, onSignInWithGoogle, onEmail, signInWithPassword, onBack, remembered)
+            CloudWelcome(state, onOpenBrowser, onSignInWithGoogle, onEmail, signInWithPassword, onBack, remembered, waitlist, onJoinWaitlist)
         CloudAccountState.SignedIn -> YourServers(
             servers, failure, here, joins, image, email,
             onOpenServer, onJoinServer, onSignOut, onCreate, onReload, onScan,
@@ -1005,6 +1023,8 @@ private fun CloudWelcome(
     signInWithPassword: suspend (login: String, password: String) -> PasswordSignIn,
     onBack: () -> Unit,
     remembered: CloudLastSignIn.Label? = null,
+    waitlist: CloudWaitlist = CloudWaitlist.SignIn,
+    onJoinWaitlist: () -> Unit = {},
 ) {
     var unlocked by remember { mutableStateOf(false) }
     val presses = remember { ArrayDeque<Long>() }
@@ -1047,6 +1067,7 @@ private fun CloudWelcome(
                 }
             },
             onBack = onBack,
+            onJoinWaitlist = onJoinWaitlist.takeIf { waitlist == CloudWaitlist.Offer },
         )
         return
     }
@@ -1108,6 +1129,11 @@ private const val UNLOCK_MILLIS = 4_000L
  * ([StartActions], composed unseen), so the two never drift apart. They
  * rise from it only as far as the taller group needs, 16 kept between, and
  * the whole scrolls once even 16 under the bar's row is too low.
+ *
+ * With [onJoinWaitlist] (the waitlist's offer, [CloudWaitlist.Offer]) the
+ * buttons are laid out all the same, unseen, and Join waitlist and its line
+ * stand over them ([CloudProviderButtons]): the group's height is the
+ * same either way, so the slides, their words and dots never move.
  */
 @Composable
 private fun CloudDeck(
@@ -1115,6 +1141,7 @@ private fun CloudDeck(
     buttons: List<CloudProviderButton>,
     onArtPress: (Long) -> Unit,
     onBack: () -> Unit,
+    onJoinWaitlist: (() -> Unit)? = null,
 ) {
     val dark = HappyTheme.colors.dark
     val text = if (dark) StartSpec.darkText else StartSpec.lightText
@@ -1148,7 +1175,7 @@ private fun CloudDeck(
                                 Box(Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth)) { NotePill(note.first, note.second) }
                                 Spacer(Modifier.height(CloudSpec.noteGap))
                             }
-                            CloudProviderButtons(buttons)
+                            CloudProviderButtons(buttons, onJoinWaitlist)
                         }
                     },
                 ),
@@ -1240,24 +1267,78 @@ object CloudProviderSpec {
  * start at one x, the widest line centred. Words that can't fit wrap and
  * the pill grows. Disabled is 50%; while one's attempt is out a spinner
  * takes its mark's place, in its ink, and the words stay where they are.
+ *
+ * With [onJoinWaitlist] they are still laid out, but unseen, unheard and
+ * out of reach, and Join waitlist ([CloudWaitlistOffer]) stands over the
+ * first, its line under it: the block's height never changes.
  */
 @Composable
-private fun CloudProviderButtons(buttons: List<CloudProviderButton>) {
+private fun CloudProviderButtons(buttons: List<CloudProviderButton>, onJoinWaitlist: (() -> Unit)? = null) {
     val style = happyTextStyle(fontSize = RoundButtonSize.Large.fontSize, lineHeight = RoundButtonSize.Large.lineHeight, weight = FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val widest = buttons.maxOf { with(density) { measurer.measure(it.action.title, style, maxLines = 1).size.width.toDp() } }
     val content = CloudProviderSpec.mark + CloudProviderSpec.markGap + widest
-    val width = maxOf(CloudProviderSpec.minWidth, content + CloudProviderSpec.minInset * 2)
+    // At least the first screen's Start, as wide as its longer label (StartWidth), so the four stand where its group does.
+    val startWidth = startTitles().maxOf { with(density) { measurer.measure(it, style, maxLines = 1).size.width.toDp() } } + RoundButtonSize.Large.paddingHorizontal * 2
+    val width = maxOf(CloudProviderSpec.minWidth, content + CloudProviderSpec.minInset * 2, startWidth)
     // On whole pixels, so a mark and the spinner in its place land on the same ones.
     val start = with(density) { ((width - content) / 2).roundToPx().toDp() }
-    Column(Modifier.widthIn(max = width).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(CloudProviderSpec.gap)) {
-        buttons.forEach { CloudProviderPill(it, start, style) }
+    val hidden = onJoinWaitlist != null
+    Layout(
+        contents = listOf(
+            {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag(CloudTags.SIGN_IN_WAYS)
+                        .then(if (hidden) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier),
+                    verticalArrangement = Arrangement.spacedBy(CloudProviderSpec.gap),
+                ) {
+                    buttons.forEach { CloudProviderPill(it, start, style, hidden = hidden) }
+                }
+            },
+            { if (onJoinWaitlist != null) CloudWaitlistOffer(onJoinWaitlist) },
+        ),
+        modifier = Modifier.widthIn(max = width).fillMaxWidth(),
+    ) { (ways, offer), constraints ->
+        // The ways' block sizes the whole; the offer stands over it, from its top, and never adds to it.
+        val block = ways.single().measure(constraints.copy(minHeight = 0))
+        val over = offer.firstOrNull()?.measure(Constraints.fixedWidth(block.width))
+        layout(block.width, block.height) {
+            block.place(0, 0)
+            over?.place(0, 0)
+        }
+    }
+}
+
+/**
+ * The welcome's waitlist offer (desktop's), over the first way to sign in:
+ * Join waitlist, the first screen's Start (its filled pill and colours) as
+ * wide as the ways to sign in, and one quiet line 8 under it, as the first
+ * screen's Happy Cloud lines ([StartSpec.cloudNote]).
+ */
+@Composable
+private fun CloudWaitlistOffer(onJoin: () -> Unit) {
+    val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
+    Column(Modifier.fillMaxWidth()) {
+        RoundButton(
+            title = stringResource(R.string.cloud_waitlist_join),
+            onClick = onJoin,
+            modifier = Modifier.testTag(CloudTags.JOIN_WAITLIST).fillMaxWidth().heightIn(min = CloudProviderSpec.height),
+        )
+        Text(
+            stringResource(R.string.cloud_waitlist_join_note),
+            style = StartSpec.cloudNote,
+            color = ink.copy(alpha = StartSpec.CLOUD_NOTE_ALPHA),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.testTag(CloudTags.WAITLIST_NOTE).fillMaxWidth().padding(top = StartSpec.cloudNoteGap),
+        )
     }
 }
 
 @Composable
-private fun CloudProviderPill(button: CloudProviderButton, start: Dp, style: TextStyle, said: String? = null) {
+private fun CloudProviderPill(button: CloudProviderButton, start: Dp, style: TextStyle, said: String? = null, hidden: Boolean = false) {
     val colors = HappyTheme.colors
     val dark = colors.dark
     val action = button.action
@@ -1273,7 +1354,7 @@ private fun CloudProviderPill(button: CloudProviderButton, start: Dp, style: Tex
     val lastUsed = stringResource(R.string.cloud_last_used)
     // Last used: a small capsule on the pill's top edge, toward its end, as iOS's.
     if (button.lastUsed) Box(Modifier.fillMaxWidth()) {
-        CloudProviderPill(CloudProviderButton(button.mark, button.action, button.tag), start, style, said = lastUsed)
+        CloudProviderPill(CloudProviderButton(button.mark, button.action, button.tag), start, style, said = lastUsed, hidden = hidden)
         Text(
             lastUsed,
             style = happyTextStyle(fontSize = 12, lineHeight = 16, weight = FontWeight.SemiBold),
@@ -1298,7 +1379,8 @@ private fun CloudProviderPill(button: CloudProviderButton, start: Dp, style: Tex
             .alpha(if (action.enabled || action.loading) 1f else 0.5f)
             .clip(shape)
             .background(fill)
-            .clickable(interaction, indication = null, enabled = action.enabled && !action.loading, role = Role.Button, onClick = action.onClick)
+            // Unseen behind the waitlist's offer: neither pressed nor focused.
+            .clickable(interaction, indication = null, enabled = action.enabled && !action.loading && !hidden, role = Role.Button, onClick = action.onClick)
             .testTag(button.tag),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -1440,7 +1522,6 @@ fun CloudCreateScreen(
     picture: ImageBitmap? = null,
     onChoosePicture: () -> Unit = {},
 ) {
-    val colors = HappyTheme.colors
     CloudFrame(
         title = stringResource(R.string.cloud_create),
         body = stringResource(if (first) R.string.cloud_create_first_detail else R.string.cloud_create_detail),
@@ -1457,21 +1538,138 @@ fun CloudCreateScreen(
             )
         },
     ) {
-        CloudField(name, onName, "@" + stringResource(R.string.cloud_name_placeholder), CloudTags.NAME, !busy, KeyboardType.Uri, ImeAction.Done, AtPrefix, statusBelow = CloudSpec.statusRoom)
-        val handle = "@$name"
-        val (note, color) = when {
-            failure != null && failure != CloudException.Reason.Taken -> stringResource(cloudFailureText(failure)) to colors.textDestructive
-            name.isEmpty() -> null to null
-            !CloudNames.valid(name) -> stringResource(R.string.cloud_name_rules) to colors.textDestructive
-            availability == null -> stringResource(R.string.cloud_name_checking) to null
-            availability == CloudName.Available -> stringResource(R.string.cloud_name_available, handle) to colors.success
-            availability == CloudName.Taken -> stringResource(R.string.cloud_name_taken, handle) to colors.textDestructive
-            availability == CloudName.Reserved -> stringResource(R.string.cloud_name_reserved, handle) to colors.textDestructive
-            else -> stringResource(R.string.cloud_name_rules) to colors.textDestructive
+        CloudHandleField(name, availability, busy, failure, onName)
+    }
+}
+
+/**
+ * A server's name typed as `@name` ([CloudField]), and under it whether it
+ * is free, said as the person pauses (idle, checking, available, taken,
+ * reserved, not a name, or why asking failed), in a line whose room is
+ * always kept, so nothing moves as it changes: Create's and Reserve's.
+ */
+@Composable
+private fun CloudHandleField(name: String, availability: CloudName?, busy: Boolean, failure: CloudException.Reason?, onName: (String) -> Unit) {
+    val colors = HappyTheme.colors
+    CloudField(name, onName, "@" + stringResource(R.string.cloud_name_placeholder), CloudTags.NAME, !busy, KeyboardType.Uri, ImeAction.Done, AtPrefix, statusBelow = CloudSpec.statusRoom)
+    val handle = "@$name"
+    val (note, color) = when {
+        failure != null && failure != CloudException.Reason.Taken -> stringResource(cloudFailureText(failure)) to colors.textDestructive
+        name.isEmpty() -> null to null
+        !CloudNames.valid(name) -> stringResource(R.string.cloud_name_rules) to colors.textDestructive
+        availability == null -> stringResource(R.string.cloud_name_checking) to null
+        availability == CloudName.Available -> stringResource(R.string.cloud_name_available, handle) to colors.success
+        availability == CloudName.Taken -> stringResource(R.string.cloud_name_taken, handle) to colors.textDestructive
+        availability == CloudName.Reserved -> stringResource(R.string.cloud_name_reserved, handle) to colors.textDestructive
+        else -> stringResource(R.string.cloud_name_rules) to colors.textDestructive
+    }
+    // Its room is kept whatever it says, nothing included.
+    Box(Modifier.fillMaxWidth().heightIn(min = CloudSpec.statusRoom), contentAlignment = Alignment.TopCenter) {
+        if (note != null) NotePill(note, color)
+    }
+}
+
+/**
+ * Reserve your team handle (desktop's), an account's first step while
+ * Happy Cloud has a waitlist: the tickets scene over the title and its
+ * line, the handle typed as Create's is and said to be free or not
+ * ([CloudHandleField]), then "Reserve my team’s handle", held above the
+ * keyboard. No picture to pick and no steps: the team waits for room.
+ */
+@Composable
+fun CloudReserveScreen(
+    name: String,
+    availability: CloudName?,
+    busy: Boolean,
+    failure: CloudException.Reason?,
+    onName: (String) -> Unit,
+    onReserve: () -> Unit,
+    onBack: () -> Unit,
+) {
+    CloudFrame(
+        title = stringResource(R.string.cloud_reserve_title),
+        body = stringResource(R.string.cloud_reserve_detail),
+        art = R.raw.state_tickets,
+        primary = CloudAction(stringResource(R.string.cloud_reserve_button), onReserve, enabled = availability == CloudName.Available && !busy, loading = busy),
+        onBack = onBack,
+        columnMaxWidth = CloudProfileSpec.columnMaxWidth,
+        pinActions = true,
+    ) {
+        CloudHandleField(name, availability, busy, failure, onName)
+    }
+}
+
+/**
+ * You're on the waitlist (desktop's), full screen on the gradient: the
+ * tickets scene, who will write and where (the account's [email] in bold;
+ * without one, the sentence without it), and under it the team's [handle]
+ * held for it ([WaitlistCard]). After a reservation [primary] is Done;
+ * signing in to a waitlisted server ([CloudAccessScreen]) keeps its Back to
+ * Your servers ([secondary]) and Get help ([menu]).
+ */
+@Composable
+internal fun CloudWaitlistScreen(
+    /** The server's bare name, `@` added here; none: no card. */
+    handle: String?,
+    email: String?,
+    onBack: () -> Unit,
+    primary: CloudAction? = null,
+    secondary: CloudAction? = null,
+    menu: List<CloudAction> = emptyList(),
+    steadyButtons: Boolean = false,
+) {
+    CloudFrame(
+        title = stringResource(R.string.cloud_waitlist_title),
+        richBody = waitlistBody(email),
+        art = R.raw.state_tickets,
+        primary = primary,
+        secondary = secondary,
+        menu = menu,
+        steadyButtons = steadyButtons,
+        onBack = onBack,
+    ) {
+        if (!handle.isNullOrBlank()) WaitlistCard(handle)
+    }
+}
+
+/** Who writes once there's room: Kirill, at the account's [email] in bold, or without an address when it isn't known. */
+@Composable
+internal fun waitlistBody(email: String?): AnnotatedString {
+    if (email.isNullOrBlank()) return AnnotatedString(stringResource(R.string.cloud_waitlist_no_email))
+    val text = stringResource(R.string.cloud_waitlist_email, email)
+    return remember(text, email) {
+        buildAnnotatedString {
+            append(text)
+            val at = text.indexOf(email)
+            if (at >= 0) addStyle(SpanStyle(fontWeight = FontWeight.Bold), at, at + email.length)
         }
-        // Its room is kept whatever it says, nothing included.
-        Box(Modifier.fillMaxWidth().heightIn(min = CloudSpec.statusRoom), contentAlignment = Alignment.TopCenter) {
-            if (note != null) NotePill(note, color)
+    }
+}
+
+/**
+ * The team's handle on the waitlist, a card as Your servers' rows are
+ * ([ServerRow]) but nothing to press: the placeholder the bare name picks
+ * (as its connection will wear it), `@handle`, and "Reserved for your team".
+ */
+@Composable
+private fun WaitlistCard(handle: String) {
+    val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
+    val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .testTag(CloudTags.WAITLIST_CARD)
+            .fillMaxWidth()
+            .heightIn(min = CloudServersSpec.rowHeight)
+            .clip(RoundedCornerShape(CloudServersSpec.rowRadius))
+            .background(HappyTheme.colors.surface.copy(alpha = CloudServersSpec.ROW_ALPHA))
+            .padding(CloudServersSpec.rowPadding),
+    ) {
+        PlaceholderAvatar(handle, CloudServersSpec.rowPicture, animated = false)
+        Spacer(Modifier.width(CloudServersSpec.rowTextGap))
+        Column(Modifier.weight(1f)) {
+            Text("@$handle", style = CloudServersSpec.name, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.cloud_waitlist_reserved), style = CloudServersSpec.handle, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
