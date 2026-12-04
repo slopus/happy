@@ -112,9 +112,9 @@ class StartLayoutTest {
         // ⋮ top right, a 48 target 4 in.
         assertBox("more", rule.node(StartTags.MORE).bounds, (PHONE_WIDTH - 4 - 48).dp, 4.dp, 48.dp, 48.dp)
 
-        // Connect: centred across, as wide as its longer label (either way's) but at least 280 (iOS).
+        // Connect: centred across, as wide as its longer label (either way's) but at least 280 (iOS); in English both fit 280.
         val connect = rule.node(StartTags.CONNECT).bounds
-        assertTrue("connect at least 280 wide", connect.width >= 280.dp - 0.34.dp)
+        assertDp("connect width", 280, connect.width)
         assertDp("connect height", 50, connect.height)
         assertDp("connect centred", (PHONE_WIDTH / 2f).dp, (connect.left + connect.right) / 2)
 

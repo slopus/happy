@@ -376,7 +376,6 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
         onCreate = { if (picker.joining == null) nav.navigate(CloudCreateRoute()) { launchSingleTop = true } },
         onBack = {
             if (backToOffer) saved[WAITLIST] = CloudWaitlist.Offer.name else nav.popBackStack()
-            Unit
         },
         waitlist = waitlist,
         onJoinWaitlist = { saved[WAITLIST] = CloudWaitlist.SignIn.name },

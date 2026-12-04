@@ -69,7 +69,8 @@ class CloudWaitlistLayoutTest {
 
     /** What must never move: the hero, its title and line, the dots, and the block of buttons. */
     private val still = listOf(
-        StartGalleryTags.GALLERY,
+        // The gallery itself: on Happy Cloud's welcome its box is tagged as the slides.
+        CloudTags.SLIDES,
         StartGalleryTags.art(0),
         StartGalleryTags.title(0),
         StartGalleryTags.body(0),

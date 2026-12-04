@@ -1327,12 +1327,13 @@ private fun CloudWaitlistOffer(onJoin: () -> Unit) {
             onClick = onJoin,
             modifier = Modifier.testTag(CloudTags.JOIN_WAITLIST).fillMaxWidth().heightIn(min = CloudProviderSpec.height),
         )
+        Spacer(Modifier.height(StartSpec.cloudNoteGap))
         Text(
             stringResource(R.string.cloud_waitlist_join_note),
             style = StartSpec.cloudNote,
             color = ink.copy(alpha = StartSpec.CLOUD_NOTE_ALPHA),
             textAlign = TextAlign.Center,
-            modifier = Modifier.testTag(CloudTags.WAITLIST_NOTE).fillMaxWidth().padding(top = StartSpec.cloudNoteGap),
+            modifier = Modifier.testTag(CloudTags.WAITLIST_NOTE).fillMaxWidth(),
         )
     }
 }

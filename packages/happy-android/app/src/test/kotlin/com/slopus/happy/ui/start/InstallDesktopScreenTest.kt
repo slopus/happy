@@ -78,7 +78,7 @@ class InstallDesktopScreenTest {
         // Happy Cloud's lines' room kept too, unseen.
         val notes = rule.node(StartTags.CLOUD_NOTES).bounds
         assertDp("scan where start is", PHONE_HEIGHT.dp - 24.dp - 50.dp - 44.dp - notes.height, scan.bottom)
-        assertTrue("scan at least 280 wide", scan.width >= 280.dp - 0.34.dp)
+        assertDp("scan Start's 280 wide", 280, scan.width)
         for ((name, box) in listOf("art" to art, "title" to title, "scan" to scan, "site" to site)) {
             assertDp("$name centred", (PHONE_WIDTH / 2f).dp, (box.left + box.right) / 2)
         }
