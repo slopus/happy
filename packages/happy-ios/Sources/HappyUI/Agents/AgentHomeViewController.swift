@@ -23,8 +23,8 @@ import UIKit
 /// As the split's sidebar (`SidebarColumnTrait`), on iPad or an open Duo,
 /// Home lists every place with no separate drawer. The header keeps the
 /// switcher and the call; search is a field at the top of the list
-/// (`SidebarSearchField`), and settings and compose are the sidebar's own
-/// bar at its foot (`SidebarBottomBar`).
+/// (`SidebarSearchField`); settings, the microphone and compose are in
+/// the bar at its foot (`SidebarBottomBar`).
 final class AgentHomeViewController: UIViewController, ComposeHosting {
     private let context: AppContext
     private let id: String
@@ -71,7 +71,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             return RecordBar(frame: toolbar.convert(layout.bar, to: nil), cornerRadius: layout.bar.height / 2, ground: .host)
         }
         button.onRecording = { [weak self] recording in self?.morphToolbar(recording: recording) }
-        button.multilingual = { [weak self] in self?.context.account.localSettings.multilingualDictation ?? true }
+        hear(button)
         // A cancel's bin stands in for search's magnifier, as Telegram's
         // stands in for the attach button: the dot is right over it.
         button.binSpot = { [weak self] in
@@ -84,6 +84,27 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
                 bar.setImage(hidden ? clear : nil, for: .search, state: .normal)
             })
         }
+        return button
+    }()
+    /// The same microphone at the sidebar's foot, 8 before compose
+    /// (`SidebarBottomBarLayout`): settings' glass grows into the bar, as
+    /// search's does in the toolbar, and a cancel's bin plays where the
+    /// dot was.
+    private lazy var sidebarRecord: RecordButton = {
+        let button = RecordButton(style: .toolbar)
+        button.bar = { [weak self] in
+            guard let self, let frame = bottomBar.recordingFrame else { return nil }
+            return RecordBar(frame: bottomBar.convert(frame, to: nil), cornerRadius: frame.height / 2, ground: .host)
+        }
+        button.onRecording = { [weak self] recording in self?.bottomBar.setRecording(recording) }
+        hear(button)
+        return button
+    }()
+
+    /// What either microphone's words do: a new task said aloud starts
+    /// with them; stopped while locked, its composer opens with them.
+    private func hear(_ button: RecordButton) {
+        button.multilingual = { [weak self] in self?.context.account.localSettings.multilingualDictation ?? true }
         button.onResult = { [weak self] result in
             guard let self else { return }
             endSearch()
@@ -92,8 +113,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
             case .draft(let words): v2.makeNewWork(draft: words)
             }
         }
-        return button
-    }()
+    }
     private lazy var recordItem: UIBarButtonItem = {
         let item = UIBarButtonItem(customView: record)
         item.sharesBackground = false
@@ -174,6 +194,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         view.addSubview(v2.view)
         v2.didMove(toParent: self)
         view.addSubview(sidebarSearch)
+        bottomBar.setMicrophone(sidebarRecord)
         view.addSubview(bottomBar)
         announcement = HomeAnnouncementSlot(in: view, context: context)
         navigationItem.largeTitleDisplayMode = .never
