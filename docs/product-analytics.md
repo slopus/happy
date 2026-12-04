@@ -3,9 +3,10 @@
 [`analytics-catalog.json`](analytics-catalog.json) is the source of truth.
 Happy Desktop and the native iOS and Android apps send the events it lists
 and nothing else. It lists each event's properties, the values they may
-take, and which clients send the event. The catalog is byte-identical in
+take, and which clients send the event, and how each event's account is
+identified (its `identity` section). The catalog is byte-identical in
 happy-desktop (`packages/happy-desktop-analytics/catalog.json`). Change it
-there first and copy it here. Each client has a unit test that parses the
+here first and copy it there. Each client has a unit test that parses the
 catalog and checks the client's own typed catalog against it. Happy Agent
 (the daemon) sends nothing.
 
@@ -19,17 +20,42 @@ The rules every client follows:
   `-`/`+` suffix is cut, anything else is null). A model is sent as its
   family from the catalog's `model_family_rule`, never as its id.
   It never holds text, IDs, names, paths, URLs, hosts, error messages, stack
-  traces, device model, timezone or screen size. The one exception is
+  traces, device model, timezone or screen size. There are two exceptions.
   `app_crashed`'s code identifiers: class names and at most five
   `class.method:line` frames (never a message, file or argument), held to
-  the catalog's `class_name` and `frame_list` patterns. Each client enforces this
+  the catalog's `class_name` and `frame_list` patterns. And the account's
+  identity, `happy_identity` and `connection_hash`, made only as the
+  catalog's `identity` section says. Each client enforces this
   twice. A typed catalog means an unknown event or property does not
   compile, and a runtime allowlist at the send boundary drops anything else.
-- **Identity** is a random install UUID, used as `distinct_id`. It is never
-  derived from or aliased to an account, agent or `anonId`. There are no
-  person profiles: `$process_person_profile: false`, `$ip: null` and
-  `$geoip_disable: true` are set on every event. Timestamps are whole
-  seconds.
+- **Identity.** `distinct_id` is a random install UUID, the same whichever
+  account is open. It is never aliased to anything: no `$identify`, `alias`,
+  `$groups` or person properties, and `$process_person_profile: false`,
+  `$ip: null` and `$geoip_disable: true` are set on every event. Who did it
+  is a property instead, computed on the client for the event's account
+  (the conversation's or flow's, else the one on screen, else none):
+  - `account_kind`: `happy_cloud`, `happy_relay`, `team_server`,
+    `my_computer` or `none`.
+  - `happy_identity`: on Happy Cloud
+    `H("happy-identity:cloud:" + serverId + ":" + userId)`, which Happy can
+    match to the Happy Cloud account; on a Happy relay account its `anonId`
+    as it is, which Happy can't match; on My computer
+    `H("happy-identity:agent:" + agentId)`; on a self-hosted team server, or
+    with no account, the install ID. While an ID isn't known yet (no
+    profile saved, an older Happy Agent), the install ID.
+  - `connection_hash`: `H("happy-connection:cloud:" + serverId)` or
+    `H("happy-connection:agent:" + agentId)`; null otherwise.
+  - `member_role`: `owner` or `member` on Happy Cloud, else null.
+
+  `H(x)` is the lowercase hex SHA-256 of the UTF-8 string, first 32
+  characters; the catalog has test vectors (`identity.hash.test_vectors`).
+  `serverId` and `agentId` are the server's or agent's health `instanceId`,
+  `userId` the server's own user ID for the person. A self-hosted team
+  server's operator didn't agree to Happy seeing their server, so nothing
+  of it is hashed or sent. Timestamps are whole seconds.
+- **No aggregates.** An event describes one action by one person. It never
+  carries a count or total of state: accounts on the device, agents
+  connected, members, tasks and so on. Count events in PostHog instead.
 - **Nothing on disk but the install id** (and, on Android, the last JVM
   crash's `app_crashed` class names and frames, until the next start reads
   them or analytics is turned off). The queue, the dedupe set and
@@ -42,9 +68,12 @@ The rules every client follows:
 - **Errors come first.** An error is recorded when a person saw it, not
   when it was thrown.
 - **One event per step, named `<object>_<past-tense verb>`.** Each is sent
-  when the step succeeds. Nothing is sent for opening a screen, viewing
-  something or navigating, and nothing is counted on the device to be sent
-  later. Names already in PostHog are kept.
+  when the step succeeds. Screens are recorded through `screen_viewed`
+  only: once when a listed screen becomes the top visible one, not again
+  for the same screen within 5 seconds, never on a re-render. No other
+  event is sent for opening a screen, viewing something or navigating, and
+  nothing is counted on the device to be sent later. Names already in
+  PostHog are kept.
 - **Its own module, easy to switch off.** Analytics lives in its own
   package or module on every platform behind one small facade. Deleting the
   module and its call sites removes it. Every client has an Analytics switch
@@ -93,30 +122,53 @@ Errors and results:
   `error_cause_class` are the exception's platform classes (never an app
   class, a message or a trace), null for a reason that isn't an exception.
 - `mobile_pairing_failed`: a phone pairing ended unlinked, with why.
-- `sign_in_failed`: creating, restoring or signing in to an account failed.
-  Leaving the flow sends nothing. On Android a Happy account's code is the
+- `sign_in_failed`: creating, restoring or signing in to an account failed
+  (desktop too, for Happy Cloud and team servers). Leaving the flow sends
+  nothing. On Android a Happy account's code is the
   step that failed: the key (`invalid_token`), the server's answer
   (`rejected`, `rate_limited`, `server_error`, `invalid_response`, which
   also covers a QR approval that doesn't open), the network
   (`unreachable`), or keeping the credentials (`storage_failed`).
 - `voice_session_error`: voice failed to start or dropped.
 - `paywall_error`: a purchase or restore failed, or a restore found nothing.
+- `onboarding_gate_blocked`: a server onboarding gate was shown that the
+  person can't pass (waiting on an owner, unavailable, or an update needed).
 
 Usage:
 
 - `app_opened`: desktop, once per launch. Mobile, a cold start or a return
   after 30 minutes or more in the background. It carries only the
-  notification permission and how many agents are connected.
+  notification permission and whether it was a cold start. (It no longer
+  says how many agents are connected: no aggregates.)
 - `conversation_created`: a new conversation exists. On iOS that is when
   the Happy Agent has made the new work its first message asked for, or
   when a Happy CLI session started; never when the message is only queued.
 - `message_sent`: the person sends a message. A new conversation is
   `source: new_session`; a send while the agent works is `is_steering`.
+  Joy (the bot whose `systemKey` is `joy`) is `target: joy`.
 - `bot_created` and `task_created`: a create ends, `ok` or `failed`.
+  `task_created` says where it was asked for (`source`).
 - `mobile_pairing_completed` and `mobile_pairing_cancelled`: a phone
   pairing linked, or was left.
-- `team_server_signed_in`: signing in to a team server succeeded. The
-  Happy CLI relay's account flows send only their `sign_in_failed`.
+- `onboarding_way_chosen`: the person continues from Start (mobile) or the
+  welcome choice (desktop) with Happy Cloud, My computer, a team server or
+  self-hosted.
+- `sign_in_completed`: a sign-in or account creation succeeded, by how
+  (Happy Cloud, a Happy relay account made or restored, a team server, a
+  computer's code), whether it made a new account, and from where.
+- `team_server_signed_in`: signing in to a team server succeeded. Sent with
+  `sign_in_completed` for one release, then removed.
+- `cloud_server_created` and `cloud_server_joined`: a Happy Cloud server was
+  made (with how long it took), or added by an invite link, an invite code
+  or signing in.
+- `onboarding_gate_viewed` and `onboarding_gate_completed`: a server
+  onboarding gate was shown, once per arrival, and then done or skipped.
+- `onboarding_completed`: `POST /v0/onboarding/complete` returned 200, with
+  the part (person or organization), where the person lands and how long
+  it took. On desktop it also still marks the end of local setup.
+- `invite_created`: an invite link was made or an email invite sent.
+- `screen_viewed`: a listed screen became the top visible screen.
+- `account_switched`: the person opened another account, by kind.
 - `voice_session_stopped`: a connected voice session ended normally. It is
   also the voice usage event; there is no start event.
 - `paywall_presented`, `paywall_purchased`, `paywall_restored`,
@@ -124,7 +176,6 @@ Usage:
 
 Definitions:
 
-- `agents_connected`: the Happy Agent connections the client has.
 - `message_sent` fires on send, even when the message is only queued
   locally. `conversation_created` waits until the conversation exists.
 
