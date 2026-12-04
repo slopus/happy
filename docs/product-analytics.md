@@ -253,10 +253,67 @@ Definitions:
   top 5 frames' `binaryName` and `offsetIntoBinaryTextSegment` and the
   app binary's `binaryUUID`. Never addresses, other threads, the
   termination text, `composedMessage` or memory regions.
+- Each event's account (`AnalyticsIdentity`) is read when its action
+  starts. `log(_:in:)` takes the event's own account: a conversation's or
+  a flow's connection (`.connection(id)`), a flow's account known by its
+  kind alone (`.flow(kind)`: the Happy Cloud account on no server, a relay
+  account that wasn't made, a team server's sign-in), no account
+  (`.none`), or by default the one on screen (`.shown`). An action whose
+  result comes later keeps an `Origin` read as it starts: a send
+  (`agentSend`), new work (`Happening.newWorkStarted`, posted as
+  `NewTask.make` begins) and an invite (its server's connection).
+  `AccountsBridge` reads it off `AccountController`:
+  a connection with a Happy Cloud server (`HappyCloud.serverName`) is
+  `happy_cloud`, with its `instanceId` and the person's `userId` from the
+  server's sign-in record; any other server is `team_server`, with nothing
+  of it sent; one with no server is `my_computer`, with its `instanceId`; a
+  relay account is `happy_relay`, with its `anonID`. An ID it doesn't have
+  yet leaves the install ID. `member_role` comes from the server's
+  permissions (`Session.adopt`), kept in memory per connection.
+- A server's onboarding walk (`OnboardingWalk`) is kept in memory only
+  while analytics is on and settled, as are screen arrivals and Happy
+  Cloud's sign-in surface; opting out clears them. A gate is viewed once
+  per arrival (a stance changing on the gate shown is none), blocked each
+  time it goes from passable to not, and completed once, timed from its
+  latest arrival, unless it was done when shown. `onboarding_completed`
+  is sent from `OnboardingFlow.complete` as `POST /v0/onboarding/complete`
+  answers, `lands_on` from that answer's `landingAgentId`.
+  `provider_kind` is the vendor of the credential the inference gate's
+  sheet saved (`claude-code` is Claude, ChatGPT's plan Codex); a custom
+  endpoint says none.
+- Sign-ins: Happy Cloud's surface is read as its flow opens
+  (`CloudScreens.first`), `sign_in_again` when the account's session ended
+  here (`signedOut`, or a kept account no longer live); `is_new_account`
+  is whether the flow's own `GET /v1/servers` listed none, left out when
+  the flow didn't list them (an invite's sign-in). A server's own sign-in
+  (`ServerSignInScreen`) reads its kind from the server's address and its
+  surface as it starts: a team server's is `team_server` with
+  `team_server_signed_in`; a Happy Cloud server's (its sign-in renewed) is
+  the Happy Cloud account's, on no server. `cloud_server_joined` is sent
+  only when `AccountController.addServer` says the connection is new here.
+- `account_switched` is sent when the account switcher, a profile in
+  Settings or Your servers' list opened another account than the one on
+  screen; a pick that fails or picks the open account sends nothing.
+- `screen_viewed` is sent from each listed screen's `viewDidAppear`, at most
+  once per screen in 5 seconds (an account switch that lands on home within
+  5 seconds of the last home sends none), and for `account_switcher` each
+  time the switcher's menu opens (its deferred items are built). The iOS screens: home (agent and
+  legacy), conversation (a Happy Agent chat as task, bot or Chief of
+  Staff; a Happy CLI session as session), activity, artifacts, artifact (with
+  its type), settings, account_add (Start opened over an account), team
+  members, team invites, teams, computers, model providers, plugins and
+  vault. There is no handbook screen on iOS.
+- What iOS doesn't send, as it has no such step: `onboarding_way_chosen`
+  for a team server or self-hosted (Start offers Happy Cloud and My
+  computer, and the scanner); `cloud_server_joined` by `invite_code`;
+  `task_created` from chat, Chief of Staff or the sidebar (a phone
+  starts tasks from home's compose, or by voice).
 - A debug run can send to a capture endpoint on the same machine instead
   of PostHog: launch with `HAPPY_ANALYTICS_CAPTURE=http://127.0.0.1:<port>/batch/`.
   It never asks for the flag.
 - Contract test: `Tests/HappyAnalyticsTests/AnalyticsCatalogContractTests.swift`.
+  `AnalyticsIdentityTests` checks `H()` against the catalog's vectors, the
+  catalog's attribution fixture, and which account each event is sent for.
 
 ### Removing analytics on iOS
 
@@ -286,6 +343,11 @@ app's own types. Paths are under `packages/happy-ios`.
      `Task { await Analytics.shared.accountsRestored() }` with its comment.
    - `HappyUI/Navigation/HappyScan.swift`: `Analytics.shared.scanFailed`,
      `Analytics.shared.relayPairingEnded`, `Analytics.shared.accountForComputerEnded`.
+   - `HappyUI/Navigation/AccountSwitcher.swift` (`choose`) and
+     `HappyUI/Agents/SettingsViewController.swift` (a profile's circle):
+     `let switched = Analytics.shared.accountSwitch()` and `switched()`.
+     In `AccountSwitcher.swift` also `Analytics.shared.accountSwitcherOpened()`
+     in the menu's deferred items.
    - `HappyUI/Screens/AgentPairingScreens.swift`: `Analytics.shared.directPairingFailed`
      in `PairingFlow`. In `AgentPairingViewController`: the four
      `report { Analytics.shared.… }` calls, `report(_:)` and its `reported`
@@ -293,26 +355,60 @@ app's own types. Paths are under `packages/happy-ios`.
    - `HappyUI/Screens/LegacyLink.swift`: `report()` with its
      `Analytics.shared.relayLinkChanged` and its two calls in
      `receive(status:)` and `receive(network:)`.
-   - `HappyUI/Screens/OnboardingScreens.swift`: two `Analytics.shared.accountRestoreFailed`.
-   - `HappyUI/Screens/ServerSignInScreen.swift`: `Analytics.shared.teamServerSignedIn()`
-     and `Analytics.shared.teamServerSignInFailed`.
+   - `HappyUI/Screens/OnboardingScreens.swift`: two `Analytics.shared.accountRestored()`
+     and two `Analytics.shared.accountRestoreFailed`.
+   - `HappyUI/Screens/ServerSignInScreen.swift`: `let report =
+     Analytics.shared.serverSignIn(…)`, `report.completed(…)` with the
+     `newMember` line before it, and `report.failed(error)`.
+   - `HappyUI/Screens/CloudServersScreen.swift`: two
+     `Analytics.shared.cloudSignInOffered` (in `first` and `signedOut`), two
+     `Analytics.shared.cloudSignedIn` in `signedIn`, three
+     `Analytics.shared.cloudSignInFailed`, two `Analytics.shared.cloudServerJoined`
+     (the list's with its `accountSwitch()` and `switched()`), the
+     `accountSwitch()` and `switched()` in `open`, and in
+     `CloudCreateViewController.create` the three
+     `Analytics.shared.cloudServerCreated` with the `asked` line.
+   - `HappyUI/Screens/CloudEmailSignInScreen.swift`: `Analytics.shared.cloudSignInFailed`.
+   - `HappyUI/Start/StartViewController.swift`: `Analytics.shared.onboardingWayChosen`
+     in `next()` and the `screenViewed(.accountAdd)` line in `viewDidAppear`.
+   - `HappyUI/Onboarding/OnboardingFlow.swift`: `Analytics.shared.onboardingRead`,
+     two `Analytics.shared.gateShown`, `Analytics.shared.gateSkipped` and
+     `Analytics.shared.onboardingCompleted` in `complete`.
+   - `HappyUI/Onboarding/OnboardingInferenceViewController.swift`:
+     `Analytics.shared.inferenceConnected`.
+   - `HappyUI/Onboarding/OnboardingTeammatesViewController.swift` and
+     `HappyUI/Agents/InvitesViewController.swift`: `Analytics.shared.inviteCreated`.
+   - `HappyUI/Agents/Session.swift`: `Analytics.shared.permissionsRead` in `adopt`.
    - `HappyUI/Screens/SessionChangesScreen.swift` and
      `HappyUI/Agents/WorkspaceChangesViewController.swift`: `Analytics.shared.diffLoadFailed`.
    - `HappyUI/Screens/SessionListScreens.swift`: `Analytics.shared.refreshFlags`.
      `refreshFlags()`, its `didBecomeActiveNotification` observer
      and its call in `apply` then do nothing and can go too.
-   - `HappyUI/Agents/ChatViewController.swift`: `Analytics.shared.failureCardShown`
+   - `HappyUI/Agents/ChatViewController.swift`: `Analytics.shared.conversationViewed`
+     in `viewDidAppear`; `Analytics.shared.failureCardShown`
      with `reportFailures()`, `reportFailure(_:)`, its `didBecomeActiveNotification`
      observer, `ultra.onRowShown = …` and the `reportFailures()` call in
      `viewDidAppear`; `Analytics.shared.failureActionClicked`; `let sent =
      Analytics.shared.agentSend(…)` (three lines) and `sent()`;
      `Analytics.shared.fileLoadFailed()`.
-   - `HappyUI/Agents/ArtifactViewController.swift`: two `Analytics.shared.artifactLoadFailed`.
+   - `HappyUI/Chat/LegacyChatViewController.swift`: `Analytics.shared.sessionViewed()`.
+   - `HappyUI/Agents/ArtifactViewController.swift`: `Analytics.shared.artifactViewed`
+     and two `Analytics.shared.artifactLoadFailed`.
+   - `HappyUI/Documents/DocumentViewController.swift` and
+     `HappyUI/Todos/TodoListViewController.swift`: `Analytics.shared.artifactViewed`.
+   - One `Analytics.shared.screenViewed` line in `viewDidAppear` of
+     `HappyUI/Agents/AgentHomeViewController.swift`, `HappyUI/Screens/HomeScreens.swift`,
+     `HappyUI/Feed/FeedViewController.swift`, `HappyUI/Artifacts/ArtifactsViewController.swift`,
+     `HappyUI/Agents/MembersViewController.swift`, `HappyUI/Agents/TeamsViewController.swift`,
+     `HappyUI/Agents/ComputeViewController.swift`, `HappyUI/Agents/ProvidersViewController.swift`,
+     `HappyUI/Plugins/PluginScreens.swift`, `HappyUI/Vaults/VaultViewController.swift`
+     and `HappyUI/Agents/InvitesViewController.swift`; in `SettingsViewController.swift`
+     too. A `viewDidAppear` override left holding only `super` can go.
    - `HappyUI/Agents/SettingsAccountPages.swift`: `Analytics.shared.pushSetupFailed`.
    - `HappyUI/Agents/SettingsViewController.swift`: `analyticsRow()`, which
      holds `Analytics.shared.deviceOptOut`, `Analytics.shared.setDeviceOptOut`
-     and the alert for a switch that couldn't be saved, and its two
-     `[analyticsRow()]` sections.
+     and the alert for a switch that couldn't be saved, and the
+     `[analyticsRow()]` sections (the Privacy page keeps its policy row).
    - `HappyUI/Agents/SupportViewController.swift`: the `viewDidAppear`
      override with `Analytics.shared.paywallPresented()`.
    - `HappyUI/Offers/Offers.swift`: `Analytics.shared.paywallPresented()`
@@ -331,14 +427,19 @@ can stay or go:
 
 - `HappyCore/Observing/Happenings.swift` (with `Problem` and
   `Happening.Start`) and what posts to it:
-  `NewTask.make`, `Conversation` (`errorShown`), `LegacySyncEngine`,
+  `NewTask.make` (`newWorkStarted` and `newWorkMade`, and
+  `NewTask.byVoice`, which `SessionCallTargets.draft` sets), `Conversation`
+  (`errorShown`), `LegacySyncEngine`,
   `OutboxSender`, `CallSession.state`, `AgentConnections.apply` (and its
   `issue`), and `SessionStarter.start` (and `Run.failure`).
 - The consent reads: `AccountController.analyticsOptOuts()` and
   `LocalStore.settingsSnapshot(at:)`.
-- The alert's words: `Strings.SettingsAccount.analyticsNotSaved` and its
-  `native.settingsAccount.analyticsNotSaved` key in every language in
-  `HappyCore/Localization/NativeTranslations.swift`.
+- The switch's words: `Strings.SettingsAccount.analyticsNotSaved` and
+  `Strings.SettingsAccount.analyticsFooter`, with their
+  `native.settingsAccount.analyticsNotSaved` and
+  `native.settingsAccount.analyticsFooter` keys in every language in
+  `HappyCore/Localization/NativeTranslations.swift` (the footer is also on
+  a relay account's own Privacy page, `SettingsAccountPages.swift`).
 - `HappyCore/Settings/FeatureFlag.swift`, which holds the answers and,
   with nothing asking, reads every flag as off (the card hidden, Happy
   Cloud the build's default or the phone's override); and the retired
@@ -346,8 +447,10 @@ can stay or go:
   deletes what older builds kept.
 - What the screens hand over: `PairingStart` and `LegacyPairingResult`
   (HappyCore), `Failure`'s `kind`, `providerType`, `pool` and `createdAt`,
-  `Snapshot.botAgentIds`, and `ShownRows` with `AgentChatUltraList`'s
-  `onScreen`, `onRowShown` and `rowVisibility`.
+  `Snapshot.botAgentIds`, `ShownRows` with `AgentChatUltraList`'s
+  `onScreen`, `onRowShown` and `rowVisibility`, the vendor
+  `OnboardingProviderSheetViewController` hands its `added` callback, and
+  `AccountController.addServer`'s `added`.
 
 ## Android (`packages/happy-android`)
 

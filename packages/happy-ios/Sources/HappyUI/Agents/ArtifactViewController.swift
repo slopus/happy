@@ -149,6 +149,7 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        Analytics.shared.artifactViewed(type: artifact.type)
         if app != nil, openButton == nil { presentApp() }
         // Back from another screen: what the server runs may have changed.
         if genUI != nil, !isFirstAppearance { readServed() }

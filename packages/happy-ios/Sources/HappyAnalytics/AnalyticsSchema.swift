@@ -14,6 +14,9 @@ public enum AnalyticsSchema {
             /// A crash's signature (`CrashSignature`): a signal number, an
             /// exception's class name, its top frames, the app binary's UUID.
             case signal, className, frameList, buildUUID
+            /// The account's identity (`AnalyticsIdentity`): `H(x)`, and
+            /// that, a relay account's `anonId` or the install id.
+            case hash, happyIdentity
         }
 
         public var kind: Kind
@@ -41,6 +44,10 @@ public enum AnalyticsSchema {
         "agent_location": .words(E.AgentLocation.self, nullable: true),
         "agent_os": .words(E.AgentOS.self, nullable: true),
         "happy_agent_version": Property(kind: .version, nullable: true),
+        "happy_identity": Property(kind: .happyIdentity),
+        "account_kind": .words(E.AccountKind.self),
+        "connection_hash": Property(kind: .hash, nullable: true),
+        "member_role": .words(E.MemberRole.self, nullable: true),
     ]
 
     /// The catalog's events whose clients include `ios`, by name.
@@ -75,14 +82,14 @@ public enum AnalyticsSchema {
             "sign_in_failed": ["method": .words(E.SignInMethod.self), "error_code": .words(E.SignInErrorCode.self)],
             "voice_session_error": ["error_code": .words(E.VoiceErrorCode.self), "duration": .words(E.DurationBucket.self, nullable: true)],
             "paywall_error": product.merging(["error_code": .words(E.PaywallErrorCode.self)]) { $1 },
+            "onboarding_gate_blocked": ["gate": .words(E.OnboardingGate.self), "reason": .words(E.GateBlockReason.self)],
             // Usage
             "app_opened": [
                 "is_cold_start": bool,
                 "notifications": .words(E.NotificationsState.self, optional: true),
-                "agents_connected": .words(E.Bucket123.self, optional: true),
             ],
             "message_sent": [
-                "source": .words(E.MessageSource.self), "target": .words(E.ChatTarget.self, nullable: true),
+                "source": .words(E.MessageSource.self), "target": .words(E.MessageTarget.self, nullable: true),
                 "session_client": .words(E.SessionClient.self, nullable: true), "model_family": .words(E.ModelFamily.self, nullable: true),
                 "model_provider_kind": .words(E.ProviderKind.self, nullable: true), "effort": .words(E.Effort.self, nullable: true),
                 "bot_system_key": .words(E.BotSystemKey.self, nullable: true), "task_depth": Property(kind: .count, nullable: true),
@@ -93,7 +100,7 @@ public enum AnalyticsSchema {
                 "model_provider_kind": .words(E.ProviderKind.self, nullable: true), "effort": .words(E.Effort.self, nullable: true),
             ],
             "bot_created": created.merging(["source": .words(E.BotSource.self)]) { $1 },
-            "task_created": created,
+            "task_created": created.merging(["source": .words(E.TaskSource.self)]) { $1 },
             "mobile_pairing_completed": ["method": .words(E.PairingMethod.self), "start": start],
             "mobile_pairing_cancelled": ["method": .words(E.PairingMethod.self), "start": start],
             "team_server_signed_in": [:],
@@ -102,6 +109,32 @@ public enum AnalyticsSchema {
             "paywall_purchased": product,
             "paywall_restored": product,
             "paywall_cancelled": product,
+            "onboarding_completed": [
+                "part": .words(E.OnboardingPart.self, optional: true), "lands_on": .words(E.LandsOn.self, optional: true),
+                "duration": .words(E.DurationBucket.self, optional: true),
+            ],
+            "onboarding_way_chosen": ["way": .words(E.OnboardingWay.self), "surface": .words(E.WaySurface.self)],
+            "sign_in_completed": [
+                "method": .words(E.SignInCompletedMethod.self), "is_new_account": Property(kind: .bool, nullable: false, optional: true),
+                "surface": .words(E.OnboardingSurface.self),
+            ],
+            "cloud_server_created": created.merging(["duration": .words(E.DurationBucket.self)]) { $1 },
+            "cloud_server_joined": ["via": .words(E.JoinVia.self)],
+            "onboarding_gate_viewed": [
+                "gate": .words(E.OnboardingGate.self), "part": .words(E.OnboardingPart.self), "requirement": .words(E.GateRequirement.self),
+            ],
+            "onboarding_gate_completed": [
+                "gate": .words(E.OnboardingGate.self), "part": .words(E.OnboardingPart.self), "outcome": .words(E.GateOutcome.self),
+                "duration": .words(E.DurationBucket.self), "provider_kind": .words(E.ProviderKind.self, optional: true),
+            ],
+            "invite_created": [
+                "method": .words(E.InviteMethod.self), "role": .words(E.InviteRole.self), "surface": .words(E.InviteSurface.self),
+            ],
+            "screen_viewed": [
+                "screen": .words(E.Screen.self), "conversation_kind": .words(E.ConversationKind.self, optional: true),
+                "artifact_type": .words(E.ArtifactType.self, optional: true),
+            ],
+            "account_switched": ["from_kind": .words(E.AccountKind.self), "to_kind": .words(E.AccountKind.self)],
         ]
     }()
 
@@ -141,8 +174,15 @@ public enum AnalyticsSchema {
         case (.className, .string(let text)): return CrashSignature.isClassName(text)
         case (.frameList, .string(let text)): return isFrameList(text)
         case (.buildUUID, .string(let text)): return text.wholeMatch(of: /[0-9A-F]{32}/) != nil
+        case (.hash, .string(let text)): return text.wholeMatch(of: /[0-9a-f]{32}/) != nil
+        case (.happyIdentity, .string(let text)): return isHappyIdentity(text)
         default: return false
         }
+    }
+
+    /// `H(x)`, a relay account's `anonId`, or the install id (a lowercase UUID).
+    static func isHappyIdentity(_ text: String) -> Bool {
+        text.wholeMatch(of: /[0-9a-f]{32}|[0-9a-f]{16}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/) != nil
     }
 
     static let maxFrameListLength = 400

@@ -529,6 +529,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if !previewing { Analytics.shared.conversationViewed(shownAgentId, in: session.snapshot) }
         #if DEBUG
         composeTrace?.appeared()
         #endif

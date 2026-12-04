@@ -2,6 +2,7 @@
 import AuthenticationServices
 import CryptoKit
 import GoogleSignIn
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import OSLog
@@ -108,6 +109,8 @@ enum CloudScreens {
         CloudAccount.forgetKeptGrant(backend: SecurityKeychainBackend())
         flow += 1
         pendingJoin = nil
+        // An account whose session ended here is signed in to again.
+        Analytics.shared.cloudSignInOffered(again: account.map { !$0.isLive() } ?? false)
         if let account, !account.isLive() { self.account = nil }
         if let invite { return CloudInviteViewController(context: context, link: invite) }
         if let account { return CloudServersViewController(context: context, account: account) }
@@ -160,9 +163,12 @@ enum CloudScreens {
         let join = pendingJoin.flatMap { $0.belongs(to: controller) ? $0 : nil }
         self.account = account
         pendingJoin = nil
+        // An invite's sign-in doesn't list the servers: it says nothing of a new account.
+        if join != nil { Analytics.shared.cloudSignedIn(listed: nil) }
         if let join { return replace(from: controller, with: CloudInviteViewController(context: context, link: .invite(join.invite), joining: join.offer)) }
         // A list that can't be read now is the servers' to say so, with Try Again.
         let listed = try? await account.servers()
+        Analytics.shared.cloudSignedIn(listed: listed?.count)
         // Left meanwhile (Close, a link's flow), or signed out: nothing moves.
         guard isShown(controller), self.account === account else { return }
         replace(from: controller, with: servers(context: context, account: account, listed: listed))
@@ -186,6 +192,7 @@ enum CloudScreens {
     static func signedOut(context: AppContext, from controller: UIViewController) {
         guard isCurrent(controller) else { return }
         account = nil
+        Analytics.shared.cloudSignInOffered(again: true)
         replace(from: controller, with: CloudWelcomeViewController(context: context, expired: true))
     }
 
@@ -263,7 +270,9 @@ enum CloudScreens {
         if !accounts.showsAgentConnections { await accounts.setShowsAgentConnections(true) }
         accounts.cancelAddingAccount()
         let opened = accounts.agentConnections.activeID != id
+        let switched = Analytics.shared.accountSwitch()
         try await accounts.switchAccount(to: id)
+        switched()
         finish(from: controller, opened: opened)
     }
 
@@ -316,7 +325,7 @@ enum CloudScreens {
     /// waitlisted or banned, throws `Unavailable` and nothing is signed
     /// in; the caller shows its screen (`CloudServerAccessViewController`).
     static func join(_ server: CloudServer, account: CloudAccount, context: AppContext, on controller: UIViewController, open: Bool,
-                     makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }) async throws -> (id: String, opened: Bool) {
+                     makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }) async throws -> (id: String, opened: Bool, added: Bool) {
         guard let origin = server.origin else { throw ServerSignInError.invalidURL }
         let flow = try makeFlow(origin)
         let handle = HappyCloud.handle(server.name)
@@ -342,10 +351,10 @@ enum CloudScreens {
             let accounts = context.account
             let shown = accounts.agentConnections.activeID
             let open = open && isCurrent(controller)
-            let id = try await inTime(handle) { try await accounts.addServer(signedIn, open: open) }
+            let (id, added) = try await inTime(handle) { try await accounts.addServer(signedIn, open: open) }
             // The one already open: nothing changes under the flow, so it ends here.
             if open, id == shown { finish(from: controller, opened: false) }
-            return (id, open)
+            return (id, open, added)
         }
         guard isCurrent(controller), let navigation = controller.navigationController else { throw NameNeeded() }
         let suggested = await flow.suggestedName(for: signedIn)
@@ -371,14 +380,14 @@ enum CloudScreens {
                     let accounts = context.account
                     let shouldOpen = open && isCurrent(screen)
                     let shown = accounts.agentConnections.activeID
-                    let id = try await inTime(handle) { try await accounts.addServer(named, open: shouldOpen) }
+                    let (id, added) = try await inTime(handle) { try await accounts.addServer(named, open: shouldOpen) }
                     if !shouldOpen {
                         if isCurrent(screen) { navigation.popToViewController(controller, animated: true) }
                         if !photoSaved, isCurrent(controller) { (controller as? CloudStageViewController)?.warn(Strings.CloudConnect.photoFailed) }
                     } else if id == shown {
                         finish(from: screen, opened: false)
                     }
-                    continuation.resume(returning: (id, shouldOpen))
+                    continuation.resume(returning: (id, shouldOpen, added))
                 } catch {
                     if navigation.viewControllers.contains(controller) { navigation.popToViewController(controller, animated: true) }
                     continuation.resume(throwing: error)
@@ -730,9 +739,11 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         } catch let error as ASAuthorizationError where provider == .apple {
             if error.code != .canceled {
                 Self.log.error("Sign in with Apple failed: \(error.code.rawValue, privacy: .public)")
+                Analytics.shared.cloudSignInFailed(error)
                 warn(Strings.CloudConnect.appleFailed)
             }
         } catch {
+            Analytics.shared.cloudSignInFailed(error)
             warn(Strings.HappyCloud.failure(error))
         }
         signingIn = nil
@@ -1262,6 +1273,7 @@ final class CloudTestSignInViewController: CloudStageViewController, CloudSignIn
             view.endEditing(true)
             await CloudScreens.signedIn(account, method: nil, context: context, from: self)
         } catch {
+            Analytics.shared.cloudSignInFailed(error)
             warn(Strings.HappyCloud.failure(error))
         }
     }
@@ -1821,7 +1833,10 @@ final class CloudServersViewController: CloudStageViewController {
                 update()
             }
             do {
-                _ = try await CloudScreens.join(server, account: account, context: context, on: self, open: true, makeFlow: makeFlow)
+                let switched = Analytics.shared.accountSwitch()
+                let (id, _, added) = try await CloudScreens.join(server, account: account, context: context, on: self, open: true, makeFlow: makeFlow)
+                // A server new here is joined; one already here, opened, is switched to.
+                if added { Analytics.shared.cloudServerJoined(connection: id, invite: false) } else { switched() }
             } catch CloudAccountError.signInRequired {
                 CloudScreens.signedOut(context: context, from: self)
             } catch let unavailable as CloudScreens.Unavailable {
@@ -2047,11 +2062,15 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
             picture.isEnabled = true
         }
         let server: CloudServer
+        let asked = Date()
         do {
             server = try await account.create(name)
+            Analytics.shared.cloudServerCreated(nil, started: asked)
         } catch CloudAccountError.signInRequired {
+            Analytics.shared.cloudServerCreated(CloudAccountError.signInRequired, started: asked)
             return CloudScreens.signedOut(context: context, from: self)
         } catch {
+            Analytics.shared.cloudServerCreated(error, started: asked)
             return say(Strings.HappyCloud.failure(error), problem: true)
         }
         if let origin = server.origin {
@@ -2060,7 +2079,7 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
         }
         let before = context.account.agentConnections.activeID
         do {
-            let (id, _) = try await CloudScreens.join(server, account: account, context: context, on: self, open: true)
+            let (id, _, _) = try await CloudScreens.join(server, account: account, context: context, on: self, open: true)
             guard CloudScreens.isCurrent(self) else { return }
             CloudScreens.finish(from: self, opened: id != before)
         } catch CloudAccountError.signInRequired {
@@ -2163,7 +2182,8 @@ final class CloudConnectingViewController: CloudStageViewController {
         show(problem: nil)
         let before = context.account.agentConnections.activeID
         do {
-            let (id, _) = try await CloudScreens.join(server, account: account, context: context, on: self, open: true, makeFlow: makeFlow)
+            let (id, _, added) = try await CloudScreens.join(server, account: account, context: context, on: self, open: true, makeFlow: makeFlow)
+            if added { Analytics.shared.cloudServerJoined(connection: id, invite: true) }
             guard CloudScreens.isCurrent(self) else { return }
             // The coordinator ends the flow over the server it opened. One
             // open already (this member's, here before) changes nothing

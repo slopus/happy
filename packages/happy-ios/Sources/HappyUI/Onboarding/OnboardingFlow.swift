@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -156,6 +157,7 @@ final class OnboardingFlow {
 
     private func follow(_ onboarding: Onboarding?) {
         guard let onboarding, !finishing else { return }
+        Analytics.shared.onboardingRead(onboarding, connection: id)
         givePicture(onboarding)
         let plan = plan(onboarding)
         guard let gate = plan.current, let stance = plan.stance else {
@@ -168,9 +170,11 @@ final class OnboardingFlow {
             guard !later || plan.blocked, let home, home.view.window != nil, home.presentedViewController == nil else { return }
             pinned = gate.id
             present(first: dressed(screen(for: plan, onboarding: onboarding), plan: plan), shown: next, over: home)
+            Analytics.shared.gateShown(gate, stance: stance, connection: id)
         } else if next.gate != shown?.gate || next.stance != shown?.stance {
             pinned = gate.id
             replace(with: dressed(screen(for: plan, onboarding: onboarding), plan: plan), shown: next)
+            Analytics.shared.gateShown(gate, stance: stance, connection: id)
         } else if let top = navigation?.viewControllers.first {
             if let screen = top as? OnboardingNoticeViewController, stance != .act { screen.show(notice(for: gate, plan: plan)) }
             if next.done != shown?.done, next.done, let step = top as? any OnboardingStepScreen { step.showDone { [weak self] in self?.leave(gate.id) } }
@@ -378,6 +382,7 @@ final class OnboardingFlow {
             if let current = session.onboarding?.gate(gate.id), current.status == .done || current.status == .skipped { return leave(gate.id) }
             do {
                 session.took(try await session.client.skipOnboardingGate(gate.id))
+                Analytics.shared.gateSkipped(gate, connection: id)
                 leave(gate.id)
             } catch {
                 screen.say(Strings.CloudOnboarding.couldntSkip)
@@ -488,7 +493,13 @@ final class OnboardingFlow {
     /// done on a computer, and the person isn't held here for it.
     @discardableResult
     private static func complete(_ session: Session, legacy: Bool) async -> String? {
-        let landing = legacy ? nil : try? await session.client.completeOnboarding()
+        var landing: String?
+        if !legacy {
+            do {
+                landing = try await session.client.completeOnboarding()
+                Analytics.shared.onboardingCompleted(connection: session.accountID, landing: landing)
+            } catch {}
+        }
         _ = try? await session.readOnboarding()
         return landing
     }

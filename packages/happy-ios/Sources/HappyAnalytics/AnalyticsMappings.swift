@@ -136,13 +136,25 @@ extension AnalyticsEvent.ChatTarget {
     }
 }
 
+extension AnalyticsEvent.MessageTarget {
+    /// What a conversation is, as the sidebar knows it: the Chief of
+    /// Staff's, another bot's, or else work.
+    public init(_ agentId: String, in snapshot: Snapshot) {
+        self = snapshot.happyAgentId == agentId ? .chiefOfStaff : snapshot.botAgentIds.contains(agentId) ? .bot : .session
+    }
+
+    /// The built-in bot's `systemKey`: the Chief of Staff's alone.
+    var botSystemKey: AnalyticsEvent.BotSystemKey? {
+        self == .chiefOfStaff ? .chiefOfStaff : nil
+    }
+}
+
 extension AnalyticsEvent.MessageSent {
     /// `message_sent` for what a call said into a conversation over the
     /// agent connection. It carries no attachment and no model of its own.
     public static func voice(to agentId: String, in snapshot: Snapshot) -> Self {
-        let target = AnalyticsEvent.ChatTarget(agentId, in: snapshot)
-        return .init(source: .voice, target: target, sessionClient: .happyAgent,
-                     botSystemKey: target == .chiefOfStaff ? .chiefOfStaff : nil, hasAttachment: false)
+        let target = AnalyticsEvent.MessageTarget(agentId, in: snapshot)
+        return .init(source: .voice, target: target, sessionClient: .happyAgent, botSystemKey: target.botSystemKey, hasAttachment: false)
     }
 }
 

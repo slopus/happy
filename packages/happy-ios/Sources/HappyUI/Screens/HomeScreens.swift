@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import HappyStore
@@ -181,6 +182,7 @@ public final class LegacyHomeViewController: UIViewController, ComposeHosting {
 
     public override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        Analytics.shared.screenViewed(.home)
         #if DEBUG
         launchCall()
         #endif

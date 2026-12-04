@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -322,6 +323,11 @@ final class DocumentViewController: UIViewController {
         keyboard = next
         view.setNeedsLayout()
         UIView.animate(withDuration: 0.25) { self.view.layoutIfNeeded() }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        Analytics.shared.artifactViewed(type: "rich_document")
     }
 
     override func viewDidLayoutSubviews() {

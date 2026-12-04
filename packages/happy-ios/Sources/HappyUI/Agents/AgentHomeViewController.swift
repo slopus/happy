@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -404,6 +405,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        Analytics.shared.screenViewed(.home)
         #if DEBUG
         launchCall()
         #endif

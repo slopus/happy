@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -128,6 +129,11 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
         navigationItem.preferredSearchBarPlacement = .integratedButton
         if #available(iOS 26.0, *) { navigationItem.searchBarPlacementAllowsToolbarIntegration = false }
         definesPresentationContext = true
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        Analytics.shared.screenViewed(.artifacts)
     }
 
     override func viewWillAppear(_ animated: Bool) {

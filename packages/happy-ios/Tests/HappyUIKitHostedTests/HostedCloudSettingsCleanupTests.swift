@@ -109,7 +109,8 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
     }
 
     /// Privacy is a card of its own, and its page holds this phone's
-    /// Analytics switch with the words on what it shares.
+    /// Analytics switch with the words on what it shares, and the privacy
+    /// policy under it.
     func testPrivacyIsACardOfItsOwnWithAnalyticsOnItsPage() async throws {
         let (context, id) = try await rig(server: HappyCloud.server(named: "settings-test"))
         let settings = SettingsViewController(context: context, computer: id)
@@ -121,8 +122,8 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
         try await until { navigation.topViewController is SettingsPageViewController && navigation.transitionCoordinator == nil }
         let page = try XCTUnwrap(navigation.topViewController as? SettingsPageViewController)
         XCTAssertEqual(page.title, Strings.SettingsAccount.privacy)
-        XCTAssertEqual(page.shownRowIDs, [[SettingsIndex.analytics.id]])
-        XCTAssertEqual(page.shownFooters, [Strings.SettingsAccount.privacyDescription])
+        XCTAssertEqual(page.shownRowIDs, [[SettingsIndex.analytics.id], [SettingsIndex.privacy.id]])
+        XCTAssertEqual(page.shownFooters, [Strings.SettingsAccount.analyticsFooter])
     }
 
     /// The AI providers row and its page read Inference, desktop's word;
