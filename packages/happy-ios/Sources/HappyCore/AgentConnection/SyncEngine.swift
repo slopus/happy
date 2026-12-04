@@ -278,7 +278,7 @@ public actor SyncEngine {
             events: { await spaces.events(matching: ["artifact."]) }
         )
         lookups = FeedLookups(routes: client, keep: keep)
-        messaging = MessagingLibrary(routes: client, keep: keep)
+        messaging = MessagingLibrary(routes: client, keep: keep, attachmentDirectory: directory?.appendingPathComponent("messaging-uploads", isDirectory: true))
         forward.engine = self
         keep.engine = self
         client.featureRefusals.listen { [weak self] feature in Task { await self?.refused(feature) } }

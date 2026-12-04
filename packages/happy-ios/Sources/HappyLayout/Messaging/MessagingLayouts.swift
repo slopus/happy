@@ -21,6 +21,7 @@ public struct MessageRowLayout: Equatable, Sendable {
     public var name: CGRect?
     public var time: CGRect?
     public var text: CGRect
+    public var attachments: [CGRect] = []
     /// The line under the text: on its way, or not sent.
     public var status: CGRect?
     /// The person's own message's tint, under its content.
@@ -30,7 +31,7 @@ public struct MessageRowLayout: Equatable, Sendable {
     /// time beside it (the time is never cut; the name takes what is left).
     /// A message that continues a group has its text where the first's is.
     public init(width: CGFloat, maxWidth: CGFloat = .greatestFiniteMagnitude, header: (name: Measurable, time: CGSize)?, text: Measurable,
-                status: Measurable? = nil, own: Bool, scale: CGFloat = 1) {
+                attachments content: [MessageAttachmentLayout.Kind] = [], status: Measurable? = nil, own: Bool, scale: CGFloat = 1) {
         typealias M = MessagingMetrics
         func pixel(_ value: CGFloat) -> CGFloat { (value * max(1, scale)).rounded() / max(1, scale) }
         let columnWidth = min(max(0, width), max(0, maxWidth))
@@ -51,6 +52,12 @@ public struct MessageRowLayout: Equatable, Sendable {
         let textSize = text.size(fitting: textWidth)
         self.text = CGRect(x: textX, y: y, width: textWidth, height: textSize.height)
         y += textSize.height
+        if !content.isEmpty {
+            let grid = MessageAttachmentLayout(width: textWidth, items: content)
+            let start = y + (textSize.height > 0 ? MessagingMetrics.attachmentGap : 0)
+            attachments = grid.frames.map { $0.offsetBy(dx: textX, dy: start) }
+            y = start + grid.height
+        }
         if let status {
             let statusSize = status.size(fitting: textWidth)
             self.status = CGRect(x: textX, y: y + M.statusGap, width: textWidth, height: statusSize.height)
@@ -62,6 +69,95 @@ public struct MessageRowLayout: Equatable, Sendable {
         size = CGSize(width: max(0, width), height: height)
         self.own = own ? CGRect(x: textX - M.ownInsetX, y: top - (header == nil ? 0 : M.ownInsetY), width: textWidth + 2 * M.ownInsetX,
                                 height: y - top + (header == nil ? 0 : M.ownInsetY) + M.bottom) : nil
+    }
+}
+
+/// Images share a two-column gallery in pairs. Each row follows the
+/// images' aspect ratios; the two tiles crop to the same row height.
+/// Videos and document cards always take their own row.
+public struct MessageAttachmentLayout: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case photo(aspect: CGFloat)
+        case video(aspect: CGFloat)
+        case document
+        case upload
+    }
+
+    public var frames: [CGRect] = []
+    public var height: CGFloat = 0
+
+    public init(width: CGFloat, items: [Kind]) {
+        let gap = MessagingMetrics.attachmentGap
+        let width = max(0, min(420, width))
+        func imageHeight(_ aspect: CGFloat, width: CGFloat, cap: CGFloat) -> CGFloat {
+            min(cap, max(0, width) / min(3.5, max(0.35, aspect.isFinite ? aspect : 1)))
+        }
+        var i = 0
+        while i < items.count {
+            if i > 0 { height += gap }
+            let step: CGFloat
+            switch items[i] {
+            case .photo(let first) where i + 1 < items.count:
+                if case .photo(let second) = items[i + 1], width > gap {
+                    let half = ((width - gap) / 2).rounded(.down)
+                    step = min(imageHeight(first, width: half, cap: 210), imageHeight(second, width: width - half - gap, cap: 210))
+                    frames.append(CGRect(x: 0, y: height, width: half, height: step))
+                    frames.append(CGRect(x: half + gap, y: height, width: width - half - gap, height: step))
+                    height += step
+                    i += 2
+                    continue
+                }
+                step = imageHeight(first, width: width, cap: 320)
+            case .photo(let aspect): step = imageHeight(aspect, width: width, cap: 320)
+            case .video(let aspect): step = imageHeight(aspect, width: width, cap: 252)
+            case .document: step = 62
+            case .upload: step = 46
+            }
+            frames.append(CGRect(x: 0, y: height, width: width, height: step))
+            height += step
+            i += 1
+        }
+    }
+}
+
+public struct MessageUploadTileLayout: Equatable, Sendable {
+    public var label: CGRect
+    public var track: CGRect
+    public var fill: CGRect
+
+    public init(frame: CGRect, progress: Double) {
+        label = CGRect(x: frame.minX + 10, y: frame.minY + 5, width: max(0, frame.width - 20), height: 21)
+        track = CGRect(x: label.minX, y: frame.maxY - 12, width: label.width, height: 4)
+        fill = CGRect(x: track.minX, y: track.minY, width: track.width * min(1, max(0, progress)), height: track.height)
+    }
+}
+
+public struct MessageMediaTileLayout: Equatable, Sendable {
+    public var play: CGRect
+    public var duration: CGRect
+
+    public init(size: CGSize, badge: CGSize) {
+        play = CGRect(x: 0, y: 0, width: size.width, height: size.height)
+        let width = max(0, min(size.width - 12, badge.width + 12))
+        let height = max(0, min(size.height - 12, badge.height + 6))
+        duration = CGRect(x: size.width - width - 6, y: size.height - height - 6, width: width, height: height)
+    }
+}
+
+public struct MessagePhotoViewerLayout: Equatable, Sendable {
+    public var image: CGRect
+    public var spinner: CGRect
+    public var failure: CGRect
+
+    public init(viewport: CGSize, spinner: CGSize, label: CGSize) {
+        func centered(_ size: CGSize) -> CGRect {
+            let width = max(0, min(viewport.width, size.width))
+            let height = max(0, min(viewport.height, size.height))
+            return CGRect(x: (viewport.width - width) / 2, y: (viewport.height - height) / 2, width: width, height: height)
+        }
+        image = CGRect(origin: .zero, size: viewport)
+        self.spinner = centered(spinner)
+        failure = centered(label)
     }
 }
 

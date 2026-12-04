@@ -7,6 +7,7 @@ import CoreGraphics
 /// "New messages" divider, an unread badge on home's rows and the channel
 /// screen's composer (`ChannelScreenLayout`).
 public enum MessagingMetrics {
+    public static let attachmentGap: CGFloat = 6
     /// From the screen's (readable column's) edge to a row's content.
     public static let side: CGFloat = 16
     public static let avatar: CGFloat = 36

@@ -28,6 +28,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private let feed: ChannelFeed
     let list = CardListView()
     let card: AgentInputCardView
+    private let filePicker: ChannelFilePicker
+    private lazy var channelMedia = ChannelMedia(session: session, channelId: channelId, host: self)
+    private var drafts: [MessagingDraftFile] = []
+    private var preparingFiles = false
     private let mentions: MentionPalette
     private let keyboardTracker = UIView()
     private var pipeline: ApplyPipeline<ChannelInput, PipelineRows.Applied, Output>?
@@ -59,7 +63,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         self.channelId = channelId
         library = session.engine.messaging
         feed = session.engine.messaging.feed(for: channelId)
-        card = AgentInputCardView(configuration: AgentInputCardConfiguration(placeholder: Strings.Messaging.newMessage))
+        card = AgentInputCardView(configuration: AgentInputCardConfiguration(placeholder: Strings.Messaging.newMessage, showsAdd: true, addAccessibilityLabel: Strings.Messaging.attach))
+        filePicker = ChannelFilePicker(directory: session.engine.messaging.attachmentDirectory)
         mentions = MentionPalette(images: session.images)
         super.init(nibName: nil, bundle: nil)
         self.title = title
@@ -72,6 +77,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     deinit {
         following.forEach { $0.cancel() }
         pipeline?.cancel()
+        let left = drafts
+        if !left.isEmpty { Task.detached { left.forEach { $0.remove() } } }
     }
 
     override func viewDidLoad() {
@@ -85,10 +92,29 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         HeaderBar.edge(list.edge, in: self)
         list.onScroll = { [weak self] in self?.scrolled() }
         list.menu = { [weak self] id in self?.menu(id) }
-        list.makeOverlay = { [weak self] overlay, _ in self?.makeFace(overlay) }
+        list.makeOverlay = { [weak self] overlay, id in self?.makeOverlay(overlay, rowId: id) }
+        list.accessibilityActions = { [weak self] id in
+            guard let message = self?.message(id), message.status == .active else { return [] }
+            return message.attachments.map { file in
+                UIAccessibilityCustomAction(name: file.name, actionHandler: { [weak self] _ in
+                    guard let self else { return false }
+                    self.channelMedia.open(file)
+                    return true
+                })
+            }
+        }
         list.list.onUserScrollDelta = { [weak self] _, _ in self?.holdsUnread = false }
 
         card.delegate = self
+        filePicker.onPreparing = { [weak self] value in
+            self?.preparingFiles = value
+            self?.updatePrimary()
+        }
+        filePicker.onFiles = { [weak self] files in
+            guard let self else { Task.detached { files.forEach { $0.remove() } }; return }
+            drafts.append(contentsOf: files)
+            updatePrimary()
+        }
         view.addSubview(card)
         mentions.onPick = { [weak self] person in self?.mentioned(person) }
         mentions.onChange = { [weak self] in self?.view.setNeedsLayout() }
@@ -336,14 +362,28 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     func agentInputCardDidPressPrimary(_ card: AgentInputCardView) { send() }
     func agentInputCardDidPressSend(_ card: AgentInputCardView) { send() }
+    func agentInputCardDidPressAdd(_ card: AgentInputCardView) {
+        guard !preparingFiles else { return }
+        if drafts.count >= 10 { Alerts.show(Strings.Messaging.attach, Strings.Messaging.attachmentLimit, on: self); return }
+        filePicker.show(from: self, anchor: card.addControl, remaining: 10 - drafts.count)
+    }
+
+    func agentInputCard(_ card: AgentInputCardView, didRemoveAttachment id: String) {
+        guard let index = drafts.firstIndex(where: { $0.id == id }) else { return }
+        let file = drafts.remove(at: index)
+        Task.detached { file.remove() }
+        updatePrimary()
+    }
     func agentInputCardShouldInsertNewline(_ card: AgentInputCardView) -> Bool { !mentions.pickOnKey() }
     func agentInputCardShouldInsertTab(_ card: AgentInputCardView) -> Bool { !mentions.pickOnKey() }
 
     private func updatePrimary() {
-        let action: AgentInputPrimaryAction = card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .idle : .send
-        guard card.configuration.primaryAction != action else { return }
+        let hasContent = !drafts.isEmpty || !card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         var configuration = card.configuration
-        configuration.primaryAction = action
+        configuration.primaryAction = !preparingFiles && hasContent ? .send : .idle
+        configuration.isPrimaryBusy = preparingFiles
+        configuration.attachments = drafts.map { .init(id: $0.id, fileURL: $0.poster ?? $0.url, name: $0.name, mimeType: $0.poster == nil ? $0.mime : "image/jpeg") }
+        guard configuration != card.configuration else { return }
         card.configuration = configuration
     }
 
@@ -358,14 +398,16 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     private func send() {
         let text = card.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !preparingFiles, !text.isEmpty || !drafts.isEmpty else { return }
         let mentioned = MessagingRules.mentions(in: text, picked: picked)
         picked = [:]
+        let files = drafts
+        drafts = []
         card.setText("", selection: NSRange(location: 0, length: 0))
         updatePrimary()
         holdsUnread = false
         Haptics.play(.send)
-        Task { [feed] in await feed.send(text: text, mentions: mentioned) }
+        Task { [feed] in await feed.send(text: text, mentions: mentioned, files: files) }
         list.list.scrollToBottom(animated: true)
     }
 
@@ -417,7 +459,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         Task { @MainActor [weak self] in
             guard let self, let text = await Alerts.prompt(Strings.Messaging.editMessage, text: message.text, keyboard: .default, capitalization: .sentences, confirmTitle: Strings.Messaging.save, on: self) else { return }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, trimmed != message.text else { return }
+            guard !trimmed.isEmpty || !message.attachments.isEmpty, trimmed != message.text else { return }
             // The people it mentioned whose "@Name" is still there.
             let kept = Dictionary(message.mentions.compactMap { id in names[id].map { (id, $0) } }, uniquingKeysWith: { first, _ in first })
             do { try await feed.edit(message.id, text: trimmed, mentions: MessagingRules.mentions(in: trimmed, picked: kept)) }
@@ -433,9 +475,13 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         }
     }
 
-    private func makeFace(_ overlay: CardOverlay) -> UIView? {
-        guard overlay.kind == ChannelItems.avatarKind else { return nil }
-        return FeedFaceView(face: .mark(Self.mark(overlay.key, people: people), round: false), radius: overlay.radius, ringed: false, side: overlay.frame.width, images: session.images)
+    private func makeOverlay(_ overlay: CardOverlay, rowId: String) -> UIView? {
+        if overlay.kind == ChannelItems.avatarKind {
+            return FeedFaceView(face: .mark(Self.mark(overlay.key, people: people), round: false), radius: overlay.radius, ringed: false, side: overlay.frame.width, images: session.images)
+        }
+        guard overlay.kind == ChannelItems.fileKind, let message = message(rowId),
+              let first = overlay.key.split(separator: ":").first, let index = Int(first), message.attachments.indices.contains(index) else { return nil }
+        return channelMedia.tile(message.attachments[index])
     }
 
     /// A person's face: their picture over its ThumbHash, else their placeholder.

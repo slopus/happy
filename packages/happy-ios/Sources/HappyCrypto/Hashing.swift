@@ -14,6 +14,18 @@ public enum Hashing {
         Data(SHA256.hash(data: data))
     }
 
+    /// Hash a large file without mapping or allocating its entire contents.
+    public static func sha256(file: URL) throws -> Data {
+        let source = try FileHandle(forReadingFrom: file)
+        defer { try? source.close() }
+        var hash = SHA256()
+        while let bytes = try source.read(upToCount: 1024 * 1024), !bytes.isEmpty {
+            try Task.checkCancellation()
+            hash.update(data: bytes)
+        }
+        return Data(hash.finalize())
+    }
+
     /// Only for protocol checks that require it, such as the WebSocket
     /// handshake's `Sec-WebSocket-Accept`; never for security.
     public static func sha1(_ data: Data) -> Data {
