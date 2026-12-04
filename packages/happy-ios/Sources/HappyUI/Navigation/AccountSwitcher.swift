@@ -7,7 +7,7 @@ import UIKit
 /// otherwise: the active account's picture and name on one line, and a
 /// chevron. A tap opens the native menu: every account and agent
 /// connection (the active one ticked; another switches to it), then
-/// Connect (`AccountAdding.connect`: Happy Cloud or Local Happy). Adding or
+/// Connect (`AccountAdding.connect`: Self Hosted or Happy Cloud). Adding or
 /// a failed switch leaves the active account as it was.
 ///
 /// Every kind of account is one row in the menu: a legacy account, one made
@@ -233,7 +233,7 @@ final class AccountSwitcher: NSObject {
             action.accessibilityIdentifier = "account-\(account.id)"
             return action
         }
-        // Happy Cloud or Local Happy, asked every time (`AccountAdding.connect`).
+        // Self Hosted or Happy Cloud, asked every time (`AccountAdding.connect`).
         let connect = UIAction(title: Strings.AccountSwitcher.connect, image: UIImage(systemName: "plus")) { [weak self] _ in
             guard let self, let controller else { return }
             AccountAdding.connect(context: context, from: controller)

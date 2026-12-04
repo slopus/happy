@@ -33,11 +33,6 @@ extension Strings {
         /// A test account's sign-in.
         static let signInTitle = "Sign in"
 
-        /// The sign-in's one slide: the toggle on the first screen has
-        /// already said what Happy Cloud is.
-        static let welcomeTitle = "Sign in to Happy\u{00A0}Cloud"
-        static let welcomeBody = "Choose how you’d like to sign in."
-
         /// The way the last sign-in on this phone was made, and its email,
         /// which a tap on Forget drops.
         static let lastUsed = "Last used"

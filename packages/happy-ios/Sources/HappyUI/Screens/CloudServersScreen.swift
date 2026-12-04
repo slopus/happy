@@ -32,8 +32,8 @@ protocol CloudTyping: UIViewController {
 /// Happy Cloud's screens, full screen on the first screen's Grain Gradient,
 /// in desktop's order (CloudConnectScreen.tsx):
 ///
-/// 1. Welcome: Sign in to Happy Cloud, one held slide (the first screen's
-///    toggle showed Happy Cloud's), and under it the sign-in: Sign in with Apple and Continue with Google
+/// 1. Welcome: desktop's Cloud slides in the first screen's gallery, and
+///    under them the sign-in: Sign in with Apple and Continue with Google
 ///    (both native), Sign in with GitHub (GitHub's page in the app,
 ///    straight from the accounts service) and Continue with email (a code
 ///    sent by email, typed in the app). Skipped while the account's
@@ -48,7 +48,7 @@ protocol CloudTyping: UIViewController {
 ///    again when the app comes back.
 ///
 /// The account menu's and Settings' Connect start at the first screen's
-/// toggle between Happy Cloud and the computer (`StartViewController`). Back from
+/// toggle between Happy Cloud and Self Hosted (`StartViewController`). Back from
 /// Your servers signs the account out, so Continue can use another. A
 /// server shows as `@name`. Only the last sign-in's email and way are kept
 /// on the phone (`CloudLastSignIn`), never its session.
@@ -465,9 +465,9 @@ class CloudFullscreenViewController: UIViewController {
     }
 }
 
-/// Happy Cloud's sign-in, after the first screen's toggle chose Happy
-/// Cloud (its slides said what it is): one held slide, Sign in to Happy
-/// Cloud, in the first screen's gallery, at the first screen's place, Sign in with Apple where Start is,
+/// Happy Cloud's welcome, desktop's (`CLOUD_SLIDES` in a `WelcomeScreen`),
+/// with the sign-in in its action's place: its slides in the first screen's
+/// gallery, at the first screen's place, Sign in with Apple where Start is,
 /// Continue with Google under it, and Sign in with GitHub under them in
 /// the room a second action under Start would have (`CloudWelcomeLayout`).
 ///
@@ -487,21 +487,18 @@ class CloudFullscreenViewController: UIViewController {
 /// - Continue with email: the address, then the code sent to it
 ///   (`CloudEmailViewController`), all in the app.
 ///
-/// A toast says when the account's sign-in has ended, or
-/// why one failed. Ten taps on the cloud mark within four seconds open a
+/// ⋯ in the bar has Get help (`StartMenu.helpButton`). A toast says when
+/// the account's sign-in has ended, or why one failed. Ten taps on the cloud mark within four seconds open a
 /// test account's sign-in.
 final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlowScreen, ASWebAuthenticationPresentationContextProviding {
-    /// One slide, held: the liquid metal cloud over Sign in to Happy Cloud.
-    /// What Happy Cloud offers was the first screen's, where it was chosen.
-    static let slides: [StartGalleryView.Slide] = [
-        StartGalleryView.Slide(art: .cloud, title: Strings.CloudConnect.welcomeTitle, body: Strings.CloudConnect.welcomeBody),
-    ]
+    /// Desktop's Cloud slides: the Happy Cloud mark in liquid metal, then 🤖, 🔒, ✨, 👐.
+    static let slides = StartGalleryView.cloudSlides
 
     let context: AppContext
     private static let log = Logger(subsystem: "engineering.happy", category: "cloud-sign-in")
     private var expired: Bool
     private let scroll = UIScrollView()
-    let gallery = StartGalleryView(slides: CloudWelcomeViewController.slides)
+    let gallery = StartGalleryView(slides: CloudWelcomeViewController.slides, interval: StartGalleryView.cloudInterval)
     let appleButton = CloudProviderButton(.apple, title: Strings.CloudConnect.apple, identifier: "cloud-apple")
     let google = CloudProviderButton(.google, title: Strings.CloudConnect.google, identifier: "cloud-google")
     let github = CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: "cloud-github")
@@ -548,6 +545,7 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "cloud-welcome"
+        navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-welcome-more")
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.showsVerticalScrollIndicator = false
         scroll.alwaysBounceVertical = false

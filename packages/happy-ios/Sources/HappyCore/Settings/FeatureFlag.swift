@@ -13,14 +13,10 @@ import Foundation
 public final class FeatureFlag {
     /// The Happy CLI home's migration card (`DesktopMigrationCard`).
     public nonisolated static let migrationNoteKey = "direct-connection-migration-note"
-    /// Happy Cloud's ways in, on top of the build's default
-    /// (`HappyCloud.isOffered`).
-    public nonisolated static let cloudOnboardingKey = "happy-cloud-onboarding"
 
     public static let migrationNote = FeatureFlag(key: migrationNoteKey)
-    public static let cloudOnboarding = FeatureFlag(key: cloudOnboardingKey)
     /// Every flag the app asks PostHog for, in one request.
-    public static var all: [FeatureFlag] { [migrationNote, cloudOnboarding] }
+    public static var all: [FeatureFlag] { [migrationNote] }
 
     public nonisolated let key: String
     /// Harnesses: the answer, and nothing asked.

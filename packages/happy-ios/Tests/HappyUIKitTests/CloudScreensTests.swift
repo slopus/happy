@@ -274,16 +274,17 @@ final class CloudScreensTests: XCTestCase {
 
     // MARK: The welcome and sign-in
 
-    /// One held Cloud slide and the sign-in under it: Apple's where
-    /// Start is, Google's under it, GitHub's and
-    /// email's under that, one set of pills, 12 apart, all as wide.
-    func testTheWelcomeHoldsOneCloudSlideOverTheSignIn() {
+    /// Desktop's five Cloud slides and the sign-in under them: Apple's
+    /// where Start is, Google's under it, GitHub's and email's under that,
+    /// one set of pills, 12 apart, all as wide; ⋯ in the bar.
+    func testTheWelcomeShowsTheCloudSlidesOverTheSignIn() {
         let welcome = CloudWelcomeViewController(context: context())
         show(UINavigationController(rootViewController: welcome))
-        XCTAssertEqual(CloudWelcomeViewController.slides.map(\.title), [Strings.CloudConnect.welcomeTitle])
-        XCTAssertEqual(CloudWelcomeViewController.slides.first?.body, Strings.CloudConnect.welcomeBody)
-        XCTAssertEqual(CloudWelcomeViewController.slides.map(\.art), [.cloud])
-        XCTAssertEqual(welcome.gallery.dots.numberOfPages, 1)
+        XCTAssertEqual(CloudWelcomeViewController.slides.map(\.title), Strings.CloudConnect.slides.map(\.title))
+        XCTAssertEqual(CloudWelcomeViewController.slides.map(\.body), Strings.CloudConnect.slides.map(\.body))
+        XCTAssertEqual(CloudWelcomeViewController.slides.map(\.art), [.cloud, .scene(.robot), .scene(.closedLock), .scene(.sparkles), .scene(.openHands)])
+        XCTAssertEqual(welcome.gallery.dots.numberOfPages, 5)
+        XCTAssertEqual(welcome.navigationItem.rightBarButtonItem?.accessibilityIdentifier, "cloud-welcome-more")
         let buttons = [welcome.appleButton, welcome.google, welcome.github, welcome.email]
         XCTAssertEqual(buttons.map(\.provider), [.apple, .google, .github, .email])
         XCTAssertEqual(buttons.map(\.accessibilityIdentifier), ["cloud-apple", "cloud-google", "cloud-github", "cloud-email"])
@@ -553,25 +554,6 @@ final class CloudScreensTests: XCTestCase {
         let form = signIn?.testSignIn
         XCTAssertTrue(form?.password.text.isSecureTextEntry == true)
         XCTAssertNotNil(signIn.flatMap { Self.find("cloud-test-sign-in", in: $0.view) })
-    }
-
-    /// The switch only hides Happy Cloud's ways in: a welcome reached with
-    /// it off (a test account's server signing in again) still has the
-    /// test sign-in.
-    func testTheTestSignInIsThereWithHappyCloudOff() async {
-        let defaults = UserDefaults.standard
-        let kept = defaults.object(forKey: "happy-cloud")
-        defer { defaults.set(kept, forKey: "happy-cloud") }
-        HappyCloud.setOffered(false)
-        let screen = CloudWelcomeViewController(context: context(.production))
-        let navigation = UINavigationController(rootViewController: screen)
-        show(navigation)
-        XCTAssertNotNil(screen.gallery.onArtTap)
-        Self.tap(screen, 10, every: 0.1, from: Date())
-        await settle { navigation.topViewController is CloudTestSignInViewController }
-        let signIn = navigation.topViewController as? CloudTestSignInViewController
-        signIn?.loadViewIfNeeded()
-        XCTAssertNotNil(signIn?.testSignIn)
     }
 
     func testATestAccountSignsInWithItsPasswordAndSaysWhyNot() async throws {

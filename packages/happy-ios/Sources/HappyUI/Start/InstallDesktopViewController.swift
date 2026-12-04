@@ -3,8 +3,8 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Connect's Local Happy (the first screen's Start, where Happy Cloud isn't
-/// offered, comes straight here): get Happy for the computer, whose setup
+/// Self Hosted's Pair my computer, from the first screen (Connect's too):
+/// get Happy for the computer, whose setup
 /// ends by offering this phone a code, then scan it. happy-app's Link Your
 /// Computer checklist on one page, in Kirill's words: the animated TV,
 /// "Open Happy on your computer", where it offers this phone its code

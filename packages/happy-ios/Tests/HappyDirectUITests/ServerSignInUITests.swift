@@ -108,11 +108,11 @@ final class ServerSignInUITests: XCTestCase {
         }
     }
 
-    /// Start, whose scanner reads the launch's code.
+    /// The first screen's Scan QR code, whose scanner reads the launch's code.
     private func scanFromStart() {
-        let start = app.buttons["start-button"]
-        XCTAssertTrue(start.waitForExistence(timeout: 30), "no Start")
-        start.tap()
+        let scan = app.buttons["start-scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 30), "no Scan QR code on the first screen")
+        scan.tap()
         Thread.sleep(forTimeInterval: 1)
         allowCamera()
     }

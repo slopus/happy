@@ -58,7 +58,7 @@ public final class Analytics {
     public var now: () -> Date = Date.init
 
     private(set) var engine: AnalyticsEngine?
-    /// PostHog's flags (the migration card's, Happy Cloud's), which only
+    /// PostHog's flags (the migration card's), which only
     /// this module asks for.
     var flags: [FeatureFlag] = FeatureFlag.all
     private(set) var flagAsk: FeatureFlagAsk?
@@ -221,8 +221,7 @@ public final class Analytics {
         }
         // Back on while the app is in front: the flushes start again.
         if foreground { startTicker() }
-        // The flags, as soon as consent allows: the first screen reads
-        // Happy Cloud's before any account is open.
+        // The flags, as soon as consent allows.
         refreshFlags()
     }
 

@@ -4,7 +4,7 @@ import XCTest
 @testable import HappyCore
 import HappyWire
 
-/// PostHog's flags, which only analytics asks for: both of the app's in one
+/// PostHog's flags, which only analytics asks for: all of them in one
 /// request, for this install's random id, one answer each in memory for
 /// every account, and each off unless it was yes while analytics may ask.
 @MainActor
@@ -46,11 +46,12 @@ final class FeatureFlagAskTests: XCTestCase {
     }
 
     private func migration() -> FeatureFlag { FeatureFlag(key: FeatureFlag.migrationNoteKey) }
-    private func cloud() -> FeatureFlag { FeatureFlag(key: FeatureFlag.cloudOnboardingKey) }
+    /// A second flag, the app's own being one: several are asked together.
+    private func other() -> FeatureFlag { FeatureFlag(key: "other-flag") }
 
-    private func on(_ enabled: Bool, cloud: Bool? = nil) -> String {
-        let cloudFlag = cloud.map { #","happy-cloud-onboarding":{"key":"happy-cloud-onboarding","enabled":\#($0),"variant":null}"# } ?? ""
-        return #"{"flags":{"direct-connection-migration-note":{"key":"direct-connection-migration-note","enabled":\#(enabled),"variant":null}\#(cloudFlag)},"errorsWhileComputingFlags":false}"#
+    private func on(_ enabled: Bool, other: Bool? = nil) -> String {
+        let otherFlag = other.map { #","other-flag":{"key":"other-flag","enabled":\#($0),"variant":null}"# } ?? ""
+        return #"{"flags":{"direct-connection-migration-note":{"key":"direct-connection-migration-note","enabled":\#(enabled),"variant":null}\#(otherFlag)},"errorsWhileComputingFlags":false}"#
     }
 
     /// The flag on for this install shows the card. PostHog is asked with
@@ -77,26 +78,25 @@ final class FeatureFlagAskTests: XCTestCase {
         XCTAssertEqual(Set(body.keys), ["api_key", "distinct_id", "flag_keys_to_evaluate"])
     }
 
-    /// The app's flags go in one request, and each takes its own answer:
-    /// Happy Cloud's is asked before any account is open.
-    func testBothFlagsAreAskedInOneRequest() async throws {
-        let note = migration(), offer = cloud()
-        let http = answering(on(false, cloud: true))
+    /// Flags go in one request, and each takes its own answer.
+    func testSeveralFlagsAreAskedInOneRequest() async throws {
+        let note = migration(), offer = other()
+        let http = answering(on(false, other: true))
         let analytics = started(http, flags: [note, offer])
         await analytics.refreshFlags()?.value
         XCTAssertFalse(note.isOn(optedOut: false))
         XCTAssertTrue(offer.isOn(optedOut: false))
         XCTAssertEqual(http.requests(route).count, 1)
         let body = try XCTUnwrap(http.requests(route).first).jsonBody([String: JSONValue].self)
-        XCTAssertEqual(body["flag_keys_to_evaluate"], .array([.string("direct-connection-migration-note"), .string("happy-cloud-onboarding")]))
-        XCTAssertEqual(FeatureFlag.all.map(\.key), ["direct-connection-migration-note", "happy-cloud-onboarding"])
+        XCTAssertEqual(body["flag_keys_to_evaluate"], .array([.string("direct-connection-migration-note"), .string("other-flag")]))
+        XCTAssertEqual(FeatureFlag.all.map(\.key), ["direct-connection-migration-note"])
     }
 
     /// Coming back to the app asks again; an ask on its way is the one
     /// returned, never a second.
     func testComingBackAsksAgainOneAtATime() async {
-        let flag = cloud()
-        let http = answering(on(false, cloud: true))
+        let flag = other()
+        let http = answering(on(false, other: true))
         let analytics = started(http, flag: flag)
         let first = analytics.refreshFlags()
         XCTAssertNotNil(first)
@@ -161,9 +161,9 @@ final class FeatureFlagAskTests: XCTestCase {
 
     /// An opt-out drops the answer.
     func testAnOptOutDropsTheAnswer() async {
-        let flag = cloud()
+        let flag = other()
         let consent = AnalyticsConsent(storage: InMemoryKeyValueStore())
-        let analytics = started(answering(on(false, cloud: true)), flag: flag, consent: consent)
+        let analytics = started(answering(on(false, other: true)), flag: flag, consent: consent)
         await analytics.refreshFlags()?.value
         XCTAssertTrue(flag.isOn(optedOut: false))
         consent.setDeviceOptOut(true)
@@ -227,17 +227,17 @@ final class FeatureFlagAskTests: XCTestCase {
     /// PostHog's v1 answer, a variant name counting as on; and a key xtool
     /// left unexpanded is no key.
     func testTheOlderAnswerAndTheKey() {
-        let keys = [FeatureFlag.migrationNoteKey, FeatureFlag.cloudOnboardingKey]
+        let keys = [FeatureFlag.migrationNoteKey, "other-flag"]
         func answer(_ body: String) -> [String: Bool]? { FeatureFlagAsk.answer(keys: keys, status: 200, body: Data(body.utf8)) }
         XCTAssertEqual(answer(#"{"featureFlags":{"direct-connection-migration-note":true}}"#),
-                       ["direct-connection-migration-note": true, "happy-cloud-onboarding": false])
-        XCTAssertEqual(answer(#"{"featureFlags":{"happy-cloud-onboarding":"test"}}"#),
-                       ["direct-connection-migration-note": false, "happy-cloud-onboarding": true])
+                       ["direct-connection-migration-note": true, "other-flag": false])
+        XCTAssertEqual(answer(#"{"featureFlags":{"other-flag":"test"}}"#),
+                       ["direct-connection-migration-note": false, "other-flag": true])
         XCTAssertEqual(answer(#"{"featureFlags":{"direct-connection-migration-note":false}}"#),
-                       ["direct-connection-migration-note": false, "happy-cloud-onboarding": false])
-        XCTAssertEqual(answer(#"{"featureFlags":{}}"#), ["direct-connection-migration-note": false, "happy-cloud-onboarding": false])
-        XCTAssertEqual(answer(#"{"flags":{"happy-cloud-onboarding":{"enabled":true}},"errorsWhileComputingFlags":true}"#),
-                       ["happy-cloud-onboarding": true], "the one PostHog couldn't compute keeps its last answer")
+                       ["direct-connection-migration-note": false, "other-flag": false])
+        XCTAssertEqual(answer(#"{"featureFlags":{}}"#), ["direct-connection-migration-note": false, "other-flag": false])
+        XCTAssertEqual(answer(#"{"flags":{"other-flag":{"enabled":true}},"errorsWhileComputingFlags":true}"#),
+                       ["other-flag": true], "the one PostHog couldn't compute keeps its last answer")
         XCTAssertNil(answer(#"{}"#))
         XCTAssertNil(Analytics.validKey("$(HAPPY_POSTHOG_API_KEY)"))
         XCTAssertNil(Analytics.validKey(" "))

@@ -59,11 +59,6 @@ enum SettingsIndex {
     static var agentVoice: Entry { Entry(id: "agent-voice", title: Strings.AgentVoice.title, glyph: "mic-outline", tile: .orange) }
     static var supportUs: Entry { Entry(id: "support-us", title: Strings.SupportUs.title, glyph: "heart-outline", tile: .red) }
     static var dataStorage: Entry { Entry(id: "data-storage", title: Strings.DataStorage.title, glyph: "server-outline", tile: .green) }
-    /// This phone's Happy Cloud switch, a card of its own above Privacy in
-    /// developer mode only (`HappyCloud.isOffered`). Not in the lists
-    /// below, which home's search reads: only Settings' own search, in
-    /// developer mode, finds it.
-    static var happyCloud: Entry { Entry(id: "happy-cloud", title: HappyCloud.name, glyph: "cloud-outline", tile: .indigo) }
     /// Privacy, a page of its own: this phone's Analytics switch.
     static var privacySettings: Entry { Entry(id: "privacy-settings", title: Strings.SettingsAccount.privacy, glyph: "lock-closed-outline", tile: .blue) }
     /// This phone's own Analytics switch, on every kind of account's Privacy page.

@@ -164,11 +164,11 @@ Definitions:
   deletes the queue, the throttle, the dedupe set and the install id at
   once, without waiting for a request on its way. If the switch can't be
   written down, Settings says so.
-- PostHog's flags, the migration card's (`direct-connection-migration-note`)
-  and Happy Cloud's (`happy-cloud-onboarding`, which offers its ways in on
-  top of the build's default, docs/SERVER-SIGN-IN.md "Happy Cloud"), are
-  asked for by HappyAnalytics alone, in one `/flags` request naming both
-  (`flag_keys_to_evaluate`), with the same install UUID as `distinct_id`
+- PostHog's flags, today the migration card's alone
+  (`direct-connection-migration-note`; Happy Cloud's
+  `happy-cloud-onboarding` is no longer asked, as Happy Cloud is always
+  offered), are asked for by HappyAnalytics alone, in one `/flags` request
+  naming them (`flag_keys_to_evaluate`), with the same install UUID as `distinct_id`
   and the same rules: a release build with a key, every account allowing
   analytics. It asks once that allows it (before any account, on the
   first screen, too) and each time the app comes back. Flag targeting is

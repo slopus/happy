@@ -47,18 +47,17 @@ final class AccountKindNamingUITests: XCTestCase {
         sleep(1)
         keep("kinds-switcher")
 
-        // Connect, My computer: the scanner, whose ⋯ names what only Happy CLI has.
+        // Connect, Self Hosted: the scanner, whose ⋯ names what only Happy CLI has.
         app.buttons["Connect"].tap()
-        let local = app.descendants(matching: .any)["start-toggle-computer"]
-        if local.waitForExistence(timeout: 5) {
-            // The screen is all the way up before its toggle takes a tap.
-            sleep(1)
-            local.tap()
-            app.buttons["start-button"].tap()
-            let scan = app.descendants(matching: .any)["install-desktop-scan"]
-            XCTAssertTrue(scan.waitForExistence(timeout: 10))
-            scan.tap()
-        }
+        let local = app.descendants(matching: .any)["start-toggle-self-hosted"]
+        XCTAssertTrue(local.waitForExistence(timeout: 5))
+        // The screen is all the way up before its toggle takes a tap.
+        sleep(1)
+        local.tap()
+        app.buttons["start-button"].tap()
+        let scan = app.descendants(matching: .any)["install-desktop-scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 10))
+        scan.tap()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let more = app.buttons["scanner-more"]
         XCTAssertTrue(more.waitForExistence(timeout: 8), "the scanner has no ⋯")

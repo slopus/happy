@@ -24,21 +24,28 @@ extension Strings {
 
         /// The toggle over Start: where the agents run, and Start's words
         /// for each (the next step it opens).
+        public static let toggleSelfHosted = "Self Hosted"
         public static let toggleCloud = "Happy Cloud"
-        public static let toggleComputer = "My computer"
+        /// The tag on the toggle's Happy Cloud.
+        public static let cloudTag = "Beta"
         public static let cloudAction = "Sign in to Happy Cloud"
         public static let computerAction = "Pair my computer"
-        /// Said (VoiceOver) as ten taps on the first screen turn Happy
-        /// Cloud on.
-        public static let cloudTurnedOn = "Happy Cloud is on"
+        /// Between Start and Scan QR code, faint: either way in will do.
+        public static let or = "or"
 
-        /// The toggle's My computer: what running Happy on your own
-        /// computer gives, as the cloud's slides say what Happy Cloud does.
-        public static let computerSlides: [(title: String, body: String)] = [
-            ("Happy on your\u{00A0}computer", "Your agents run on your own machine, with your files and setup."),
+        /// happy-desktop's welcome deck (happy-desktop-app
+        /// sources/onboarding/happyAgentWelcomeSlides.ts): its titles as
+        /// they are, each line cut down to its first words for a phone.
+        /// "Secure and compliant" is left out, as desktop left it out
+        /// (its "No telemetry" no longer holds), and "harness" reads "app"
+        /// (Steve). No-break spaces hold each short sentence of a title
+        /// together, so a title breaks only between them.
+        public static let slides: [(title: String, body: String)] = [
+            ("Any\u{00A0}model. Your\u{00A0}team. One\u{00A0}app.", "Happy integrates models, teams, and compute into one open-source app."),
+            ("Natively multiplayer", "Bring your team into one session with every agent."),
+            // A word joiner keeps the dash on review's line.
             ("One\u{00A0}app. Every\u{00A0}agent.", "Let Claude plan, Codex build, and Grok review\u{2060}—or run them side by side."),
-            ("In\u{00A0}your\u{00A0}pocket", "Pair this phone to follow and steer your agents from anywhere."),
-            ("Yours\u{00A0}to\u{00A0}run. Yours\u{00A0}to\u{00A0}change.", "Open source, with the subscriptions you already pay for."),
+            ("Yours\u{00A0}to\u{00A0}run. Yours\u{00A0}to\u{00A0}change.", "Run it on your hardware, in your cloud, or in ours."),
         ]
     }
 }

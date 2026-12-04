@@ -36,8 +36,7 @@ final class ComputeViewController: SettingsPageViewController {
     deinit { events?.cancel() }
 
     static func offered(_ session: Session) -> Bool {
-        guard let context = session.context else { return false }
-        return session.isCloud && HappyCloud.isOffered(in: context.variant) && ComputeRole(session.gate) != .none
+        session.isCloud && ComputeRole(session.gate) != .none
     }
 
     private var role: ComputeRole { ComputeRole(session.gate) }

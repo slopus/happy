@@ -3,7 +3,7 @@ import HappyCore
 import HappyWire
 
 /// PostHog's `/flags` for the app's flags (`FeatureFlag.all`: the
-/// migration card's and Happy Cloud's), all in one request, asked as
+/// migration card's), all in one request, asked as
 /// happy-app's `getFeatureFlag` would but for this install: the same random
 /// id analytics sends as `distinct_id`, never an account's. No SDK and
 /// nothing captured. Only a build that may send asks, and only while every

@@ -93,56 +93,20 @@ All three are compiled into the app (`HappyCloud.accounts`,
 The contract shared with Android, desktop and the backend is the accounts
 split contract (v1, frozen 2026-11-15).
 
-- **Where.** The first screen's toggle over Start, Happy Cloud or My
-  computer (`StartViewController`, `ConnectToggle`), and "Connect to Happy
-  Cloud" in the account switcher's menu (the list of accounts and
-  servers, under Add) and in Settings (`AccountAdding.connectToCloud`).
-  Not in any ⋯: the first screen has none, and the next screens' and the
-  scanner's ⋯ hold the self-hosted ways in only. Only while Happy Cloud is
-  offered (`HappyCloud.isOffered`, Kirill): this phone's own, never
-  synced. It is offered when any of three says so:
-  - the build's default (`isOfferedByDefault`: on in development and
-    preview, off in production);
-  - PostHog's `happy-cloud-onboarding` flag for this install (project
-    202516), asked by HappyAnalytics in the same `/flags` request as the
-    migration card's (`FeatureFlagAsk`), when consent allows it and each
-    time the app comes back, and held in memory for the launch
-    (`FeatureFlag.cloudOnboarding`). It follows analytics' rules
-    (docs/product-analytics.md): a release build with a key, every
-    account allowing analytics; with analytics off, or in a debug build,
-    it reads as off;
-  - this phone's override in UserDefaults `happy-cloud`, kept only once
-    something turns it: ten taps on the first screen while Happy Cloud
-    isn't offered (`HappyCloud.turnOnFromStart`), each within two seconds
-    of the last, as Settings › Version's (`MultiClickCounter`); or
-    Settings' switch. A tap on a control (Start, ?, the dots) doesn't
-    count. The tenth gives a success haptic, VoiceOver says "Happy Cloud
-    is on", and the toggle fades in, on My computer, in the place the
-    first screen keeps for it (`StartLayout` is always given the toggle
-    and both ways' words), so nothing else moves. Once the toggle shows
-    the taps do nothing more. The first screen also follows the flag as
-    it arrives. The Cloud welcome's own ten taps on its mark (its test
-    account) are on the next screen and unchanged.
-
-  A phone that never turns the override follows each build's default and
-  the flag. While Happy Cloud isn't offered, none of these entries show,
-  and that is all it does (Kirill): it hides the ways in, never protects.
-  A Cloud flow reached anyway opens and works: a signed-out cloud server's
-  Sign In, an invite link that reaches the app, a `servers` settings link,
-  and the welcome's test account. "Sign Out of Happy Cloud" stays in the
-  account menu while the account is signed in. Invite links are claimed
-  and opened by every variant, the App Store app included, whatever the
-  switch says (Invite links, below). The switch is a
-  card above Privacy in Settings, in developer mode only (ten taps on
-  Version), and nowhere else: outside developer mode no card, footer or
-  search result (home's search included), never on Start or in onboarding.
-  It shows whether Happy Cloud is offered, and turning it writes the
-  override either way: its off wins over the build and the flag, and
-  clears what the first screen's taps turned on.
-  Entering or leaving developer mode changes nothing but whether it shows.
-  While developer mode is on, About's footer opens with a line saying so
-  and that ten more taps on Version turn it off
-  (`Strings.developerModeFooter`).
+- **Where.** The first screen's toggle over Start, Self Hosted (chosen
+  first) or Happy Cloud with its Beta tag (`StartViewController`,
+  `ConnectToggle`), and "Connect to Happy Cloud" in the account switcher's
+  menu (the list of accounts and servers, under Add) and in Settings
+  (`AccountAdding.connectToCloud`). Always offered, in every build: there
+  is no switch, flag or override (removed 2026-12-03, Steve and Kirill;
+  the PostHog flag `happy-cloud-onboarding` and the UserDefaults key
+  `happy-cloud` are no longer read). Under Start, after a faint "or", Scan
+  QR code opens the scanner on either side of the toggle; it reads a
+  Happy Cloud invite as well as a computer's or a team server's code. The
+  first screen's ⋯ is the next screen's (the self-hosted ways in, then
+  Get help); the welcome's ⋯ has Get help alone. Invite links are claimed
+  and opened by every variant, the App Store app included (Invite links,
+  below).
 - **Screens.** Desktop's steps and words (happy-desktop
   `CloudConnectScreen.tsx`), every one a full-screen page on the first
   screen's grain gradient, under the standard bar with Back: Welcome, Sign
@@ -926,9 +890,9 @@ the sign-in the tap opened taking the invite, a sign-in that isn't the
 consent's going to the servers, and a late answer for a replaced invite
 (or a Connecting left behind) doing nothing. `CloudInviteInAppLinkTests`
 holds a link a screen opens, and one the app's browser is sent to, going
-to the invite and never loading. `HostedCloudSwitchOffTests` opens both
-forms through the coordinator in the App Store variant with the switch
-off, then one from inside the app, follows Show My Servers from a
+to the invite and never loading. `HostedCloudEntryTests` opens both
+forms through the coordinator in the App Store variant, then one from
+inside the app, follows Show My Servers from a
 refused invite that is the sheet's first screen to a list that keeps the
 sheet's Close, and opens `happy://cloud/servers` signed out (the welcome)
 and signed in (the servers, asked for each time). `CloudInviteTests` holds

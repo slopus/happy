@@ -24,8 +24,6 @@ extension Strings {
             return "Too many tries. Try again in \(minutes) min."
         }
         static let signOut = "Sign Out of Happy Cloud"
-        /// Settings' Happy Cloud switch.
-        static let switchFooter = "Offers Happy Cloud on the first screen and in the account menu. Invite links and servers already on this phone work either way."
         static let unreachable = "Happy Cloud couldn’t be reached. Check your connection and try again."
 
         /// A name as typed, with the `@` people see in front of it dropped.

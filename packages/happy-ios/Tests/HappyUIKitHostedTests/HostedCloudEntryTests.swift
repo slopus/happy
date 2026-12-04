@@ -36,24 +36,19 @@ private struct Unreachable: AgentTransport {
     func close() async {}
 }
 
-/// Settings' Happy Cloud switch only hides Happy Cloud's ways in (Kirill):
-/// in the App Store app, with it off, a Cloud flow reached anyway opens,
-/// and signing out of Happy Cloud stays in the account menu.
+/// Happy Cloud's flows reached from outside its first screen, in the App
+/// Store app: a server's Sign In, invite links, `happy://cloud/servers`,
+/// and signing out of Happy Cloud in the account menu.
 @MainActor
-final class HostedCloudSwitchOffTests: XCTestCase {
+final class HostedCloudEntryTests: XCTestCase {
     override func setUp() async throws {
-        let defaults = UserDefaults.standard
-        let kept = defaults.object(forKey: "happy-cloud")
         addTeardownBlock { @MainActor in
-            defaults.set(kept, forKey: "happy-cloud")
             CloudScreens.account = nil
             CloudScreens.pendingJoin = nil
             CloudScreens.inviteHTTP = NoRedirectURLSessionTransport()
         }
         // An invite's preview goes nowhere from a test.
         CloudScreens.inviteHTTP = NoNetwork()
-        HappyCloud.setOffered(false)
-        XCTAssertFalse(HappyCloud.isOffered(in: .production))
     }
 
     private func controller(agentTransport: @escaping @Sendable (AgentConnectionCredentials) -> any AgentTransport = { _ in Unreachable() }) -> AccountController {
@@ -75,10 +70,10 @@ final class HostedCloudSwitchOffTests: XCTestCase {
     func testASignedOutCloudServerSignsInAgain() async throws {
         let controller = controller()
         await controller.agentConnections.setForeground(false)
-        let origin = HappyCloud.server(named: "switch-off-test")
+        let origin = HappyCloud.server(named: "entry-test")
         let record = ServerSignInRecord(method: HappyCloud.method(server: origin), grant: OAuthGrant(refreshToken: "r1", clientId: "happy"), userId: "u1")
         let server = try await controller.agentConnections.addServer(try AgentOrigin(origin), signIn: record,
-                                                                     access: OAuthAccess(token: "a1", expiresAt: nil), name: "switch-off-test")
+                                                                     access: OAuthAccess(token: "a1", expiresAt: nil), name: "entry-test")
         addTeardownBlock { @MainActor in
             controller.cancelAddingAccount()
             Session.forget(server.id)
@@ -131,8 +126,7 @@ final class HostedCloudSwitchOffTests: XCTestCase {
         XCTAssertTrue(home, "the window never showed home")
         try await Task.sleep(for: .milliseconds(600))
 
-        // Both forms of the link, with the switch off, in the App Store
-        // app: each opens on the invite itself, shown before any sign-in,
+        // Both forms of the link, in the App Store app: each opens on the invite itself, shown before any sign-in,
         // and a newer one takes the place of the one on screen.
         func shown() -> CloudInviteViewController? {
             let flow = window.rootViewController?.presentedViewController as? CloudNavigationController
@@ -185,7 +179,7 @@ final class HostedCloudSwitchOffTests: XCTestCase {
 
     /// `happy://cloud/servers`, what the web's join page opens after
     /// someone joins in a phone's browser: the Happy Cloud flow as the
-    /// account menu opens it, with the switch off too. Signed out it is
+    /// account menu opens it. Signed out it is
     /// the welcome; signed in, the account's servers, asked for then, so
     /// the one just joined is among them.
     func testTheServersLinkOpensTheAccountsServers() async throws {
@@ -314,21 +308,17 @@ final class HostedCloudSwitchOffTests: XCTestCase {
         func ways() -> [UIMenuElement] { (switcher.menuElements().last as? UIMenu)?.children ?? [] }
         let actions = { ways().compactMap { ($0 as? UIAction)?.accessibilityIdentifier } }
 
-        // One Connect, which with the switch off scans; the way out is the
-        // deferred element, which shows only while the account's session
-        // is held.
+        // One Connect, which asks Self Hosted or Happy Cloud; the way out is
+        // the deferred element, which shows only while the account's
+        // session is held.
         XCTAssertEqual(actions(), ["account-connect"])
-        XCTAssertEqual(ways().count, 2, "no Sign Out of Happy Cloud with the switch off")
+        XCTAssertEqual(ways().count, 2, "Sign Out of Happy Cloud isn't deferred")
         XCTAssertTrue(ways().last is UIDeferredMenuElement)
         XCTAssertTrue(AccountSwitcher.cloudSignOut().isEmpty, "signed out, yet it offers signing out")
         CloudScreens.account = CloudAccount.preview(token: "account", http: NoNetwork())
         let signOut = try XCTUnwrap(AccountSwitcher.cloudSignOut().first as? UIAction)
         XCTAssertEqual(signOut.accessibilityIdentifier, "account-cloud-sign-out")
         XCTAssertEqual(signOut.title, Strings.HappyCloud.signOut)
-
-        HappyCloud.setOffered(true)
-        XCTAssertEqual(actions(), ["account-connect"], "on, the same Connect asks Happy Cloud or Local Happy")
-        XCTAssertEqual(ways().count, 2)
     }
 
     private func XCUnwrapURL(_ text: String) throws -> URL { try XCTUnwrap(URL(string: text), text) }

@@ -20,12 +20,9 @@ enum AccountAdding {
     }
 
     /// The account menu's and Settings' Connect: the first screen, its
-    /// toggle between Happy Cloud and the computer asked every time
-    /// (`StartViewController`), full screen with Close. While Happy Cloud
-    /// isn't offered (Settings' switch, the App Store app's default) there
-    /// is nothing to choose: the scanner.
+    /// toggle between Happy Cloud and Self Hosted asked every time
+    /// (`StartViewController`), full screen with Close.
     static func connect(context: AppContext, from controller: UIViewController) {
-        guard HappyCloud.isOffered(in: context.variant) else { return begin(context: context, from: controller) }
         present(StartViewController(context: context), context: context, from: controller)
     }
 

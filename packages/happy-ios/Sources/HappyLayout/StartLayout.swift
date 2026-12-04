@@ -4,13 +4,14 @@ import CoreGraphics
 #endif
 
 /// The first screen, as Android's (ui/start/StartScreen.kt): the gradient
-/// fills the window; ? (Get help) is at the top right, Close (where the
+/// fills the window; ⋯ (the other ways in and Get help) is at the top right, Close (where the
 /// screen is Connect's, presented) at the top left, and the logotype,
 /// small, is centred on the same row; the toggle between Happy Cloud and
-/// the computer sits 16 over Start; Start is centred across, as wide as its label
+/// Self Hosted sits 16 over Start; Start is centred across, as wide as its label
 /// (at least 200), 48 above the bottom inset, with a second action under it
-/// on a screen built on it that has one (Happy Cloud's welcome: Start rises
-/// when the two don't fit in its 48); the slides and their dots are centred
+/// where the screen has one (the first screen's Scan QR code, with a faint
+/// "or" between the two; Happy Cloud's welcome's GitHub: Start rises
+/// when they don't fit in its 48); the slides and their dots are centred
 /// in the space between.
 ///
 /// The slides are happy-desktop's welcome deck (WelcomeDeck.tsx): the art
@@ -27,9 +28,12 @@ public struct StartLayout: Equatable, Sendable {
         public static let buttonMinWidth: CGFloat = 280
         public static let bottomPadding: CGFloat = 48
         public static let controlsPadding: CGFloat = 4
-        /// Between Start and Happy Cloud's button under it.
+        /// Between Start and the second action under it.
         public static let buttonGap: CGFloat = 12
-        /// Kept under Happy Cloud's button, above the bottom inset; Start
+        /// Above and below the "or" between Start and the second action,
+        /// in place of `buttonGap`.
+        public static let separatorGap: CGFloat = 4
+        /// Kept under the second action, above the bottom inset; Start
         /// rises only when the two don't fit in its own 48.
         public static let cloudBottomPadding: CGFloat = 24
         public static let control: CGFloat = 48
@@ -79,14 +83,19 @@ public struct StartLayout: Equatable, Sendable {
     public var button: CGRect
     /// The toggle over Start, as wide as Start; zero without one.
     public var toggle: CGRect = .zero
-    /// Happy Cloud's button, under Start, where it is offered; zero otherwise.
+    /// The second action under Start (the first screen's Scan QR code,
+    /// the welcome's GitHub); zero without one.
     public var cloud: CGRect = .zero
-    /// ?, Get help: a control at the top right of the safe area.
-    public var help: CGRect
-    /// Close, Connect's: a control at the top left, mirroring ?.
+    /// The "or" between Start and the second action, its own size,
+    /// centred; zero without one.
+    public var separator: CGRect = .zero
+    /// ⋯, the other ways in and Get help: a control at the top right of
+    /// the safe area.
+    public var more: CGRect
+    /// Close, Connect's: a control at the top left, mirroring ⋯.
     public var close: CGRect
-    /// From Start's bottom to the bottom inset: 48, or more to fit Happy
-    /// Cloud's button under it. The next screen's button sits as high.
+    /// From Start's bottom to the bottom inset: 48, or more to fit the
+    /// second action under it. The next screen's button sits as high.
     public var bottomPadding: CGFloat
     /// The slides and their dots, in the scrolled content.
     public var gallery: CGRect
@@ -112,12 +121,11 @@ public struct StartLayout: Equatable, Sendable {
 
     /// `button` is Start's own size, as wide as its label; it is widened
     /// to the minimum and kept inside the safe area. `dots` is the page
-    /// control's own size for the slides. `room` is other slides that
-    /// take turns with these in the same place (the toggle's other side's):
-    /// their words are measured for the room kept, never placed. `toggle`
-    /// is the toggle's height; zero leaves it out.
-    public init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, cloud cloudSize: CGSize = .zero, slides: [Slide] = [], room: [Slide] = [],
-                dots dotsSize: CGSize = .zero, toggle toggleHeight: CGFloat = 0) {
+    /// control's own size for the slides. `separator` is the "or"'s own
+    /// size, between Start and `cloud`, the second action; zero leaves it
+    /// out. `toggle` is the toggle's height; zero leaves it out.
+    public init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, cloud cloudSize: CGSize = .zero, separator separatorSize: CGSize = .zero,
+                slides: [Slide] = [], dots dotsSize: CGSize = .zero, toggle toggleHeight: CGFloat = 0) {
         typealias M = Metrics
         let left = safeArea.left, width = max(0, size.width - safeArea.left - safeArea.right)
         let viewport = max(0, size.height - safeArea.top - safeArea.bottom)
@@ -129,23 +137,22 @@ public struct StartLayout: Equatable, Sendable {
 
         // The words: the tallest title's room, then the tallest line's.
         let column = min(M.columnMaxWidth, max(0, width - M.sidePadding * 2))
-        func measure(_ slides: [Slide]) -> [(title: CGFloat, body: CGFloat)] {
-            slides.map { (title: $0.title.height(fitting: column), body: $0.body.height(fitting: column)) }
-        }
-        let measured = measure(slides)
-        let all = measured + measure(room)
-        let titleRoom = all.map(\.title).max() ?? 0
-        let words = measured.isEmpty ? 0 : titleRoom + M.titleGap + (all.map(\.body).max() ?? 0)
+        let measured = slides.map { (title: $0.title.height(fitting: column), body: $0.body.height(fitting: column)) }
+        let titleRoom = measured.map(\.title).max() ?? 0
+        let words = measured.isEmpty ? 0 : titleRoom + M.titleGap + (measured.map(\.body).max() ?? 0)
         let pagerHeight = side + artGap + words
         let dotsWidth = min(width, dotsSize.width)
         let galleryHeight = pagerHeight + dotsGap + dotsSize.height
 
-        // Under ?'s row, over Start.
+        // Under ⋯'s row, over Start.
         let top = M.controlsPadding + M.control
         // Both buttons as wide as the wider, so neither reads as the lesser.
         let buttonWidth = min(width, max(M.buttonMinWidth, buttonSize.width, cloudSize.width))
-        // Start keeps its 48 unless Happy Cloud's button and its own 24 need more.
-        let bottom = cloudSize.height > 0 ? max(M.bottomPadding, M.buttonGap + cloudSize.height + M.cloudBottomPadding) : M.bottomPadding
+        // Between Start and the second action: 12, or the "or" 4 from each.
+        let separated = cloudSize.height > 0 && separatorSize.height > 0
+        let gap = separated ? M.separatorGap * 2 + ceil(separatorSize.height) : M.buttonGap
+        // Start keeps its 48 unless the second action and its own 24 need more.
+        let bottom = cloudSize.height > 0 ? max(M.bottomPadding, gap + cloudSize.height + M.cloudBottomPadding) : M.bottomPadding
         let toggleRoom = toggleHeight > 0 ? toggleHeight + M.toggleGap : 0
         let fixed = top + M.galleryMargin * 2 + galleryHeight + toggleRoom + buttonSize.height + bottom
         let height = max(viewport, fixed)
@@ -155,7 +162,12 @@ public struct StartLayout: Equatable, Sendable {
             toggle = CGRect(x: button.minX, y: buttonY - M.toggleGap - toggleHeight, width: buttonWidth, height: toggleHeight)
         }
         if cloudSize.height > 0 {
-            cloud = CGRect(x: button.minX, y: button.maxY + M.buttonGap, width: buttonWidth, height: cloudSize.height)
+            cloud = CGRect(x: button.minX, y: button.maxY + gap, width: buttonWidth, height: cloudSize.height)
+        }
+        if separated {
+            let width = min(buttonWidth, ceil(separatorSize.width))
+            separator = CGRect(x: button.minX + ((buttonWidth - width) / 2).rounded(), y: button.maxY + M.separatorGap,
+                               width: width, height: ceil(separatorSize.height))
         }
         bottomPadding = bottom
         let free = max(0, buttonY - toggleRoom - safeArea.top - top - galleryHeight)
@@ -180,7 +192,7 @@ public struct StartLayout: Equatable, Sendable {
             y: safeArea.top + M.controlsPadding + (M.control - logoSize.height) / 2,
             width: logoSize.width, height: logoSize.height
         )
-        help = CGRect(
+        more = CGRect(
             x: size.width - safeArea.right - M.controlsPadding - M.control,
             y: safeArea.top + M.controlsPadding,
             width: M.control, height: M.control

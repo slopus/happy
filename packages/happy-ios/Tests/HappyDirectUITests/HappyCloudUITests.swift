@@ -8,12 +8,7 @@ import UIKit
 /// `TEST_RUNNER_HAPPY_CLOUD_E2E=1`.
 @MainActor
 final class HappyCloudUITests: XCTestCase {
-    /// With Settings' Happy Cloud switch on, as only the preview app has it until changed.
-    private let app: XCUIApplication = {
-        let app = XCUIApplication()
-        app.launchArguments = ["-happy-cloud", "YES"]
-        return app
-    }()
+    private let app = XCUIApplication()
     private var env: [String: String] { ProcessInfo.processInfo.environment }
 
     override func setUp() { continueAfterFailure = false }
@@ -704,7 +699,7 @@ final class HappyCloudUITests: XCTestCase {
               let accounts = env["CLOUD_ACCOUNTS"], let base = env["CLOUD_BASE"], let web = env["CLOUD_WEB"]
         else { throw XCTSkip("no invite run") }
         app.launchArguments = ["-HappyCloudAccounts", accounts, "-HappyCloudAPI", env["CLOUD_API"] ?? "https://api.\(base)", "-HappyCloudBase", base,
-                               "-HappyCloudWeb", web, "-happy-cloud", "YES"]
+                               "-HappyCloudWeb", web]
         app.launch()
         require(first([element("account-switcher"), app.buttons["start-button"]], timeout: 30) != nil, "the app didn't start")
         app.terminate()
@@ -774,8 +769,7 @@ final class HappyCloudUITests: XCTestCase {
     }
 
     /// An invite link (`TEST_RUNNER_INVITE_LOOK`, either form) on a phone
-    /// signed in nowhere, with Settings' Happy Cloud switch off, opens the
-    /// app on the invite itself: no sign-in before it, and no test account
+    /// signed in nowhere opens the app on the invite itself: no sign-in before it, and no test account
     /// needed. A made-up token is enough: what the cloud says of it is
     /// shown on that screen. With `TEST_RUNNER_INVITE_LOOK_FROM=outside`
     /// the test opens nothing and waits for the link from outside
@@ -783,7 +777,6 @@ final class HappyCloudUITests: XCTestCase {
     /// Happy?".
     func testAnInviteLinkOpensItsInviteWithNoSignIn() throws {
         guard let link = env["INVITE_LOOK"].flatMap(URL.init(string:)) else { throw XCTSkip("no invite look") }
-        app.launchArguments = ["-happy-cloud", "NO"]
         app.launch()
         require(first([element("account-switcher"), app.buttons["start-button"]], timeout: 30) != nil, "the app didn't start")
         capture("l1-before")
@@ -821,7 +814,7 @@ final class HappyCloudUITests: XCTestCase {
         else { throw XCTSkip("no first-bootstrap run") }
         try skipCreating()
         app.launchArguments = ["-HappyCloudAccounts", accounts, "-HappyCloudAPI", env["CLOUD_API"] ?? "https://api.\(base)", "-HappyCloudBase", base,
-                               "-HappyCloudWeb", web, "-happy-cloud", "YES"]
+                               "-HappyCloudWeb", web]
         app.launch()
         signInWithTestAccount(login: login, password: password)
         let name = element("cloud-create-name")
