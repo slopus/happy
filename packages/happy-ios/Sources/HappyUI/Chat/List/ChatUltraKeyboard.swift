@@ -236,4 +236,31 @@ final class ChatUltraKeyboard: NSObject {
         }
     }
 }
+
+/// Carry a chat's composer, suggestions and scrim on the exact motion
+/// used by its list's viewport, rather than animating the two separately.
+@MainActor
+enum ChatComposerMotion {
+    static func follow(list: UltraListView, riders: [UIView], scrim: UIView, finishes: Bool, layout: () -> Void) {
+        let drawn = riders.map { $0.layer.presentation()?.frame ?? $0.frame }
+        let scrimHeight = scrim.layer.presentation()?.bounds.height ?? scrim.bounds.height
+        let insets = list.viewportInsets
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        UIView.performWithoutAnimation(layout)
+        let moved = list.viewportInsets != insets
+        if moved || finishes {
+            for (rider, old) in zip(riders, drawn) {
+                list.applyViewportMotion(to: rider.layer, keyPath: "position.y", displacement: moved ? Double(old.midY - rider.frame.midY) : 0)
+            }
+            list.applyViewportMotion(to: scrim.layer, keyPath: "bounds.size.height", displacement: moved ? Double(scrimHeight - scrim.bounds.height) : 0)
+        }
+        CATransaction.commit()
+    }
+
+    static func land(list: UltraListView, riders: [UIView], scrim: UIView) {
+        for rider in riders { list.applyViewportMotion(to: rider.layer, keyPath: "position.y", displacement: 0) }
+        list.applyViewportMotion(to: scrim.layer, keyPath: "bounds.size.height", displacement: 0)
+    }
+}
 #endif

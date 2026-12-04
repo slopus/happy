@@ -738,35 +738,18 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// bottom, so its height moves too.
     private func followUltraKeyboard(_ change: ChatUltraKeyboard.Change) {
         guard isViewLoaded, view.window != nil else { return }
-        let list = ultra.list
-        let riders = keyboardRiders
-        let drawn = riders.map { $0.layer.presentation()?.frame ?? $0.frame }
-        let scrimHeight = composerScrim.layer.presentation()?.bounds.height ?? composerScrim.bounds.height
-        let insets = list.viewportInsets
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        insetMotion = change
-        UIView.performWithoutAnimation {
+        ChatComposerMotion.follow(list: ultra.list, riders: keyboardRiders, scrim: composerScrim, finishes: change.finishes) {
+            insetMotion = change
+            defer { insetMotion = nil }
             view.setNeedsLayout()
             view.layoutIfNeeded()
         }
-        insetMotion = nil
-        let moved = list.viewportInsets != insets
-        if moved || change.finishes {
-            for (rider, old) in zip(riders, drawn) {
-                list.applyViewportMotion(to: rider.layer, keyPath: "position.y", displacement: moved ? Double(old.midY - rider.frame.midY) : 0)
-            }
-            list.applyViewportMotion(to: composerScrim.layer, keyPath: "bounds.size.height", displacement: moved ? Double(scrimHeight - composerScrim.bounds.height) : 0)
-        }
-        CATransaction.commit()
     }
 
     /// The screen has gone or the keyboard is done with: nothing the list's
     /// motion carried keeps moving.
     private func landKeyboardRiders() {
-        let list = ultra.list
-        for rider in keyboardRiders { list.applyViewportMotion(to: rider.layer, keyPath: "position.y", displacement: 0) }
-        list.applyViewportMotion(to: composerScrim.layer, keyPath: "bounds.size.height", displacement: 0)
+        ChatComposerMotion.land(list: ultra.list, riders: keyboardRiders, scrim: composerScrim)
     }
 
     // MARK: The bar sideways

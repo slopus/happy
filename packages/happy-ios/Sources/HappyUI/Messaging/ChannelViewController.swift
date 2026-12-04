@@ -28,12 +28,25 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private let feed: ChannelFeed
     let list = CardListView()
     let card: AgentInputCardView
-    private let filePicker: ChannelFilePicker
+    private let pictures: ComposerImagePicker
+    private lazy var attach = AttachMenuPresenter(pictures: pictures, composer: .init(
+        textView: { [weak self] in self?.card.textView },
+        focus: { [weak self] in self?.card.focus() },
+        addControl: { [weak self] in self?.card.addControl },
+        text: { [weak self] in self?.card.text ?? "" },
+        setText: { [weak self] text in self?.card.setText(text, selection: NSRange(location: (text as NSString).length, length: 0)) },
+        send: { [weak self] in self?.send() }
+    ))
     private lazy var channelMedia = ChannelMedia(session: session, channelId: channelId, host: self)
-    private var drafts: [MessagingDraftFile] = []
-    private var preparingFiles = false
+    private var committing = false
+    private var restoringDraft = false
+    private var lastDraftEdit: Double = 0
+    private var editor: ComposerEditorViewController?
     private let mentions: MentionPalette
+    private let composerScrim = HeaderScrimView(edge: .bottom)
     private let keyboardTracker = UIView()
+    private var keyboard: ChatUltraKeyboard?
+    private var insetMotion: ChatUltraKeyboard.Change?
     private var pipeline: ApplyPipeline<ChannelInput, PipelineRows.Applied, Output>?
     private var following: [Task<Void, Never>] = []
     private var joined: MessagingWire.JoinedChannel?
@@ -63,8 +76,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         self.channelId = channelId
         library = session.engine.messaging
         feed = session.engine.messaging.feed(for: channelId)
-        card = AgentInputCardView(configuration: AgentInputCardConfiguration(placeholder: Strings.Messaging.newMessage, showsAdd: true, addAccessibilityLabel: Strings.Messaging.attach))
-        filePicker = ChannelFilePicker(directory: session.engine.messaging.attachmentDirectory)
+        card = AgentInputCardView(configuration: AgentInputCardConfiguration(placeholder: Strings.Messaging.newMessage, showsAdd: true, showsExpand: true))
+        pictures = ComposerImagePicker(staging: ComposerAttachmentStaging(filesDirectory: session.engine.messaging.attachmentDirectory),
+                                       maxFileBytes: 1024 * 1024 * 1024, maxPhotoBytes: 50 * 1024 * 1024, maxItems: 10)
         mentions = MentionPalette(images: session.images)
         super.init(nibName: nil, bundle: nil)
         self.title = title
@@ -77,8 +91,6 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     deinit {
         following.forEach { $0.cancel() }
         pipeline?.cancel()
-        let left = drafts
-        if !left.isEmpty { Task.detached { left.forEach { $0.remove() } } }
     }
 
     override func viewDidLoad() {
@@ -106,15 +118,13 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         list.list.onUserScrollDelta = { [weak self] _, _ in self?.holdsUnread = false }
 
         card.delegate = self
-        filePicker.onPreparing = { [weak self] value in
-            self?.preparingFiles = value
-            self?.updatePrimary()
-        }
-        filePicker.onFiles = { [weak self] files in
-            guard let self else { Task.detached { files.forEach { $0.remove() } }; return }
-            drafts.append(contentsOf: files)
-            updatePrimary()
-        }
+        card.textView.accessibilityIdentifier = "composer"
+        card.accessibilityIdentifier = "input"
+        pictures.host = { [weak self] in self }
+        pictures.onChange = { [weak self] in self?.updatePrimary() }
+        card.textView.onPasteAttachment = { [weak self] in self?.pictures.paste() }
+        composerScrim.isUserInteractionEnabled = false
+        view.addSubview(composerScrim)
         view.addSubview(card)
         mentions.onPick = { [weak self] person in self?.mentioned(person) }
         mentions.onChange = { [weak self] in self?.view.setNeedsLayout() }
@@ -132,6 +142,13 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             keyboardTracker.heightAnchor.constraint(equalToConstant: 1),
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        keyboard = ChatUltraKeyboard(list: list.list, view: view,
+            accessoryHeight: { [weak self] in
+                guard let self else { return 0 }
+                return max(0, view.bounds.maxY - (keyboard?.height ?? 0) - card.frame.minY)
+            }, hasInput: { [weak self] in self?.card.textView.isFirstResponder == true },
+            changed: { [weak self] change in self?.followKeyboard(change) })
+        restoreDraft()
 
         let members = UIBarButtonItem(image: Glyphs.image("users", size: 22), style: .plain, target: self, action: #selector(openSettings))
         members.accessibilityLabel = Strings.Messaging.members
@@ -171,9 +188,23 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         markReadIfAtFoot()
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if !card.textView.isFirstResponder { keyboardTop = nil }
+        keyboard?.activate()
+        view.setNeedsLayout()
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         visible = false
+        if keyboard?.isDriving == true { keyboard?.dismissImmediately() }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        keyboard?.deactivate()
+        ChatComposerMotion.land(list: list.list, riders: keyboardRiders, scrim: composerScrim)
     }
 
     // MARK: State
@@ -205,6 +236,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     private func feedChanged(_ state: ChannelFeed.State) {
         feedState = state
+        updatePrimary()
         decideDivider()
         updateMentionPeople()
         pipeline?.update { $0.feed = state }
@@ -296,30 +328,41 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         super.viewDidLayoutSubviews()
         let maxWidth = ContentWidth.maxWidth
         list.maxWidth = maxWidth
-        let tracker = keyboardTracker.frame.minY
-        let keyboard = keyboardTop ?? (tracker < view.bounds.height - view.safeAreaInsets.bottom - 1 ? tracker : nil)
-        let composerWidth = min(view.bounds.width - view.safeAreaInsets.left - view.safeAreaInsets.right, maxWidth) - 2 * MessagingMetrics.composerSide
-        let layout = ChannelScreenLayout(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets), keyboardTop: keyboard,
-                                         composerHeight: card.height(fitting: max(0, composerWidth)), maxWidth: maxWidth)
+        let guide = keyboardTracker.frame.minY
+        let safe = LayoutInsets(view.safeAreaInsets)
+        let rest = keyboardTop ?? (guide < view.bounds.maxY - safe.bottom - 0.5 ? guide : .greatestFiniteMagnitude)
+        let compact = ChatScreenLayout.compacts(size: view.bounds.size, safeArea: safe, keyboardTop: rest, maxContentWidth: maxWidth, restingCardHeight: card.restingHeight(fitting:))
+        if card.configuration.compact != compact { card.configuration.compact = compact }
+        keyboard?.prepareLayout(guideTop: guide)
+        let top = keyboard.flatMap { $0.isActive ? $0.keyboardTop(guideTop: guide) : nil } ?? rest
+        let layout = ChatScreenLayout(size: view.bounds.size, safeArea: safe, keyboardTop: top, maxContentWidth: maxWidth, cardHeight: card.height(fitting:))
+        card.setLayoutFrame(layout.card)
+        composerScrim.setLayoutFrame(ChatFootLayout(size: view.bounds.size, card: layout.card).scrim)
         list.frame = layout.list
-        list.setInsets(UIEdgeInsets(layout.listInsets))
-        card.frame = layout.composer
+        list.setInsets(UIEdgeInsets(top: layout.listTop, left: 0, bottom: layout.listBottom, right: 0), keyboard: insetMotion)
         mentions.place(card: card.frame, top: view.safeAreaInsets.top + SlashPaletteLayout.gap, scale: traitCollection.displayScale)
+        keyboard?.refresh()
         updateInput()
+    }
+
+    private var keyboardRiders: [UIView] { [card, composerScrim, mentions.list] }
+
+    private func followKeyboard(_ change: ChatUltraKeyboard.Change) {
+        guard viewIfLoaded?.window != nil else { return }
+        ChatComposerMotion.follow(list: list.list, riders: keyboardRiders, scrim: composerScrim, finishes: change.finishes) {
+            insetMotion = change
+            defer { insetMotion = nil }
+            view.setNeedsLayout()
+            view.layoutIfNeeded()
+        }
     }
 
     @objc private func keyboardWillChange(_ note: Notification) {
         guard let window = view.window, let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
         let local = view.convert(end, from: window.screen.coordinateSpace)
-        let top: CGFloat? = local.minY >= view.bounds.maxY - view.safeAreaInsets.bottom - 0.5 ? nil : local.minY
-        guard top != keyboardTop else { return }
-        keyboardTop = top
-        let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0
-        let curve = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.uintValue ?? 7
-        UIView.animate(withDuration: duration, delay: 0, options: [UIView.AnimationOptions(rawValue: curve << 16), .beginFromCurrentState]) {
-            self.view.setNeedsLayout()
-            self.view.layoutIfNeeded()
-        }
+        let docked = local.maxY >= view.bounds.maxY - 1 && local.minY < view.bounds.maxY && !local.isEmpty
+        keyboardTop = docked ? local.minY : .greatestFiniteMagnitude
+        view.setNeedsLayout()
     }
 
     // MARK: Reading
@@ -349,6 +392,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     func agentInputCardDidChangeText(_ card: AgentInputCardView) {
         updatePrimary()
         mentions.update(units: card.textUnits, selection: card.selectedRange)
+        if !restoringDraft { draftEdited(card.text) }
     }
 
     func agentInputCardDidChangeSelection(_ card: AgentInputCardView) {
@@ -356,35 +400,78 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     }
 
     func agentInputCardDidInvalidateHeight(_ card: AgentInputCardView) {
-        view.setNeedsLayout()
-        UIView.animate(withDuration: 0.2) { self.view.layoutIfNeeded() }
+        guard card.animatesHeightChange else { view.setNeedsLayout(); return }
+        let ultra = list.list
+        insetMotion = .init(transition: .easeInOut(0.2), compensates: !(ultra.isTracking || ultra.isDragging || ultra.isDecelerating))
+        defer { insetMotion = nil }
+        UIView.animate(withDuration: 0.2) { self.view.setNeedsLayout(); self.view.layoutIfNeeded() }
     }
 
     func agentInputCardDidPressPrimary(_ card: AgentInputCardView) { send() }
     func agentInputCardDidPressSend(_ card: AgentInputCardView) { send() }
     func agentInputCardDidPressAdd(_ card: AgentInputCardView) {
-        guard !preparingFiles else { return }
-        if drafts.count >= 10 { Alerts.show(Strings.Messaging.attach, Strings.Messaging.attachmentLimit, on: self); return }
-        filePicker.show(from: self, anchor: card.addControl, remaining: 10 - drafts.count)
+        guard !committing, pictures.room() > 0 else { return }
+        attach.present(from: self)
     }
 
     func agentInputCard(_ card: AgentInputCardView, didRemoveAttachment id: String) {
-        guard let index = drafts.firstIndex(where: { $0.id == id }) else { return }
-        let file = drafts.remove(at: index)
-        Task.detached { file.remove() }
-        updatePrimary()
+        guard !committing else { return }
+        pictures.remove(id: id)
     }
     func agentInputCardShouldInsertNewline(_ card: AgentInputCardView) -> Bool { !mentions.pickOnKey() }
     func agentInputCardShouldInsertTab(_ card: AgentInputCardView) -> Bool { !mentions.pickOnKey() }
 
     private func updatePrimary() {
-        let hasContent = !drafts.isEmpty || !card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasContent = !pictures.images.isEmpty || !card.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         var configuration = card.configuration
-        configuration.primaryAction = !preparingFiles && hasContent ? .send : .idle
-        configuration.isPrimaryBusy = preparingFiles
-        configuration.attachments = drafts.map { .init(id: $0.id, fileURL: $0.poster ?? $0.url, name: $0.name, mimeType: $0.poster == nil ? $0.mime : "image/jpeg") }
+        configuration.primaryAction = hasContent ? .send : .idle
+        configuration.isPrimaryBusy = committing
+        let uploading = feedState.pending.first(where: { !$0.failed })?.files ?? []
+        configuration.attachments = pictures.images.map { picked in
+            .init(id: picked.id, fileURL: picked.attachment.fileURL, name: picked.attachment.name, mimeType: picked.attachment.mimeType, preparing: picked.preparing)
+        } + uploading.map { file in
+            .init(id: file.id, fileURL: file.poster ?? file.url, name: file.name, mimeType: file.poster == nil ? file.mime : "image/jpeg",
+                  uploadProgress: feedState.uploads[file.id, default: 0], canRemove: false)
+        }
         guard configuration != card.configuration else { return }
         card.configuration = configuration
+    }
+
+    private func restoreDraft() {
+        let (store, id) = (session.drafts, channelId)
+        Task { [weak self] in
+            guard let draft = await store.channel(id), let self, lastDraftEdit == 0 else { return }
+            restoringDraft = true
+            lastDraftEdit = draft.updatedAt
+            picked = draft.mentions ?? [:]
+            card.setText(draft.text, selection: NSRange(location: (draft.text as NSString).length, length: 0), animatesHeight: false)
+            restoringDraft = false
+            updatePrimary()
+        }
+    }
+
+    private func draftEdited(_ text: String) {
+        let at = max((Date().timeIntervalSince1970 * 1000).rounded(), lastDraftEdit + 1)
+        lastDraftEdit = at
+        let (store, id, mentions) = (session.drafts, channelId, picked)
+        Task { await store.keepChannel(id, text: text, mentions: mentions, at: at) }
+    }
+
+    func agentInputCardDidPressExpand(_ card: AgentInputCardView) {
+        guard presentedViewController == nil else { return }
+        let keyboardY = keyboardTop.flatMap { $0 < view.bounds.maxY ? view.convert(CGPoint(x: 0, y: $0), to: nil).y : nil }
+        let editor = ComposerEditorViewController(text: card.text, selection: card.selectedRange, keyboardTop: keyboardY)
+        editor.onChange = { [weak self] text in self?.draftEdited(text) }
+        editor.onClose = { [weak self] text, selection, focused in
+            guard let self else { return }
+            restoringDraft = true
+            card.setText(text, selection: selection, animatesHeight: false)
+            restoringDraft = false
+            updatePrimary()
+            if focused { card.focus() }
+        }
+        self.editor = editor
+        present(editor, animated: true)
     }
 
     /// A member picked for the `@` word at the caret: "@Name" in the text,
@@ -397,18 +484,45 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     }
 
     private func send() {
-        let text = card.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !preparingFiles, !text.isEmpty || !drafts.isEmpty else { return }
-        let mentioned = MessagingRules.mentions(in: text, picked: picked)
-        picked = [:]
-        let files = drafts
-        drafts = []
-        card.setText("", selection: NSRange(location: 0, length: 0))
+        let typed = card.text
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !committing, !text.isEmpty || !pictures.images.isEmpty || pictures.isPreparing else { return }
+        committing = true
         updatePrimary()
-        holdsUnread = false
-        Haptics.play(.send)
-        Task { [feed] in await feed.send(text: text, mentions: mentioned, files: files) }
-        list.list.scrollToBottom(animated: true)
+        let mentioned = MessagingRules.mentions(in: text, picked: picked)
+        let original = pictures.images.map(\.id)
+        let directory = library.attachmentDirectory
+        Task { [self] in
+            defer { committing = false; updatePrimary() }
+            await pictures.ready()
+            let selection = pictures.images.filter { original.contains($0.id) }
+            // A failed preparation must not silently send only the text.
+            guard selection.count == original.count, !text.isEmpty || !selection.isEmpty else { return }
+            do {
+                let files = try await Task.detached(priority: .userInitiated) {
+                    var files: [MessagingDraftFile] = []
+                    do {
+                        for pick in selection { files.append(try await ChannelUploadPreparation.copy(pick.attachment, into: directory)) }
+                        return files
+                    } catch {
+                        files.forEach { $0.remove() }
+                        throw error
+                    }
+                }.value
+                await feed.send(text: text, mentions: mentioned, files: files)
+                // Text the person typed during file preparation is still their draft.
+                if card.text == typed {
+                    picked = [:]
+                    card.setText("", selection: NSRange(location: 0, length: 0))
+                }
+                pictures.removeSent(selection.map(\.id))
+                holdsUnread = false
+                Haptics.play(.send)
+                list.list.scrollToBottom(animated: true)
+            } catch {
+                Alerts.show(Strings.Messaging.attach, Strings.Messaging.attachmentFailed, on: self)
+            }
+        }
     }
 
     // MARK: Messages
