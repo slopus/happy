@@ -793,8 +793,7 @@
         },
         "bot_system_key": {
           "enum": [
-            "chief_of_staff",
-            "joy"
+            "chief_of_staff"
           ],
           "nullable": true
         },
@@ -827,7 +826,6 @@
         "target": {
           "enum": [
             "chief_of_staff",
-            "joy",
             "bot",
             "session"
           ],
@@ -950,12 +948,11 @@
         "ios",
         "android"
       ],
-      "fires": "A task was created, when the attempt ends. source is where the person asked for it: chat (from a conversation with a bot or session), joy or chief_of_staff (that bot made it in its conversation at the person's request), sidebar, home, or voice.",
+      "fires": "A task was created, when the attempt ends. source is where the person asked for it: chat (from a conversation with a bot or session), chief_of_staff (the Chief of Staff made it in its conversation at the person's request), sidebar, home, or voice.",
       "properties": {
         "source": {
           "enum": [
             "chat",
-            "joy",
             "chief_of_staff",
             "sidebar",
             "home",
@@ -1098,7 +1095,7 @@
         "ios",
         "android"
       ],
-      "fires": "A server's onboarding ended: POST /v0/onboarding/complete returned 200, on the device that sent it. part: organization when this walk had an organization gate (a gate whose scope is server in GET /v0/onboarding, which only an owner sees), else person. lands_on: where the app opens next: chief_of_staff or joy when it opens that bot's conversation (the response's landingAgentId), else home. duration: from the first onboarding_gate_viewed of this walk on this device; omitted when this device showed no gate. Desktop also keeps its earlier meaning, the end of its local setup, sent without part, lands_on or duration.",
+      "fires": "A server's onboarding ended: POST /v0/onboarding/complete returned 200, on the device that sent it. part: organization when this walk had an organization gate (a gate whose scope is server in GET /v0/onboarding, which only an owner sees), else person. lands_on: chief_of_staff when the response names a landingAgentId (the person's own Chief of Staff, whose conversation the app opens), home when it names none. duration: from the first onboarding_gate_viewed of this walk on this device; omitted when this device showed no gate. Desktop also keeps its earlier meaning, the end of its local setup, sent without part, lands_on or duration.",
       "properties": {
         "part": {
           "enum": "onboarding_part",
@@ -1107,7 +1104,6 @@
         "lands_on": {
           "enum": [
             "chief_of_staff",
-            "joy",
             "home"
           ],
           "optional": true
@@ -1367,7 +1363,6 @@
         },
         "conversation_kind": {
           "enum": [
-            "joy",
             "chief_of_staff",
             "bot",
             "task",
@@ -1447,9 +1442,9 @@
   "definitions": {
     "message_sent": "Fires when the person presses send, including when an offline-first client only queues it locally. Conversation creation also sends conversation_created; steering is message_sent with is_steering.",
     "model use": "Which model family, provider kind and effort people use comes from message_sent. There are no picker events and no raw model ids.",
-    "joy": "The bot whose systemKey is \"joy\". Chief of Staff is the one whose systemKey is \"chief_of_staff\".",
     "no aggregates": "An event describes one action by one person. It never carries a count or total of state: accounts on the device, agents connected, members, tasks and so on. Count events in PostHog instead.",
-    "screen views": "Screens are recorded through screen_viewed only. No other event fires for opening a screen, viewing something or navigating."
+    "screen views": "Screens are recorded through screen_viewed only. No other event fires for opening a screen, viewing something or navigating.",
+    "chief_of_staff": "The bot whose systemKey is \"chief_of_staff\": each person's own on Happy Cloud."
   },
   "naming": {
     "events": "snake_case `<object>_<past-tense verb>`, as PostHog's capture docs recommend ('project created', 'user signed up', 'invite sent') and as the existing events already are (message_sent, bot_created, app_opened). One event per step in how a person uses Happy. Static names; variable parts go in properties. No category: prefix.",
