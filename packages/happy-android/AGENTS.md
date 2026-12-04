@@ -294,10 +294,19 @@ win:
   goes the way chosen: Pair my computer opens the next screen, which
   scans; Join the Happy Cloud waitlist opens Happy Cloud's welcome with the
   waitlist already joined (`joinCloudWaitlist`), Back coming here. Start is
-  as wide as its longer label either way (`StartWidth`), and under it Happy
-  Cloud's two quiet lines (`CloudNotes`, 13, the ink at 72%), their room
-  kept on Self Hosted and on the next screen, so the toggle moves nothing.
-  Under them a
+  as wide as its longer label either way (`StartWidth`). Over the toggle,
+  16 above it, Happy Cloud's quiet paragraph (`CloudNote`, 13, the ink at
+  72%, wrapping in the slides' column), its room kept on Self Hosted so the
+  toggle moves nothing; it takes the room between the dots and the toggle
+  (`startPlaces`: the slides rise only as far as it needs, into the ⋮'s
+  row on a 360×640 phone), never Start's,
+  so Start and the next screen's Scan stay where they were without it.
+  The slides are never lower than Happy Cloud's welcome can have its own
+  (`CloudWelcomeRoom`, measured unseen), so its art and title are where
+  these are. Debug builds can show other wordings for review
+  (`StartVariant` P, A, B, C, `StartVariants.debug`; English only,
+  `WordingVariantShots`); release is always P.
+  Under Start a
   faint "or" (15, the ink at 50%, 12 either side) and Scan QR code, a
   secondary pill of Start's size (the surface under the ink, as Happy
   Cloud's steps' secondary), 24 above the bottom inset (`OrScan`, Steve: the choice

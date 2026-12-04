@@ -161,7 +161,13 @@ import com.slopus.happy.ui.components.RoundButtonSize
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import com.slopus.happy.ui.start.StartActions
+import com.slopus.happy.ui.start.StartGalleryRoom
+import com.slopus.happy.ui.start.StartSlides
+import com.slopus.happy.ui.start.StartVariant
+import com.slopus.happy.ui.start.StartVariants
 import com.slopus.happy.ui.start.startTitles
+import com.slopus.happy.ui.start.startPlaces
+import com.slopus.happy.ui.start.CloudNote
 import com.slopus.happy.ui.start.StartWay
 import com.slopus.happy.ui.start.ConnectToggleSpec
 import com.slopus.happy.ui.components.RoundButtonFill
@@ -674,6 +680,47 @@ val CloudSlides = listOf(
 )
 
 /**
+ * [CloudSlides] led by the first screen's Happy Cloud paragraph's two
+ * points, for the wordings under comparison that ask for it
+ * ([StartVariant.sellingSlides], debug builds only): Happy Cloud, the
+ * cloud keeping agents working; Built for teams; then permissions, no
+ * lock-in and private open source. Built for lots of agents makes way, so
+ * there are five.
+ */
+val CloudSellingSlides = listOf(
+    StartSlide(StartSlide.Art.Cloud, R.string.cloud_title, R.string.start_variant_slide_cloud_body),
+    StartSlide(StartSlide.Art.Scene(R.raw.state_alien_monster), R.string.start_variant_slide_teams_title, R.string.start_variant_slide_teams_body),
+    StartSlide(StartSlide.Art.Scene(R.raw.state_closed_lock), R.string.cloud_slide_permissions_title, R.string.cloud_slide_permissions_body),
+    StartSlide(StartSlide.Art.Scene(R.raw.state_sparkles), R.string.cloud_slide_yours_title, R.string.cloud_slide_yours_body),
+    StartSlide(StartSlide.Art.Scene(R.raw.state_open_hands), R.string.cloud_slide_source_title, R.string.cloud_slide_source_body),
+)
+
+/** The welcome's slides for the wording shown ([StartVariants]). */
+internal fun cloudSlides(): List<StartSlide> = if (StartVariants.current.sellingSlides) CloudSellingSlides else CloudSlides
+
+/**
+ * Happy Cloud's welcome's room, drawing nothing: its slides' ([cloudSlides],
+ * [StartGalleryRoom]), then its four ways to sign in with the 24 under
+ * them, two children in that order. The first screen measures them so its
+ * slides are never lower than the welcome can put its own ([startPlaces]).
+ */
+@Composable
+internal fun CloudWelcomeRoom(art: Dp, compact: Boolean) {
+    StartGalleryRoom(cloudSlides(), art, compact)
+    Column(Modifier.fillMaxWidth().padding(bottom = StartSpec.cloudBottomPadding).alpha(0f).clearAndSetSemantics {}) {
+        CloudProviderButtons(
+            listOf(
+                CloudProviderButton(CloudMark.Google, CloudAction(stringResource(R.string.cloud_sign_in_google), {}), ""),
+                CloudProviderButton(CloudMark.Apple, CloudAction(stringResource(R.string.cloud_sign_in_apple), {}), ""),
+                CloudProviderButton(CloudMark.GitHub, CloudAction(stringResource(R.string.cloud_sign_in_github), {}), ""),
+                CloudProviderButton(CloudMark.Email, CloudAction(stringResource(R.string.cloud_sign_in_email), {}), ""),
+            ),
+            tagged = false,
+        )
+    }
+}
+
+/**
  * Happy Cloud, desktop's steps (CloudConnectScreen.tsx). Signed out, or
  * signing in: the welcome, with Sign in with GitHub in it ([CloudWelcome]),
  * and the last sign-in's label ([remembered]) on it.
@@ -1125,8 +1172,9 @@ private const val UNLOCK_MILLIS = 4_000L
  * Scan QR code is, the last 24 above the bottom inset. The last sign-in's
  * [note], if any, is 12 over the first.
  *
- * The slides' top is measured off the first screen's own group
- * ([StartActions], composed unseen), so the two never drift apart. They
+ * The slides' top is the first screen's ([startPlaces]), measured off its
+ * own group ([StartActions]) and paragraph ([CloudNote]), composed unseen,
+ * so the two never drift apart. They
  * rise from it only as far as the taller group needs, 16 kept between, and
  * the whole scrolls once even 16 under the bar's row is too low.
  *
@@ -1160,14 +1208,18 @@ private fun CloudDeck(
                             dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
                             art = art,
                             compact = compact,
-                            slides = CloudSlides,
+                            slides = cloudSlides(),
                             onArtPress = onArtPress,
                             advanceMillis = CloudSpec.ADVANCE_MILLIS,
                             modifier = Modifier.testTag(CloudTags.SLIDES),
                         )
                     },
-                    // Measured, never placed: the first screen's group, for where its slides are.
-                    { Box(Modifier.clearAndSetSemantics {}) { StartActions(StartWay.SelfHosted, {}, false, {}, {}, text, tagged = false) } },
+                    // Measured, never placed: the first screen's slides' room, its group and Happy Cloud's paragraph over it, for where its art is.
+                    {
+                        Box(Modifier.clearAndSetSemantics {}) { StartGalleryRoom(StartSlides, art, compact) }
+                        Box(Modifier.clearAndSetSemantics {}) { StartActions(StartWay.SelfHosted, {}, false, {}, {}, text, tagged = false) }
+                        Box(Modifier.clearAndSetSemantics {}) { if (StartVariants.current.paragraph) CloudNote(text, shown = false, tagged = false) }
+                    },
                     {
                         // Across the window, so a note over the buttons never moves them.
                         Column(Modifier.fillMaxWidth().padding(bottom = StartSpec.cloudBottomPadding), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1180,18 +1232,20 @@ private fun CloudDeck(
                     },
                 ),
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            ) { (gallery, start, group), constraints ->
+            ) { (gallery, first, group), constraints ->
                 val width = constraints.maxWidth
                 val loose = Constraints(maxWidth = width)
                 val slides = gallery.single().measure(loose)
-                val reference = start.single().measure(loose)
+                val (room, reference, paragraph) = first.map { it.measure(loose) }
                 val actions = group.single().measure(loose)
                 val top = (StartSpec.controlsPadding + StartSpec.control + StartGallerySpec.margin).roundToPx()
                 val margin = StartGallerySpec.margin.roundToPx()
-                // The first screen's: centred between the ⋮'s row and its group, 16 kept from each.
-                val first = top + maxOf(0, viewport - top - slides.height - margin - reference.height) / 2
-                val height = maxOf(viewport, top + slides.height + margin + actions.height)
-                val y = first.coerceIn(top, height - actions.height - margin - slides.height)
+                // The first screen's place for its slides, so the art and title are where that screen's are.
+                val firstY = startPlaces(viewport, room.height, paragraph.height, reference.height, slides.height, actions.height).slides
+                // As high as the first screen's, up into the bar's row on a small phone; for a taller group (a note over it) no higher than that or 16 under the row.
+                val lowest = minOf(firstY, top)
+                val height = maxOf(viewport, lowest + slides.height + margin + actions.height)
+                val y = minOf(firstY, height - actions.height - margin - slides.height).coerceAtLeast(lowest)
                 layout(width, height) {
                     slides.place((width - slides.width) / 2, y)
                     actions.place(0, height - actions.height)
@@ -1273,7 +1327,7 @@ object CloudProviderSpec {
  * first, its line under it: the block's height never changes.
  */
 @Composable
-private fun CloudProviderButtons(buttons: List<CloudProviderButton>, onJoinWaitlist: (() -> Unit)? = null) {
+private fun CloudProviderButtons(buttons: List<CloudProviderButton>, onJoinWaitlist: (() -> Unit)? = null, tagged: Boolean = true) {
     val style = happyTextStyle(fontSize = RoundButtonSize.Large.fontSize, lineHeight = RoundButtonSize.Large.lineHeight, weight = FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -1291,7 +1345,7 @@ private fun CloudProviderButtons(buttons: List<CloudProviderButton>, onJoinWaitl
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .testTag(CloudTags.SIGN_IN_WAYS)
+                        .then(if (tagged) Modifier.testTag(CloudTags.SIGN_IN_WAYS) else Modifier)
                         .then(if (hidden) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier),
                     verticalArrangement = Arrangement.spacedBy(CloudProviderSpec.gap),
                 ) {
@@ -1316,7 +1370,7 @@ private fun CloudProviderButtons(buttons: List<CloudProviderButton>, onJoinWaitl
  * The welcome's waitlist offer (desktop's), over the first way to sign in:
  * Join waitlist, the first screen's Start (its filled pill and colours) as
  * wide as the ways to sign in, and one quiet line 8 under it, as the first
- * screen's Happy Cloud lines ([StartSpec.cloudNote]).
+ * screen's Happy Cloud paragraph's words ([StartSpec.cloudNote]).
  */
 @Composable
 private fun CloudWaitlistOffer(onJoin: () -> Unit) {

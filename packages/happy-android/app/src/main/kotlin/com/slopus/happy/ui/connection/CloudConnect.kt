@@ -153,6 +153,17 @@ fun NavController.joinCloudWaitlist(account: CloudAccount) {
 }
 
 /**
+ * The first screen's Start where its wording opens Happy Cloud on its offer
+ * ([com.slopus.happy.ui.start.StartVariant.opensOnOffer], debug builds'
+ * variants): the welcome on Join waitlist, Back going back to the first
+ * screen. A session that is over signs out here, as the + does.
+ */
+fun NavController.openCloudOffer(account: CloudAccount) {
+    account.signedIn()
+    openCloud(CloudWaitlist.Offer)
+}
+
+/**
  * `happy://cloud/servers` ([com.slopus.happy.ui.connect.DeepLink.CloudServers]):
  * Happy Cloud as the account menu's Connect opens it
  * ([rememberCloudConnect]). Signed in, the

@@ -193,9 +193,11 @@ class StartGalleryTabletTest {
         assertBox("title", title, ((1280 - 440) / 2f).dp, art.bottom + 24.dp, 440.dp, title.height)
         val start = rule.node(StartTags.CONNECT).bounds
         assertDp("start centred", 640.dp, (start.left + start.right) / 2)
-        // Under Start, Happy Cloud's lines' room, "or" (44) and Scan QR code (50), 24 above the bottom.
-        val notes = rule.node(StartTags.CLOUD_NOTES).bounds
-        assertDp("cloud's lines under start", start.bottom, notes.top)
-        assertDp("start over the lines, or and scan", (800 - 24 - 50 - 44).dp - notes.height, start.bottom)
+        // Under Start, "or" (44) and Scan QR code (50), 24 above the bottom.
+        assertDp("start over or and scan", (800 - 24 - 50 - 44).dp, start.bottom)
+        // Happy Cloud's paragraph in the words' 440 column, 16 over the toggle.
+        val note = rule.node(StartTags.CLOUD_NOTE).bounds
+        assertBox("cloud's paragraph", note, ((1280 - 440) / 2f).dp, note.top, 440.dp, note.height)
+        assertDp("cloud's paragraph 16 over the toggle", rule.node(StartTags.TOGGLE).bounds.top - 16.dp, note.bottom)
     }
 }

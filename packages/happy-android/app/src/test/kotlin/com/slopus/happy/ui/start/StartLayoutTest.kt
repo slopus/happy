@@ -78,24 +78,26 @@ class StartLayoutTest {
     }
 
     /**
-     * The toggle 16 over Start, Happy Cloud's lines' room under it (8, then
-     * their own), the faint "or" (20 tall, 12 either side) under that, Scan
-     * QR code (50) under that and 24 above [bottom]; the slides centred
-     * between ⋮'s row (52 under [top]) and the toggle.
+     * The toggle 16 over Start, the faint "or" (20 tall, 12 either side)
+     * under it, Scan QR code (50) under that and 24 above [bottom]; Happy
+     * Cloud's paragraph's room 16 over the toggle, in the slides' 24-inset
+     * column, 16 at least under the slides; the slides centred between ⋮'s
+     * row (52 under [top]) and the toggle, where there is room for that.
      */
     private fun assertMiddle(gallery: DpRect, connect: DpRect, bottom: Dp, top: Dp = 0.dp) {
         val scan = rule.node(StartTags.SCAN).bounds
         val or = rule.node(StartTags.OR).bounds
         val toggle = rule.node(StartTags.TOGGLE).bounds
-        val notes = rule.node(StartTags.CLOUD_NOTES).bounds
+        val note = rule.node(StartTags.CLOUD_NOTE).bounds
         assertDp("scan 24 above the bottom", bottom - 24.dp, scan.bottom)
         assertDp("scan height", 50, scan.height)
-        assertDp("cloud's lines under start", connect.bottom, notes.top)
-        assertDp("cloud's lines as wide as start", connect.width, notes.width)
-        assertDp("or under cloud's lines", notes.bottom, or.top)
+        assertDp("or under start", connect.bottom, or.top)
         assertDp("or's line and 12 either side", 44, or.height)
         assertDp("scan under or", or.bottom, scan.top)
         assertDp("toggle 16 over start", connect.top - 16.dp, toggle.bottom)
+        assertDp("cloud's paragraph 16 over the toggle", toggle.top - 16.dp, note.bottom)
+        assertBox("cloud's paragraph in the slides' column", note, 24.dp, note.top, (PHONE_WIDTH - 48).dp, note.height)
+        assertTrue("cloud's paragraph 16 under the slides", note.top - gallery.bottom >= 16.dp - 0.34.dp)
         assertDp("slides centred above the toggle", gallery.top - (top + 52.dp), toggle.top - gallery.bottom)
     }
 
@@ -206,9 +208,11 @@ class StartLayoutTest {
         assertDp("connect centred", (PHONE_WIDTH / 2f).dp, (connect.left + connect.right) / 2)
         assertDp("art keeps its size", 96, rule.node(StartGalleryTags.art(0)).bounds.width)
         assertDp("more keeps its size", 48, rule.node(StartTags.MORE).bounds.width)
-        // At least 16 kept between more's row and the slides, and between them and the toggle.
-        assertTrue("16 under more's row", gallery.top >= (52 + 16).dp - 0.34.dp)
-        assertTrue("16 over the toggle", rule.node(StartTags.TOGGLE).bounds.top - gallery.bottom >= 16.dp - 0.34.dp)
+        // Happy Cloud's paragraph over the toggle takes the room between the slides and the toggle, so here the slides rise into
+        // more's row, 16 under the window's top at most; at least 16 kept between them and the paragraph.
+        assertTrue("16 under the window's top", gallery.top >= 16.dp - 0.34.dp)
+        assertTrue("16 over the paragraph", rule.node(StartTags.CLOUD_NOTE).bounds.top - gallery.bottom >= 16.dp - 0.34.dp)
+        assertDp("the paragraph 16 over the toggle", rule.node(StartTags.TOGGLE).bounds.top - 16.dp, rule.node(StartTags.CLOUD_NOTE).bounds.bottom)
     }
 
     /** Large text on a short window: the screen scrolls from the top instead of squeezing. */

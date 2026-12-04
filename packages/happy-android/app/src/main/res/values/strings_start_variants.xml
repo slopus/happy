@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The first screen's wordings under comparison (StartVariant): debug builds only, English only, never shipped. -->
+<resources>
+    <string name="start_variant_tell_me_more" translatable="false">Tell me more</string>
+    <string name="start_variant_explore" translatable="false">Explore Happy\u00A0Cloud</string>
+    <string name="start_variant_beta" translatable="false">Beta</string>
+    <string name="start_variant_slide_cloud_body" translatable="false">Your agents keep working in the cloud, even with your laptop closed.</string>
+    <string name="start_variant_slide_teams_title" translatable="false">Built for teams</string>
+    <string name="start_variant_slide_teams_body" translatable="false">Collaborate with your team on tasks and documents, and share a feed.</string>
+</resources>

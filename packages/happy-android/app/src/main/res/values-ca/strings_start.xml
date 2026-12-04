@@ -26,6 +26,5 @@
     <string name="start_computer_action">Vincula el meu ordinador</string>
     <string name="start_close">Tanca</string>
     <string name="start_or">o</string>
-    <string name="start_cloud_note_agents">Els teus agents continuen treballant al núvol, fins i tot amb el portàtil tancat.</string>
-    <string name="start_cloud_note_team">Col·labora amb el teu equip en tasques i documents, i comparteix un feed.</string>
+    <string name="start_cloud_note">Els teus agents continuen treballant al núvol, fins i tot amb el portàtil tancat. Col·labora amb el teu equip en tasques i documents, i comparteix un feed.</string>
 </resources>

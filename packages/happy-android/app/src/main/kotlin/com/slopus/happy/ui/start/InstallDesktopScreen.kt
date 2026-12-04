@@ -97,9 +97,8 @@ object InstallDesktopTags {
  *   the site           4 under: "Download from happy.engineering", the
  *                      domain underlined, a 40 tall target opening it
  *   Scan QR code       as wide as its label (at least 280), where Start is:
- *                      the toggle's room over it and Happy Cloud's lines'
- *                      ([CloudNotes]), the "or" and quiet Scan's under it
- *                      ([OrScan]) kept, unseen; the app's
+ *                      the toggle's room over it and the "or" and quiet
+ *                      Scan's under it ([OrScan]) kept, unseen; the app's
  *                      Add flow, the scanner as ever
  *
  * The standard bar, clear over the gradient, with back and the
@@ -201,7 +200,6 @@ fun InstallDesktopScreen(
                         loading = scanning,
                         modifier = Modifier.testTag(InstallDesktopTags.SCAN),
                     )
-                    CloudNotes(text, shown = false)
                     OrScan(text, {}, enabled = false, tagged = false, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
                 }
             }

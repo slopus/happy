@@ -26,6 +26,5 @@
     <string name="start_computer_action">配對我的電腦</string>
     <string name="start_close">關閉</string>
     <string name="start_or">或</string>
-    <string name="start_cloud_note_agents">即使闔上筆電，你的代理也會在雲端繼續工作。</string>
-    <string name="start_cloud_note_team">與團隊協作處理任務和文件，並共享動態。</string>
+    <string name="start_cloud_note">即使闔上筆電，你的代理也會在雲端繼續工作。與團隊協作處理任務和文件，並共享動態。</string>
 </resources>

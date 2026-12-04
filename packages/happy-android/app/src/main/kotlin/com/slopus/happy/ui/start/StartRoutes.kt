@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.start
 
 import com.slopus.happy.ui.connection.joinCloudWaitlist
+import com.slopus.happy.ui.connection.openCloudOffer
 import androidx.activity.compose.ReportDrawn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -37,7 +38,14 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
     val cloud = graph.cloudAccount
     StartScreen(
         connecting = add.isLoading,
-        onStart = { way -> if (way == StartWay.Cloud && cloud != null) nav.joinCloudWaitlist(cloud) else nav.navigate(InstallDesktopRoute) },
+        onStart = { way ->
+            when {
+                way != StartWay.Cloud || cloud == null -> nav.navigate(InstallDesktopRoute)
+                // The variants under comparison that open on the offer (debug builds only).
+                StartVariants.current.opensOnOffer -> nav.openCloudOffer(cloud)
+                else -> nav.joinCloudWaitlist(cloud)
+            }
+        },
         onScan = add::scan,
         onClose = onClose,
         customServerLabel = rememberCustomServerLabel(graph),

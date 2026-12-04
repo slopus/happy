@@ -26,6 +26,5 @@
     <string name="start_computer_action">Abbina il mio computer</string>
     <string name="start_close">Chiudi</string>
     <string name="start_or">oppure</string>
-    <string name="start_cloud_note_agents">I tuoi agenti continuano a lavorare nel cloud, anche a portatile chiuso.</string>
-    <string name="start_cloud_note_team">Collabora con il tuo team su attività e documenti e condividi un feed.</string>
+    <string name="start_cloud_note">I tuoi agenti continuano a lavorare nel cloud, anche a portatile chiuso. Collabora con il tuo team su attività e documenti e condividi un feed.</string>
 </resources>

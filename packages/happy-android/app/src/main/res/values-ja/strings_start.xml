@@ -26,6 +26,5 @@
     <string name="start_computer_action">コンピュータとペアリング</string>
     <string name="start_close">閉じる</string>
     <string name="start_or">または</string>
-    <string name="start_cloud_note_agents">ノートPCを閉じていても、エージェントはクラウドで動き続けます。</string>
-    <string name="start_cloud_note_team">タスクやドキュメントでチームと協力し、フィードを共有できます。</string>
+    <string name="start_cloud_note">ノートPCを閉じていても、エージェントはクラウドで動き続けます。タスクやドキュメントでチームと協力し、フィードを共有できます。</string>
 </resources>

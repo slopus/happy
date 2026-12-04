@@ -22,7 +22,7 @@
     <string name="start_install_settings">Or go to Settings\u00A0›\u00A0Mobile\u00A0access.</string>
     <string name="start_install_download">Download from %1$s</string>
     <string name="start_cloud">Use Happy Cloud</string>
-    <!-- The toggle over Start (Happy Cloud is cloud_title, with its Waitlist pill) and the action Start takes for each; under Happy Cloud's, its two quiet lines. -->
+    <!-- The toggle over Start (Happy Cloud is cloud_title, with its Waitlist pill) and the action Start takes for each; over the toggle, Happy Cloud's quiet paragraph. -->
     <string name="start_toggle_self_hosted">Self Hosted</string>
     <string name="start_toggle_waitlist">Waitlist</string>
     <string name="start_cloud_action">Join the Happy\u00A0Cloud waitlist</string>
@@ -30,6 +30,5 @@
     <string name="start_close">Close</string>
     <!-- Between Start and Scan QR code (onboarding_scan_button): either way in will do. -->
     <string name="start_or">or</string>
-    <string name="start_cloud_note_agents">Your agents keep working in the cloud, even with your laptop closed.</string>
-    <string name="start_cloud_note_team">Collaborate with your team on tasks and documents, and share a feed.</string>
+    <string name="start_cloud_note">Your agents keep working in the cloud, even with your laptop closed. Collaborate with your team on tasks and documents, and share a feed.</string>
 </resources>

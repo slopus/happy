@@ -26,6 +26,5 @@
     <string name="start_computer_action">配对我的电脑</string>
     <string name="start_close">关闭</string>
     <string name="start_or">或</string>
-    <string name="start_cloud_note_agents">即使合上笔记本电脑，你的智能体也会在云端继续工作。</string>
-    <string name="start_cloud_note_team">与团队协作处理任务和文档，并共享动态。</string>
+    <string name="start_cloud_note">即使合上笔记本电脑，你的智能体也会在云端继续工作。与团队协作处理任务和文档，并共享动态。</string>
 </resources>

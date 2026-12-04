@@ -26,6 +26,5 @@
     <string name="start_computer_action">Подключить компьютер</string>
     <string name="start_close">Закрыть</string>
     <string name="start_or">или</string>
-    <string name="start_cloud_note_agents">Ваши агенты продолжают работать в облаке, даже когда ноутбук закрыт.</string>
-    <string name="start_cloud_note_team">Работайте с командой над задачами и документами и делитесь общей лентой.</string>
+    <string name="start_cloud_note">Ваши агенты продолжают работать в облаке, даже когда ноутбук закрыт. Работайте с командой над задачами и документами и делитесь общей лентой.</string>
 </resources>

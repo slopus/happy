@@ -24,12 +24,16 @@ import com.slopus.happy.ui.start.StartGalleryTags
 import com.slopus.happy.ui.start.StartScreen
 import com.slopus.happy.ui.start.StartTags
 import com.slopus.happy.ui.start.StartWay
+import com.slopus.happy.ui.start.StartVariant
+import com.slopus.happy.ui.start.StartVariants
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The smallest phone the layouts are checked on. */
 private const val SMALL_PHONE = "w360dp-h640dp-xhdpi"
@@ -43,12 +47,17 @@ private const val SMALL_PHONE = "w360dp-h640dp-xhdpi"
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CloudWaitlistLayoutTest {
     @get:Rule val rule = createComposeRule()
 
     private var cloud by mutableStateOf(true)
     private var waitlist by mutableStateOf(CloudWaitlist.Offer)
     private var joins = 0
+
+    @After fun reset() {
+        StartVariants.debug = StartVariant.P
+    }
 
     private fun screens() = rule.setHappyContent {
         if (!cloud) {
@@ -91,7 +100,8 @@ class CloudWaitlistLayoutTest {
         }
     }
 
-    private fun offerThenSignIn() {
+    private fun offerThenSignIn(variant: StartVariant) {
+        StartVariants.debug = variant
         screens()
         rule.waitForIdle()
         // The offer: Join waitlist on the first way to sign in, its line under it, the ways themselves unheard.
@@ -124,15 +134,18 @@ class CloudWaitlistLayoutTest {
         assertSame(offer, measure())
     }
 
-    @Test
-    fun nothingMovesBetweenTheOfferAndTheWaysToSignIn() = offerThenSignIn()
+    @Test fun nothingMovesBetweenTheOfferAndTheWaysToSignIn() = offerThenSignIn(StartVariant.P)
+    @Test fun nothingMovesA() = offerThenSignIn(StartVariant.A)
+    @Test fun nothingMovesB() = offerThenSignIn(StartVariant.B)
+    @Test fun nothingMovesC() = offerThenSignIn(StartVariant.C)
+    @Test @Config(qualifiers = SMALL_PHONE) fun nothingMovesOnTheSmallestPhone() = offerThenSignIn(StartVariant.P)
+    @Test @Config(qualifiers = SMALL_PHONE) fun nothingMovesSmallA() = offerThenSignIn(StartVariant.A)
+    @Test @Config(qualifiers = SMALL_PHONE) fun nothingMovesSmallB() = offerThenSignIn(StartVariant.B)
+    @Test @Config(qualifiers = SMALL_PHONE) fun nothingMovesSmallC() = offerThenSignIn(StartVariant.C)
 
-    @Test
-    @Config(qualifiers = SMALL_PHONE)
-    fun nothingMovesOnTheSmallestPhone() = offerThenSignIn()
-
-    /** The hero and its words where the first screen's are, the waitlist offered or joined. */
-    private fun heroWhereTheFirstScreensIs() {
+    /** The hero and its words where the first screen's are, the waitlist offered or joined, whatever the welcome's own slides' words take. */
+    private fun heroWhereTheFirstScreensIs(variant: StartVariant) {
+        StartVariants.debug = variant
         cloud = false
         screens()
         rule.waitForIdle()
@@ -148,28 +161,32 @@ class CloudWaitlistLayoutTest {
         }
     }
 
-    @Test
-    fun theHeroIsWhereTheFirstScreensIs() = heroWhereTheFirstScreensIs()
+    @Test fun theHeroIsWhereTheFirstScreensIs() = heroWhereTheFirstScreensIs(StartVariant.P)
+    @Test fun heroA() = heroWhereTheFirstScreensIs(StartVariant.A)
+    @Test fun heroB() = heroWhereTheFirstScreensIs(StartVariant.B)
+    @Test fun heroC() = heroWhereTheFirstScreensIs(StartVariant.C)
+    @Test @Config(qualifiers = SMALL_PHONE) fun theHeroIsWhereTheFirstScreensIsOnTheSmallestPhone() = heroWhereTheFirstScreensIs(StartVariant.P)
+    @Test @Config(qualifiers = SMALL_PHONE) fun heroSmallA() = heroWhereTheFirstScreensIs(StartVariant.A)
+    @Test @Config(qualifiers = SMALL_PHONE) fun heroSmallB() = heroWhereTheFirstScreensIs(StartVariant.B)
+    @Test @Config(qualifiers = SMALL_PHONE) fun heroSmallC() = heroWhereTheFirstScreensIs(StartVariant.C)
 
+    /** The first screen's Happy Cloud paragraph: one, over the toggle, its room kept on Self Hosted, so choosing moves nothing. */
     @Test
-    @Config(qualifiers = SMALL_PHONE)
-    fun theHeroIsWhereTheFirstScreensIsOnTheSmallestPhone() = heroWhereTheFirstScreensIs()
-
-    /** The first screen's Happy Cloud lines: under Start, their room kept on Self Hosted, so choosing moves nothing. */
-    @Test
-    fun theCloudLinesKeepTheirRoom() {
+    fun theCloudParagraphKeepsItsRoom() {
         cloud = false
         screens()
         rule.waitForIdle()
-        val notes = rule.node(StartTags.CLOUD_NOTES).bounds
+        val note = rule.node(StartTags.CLOUD_NOTE).bounds
+        val toggle = rule.node(StartTags.TOGGLE).bounds
         val start = rule.node(StartTags.CONNECT).bounds
-        rule.onNodeWithText("Your agents keep working in the cloud, even with your laptop closed.").assertIsDisplayed()
-        rule.onNodeWithText("Collaborate with your team on tasks and documents, and share a feed.").assertIsDisplayed()
-        assertDp("8 under start", start.bottom, notes.top)
+        val paragraph = "Your agents keep working in the cloud, even with your laptop closed. Collaborate with your team on tasks and documents, and share a feed."
+        rule.onNodeWithText(paragraph).assertIsDisplayed()
+        assertDp("16 over the toggle", toggle.top - 16.dp, note.bottom)
         rule.node(StartTags.TOGGLE_SELF_HOSTED).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Your agents keep working in the cloud, even with your laptop closed.").assertDoesNotExist()
-        assertEquals(notes, rule.node(StartTags.CLOUD_NOTES).bounds)
+        rule.onNodeWithText(paragraph).assertDoesNotExist()
+        assertEquals(note, rule.node(StartTags.CLOUD_NOTE).bounds)
+        assertEquals(toggle, rule.node(StartTags.TOGGLE).bounds)
         assertEquals(start, rule.node(StartTags.CONNECT).bounds)
     }
 

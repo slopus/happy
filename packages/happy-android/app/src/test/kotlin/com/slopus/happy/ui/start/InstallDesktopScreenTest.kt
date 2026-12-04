@@ -75,9 +75,7 @@ class InstallDesktopScreenTest {
         assertDp("description 8 under the title", title.bottom + 8.dp, description.top)
         assertDp("site 4 under the description", description.bottom + 4.dp, site.top)
         assertDp("site a 40 target", 40, site.height)
-        // Happy Cloud's lines' room kept too, unseen.
-        val notes = rule.node(StartTags.CLOUD_NOTES).bounds
-        assertDp("scan where start is", PHONE_HEIGHT.dp - 24.dp - 50.dp - 44.dp - notes.height, scan.bottom)
+        assertDp("scan where start is", PHONE_HEIGHT.dp - 24.dp - 50.dp - 44.dp, scan.bottom)
         assertDp("scan Start's 280 wide", 280, scan.width)
         for ((name, box) in listOf("art" to art, "title" to title, "scan" to scan, "site" to site)) {
             assertDp("$name centred", (PHONE_WIDTH / 2f).dp, (box.left + box.right) / 2)
@@ -161,6 +159,6 @@ class InstallDesktopScreenTest {
         show(dark = true)
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         assertDp("scan centred", (PHONE_WIDTH / 2f).dp, (scan.left + scan.right) / 2)
-        assertDp("scan where start is", PHONE_HEIGHT.dp - 24.dp - 50.dp - 44.dp - rule.node(StartTags.CLOUD_NOTES).bounds.height, scan.bottom)
+        assertDp("scan where start is", PHONE_HEIGHT.dp - 24.dp - 50.dp - 44.dp, scan.bottom)
     }
 }

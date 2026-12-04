@@ -300,6 +300,22 @@ private fun SlideArt(art: StartSlide.Art, side: Dp, tint: Color, plays: Int, sho
 }
 
 /**
+ * The room [StartGallery] takes with [slides] and no [StartGallery]'s
+ * `room`, drawing nothing: the art's square and its gap, every slide's
+ * words' room ([SlideWordsRoom]), the dots' gap and row. Happy Cloud's
+ * welcome measures the first screen's with it, to put its art where that
+ * screen's is whatever its own words take.
+ */
+@Composable
+internal fun StartGalleryRoom(slides: List<StartSlide>, art: Dp, compact: Boolean) {
+    Column(Modifier.fillMaxWidth().alpha(0f).clearAndSetSemantics {}) {
+        Spacer(Modifier.height(art + if (compact) StartGallerySpec.artGapCompact else StartGallerySpec.artGap))
+        SlideWordsRoom(slides, own = null, textColor = Color.Transparent, secondaryColor = Color.Transparent)
+        Spacer(Modifier.height((if (compact) StartGallerySpec.dotsGapCompact else StartGallerySpec.dotsGap) + StartGallerySpec.dotTarget))
+    }
+}
+
+/**
  * Every slide's words, one over another in two rooms: every title in the
  * tallest title's, then 8, then every line in the tallest line's. So
  * nothing moves as the slides change: each title starts where the others

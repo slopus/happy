@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.slopus.happy.ui.connection.CloudSpec
+import com.slopus.happy.ui.connection.CloudWelcomeRoom
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.IntrinsicMeasurable
@@ -46,6 +47,8 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
@@ -77,8 +80,8 @@ object StartTags {
     const val TOGGLE = "start.toggle"
     const val TOGGLE_CLOUD = "start.toggle.cloud"
     const val TOGGLE_SELF_HOSTED = "start.toggle.selfHosted"
-    /** Happy Cloud's two quiet lines under Start ([CloudNotes]), their room kept on Self Hosted. */
-    const val CLOUD_NOTES = "start.cloudNotes"
+    /** Happy Cloud's quiet paragraph over the toggle ([CloudNote]), its room kept on Self Hosted. */
+    const val CLOUD_NOTE = "start.cloudNote"
     /** The faint "or" between Start and Scan QR code. */
     const val OR = "start.or"
     const val SCAN = "start.scan"
@@ -125,10 +128,12 @@ object StartSpec {
     /** Between two buttons of the group stacked with no "or" (Happy Cloud's sign-in's four). */
     val buttonGap = 12.dp
     val or = happyTextStyle(fontSize = 15, lineHeight = 20)
-    /** Happy Cloud's quiet lines (desktop's): under Start, and under the Cloud welcome's Join waitlist; 13, the ink at 72%, 8 under their button. */
+    /** Happy Cloud's quiet words (desktop's): its paragraph over the toggle, and the line 8 under the Cloud welcome's Join waitlist; 13, the ink at 72%. */
     val cloudNote = happyTextStyle(fontSize = 13, lineHeight = 18)
     const val CLOUD_NOTE_ALPHA = 0.72f
     val cloudNoteGap = 8.dp
+    /** Between Happy Cloud's paragraph and the toggle under it, clear of the toggle's Waitlist pill. */
+    val cloudNoteOverToggle = 16.dp
     val controlsPadding = 4.dp
     val control = 48.dp
     val controlIcon = 24.dp
@@ -151,17 +156,18 @@ object StartSpec {
  *   ✕ (top left)   Connect's close, a 48 target 4 in; none on first launch
  *   ⋮ (top right)  [StartMore], a 48 target 4 in
  *   slides         [StartGallery], centred between the ⋮'s row (no logotype,
- *                  Steve) and the toggle:
+ *                  Steve) and the toggle, and lifted only as far as the
+ *                  paragraph needs, 16 kept under the dots ([startPlaces]):
  *                  what Happy is ([StartSlides]), whichever way is chosen
+ *   paragraph      on Happy Cloud, its quiet paragraph ([CloudNote]), 16
+ *                  over the toggle, in the slides' column; its room kept on
+ *                  Self Hosted, so the toggle moves nothing
  *   toggle         [ConnectToggle], Self Hosted (chosen first) or Happy
  *                  Cloud with its Waitlist pill, as wide as Start, 16 over it
  *   Start          centred across, as wide as its label (at least 280):
  *                  Join the Happy Cloud waitlist or Pair my computer,
  *                  [onStart] with the way chosen
- *   lines          on Happy Cloud, its two quiet lines ([CloudNotes]), 8
- *                  under Start; their room kept on Self Hosted, so the
- *                  toggle moves nothing
- *   or             a faint "or", 12 under the lines and 12 over Scan QR code
+ *   or             a faint "or", 12 under Start and 12 over Scan QR code
  *   Scan QR code   Start's size, the secondary pill (Happy Cloud's steps'
  *                  secondary: the surface under the ink), 24 above the
  *                  bottom inset: Add's scanner ([onScan]),
@@ -201,31 +207,42 @@ fun StartScreen(
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                 .testTag(StartTags.CONTENT),
         ) {
-            val viewport = maxHeight
+            val viewport = constraints.maxHeight
             val art = StartGallerySpec.artFor(maxWidth, maxHeight)
             val compact = maxHeight < StartGallerySpec.compactHeight
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .heightIn(min = viewport),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                // The ⋮'s row, kept clear (no logotype, Steve).
-                Spacer(Modifier.height(StartSpec.controlsPadding + StartSpec.control))
-                Spacer(Modifier.height(StartGallerySpec.margin))
-                Spacer(Modifier.weight(1f))
-                StartGallery(
-                    textColor = tint,
-                    secondaryColor = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
-                    dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
-                    art = art,
-                    compact = compact,
-                    slides = StartSlides,
-                )
-                Spacer(Modifier.weight(1f))
-                Spacer(Modifier.height(StartGallerySpec.margin))
-                StartActions(way, { way = it }, connecting, { onStart(way) }, onScan, tint)
+            Layout(
+                contents = listOf(
+                    {
+                        StartGallery(
+                            textColor = tint,
+                            secondaryColor = tint.copy(alpha = StartSpec.SECONDARY_ALPHA),
+                            dotColor = if (dark) StartSpec.darkDot else StartSpec.lightDot,
+                            art = art,
+                            compact = compact,
+                            slides = StartSlides,
+                        )
+                    },
+                    { if (StartVariants.current.paragraph) CloudNote(tint, shown = way == StartWay.Cloud) },
+                    { StartActions(way, { way = it }, connecting, { onStart(way) }, onScan, tint) },
+                    // Measured, never placed: Happy Cloud's welcome's room, so these slides are never lower than its can be.
+                    { CloudWelcomeRoom(art, compact) },
+                ),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            ) { (gallery, note, group, welcome), constraints ->
+                val width = constraints.maxWidth
+                val loose = Constraints(maxWidth = width)
+                val slides = gallery.single().measure(loose)
+                val words = note.firstOrNull()?.measure(loose)
+                val actions = group.single().measure(loose)
+                val (welcomeSlides, welcomeGroup) = welcome.map { it.measure(loose).height }
+                val places = startPlaces(viewport, slides.height, words?.height ?: 0, actions.height, welcomeSlides, welcomeGroup)
+                // Centred as a column centres, so half pixels round as they did.
+                fun x(child: Int) = Alignment.CenterHorizontally.align(child, width, layoutDirection)
+                layout(width, places.height) {
+                    slides.place(x(slides.width), places.slides)
+                    words?.place(x(words.width), places.note)
+                    actions.place(x(actions.width), places.height - actions.height)
+                }
             }
             Row(modifier = Modifier.fillMaxWidth().padding(StartSpec.controlsPadding)) {
                 if (onClose != null) {
@@ -247,9 +264,44 @@ fun StartScreen(
 }
 
 /**
+ * Where the first screen's parts go, in pixels of a [viewport] tall window
+ * ([StartScreen]); Happy Cloud's welcome puts its slides at the same
+ * [StartPlaces.slides]. The slides are centred between the ⋮'s row (16
+ * kept under it) and the group ([actions] tall, 16 kept over it), as they
+ * were before the paragraph; then lifted only as far as Happy Cloud's
+ * paragraph ([note] tall, [StartSpec.cloudNoteOverToggle] over the
+ * toggle; 0 where the variant has none, [StartVariant]) needs to keep 16 under the dots, up into the ⋮'s row if they
+ * must (a small phone's: the art is centred, the ⋮ and ✕ at the edges),
+ * 16 under the window's top at most. They are never lower than Happy
+ * Cloud's welcome can have its own ([welcomeSlides] over its group,
+ * [welcomeGroup], 16 between), so its art and title are where these are
+ * when Start opens it; on a small phone they rise for that too. The group
+ * stays at the bottom, so
+ * Start never moves for the paragraph. Even so taller than the window, it
+ * all scrolls, the slides 16 under the ⋮'s row.
+ */
+internal fun Density.startPlaces(viewport: Int, slides: Int, note: Int, actions: Int, welcomeSlides: Int, welcomeGroup: Int): StartPlaces {
+    val top = (StartSpec.controlsPadding + StartSpec.control + StartGallerySpec.margin).roundToPx()
+    val margin = StartGallerySpec.margin.roundToPx()
+    val paragraph = if (note > 0) note + StartSpec.cloudNoteOverToggle.roundToPx() else 0
+    val centred = top + maxOf(0, viewport - top - slides - margin - actions) / 2
+    // The lowest the slides can be with the paragraph 16 under them.
+    val room = viewport - actions - paragraph - margin - slides
+    if (room < margin) {
+        val height = top + slides + margin + paragraph + actions
+        return StartPlaces(height = height, slides = top, note = height - actions - paragraph)
+    }
+    // The lowest the welcome can have its own; where it can't fit at all, it scrolls and these needn't follow.
+    val welcome = (viewport - welcomeGroup - margin - welcomeSlides).coerceAtLeast(margin)
+    return StartPlaces(height = viewport, slides = minOf(centred, room, welcome), note = viewport - actions - paragraph)
+}
+
+/** [startPlaces]' answer: the whole's [height], the slides' top and the paragraph's. */
+internal class StartPlaces(val height: Int, val slides: Int, val note: Int)
+
+/**
  * The first screen's group of buttons, at the bottom: the toggle, 16, Start,
- * Happy Cloud's lines' room ([CloudNotes]), then the "or" and Scan QR code
- * ([OrScan]), 24 above the bottom inset;
+ * then the "or" and Scan QR code ([OrScan]), 24 above the bottom inset;
  * as wide as Start's label, at least 280. Happy Cloud's sign-in measures
  * it, unseen ([tagged] false), to put its slides where these put the
  * first screen's.
@@ -271,57 +323,48 @@ internal fun StartActions(
         ConnectToggle(
             labels = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.cloud_title)),
             tags = if (tagged) listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD) else listOf("", ""),
-            badges = listOf(null, stringResource(R.string.start_toggle_waitlist)),
+            badges = listOf(null, stringResource(StartVariants.current.badge)),
             selected = way.ordinal,
             onSelect = { onWay(StartWay.entries[it]) },
             modifier = Modifier.tag(StartTags.TOGGLE),
         )
         Spacer(Modifier.height(ConnectToggleSpec.gap))
         RoundButton(
-            title = stringResource(if (way == StartWay.Cloud) R.string.start_cloud_action else R.string.start_computer_action),
+            title = stringResource(if (way == StartWay.Cloud) StartVariants.current.cloudAction else R.string.start_computer_action),
             onClick = onStart,
             loading = connecting,
             modifier = Modifier.tag(StartTags.CONNECT),
         )
-        CloudNotes(tint, shown = way == StartWay.Cloud, tagged = tagged)
         OrScan(tint, onScan, enabled = !connecting, tagged = tagged)
     }
 }
 
 /**
- * Under Start on Happy Cloud, its two quiet lines (desktop's): what the
- * cloud adds, a sentence each, 13 in the ink at 72%, centred, 8 under
- * Start. Their room is kept when not [shown] (Self Hosted, and the next
- * screen, [InstallDesktopScreen]), unseen and unheard, so choosing a way
- * moves nothing. They wrap at the group's width and ask for none of their
- * own, so a long line never widens the buttons.
+ * Over the toggle on Happy Cloud, its quiet paragraph (desktop's): what
+ * the cloud adds, 13 in the ink at 72%, centred, wrapping in the slides'
+ * column (24 in from each side, 440 at most). Its room is kept when not
+ * [shown] (Self Hosted), laid out from the same words, unseen and unheard,
+ * so choosing a way moves nothing.
  */
 @Composable
-internal fun CloudNotes(tint: Color, shown: Boolean, modifier: Modifier = Modifier, tagged: Boolean = true) {
-    NoIntrinsicWidth(
-        modifier
-            .then(if (tagged) Modifier.testTag(StartTags.CLOUD_NOTES) else Modifier)
+internal fun CloudNote(tint: Color, shown: Boolean, modifier: Modifier = Modifier, tagged: Boolean = true) {
+    Text(
+        text = stringResource(R.string.start_cloud_note),
+        style = StartSpec.cloudNote.copy(lineBreak = LineBreak.Paragraph),
+        color = tint.copy(alpha = StartSpec.CLOUD_NOTE_ALPHA),
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .padding(horizontal = StartGallerySpec.sidePadding)
+            .widthIn(max = StartGallerySpec.columnMaxWidth)
             .fillMaxWidth()
-            .padding(top = StartSpec.cloudNoteGap)
+            .then(if (tagged) Modifier.testTag(StartTags.CLOUD_NOTE) else Modifier)
             .then(if (shown) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}),
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            for (line in listOf(R.string.start_cloud_note_agents, R.string.start_cloud_note_team)) {
-                Text(
-                    text = stringResource(line),
-                    style = StartSpec.cloudNote,
-                    color = tint.copy(alpha = StartSpec.CLOUD_NOTE_ALPHA),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    }
+    )
 }
 
 /** Start's two labels, Happy Cloud's and Self Hosted's: a group as wide as Start is as wide as the longer. */
 @Composable
-internal fun startTitles(): List<String> = listOf(stringResource(R.string.start_cloud_action), stringResource(R.string.start_computer_action))
+internal fun startTitles(): List<String> = listOf(stringResource(StartVariants.current.cloudAction), stringResource(R.string.start_computer_action))
 
 /**
  * Takes no room and draws nothing, but asks for the width of Start with
@@ -352,35 +395,6 @@ private object WidthOnlyPolicy : MeasurePolicy {
     override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int = 0
 
     override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int = 0
-}
-
-/**
- * Lays [content] out at the width it is given but asks for none
- * (intrinsically 0 wide), so a group as wide as its widest button
- * ([IntrinsicSize.Max]) isn't widened by a line of text.
- */
-@Composable
-internal fun NoIntrinsicWidth(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Layout(content = content, modifier = modifier, measurePolicy = NoIntrinsicWidthPolicy)
-}
-
-private object NoIntrinsicWidthPolicy : MeasurePolicy {
-    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
-        val placeables = measurables.map { it.measure(constraints) }
-        val width = placeables.maxOfOrNull { it.width } ?: constraints.minWidth
-        val height = placeables.maxOfOrNull { it.height } ?: constraints.minHeight
-        return layout(width, height) { placeables.forEach { it.place(0, 0) } }
-    }
-
-    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int = 0
-
-    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int = 0
-
-    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
-        measurables.maxOfOrNull { it.minIntrinsicHeight(width) } ?: 0
-
-    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
-        measurables.maxOfOrNull { it.maxIntrinsicHeight(width) } ?: 0
 }
 
 /**
