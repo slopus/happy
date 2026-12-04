@@ -15,5 +15,5 @@
     <string name="account_unlock_failed_remove_title">要從這部手機移除此帳戶嗎？</string>
     <string name="account_unlock_failed_remove_message">儲存的登入資訊將從這部手機刪除。之後你可以用密鑰還原該帳戶。</string>
     <string name="account_unlock_failed_remove_confirm">移除</string>
-    <string name="account_menu_connect">連線</string>
+    <string name="account_menu_add">新增</string>
 </resources>

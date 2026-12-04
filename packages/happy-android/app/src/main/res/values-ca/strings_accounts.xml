@@ -15,5 +15,5 @@
     <string name="account_unlock_failed_remove_title">Vols eliminar aquest compte d\'aquest telèfon?</string>
     <string name="account_unlock_failed_remove_message">S\'esborrarà l\'inici de sessió desat d\'aquest telèfon. Pots restaurar el compte més endavant amb la clau secreta.</string>
     <string name="account_unlock_failed_remove_confirm">Elimina</string>
-    <string name="account_menu_connect">Connecta</string>
+    <string name="account_menu_add">Afegeix</string>
 </resources>

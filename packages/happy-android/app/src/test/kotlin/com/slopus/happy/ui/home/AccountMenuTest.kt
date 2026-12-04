@@ -72,8 +72,9 @@ class AccountMenuTest {
         assertEquals(listOf("agent-connection-1"), switched)
 
         rule.node(AccountMenuTags.BUTTON).performClick()
-        rule.onNodeWithText("Connect").assertExists()
-        rule.node(AccountMenuTags.CONNECT).performClick()
+        rule.onNodeWithText("Add").assertExists()
+        rule.onNodeWithText("Connect").assertDoesNotExist()
+        rule.node(AccountMenuTags.ADD).performClick()
         assertEquals(1, added)
     }
 }

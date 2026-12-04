@@ -15,5 +15,5 @@
     <string name="account_unlock_failed_remove_title">このアカウントをこの端末から削除しますか？</string>
     <string name="account_unlock_failed_remove_message">保存されたサインイン情報がこの端末から削除されます。あとでシークレットキーを使ってアカウントを復元できます。</string>
     <string name="account_unlock_failed_remove_confirm">削除</string>
-    <string name="account_menu_connect">接続</string>
+    <string name="account_menu_add">追加</string>
 </resources>

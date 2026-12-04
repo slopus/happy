@@ -266,7 +266,8 @@ win:
   (grouping is in Appearance) or "Sessions" title. Compose is a FAB at the
   bottom right of both homes (`ComposeFab`); home has no text input. One account is open at a
   time: a Happy account or an agent connection (`openAgentId`); each has
-  its own back stack. **Connect** (the account menu's one add row, and
+  its own back stack. **Connect** (the account menu's one add row, "+ Add" as iOS's, with
+  nothing of Happy Cloud's beside it (Steve), and
   Settings' accounts card's Add, `LocalConnect`) opens the first screen
   itself with a ✕ (`ConnectRoute`, as iOS's): Self Hosted or Happy Cloud,
   and Scan QR code either way. Self Hosted's Start goes to Open Happy on
@@ -1597,7 +1598,7 @@ change its wire behaviour on Android alone.
   `happy://cloud/servers` (exactly that: the scheme and host in any case,
   a query or fragment ignored, `isCloudServersLink`) is where the web join
   page sends someone who joined there: it opens Happy Cloud as the account
-  menu's Connect does, with or without
+  menu's Add does, with or without
   an account in the app (`DeepLink.CloudServers`, `openCloudServers`):
   signed in, the account's servers on a screen made then, so the list is
   loaded now and has the server just joined; signed out, the sign-in. An
