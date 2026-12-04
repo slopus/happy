@@ -117,6 +117,9 @@ enum Glyphs {
         if name == "cloud-outline", let cloud = UIImage(systemName: "cloud", withConfiguration: UIImage.SymbolConfiguration(pointSize: size * 0.75)) {
             return cloud.withRenderingMode(.alwaysTemplate)
         }
+        // A public channel's mark: the "#" desktop puts before its name,
+        // in the app's own face (no icon font has one).
+        if name == "hash" { return .hashGlyph(size: size) }
         let icon = icon(name)
         // Centred on its square, not on the pencil sticking out of it.
         if icon == .ionicons("create-outline") { return .composeIcon(size: size) }

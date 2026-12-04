@@ -35,6 +35,7 @@ struct SidebarItemDrawing: Drawing, Equatable {
             && a.row.isNew == b.row.isNew && a.row.status == b.row.status && a.row.collapsed == b.row.collapsed
             && a.row.hasHiddenSessions == b.row.hasHiddenSessions && a.row.lineChanges == b.row.lineChanges
             && a.row.targetKind == b.row.targetKind && a.row.count == b.row.count && a.row.detail == b.row.detail
+            && a.row.badge == b.row.badge
     }
 
     #if DEBUG
@@ -87,7 +88,8 @@ struct SidebarItemDrawing: Drawing, Equatable {
             Self.drawLine(line, in: box, scale: displayScale)
         }
         if let box = frame.lineChanges {
-            if let count = row.count { SidebarLineChanges.draw(count: count, in: box, scale: displayScale) }
+            if case .count = row.badge { MessagingBadge.draw(row.badge, in: box, scale: displayScale) }
+            else if let count = row.count { SidebarLineChanges.draw(count: count, in: box, scale: displayScale) }
             else { SidebarLineChanges.draw(row.lineChanges, in: box, scale: displayScale) }
         }
         if (row.kind == .space || row.kind == .session) && row.collapsed != nil, let glyph = frame.chevronGlyph {
@@ -155,7 +157,8 @@ struct SidebarItemDrawing: Drawing, Equatable {
         case .waiting:
             Self.drawGlyph(glyph("clock", size: Metrics.clockGlyph), color: UIColor(Palette.rowText), in: trailing)
         case .working, .none:
-            guard row.isNew else { return }
+            // A new row's dot, or a channel marked unread.
+            guard row.isNew || row.badge == .dot else { return }
             UIColor(Palette.rowNewDot).setFill()
             let dot = CGRect(x: trailing.midX - Metrics.newDot / 2, y: trailing.midY - Metrics.newDot / 2, width: Metrics.newDot, height: Metrics.newDot)
             UIBezierPath(ovalIn: dot).fill()

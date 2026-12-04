@@ -24,6 +24,7 @@ import UIKit
 final class AgentHomeViewController: UIViewController, ComposeHosting {
     private let context: AppContext
     private let id: String
+    var connectionID: String { id }
     private let v2: HomeViewController
     private(set) lazy var search = BarSearch(host: self, placeholder: Strings.search, fieldIdentifier: "search-field")
     /// Search and the bar at the foot, as the iPad's sidebar has them.

@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import HappyCore
 import HappyLayout
+import HappyWire
 import UIKit
 
 /// Home: one paired computer's sidebar, as desktop's classic sidebar
@@ -147,6 +148,7 @@ final class HomeViewController: UIViewController {
         }
         sidebar.preview = { [weak self] row in self?.preview(for: row) }
         sidebar.onOpenPreview = { [weak self] row in self?.open(row, animated: false) }
+        sidebar.menu = { [weak self] row in self?.messagingMenu(row) }
         sidebar.onReorder = { [weak self] move in self?.reorder(move) }
         sidebar.onArchive = { [weak self] row in self?.archive(row) }
         sidebar.onWillBeginDragging = { [weak self] in self?.listWillBeginDragging() }
@@ -736,6 +738,7 @@ final class HomeViewController: UIViewController {
         if shown is PluginsViewController { return rows.first { $0.targetKind == "plugins" }?.id }
         if shown is PipelinesViewController { return rows.first { $0.targetKind == "pipelines" }?.id }
         if shown is FeedViewController { return rows.first { $0.targetKind == "feed" }?.id }
+        if let channel = shown as? ChannelViewController { return MessagingRows.rowId(channel.channelId) }
         return nil
     }
 
@@ -758,6 +761,11 @@ final class HomeViewController: UIViewController {
             return
         }
         switch row.kind {
+        case .space where row.targetKind == MessagingRows.channelKind:
+            guard let id = row.targetId else { return }
+            show(ChannelViewController(session: session, channelId: id, title: row.label), for: row, animated: animated)
+        case .space where row.targetKind == MessagingRows.actionKind:
+            openMessagingAction(row, session: session)
         case .space where row.targetKind == "project" || row.targetKind == "workspace":
             // A folder opens nothing: its sessions are listed under it.
             break
@@ -785,6 +793,98 @@ final class HomeViewController: UIViewController {
         default:
             break
         }
+    }
+
+    private func openMessagingAction(_ row: Row, session: Session) {
+        guard let host = parent ?? navigationController?.topViewController else { return }
+        switch row.id {
+        case MessagingRows.addChannel:
+            let browse = { [weak self] in self?.show(BrowseChannelsViewController(session: session), for: row, animated: true) }
+            if session.gate.allows(.messagingChannelsCreate) {
+                let sheet = UIAlertController(title: Strings.Messaging.addChannels, message: nil, preferredStyle: .actionSheet)
+                sheet.addAction(UIAlertAction(title: Strings.Messaging.createChannel, style: .default) { [weak self] _ in
+                    self?.show(CreateChannelViewController(session: session), for: row, animated: true)
+                })
+                sheet.addAction(UIAlertAction(title: Strings.Messaging.browseChannels, style: .default) { _ in browse() })
+                presentMessagingSheet(sheet, on: host)
+            } else {
+                browse()
+            }
+        case MessagingRows.newMessage:
+            let picker = PeoplePickerViewController(session: session, title: Strings.Messaging.pickPeople, action: Strings.Messaging.start,
+                                                    maximum: 8) { _ in }
+            picker.openChannel = { ids in
+                let joined = try await session.engine.messaging.openDM(userIds: ids)
+                return ChannelViewController(session: session, channelId: joined.id)
+            }
+            show(picker, for: row, animated: true)
+        default: break
+        }
+    }
+
+    private func messagingMenu(_ row: Row) -> [[MenuItem]]? {
+        guard row.targetKind == MessagingRows.channelKind, let id = row.targetId, let session else { return nil }
+        let library = session.engine.messaging
+        let unread = row.unread
+        let mark = MenuItem(title: unread ? Strings.Messaging.markAsRead : Strings.Messaging.markAsUnread,
+                            icon: unread ? "checkmark" : "ellipse-outline") { [weak self] in
+            Task { @MainActor in
+                do {
+                    if unread, let joined = await library.current.joined(id) {
+                        await library.markRead(id, seq: joined.read.lastSeq)
+                    } else if !unread {
+                        try await library.markUnread(id, seq: nil)
+                    }
+                } catch { self?.showMessagingError(error) }
+            }
+        }
+        let notifications = MenuItem(title: Strings.Messaging.notifications, icon: "notifications-outline") { [weak self] in
+            self?.messagingNotifications(id, library: library)
+        }
+        var groups = [[mark, notifications]]
+        if row.mark == .glyph("hash") || row.mark == .glyph("lock-closed-outline") {
+            groups.append([MenuItem(title: Strings.Messaging.leave, icon: "exit-outline", destructive: true) { [weak self] in
+                Task { @MainActor in
+                    guard let self, let host = self.parent ?? self.navigationController?.topViewController,
+                          await Alerts.confirm(Strings.Messaging.leaveConfirm(row.label), Strings.Messaging.leaveBody,
+                                               confirmTitle: Strings.Messaging.leave, destructive: true, on: host) else { return }
+                    do { try await library.leave(id) }
+                    catch { self.showMessagingError(error) }
+                }
+            }])
+        }
+        return groups
+    }
+
+    private func messagingNotifications(_ id: String, library: MessagingLibrary) {
+        Task { @MainActor [weak self] in
+            guard let self, let host = parent ?? navigationController?.topViewController,
+                  let membership = await library.current.joined(id)?.membership else { return }
+            let sheet = UIAlertController(title: Strings.Messaging.notifications, message: nil, preferredStyle: .actionSheet)
+            for level in MessagingWire.Notify.allCases {
+                let action = UIAlertAction(title: Strings.Messaging.notify(level), style: .default) { [weak self] _ in
+                    Task { @MainActor in
+                        do { try await library.setNotify(id, level) }
+                        catch { self?.showMessagingError(error) }
+                    }
+                }
+                action.isEnabled = membership.notify != level
+                sheet.addAction(action)
+            }
+            presentMessagingSheet(sheet, on: host)
+        }
+    }
+
+    private func presentMessagingSheet(_ sheet: UIAlertController, on host: UIViewController) {
+        sheet.addAction(UIAlertAction(title: Strings.Common.cancel, style: .cancel))
+        sheet.popoverPresentationController?.sourceItem = host.navigationItem.rightBarButtonItem
+        sheet.popoverPresentationController?.sourceView = host.view
+        host.present(sheet, animated: true)
+    }
+
+    private func showMessagingError(_ error: any Error) {
+        guard let host = parent ?? navigationController?.topViewController else { return }
+        Alerts.show(Strings.Messaging.failed, Store.describe(error), on: host)
     }
 
     /// The screen a place's row opens: home's own rows beside the iPad's
