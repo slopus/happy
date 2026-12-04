@@ -82,18 +82,19 @@ final class MessagingLayoutTests: XCTestCase {
     }
 
     func testTheComposerRidesTheKeyboardAndTheTranscriptClearsIt() {
-        let resting = ChannelScreenLayout(size: CGSize(width: 390, height: 844), safeArea: LayoutInsets(top: 103, bottom: 34), keyboardTop: nil, composerHeight: 56)
-        XCTAssertEqual(resting.composer, CGRect(x: 8, y: 746, width: 374, height: 56))
+        let resting = ChatScreenLayout(size: CGSize(width: 390, height: 844), safeArea: LayoutInsets(top: 103, bottom: 34), keyboardTop: .greatestFiniteMagnitude) { _ in 56 }
+        XCTAssertEqual(resting.card, CGRect(x: 8, y: 746, width: 374, height: 56))
         XCTAssertEqual(resting.list, CGRect(x: 0, y: 0, width: 390, height: 844))
-        XCTAssertEqual(resting.listInsets, LayoutInsets(top: 103, bottom: 106))
-        let typing = ChannelScreenLayout(size: CGSize(width: 390, height: 844), safeArea: LayoutInsets(top: 103, bottom: 34), keyboardTop: 508, composerHeight: 56)
-        XCTAssertEqual(typing.composer, CGRect(x: 8, y: 444, width: 374, height: 56))
-        XCTAssertEqual(typing.listInsets.bottom, 408)
+        XCTAssertEqual(resting.listTop, 103)
+        XCTAssertEqual(resting.listBottom, 106)
+        let typing = ChatScreenLayout(size: CGSize(width: 390, height: 844), safeArea: LayoutInsets(top: 103, bottom: 34), keyboardTop: 508) { _ in 56 }
+        XCTAssertEqual(typing.card, CGRect(x: 8, y: 444, width: 374, height: 56))
+        XCTAssertEqual(typing.listBottom, 408)
     }
 
     func testOnAWideWindowTheComposerHoldsToTheColumn() {
-        let layout = ChannelScreenLayout(size: CGSize(width: 1000, height: 800), safeArea: LayoutInsets(top: 50, left: 0, bottom: 20, right: 0), keyboardTop: nil, composerHeight: 50, maxWidth: 700)
-        XCTAssertEqual(layout.composer, CGRect(x: 158, y: 722, width: 684, height: 50))
+        let layout = ChatScreenLayout(size: CGSize(width: 1000, height: 800), safeArea: LayoutInsets(top: 50, left: 0, bottom: 20, right: 0), keyboardTop: .greatestFiniteMagnitude, maxContentWidth: 700) { _ in 50 }
+        XCTAssertEqual(layout.card, CGRect(x: 158, y: 722, width: 684, height: 50))
     }
 
     func testPhotosShareARowAndDocumentsAndVideosTakeTheirOwnRows() {

@@ -54,7 +54,7 @@ final class AttachMenuPresenter: NSObject {
     /// The menu over `host`, once a transition `host` is in is over.
     func present(from host: UIViewController) {
         guard sheet == nil else { return }
-        let sheet = AttachSheetViewController(limit: ComposerAttachmentRules.remaining(selected: pictures.images.count), caption: composer.text())
+        let sheet = AttachSheetViewController(limit: pictures.remaining, caption: composer.text())
         let library = sheet.library
         sheet.onAction = { [weak self] action in
             guard let self else { return }
@@ -218,7 +218,7 @@ extension AttachMenuPresenter: UIDocumentPickerDelegate {
 
     /// Files' copies, pictures among them read as pictures, off the main thread.
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        let room = max(1, ComposerAttachmentRules.remaining(selected: pictures.images.count))
+        let room = max(1, pictures.remaining)
         for extra in urls.dropFirst(room) { try? FileManager.default.removeItem(at: extra) }
         let urls = Array(urls.prefix(room))
         Task { [weak self] in

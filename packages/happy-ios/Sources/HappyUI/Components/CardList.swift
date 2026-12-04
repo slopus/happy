@@ -536,19 +536,25 @@ final class CardListView: UIView {
     // MARK: Place
 
     /// Room under the bar and above the bottom; the indicator's the same.
-    func setInsets(_ insets: UIEdgeInsets) {
-        guard insets != contentInsets else { return }
+    func setInsets(_ insets: UIEdgeInsets, keyboard: ChatUltraKeyboard.Change? = nil) {
+        guard insets != contentInsets else {
+            if keyboard?.finishes == true { list.finishViewportTransition() }
+            return
+        }
         let atTop = isAtTop
+        let atFoot = (list.distanceFromBottom ?? .infinity) <= 24
         contentInsets = insets
         edge.verticalScrollIndicatorInsets = insets
-        applyInsets(keepsTop: atTop)
+        applyInsets(keepsTop: atTop, followsFoot: keyboard != nil && atFoot, keyboard: keyboard)
     }
 
-    private func applyInsets(keepsTop: Bool) {
+    private func applyInsets(keepsTop: Bool, followsFoot: Bool = false, keyboard: ChatUltraKeyboard.Change? = nil) {
         let top = contentInsets.top
         edge.contentInset = UIEdgeInsets(top: top, left: 0, bottom: contentInsets.bottom, right: 0)
         resizeList()
-        list.applyChanges(newSize: listSize, newInsets: .init(top: top, bottom: contentInsets.bottom), anchorMode: keepsTop ? .automatic : .preserveVisibleContent, compensatesInsetChange: keepsTop, transition: .none)
+        list.applyChanges(newSize: listSize, newInsets: .init(top: top, bottom: contentInsets.bottom),
+                          anchorMode: keepsTop || followsFoot ? .automatic : .preserveVisibleContent,
+                          compensatesInsetChange: keyboard?.compensates ?? (keepsTop || followsFoot), transition: keyboard?.transition ?? .none)
         mirror()
     }
 
