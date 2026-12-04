@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -134,6 +135,7 @@ final class OnboardingTeammatesViewController: CloudStageViewController, UITextF
         defer { emailField.text.isEnabled = true; secondary?.isEnabled = true; update() }
         do {
             let invite = try await session.client.invite(email: email)
+            Analytics.shared.inviteCreated(email: email != nil, owner: false, onboarding: true, connection: session.accountID)
             add(Sent(email: email, invite: invite))
             if email == nil { share(invite, from: rows.last?.join) }
             else { emailField.text.text = "" }

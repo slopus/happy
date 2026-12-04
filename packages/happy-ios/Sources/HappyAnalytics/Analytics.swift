@@ -53,6 +53,14 @@ public final class Analytics {
     public private(set) var consent = AnalyticsConsent(storage: InMemoryKeyValueStore())
     /// The agent being looked at, read as each event is made.
     public var agent: () -> Agent? = { nil }
+    /// Who an event's account is (`AnalyticsIdentity`), read as it is made.
+    var identity: (EventAccount) -> AnalyticsIdentity = { _ in .none }
+    /// The account on screen, by its id on this phone (never sent): what
+    /// tells an account switch that happened from one that didn't.
+    var shownAccount: () -> String? = { nil }
+    /// Whether the phone has an account besides the event's, read as a
+    /// sign-in is recorded: it is then adding one, not on its first.
+    var hasOtherAccounts: (EventAccount) -> Bool = { _ in false }
     /// What `app_opened` carries, read as it is made.
     public var appConfig: @MainActor @Sendable () async -> AnalyticsEvent.AppConfig = { .init() }
     public var now: () -> Date = Date.init
@@ -76,10 +84,24 @@ public final class Analytics {
     /// however long it waited behind a slow request.
     private(set) var generation = 0
     /// `conversation_created` for new work sent but not yet made, by its
-    /// conversation's id; it goes once the core says it was made.
-    var opening: [String: AnalyticsEvent] = [:]
+    /// conversation's id, with the account it was sent in; it goes once
+    /// the core says it was made.
+    var opening: [String: (event: AnalyticsEvent, origin: Origin)] = [:]
+    /// The account each piece of new work began in, by its conversation's
+    /// id, for its `task_created` or `bot_created` when it ends.
+    var starts: [String: Origin] = [:]
     static let openingLimit = 20
     var accountsBridge: AccountsBridge?
+    /// Whether the person owns each Happy Cloud server, by its connection,
+    /// as its `GET /v0/permissions` last said: `member_role`. In memory.
+    var owners: [String: Bool] = [:]
+    /// Each server's onboarding walked on this phone this launch, by its
+    /// connection: when each gate was last shown, for its duration.
+    var walks: [String: OnboardingWalk] = [:]
+    /// The surface Happy Cloud's sign-in will say, read as it was offered.
+    var cloudSurface: AnalyticsEvent.OnboardingSurface?
+    /// When each screen last sent `screen_viewed`.
+    var screensShown: [AnalyticsEvent.Screen: Date] = [:]
 
     public init() {}
 
@@ -120,10 +142,33 @@ public final class Analytics {
         start(setup, consent: consent)
     }
 
-    public func log(_ event: AnalyticsEvent) {
-        let common = common(), at = now()
+    /// `event`, as one of `account`'s: the account the action happened in,
+    /// else the one on screen.
+    public func log(_ event: AnalyticsEvent, in account: EventAccount = .shown) {
+        log(event, from: origin(account))
+    }
+
+    /// The account an action began in, and the agent then shown, read as
+    /// it begins: its event goes as theirs whatever is on screen when it
+    /// ends. Kept in memory only.
+    struct Origin {
+        fileprivate let common: [String: JSONValue]
+    }
+
+    func origin(_ account: EventAccount = .shown) -> Origin {
+        Origin(common: common(account))
+    }
+
+    /// `event`, as one of the account `origin` read.
+    func log(_ event: AnalyticsEvent, from origin: Origin) {
+        let common = origin.common, at = now()
         run { await $0.record(event, common: common, at: at) }
     }
+
+    /// Whether events are recorded now. What an event will carry later (a
+    /// walk's gates, an action's account) is kept only meanwhile, so
+    /// nothing done while analytics was off or unsettled goes after.
+    var isRecording: Bool { recording != nil }
 
     /// An error state shown to the person (`error_shown`, throttled).
     public func errorShown(_ area: AnalyticsEvent.ErrorArea, _ code: AnalyticsEvent.ErrorCode) {
@@ -233,6 +278,11 @@ public final class Analytics {
         ticker = nil
         waitingOpen = nil
         opening = [:]
+        starts = [:]
+        owners = [:]
+        walks = [:]
+        cloudSurface = nil
+        screensShown = [:]
         flagAsking?.cancel()
         flagAsking = nil
         for flag in flags { flag.store(nil) }
@@ -259,8 +309,8 @@ public final class Analytics {
         }
     }
 
-    private func common() -> [String: JSONValue] {
-        var common = fixed
+    private func common(_ account: EventAccount = .shown) -> [String: JSONValue] {
+        var common = fixed.merging(identity(account).properties) { $1 }
         let agent = agent()
         common["agent_location"] = .word(agent?.location)
         common["agent_os"] = .word(agent?.os)

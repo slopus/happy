@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -81,6 +82,11 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
         emailField.delegate = self
         emailField.addTarget(self, action: #selector(edited), for: .editingChanged)
         scroll.addSubview(emailField)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        Analytics.shared.screenViewed(.teamInvites)
     }
 
     override func viewDidLayoutSubviews() {
@@ -227,10 +233,11 @@ final class InvitesViewController: DirectoryPageViewController, UITextFieldDeleg
         // A link is answered only to this call: the sheet stays until it is.
         holdOpen(true)
         reload()
-        let client = session.client, grant = grant
+        let client = session.client, grant = grant, connection = session.accountID
         Task { @MainActor [weak self] in
             do {
                 let invite = try await client.invite(email: email, teams: grant.teams, owner: grant.owner)
+                Analytics.shared.inviteCreated(email: email != nil, owner: grant.owner, onboarding: false, connection: connection)
                 guard let self else { return }
                 if let email {
                     notice = invite.emailFailed ? .emailFailed(email, invite) : .sent(email)

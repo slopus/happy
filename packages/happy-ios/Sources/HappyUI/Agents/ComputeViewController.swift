@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -62,6 +63,11 @@ final class ComputeViewController: SettingsPageViewController {
                 }
             }
         }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        Analytics.shared.screenViewed(.computers)
     }
 
     override func viewWillAppear(_ animated: Bool) {

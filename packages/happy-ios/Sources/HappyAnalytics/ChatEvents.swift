@@ -11,21 +11,23 @@ extension Analytics {
     /// once the send is accepted. `newWork`: the conversation new work's
     /// first message makes (`NewTask.agentId`), whose `conversation_created`
     /// goes only once the computer has made it. `steering`: the agent was
-    /// still working.
+    /// still working. Both go as the account on screen now.
     public func agentSend(to agentId: String, in spaces: Snapshot, mode: AgentWire.Mode?, catalog: ModelCatalog?,
                           newWork: String?, attachments: Int, steering: Bool) -> @MainActor () -> Void {
-        let target = AnalyticsEvent.ChatTarget(agentId, in: spaces)
+        let target = AnalyticsEvent.MessageTarget(agentId, in: spaces)
         let provider = mode.flatMap { catalog?.provider($0.providerId)?.type }
         let event = AnalyticsEvent.MessageSent(
             source: newWork != nil ? .newSession : .chat, target: target, sessionClient: .happyAgent, modelFamily: mode.map { .init(model: $0.modelId) },
             modelProviderKind: mode == nil ? nil : .init(type: provider), effort: mode.flatMap { .init(rawValue: $0.effort) },
-            botSystemKey: target == .chiefOfStaff ? .chiefOfStaff : nil, hasAttachment: attachments > 0, isSteering: steering)
-        if let newWork {
+            botSystemKey: target.botSystemKey, hasAttachment: attachments > 0, isSteering: steering)
+        let origin = origin()
+        if let newWork, isRecording {
             // Kept before the send starts, so the made task can't come first.
             if opening.count >= Self.openingLimit { opening.removeAll() }
-            opening[newWork] = .conversationCreated(source: .home, modelFamily: event.modelFamily, modelProviderKind: event.modelProviderKind, effort: event.effort)
+            opening[newWork] = (.conversationCreated(source: .home, modelFamily: event.modelFamily, modelProviderKind: event.modelProviderKind,
+                                                     effort: event.effort), origin)
         }
-        return { [weak self] in self?.log(.messageSent(event)) }
+        return { [weak self] in self?.log(.messageSent(event), from: origin) }
     }
 
     /// `message_sent` for what a call said into a conversation over the

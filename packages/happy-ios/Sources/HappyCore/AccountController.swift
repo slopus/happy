@@ -1079,18 +1079,21 @@ public final class AccountController {
     /// Keeps a team server signed in to (`ServerSignInFlow`), or signs an
     /// account already there in again, and opens it.
     /// `open` false only keeps it: Happy Cloud's list joins several servers,
-    /// then opens one with `switchAccount(to:)`. Returns its id.
+    /// then opens one with `switchAccount(to:)`. Returns its id, and
+    /// whether it is new here (`added`) rather than one signed in again.
     @discardableResult
-    public func addServer(_ signedIn: ServerSignInFlow.SignedIn, open: Bool = true) async throws -> String {
+    public func addServer(_ signedIn: ServerSignInFlow.SignedIn, open: Bool = true) async throws -> (id: String, added: Bool) {
         guard !busy else { throw AccountSwitchError.operationInProgress }
         busy = true; defer { finishOperation() }
         _ = await prepareStorageDirectory()
         let name = HappyCloud.serverName(signedIn.origin.value) ?? URLComponents(string: signedIn.origin.value)?.host ?? signedIn.origin.value
+        let known = Set(agentConnections.accounts.map(\.id))
         let account = try await agentConnections.addServer(signedIn.origin, signIn: signedIn.record, access: signedIn.access, name: name, instanceId: signedIn.instanceId, select: open)
-        guard open else { return account.id }
+        let added = !known.contains(account.id)
+        guard open else { return (account.id, added) }
         isAddingAccount = false
         try await activateAgentConnection(account.id)
-        return account.id
+        return (account.id, added)
     }
 
     /// Shows or hides the paired computers. Hidden while one is open, the

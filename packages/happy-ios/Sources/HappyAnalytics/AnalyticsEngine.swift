@@ -68,6 +68,10 @@ public actor AnalyticsEngine {
 
     public func record(_ event: AnalyticsEvent, common: [String: JSONValue], at now: Date) {
         guard !paused, let installID else { return }
+        // An account with nothing of its own to send (a team server, none,
+        // an id not known yet) is the install id.
+        var common = common
+        if common["happy_identity"] == nil { common["happy_identity"] = .string(installID) }
         guard let properties = AnalyticsSchema.admit(event.name, event.properties, common: common) else { return }
         // Whole seconds only.
         let at = Date(timeIntervalSince1970: now.timeIntervalSince1970.rounded(.down))

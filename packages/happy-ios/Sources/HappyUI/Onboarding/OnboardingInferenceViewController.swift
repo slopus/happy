@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyIcons
 import HappyLayout
@@ -157,8 +158,9 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     /// That provider's sheet, alone: no chooser first.
     func open(_ provider: ProviderRow.Provider) {
         guard let row = providerRows.first(where: { $0.provider == provider }), presentedViewController == nil else { return }
-        let sheet = OnboardingProviderSheetViewController(client: session.client, row: row, destinations: CloudProvider.destinations(session.gate), server: handle) { [weak self] in
+        let sheet = OnboardingProviderSheetViewController(client: session.client, row: row, destinations: CloudProvider.destinations(session.gate), server: handle) { [weak self] vendor in
             guard let self else { return }
+            Analytics.shared.inferenceConnected(vendor: vendor, connection: session.accountID)
             load()
             Task { @MainActor in await self.refresh() }
         }

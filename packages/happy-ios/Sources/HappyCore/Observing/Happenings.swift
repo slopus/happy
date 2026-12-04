@@ -55,8 +55,11 @@ public enum Happening: Sendable, Equatable {
     /// A message went into a Happy CLI session's outbox.
     case relayMessageQueued(source: OutgoingMessage.Source, attachments: Int)
     /// New work a first message makes on a Happy Agent; `agentId` is its
-    /// conversation as the phone named it (`NewTask.agentId`).
-    case newWorkMade(NewTask.Kind, agentId: String, Outcome)
+    /// conversation as the phone named it (`NewTask.agentId`); `byVoice`
+    /// when a call started it, not compose.
+    case newWorkMade(NewTask.Kind, agentId: String, byVoice: Bool, Outcome)
+    /// That new work began to be made (each try), before it is made.
+    case newWorkStarted(agentId: String)
     /// A start from a composer: a session, a bot or a task.
     case sessionStartEnded(Start, Outcome)
     /// A paired computer's connection, by its id (never sent): down while

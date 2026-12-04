@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -237,6 +238,11 @@ final class FeedViewController: UIViewController {
         // Lit while it hides anything, as a toggled bar button is.
         filterItem.isSelected = filter != .all
         filterItem.accessibilityValue = Strings.Feed.words.name(filter)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        Analytics.shared.screenViewed(.activity)
     }
 
     override func viewWillAppear(_ animated: Bool) {

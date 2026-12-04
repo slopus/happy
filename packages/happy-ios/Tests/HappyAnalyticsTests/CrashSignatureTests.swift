@@ -102,5 +102,6 @@ final class CrashSignatureTests: XCTestCase {
     private static let common: [String: JSONValue] = [
         "client": .string("ios"), "app_version": .string("2026.11.1"), "flavor": .string("standard"), "os": .string("ios"),
         "os_version": .string("26.1"), "device_class": .string("phone"), "agent_location": .null, "agent_os": .null, "happy_agent_version": .null,
+        "happy_identity": .string("0f8e4c2a-1b3d-4e5f-8a9b-0c1d2e3f4a5b"), "account_kind": .string("none"), "connection_hash": .null, "member_role": .null,
     ]
 }

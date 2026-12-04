@@ -84,6 +84,8 @@ final class AnalyticsTests: XCTestCase {
             "client": .string("ios"), "app_version": .string("2.0.0"), "flavor": .string("standard"), "os": .string("ios"),
             "os_version": .string("26.1"), "device_class": .string("phone"), "agent_location": .string("remote"),
             "agent_os": .string("mac"), "happy_agent_version": .string("0.14.2"),
+            "happy_identity": events.first?["properties"]?["distinct_id"] ?? .null, "account_kind": .string("none"),
+            "connection_hash": .null, "member_role": .null,
         ])
     }
 
@@ -396,7 +398,6 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(AnalyticsEvent.ErrorCode(status: 503), .serverError)
         XCTAssertEqual(AnalyticsEvent.PairingErrorCode(PairingError.turnedOff), .disabled)
         XCTAssertEqual(AnalyticsEvent.PairingErrorCode(URLError(.timedOut)), .unknown)
-        XCTAssertEqual(AnalyticsEvent.Bucket123(7), .threeOrMore)
     }
 
     func testAShownErrorIsReadByItsTypeAndStatusAlone() async {
@@ -479,19 +480,19 @@ final class AnalyticsTests: XCTestCase {
         let opened = AnalyticsEvent.conversationCreated(source: .home, modelFamily: .claudeOpus, modelProviderKind: .claude, effort: .high)
         XCTAssertEqual(Analytics.started(launch(), .made), [opened])
         XCTAssertEqual(Analytics.started(launch(), .failure(URLError(.timedOut))), [], "a conversation that never started")
-        XCTAssertEqual(Analytics.started(launch(target: .task(name: "Secret")), .refused), [.taskCreated(result: .failed, errorCode: .refused)])
+        XCTAssertEqual(Analytics.started(launch(target: .task(name: "Secret")), .refused), [.taskCreated(source: .home, result: .failed, errorCode: .refused)])
         XCTAssertEqual(Analytics.started(launch(bot: .init(name: "Ada")), .failure(URLError(.notConnectedToInternet))),
                        [.botCreated(source: .home, result: .failed, errorCode: .offline)])
         XCTAssertEqual(Analytics.started(launch(target: .bot(name: "Ada")), .made), [.botCreated(source: .home, result: .ok, errorCode: nil), opened])
         XCTAssertEqual(Analytics.started(launch(model: "opus"), .made).last?.properties["model_family"], .string("other"),
                        "a Happy CLI model key is no family")
-        XCTAssertEqual(AnalyticsEvent.taskCreated(result: .failed, errorCode: nil).properties["error_code"], .string("unknown"))
-        XCTAssertNil(AnalyticsEvent.taskCreated(result: .ok, errorCode: nil).properties["error_code"])
+        XCTAssertEqual(AnalyticsEvent.taskCreated(source: .home, result: .failed, errorCode: nil).properties["error_code"], .string("unknown"))
+        XCTAssertNil(AnalyticsEvent.taskCreated(source: .home, result: .ok, errorCode: nil).properties["error_code"])
 
         let http = http()
         let analytics = started(http)
         analytics.receive(.relayMessageQueued(source: .voice, attachments: 2))
-        analytics.receive(.newWorkMade(.task, agentId: "t", .made))
+        analytics.receive(.newWorkMade(.task, agentId: "t", byVoice: true, .made))
         analytics.receive(.errorShown(.attachmentUpload, .offline))
         analytics.receive(.callChanged(from: .active(.listening, muted: false, since: 0), to: .idle, at: 40))
         let events = try await sent(analytics, http)
@@ -500,6 +501,7 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(events[0]["properties"]?["session_client"], .string("cli"))
         XCTAssertEqual(events[0]["properties"]?["has_attachment"], .bool(true))
         XCTAssertEqual(events[0]["properties"]?["is_steering"], .bool(false))
+        XCTAssertEqual(events[1]["properties"]?["source"], .string("voice"))
         XCTAssertEqual(events[2]["properties"]?["area"], .string("attachment_upload"))
         XCTAssertEqual(events[2]["properties"]?["code"], .string("offline"))
     }
@@ -520,10 +522,10 @@ final class AnalyticsTests: XCTestCase {
         _ = analytics.agentSend(to: "bot", in: spaces, mode: mode, catalog: catalog, newWork: nil, attachments: 0, steering: false)
         analytics.agentSend(to: "bot", in: spaces, mode: mode, catalog: catalog, newWork: nil, attachments: 0, steering: true)()
         analytics.agentSend(to: "new", in: spaces, mode: mode, catalog: catalog, newWork: "new", attachments: 1, steering: false)()
-        analytics.receive(.newWorkMade(.task, agentId: "new", .failure(URLError(.notConnectedToInternet))))
-        analytics.receive(.newWorkMade(.task, agentId: "other", .made))
-        analytics.receive(.newWorkMade(.task, agentId: "new", .made))
-        analytics.receive(.newWorkMade(.task, agentId: "new", .made))
+        analytics.receive(.newWorkMade(.task, agentId: "new", byVoice: false, .failure(URLError(.notConnectedToInternet))))
+        analytics.receive(.newWorkMade(.task, agentId: "other", byVoice: false, .made))
+        analytics.receive(.newWorkMade(.task, agentId: "new", byVoice: false, .made))
+        analytics.receive(.newWorkMade(.task, agentId: "new", byVoice: false, .made))
         let events = try await sent(analytics, http)
         XCTAssertEqual(events.map { $0["event"]?.stringValue },
                        ["message_sent", "message_sent", "task_created", "task_created", "task_created", "conversation_created", "task_created"])
@@ -532,6 +534,7 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(events[1]["properties"]?["source"], .string("new_session"))
         XCTAssertEqual(events[1]["properties"]?["has_attachment"], .bool(true))
         XCTAssertEqual(events[2]["properties"]?["result"], .string("failed"))
+        XCTAssertEqual(events[2]["properties"]?["source"], .string("home"))
         XCTAssertEqual(events[5]["properties"]?["model_family"], .string("claude_opus"))
         XCTAssertEqual(events[5]["properties"]?["model_provider_kind"], .string("claude"))
     }
@@ -573,7 +576,8 @@ final class AnalyticsTests: XCTestCase {
         let admitted = try XCTUnwrap(AnalyticsSchema.admit(event.name, event.properties, common: [
             "client": .string("ios"), "app_version": .string("2.0.0"), "flavor": .string("standard"), "os": .string("ios"),
             "os_version": .string("26.1"), "device_class": .string("phone"), "agent_location": .null, "agent_os": .null,
-            "happy_agent_version": .null,
+            "happy_agent_version": .null, "happy_identity": .string("0f8e4c2a-1b3d-4e5f-8a9b-0c1d2e3f4a5b"), "account_kind": .string("none"),
+            "connection_hash": .null, "member_role": .null,
         ]))
         XCTAssertEqual(admitted["source"], .string("voice"))
         XCTAssertEqual(admitted["session_client"], .string("happy_agent"))

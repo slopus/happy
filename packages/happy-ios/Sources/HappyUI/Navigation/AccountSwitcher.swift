@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -52,7 +53,11 @@ final class AccountSwitcher: NSObject {
     /// The last change VoiceOver was told of, and the one on its way.
     private var announced: LinkState = .online
     private var announcement: DispatchWorkItem?
-    private lazy var menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.menuElements() ?? []) }])
+    /// Built each time it opens, which is when it says it was viewed.
+    private lazy var menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
+        Analytics.shared.accountSwitcherOpened()
+        done(self?.menuElements() ?? [])
+    }])
 
     init(context: AppContext, controller: UIViewController) {
         self.context = context
@@ -293,7 +298,9 @@ final class AccountSwitcher: NSObject {
             defer { switching = false }
             do {
                 // The coordinator puts the other account's home in place.
+                let switched = Analytics.shared.accountSwitch()
                 try await context.account.switchAccount(to: account.id)
+                switched()
             } catch {
                 guard let controller else { return }
                 Alerts.show(Strings.Common.error, Strings.AccountSwitcher.switchFailed, on: controller)

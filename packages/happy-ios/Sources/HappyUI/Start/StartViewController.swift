@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -148,6 +149,7 @@ final class StartViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if onClose != nil { Analytics.shared.screenViewed(.accountAdd) }
         gallery.isRunning = true
         // Happy Cloud's sign-in opens on the liquid metal cloud.
         LiquidMetalView.prepare()
@@ -234,6 +236,7 @@ final class StartViewController: UIViewController {
     /// The chosen way's next step: Happy Cloud's sign-in, or getting Happy
     /// for the computer, then its code.
     private func next() {
+        Analytics.shared.onboardingWayChosen(cloud: way == .cloud)
         let next: UIViewController = way == .cloud ? CloudScreens.first(context: context) : InstallDesktopViewController(context: context)
         navigationController?.pushViewController(next, animated: true)
     }

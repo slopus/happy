@@ -1,0 +1,78 @@
+import Foundation
+import HappyCore
+
+// `screen_viewed` and `account_switched`. A screen calls these from its
+// `viewDidAppear`, so a screen is counted as it arrives on top, never as
+// it redraws, and not on a return from the background.
+
+extension Analytics {
+    /// The same screen again within this long is the same arrival.
+    static let screenRepeat: TimeInterval = 5
+
+    /// One of the catalog's screens came on top.
+    public func screenViewed(_ screen: AnalyticsEvent.Screen) {
+        viewed(.screenViewed(screen))
+    }
+
+    /// A Happy Agent conversation came on top: the Chief of Staff's,
+    /// another bot's, or work's (a task).
+    public func conversationViewed(_ agentId: String, in snapshot: Snapshot) {
+        let kind: AnalyticsEvent.ConversationKind = switch AnalyticsEvent.MessageTarget(agentId, in: snapshot) {
+        case .chiefOfStaff: .chiefOfStaff
+        case .bot: .bot
+        case .session: .task
+        }
+        viewed(.screenViewed(.conversation, conversationKind: kind))
+    }
+
+    /// The account switcher's menu opened: each time, as it is no screen
+    /// one stays on.
+    public func accountSwitcherOpened() {
+        log(.screenViewed(.accountSwitcher))
+    }
+
+    /// A Happy CLI session came on top.
+    public func sessionViewed() {
+        viewed(.screenViewed(.conversation, conversationKind: .session))
+    }
+
+    /// An artifact came on top, by its type as the computer names it.
+    public func artifactViewed(type: String) {
+        viewed(.screenViewed(.artifact, artifactType: .init(type: type)))
+    }
+
+    private func viewed(_ event: AnalyticsEvent) {
+        guard isRecording, case .screenViewed(let screen, _, _) = event else { return }
+        let at = now()
+        if let last = screensShown[screen], at.timeIntervalSince(last) < Self.screenRepeat, at >= last { return }
+        screensShown[screen] = at
+        log(event)
+    }
+
+    /// The person chose an account to open: call the result once it is
+    /// open. It goes, as the account switched to, only when the account on
+    /// screen did change.
+    public func accountSwitch() -> @MainActor () -> Void {
+        let from = identity(.shown).kind, before = shownAccount()
+        return { [weak self] in
+            guard let self, shownAccount() != before else { return }
+            log(.accountSwitched(from: from, to: identity(.shown).kind))
+        }
+    }
+}
+
+extension AnalyticsEvent.ArtifactType {
+    /// An artifact's type as the computer names it; nil for one the catalog
+    /// doesn't list (a todo list, a calendar).
+    init?(type: String) {
+        switch type {
+        case "markdown": self = .markdown
+        case "html": self = .html
+        case "gen_ui": self = .genUI
+        case "image", "image_series": self = .image
+        case "video": self = .video
+        case "rich_document", "document": self = .document
+        default: return nil
+        }
+    }
+}

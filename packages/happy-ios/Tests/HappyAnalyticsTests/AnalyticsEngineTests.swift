@@ -12,7 +12,7 @@ final class AnalyticsEngineTests: XCTestCase {
     private let common: [String: JSONValue] = [
         "client": .string("ios"), "app_version": .string("2.0.0"), "flavor": .string("standard"), "os": .string("ios"),
         "os_version": .string("26.1"), "device_class": .string("phone"), "agent_location": .null, "agent_os": .null,
-        "happy_agent_version": .null,
+        "happy_agent_version": .null, "account_kind": .string("none"), "connection_hash": .null, "member_role": .null,
     ]
     private let start = Date(timeIntervalSince1970: 1_762_344_000) // 2025-11-05 12:00 UTC
 
@@ -57,6 +57,7 @@ final class AnalyticsEngineTests: XCTestCase {
         XCTAssertNotNil(UUID(uuidString: distinct))
         XCTAssertNotNil(UUID(uuidString: insert))
         XCTAssertNotEqual(distinct, insert)
+        XCTAssertEqual(properties.removeValue(forKey: "happy_identity")?.stringValue, distinct, "no account: the install id")
         XCTAssertEqual(properties, common.merging([
             "kind": .string("usage_limit"), "provider_kind": .string("claude"), "is_pool": .bool(false),
             "target": .string("session"), "session_client": .string("happy_agent"),
@@ -92,7 +93,7 @@ final class AnalyticsEngineTests: XCTestCase {
     func testAnUnknownPropertyIsDroppedAndAValueOutsideTheCatalogDropsTheEvent() {
         XCTAssertEqual(AnalyticsSchema.admit("paywall_presented", ["product": .string("pro"), "path": .string("/Users/kirill")], common: common)?["path"], nil)
         XCTAssertNil(AnalyticsSchema.admit("paywall_presented", ["product": .string("Kirill's Mac")], common: common))
-        XCTAssertNil(AnalyticsSchema.admit("onboarding_completed", [:], common: common), "desktop's alone now")
+        XCTAssertNil(AnalyticsSchema.admit("onboarding_assistant_status", [:], common: common), "desktop's alone")
         XCTAssertNil(AnalyticsSchema.admit("account_created", [:], common: common), "dropped in v5")
         XCTAssertNil(AnalyticsSchema.admit("team_server_signed_in", [:], common: common.merging(["os_version": .string("26.1.2")]) { _, new in new }), "major.minor only")
         XCTAssertNil(AnalyticsSchema.admit("team_server_signed_in", [:], common: common.merging(["app_version": .string("2.0.0-beta")]) { _, new in new }), "numbers only")

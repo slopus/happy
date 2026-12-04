@@ -52,15 +52,7 @@ extension Analytics {
     /// A restore that failed: by QR code, or by the secret key typed in
     /// (`secretKey`), which a refusal means was wrong.
     public func accountRestoreFailed(_ error: Error, secretKey: Bool) {
-        log(.signInFailed(method: .relayRestore, errorCode: error is URLError ? .unreachable : secretKey ? .invalidToken : .unknown))
-    }
-
-    public func teamServerSignedIn() {
-        log(.teamServerSignedIn)
-    }
-
-    public func teamServerSignInFailed(_ error: Error) {
-        log(.signInFailed(method: .teamServer, errorCode: .init(error)))
+        log(.signInFailed(method: .relayRestore, errorCode: error is URLError ? .unreachable : secretKey ? .invalidToken : .unknown), in: .flow(.happyRelay))
     }
 
     // MARK: Paying

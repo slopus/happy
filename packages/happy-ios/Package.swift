@@ -95,7 +95,7 @@ let package = Package(
             // HappyCore never imports it. Deleting this target and the
             // facade's call sites in HappyUI and HappyApp removes it all.
             name: "HappyAnalytics",
-            dependencies: ["HappyCore", "HappyWire", "HappyStore"]
+            dependencies: ["HappyCore", "HappyCrypto", "HappyWire", "HappyStore"]
         ),
         .target(
             // Foundation only, no UIKit: sizes in, frames out.
