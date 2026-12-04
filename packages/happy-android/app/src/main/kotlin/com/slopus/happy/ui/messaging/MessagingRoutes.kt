@@ -39,6 +39,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -83,6 +84,7 @@ fun Resources.messagingRefusalText(refusal: MessagingRefusal): String = when (re
     MessagingRefusal.NotFound -> getString(R.string.messaging_error_missing)
     is MessagingRefusal.Conflict -> if (refusal.code?.contains("name") == true) getString(R.string.messaging_channel_name_taken) else refusal.said ?: getString(R.string.messaging_error_failed)
     is MessagingRefusal.Said -> refusal.text
+    is MessagingRefusal.FileTooLarge -> getString(R.string.messaging_attachment_too_large, refusal.maxBytes / (1024 * 1024))
     MessagingRefusal.Failed -> getString(R.string.messaging_error_failed)
 }
 
@@ -220,6 +222,12 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     val resources = LocalResources.current
     val feed = holder.feed
     val work = holder.work
+    val draft = remember(source, route.channelId) { source.attachmentDraft(route.channelId) }
+    val draftFlow = remember(draft) { draft?.items ?: flowOf(emptyList()) }
+    val draftFiles by draftFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val onAttachmentError: (Int) -> Unit = { work.notice = resources.getString(it) }
+    val pickers = if (draft != null) rememberMessagingPickers(draft, onAttachmentError) else null
+    val media = remember(source, route.channelId) { source.files?.let { MessagingMediaAccess(it, route.channelId, session.connectionId) } }
     // Left, archived or removed elsewhere while open: the page goes.
     val list by source.list.collectAsStateWithLifecycle()
     val listed = list[route.channelId] != null
@@ -232,7 +240,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         ChannelScreenActions(
             onBack = { nav.popBackStack() },
             onDetails = { nav.navigate(ChannelSettingsRoute(route.connectionId, route.channelId)) },
-            onSend = feed::send,
+            onSend = { text, mentions -> feed.send(text, mentions) },
             onEdit = { message, text, mentions -> work.run(resources) { feed.edit(message, text, mentions) } },
             onDelete = { message -> work.run(resources) { feed.delete(message) } },
             onMarkUnread = { message -> work.run(resources) { feed.markUnread(message) } },
@@ -244,7 +252,19 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
             onNoticeClosed = { work.notice = null },
         )
     }
-    ChannelScreen(view, me(session), people(session), actions, notice = work.notice)
+    ChannelScreen(
+        view, me(session), people(session), actions, notice = work.notice,
+        draftFiles = draftFiles, pickers = pickers, media = media,
+        onRemoveAttachment = { draft?.remove(it) }, onRetryAttachment = { draft?.retry(it) },
+        onSendAttached = { text, mentions ->
+            val files = draft?.takeReady()
+            if (files.isNullOrEmpty()) false else {
+                feed.send(text, mentions, files)
+                true
+            }
+        },
+        onAttachmentError = onAttachmentError,
+    )
 }
 
 @Composable

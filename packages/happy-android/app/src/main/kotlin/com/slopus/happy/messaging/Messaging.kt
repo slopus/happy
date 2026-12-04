@@ -191,6 +191,7 @@ data class ChannelMessage(
     val editedAt: Long? = null,
     val deletedAt: Long? = null,
     val version: String? = null,
+    val attachments: List<MessagingFile> = emptyList(),
 ) {
     companion object {
         fun parse(value: JsonElement?): ChannelMessage? {
@@ -207,6 +208,7 @@ data class ChannelMessage(
                 editedAt = o["editedAt"].long,
                 deletedAt = o["deletedAt"].long,
                 version = versionOf(o["version"]),
+                attachments = o["attachments"].arr.orEmpty().mapNotNull(MessagingFile::parse).take(MAX_MESSAGING_FILES),
             )
         }
     }

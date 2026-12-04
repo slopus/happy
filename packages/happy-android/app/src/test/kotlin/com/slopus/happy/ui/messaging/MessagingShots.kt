@@ -15,6 +15,9 @@ import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.Wire
 import com.slopus.happy.messaging.ChannelMember
 import com.slopus.happy.messaging.ChannelRole
+import com.slopus.happy.messaging.MessagingDraftFile
+import com.slopus.happy.messaging.MessagingFile
+import com.slopus.happy.messaging.MessagingFileKind
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.connection.AgentHomeActions
 import com.slopus.happy.ui.connection.AgentHomeLayoutTest
@@ -81,6 +84,20 @@ class MessagingShots {
 
     @Test fun channelLight() { show(content = channel); save("channel-light") }
     @Test fun channelDark() { show(dark = true, content = channel); save("channel-dark") }
+
+    @Test fun channelAttachments() {
+        val photo = MessagingFile("sha256:abc", "Sketch.jpg", "image/jpeg", 34_000, MessagingFileKind.Photo, width = 700, height = 520)
+        val video = MessagingFile("sha256:def", "Walkthrough.mp4", "video/mp4", 3_200_000, MessagingFileKind.Video, width = 640, height = 360, durationMs = 29_000)
+        val doc = MessagingFile("sha256:ghi", "Release notes.pdf", "application/pdf", 104_000, MessagingFileKind.Document, pages = 8)
+        val view = MessagingFixtures.general.let { original ->
+            original.copy(messages = listOf(original.messages.last().copy(text = "Here are the release files.", attachments = listOf(photo, photo.copy(name = "Board.jpg"), video, doc))), pending = emptyList(), dividerSeq = null)
+        }
+        show {
+            ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(),
+                draftFiles = listOf(MessagingDraftFile("draft", "Review notes.pdf", fraction = .48f)), pickers = MessagingPickers({}, {}, {}))
+        }
+        save("channel-attachments")
+    }
 
     @Test fun channelMentionPicker() {
         show(content = channel)

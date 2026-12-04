@@ -1,6 +1,8 @@
 package com.slopus.happy.ui.messaging
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
@@ -21,6 +23,9 @@ import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.Wire
 import com.slopus.happy.messaging.ChannelNames
 import com.slopus.happy.messaging.MessagingList
+import com.slopus.happy.messaging.MessagingDraftFile
+import com.slopus.happy.messaging.MessagingFile
+import com.slopus.happy.messaging.MessagingFileKind
 import com.slopus.happy.messaging.NotifyLevel
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.assertDp
@@ -187,6 +192,42 @@ class MessagingLayoutTest {
         rule.node(ChannelTags.mention("u-grace")).performClick()
         rule.node(ChannelTags.SEND).performClick()
         assertEquals(listOf("Thanks @Grace Hopper" to listOf("u-grace")), sent)
+    }
+
+    @Test
+    fun attachmentOnlySendWaitsForTheUpload() {
+        val file = MessagingFile("sha256:pdf", "Release notes.pdf", "application/pdf", 4096, MessagingFileKind.Document, pages = 3)
+        val draft = mutableStateOf(listOf(MessagingDraftFile("one", file.name, fraction = .25f)))
+        val attached = mutableListOf<String>()
+        rule.setHappyContent {
+            ChannelScreen(MessagingFixtures.general, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(),
+                draftFiles = draft.value, pickers = MessagingPickers({}, {}, {}),
+                onSendAttached = { text, _ -> attached += text; true })
+        }
+        rule.node("channel.attach").assertExists()
+        rule.node("channel.upload.one").assertExists()
+        rule.node(ChannelTags.SEND).assertIsNotEnabled()
+        rule.runOnIdle { draft.value = listOf(MessagingDraftFile("one", file.name, uploaded = file)) }
+        rule.node(ChannelTags.SEND).performClick()
+        assertEquals(listOf(""), attached)
+    }
+
+    @Test
+    fun photoGridUsesServerDimensionsAndDocumentShowsSizeAndPages() {
+        val photo = MessagingFile("sha256:photo", "photo.jpg", "image/jpeg", 12_345, MessagingFileKind.Photo, width = 800, height = 400)
+        val doc = MessagingFile("sha256:pdf", "Release notes.pdf", "application/pdf", 4096, MessagingFileKind.Document, pages = 3)
+        val video = MessagingFile("sha256:video", "Demo.mp4", "video/mp4", 2_000_000, MessagingFileKind.Video, width = 960, height = 540, durationMs = 17_000)
+        rule.setHappyContent { MessagingAttachments("attachment-message", listOf(photo, photo.copy(name = "second.jpg"), video, doc), null) {} }
+        val photos = rule.onAllNodesWithTag("channel.media.photo", useUnmergedTree = true)
+        photos.assertCountEquals(2)
+        val first = photos[0].bounds
+        val second = photos[1].bounds
+        assertDp("photo reserves its 2:1 shape", first.width / 2, first.height)
+        assertDp("photo grid gap", 4, second.left - first.right)
+        rule.node("channel.media.video").assertExists()
+        assertTrue("document is at least 56 dp high", rule.node("channel.document").bounds.height >= 56 - com.slopus.happy.ui.TOLERANCE)
+        rule.onNodeWithText("Release notes.pdf", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("3 pages", substring = true, useUnmergedTree = true).assertExists()
     }
 
     @Test

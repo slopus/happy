@@ -499,6 +499,7 @@ class AgentSession internal constructor(
                 com.slopus.happy.messaging.ClusterMessaging(client), events, scope, me = { catalogState.value.userId },
                 kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.messaging.MessagingSource.RESOURCE) } },
                 keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.messaging.MessagingSource.RESOURCE, value) } },
+                fileClient = client,
             )
         } else {
             null
@@ -1118,6 +1119,7 @@ class AgentSession internal constructor(
         chatStarting.value = false
         // Open documents keep what they hold and say goodbye, briefly: a lost link must not hold the close up.
         withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.withTimeoutOrNull(2_000) { documents.stop() } }
+        messaging?.clearAttachmentDrafts()
         scope.cancel()
         withContext(kotlinx.coroutines.NonCancellable) {
             media?.stop()

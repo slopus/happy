@@ -24,6 +24,7 @@ sealed interface MessagingRefusal {
     data class Conflict(val code: String?, val said: String?) : MessagingRefusal
     /** The server's own sentence for a 4xx, shown as it came. */
     data class Said(val text: String) : MessagingRefusal
+    data class FileTooLarge(val maxBytes: Long) : MessagingRefusal
     data object Failed : MessagingRefusal
 }
 
@@ -59,7 +60,7 @@ interface MessagingBackend {
     /** The DM of the reader and [userIds], found or made. */
     suspend fun openDm(userIds: List<String>): JoinedChannel
     suspend fun messages(channelId: String, beforeSeq: Long? = null, afterSeq: Long? = null, limit: Int = PAGE): MessagePage
-    suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String): ChannelMessage
+    suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile> = emptyList()): ChannelMessage
     suspend fun edit(channelId: String, messageId: String, text: String, mentions: List<String>, version: String?, mutationId: String): ChannelMessage
     suspend fun delete(channelId: String, messageId: String, version: String?): ChannelMessage
     suspend fun read(channelId: String, seq: Long): ReadState
@@ -167,12 +168,16 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
         )
     }
 
-    override suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String): ChannelMessage = refusals {
+    override suspend fun send(channelId: String, id: String, text: String, mentions: List<String>, mutationId: String, attachments: List<MessagingFile>): ChannelMessage = refusals {
         val body = buildJsonObject {
             put("id", id)
             put("text", text)
             put("mentions", JsonArray(mentions.map(::JsonPrimitive)))
             put("mutationId", mutationId)
+            if (attachments.isNotEmpty()) put("attachments", JsonArray(attachments.map { file -> buildJsonObject {
+                put("digest", file.digest)
+                put("name", file.name)
+            } }))
         }
         message(client.decode<JsonObject>("POST", "${channelPath(channelId)}/messages", body))
     }

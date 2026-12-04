@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -56,7 +57,22 @@ class MessagingSource(
     internal val me: () -> String?,
     kept: suspend () -> JsonObject? = { null },
     private val keep: suspend (JsonObject) -> Unit = {},
+    fileClient: AgentClient? = null,
 ) {
+    internal val files = fileClient?.let(::MessagingFiles)
+    private val attachmentDrafts = HashMap<String, MessagingAttachmentDraft>()
+    private val uploadPermits = Semaphore(2)
+
+    @Synchronized
+    internal fun attachmentDraft(channelId: String): MessagingAttachmentDraft? = files?.let { service ->
+        attachmentDrafts.getOrPut(channelId) { MessagingAttachmentDraft(channelId, service.uploads, scope, uploadPermits) }
+    }
+
+    @Synchronized
+    internal fun clearAttachmentDrafts() {
+        attachmentDrafts.values.forEach { it.clear() }
+        attachmentDrafts.clear()
+    }
     private val state = MutableStateFlow(MessagingList())
     val list: StateFlow<MessagingList> = state.asStateFlow()
 
