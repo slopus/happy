@@ -205,13 +205,19 @@ public struct AgentInputAttachmentPreview: Equatable, Sendable {
     public var mimeType: String?
     /// Still being read: `fileURL` is its thumbnail, under a turning ring.
     public var preparing: Bool
+    /// A staged file that is now in the outbox, still shown while uploading.
+    public var uploadProgress: Double?
+    public var canRemove: Bool
 
-    public init(id: String, fileURL: URL, name: String? = nil, mimeType: String? = nil, preparing: Bool = false) {
+    public init(id: String, fileURL: URL, name: String? = nil, mimeType: String? = nil, preparing: Bool = false,
+                uploadProgress: Double? = nil, canRemove: Bool = true) {
         self.id = id
         self.fileURL = fileURL
         self.name = name
         self.mimeType = mimeType
         self.preparing = preparing
+        self.uploadProgress = uploadProgress
+        self.canRemove = canRemove
     }
 }
 
@@ -2260,7 +2266,7 @@ final class AttachmentStripView: UIScrollView {
         for attachment in attachments {
             if let view = existing[attachment.id], view.attachment == attachment {
                 next.append(view)
-            } else if let view = existing[attachment.id], view.attachment.preparing {
+            } else if let view = existing[attachment.id], view.attachment.preparing || attachment.uploadProgress != nil {
                 // Read: the picture takes its thumbnail's place, where it is.
                 view.attachment = attachment
                 next.append(view)
@@ -2378,15 +2384,21 @@ final class AttachmentThumbnailView: UIView {
     }
 
     private func applyPreparing() {
-        if attachment.preparing {
+        removeButton.isHidden = !attachment.canRemove
+        if attachment.preparing || attachment.uploadProgress != nil {
             let ring = progress ?? MediaRingView()
             if progress == nil {
                 progress = ring
                 insertSubview(ring, belowSubview: self.ring)
                 setNeedsLayout()
             }
-            ring.set(.waiting, animated: false)
-            accessibilityValue = Strings.SessionDetail.loading
+            if let fraction = attachment.uploadProgress {
+                ring.set(fraction >= 1 ? .done : fraction > 0 ? .progress(fraction) : .waiting, animated: true)
+                accessibilityValue = "\(Int(fraction * 100))%"
+            } else {
+                ring.set(.waiting, animated: false)
+                accessibilityValue = Strings.SessionDetail.loading
+            }
         } else if let ring = progress {
             progress = nil
             accessibilityValue = nil
@@ -2437,7 +2449,7 @@ final class AttachmentThumbnailView: UIView {
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        super.point(inside: point, with: event) || removeButton.frame.insetBy(dx: -4, dy: -4).contains(point)
+        super.point(inside: point, with: event) || (attachment.canRemove && removeButton.frame.insetBy(dx: -4, dy: -4).contains(point))
     }
 
     @objc private func removeTapped() {

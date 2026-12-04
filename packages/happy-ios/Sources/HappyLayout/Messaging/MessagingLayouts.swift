@@ -204,26 +204,3 @@ public struct MessagingBadgeLayout: Equatable, Sendable {
         self.text = CGRect(x: pixel(capsule.midX - text.width / 2), y: pixel(capsule.midY - text.height / 2), width: text.width, height: text.height)
     }
 }
-
-/// The channel screen: the transcript runs the whole screen under the bar,
-/// the composer card over its foot, riding the keyboard; the transcript's
-/// bottom inset clears the card.
-public struct ChannelScreenLayout: Equatable, Sendable {
-    public var list: CGRect
-    public var listInsets: LayoutInsets
-    public var composer: CGRect
-
-    /// `keyboardTop` is where the keyboard starts in the screen, nil while
-    /// it is down; `composerHeight` the card's height at the width given it.
-    public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat?, composerHeight: CGFloat, maxWidth: CGFloat = .greatestFiniteMagnitude) {
-        typealias M = MessagingMetrics
-        let width = max(0, size.width)
-        let column = min(width - safeArea.left - safeArea.right, maxWidth)
-        let x = safeArea.left + ((width - safeArea.left - safeArea.right - column) / 2).rounded(.down) + M.composerSide
-        let floor = min(size.height - safeArea.bottom, keyboardTop ?? .greatestFiniteMagnitude)
-        let bottom = floor - M.composerBottom
-        composer = CGRect(x: x, y: bottom - composerHeight, width: max(0, column - 2 * M.composerSide), height: composerHeight)
-        list = CGRect(origin: .zero, size: CGSize(width: width, height: max(0, size.height)))
-        listInsets = LayoutInsets(top: safeArea.top, left: 0, bottom: max(0, size.height - composer.minY) + M.composerGap, right: 0)
-    }
-}

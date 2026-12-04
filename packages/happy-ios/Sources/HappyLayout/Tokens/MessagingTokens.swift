@@ -4,8 +4,7 @@ import CoreGraphics
 #endif
 
 /// Happy Messaging's sizes: a transcript's rows (`MessageRowLayout`), its
-/// "New messages" divider, an unread badge on home's rows and the channel
-/// screen's composer (`ChannelScreenLayout`).
+/// "New messages" divider and an unread badge on home's rows.
 public enum MessagingMetrics {
     public static let attachmentGap: CGFloat = 6
     /// From the screen's (readable column's) edge to a row's content.
@@ -42,12 +41,6 @@ public enum MessagingMetrics {
     public static let badgeHeight: CGFloat = 20
     public static let badgePadding: CGFloat = 6
 
-    /// The composer card's margins from the screen's sides and from the
-    /// keyboard or the safe area's foot.
-    public static let composerSide: CGFloat = 8
-    public static let composerBottom: CGFloat = 8
-    /// Between the transcript's last row and the composer.
-    public static let composerGap: CGFloat = 8
 }
 
 extension Palette {
