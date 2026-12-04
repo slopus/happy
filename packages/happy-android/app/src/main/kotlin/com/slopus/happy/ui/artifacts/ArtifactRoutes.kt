@@ -270,9 +270,9 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
                 genUiSecrets = GenUiSecretApi(session.client),
                 onOpenPlugin = if (plugins) ({ id, submit -> nav.openPlugin(route.connectionId, id, submit) }) else null,
                 genUiActions = GenUiActionApi(session.client, session.conversations),
-                more = if (route.path != null) null else ({
+                more = if (route.path != null) null else ({ start, end ->
                     val catalog by session.artifacts.state.collectAsStateWithLifecycle()
-                    ArtifactMenu(session, route.artifactId, title, catalog.items.any { it.id == route.artifactId && it.image != null }, null, { nav.popBackStack() }, renames = false, deletes = false)
+                    ArtifactMenu(session, route.artifactId, title, catalog.items.any { it.id == route.artifactId && it.image != null }, null, { nav.popBackStack() }, start, renames = false, deletes = false, end = end)
                 }),
             )
         },
