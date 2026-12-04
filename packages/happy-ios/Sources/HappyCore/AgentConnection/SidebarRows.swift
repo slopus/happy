@@ -54,25 +54,21 @@ public enum SidebarRows {
             row.canArchive = owner?.systemKey != "chief_of_staff" && owner?.canArchive == true
             row.activityTime = agent.activityAt.map(Rows.minute)
             row.muted = muted
-            if kind == "bot", let owner {
-                row.sharedBot = owner.botKind == .shared
-                row.editable = owner.editable == true
-            }
+            if kind == "bot", let owner { row.editable = owner.editable == true }
             rows.append(row)
             for child in children { agentRow(child, depth: depth + 1, muted: muted) }
         }
         func botRow(_ bot: DesktopSnapshot.Owner) {
             guard let agent = bot.agent else { return }
             let attention = settings["happy-desktop.bot.\(bot.id)"]
-            // A shared bot is a destination of its own, never hidden from the list.
-            guard bot.botKind == .shared || attention?["hidden"] != .bool(true) else { return }
+            guard attention?["hidden"] != .bool(true) else { return }
             agentRow(agent, depth: 0, label: bot.name, owner: bot, kind: "bot", muted: attention?["muted"] == .bool(true))
         }
         // Desktop's first group: Activity and Artifacts, then Plugins and
-        // Pipelines, the person's chats and vaults where they are shown
-        // (`SurfaceKinds`), and a Happy Cloud server's shared bot last
-        // (only owners are ever sent one). Documents, todo lists and
-        // calendars are artifacts, under Artifacts.
+        // Pipelines, and the person's chats and vaults where they are shown
+        // (`SurfaceKinds`). Documents, todo lists and calendars are
+        // artifacts, under Artifacts. Every bot, the Chief of Staff among
+        // them, is the person's own conversation, listed with the bots.
         if let feed {
             // Bold while something is unread, with how many beside it.
             var row = Row(id: "direct:feed", nodeId: "direct:feed", kind: .space, label: "Activity", mark: .glyph("feed"), unread: feed.unread > 0, targetKind: "feed")
@@ -87,9 +83,8 @@ public enum SidebarRows {
             rows.append(Row(id: "direct:pipelines", nodeId: "direct:pipelines", kind: .space, label: "Pipelines", mark: .glyph("pipeline"), targetKind: "pipelines"))
         }
         rows += joinedSurfaces(desktop).filter { SurfaceKinds.shown($0.surfaceType) && SurfaceKinds.opens($0) }
-        for bot in bots where bot.botKind == .shared { botRow(bot) }
         separator("direct:bots")
-        for bot in bots where bot.botKind != .shared { botRow(bot) }
+        for bot in bots { botRow(bot) }
         if desktop.tasks != nil {
             separator("direct:tasks")
             for task in tasks {

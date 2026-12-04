@@ -4,15 +4,14 @@ import XCTest
 @testable import HappyCore
 
 /// The phone's drawer and the home it leaves: the drawer lists Home, the
-/// places and the other Surfaces; home keeps only the shared bot, the bots
-/// and the tasks.
+/// places and the other Surfaces; home keeps only the bots and the tasks.
 final class DrawerTests: XCTestCase {
     static let fixture = #"""
     {"cursor":"c1","profile":{"userId":"me"},"userSettings":[],
      "projects":[{"id":"p1","name":"App","path":"/app","orderKey":"a","status":"active","agents":[{"id":"root","workspaceId":"p1","title":"Root chat","status":"idle"}]}],
      "workspaces":[],
      "bots":[
-       {"id":"cos","name":"Happy","systemKey":"chief_of_staff","kind":"shared","status":"active","agent":{"id":"cos-a","workspaceId":"w","status":"idle","subtasks":[{"id":"cos-sub","workspaceId":"w2","title":"Sub","status":"idle"}]}},
+       {"id":"cos","name":"Happy","systemKey":"chief_of_staff","isAdmin":true,"kind":"personal","status":"active","agent":{"id":"cos-a","workspaceId":"w","status":"idle","subtasks":[{"id":"cos-sub","workspaceId":"w2","title":"Sub","status":"idle"}]}},
        {"id":"helper","name":"Helper","kind":"personal","status":"active","agent":{"id":"helper-a","workspaceId":"w3","status":"idle"}}],
      "tasks":[{"id":"t1","name":"Ship","status":"active","agent":{"id":"t1-a","workspaceId":"w4","status":"idle"}}],
      "taskMemberships":[{"taskId":"t1"}],
@@ -34,7 +33,7 @@ final class DrawerTests: XCTestCase {
         ] + (SurfaceKinds.chatsAndVaultsEnabled ? ["drawer:surfaces", "surface:vault"] : []))
         XCTAssertEqual(items.first { $0.id == "direct:feed" }?.count, 3, "Activity keeps its unread count")
         XCTAssertEqual(items.first?.mark, .glyph("home"))
-        XCTAssertFalse(items.contains { $0.sharedBot }, "the shared bot stays on home")
+        XCTAssertFalse(items.contains { $0.targetKind == "bot" }, "the Chief of Staff stays on home")
     }
 
     func testNoDividerWithoutOtherSurfaces() {
@@ -47,7 +46,7 @@ final class DrawerTests: XCTestCase {
 
     func testHomeIsTheBotsAndTasksOnly() throws {
         let home = Drawer.home(try rows())
-        XCTAssertEqual(home.map(\.id), ["bot:cos", "session:cos-sub", "direct:bots", "bot:helper", "direct:tasks", "task:t1"])
+        XCTAssertEqual(home.map(\.id), ["bot:cos", "session:cos-sub", "bot:helper", "direct:tasks", "task:t1"])
     }
 
     /// A group with nothing in it leaves no divider of its own.

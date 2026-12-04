@@ -25,9 +25,6 @@ public struct Snapshot: Equatable, Sendable {
     /// (`ChatPrefill`); nil until the bots have been read, or where the
     /// account has no Chief of Staff running.
     public var happyAgentId: String?
-    /// The person's own Joy's conversation ("Your Joy" on Happy Cloud);
-    /// nil until the bots have been read, or where there is none.
-    public var joyAgentId: String?
     /// The bots' own conversations, by agent id.
     public var botAgentIds: Set<String> = []
     /// The person's V2 setting, which runs Prioritizing; nil until read.
@@ -878,13 +875,6 @@ public actor Store {
         return document
     }
 
-    /// Your Joy's agent among the owners a bootstrap gave
-    /// (`externalDirectory`): a Happy Cloud server's bots come that way, not
-    /// through `places`.
-    static func joyAgentId(in owners: [JSONValue]?) -> String? {
-        owners?.first { $0["systemKey"]?.stringValue == Places.joyBotKey && ($0["status"]?.stringValue ?? "active") == "active" }?["agent"]?["id"]?.stringValue
-    }
-
     private func publish() {
         if let document = shown() {
             let all = overlay.apply(Rows.all(document, spaces: spaces, places: places, agentIcons: agentIcons, labels: labels))
@@ -893,7 +883,6 @@ public actor Store {
             snapshot.document = document
         }
         snapshot.happyAgentId = places.chiefOfStaffAgentId
-        snapshot.joyAgentId = places.joyAgentId ?? Self.joyAgentId(in: bootstrapped?.owners)
         snapshot.botAgentIds = Set(places.bots.compactMap { $0.agent?.id })
         var references = References.entities(owners: bootstrapped?.owners ?? composedOwners)
         references.artifacts = artifactTitles
