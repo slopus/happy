@@ -57,7 +57,6 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.toRoute
 import com.slopus.happy.analytics.AnalyticsReasons
-import com.slopus.happy.analytics.BotSystemKey
 import com.slopus.happy.analytics.LandsOn
 import com.slopus.happy.analytics.InviteSurface
 import com.slopus.happy.AppGraph
@@ -305,20 +304,15 @@ private suspend fun land(graph: AppGraph, session: com.slopus.happy.agent.AgentS
  * person ([OnboardingApi.complete]). Refused while a gate a phone passes
  * over is required (a computer, payment): that one is done on a computer,
  * and the person isn't held here for it. Its `onboarding_completed` says
- * where the person lands: the conversation [lands] opens (the Chief of
- * Staff's, or Joy's), else home.
+ * where the person lands: their Chief of Staff when [lands] opens the
+ * server's `landingAgentId`, else home.
  */
 private suspend fun complete(graph: AppGraph, session: com.slopus.happy.agent.AgentSession, source: com.slopus.happy.onboarding.OnboardingSource, lands: Boolean): String? {
     val organization = source.current.value?.gates.orEmpty().any { it.scope == OnboardingGate.Scope.Server }
     val agent = try {
         val agent = OnboardingApi.complete(session.client)
-        val bot = agent?.takeIf { lands }?.let { com.slopus.happy.analytics.ChatAddress.of(session.catalog.value, it).botSystemKey }
-        val landsOn = when {
-            agent == null || !lands -> LandsOn.Home
-            bot == BotSystemKey.Joy -> LandsOn.Joy
-            // The server lands people on their Chief of Staff (`landOn: "chief"`).
-            else -> LandsOn.ChiefOfStaff
-        }
+        // The server lands people only on their Chief of Staff (`landOn: "chief"`).
+        val landsOn = if (agent != null && lands) LandsOn.ChiefOfStaff else LandsOn.Home
         graph.onboardingWalks.completed(session.connectionId, landsOn, organization, System.currentTimeMillis())
         agent
     } catch (e: CancellationException) {

@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 /**
  * Who a Happy Agent conversation is with, as `message_sent` and
  * `chat_failure_shown` say it (desktop's `activityAddress`): a bot's own
- * conversation is the bot, Joy or the Chief of Staff (by its `systemKey`);
+ * conversation is the bot, or the Chief of Staff (by its `systemKey`);
  * anything else is a session, [taskDepth] below the top.
  */
 data class ChatAddress(val target: ChatTarget, val botSystemKey: BotSystemKey?, val taskDepth: Int?) {
@@ -15,7 +15,6 @@ data class ChatAddress(val target: ChatTarget, val botSystemKey: BotSystemKey?, 
     val kind: ConversationKind
         get() = when (target) {
             ChatTarget.ChiefOfStaff -> ConversationKind.ChiefOfStaff
-            ChatTarget.Joy -> ConversationKind.Joy
             ChatTarget.Bot -> ConversationKind.Bot
             ChatTarget.Session -> ConversationKind.Task
         }
@@ -27,7 +26,6 @@ data class ChatAddress(val target: ChatTarget, val botSystemKey: BotSystemKey?, 
                 val key = BotSystemKey.of(bot.text("systemKey"))
                 val target = when (key) {
                     BotSystemKey.ChiefOfStaff -> ChatTarget.ChiefOfStaff
-                    BotSystemKey.Joy -> ChatTarget.Joy
                     null -> ChatTarget.Bot
                 }
                 return ChatAddress(target, key, 0)

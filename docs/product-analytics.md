@@ -488,7 +488,7 @@ can stay or go:
   (`ScreenViewsEffect`) tells the top page once as it arrives: a page is
   its back stack entry, so a rotation (entries keep their ids) or a return
   from the background tells nothing, and the client drops the same screen
-  again within 5 seconds. Home, a conversation (Joy, Chief of Staff or
+  again within 5 seconds. Home, a conversation (the Chief of Staff or
   another bot by its `systemKey`, any other Happy Agent conversation and a
   new chat `task`, a Happy CLI chat `session`), Activity, Artifacts, an
   artifact (its type, left out when not listed), Add (`account_add`),
@@ -514,8 +514,8 @@ can stay or go:
   says a gate viewed open is done or skipped, timed from that view (the
   inference gate with the provider connected there), and
   `onboarding_completed` when `POST /v0/onboarding/complete` answers,
-  landing on Joy or the Chief of Staff when the app opens that
-  conversation, else home. `invite_created` from the invites sheet
+  landing on the Chief of Staff when the app opens the server's
+  `landingAgentId`, else home. `invite_created` from the invites sheet
   (`settings`) and the teammates gate (`onboarding`); `account_switched`
   when the person picks another account (`AppGraph.switchTo`: the account
   menu, Settings' accounts, Your servers), once it shows. A task is made
@@ -523,7 +523,7 @@ can stay or go:
   there): `task_created` is `home`, or `voice` for a call's.
 - Not on Android, so never sent: `onboarding_way_chosen`'s `team_server`
   and `self_hosted` (Start offers neither), `cloud_server_joined`'s
-  `invite_code` (no typed codes), `task_created`'s `chat`, `joy`,
+  `invite_code` (no typed codes), `task_created`'s `chat`,
   `chief_of_staff` and `sidebar`, an owner's `invite_created` (the phone
   never asks for one), `screen_viewed`'s `handbook`, and `vault` while
   vaults are hidden. `sign_in_completed`'s `sign_in_again` is a team

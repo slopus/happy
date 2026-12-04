@@ -67,8 +67,7 @@ object AnalyticsSchema {
         "chat_failure_shown" to mapOf(
             "kind" to oneOf<FailureKind>(),
             "provider_kind" to providerKind,
-            // Joy goes as a bot here ([AnalyticsEvent.ChatFailureShown]).
-            "target" to values("chief_of_staff", "bot", "session"),
+            "target" to oneOf<ChatTarget>(),
             "session_client" to oneOf<SessionClient>(),
             "is_pool" to bool,
         ),

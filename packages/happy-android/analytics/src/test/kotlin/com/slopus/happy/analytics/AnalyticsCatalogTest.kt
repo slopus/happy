@@ -199,7 +199,7 @@ class AnalyticsCatalogTest {
                 add(AnalyticsEvent.TaskCreated(TaskSource.Home, it))
                 add(AnalyticsEvent.CloudServerCreated(it, DurationBucket.Under10s))
             }
-            BotSystemKey.entries.forEach { add(AnalyticsEvent.MessageSent(MessageSource.Chat, ChatTarget.Joy, SessionClient.HappyAgent, null, null, null, it, taskDepth = 0, hasAttachment = false, isSteering = false)) }
+            BotSystemKey.entries.forEach { add(AnalyticsEvent.MessageSent(MessageSource.Chat, ChatTarget.ChiefOfStaff, SessionClient.HappyAgent, null, null, null, it, taskDepth = 0, hasAttachment = false, isSteering = false)) }
             ChatTarget.entries.forEach { add(AnalyticsEvent.MessageSent(MessageSource.Chat, it, SessionClient.HappyAgent, null, null, null, taskDepth = null, hasAttachment = false, isSteering = false)) }
             add(AnalyticsEvent.TeamServerSignedIn)
             OnboardingWay.entries.forEach { way -> StartSurface.entries.forEach { add(AnalyticsEvent.OnboardingWayChosen(way, it)) } }
