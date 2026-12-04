@@ -5,6 +5,21 @@ import Foundation
 /// `app/_layout.tsx`. Inputs are the Foundation values a notification's
 /// `userInfo` holds, so this runs on Linux.
 public enum NotificationRouting {
+    public struct MessagingTarget: Equatable, Sendable {
+        public let instanceId: String
+        public let userId: String
+        public let channelId: String
+    }
+
+    /// Native Cloud push data sits beside `aps`, not in Expo's `body`.
+    public static func messagingTarget(userInfo: [AnyHashable: Any]) -> MessagingTarget? {
+        guard userInfo["kind"] as? String == "happy.cloud.messaging.v1",
+              let instanceId = userInfo["instanceId"] as? String, !instanceId.isEmpty,
+              let userId = userInfo["userId"] as? String, !userId.isEmpty,
+              let channelId = userInfo["channelId"] as? String, !channelId.isEmpty else { return nil }
+        return MessagingTarget(instanceId: instanceId, userId: userId, channelId: channelId)
+    }
+
     /// expo-notifications' `content.data` (`NotificationRecords.swift`
     /// `serializedNotificationData`): a remote notification's payload sits
     /// under `body`; a local one's is the whole `userInfo`.

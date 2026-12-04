@@ -77,6 +77,13 @@ public actor SyncEngine {
     public nonisolated let artifacts: ArtifactCatalogFeed
     /// What only the Feed names, read by ID and kept (`FeedLookups`).
     public nonisolated let lookups: FeedLookups
+    /// Happy Messaging: the channels and DMs the person is in (cloud only),
+    /// followed for as long as the account is; home lists them.
+    public nonisolated let messaging: MessagingLibrary
+    /// The messaging list as last heard, and who it was told the person is.
+    private var messagingState = MessagingLibrary.State()
+    private var messagingFollowing: Task<Void, Never>?
+    private var messagingTold: (me: String?, users: [String: TeamUser])?
     /// The Feed's row as home lists it: nil while there is no feed.
     private var feedRow: SidebarRows.FeedRow?
     private let cloud: Bool
@@ -285,6 +292,7 @@ public actor SyncEngine {
             events: { await spaces.events(matching: ["artifact."]) }
         )
         lookups = FeedLookups(routes: client, keep: keep)
+        messaging = MessagingLibrary(routes: client, keep: keep)
         forward.engine = self
         pinDelivery.engine = self
         keep.engine = self
@@ -343,6 +351,7 @@ public actor SyncEngine {
     public func background() async {
         guard !backgrounded else { return }
         backgrounded = true
+        if cloud { await messaging.setOnline(false) }
         // Only a verified stream is held: a held winner brings no hello to verify.
         // Unheld, its close ends what it looked at on the server.
         guard !stopped, runner != nil, snapshot.live, verified, eventStream != nil else { await viewers.setForeground(false); await pause(); return }
@@ -422,6 +431,7 @@ public actor SyncEngine {
         // offline here held every intent back while home said live.
         guard generation == pausedGeneration else { return false }
         await intents.setOnline(false)
+        if cloud { await messaging.setOnline(false) }
         guard generation == pausedGeneration else { return false }
         await documents.closed()
         await viewers.closed()
@@ -484,6 +494,8 @@ public actor SyncEngine {
         await vaults.stop()
         await feed.stop()
         await artifacts.stop()
+        await messaging.finish()
+        messagingFollowing?.cancel()
         await lookups.stop()
         feedFollowing?.cancel()
         directoryFollowing.forEach { $0.cancel() }
@@ -549,6 +561,7 @@ public actor SyncEngine {
             guard current(generation) else { return }
             await spaces.startExternal()
             await artifacts.start()
+            if cloud { await followMessaging() }
         } catch {
             // What this phone keeps could not be read: nothing to do with the link.
             // No bootstrap will come: whoever waits for health asks.
@@ -662,6 +675,7 @@ public actor SyncEngine {
                         await viewers.opened(hello)
                         // Conversations and lists read again only for what they missed.
                         await spaces.externalOpened(missedBefore: continued ? nil : streamStart)
+                        if cloud { await messaging.resync() }
                         // Home verified before this hello came.
                         await connected(generation)
                         // A later hello is a race candidate's, opened from the cursor.
@@ -682,6 +696,9 @@ public actor SyncEngine {
                     }
                     await spaces.externalEvent(event)
                     guard current(generation) else { return }
+                    if cloud, event["type"]?.stringValue?.hasPrefix(MessagingRules.eventPrefix) == true {
+                        await messaging.receive(event, cursor: frame.id)
+                    }
                     if event["type"]?.stringValue?.hasPrefix("feed.") == true { await feed.receive(event) }
                     if FeedLookups.reads(event) { await lookups.receive(event) }
                     if event["type"] == .string("git.updated"),
@@ -826,6 +843,7 @@ public actor SyncEngine {
         beginDelivery(generation)
         beginMessageDelivery(generation)
         await intents.setOnline(deliveryAllowed)
+        if cloud { await messaging.setOnline(deliveryAllowed) }
         // Conversations send what waited for this.
         for listener in messageListeners.values { listener.continuation.yield(.allowed) }
         // On its own task: the picture it may read waits behind what home needs.
@@ -1184,11 +1202,13 @@ public actor SyncEngine {
         snapshot.loaded = desktop != nil
         snapshot.features = features
         if var desktop {
+            tellMessaging(me: desktop.profile?.userId)
             // What the person changed here, over what the server last said.
             var returned = self.returned
             desktop.taskPins = overlay.pins(desktop.taskPins, returned: &returned)
             snapshot.taskPins = desktop.taskPins
-            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), returned: returned))
+            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), returned: returned,
+                                                              messaging: messagingRows(me: desktop.profile?.userId)))
             recentAgents = SidebarRows.recentAgents(desktop, returned: returned)
             agentRows = [:]
             for index in snapshot.allRows.indices {
@@ -1317,6 +1337,45 @@ public actor SyncEngine {
             changed = true
         }
         if changed { derive() }
+    }
+
+    // MARK: Messaging
+
+    /// Home's Channels and Direct messages follow the messaging list: a
+    /// state that changes no row draws nothing.
+    private func followMessaging() async {
+        guard messagingFollowing == nil else { return }
+        await messaging.start()
+        let states = await messaging.states()
+        messagingFollowing = Task { [weak self] in
+            for await state in states {
+                guard let self else { return }
+                await self.messagingChanged(state)
+            }
+        }
+    }
+
+    private func messagingChanged(_ state: MessagingLibrary.State) {
+        let me = desktop?.profile?.userId
+        let before = messagingRows(me: me)
+        messagingState = state
+        guard desktop != nil, messagingRows(me: me) != before else { return }
+        derive()
+    }
+
+    private func messagingRows(me: String?) -> [Row] {
+        guard messagingState.available else { return [] }
+        let people = messagingState.people.merging(users) { _, known in known }
+        return MessagingRows.make(messagingState.channels, me: me, names: people.mapValues(\.name), photos: people.mapValues { $0.photo?.thumbhash })
+    }
+
+    /// Who the person is and the team as the bootstrap named them, told
+    /// once each time either changes.
+    private func tellMessaging(me: String?) {
+        guard cloud, messagingTold?.me != me || messagingTold?.users != users else { return }
+        messagingTold = (me, users)
+        let (messaging, users) = (messaging, users)
+        Task { await messaging.identify(me, people: users) }
     }
 
     // MARK: Feed
@@ -1850,7 +1909,7 @@ extension SyncEngine {
 
 /// The engine's checkpoints as the todo lists' keep, made with the engine
 /// like `EngineIntentStorage`.
-final class EngineResources: TodoKeep, FeedKeep, @unchecked Sendable {
+final class EngineResources: TodoKeep, FeedKeep, MessagingKeep, @unchecked Sendable {
     /// Set once, as the engine finishes its init.
     weak var engine: SyncEngine?
 

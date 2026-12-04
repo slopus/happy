@@ -17,11 +17,12 @@ public enum SidebarRows {
     /// `feed`: the Feed's row, nil for none. `plugins`: a Happy Cloud
     /// server's Plugins row under Artifacts (Steve: desktop has it in Settings
     /// alone, the phones and the iPad here too). `pipelines`: its Pipelines
-    /// row, directly under that.
+    /// row, directly under that. `messaging`: Happy Messaging's Channels
+    /// and Direct messages sections (`MessagingRows`), after the places.
     /// `returned`: tasks this phone sent back to Recent the server may not
     /// have said yet, with when (`Recent`).
     public static func make(_ desktop: DesktopSnapshot, settings: [String: JSONValue], users: [String: TeamUser] = [:], feed: FeedRow? = nil, plugins: Bool = false, pipelines: Bool = false,
-                            returned: [String: Double] = [:]) -> [Row] {
+                            returned: [String: Double] = [:], messaging: [Row] = []) -> [Row] {
         var rows: [Row] = []
         var descendants = Set<String>()
         let tasksByID = Dictionary((desktop.tasks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -96,6 +97,7 @@ public enum SidebarRows {
             rows.append(Row(id: "direct:pipelines", nodeId: "direct:pipelines", kind: .space, label: "Pipelines", mark: .glyph("pipeline"), targetKind: "pipelines"))
         }
         rows += joinedSurfaces(desktop).filter { SurfaceKinds.shown($0.surfaceType) && SurfaceKinds.opens($0) }
+        rows += messaging
         separator("direct:bots")
         for bot in bots { botRow(bot) }
         if desktop.tasks != nil {

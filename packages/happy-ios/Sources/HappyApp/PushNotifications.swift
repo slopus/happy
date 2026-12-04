@@ -27,7 +27,7 @@ final class PushNotifications: NSObject {
     private var active: (session: AccountSession, registration: TokenPushRegistration)?
     private var filter = NotificationResponseFilter()
     /// A tap delivered before the scene's coordinator exists.
-    private var pendingSessionID: String?
+    private var pendingDestination: Destination?
 
     /// This installation's id: the push exchange's `deviceId`, and the
     /// device this phone's environment reports name (`AgentConnections.environment`).
@@ -86,9 +86,9 @@ final class PushNotifications: NSObject {
         accountsObservation = context.account.observeAccounts { [weak self] _ in
             self?.accountsChanged()
         }
-        if let sessionId = pendingSessionID {
-            pendingSessionID = nil
-            coordinator.openSession(fromNotification: sessionId)
+        if let destination = pendingDestination {
+            pendingDestination = nil
+            open(destination, on: coordinator)
         }
     }
 
@@ -117,11 +117,18 @@ final class PushNotifications: NSObject {
 
     private func route(_ tap: Tap) {
         guard filter.shouldRoute(requestIdentifier: tap.identifier, isDefaultAction: tap.isDefaultAction),
-              let sessionId = tap.sessionId else { return }
+              let destination = tap.destination else { return }
         if let coordinator {
-            coordinator.openSession(fromNotification: sessionId)
+            open(destination, on: coordinator)
         } else {
-            pendingSessionID = sessionId
+            pendingDestination = destination
+        }
+    }
+
+    private func open(_ destination: Destination, on coordinator: AppCoordinator) {
+        switch destination {
+        case .session(let id): coordinator.openSession(fromNotification: id)
+        case .messaging(let target): coordinator.openChannel(fromNotification: target)
         }
     }
 
@@ -171,20 +178,32 @@ final class PushNotifications: NSObject {
 
     // MARK: Responses
 
+    enum Destination: Sendable {
+        case session(String)
+        case messaging(NotificationRouting.MessagingTarget)
+    }
+
     /// What routing needs from a response, read where it arrives.
     struct Tap: Sendable {
         var identifier: String
         var isDefaultAction: Bool
-        var sessionId: String?
+        var destination: Destination?
     }
 
     nonisolated static func tap(_ response: UNNotificationResponse) -> Tap {
         let request = response.notification.request
-        let data = NotificationRouting.data(userInfo: request.content.userInfo, isRemote: request.trigger is UNPushNotificationTrigger)
+        let info = request.content.userInfo
+        let destination: Destination?
+        if info["kind"] as? String == "happy.cloud.messaging.v1" {
+            destination = NotificationRouting.messagingTarget(userInfo: info).map(Destination.messaging)
+        } else {
+            let data = NotificationRouting.data(userInfo: info, isRemote: request.trigger is UNPushNotificationTrigger)
+            destination = NotificationRouting.sessionId(fromData: data).map(Destination.session)
+        }
         return Tap(
             identifier: request.identifier,
             isDefaultAction: response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-            sessionId: NotificationRouting.sessionId(fromData: data)
+            destination: destination
         )
     }
 

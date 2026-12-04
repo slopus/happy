@@ -151,6 +151,9 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A task's own row on a server with pins: the person may pin it, and
     /// Recent's order is the server's, not one a finger sets.
     public var pinnable = false
+    /// A channel's or DM's unread messages (`MessagingRules.badge`): a count
+    /// at the row's end, or a dot in its trailing square.
+    public var badge: MessagingRules.Badge = .none
 
     public init(id: String, nodeId: String, kind: Kind, depth: Int = 0, label: String, mark: Mark = .none, status: Status = .none, unread: Bool = false, collapsed: Bool? = nil, isHappy: Bool = false, agentId: String? = nil, workspaceId: String? = nil, spaceId: String? = nil, targetKind: String? = nil, isUntouchedSeedling: Bool = false) {
         self.id = id
@@ -174,7 +177,7 @@ public struct Row: Equatable, Sendable, Identifiable {
 
     /// Something stands in the trailing square: a question, a wait, or a new
     /// row's dot.
-    public var hasTrailingMark: Bool { status != .working && (status == .waiting || status == .awaitingInput || isNew) }
+    public var hasTrailingMark: Bool { status != .working && (status == .waiting || status == .awaitingInput || isNew || badge == .dot) }
 }
 
 /// The document as the rows the sidebar draws.
