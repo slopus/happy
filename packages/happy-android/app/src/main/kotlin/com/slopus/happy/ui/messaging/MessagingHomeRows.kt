@@ -52,7 +52,6 @@ import com.slopus.happy.ui.connection.AgentHomeSpec
 import com.slopus.happy.ui.connection.AgentHomeTags
 import com.slopus.happy.ui.connection.PersonMark
 import com.slopus.happy.ui.connection.RowTile
-import com.slopus.happy.ui.home.UnreadDotColor
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.theme.HappyTheme
@@ -85,7 +84,7 @@ object MessagingHomeSpec {
     val badgeText = happyTextStyle(fontSize = 12, lineHeight = 16, weight = FontWeight.SemiBold)
     /** The mark's glyph: `#` as text, the lock as an icon, both the tile's 18. */
     val markGlyph = happyTextStyle(fontSize = 18, lineHeight = 22, weight = FontWeight.SemiBold)
-    /** A mention's capsule: the warning red every client uses for "you were named". */
+    /** Red for a mention's capsule and for the marked-unread dot. */
     val mention = Color(0xFFE5484D)
     /** Over 99, a count reads "99+". */
     const val MAX_SHOWN = 99
@@ -226,7 +225,7 @@ fun MessagingAddHomeRow(row: AgentFeedRow.MessagingAdd, actions: MessagingRowAct
 /**
  * One channel or DM: its [mark], its [title] cut where it runs out of room,
  * bold while unread, then the count's capsule (red once the reader is
- * mentioned) or, marked unread with no count, home's unread dot. A tap opens
+ * mentioned) or, marked unread with no count, a red dot. A tap opens
  * it; a hold offers mark read or unread, notifications and leaving.
  */
 @Composable
@@ -284,7 +283,7 @@ private fun MessagingRow(
             when {
                 unread > 0 -> UnreadBadge(unread, mentions > 0, Modifier.padding(start = AgentHomeSpec.statusGap))
                 marked -> Box(Modifier.padding(start = AgentHomeSpec.statusGap).size(AgentHomeSpec.statusSlot).testTag(AgentHomeTags.ROW_STATUS), contentAlignment = Alignment.Center) {
-                    StatusDot(UnreadDotColor, size = AgentHomeSpec.dot, modifier = Modifier.testTag(AgentHomeTags.ROW_DOT))
+                    StatusDot(MessagingHomeSpec.mention, size = AgentHomeSpec.dot, modifier = Modifier.testTag(AgentHomeTags.ROW_DOT))
                 }
             }
         }
