@@ -348,6 +348,24 @@ describe('useSpawnSession', () => {
         hook.unmount();
     });
 
+    it('keeps the short transcript text separate from the initial prompt through a failed-send retry', async () => {
+        const prompt = 'Consider the previous answer and add a useful perspective without repeating it.';
+        const displayText = 'What do you think of the reply above?';
+        mocks.sendMessage.mockRejectedValueOnce(new Error('synthetic-queue-failure'));
+        const hook = renderHook();
+        try {
+            await act(async () => { expect(await hook.current().spawn({ ...args, prompt, displayText })).toBe(false); });
+            await act(async () => { expect(await hook.current().retryHydration()).toBe(true); });
+            expect(mocks.machineSpawnNewSession).toHaveBeenCalledOnce();
+            expect(mocks.sendMessage).toHaveBeenCalledTimes(2);
+            for (const [sessionId, sentPrompt, options] of mocks.sendMessage.mock.calls) {
+                expect(sessionId).toBe('session-1');
+                expect(sentPrompt).toBe(prompt);
+                expect(options.displayText).toBe(displayText);
+            }
+        } finally { hook.unmount(); }
+    });
+
     it('coalesces repeated initial clicks while the first spawn RPC is pending', async () => {
         let release!: (value: unknown) => void;
         mocks.machineSpawnNewSession.mockImplementation(() => new Promise(resolve => { release = resolve; }));

@@ -31,6 +31,8 @@ import { getUserMessageDisplayText } from './messageDisplayText';
 import { ThinkingReplyActions } from './thinking/ThinkingMode';
 import { AnnotationReviewMessage } from './annotations/AnnotationReviewMessage';
 import { parseLegacyAnnotationReview } from './annotations/parseLegacyAnnotationReview';
+import type { ReplyAgentRelay } from '@/utils/replyAgentRelay';
+import { ReplyAgentRelayActions } from './ReplyAgentRelayActions';
 
 
 export const MessageView = React.memo((props: {
@@ -56,6 +58,7 @@ export const MessageView = React.memo((props: {
   forkingFromMessageId?: string | null;
   agentForkTarget?: MessageForkTarget;
   showAgentMessageActions?: boolean;
+  replyAgentRelay?: ReplyAgentRelay;
   showUserMessageActions?: boolean;
   canEditUserMessage?: boolean;
   onEditUserMessage?: (messageId: string, messageText: string) => Promise<void> | void;
@@ -108,6 +111,7 @@ export const MessageView = React.memo((props: {
           forkingFromMessageId={props.forkingFromMessageId}
           agentForkTarget={props.agentForkTarget}
           showAgentMessageActions={props.showAgentMessageActions}
+          replyAgentRelay={props.replyAgentRelay}
           showUserMessageActions={props.showUserMessageActions}
           canEditUserMessage={props.canEditUserMessage}
           onEditUserMessage={props.onEditUserMessage}
@@ -136,6 +140,7 @@ function RenderBlock(props: {
   forkingFromMessageId?: string | null;
   agentForkTarget?: MessageForkTarget;
   showAgentMessageActions?: boolean;
+  replyAgentRelay?: ReplyAgentRelay;
   showUserMessageActions?: boolean;
   canEditUserMessage?: boolean;
   onEditUserMessage?: (messageId: string, messageText: string) => Promise<void> | void;
@@ -166,6 +171,7 @@ function RenderBlock(props: {
           onForkFromMessage={props.onForkFromMessage}
           forkingFromMessageId={props.forkingFromMessageId}
           showActions={props.showAgentMessageActions}
+          replyAgentRelay={props.replyAgentRelay}
         />
       );
 
@@ -455,6 +461,7 @@ function AgentTextBlock(props: {
   ) => void;
   forkingFromMessageId?: string | null;
   showActions?: boolean;
+  replyAgentRelay?: ReplyAgentRelay;
 }) {
   const { theme } = useUnistyles();
   const readOnly = React.useContext(TranscriptReadOnlyContext);
@@ -514,12 +521,14 @@ function AgentTextBlock(props: {
     return null;
   }
 
-  const showActions = Platform.OS === 'web' && props.showActions;
+  const relay = !readOnly && !restrictedContent && !props.optionsInactive && props.replyAgentRelay?.messageId === props.message.id
+    ? props.replyAgentRelay : undefined;
+  const showActions = (Platform.OS === 'web' && props.showActions) || Boolean(relay);
   const canFork = !readOnly && Boolean(props.forkTarget && props.onForkFromMessage);
   const isForkingThisMessage = Boolean(
     props.forkTarget && props.forkingFromMessageId === props.forkTarget.messageId,
   );
-  const actionsVisible = Boolean(showActions && (isHovered || isActionFocused || isCopied || isForkingThisMessage));
+  const actionsVisible = Boolean(showActions && (relay || isHovered || isActionFocused || isCopied || isForkingThisMessage));
   const handleFork = () => {
     if (readOnly || !props.forkTarget || !props.onForkFromMessage || isForkingThisMessage) return;
     props.onForkFromMessage(
@@ -602,6 +611,7 @@ function AgentTextBlock(props: {
               visible={actionsVisible && hoveredAction === 'copy'}
             />
           </View>
+          {relay && <ReplyAgentRelayActions relay={relay} />}
           {canFork && (
             <View style={styles.agentMessageActionSlot}>
               <Pressable
@@ -924,14 +934,14 @@ const styles = StyleSheet.create((theme) => ({
     maxWidth: '100%',
   },
   agentMessageContainerWithActions: {
-    paddingBottom: 30,
+    paddingBottom: Platform.OS === 'web' ? 30 : 46,
   },
   agentMessageActions: {
     position: 'absolute',
     left: 0,
     bottom: 0,
     zIndex: 30,
-    height: 28,
+    height: Platform.OS === 'web' ? 28 : 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
@@ -943,13 +953,13 @@ const styles = StyleSheet.create((theme) => ({
   },
   agentMessageActionSlot: {
     position: 'relative',
-    width: 28,
-    height: 28,
+    width: Platform.OS === 'web' ? 28 : 44,
+    height: Platform.OS === 'web' ? 28 : 44,
     zIndex: 20,
   },
   agentMessageAction: {
-    width: 28,
-    height: 28,
+    width: Platform.OS === 'web' ? 28 : 44,
+    height: Platform.OS === 'web' ? 28 : 44,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 8,

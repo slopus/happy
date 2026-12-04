@@ -1,3 +1,5 @@
+import { createReplyRelayDraft, ReplyRelayDraftContext, useReplyRelayDraft } from '@/hooks/replyRelayDraft';
+import { latestRelayReply } from '@/utils/replyAgentRelay';
 import { closeTemporaryConversationPanel } from '@/navigation/conversationPanelNavigation';
 import { useRoleConfigurationReturn } from '@/hooks/useRoleConfigurationReturn';
 import { RoleConfigurationReturnButton } from '@/components/delegation/RoleConfigurationReturnButton';
@@ -642,6 +644,8 @@ export const SessionView = React.memo((props: SessionViewProps) => {
     const directOwners = !hint && !ownsRoot && !inferredRootId
         ? conversationOwnerCandidates(requestedMap, props.id) : [];
     const rootId = hint ?? (ownsRoot ? props.id : inferredRootId) ?? (directOwners.length === 1 ? directOwners[0] : props.id);
+    const draftAccount = getActiveAccountKey();
+    const relayDraftStore = React.useMemo(() => createReplyRelayDraft(), [rootId, draftAccount]);
     const root = useSession(rootId);
     const targetId = root?.metadata?.conversationActiveSessionId ?? rootId;
     const target = useSession(targetId);
@@ -742,11 +746,11 @@ export const SessionView = React.memo((props: SessionViewProps) => {
         </View>
     </CenteredInputWidth> : null;
     const contentProps = { ...props, id: effectiveId, conversationSessionIds: chain ?? [effectiveId], conversationNotice };
-    return <View testID={`session-route-${effectiveId}`} style={{ flex: 1 }}>
+    return <ReplyRelayDraftContext.Provider value={relayDraftStore}><View testID={`session-route-${effectiveId}`} style={{ flex: 1 }}>
         <SubagentInspectorProvider sessionId={effectiveId}>
             {props.embedded ? <SessionViewContent key={effectiveId} {...contentProps} /> : <SessionFileWorkspaceProvider sessionId={effectiveId}><SessionViewContent key={effectiveId} {...contentProps} /></SessionFileWorkspaceProvider>}
         </SubagentInspectorProvider>
-    </View>;
+    </View></ReplyRelayDraftContext.Provider>;
 });
 
 type SessionViewContentProps = SessionViewProps & { conversationSessionIds: readonly string[]; conversationNotice?: React.ReactNode };
@@ -1888,46 +1892,55 @@ type ChatComposerProps = Omit<
 // Reads/clears on send go through the MultiTextInput handle imperatively.
 const ChatComposer = React.memo(function ChatComposer(props: ChatComposerProps) {
     const { sessionId, composerHandleRef, predictionSource, ...rest } = props;
+    const relayDraft = React.useContext(ReplyRelayDraftContext);
     // Synchronously hydrate the textarea with any saved draft so the user sees
     // their work-in-progress on session open without an extra round-trip.
     const initialDraft = React.useMemo(() => {
-        return storage.getState().sessions[sessionId]?.draft ?? '';
-    }, [sessionId]);
+        return relayDraft?.getText() ?? storage.getState().sessions[sessionId]?.draft ?? '';
+    }, [sessionId, relayDraft]);
+    React.useEffect(() => {
+        // The new execution session owns a persisted copy even without another keystroke.
+        if (relayDraft?.getText() !== undefined) storage.getState().updateSessionDraft(sessionId, initialDraft || null);
+    }, [sessionId, relayDraft, initialDraft]);
     const inputHandleRef = React.useRef<MultiTextInputHandle>(null);
     const [message, setMessage] = React.useState(initialDraft);
     const getLiveText = React.useCallback(() => inputHandleRef.current?.getText() ?? initialDraft, [initialDraft]);
     const prediction = useComposerPrediction(sessionId, predictionSource, getLiveText);
 
     const applyDraft = React.useCallback((text: string) => {
+        relayDraft?.setText(text);
         inputHandleRef.current?.setTextAndSelection(text, { start: text.length, end: text.length });
         setMessage(text);
-    }, []);
+    }, [relayDraft]);
 
     const { clearDraft, updateDraft, flushDraft } = useDraft(sessionId, message, applyDraft);
 
     const handleChangeText = React.useCallback((text: string) => {
         prediction.onTextChange(text);
+        relayDraft?.setText(text);
         updateDraft(text);
         // Transition keeps the textarea responsive even when the draft
         // autosave / re-render takes longer than a frame.
         React.startTransition(() => setMessage(text));
-    }, [updateDraft, prediction.onTextChange]);
+    }, [updateDraft, prediction.onTextChange, relayDraft]);
 
     React.useImperativeHandle(composerHandleRef, () => ({
         getMessage: () => inputHandleRef.current?.getText() ?? '',
         flushDraft: () => flushDraft(inputHandleRef.current?.getText()),
         clearMessage: () => {
+            relayDraft?.setText('');
             inputHandleRef.current?.setTextAndSelection('', { start: 0, end: 0 });
             setMessage('');
             clearDraft();
         },
         setMessage: (text: string) => {
+            relayDraft?.setText(text);
             updateDraft(text);
             inputHandleRef.current?.setTextAndSelection(text, { start: text.length, end: text.length });
             inputHandleRef.current?.focus();
             setMessage(text);
         },
-    }), [clearDraft, updateDraft, flushDraft]);
+    }), [clearDraft, updateDraft, flushDraft, relayDraft]);
 
     return (
         <MessageComposer
@@ -2126,7 +2139,8 @@ function SessionViewLoaded({
     // Attachment state（图片/音视频，会话内默认可用）。pickAttachment 弹出
     // 图片/音视频选择器；音视频不支持的 flavor 由 sendMessage 兜底提示。
     const attachmentDraft = useSessionAttachmentDraft(sessionId);
-    const { selectedImages, pickImages, pickAttachment, removeImage, clearImages, addImages, prepareAddImages } = useImagePicker({ selection: attachmentDraft });
+    const relayDraft = useReplyRelayDraft(attachmentDraft);
+    const { selectedImages, pickImages, pickAttachment, removeImage, clearImages, addImages, prepareAddImages } = useImagePicker({ selection: relayDraft.selection ?? attachmentDraft });
     const selectedImagesRef = React.useRef(selectedImages);
     selectedImagesRef.current = selectedImages;
 
@@ -2142,6 +2156,18 @@ function SessionViewLoaded({
 
     const agentComposer = useSessionAgentComposer({
         session, base: modeSelector,
+        preserveReplyDraft: () => {
+            const composer = composerHandleRef.current;
+            composer?.flushDraft();
+            relayDraft.store?.begin(composer?.getMessage() ?? '', selectedImagesRef.current);
+        },
+        replyMessage: isLoaded && isAtLatest && !hasMoreNewer && !newerError && !isDisconnected && !isSyncingResults
+            && ['idle', 'completed'].includes(sessionStatus.state) && !session.thinking
+            && !Object.keys(session.agentState?.requests ?? {}).length && !session.hasPendingLocalMessages
+            && !session.agentState?.claudeThinking && !(session.agentState?.queuedMessages ?? 0)
+            && !session.metadata?.conversationSwitch && !session.metadata?.conversationDeletePlan
+            && !['archived', 'archiveRequested'].includes(session.metadata?.lifecycleState ?? '')
+            ? latestRelayReply(messages) : undefined,
         flushDraft: () => composerHandleRef.current?.flushDraft(),
         readSubmission: () => {
             const composer = composerHandleRef.current;
@@ -2383,7 +2409,7 @@ function SessionViewLoaded({
                     verifiedRouteOwnerEpoch={verifiedRouteOwnerEpoch}
                     isLoaded={isLoaded}
                 >
-                    {(messages.length > 0 || !!session.metadata?.continuationOfSessionId) && <ChatList session={session} followLatestRequest={followLatestRequest} desktopMainWidth={desktopMainWidth} />}
+                    {(messages.length > 0 || !!session.metadata?.continuationOfSessionId) && <ChatList session={session} replyAgentRelay={agentComposer?.replyRelay} followLatestRequest={followLatestRequest} desktopMainWidth={desktopMainWidth} />}
                 </VerifiedSessionMessageContent>
             </Deferred>
         </>

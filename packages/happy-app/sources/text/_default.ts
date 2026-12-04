@@ -1950,6 +1950,9 @@ export const en = {
     },
 
     session: {
+        replyRelayAction: ({ agent }: { agent: string }) => `Ask ${agent} to continue thinking`,
+        replyRelayUnavailable: ({ agent }: { agent: string }) => `${agent} is currently unavailable`,
+        replyRelayPrompt: 'What do you think of the reply above?',
         conversationActionUnavailable: "Conversation history is unavailable or changed. Reload and retry.",
         conversationDeletePending: "Finish deleting this conversation before changing it.",
         conversationDeletePlanInvalid: "The saved deletion plan is inconsistent. No further sessions were deleted.",

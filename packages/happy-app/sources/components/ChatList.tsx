@@ -1,3 +1,4 @@
+import type { ReplyAgentRelay } from '@/utils/replyAgentRelay';
 import type { HistoryViewportReader } from '@/sync/historyWindowPolicy';
 import * as React from 'react';
 import { useContinuationHistory } from '@/hooks/useContinuationHistory';
@@ -22,7 +23,7 @@ import { StreamingTextPreviews } from './StreamingTextPreviews';
 import type { Message } from '@/sync/typesMessage';
 import { TranscriptReadOnlyContext, TranscriptRestrictedContentContext } from './TranscriptReadOnlyContext';
 
-type ChatListProps = { session: Session; followLatestRequest?: number; desktopMainWidth?: number; turnAvatar?: { id: string; imageUrl: string | null; thumbhash?: string | null } };
+type ChatListProps = { session: Session; replyAgentRelay?: ReplyAgentRelay; followLatestRequest?: number; desktopMainWidth?: number; turnAvatar?: { id: string; imageUrl: string | null; thumbhash?: string | null } };
 function useTurnAvatar(desktopMainWidth?: number) {
     const desktopSkinId = useLocalSetting('desktopSkinId');
     const profile = useProfile();
@@ -83,7 +84,7 @@ const ContinuationChatList = React.memo((props: ChatListProps) => {
     const messages = history.sections.flatMap(section => section.messages);
     const items = React.useMemo(() => composeContinuationItems(sections, props.session.id,
         groupToolCalls, isSessionTurnActive(session)), [sections, props.session.id, groupToolCalls, session]);
-    return <ConversationTranscript sessionId={props.session.id} metadata={session.metadata}
+    return <ConversationTranscript replyAgentRelay={history.isAtLatest ? props.replyAgentRelay : undefined} sessionId={props.session.id} metadata={session.metadata}
         turnAvatar={props.turnAvatar}
         messages={messages} scopedItems={items} groupToolCalls={groupToolCalls}
         scopedViewport={(visible, direction) => {
@@ -187,6 +188,7 @@ const SingleSessionChatList = React.memo((props: ChatListProps) => {
             metadata={session?.metadata ?? props.session.metadata}
             sessionId={props.session.id}
             messages={messages}
+            replyAgentRelay={isAtLatest ? props.replyAgentRelay : undefined}
             reading={reading}
             groupToolCalls={groupToolCalls}
             currentTurnActive={isAtLatest && isSessionTurnActive(session)}

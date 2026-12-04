@@ -48,6 +48,8 @@ export interface SpawnSessionArgs {
     magpieModel?: string;
     /** Initial prompt to send into the freshly spawned session. */
     prompt: string;
+    /** Short transcript text when the initial prompt carries hidden instructions. */
+    displayText?: string;
     /** Image attachments to send with the initial message (claude-only). */
     images?: AttachmentPreview[];
     /** Extra environment passed to daemon-spawned agent process. */
@@ -435,6 +437,7 @@ export function createSessionSpawner(options: SessionSpawnerOptions = {}) {
                     fast: pending.args.fastMode === true,
                 };
                 pending.receipt = await sync.sendMessage(pending.sessionId, pending.args.prompt, { source: 'new_session',
+                    ...(pending.args.displayText !== undefined ? { displayText: pending.args.displayText } : {}),
                     attachments: pending.args.images?.length ? pending.args.images : undefined, modeMeta,
                     deferSending: true, conversationSwitchRequestId: pending.conversation.requestId, isCurrent });
                 pending.queued = true;
@@ -472,6 +475,7 @@ export function createSessionSpawner(options: SessionSpawnerOptions = {}) {
                     let receipt: LocalMessageQueueReceipt;
                     try {
                         receipt = await sync.sendMessage(pending.sessionId, pending.args.prompt, { source: 'new_session', attachments,
+                            ...(pending.args.displayText !== undefined ? { displayText: pending.args.displayText } : {}),
                             ...(pending.handoff || assertPrepared ? { isCurrent } : {}),
                             ...(pending.conversation ? { conversationSwitchRequestId: pending.conversation.requestId } : {}),
                         });

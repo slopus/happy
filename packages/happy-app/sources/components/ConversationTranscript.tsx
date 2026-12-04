@@ -1,3 +1,4 @@
+import type { ReplyAgentRelay } from '@/utils/replyAgentRelay';
 import type { HistoryViewportReader } from '@/sync/historyWindowPolicy';
 import * as React from 'react';
 import { TranscriptReadOnlyContext } from './TranscriptReadOnlyContext';
@@ -95,6 +96,7 @@ export type ConversationTranscriptProps = {
     visualTop?: React.ReactElement | null;
     visualBottom?: React.ReactElement | null;
     showMessageActions?: boolean;
+    replyAgentRelay?: ReplyAgentRelay;
     canEditLatestUserMessage?: boolean;
     onEditUserMessage?: (messageId: string, messageText: string) => Promise<void> | void;
     onForkFromMessage?: ForkFromMessage;
@@ -613,6 +615,8 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
                 onForkFromMessage={readOnly ? undefined : props.onForkFromMessage}
                 forkingFromMessageId={props.forkingFromMessageId}
                 agentForkTarget={item.message.kind === 'agent-text' ? agentForkTargets.get(item.message.id) : undefined}
+                replyAgentRelay={!readOnly && sourceId === props.sessionId && props.replyAgentRelay?.messageId === item.message.id
+                    ? props.replyAgentRelay : undefined}
                 showAgentMessageActions={!readOnly && props.showMessageActions}
                 showUserMessageActions={!readOnly && props.showMessageActions}
                 canEditUserMessage={Boolean(
@@ -639,6 +643,7 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
         props.sessionId,
         props.turnAvatar,
         props.showMessageActions,
+        props.replyAgentRelay,
         showTurnAvatars,
         theme,
     ]);

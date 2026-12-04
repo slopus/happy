@@ -11,6 +11,7 @@ import { TranscriptReadOnlyContext, TranscriptRestrictedContentContext, Transcri
 import * as Clipboard from 'expo-clipboard';
 import { Platform } from 'react-native';
 import { Modal } from '@/modal';
+import type { ReplyAgentRelay } from '@/utils/replyAgentRelay';
 
 vi.mock('react-native', () => ({
     ActivityIndicator: 'ActivityIndicator',
@@ -29,6 +30,7 @@ vi.mock('./annotations/AnnotationReviewMessage', () => ({ AnnotationReviewMessag
 vi.mock('./tools/ToolView', () => ({ ToolView: 'ToolView' }));
 vi.mock('./ConversationActivityStrip', () => ({ ConversationActivityStrip: 'ConversationActivityStrip' }));
 vi.mock('./DesktopShortcutTooltip', () => ({ DesktopShortcutTooltip: 'DesktopShortcutTooltip' }));
+vi.mock('./codingAgents/CodingAgentIcon', () => ({ CodingAgentIcon: 'CodingAgentIcon' }));
 vi.mock('./layout', () => ({ layout: { maxWidth: 900 } }));
 const syncMocks = vi.hoisted(() => ({
     sendMessage: vi.fn(), recordMessageOptionResponse: vi.fn(),
@@ -37,11 +39,13 @@ const syncMocks = vi.hoisted(() => ({
 vi.mock('@/sync/sync', () => ({ sync: syncMocks }));
 vi.mock('@/modal', () => ({ Modal: { alert: vi.fn() } }));
 vi.mock('@/text', () => ({
-    t: (key: string) => ({
+    t: (key: string, params?: { agent?: string }) => ({
         'common.copy': 'Copy',
         'common.copied': 'Copied',
         'common.loading': 'Loading',
         'session.forkFromHere': 'Fork from here',
+        'session.replyRelayAction': `Ask ${params?.agent} to continue thinking`,
+        'session.replyRelayUnavailable': `${params?.agent} is currently unavailable`,
     })[key] ?? key,
 }));
 vi.mock('react-native-unistyles', () => {
@@ -339,6 +343,109 @@ describe('MessageView fork action feedback', () => {
             messageId: 'preview-message',
         });
         act(() => renderer.unmount());
+    });
+});
+
+
+
+describe('MessageView reply agent relay actions', () => {
+    let renderer: any;
+    let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
+    const relay = (overrides: Partial<ReplyAgentRelay> = {}): ReplyAgentRelay => ({
+        messageId: agentMessage.id,
+        agents: [
+            { key: 'antigravity', label: 'AGY', available: true },
+            { key: 'claude', label: 'Claude Code', available: false },
+        ],
+        busyAgent: null,
+        onRelay: vi.fn().mockResolvedValue(true),
+        ...overrides,
+    });
+    const button = (agent: string) => renderer.root.findByProps({ testID: `message-agent-relay-${agent}-${agentMessage.id}` });
+    const mount = (config: ReplyAgentRelay, props: Partial<React.ComponentProps<typeof MessageView>> = {},
+        context: { readOnly?: boolean; restricted?: boolean } = {}) => {
+        act(() => {
+            renderer = TestRenderer.create(<TranscriptReadOnlyContext.Provider value={Boolean(context.readOnly)}>
+                <TranscriptRestrictedContentContext.Provider value={Boolean(context.restricted)}>
+                    <MessageView message={agentMessage} metadata={null} sessionId="session"
+                        showAgentMessageActions replyAgentRelay={config} {...props} />
+                </TranscriptRestrictedContentContext.Provider>
+            </TranscriptReadOnlyContext.Provider>);
+        });
+    };
+    beforeEach(() => {
+        (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+        Platform.OS = 'web';
+        consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(Clipboard.setStringAsync).mockClear();
+    });
+    afterEach(() => {
+        if (renderer) act(() => renderer.unmount());
+        renderer = undefined;
+        Platform.OS = 'web';
+        consoleErrorSpy.mockRestore();
+    });
+
+    it.each(['android', 'ios'] as const)('shows copy and relay controls without hover on %s', async platform => {
+        Platform.OS = platform;
+        const config = relay();
+        mount(config);
+        const actions = renderer.root.findByProps({ testID: 'message-agent-actions-agent-1' });
+        expect(actions.props.pointerEvents).toBe('auto');
+        expect(flattenStyle(actions.props.style).opacity).toBe(1);
+        expect(button('antigravity').props).toMatchObject({
+            accessibilityRole: 'button', accessibilityLabel: 'Ask AGY to continue thinking', disabled: false,
+        });
+        const tooltip = button('antigravity').parent.findByType('DesktopShortcutTooltip');
+        expect(tooltip.props.visible).toBe(false);
+        await act(async () => renderer.root.findByProps({ testID: 'message-agent-copy-agent-1' }).props.onPress());
+        expect(Clipboard.setStringAsync).toHaveBeenCalledExactlyOnceWith(agentMessage.text);
+        await act(async () => button('antigravity').props.onPress());
+        expect(config.onRelay).toHaveBeenCalledExactlyOnceWith('antigravity');
+    });
+
+    it('keeps the desktop relay reachable at rest and labels it on keyboard focus', () => {
+        mount(relay());
+        expect(renderer.root.findByProps({ testID: 'message-agent-actions-agent-1' }).props.pointerEvents).toBe('auto');
+        expect(button('antigravity').parent.findByType('DesktopShortcutTooltip').props.visible).toBe(false);
+        act(() => button('antigravity').props.onFocus());
+        expect(button('antigravity').parent.findByType('DesktopShortcutTooltip').props).toMatchObject({
+            visible: true, label: 'Ask AGY to continue thinking',
+        });
+        act(() => button('antigravity').props.onBlur());
+        expect(button('antigravity').parent.findByType('DesktopShortcutTooltip').props.visible).toBe(false);
+    });
+
+    it.each(['read-only', 'restricted', 'inactive', 'different-message'] as const)('hides relay controls for %s content', reason => {
+        mount(relay(reason === 'different-message' ? { messageId: 'historical-answer' } : {}),
+            { optionsInactive: reason === 'inactive' },
+            { readOnly: reason === 'read-only', restricted: reason === 'restricted' });
+        expect(renderer.root.findAllByType('CodingAgentIcon')).toHaveLength(0);
+        expect(renderer.root.findAllByProps({ testID: 'message-agent-relay-antigravity-agent-1' })).toHaveLength(0);
+    });
+
+    it('retains an unavailable agent as a grey disabled control with an accessible reason', () => {
+        const config = relay();
+        mount(config);
+        const unavailable = button('claude');
+        expect(unavailable.props).toMatchObject({
+            disabled: true,
+            accessibilityLabel: 'Claude Code is currently unavailable',
+            accessibilityState: { disabled: true, busy: false },
+        });
+        expect(flattenStyle(unavailable.props.style({ pressed: false })).opacity).toBeLessThan(1);
+        expect(unavailable.findByType('CodingAgentIcon').props.agent).toBe('claude');
+        expect(config.onRelay).not.toHaveBeenCalled();
+    });
+
+    it('locks every relay destination while showing the selected target as busy', () => {
+        const config = relay({ busyAgent: 'antigravity' });
+        mount(config);
+        expect(button('antigravity').props).toMatchObject({ disabled: true, accessibilityState: { disabled: true, busy: true } });
+        expect(button('antigravity').findAllByType('ActivityIndicator')).toHaveLength(1);
+        expect(button('antigravity').findAllByType('CodingAgentIcon')).toHaveLength(0);
+        expect(button('claude').props).toMatchObject({ disabled: true, accessibilityState: { disabled: true, busy: false } });
+        expect(config.onRelay).not.toHaveBeenCalled();
     });
 });
 

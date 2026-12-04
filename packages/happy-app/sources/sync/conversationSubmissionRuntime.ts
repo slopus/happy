@@ -19,7 +19,7 @@ import { sync } from './sync';
 const preferencesSchema = z.object({ permissionMode: z.string().nullable(), modelMode: z.string().nullable(), effortLevel: z.string().nullable(), fastMode: z.boolean() });
 const jobSchema = z.object({ version: z.literal(1), id: z.string().uuid(), rootId: z.string().min(1), sourceId: z.string().min(1),
     recoveryId: z.string().min(1), args: z.object({ machineId: z.string().min(1), agent: z.enum(['codex', 'antigravity']),
-        prompt: z.string(), path: z.string().nullable(), continuationSourceSessionId: z.string().min(1), continueInCurrentConversation: z.literal(true),
+        prompt: z.string(), displayText: z.string().optional(), path: z.string().nullable(), continuationSourceSessionId: z.string().min(1), continueInCurrentConversation: z.literal(true),
     }).passthrough(), checkpoint: z.object({ reservation: z.object({ rootId: z.string(), sourceId: z.string(), requestId: z.string().uuid() }),
         targetId: z.string().optional(), nativeResume: z.unknown().optional() }).optional(),
     request: QueueConversationInputRequestSchema.optional(), remote: ConversationSubmissionStateSchema.optional(),

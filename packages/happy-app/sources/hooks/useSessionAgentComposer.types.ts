@@ -6,6 +6,10 @@ export type SessionAgentComposerArgs = {
     base: SessionComposerModeSelectorConfig;
     readSubmission: () => SessionAgentSubmission | Promise<SessionAgentSubmission>;
     flushDraft: () => void;
+    /** Preserve the editor independently of the synthetic relay submission. */
+    preserveReplyDraft?: () => void;
+    /** Only supplied for the latest settled answer in the active, writable conversation. */
+    replyMessage?: import('@/sync/typesMessage').AgentTextMessage;
 };
 export type SessionAgentComposer = {
     modeSelector: SessionComposerModeSelectorConfig;
@@ -19,6 +23,7 @@ export type SessionAgentComposer = {
     submit: () => Promise<boolean>;
     submitInChat: () => Promise<boolean>;
     submitNewSession: () => Promise<boolean>;
+    replyRelay?: import('@/utils/replyAgentRelay').ReplyAgentRelay;
 };
 
 export type SessionAgentSubmission = ConversationSwitchDraft & { onPreserved?: () => void | Promise<void>; onQueued?: () => void | Promise<void> };

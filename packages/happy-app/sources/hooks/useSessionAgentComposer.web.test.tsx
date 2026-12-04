@@ -3,10 +3,11 @@ import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error renderer declarations are not installed
 import TestRenderer from 'react-test-renderer';
+import { latestRelayReply } from '@/utils/replyAgentRelay';
 import { useSessionAgentComposer } from './useSessionAgentComposer.web';
 vi.mock('./useMagpieModelCatalog', () => ({ useMagpieModelCatalog: () => ({ catalog: mocks.magpieCatalog, refresh: vi.fn() }) }));
 const mocks = vi.hoisted(() => ({ spawn: vi.fn(), retry: vi.fn(), sending: false, hydrationError: null as any, flush: vi.fn(), update: vi.fn(),
-    preserve: vi.fn(), jobs: [] as any[], durable: vi.fn(), append: vi.fn(), preferences: vi.fn(async (_id: string, _value: any) => {}), recoveryAccepted: vi.fn(), recoveryFailed: vi.fn(), submissionContext: {} as any,
+    preserve: vi.fn(), jobs: [] as any[], durable: vi.fn(), append: vi.fn(), preferences: vi.fn(async (_id: string, _value: any) => {}), recoveryAccepted: vi.fn(), recoveryFailed: vi.fn(), submissionContext: {} as any, reply: undefined as any,
     images: [] as any[], sessions: [] as any[], bindings: [] as any[], magpieCatalog: null as any, alert: vi.fn(), queued: vi.fn(), prompt: 'keep this draft',
     settings: { codingAgentMachines: { m: ['codex', 'claude', 'opencode'] }, agentDefaultOverrides: {} } as any,
     machine: { id: 'm', active: true, activeAt: Date.now(), metadata: { homeDir: '/tmp', cliAvailability: { codex: true, claude: true, opencode: true, antigravity: true } } },
@@ -29,8 +30,8 @@ const session: any = { id: 's', metadata: { machineId: 'm', path: '/tmp/project'
 const base: any = { online: true, model: { key: 'gpt-live', name: 'GPT Live' }, modelOptions: [{ key: 'gpt-live', name: 'GPT Live' }], effort: { key: 'high', name: 'High' }, effortOptions: [], onModelChange: mocks.update, onEffortChange: vi.fn() };
 let value: any;let renderer: any;
 function mount(source = session) { act(() => { renderer = TestRenderer.create(<Harness source={source} />); }); }
-function Harness({ source }: any) { value = useSessionAgentComposer({ session: source, base, readSubmission: () => ({ ...mocks.submissionContext, prompt: mocks.prompt, images: mocks.images, onQueued: mocks.queued }), flushDraft: mocks.flush });return null; }
-beforeEach(() => { renderer?.unmount(); vi.clearAllMocks(); mocks.jobs=[]; mocks.durable.mockReset().mockResolvedValue(undefined); mocks.append.mockReset().mockResolvedValue(true); delete (mocks.machine.metadata as any).conversationInputDispatch; mocks.spawn.mockReset(); mocks.preserve.mockReset(); mocks.recoveryAccepted.mockReset(); mocks.recoveryFailed.mockReset(); mocks.sending=false;mocks.hydrationError=null;mocks.images=[];mocks.sessions=[];mocks.bindings=[];mocks.magpieCatalog=null;mocks.prompt='keep this draft';mocks.submissionContext={};mocks.settings.agentDefaultOverrides={};mocks.spawn.mockResolvedValue(true); mocks.recoveryAccepted.mockResolvedValue(true); mocks.preserve.mockResolvedValue({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); });
+function Harness({ source }: any) { value = useSessionAgentComposer({ session: source, base, replyMessage: mocks.reply, readSubmission: () => ({ ...mocks.submissionContext, prompt: mocks.prompt, images: mocks.images, onQueued: mocks.queued }), flushDraft: mocks.flush });return null; }
+beforeEach(() => { renderer?.unmount(); vi.clearAllMocks(); mocks.jobs=[]; mocks.durable.mockReset().mockResolvedValue(undefined); mocks.append.mockReset().mockResolvedValue(true); delete (mocks.machine.metadata as any).conversationInputDispatch; mocks.spawn.mockReset(); mocks.preserve.mockReset(); mocks.recoveryAccepted.mockReset(); mocks.recoveryFailed.mockReset(); mocks.sending=false;mocks.hydrationError=null;mocks.images=[];mocks.sessions=[];mocks.bindings=[];mocks.magpieCatalog=null;mocks.prompt='keep this draft';mocks.submissionContext={};mocks.reply=undefined;mocks.settings.agentDefaultOverrides={};mocks.spawn.mockResolvedValue(true); mocks.recoveryAccepted.mockResolvedValue(true); mocks.preserve.mockResolvedValue({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); });
 describe('Web composer Agent staging', () => {
  it('persists pending picker changes without sending and restores the last desired preference on remount', async () => {
   mocks.jobs = [{ id: 'pending', rootId: 's', sourceId: 's', status: 'accepted', followers: [],
@@ -440,4 +441,94 @@ describe('Web composer Agent staging', () => {
 
  it('keeps the current brand as the sole option when only one Agent is enabled', () => { const previous=mocks.settings.codingAgentMachines;mocks.settings.codingAgentMachines={m:['codex']};try {mount();expect(value.modeSelector.agentSwitcher.id).toBe('codex');expect(value.modeSelector.agentSwitcher.options.map((agent: any) => agent.key)).toEqual(['codex']);} finally {mocks.settings.codingAgentMachines=previous;} });
 
+});
+
+
+describe('reply relay without editing or submitting the composer draft', () => {
+ const reply: any = { kind: 'agent-text', id: 'answer', localId: null, createdAt: 5, text: 'Existing answer' };
+ it('targets the clicked agent immediately, separates the short display message, and never reads or clears the draft', async () => {
+  mocks.reply = reply;
+  mocks.spawn.mockImplementationOnce(async (_args, _approved, accepted) => { await accepted(); return true; });
+  mount();
+  expect(value.pendingAgent).toBeNull();
+  expect(value.replyRelay.agents.map((agent: any) => agent.key)).toEqual(['claude', 'antigravity']);
+  expect(value.replyRelay.agents.find((agent: any) => agent.key === 'antigravity').available).toBe(false);
+  const relay = value.replyRelay.onRelay;
+  await act(async () => { expect(await relay('claude')).toBe(true); });
+  expect(mocks.spawn).toHaveBeenCalledOnce();
+  expect(mocks.spawn.mock.calls[0][0]).toMatchObject({ agent: 'claude', continuationSourceSessionId: 's', continueInCurrentConversation: true, displayText: 'session.replyRelayPrompt' });
+  expect(mocks.spawn.mock.calls[0][0].prompt).toContain(reply.text);
+  expect(mocks.spawn.mock.calls[0][0].prompt).not.toContain(mocks.prompt);
+  expect(mocks.preserve.mock.calls[0][1].images).toBeUndefined();
+  expect(mocks.queued).not.toHaveBeenCalled(); expect(mocks.flush).not.toHaveBeenCalled();
+  expect(value.pendingAgent).toBeNull();
+  await act(async () => { expect(await relay('claude')).toBe(false); });
+  expect(mocks.spawn).toHaveBeenCalledOnce();
+ });
+ it('rejects unavailable agents and a retained handler after a newer turn replaces its answer', async () => {
+  mocks.reply = reply; mount();
+  const stale = value.replyRelay.onRelay;
+  await act(async () => { expect(await stale('antigravity')).toBe(false); });
+  mocks.reply = undefined;
+  act(() => renderer.update(<Harness source={session} />));
+  await act(async () => { expect(await stale('claude')).toBe(false); });
+  expect(mocks.preserve).not.toHaveBeenCalled(); expect(mocks.spawn).not.toHaveBeenCalled();
+ });
+ it('locks a double tap during persistence, releases a failed attempt, and retries the explicit relay only', async () => {
+  mocks.reply = reply;
+  let reject!: (reason: Error) => void;
+  mocks.preserve.mockImplementationOnce(() => new Promise((_resolve, r) => { reject = r; }));
+  mount(); const relay = value.replyRelay.onRelay;
+  let pending!: Promise<boolean>;
+  await act(async () => { pending = relay('claude'); expect(await relay('claude')).toBe(false); });
+  expect(value.replyRelay.busyAgent).toBe('claude');
+  await act(async () => { reject(new Error('disk')); expect(await pending).toBe(false); });
+  expect(mocks.spawn).not.toHaveBeenCalled(); expect(value.replyRelay.busyAgent).toBeNull();
+  await act(async () => { expect(await value.replyRelay.onRelay('claude')).toBe(true); });
+  expect(mocks.spawn).toHaveBeenCalledOnce(); expect(mocks.queued).not.toHaveBeenCalled();
+ });
+ it('uses the durable pipeline for a clicked Codex with its own defaults and short metadata', async () => {
+  mocks.reply = reply; (mocks.machine.metadata as any).conversationInputDispatch = 1;
+  mocks.preserve.mockResolvedValue({ id: 'relay-backup', accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed });
+  mount({ ...session, metadata: { ...session.metadata, flavor: 'claude' } });
+  await act(async () => { expect(await value.replyRelay.onRelay('codex')).toBe(true); });
+  expect(mocks.durable).toHaveBeenCalledWith(expect.objectContaining({ agent: 'codex', displayText: 'session.replyRelayPrompt' }), 'relay-backup');
+  expect(mocks.spawn).not.toHaveBeenCalled(); expect(mocks.queued).not.toHaveBeenCalled();
+ });
+ it('rejects a relay if the source becomes busy while its recovery is being saved', async () => {
+  mocks.reply = reply;
+  let release!: (receipt: any) => void;
+  mocks.preserve.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  mount(); let pending!: Promise<boolean>;
+  act(() => { pending = value.replyRelay.onRelay('claude'); });
+  mocks.reply = undefined; act(() => renderer.update(<Harness source={session} />));
+  await act(async () => { release({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); expect(await pending).toBe(false); });
+  expect(mocks.spawn).not.toHaveBeenCalled(); expect(mocks.recoveryFailed).toHaveBeenCalledOnce();
+ });
+ it('does not expose a relay while the bottom selector has staged another destination', () => {
+  mocks.reply = reply; mount(); act(() => value.modeSelector.agentSwitcher.onSelect('claude'));
+  expect(value.replyRelay).toBeUndefined();
+ });
+ it('only selects the newest substantive answer, never old answers behind a user prompt or async question', () => {
+  const user: any = { kind: 'user-text', id: 'next', text: 'Next question', createdAt: 6 };
+  expect(latestRelayReply([user, reply])).toBeUndefined();
+  expect(latestRelayReply([{ ...reply, id: 'question', asyncQuestion: { id: 'q', questions: [] } }, reply])).toBeUndefined();
+  expect(latestRelayReply([{ kind: 'agent-event', id: 'done', createdAt: 6 } as any, reply])).toBe(reply);
+  expect(latestRelayReply([{ ...reply, id: 'thinking', isThinking: true }, reply])).toBe(reply);
+ });
+});
+
+it('rechecks target enablement after the recovery write before launching a relay', async () => {
+ mocks.reply = { kind: 'agent-text', id: 'answer-live', localId: null, text: 'Answer', createdAt: 1 };
+ let release!: (receipt: any) => void;
+ mocks.preserve.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+ mount(); let pending!: Promise<boolean>;
+ act(() => { pending = value.replyRelay.onRelay('claude'); });
+ const configured = mocks.settings.codingAgentMachines;
+ try {
+  mocks.settings.codingAgentMachines = { m: ['codex'] };
+  act(() => renderer.update(<Harness source={session} />));
+  await act(async () => { release({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); expect(await pending).toBe(false); });
+  expect(mocks.spawn).not.toHaveBeenCalled(); expect(mocks.recoveryFailed).toHaveBeenCalledOnce();
+ } finally { mocks.settings.codingAgentMachines = configured; }
 });

@@ -121,7 +121,8 @@ async function runtime() {
 }
 async function submit(value: Runtime, input = args()) {
     const staging = await import('./messageStagingQueueRuntime');
-    const recovery = await staging.preserveConversationSwitchDraft('source', { prompt: input.prompt, draftText: input.prompt });
+    const recovery = await staging.preserveConversationSwitchDraft('source', { prompt: input.prompt,
+        draftText: input.displayText ?? input.prompt, displayText: input.displayText });
     await value.submitConversationSubmission(input, recovery.id);
     return { staging, recovery };
 }
@@ -182,6 +183,31 @@ afterEach(() => {
 });
 
 describe('durable conversation submission through the real App adapter and spawner', () => {
+    it('persists and seals short relay display text separately from hidden instructions without resealing on recovery', async () => {
+        const input = { ...args(), prompt: 'Use the complete conversation and add a different useful perspective.',
+            displayText: 'What do you think of the reply above?' };
+        mocks.dispatch.mockRejectedValueOnce(new Error('Synthetic ACK loss'));
+        const original = await runtime(); const { staging, recovery } = await submit(original, input);
+        await vi.waitFor(() => {
+            expect(original.getConversationSubmissions()[0].status).toBe('unknown');
+            expect(mocks.dispatch).toHaveBeenCalledOnce();
+        });
+        expect(staging.messageStagingQueue.getSnapshot().messages.find(message => message.id === recovery.id))
+            .toMatchObject({ text: input.prompt, draftText: input.displayText, displayText: input.displayText });
+        expect(mocks.seal).toHaveBeenCalledExactlyOnceWith('target', input.prompt,
+            expect.objectContaining({ deferSending: true, displayText: input.displayText }));
+        const saved = JSON.parse(journals()[0].raw)[0];
+        expect(saved.args).toMatchObject({ prompt: input.prompt, displayText: input.displayText });
+        original.clearConversationSubmissions(); mocks.held.clear(); vi.resetModules();
+        const reloaded = await runtime(); await reloaded.initializeConversationSubmissions();
+        await vi.waitFor(() => expect(reloaded.getConversationSubmissions()[0].status).toBe('accepted'));
+        expect(reloaded.getConversationSubmissions()[0].args).toMatchObject({ prompt: input.prompt, displayText: input.displayText });
+        expect(mocks.seal).toHaveBeenCalledOnce();
+        expect(mocks.spawn).toHaveBeenCalledOnce();
+        expect(mocks.dispatch.mock.calls.filter(([, request]) => request.action === 'enqueue').map(([, request]) => request))
+            .toEqual([saved.request, saved.request]);
+    });
+
     it.each(['high', 'xhigh'])('keeps the latest pending preference %s after pointer publication without changing any submitted turn', async finalEffort => {
         const blocked = deferred<{ type: 'success'; sessionId: string }>(); mocks.spawn.mockReturnValueOnce(blocked.promise);
         mocks.state.sessions.target.metadata.models = [{ code: 'first-model', value: 'First', supportedEffortLevels: ['low', 'high', 'xhigh', 'ultra'] }];

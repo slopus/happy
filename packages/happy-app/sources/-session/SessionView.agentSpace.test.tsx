@@ -2684,6 +2684,50 @@ describe('SessionView Agent-space boundary', () => {
 
         act(() => renderer.unmount());
     });
+describe('reply relay screen ownership', () => {
+    it('wires the latest completed reply to the transcript and snapshots the live draft without submitting it', async () => {
+        mocks.isDataReady = true; mocks.platformOS = 'web'; mocks.statusState = 'completed';
+        const reply: any = { kind: 'agent-text', id: 'relay-answer', text: 'A completed answer', createdAt: 2, localId: null };
+        mocks.sessionMessages = [reply];
+        const relay = { messageId: reply.id, agents: [], busyAgent: null, onRelay: vi.fn() };
+        mocks.agentComposer = { replyRelay: relay };
+        let renderer: any;
+        await act(async () => { renderer = TestRenderer.create(<SessionView id="session-1" />); });
+        expect(mocks.agentComposerArgs.replyMessage).toBe(reply);
+        expect(renderer.root.findByType('ChatList').props.replyAgentRelay).toBe(relay);
+        act(() => mocks.agentComposerArgs.preserveReplyDraft());
+        expect(mocks.flushDraft).toHaveBeenCalled();
+        expect(mocks.clearDraft).not.toHaveBeenCalled();
+        expect(mocks.stageSessionMessage).not.toHaveBeenCalled();
+        act(() => renderer.unmount());
+    });
+
+    it.each(['running', 'permission_required', 'failed', 'older-window', 'newer-history', 'disconnected', 'pending-local', 'queued', 'pending-approval', 'thinking', 'new-user'])(
+        'withholds the shortcut for %s state', async state => {
+            mocks.isDataReady = true; mocks.platformOS = 'web'; mocks.statusState = 'completed';
+            mocks.sessionMessages = [{ kind: 'agent-text', id: 'relay-answer', text: 'Old answer', createdAt: 2, localId: null }];
+            const source = mocks.session as any;
+            if (['running', 'permission_required', 'failed'].includes(state)) mocks.statusState = state;
+            if (state === 'older-window') mocks.isAtLatest = false;
+            if (state === 'newer-history') mocks.hasMoreNewer = true;
+            if (state === 'disconnected') mocks.statusConnected = false;
+            if (state === 'pending-local') source.hasPendingLocalMessages = true;
+            if (state === 'queued') source.agentState = { queuedMessages: 1 };
+            if (state === 'pending-approval') source.agentState = { requests: { approval: {} } };
+            if (state === 'thinking') source.thinking = true;
+            if (state === 'new-user') mocks.sessionMessages.unshift({ kind: 'user-text', id: 'next', text: 'Next turn', createdAt: 3, localId: null });
+            let renderer: any;
+            try {
+                await act(async () => { renderer = TestRenderer.create(<SessionView id="session-1" />); });
+                expect(mocks.agentComposerArgs.replyMessage).toBeUndefined();
+            } finally {
+                act(() => renderer?.unmount());
+                delete source.hasPendingLocalMessages; source.thinking = false;
+            }
+        },
+    );
+});
+
 });
 
 // File workspace transport/ownership is covered in its dedicated tests and real App fixture.

@@ -14,6 +14,7 @@ import { useMagpieModelCatalog } from './useMagpieModelCatalog';
 import { useCodexAccounts } from './useCodexAccounts';
 import { useSpawnSession } from './useSpawnSession';
 import { t } from '@/text';
+import { replyRelayInstruction } from '@/utils/replyAgentRelay';
 import type { DraftModeSelection, NewSessionAgentType } from '@/sync/persistence';
 import { resolveAgentDefaultConfig } from '@/sync/agentDefaults';
 import type { Metadata } from '@/sync/storageTypes';
@@ -32,6 +33,10 @@ type Choice = { permissionMode?: string | null; modelMode?: string | null; effor
     modelSelection?: DraftModeSelection; effortSelection?: DraftModeSelection; fastMode?: boolean };
 export function useSessionAgentComposer(args: SessionAgentComposerArgs): SessionAgentComposer | undefined {
     const { session, base } = args;
+    const liveArgs = React.useRef(args);
+    liveArgs.current = args;
+    const acceptedRelay = React.useRef<string | null>(null);
+    const [relayAgent, setRelayAgent] = React.useState<string | null>(null);
     const submissionJobs = React.useSyncExternalStore(subscribeConversationSubmissions, getConversationSubmissions, getConversationSubmissions);
     const activeJob = submissionJobs.find(job => !job.settled && (job.sourceId === session.id || job.rootId === session.id || job.checkpoint?.targetId === session.id));
     const machineId = session.metadata?.machineId ?? null;
@@ -64,6 +69,7 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
     const available = enabledCodingAgents(agents, machineId, configured, machine?.metadata?.cliAvailability);
     // The current agent remains available for cancelling a staged switch.
     const destinations = agents.filter(agent => agent.key === current || available.some(other => other.key === agent.key));
+    const liveRelayDestination = React.useRef({ available, online: false, accountProfile, baseOnline: base.online });
     const selected = activeJob?.args.agent ?? (draft.scope === scope && destinations.some(a => a.key === draft.agent) ? draft.agent : current);
     const useMagpie = activeJob ? !!activeJob.args.magpieModel : draft.scope === scope && selected === 'codex' && draft.magpie === true;
     const pending = selected !== current || useMagpie;
@@ -77,6 +83,7 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
         effortSelection: { agent: selected, defaultValue: resolveAgentDefaultConfig(defaults, selected).effortLevel },
     } : undefined);
     const online = Boolean(machine && isMachineOnline(machine));
+    liveRelayDestination.current = { available, online, accountProfile, baseOnline: base.online };
     const runningMagpie = current === 'codex' && !session.metadata?.codexAccountProfileId && session.metadata?.codexMagpieConnection === true;
     const discoverMagpie = selected === 'codex' && online && !runningMagpie && !!machine?.metadata?.magpieModelCatalog
         && !session.metadata?.application && available.some(agent => agent.key === 'codex');
@@ -134,12 +141,30 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
     const targetAvailable = available.some(a => a.key === selected);
     const disabled = activeJob ? activeJob.status === 'failed' : !online || !targetAvailable || modelUnavailable
         || (selected === 'codex' && !useMagpie && accountProfile === undefined);
-    const submitWithDestination = async (continueInCurrentConversation: boolean) => {
-        if (!pending || disabled || spawn.sending || attemptRef.current) return false;
+    const submitWithDestination = async (continueInCurrentConversation: boolean, relay?: { agent: NewSessionAgentType; reply: NonNullable<SessionAgentComposerArgs['replyMessage']> }) => {
+        const target = relay?.agent ?? selected;
+        const targetUseMagpie = !relay && useMagpie;
+        const targetChoice = relay ? undefined : choice;
+        const targetMetadata = relay ? getLatestSessionModelMetadata({ sessions, selectedMachineId: machineId, agent: target, codexAccountProfileId: accountProfile }) : modelMetadata;
+        const targetModels = target === 'codex' && (accountProfile === undefined || !targetMetadata?.models?.length)
+            ? [{ key: 'default', name: t('agentInput.model.cliAutomatic'), description: null }]
+            : getSuggestedModelModes(target, targetMetadata, t);
+        const targetSelection = relay ? resolveNewSessionModeSelection({ agent: target, permissionMode: undefined, modelMode: undefined, effortLevel: undefined, agentDefaultOverrides: defaults, modelOptions: targetModels, effortMetadata: targetMetadata }) : selection;
+        const targetDisabled = relay ? !online || !base.online || !available.some(agent => agent.key === target)
+            || (target === 'codex' && accountProfile === undefined) : disabled;
+        const relayCurrent = () => !relay || (liveArgs.current.session.id === session.id
+            && liveArgs.current.replyMessage?.id === relay.reply.id && activeSelection.current.scope === scope
+            && activeSelection.current.selected === current && !activeSelection.current.useMagpie
+            && liveRelayDestination.current.online && liveRelayDestination.current.baseOnline
+            && liveRelayDestination.current.available.some(agent => agent.key === target)
+            && (target !== 'codex' || liveRelayDestination.current.accountProfile === accountProfile));
+        if (relay && (acceptedRelay.current === relay.reply.id || pending || activeJob || target === current || !relayCurrent())) return false;
+        if ((!relay && !pending) || targetDisabled || spawn.sending || attemptRef.current) return false;
         const attempt = {};
         const owner = lifecycle.current;
         attemptRef.current = attempt;
         setPreparing(true);
+        if (relay) setRelayAgent(target);
         setSendingAction(continueInCurrentConversation ? 'in-chat' : 'new-session');
         const finishActivity = continueInCurrentConversation
             ? beginConversationSwitchActivity(session.metadata?.conversationRootSessionId ?? session.id, session.id)
@@ -147,19 +172,20 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
         let recovery: Awaited<ReturnType<typeof preserveConversationSwitchDraft>> | undefined;
         let acknowledged = false;
         try {
-            if (!isTaskPermissionModeSelectable(selected, selection.permissionMode)) {
+            if (!isTaskPermissionModeSelectable(target, targetSelection.permissionMode)) {
                 Modal.alert(t('common.error'), t('agentInput.taskPermission.chooseSupported')); return false;
             }
             if (spawn.hydrationError) return await spawn.retryHydration();
+            if (relay) args.preserveReplyDraft?.();
             // In-chat switches use their own durable, tab-owned snapshot. A shared
             // source-draft write must not arbitrate two independent reservations.
             if (!continueInCurrentConversation) args.flushDraft();
             let submission: Awaited<ReturnType<SessionAgentComposerArgs['readSubmission']>>;
-            try { const prepared = args.readSubmission(); submission = prepared instanceof Promise ? await prepared : prepared; }
+            try { const prepared = relay ? { prompt: replyRelayInstruction(relay.reply), displayText: t('session.replyRelayPrompt'), draftText: t('session.replyRelayPrompt') } : args.readSubmission(); submission = prepared instanceof Promise ? await prepared : prepared; }
             catch (error) { Modal.alert(t('common.error'), error instanceof Error ? error.message : String(error)); return false; }
             const attachments = submission.images ?? [];
             if (continueInCurrentConversation && !submission.prompt.trim() && !attachments.length) return false;
-            const supportsAttachments = supportsAgentAttachments(selected, attachments);
+            const supportsAttachments = supportsAgentAttachments(target, attachments);
             if (attachments.length && !supportsAttachments) {
                 Modal.alert(t('imageUpload.notSupportedTitle'), t('imageUpload.notSupportedMessage'));
                 return false;
@@ -169,11 +195,11 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
                 // This turn freezes its current target controls independently of
                 // the first message's immutable native startup configuration.
                 const appended = await appendPendingConversationSubmission(session.id, submission, {
-                    permissionMode: selection.permissionMode as import('@/sync/messageMeta').MessageModeMeta['permissionMode'],
+                    permissionMode: targetSelection.permissionMode as import('@/sync/messageMeta').MessageModeMeta['permissionMode'],
                     permissionModeExplicit: true,
-                    model: selection.modelMode && selection.modelMode !== 'default' ? selection.modelMode : null,
-                    effort: selection.effortLevel && selection.effortLevel !== 'default' ? selection.effortLevel : null,
-                    fast: choice?.fastMode === true,
+                    model: targetSelection.modelMode && targetSelection.modelMode !== 'default' ? targetSelection.modelMode : null,
+                    effort: targetSelection.effortLevel && targetSelection.effortLevel !== 'default' ? targetSelection.effortLevel : null,
+                    fast: targetChoice?.fastMode === true,
                 });
                 if (!appended) throw new Error('Conversation submission changed');
                 acknowledged = true;
@@ -189,12 +215,12 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
                 Modal.alert(t('common.error'), t('messageQueue.attachmentsSaveFailed'));
                 return false;
             }
-            if (!owner.mounted || lifecycle.current !== owner) return false;
-            const spawnArgs = { machineId: machineId!, machine: machine!, path: directory, agent: selected,
-                worktreeKey: null, ...selection, fastMode: choice?.fastMode === true && supportsCodexFast(modelMetadata, selection.modelMode),
-                ...(useMagpie ? { magpieModel: selection.modelMode, expectedCodexAccountProfileId: null }
-                    : selected === 'codex' ? { expectedCodexAccountProfileId: accountProfile } : {}),
-                prompt: submission.prompt, images: submission.images, continuationSourceSessionId: session.id,
+            if (!owner.mounted || lifecycle.current !== owner || !relayCurrent()) return false;
+            const spawnArgs = { machineId: machineId!, machine: machine!, path: directory, agent: target,
+                worktreeKey: null, ...targetSelection, fastMode: targetChoice?.fastMode === true && supportsCodexFast(targetMetadata, targetSelection.modelMode),
+                ...(targetUseMagpie ? { magpieModel: targetSelection.modelMode, expectedCodexAccountProfileId: null }
+                    : target === 'codex' ? { expectedCodexAccountProfileId: accountProfile } : {}),
+                prompt: submission.prompt, displayText: submission.displayText, images: submission.images, continuationSourceSessionId: session.id,
                 ...(submission.fileReference?.motion ? { motionReference: submission.fileReference } : {}),
                 ...(continueInCurrentConversation ? { continueInCurrentConversation: true } : {}),
             };
@@ -218,12 +244,13 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
             Modal.alert(t('common.error'), error instanceof Error ? error.message : t('common.retry'));
             return false;
         } finally {
+            if (relay && acknowledged) acceptedRelay.current = relay.reply.id;
             finishActivity();
             if (recovery && !acknowledged) {
                 try { await recovery.failed(); } catch { /* A restored pending copy stays manual. */ }
             }
             if (attemptRef.current === attempt) attemptRef.current = null;
-            if (owner.mounted && lifecycle.current === owner) { setPreparing(false); setSendingAction(null); }
+            if (owner.mounted && lifecycle.current === owner) { setPreparing(false); setSendingAction(null); setRelayAgent(null); }
         }
     };
     const submitInChat = () => submitWithDestination(true);
@@ -297,6 +324,18 @@ export function useSessionAgentComposer(args: SessionAgentComposerArgs): Session
         submit: submitNewSession,
         submitInChat,
         submitNewSession,
+        replyRelay: args.replyMessage && acceptedRelay.current !== args.replyMessage.id && !pending && !activeJob && !spawn.hydrationError ? {
+            messageId: args.replyMessage.id,
+            agents: agents.filter(agent => ['codex', 'claude', 'antigravity'].includes(agent.key) && agent.key !== current)
+                .map(agent => ({ ...agent, label: agent.key === 'antigravity' ? 'AGY' : agent.label,
+                    available: online && base.online && available.some(other => other.key === agent.key)
+                        && (agent.key !== 'codex' || accountProfile !== undefined) })),
+            busyAgent: relayAgent,
+            onRelay: key => {
+                const target = agents.find(agent => agent.key === key && ['codex', 'claude', 'antigravity'].includes(key));
+                return target && args.replyMessage ? submitWithDestination(true, { agent: target.key, reply: args.replyMessage }) : Promise.resolve(false);
+            },
+        } : undefined,
         permissionSelector: pending ? {
             online: online && !busy, supported: resolveTaskPermissionAgent(selected) !== null,
             supportsAutomatic: supportsTaskPermissionLevel(selected, 'automatic'), currentMode: selection.permissionMode,
