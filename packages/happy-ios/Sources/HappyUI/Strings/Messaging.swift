@@ -38,6 +38,7 @@ extension Strings {
         static let sending = "Sending…"
         static let notSent = "Not sent. Hold it to send again."
         static let loading = "Loading messages…"
+        static let empty = "No messages yet. Say hello."
         static let loadingPeople = "Loading people…"
         static let loadingChannels = "Loading channels…"
         static let loadFailed = "Messages couldn’t be loaded."

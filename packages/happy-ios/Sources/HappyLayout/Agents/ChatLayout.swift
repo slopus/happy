@@ -271,6 +271,14 @@ public struct MessageLayout: Equatable, Sendable {
         /// The status line under a person's message while it is on its way.
         public static let statusGap: CGFloat = 2
         public static let statusHeight: CGFloat = 14
+        /// Another person's face beside their message, and the room after it.
+        public static let face: CGFloat = 32
+        public static let faceGap: CGFloat = 8
+        /// Between another person's name and their bubble.
+        public static let nameGap: CGFloat = 2
+        /// Above a message that goes on from the one before it by the same
+        /// person (`marginV` above any other).
+        public static let continuedTop: CGFloat = 0
     }
 
     /// One run of an agent's message: Markdown, or pictures and videos.
@@ -319,6 +327,10 @@ public struct MessageLayout: Equatable, Sendable {
     /// The files the person attached that are no picture or video, one
     /// card each under the pictures, at the right.
     public var cards: [CGRect] = []
+    /// Another person's message (`Author`): their name over it and their
+    /// face beside it, on the first of their messages in a row.
+    public var name: CGRect? = nil
+    public var face: CGRect? = nil
 
     /// The first Markdown run, for an agent message that is only text.
     public var markdown: MarkdownLayout? {
@@ -399,20 +411,49 @@ public struct MessageLayout: Equatable, Sendable {
         }
     }
 
+    /// Another person's message, at the left: the room their face takes
+    /// beside it, kept on every one of their messages so a run of them
+    /// lines up, with the face and `name` on the first.
+    public struct Author {
+        /// The name over the bubble; nil on a message going on from the one before.
+        public var name: Measurable?
+        public var face: CGFloat
+
+        public init(name: Measurable?, face: CGFloat = Metrics.face) {
+            self.name = name
+            self.face = face
+        }
+    }
+
     /// `showsStatus` keeps a line under the bubble for a refusal. `text` is
     /// nil for pictures sent alone; `pictures` are drawn as desktop draws a
     /// message's photos: justified, against the right, at most four.
     /// `delivery` is the time and mark to place at the bubble's foot, with
     /// `trailing` measuring the text's last line (its width, at a width);
     /// with no text, it goes on the last picture.
+    /// `author` lays out another person's message, against the left, under
+    /// `top` (a message going on from theirs above sits closer).
     public static func user(width: CGFloat, maxContentWidth: CGFloat = .greatestFiniteMagnitude, text: Measurable?, fold: Fold? = nil, pictures: [MediaFlow.Image] = [], cards: Int = 0,
-                            showsStatus: Bool, delivery: MessageStatusLayout? = nil, trailing: Measurable? = nil) -> MessageLayout {
+                            showsStatus: Bool, delivery: MessageStatusLayout? = nil, trailing: Measurable? = nil,
+                            author: Author? = nil, top: CGFloat = Metrics.marginV) -> MessageLayout {
         typealias M = Metrics
         let column = ChatColumn(rowWidth: width, maxContentWidth: maxContentWidth)
         let inner = max(0, column.width - 2 * M.marginH)
-        let maxBubble = max(0, column.width - M.marginH - M.bubbleLeading)
+        let lane = author.map { $0.face + M.faceGap } ?? 0
+        let maxBubble = max(0, column.width - M.marginH - M.bubbleLeading - lane)
         let right = column.x + column.width - M.marginH
-        var bottom = M.marginV
+        // Another person's message starts after their face's lane.
+        let left = column.x + M.marginH + lane
+        func place(_ width: CGFloat) -> CGFloat { author == nil ? right - width : left }
+        var bottom = top
+        var nameFrame: CGRect?
+        var faceFrame: CGRect?
+        if let author, let name = author.name {
+            let size = name.size(fitting: max(0, maxBubble - 2 * M.bubblePaddingH))
+            nameFrame = CGRect(x: left + M.bubblePaddingH, y: bottom, width: size.width, height: size.height)
+            faceFrame = CGRect(x: column.x + M.marginH, y: bottom, width: author.face, height: author.face)
+            bottom += size.height + M.nameGap
+        }
         var bubble: CGRect?
         var textFrame: CGRect?
         var cut = false
@@ -447,7 +488,7 @@ public struct MessageLayout: Equatable, Sendable {
                 placedDelivery = placement.frame
             }
             let bubbleWidth = content.width + 2 * M.bubblePaddingH
-            let frame = CGRect(x: right - bubbleWidth, y: bottom, width: bubbleWidth, height: content.height + 2 * M.bubblePaddingV)
+            let frame = CGRect(x: place(bubbleWidth), y: bottom, width: bubbleWidth, height: content.height + 2 * M.bubblePaddingV)
             bubble = frame
             let placed = CGRect(x: frame.minX + M.bubblePaddingH, y: frame.minY + M.bubblePaddingV, width: textSize.width, height: textSize.height)
             textFrame = placed
@@ -462,9 +503,9 @@ public struct MessageLayout: Equatable, Sendable {
             if bubble != nil { bottom += M.blockGap }
             let measure = min(maxBubble, MediaFlow.messageMaxWidth)
             let items = pictures.prefix(MediaFlow.messageMax).map { MediaLayout.Item(isVideo: false, image: $0) }
-            let media = MediaLayout(width: measure, items: items, columns: 0, limits: MediaFlow.message, alignEnd: true)
-            // The photos hug the right edge as the bubble does.
-            pictureFrames = media.frames.map { $0.offsetBy(dx: right - measure, dy: bottom) }
+            let media = MediaLayout(width: measure, items: items, columns: 0, limits: MediaFlow.message, alignEnd: author == nil)
+            // The photos hug the bubble's edge as the bubble does.
+            pictureFrames = media.frames.map { $0.offsetBy(dx: author == nil ? right - measure : left, dy: bottom) }
             bottom += media.size.height
             if bubble == nil, let delivery, let last = pictureFrames.last {
                 let pill = delivery.pill(over: last)
@@ -477,7 +518,7 @@ public struct MessageLayout: Equatable, Sendable {
             let measure = min(maxBubble, MediaFlow.messageMaxWidth)
             for _ in 0..<cards {
                 if bubble != nil || !pictureFrames.isEmpty || !cardFrames.isEmpty { bottom += M.blockGap }
-                cardFrames.append(CGRect(x: right - measure, y: bottom, width: measure, height: ResultCardLayout.height))
+                cardFrames.append(CGRect(x: author == nil ? right - measure : left, y: bottom, width: measure, height: ResultCardLayout.height))
                 bottom += ResultCardLayout.height
             }
         }
@@ -486,10 +527,12 @@ public struct MessageLayout: Equatable, Sendable {
             status = CGRect(x: column.x + M.marginH, y: bottom + M.statusGap, width: inner, height: M.statusHeight)
             bottom += M.statusGap + M.statusHeight
         }
+        // A face taller than a short message keeps the row open under it.
+        if let faceFrame { bottom = max(bottom, faceFrame.maxY) }
         return MessageLayout(
             size: CGSize(width: max(0, width), height: bottom + M.marginV),
             parts: [], bubble: bubble, text: textFrame, cut: cut, foldControl: foldControl, pictures: pictureFrames, status: status,
-            delivery: deliveryFrame, deliveryPill: deliveryPill, cards: cardFrames
+            delivery: deliveryFrame, deliveryPill: deliveryPill, cards: cardFrames, name: nameFrame, face: faceFrame
         )
     }
 }

@@ -419,6 +419,19 @@ extension AgentWire {
         public var thumbhash: String?
         public var scale: Double?
         public var source: Source?
+
+        public init(kind: String, name: String, mimeType: String, size: Double? = nil, width: Double? = nil, height: Double? = nil, thumbhash: String? = nil,
+                    scale: Double? = nil, source: Source? = nil) {
+            self.kind = kind
+            self.name = name
+            self.mimeType = mimeType
+            self.size = size
+            self.width = width
+            self.height = height
+            self.thumbhash = thumbhash
+            self.scale = scale
+            self.source = source
+        }
     }
 
     public struct Presentation: Equatable, Sendable, Codable {

@@ -73,6 +73,7 @@ final class ChatPlanView: UIView {
     private var genUIs: [GenUIBlockView] = []
     private var deliveries: [ChatDeliveryView] = []
     private var toolLines: [ChatToolLineView] = []
+    private var faces: [ChatFaceView] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -178,6 +179,7 @@ final class ChatPlanView: UIView {
         var genUIIndex = 0
         var deliveryIndex = 0
         var toolLineIndex = 0
+        var faceIndex = 0
         var order: [UIView] = []
         for item in items {
             switch item {
@@ -330,6 +332,11 @@ final class ChatPlanView: UIView {
                 view.setLayoutFrame(frame)
                 view.apply(line)
                 order.append(view)
+            case .face(let face, let frame):
+                let view = take(&faces, &faceIndex) { ChatFaceView() }
+                view.setLayoutFrame(frame)
+                view.apply(face)
+                order.append(view)
             }
         }
         for view in boxes[boxIndex...] { view.isHidden = true }
@@ -395,6 +402,10 @@ final class ChatPlanView: UIView {
             view.isHidden = true
         }
         for view in toolLines[toolLineIndex...] {
+            view.apply(nil)
+            view.isHidden = true
+        }
+        for view in faces[faceIndex...] {
             view.apply(nil)
             view.isHidden = true
         }
@@ -479,7 +490,8 @@ extension ChatDrawItem {
         case .box(let box), .pulse(let box): box.frame
         case .text(_, let frame), .icon(_, _, let frame, _), .spinner(let frame, _, _), .shimmer(_, let frame), .sheen(_, let frame, _), .elapsed(_, let frame, _),
              .diff(_, let frame, _, _, _, _), .diffHeader(_, _, let frame), .scroller(_, let frame, _, _), .attachment(_, let frame),
-             .webImage(_, let frame, _), .mermaid(_, let frame), .media(_, let frame), .fileStatus(_, let frame), .embed(_, let frame), .delivery(_, let frame), .toolLine(_, let frame): frame
+             .webImage(_, let frame, _), .mermaid(_, let frame), .media(_, let frame), .fileStatus(_, let frame), .embed(_, let frame), .delivery(_, let frame), .toolLine(_, let frame),
+             .face(_, let frame): frame
         }
     }
 }

@@ -1,0 +1,95 @@
+#if canImport(UIKit)
+import Foundation
+import HappyCore
+import HappyWire
+import ImageIO
+
+/// A channel's transcript in the chat's own model (`ChatItem`), planned and
+/// drawn as an agent's conversation is (`ChatPlanner`, `AgentChatUltraList`):
+/// every message a person's, the reader's own bubbles at the right and
+/// everyone else's at the left under their name and beside their face, a
+/// run by one person drawn together, "New messages" over the first the
+/// reader hadn't read, and what is on its way after the rest. Made off the
+/// main thread.
+enum ChannelChat {
+    static let dividerId = "divider"
+
+    /// The feed's messages and sends as the chat's items. A send keeps its
+    /// ID once posted, so its row stays the same row.
+    nonisolated static func items(_ feed: ChannelFeed.State, me: String?, firstUnread: String?) -> [ChatItem] {
+        var items: [ChatItem] = []
+        var previous: MessagingWire.Message?
+        for message in feed.messages {
+            if message.id == firstUnread {
+                items.append(ChatItem(id: dividerId, role: .divider(Strings.Messaging.newMessages), pieces: [], delivery: .sent))
+                previous = nil
+            }
+            let deleted = message.status == .deleted
+            var pieces: [ChatItem.Piece] = deleted ? [.text(Strings.Messaging.deleted)] : message.text.isEmpty ? [] : [.text(message.text)]
+            if !deleted {
+                let files = message.attachments.map(media)
+                let visual = files.filter(\.isVisual)
+                if !visual.isEmpty { pieces.append(.gallery(visual, columns: 0)) }
+                pieces += files.filter { !$0.isVisual }.map { .file($0) }
+            }
+            var item = ChatItem(id: message.id, role: .user, pieces: pieces, delivery: message.authorUserId == me ? .pending : .sent,
+                                time: message.createdAt, author: message.authorUserId)
+            item.mentions = deleted ? [] : message.mentions
+            item.edited = message.editedAt != nil && !deleted
+            item.deleted = deleted
+            item.continues = !MessagingRules.startsGroup(message, after: previous)
+            items.append(item)
+            previous = message
+        }
+        var lastAuthor = previous?.authorUserId
+        var lastTime = previous?.createdAt ?? 0
+        for pending in feed.pending {
+            var pieces: [ChatItem.Piece] = pending.text.isEmpty ? [] : [.text(pending.text)]
+            pieces += (pending.files ?? []).map { file in
+                let picture = file.poster ?? file.url
+                let size = file.mime.hasPrefix("image/") || file.poster != nil ? pixels(picture) : nil
+                return .sentFile(ChatItem.SentFile(id: file.id, name: file.name, mimeType: file.mime, file: picture, width: size?.width, height: size?.height))
+            }
+            var item = ChatItem(id: pending.id, role: .user, pieces: pieces, delivery: pending.failed ? .failed(Strings.Messaging.notSent) : .sending,
+                                time: pending.createdAt, author: me)
+            item.mentions = pending.mentions
+            item.continues = lastAuthor != nil && lastAuthor == me && pending.createdAt - lastTime <= MessagingRules.groupWindow
+            items.append(item)
+            lastAuthor = me
+            lastTime = pending.createdAt
+        }
+        return items
+    }
+
+    /// A picture's size on this phone, from its header, so its tile has its shape while it goes.
+    nonisolated static func pixels(_ url: URL) -> (width: Int, height: Int)? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        return (width, height)
+    }
+
+    /// The reader, and each person's name and face.
+    nonisolated static func people(_ people: [String: TeamUser], me: String?) -> ChatPeople {
+        ChatPeople(me: me, names: people.mapValues(\.name), marks: people.mapValues { mark($0.id, photo: $0.photo?.thumbhash, has: $0.photo != nil) })
+    }
+
+    /// A person's face: their picture over its ThumbHash, else their placeholder.
+    nonisolated static func mark(_ userId: String, photo thumbhash: String?, has photo: Bool) -> Row.Mark {
+        photo ? .image(path: TeamUser.photoPath(userId), thumbhash: thumbhash) : .placeholder(seed: PersonSeed.seed(userId: userId, otherwise: userId))
+    }
+
+    /// A file of a message as the chat's media: a picture or recording in
+    /// the gallery, anything else a card, known by its digest.
+    nonisolated static func media(_ file: MessagingWire.File) -> Media {
+        let kind = switch file.kind { case .photo: "image"; case .video: "video"; case .document: "document" }
+        let width = file.photo?.width ?? file.video?.width
+        let height = file.photo?.height ?? file.video?.height
+        let thumbhash = file.photo?.preview?.thumbhash ?? file.photo?.thumbhash ?? file.video?.poster?.thumbhash
+        var media = Media(toolCallId: "", index: 0, item: AgentWire.MediaItem(kind: kind, name: file.name, mimeType: file.mime, size: Double(file.size),
+                                                                             width: width.map(Double.init), height: height.map(Double.init), thumbhash: thumbhash))
+        media.attachment = file.digest
+        return media
+    }
+}
+#endif
