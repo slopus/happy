@@ -89,7 +89,34 @@ data class AgentCatalog(
     /** The result of applying one event: the new catalog and what must be refetched. */
     data class Applied(val catalog: AgentCatalog, val stale: List<Stale> = emptyList())
 
-    fun agent(id: String): WireAgent? = agents[id]?.let(::decodeAgent)
+    /** [id]'s agent; on Happy Cloud with its conversation ([conversationOf]) as its `workspaceId`. */
+    fun agent(id: String): WireAgent? = agents[id]?.let(::decodeAgent)?.let { it.copy(workspaceId = conversationOf(it)) }
+
+    /** The bot or task each root agent belongs to, by root agent id. */
+    fun rootOwners(): Map<String, String> = buildMap {
+        for ((id, owner) in bots + tasks) (owner["agent"] as? JsonObject)?.string("id")?.let { put(it, id) }
+    }
+
+    /**
+     * What [agent] belongs to: its workspace on a computer; on Happy Cloud,
+     * which has none (desktop's `workspaceless`), the bot or task its root
+     * agent belongs to, a subtask's too, or the root agent's id until that
+     * bot or task is here.
+     */
+    fun conversationOf(agent: WireAgent, owners: Map<String, String> = rootOwners()): String? =
+        agent.workspaceId ?: (agent.rootAgentId ?: agent.id).let { owners[it] ?: it }
+
+    /**
+     * Where a Happy Cloud conversation's files are read: its root agent's, on
+     * the computer that agent is on ([id] the bot's or task's, or any agent
+     * of its tree). Null where the agent isn't here or has no computer attached.
+     */
+    fun cloudFilesAt(id: String): WorkspaceFiles.At.Agent? = rootAgent(id)?.let(::cloudFilesOf)
+
+    /** The agent at the top of [conversationId]'s tree: a Happy Cloud bot's or task's own agent, or the agent itself. */
+    fun rootAgent(conversationId: String): JsonObject? =
+        ((bots[conversationId] ?: tasks[conversationId])?.get("agent") as? JsonObject)?.string("id")?.let { agents[it] }
+            ?: agents[conversationId]?.let { agent -> agents[agent.string("rootAgentId") ?: conversationId] ?: agent }
 
     /** The person's profile as read again: its photo. */
     fun withProfile(profile: JsonObject): AgentCatalog = photoOf(profile).let { if (it == profilePhoto) this else copy(profilePhoto = it) }
@@ -383,6 +410,13 @@ data class AgentCatalog(
                 merged = merged + (key to setting)
             }
             return merged
+        }
+
+        /** [root]'s files on the computer its `compute` names; null with none attached (a sandbox, nothing yet). */
+        fun cloudFilesOf(root: JsonObject): WorkspaceFiles.At.Agent? {
+            val compute = root["compute"] as? JsonObject ?: return null
+            if (compute.string("type") != "computer") return null
+            return WorkspaceFiles.At.Agent(root.string("id") ?: return null, compute.string("computerId") ?: return null)
         }
 
         fun decodeAgent(agent: JsonObject): WireAgent? = try {

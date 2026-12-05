@@ -31,28 +31,31 @@ class AgentFeedTest {
         }
     }
 
-    /** Happy Cloud's bootstrap since it dropped workspaces (hc-api 879dff0ad): no `workspaces`, no agent `workspaceId`. */
+    /**
+     * Happy Cloud's bootstrap since it dropped workspaces (hc-api 879dff0ad): no `workspaces`, no
+     * agent `workspaceId`, each agent its `rootAgentId`. A bot's or task's rows are its own id
+     * (desktop's `workspaceless`), its subtasks' too; an agent whose bot or task isn't here yet its root agent's.
+     */
     @Test
-    fun aBootstrapWithoutWorkspacesStillListsBotsAndTasks() {
-        val agent = { id: String -> """{"id":"$id","status":"idle","version":"v1","createdAt":1,"updatedAt":2}""" }
-        val text = """{
-            "projects":[],
-            "bots":[{"id":"b1","name":"Scout","status":"active","version":"v1","agent":${agent("ab1")}}],
-            "tasks":[{"id":"t1","name":"Ship","status":"active","version":"v1","agent":${agent("at1")}}],
-            "taskMemberships":[{"taskId":"t1","orderKey":"1"}],
-            "cursor":"c1"
-        }"""
-        val bootstrap = AgentClient.json.decodeFromString(WireDesktopBootstrap.serializer(), text)
+    fun aBootstrapWithoutWorkspacesListsBotsAndTasksByTheirOwnIds() {
+        val bootstrap = AgentClient.json.decodeFromString(WireDesktopBootstrap.serializer(), CloudWire.BOOTSTRAP)
         assertTrue(bootstrap.workspaces.isEmpty())
         val catalog = AgentCatalog().withBootstrap(bootstrap)
-        assertEquals(null, catalog.agent("ab1")?.workspaceId)
-        assertEquals("at1", catalog.agent("at1")?.id)
         val feed = AgentFeed.derive(catalog)
         val rows = feed.conversations.associateBy { it.agentId }
-        assertEquals(setOf("ab1", "at1"), rows.keys)
-        assertEquals("Scout", rows.getValue("ab1").title)
-        assertEquals("Ship", rows.getValue("at1").title)
-        assertTrue(rows.values.all { it.workspaceId == null && it.lineChanges == null })
+        assertEquals(mapOf("ab" to "bot_cloud", "as1" to "bot_cloud", "at" to "task_cloud"), rows.mapValues { it.value.workspaceId })
+        assertEquals("Scout", rows.getValue("ab").title)
+        assertEquals("Ship", rows.getValue("at").title)
+        assertEquals("ab", rows.getValue("as1").parentId)
+        assertTrue(rows.values.all { it.lineChanges == null })
+        assertEquals("bot_cloud", catalog.agent("as1")?.workspaceId)
+        // Its bot not read yet: the root agent's id stands in.
+        val orphan = catalog.withAgent(CloudWire.agentObject("ax", "rx"))
+        assertEquals("rx", orphan.agent("ax")?.workspaceId)
+        // Files are its root agent's, on the computer it is on; a sandbox has none to read.
+        assertEquals(WorkspaceFiles.At.Agent("ab", "cmp_1"), catalog.cloudFilesAt("bot_cloud"))
+        assertEquals(WorkspaceFiles.At.Agent("ab", "cmp_1"), catalog.cloudFilesAt("as1"))
+        assertEquals(null, catalog.cloudFilesAt("task_cloud"))
     }
 
     private fun catalog(bootstrap: kotlinx.serialization.json.JsonObject) =

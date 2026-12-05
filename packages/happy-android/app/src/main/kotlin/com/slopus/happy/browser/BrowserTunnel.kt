@@ -268,20 +268,22 @@ suspend fun AgentClient.browserNetwork(agentId: String? = null, artifactId: Stri
 
 /**
  * The network [agentId]'s commands run in, as desktop finds it:
- * `GET /v0/workspaces/:ws/agents/:id/proxy` names it, on a computer and on
- * Happy Cloud alike. A workspace whose agents run in containers has no
- * network of its own, so its proxy can't reach them. A paired computer too
+ * `GET /v0/workspaces/:ws/agents/:id/proxy` names it on a computer, and
+ * `GET /v0/agents/:id/proxy` on Happy Cloud, which has no workspaces. A
+ * workspace whose agents run in containers has no network of its own, so
+ * its proxy can't reach them. A paired computer too
  * old to name one (404) has only the workspace's; a server signed in to
  * (Happy Cloud, a team server) has no workspace proxy, so there it is none.
  * The answer's `destinations` says which hosts its tunnels carry.
  */
 internal suspend fun AgentClient.agentNetwork(agentId: String): BrowserNetwork {
-    val workspaceId = decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(agentId)}")["agent"].obj?.get("workspaceId").str
+    val workspaceId = if (cloud) null else decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(agentId)}")["agent"].obj?.get("workspaceId").str
         ?.takeIf(BrowserPolicy::validId) ?: throw BrowserException(BrowserException.Kind.Unavailable)
     val answer = try {
-        decode<JsonObject>("GET", "/v0/workspaces/${AgentClient.escape(workspaceId)}/agents/${AgentClient.escape(agentId)}/proxy")
+        if (workspaceId == null) decode<JsonObject>("GET", "/v0/agents/${AgentClient.escape(agentId)}/proxy")
+        else decode<JsonObject>("GET", "/v0/workspaces/${AgentClient.escape(workspaceId)}/agents/${AgentClient.escape(agentId)}/proxy")
     } catch (e: AgentApiException) {
-        if (e.status == 404) return if (cloud || isOAuth()) throw BrowserException(BrowserException.Kind.Unavailable) else BrowserNetwork.workspace(workspaceId)
+        if (e.status == 404) return if (workspaceId == null || isOAuth()) throw BrowserException(BrowserException.Kind.Unavailable) else BrowserNetwork.workspace(workspaceId)
         if (BrowserCompute.gone(e.status, e.code)) throw BrowserException(BrowserException.Kind.ComputeGone, e.status)
         throw BrowserException(BrowserException.Kind.Upstream, e.status)
     }
