@@ -78,7 +78,7 @@ public struct Shared: Equatable, Sendable {
             case .file(let one): media.append(.tool(one))
             case .text(let text): texts.append(text)
             // Not the computer's yet: it is shared once it is there.
-            case .artifact, .sidebarProposal, .sentFile, .genUI: break
+            case .artifact, .sidebarProposal, .sentFile, .genUI, .mediaUnavailable: break
             }
         }
         shared.add(media: media, texts: texts)
