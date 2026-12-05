@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.connection.CloudName
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.onboarding.GetHelpAlert
 import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.start.StartControl
 import com.slopus.happy.ui.start.StartSpec
@@ -125,11 +127,15 @@ internal fun CloudWaitlistScreen(
         }
     }
     val joined = waitlist == CloudWaitlist.Joined
+    var help by remember { mutableStateOf(false) }
+    if (help) GetHelpAlert(onDismiss = { help = false })
     val ready = !joined && !joining && availability == CloudName.Available && CloudNames.valid(handle)
     CloudFrame(
         title = stringResource(R.string.cloud_account_waitlist_title),
         body = stringResource(R.string.cloud_account_waitlist_body),
         onBack = onBack,
+        // The bar its neighbours have: back, and the ⋮ with Get help.
+        menu = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline)),
         // The ticket stub over the words, staying with the keyboard up where it fits.
         top = { Ticket() },
         // Never hidden: with the keyboard up it scrolls up with the words.
