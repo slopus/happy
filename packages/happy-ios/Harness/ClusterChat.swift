@@ -36,6 +36,11 @@ enum ClusterChat {
             message["id"] = "m\(index)"
             message["role"] = "user"
             message["createdAt"] = started
+            // What the schema asks of a person's message (`MessageSchema`).
+            message["status"] = "accepted"
+            message["delivery"] = "queue"
+            message["mode"] = NSNull()
+            message["runId"] = "a\(index)"
             turns.append(["id": "a\(index)", "status": "completed", "startedAt": started, "endedAt": started + 9000, "reason": "completed", "messages": [
                 message,
                 ["id": "m\(index)-reply", "role": "agent", "createdAt": started + 8000, "metadata": [:] as [String: Any], "content": [text(reply)]],

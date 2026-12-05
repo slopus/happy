@@ -905,7 +905,7 @@ final class ClusterHarness {
         show(arguments.contains("-settings") ? [channel, ChannelSettingsViewController(session: session, channelId: id)] : [channel])
         if arguments.contains("-bottom") {
             try? await Task.sleep(for: .seconds(1.5))
-            channel.list.list.scrollToBottom(animated: false)
+            channel.transcript.scrollToNewest(animated: false)
         }
         guard arguments.contains("-compose") else { return }
         try? await Task.sleep(for: .seconds(1.5))

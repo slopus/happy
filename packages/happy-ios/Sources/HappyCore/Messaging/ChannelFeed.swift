@@ -311,8 +311,9 @@ public actor ChannelFeed {
 
     /// Shows the message at once and sends it.
     @discardableResult
-    public func send(text: String, mentions: [String], files: [MessagingDraftFile] = [], now: Double = Date().timeIntervalSince1970 * 1000) -> String {
-        let pending = Pending(id: ClientID.make(), mutationId: ClientID.make(), text: text, mentions: mentions, files: files, createdAt: now)
+    /// `id` is the message's, pending and once posted.
+    public func send(id: String = ClientID.make(), text: String, mentions: [String], files: [MessagingDraftFile] = [], now: Double = Date().timeIntervalSince1970 * 1000) -> String {
+        let pending = Pending(id: id, mutationId: ClientID.make(), text: text, mentions: mentions, files: files, createdAt: now)
         state.pending.append(pending)
         publish()
         deliver()

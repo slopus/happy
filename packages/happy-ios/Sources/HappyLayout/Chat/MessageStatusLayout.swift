@@ -66,10 +66,19 @@ public struct MessageStatusLayout: Equatable, Sendable {
     public var overhang: CGFloat { mark.maxX - size.width }
 
     /// `time` is the measured time text, `scale` the text size's multiplier.
-    public init(time: CGSize, scale: CGFloat = 1) {
+    /// Without `marks` (another person's message) the box is the time
+    /// alone, and every mark is an empty frame at its end.
+    public init(time: CGSize, scale: CGFloat = 1, marks: Bool = true) {
         typealias M = Metrics
         let s = scale > 0 ? scale : 1
         let timeEnd = M.gap + time.width
+        guard marks else {
+            size = CGSize(width: timeEnd, height: time.height)
+            self.time = CGRect(x: M.gap, y: M.timeY, width: time.width, height: time.height)
+            let end = CGRect(x: timeEnd, y: 0, width: 0, height: 0)
+            (clock, sentCheck, readCheck) = (end, end, end)
+            return
+        }
         // The marks' extent past the time: the second check's far end.
         let reach = (M.slot + M.overhang) * s
         let overhang = min(M.overhang * s, M.overhang)

@@ -8,6 +8,17 @@ own scroll view and the Appearance setting that chose between them are
 gone; an account's stored choice is deleted on its first launch
 (`LocalSettings.Keys.retired`).
 
+Happy Messaging's channels and DMs (`ChannelViewController`) are the agents'
+chat too: `ChannelChat` maps a channel's messages and sends to `ChatItem`s,
+`ChatPlanner` plans them with the channel's people (`ChatPlanner.Key.people`)
+and `AgentChatUltraList` draws them. The reader's own messages are the
+agents' chat's bubbles; anyone else's sit at the left on `Palette.otherBubble`
+under their name and beside their face (`MessageLayout.Author`,
+`ChatDrawItem.face`), a run of theirs together (`ChatItem.continues`). "New
+messages" is a `.divider` item, mentions are lit as the agents' chat lights
+them, and a hold lifts the message with the channel's own actions
+(`MessageLiftSource.actions`).
+
 The legacy chat consumes the off-main `ChatRows` pipeline, rendered history
 window, `ChatRowPlan` measurements and changesets. The composer,
 permissions, question forms, copy menus, links and history pager keep their
