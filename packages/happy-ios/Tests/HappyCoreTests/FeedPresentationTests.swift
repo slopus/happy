@@ -37,7 +37,7 @@ final class FeedPresentationTests: XCTestCase {
         XCTAssertEqual(written[23...27], ["Created", "Created · 2 new versions", "1 new todo", "3 edits", "Changed"])
         XCTAssertEqual(written[28...30], ["Ann", "Ann and Bo", "Ann and 3 others"])
         XCTAssertEqual(written[31...32], ["Muted", "Mute Research"])
-        XCTAssertEqual(written[33...38], ["Filter", "All", "Highlights", "No highlights yet. Artifacts and new tasks show up here.", "Show more", "Show less"])
+        XCTAssertEqual(written[33...38], ["Filter", "All", "Highlights", "Highlights are artifacts with a picture or summary, from tasks you’re in. Switch to All to see everything on your team.", "Show more", "Show less"])
         XCTAssertEqual(written[39...], ["Team", "Team · 3", "Nothing from your teammates yet. Their tasks show up here."])
     }
 
