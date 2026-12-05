@@ -165,6 +165,7 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
     // Kept once known: Done no longer names the server, and the screen must not change look as it leaves.
     state.server?.let { holder.cloud = HappyCloud.handle(it) }
     val cloud = holder.cloud
+    state.server?.takeIf { it in CloudWaitlistReservations }?.let { holder.reserved = it }
     if (cloud != null && state is ServerSignInState.NeedsName) {
         val unreadable = androidx.compose.ui.res.stringResource(R.string.settings_could_not_change_photo)
         val choosePhoto = rememberProfilePhotoPicker(
@@ -180,6 +181,30 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
             failed = state.failed,
             onChoosePhoto = choosePhoto,
             onSubmit = { flow?.submitName(it) },
+            onBack = { nav.popBackStack() },
+        )
+        return
+    }
+    // A server just reserved on the waitlist page: that page goes on, spinning, then joined while the server
+    // keeps its creator waiting, asked again as Happy Cloud's waitlist is; in, its onboarding. Banned is its own.
+    val reserved = holder.reserved
+    val banned = (state as? ServerSignInState.Restricted)?.access == com.slopus.happy.connection.ServerAccess.Banned
+    if (reserved != null && !banned && state !is ServerSignInState.Failed) {
+        val joined = state is ServerSignInState.Restricted
+        if (joined) PollWhileShown { flow?.recheck() }
+        val label by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
+        CloudWaitlistScreen(
+            waitlist = if (joined) CloudWaitlist.Joined else CloudWaitlist.Pending,
+            email = label?.email,
+            handle = HappyCloud.serverName(reserved).orEmpty(),
+            availability = com.slopus.happy.connection.CloudName.Available,
+            checkFailed = false,
+            onHandle = {},
+            joining = !joined,
+            failed = false,
+            onJoin = {},
+            onCloseFailure = {},
+            onOpen = { com.slopus.happy.ui.browser.openOutside(context, it) },
             onBack = { nav.popBackStack() },
         )
         return
@@ -245,6 +270,9 @@ private class ServerSignInHolder(private val graph: AppGraph) : ViewModel() {
 
     /** Create your profile was shown: the name was given here. */
     var named = false
+
+    /** The server, when it was just reserved on the waitlist page ([CloudWaitlistReservations]). */
+    var reserved: String? = null
 
     override fun onCleared() {
         flow?.let(graph::endServerSignIn)

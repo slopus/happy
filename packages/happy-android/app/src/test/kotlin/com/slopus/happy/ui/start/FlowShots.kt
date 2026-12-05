@@ -10,7 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.connection.CloudAccountState
-import com.slopus.happy.connection.CloudWaitlist
+import com.slopus.happy.ui.connection.CloudWaitlist
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.connection.CloudScreen
 import com.slopus.happy.ui.connection.CloudSlides

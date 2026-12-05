@@ -494,56 +494,27 @@ class CloudAccountTest {
         assertEquals("Bearer $access", request.headers["Authorization"])
     }
 
-    /** `GET /v1/me` says whether the account is held on the waitlist; a word this build doesn't know lets it in. */
+    /** A second server while Happy Cloud has a waitlist: `409 limit`, the service's sentence kept to be said. */
     @Test
-    fun meSaysWhereTheAccountIsOnTheWaitlist() = runBlocking {
-        val access = jwt(audience, tag = "a1")
+    fun aCreateOverTheLimitSaysTheServicesSentence() = runBlocking {
         val account = account()
-        signIn(account, access)
-        server.enqueue(json("""{"account":{"id":"u1","name":"Ada Lovelace","email":"ada@example.com","waitlist":"pending"}}"""))
-        assertEquals(CloudMe("u1", "Ada Lovelace", "ada@example.com", CloudWaitlist.Pending), account.me())
-        server.enqueue(json("""{"account":{"id":"u1","waitlist":"joined"}}"""))
-        assertEquals(CloudWaitlist.Joined, account.me().waitlist)
-        server.enqueue(json("""{"account":{"id":"u1","waitlist":"admitted"}}"""))
-        assertEquals(null, account.me().waitlist)
-        server.enqueue(json("""{"account":{"id":"u1"}}"""))
-        assertEquals(null, account.me().waitlist)
-        repeat(4) { assertEquals("/v1/me", server.takeRequest().target) }
-    }
-
-    /** Join waitlist posts the handle with the session and takes an answer with no body; a taken handle is Taken. */
-    @Test
-    fun joiningTheWaitlistPostsWithTheSession() = runBlocking {
-        val access = jwt(audience, tag = "a1")
-        val account = account()
-        signIn(account, access)
-        server.enqueue(MockResponse.Builder().code(204).build())
-        account.joinWaitlist("acme")
-        val request = server.takeRequest()
-        assertEquals("POST", request.method)
-        assertEquals("/v1/waitlist", request.target)
-        assertEquals("""{"handle":"acme"}""", request.body!!.utf8())
-        assertEquals("Bearer $access", request.headers["Authorization"])
+        signIn(account, jwt(audience, tag = "a1"))
+        server.enqueue(json("""{"code":"limit","error":"You already have a server on the waitlist."}""", code = 409))
+        try {
+            account.create("acme")
+            fail("A create over the limit must throw")
+        } catch (e: CloudException) {
+            assertEquals(CloudException.Reason.Limit, e.reason)
+            assertEquals("You already have a server on the waitlist.", e.error)
+        }
+        assertEquals("POST /v1/servers", server.takeRequest().let { "${it.method} ${it.target}" })
         server.enqueue(json("""{"code":"taken"}""", code = 409))
         try {
-            account.joinWaitlist("acme")
-            fail("A taken handle must throw")
+            account.create("acme")
+            fail("A taken name must throw")
         } catch (e: CloudException) {
             assertEquals(CloudException.Reason.Taken, e.reason)
-        }
-        server.enqueue(json("""{"code":"nope"}""", code = 400))
-        try {
-            account.joinWaitlist("acme")
-            fail("A refused join must throw")
-        } catch (e: CloudException) {
-            assertEquals(CloudException.Reason.Failed, e.reason)
-        }
-        server.enqueue(json("{}", code = 503))
-        try {
-            account.joinWaitlist("acme")
-            fail("An unavailable API must throw")
-        } catch (e: CloudException) {
-            assertEquals(CloudException.Reason.Unreachable, e.reason)
+            assertEquals(null, e.error)
         }
     }
 

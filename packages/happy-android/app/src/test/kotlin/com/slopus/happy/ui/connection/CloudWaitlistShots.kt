@@ -8,7 +8,6 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.slopus.happy.connection.CloudWaitlist
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
