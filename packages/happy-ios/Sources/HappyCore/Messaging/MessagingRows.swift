@@ -7,7 +7,8 @@ import HappyWire
 /// channels at its foot; "Direct messages", a row each with the other
 /// people's names and the first one's face, and New message at its foot.
 /// A row with unread messages is bold with their count, emphasised when
-/// one mentions the person; one only marked unread wears a dot.
+/// one mentions the person; one only marked unread wears a dot in the
+/// mention badge's red.
 public enum MessagingRows {
     public static let channelsSection = "messaging:channels"
     public static let directSection = "messaging:dms"

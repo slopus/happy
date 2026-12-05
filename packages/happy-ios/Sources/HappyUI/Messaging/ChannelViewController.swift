@@ -68,6 +68,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     struct Output: Sendable {
         var items: [CardItem]
         var width: CGFloat
+        /// Derived from a loaded feed with the divider decided: it may place the list.
+        var opens: Bool
         var replan: @Sendable (CGFloat) -> [CardItem]
     }
 
@@ -244,9 +246,10 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     private func decideDivider() {
         guard !dividerDecided, hasOpeningRead, feedState.loaded else { return }
-        if let readSeqAtOpen {
-            let first = MessagingRules.firstUnread(feedState.messages, readSeq: readSeqAtOpen, me: session.home.userId)
-            pipeline?.update { $0.firstUnread = first }
+        let first = readSeqAtOpen.flatMap { MessagingRules.firstUnread(feedState.messages, readSeq: $0, me: session.home.userId) }
+        pipeline?.update { input in
+            input.firstUnread = first
+            input.dividerDecided = true
         }
         dividerDecided = true
     }
@@ -303,20 +306,21 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             input.width = width
             return ChannelItems.items(input)
         }
-        return (Output(items: revised.items, width: input.width, replan: replan), revised.state)
+        return (Output(items: revised.items, width: input.width, opens: input.feed.loaded && input.dividerDecided, replan: replan), revised.state)
     }
 
     private func show(_ output: Output) -> Bool {
         guard output.width == list.contentWidth else { return false }
-        list.apply(output.items, animated: !firstApply, replan: output.replan)
-        if firstApply, feedState.loaded, dividerDecided {
+        // Opened on the first unread when there is one, else at the foot;
+        // never by an output derived before then, which would open an empty list.
+        let opens = firstApply && output.opens
+        let divider = opens && output.items.contains { $0.id == ChannelItems.dividerId }
+        // Rows still growing must not carry the list from the divider back to its foot.
+        if divider { list.list.stopFollowingBottom() }
+        list.apply(output.items, animated: !firstApply, replan: output.replan, scrollTo: divider ? ChannelItems.dividerId : nil)
+        if opens {
             firstApply = false
-            // Opened on the first unread when there is one, else at the foot.
-            if let first = output.items.firstIndex(where: { $0.id == ChannelItems.dividerId }) {
-                list.list.applyChanges(scrollTo: ListScrollTarget(index: first, identity: ChannelItems.dividerId, pointOffset: 0), transition: .immediate)
-            } else {
-                list.list.scrollToBottom(animated: false)
-            }
+            if !divider { list.list.scrollToBottom(animated: false) }
         }
         DispatchQueue.main.async { [weak self] in self?.markReadIfAtFoot() }
         return true

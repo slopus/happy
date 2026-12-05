@@ -159,9 +159,9 @@ struct SidebarItemDrawing: Drawing, Equatable {
         case .waiting:
             Self.drawGlyph(glyph("clock", size: Metrics.clockGlyph), color: UIColor(Palette.rowText), in: trailing)
         case .working, .none:
-            // A new row's dot, or a channel marked unread.
+            // A new row's dot, or a channel marked unread in the unread count's red.
             guard row.isNew || row.badge == .dot else { return }
-            UIColor(Palette.rowNewDot).setFill()
+            UIColor(row.badge == .dot ? Palette.badgeMentionFill : Palette.rowNewDot).setFill()
             let dot = CGRect(x: trailing.midX - Metrics.newDot / 2, y: trailing.midY - Metrics.newDot / 2, width: Metrics.newDot, height: Metrics.newDot)
             UIBezierPath(ovalIn: dot).fill()
         }
