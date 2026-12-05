@@ -4,7 +4,8 @@ import HappyLayout
 import UIKit
 
 /// A tool result measured with the same native planner as artifact Gen UI,
-/// but without an artifact card, file loader or privileged action host.
+/// but without an artifact card, file loader or privileged action host:
+/// the whole document in one card frame, drawn as the reply itself.
 struct GenUIMessageEmbed: Equatable, Sendable {
     var agentId: String?
     var toolCallId: String
@@ -42,7 +43,7 @@ private enum GenUIMessagePlanners {
         return lock.withLock {
             if let held = cached[key], held.0 == document { return held.1 }
             if cached.count >= 64 { cached.removeAll() }
-            let planner = GenUIPlanner(document: document, traits: traits)
+            let planner = GenUIPlanner(document: document, traits: traits, framed: true)
             cached[key] = (document, planner)
             return planner
         }

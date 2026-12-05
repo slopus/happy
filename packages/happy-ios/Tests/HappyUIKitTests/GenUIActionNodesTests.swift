@@ -110,9 +110,9 @@ final class GenUIActionNodesTests: XCTestCase {
         let secret = try XCTUnwrap(built.secrets["secret"])
         guard case .button(let glyph?) = secret.look else { return XCTFail("no glyph to check") }
         let before = (secret.node.style.backgroundColor, secret.node.style.borderColor, secret.node.style.borderWidth)
-        XCTAssertFalse(glyph.isSaved)
+        XCTAssertNotEqual(glyph.state, .done)
         interaction.save("secret", secret: "stripe")
-        XCTAssertTrue(glyph.isSaved)
+        XCTAssertEqual(glyph.state, .done)
         XCTAssertEqual(redrawn, 1)
         XCTAssertEqual(secret.node.accessibility.label, "Add Stripe keys")
         XCTAssertEqual(secret.node.accessibility.hint, "Saved")
@@ -123,7 +123,7 @@ final class GenUIActionNodesTests: XCTestCase {
         let again = GenUINodeBuilder.build(plan, interaction: interaction, dark: true, runs: .reporting)
         interaction.adopt(again.choices, secrets: again.secrets)
         guard case .button(let rebuilt?) = try XCTUnwrap(again.secrets["secret"]).look else { return XCTFail("no glyph") }
-        XCTAssertTrue(rebuilt.isSaved)
+        XCTAssertEqual(rebuilt.state, .done)
     }
 
     /// One version's answers wherever it shows, as Android keeps them
@@ -149,7 +149,7 @@ final class GenUIActionNodesTests: XCTestCase {
         // Card to page.
         card.save("secret", secret: "stripe")
         XCTAssertEqual(page.saved["secret"], "stripe", "the page opens Change Secret on it")
-        XCTAssertTrue(pageGlyph.isSaved)
+        XCTAssertEqual(pageGlyph.state, .done)
         XCTAssertEqual(pageRedrawn, 1)
         // Page to card.
         page.save("other", secret: "linear")
@@ -160,13 +160,13 @@ final class GenUIActionNodesTests: XCTestCase {
         // on another computer, starts with none.
         let (rebuilt, rebuiltGlyph) = try shown(2, on: client)
         XCTAssertEqual(rebuilt.saved["secret"], "stripe")
-        XCTAssertTrue(rebuiltGlyph.isSaved)
+        XCTAssertEqual(rebuiltGlyph.state, .done)
         let (next, nextGlyph) = try shown(3, on: client)
         XCTAssertTrue(next.saved.isEmpty)
-        XCTAssertFalse(nextGlyph.isSaved)
+        XCTAssertNotEqual(nextGlyph.state, .done)
         let (elsewhere, elsewhereGlyph) = try shown(2, on: NSObject())
         XCTAssertTrue(elsewhere.saved.isEmpty)
-        XCTAssertFalse(elsewhereGlyph.isSaved)
+        XCTAssertNotEqual(elsewhereGlyph.state, .done)
         XCTAssertTrue(GenUIAnswers.of(client, artifactId: "g1", version: 2) === card.answers)
         // Kept for the client's latest versions only.
         for version in 10..<(10 + GenUIAnswers.limit) { _ = GenUIAnswers.of(client, artifactId: "g1", version: version) }

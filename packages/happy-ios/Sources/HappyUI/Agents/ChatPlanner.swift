@@ -209,7 +209,12 @@ actor ChatPlanner {
         case .failure(let failure): return Self.failure(failure, id: item.id, key: key, syntax: syntax)
         case .unreadable(let unreadable): return Self.unreadable(unreadable, id: item.id, key: key, syntax: syntax)
         case .tool(let tool):
-            return item.pieces.isEmpty ? Self.tool(tool, id: item.id, key: key) : Self.toolResult(tool, item: item, key: key, syntax: syntax, proposals: proposals)
+            if item.pieces.isEmpty { return Self.tool(tool, id: item.id, key: key) }
+            // A direct Gen UI is the reply itself: its card, no call's line over it.
+            if tool.presentation?.type == "gen_ui" {
+                return Self.body(item, key: key, syntax: syntax, proposals: proposals) { MessageLayout.agent(width: width, maxContentWidth: key.maxContentWidth, parts: $0) }
+            }
+            return Self.toolResult(tool, item: item, key: key, syntax: syntax, proposals: proposals)
         case .turnEnd(let ended): return Self.turnEnd(ended, id: item.id, key: key, copied: copied)
         case .trace(let trace): return Self.trace(trace, id: item.id, key: key)
         case .question(let ask): return Self.question(ask, id: item.id, key: key)
