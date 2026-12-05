@@ -208,6 +208,12 @@ fun UserMessage(
     /** Tapping the bubble does this instead, said as [tapLabel]: a long message opens or is cut back. */
     onTap: (() -> Unit)? = null,
     tapLabel: String? = null,
+    showAuthor: Boolean = true,
+    authorFace: (@Composable () -> Unit)? = null,
+    menuExtras: List<CopyMenuAction> = emptyList(),
+    edited: Boolean = false,
+    deleted: Boolean = false,
+    attachmentOnly: Boolean = false,
 ) {
     val message = row.message
     val colors = HappyTheme.colors
@@ -264,7 +270,16 @@ fun UserMessage(
                 )
                 .padding(horizontal = MessageSpec.bubblePaddingHorizontal, vertical = MessageSpec.bubblePaddingVertical),
         ) {
-            val words = @Composable { if (body != null && !selectable) body(blocks) else MarkdownView(blocks, onOptionPress = callbacks.onOptionPress) }
+            val words = @Composable {
+                if (deleted) {
+                    Text(stringResource(R.string.messaging_deleted), color = colors.textSecondary, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                } else {
+                    if (body != null && !selectable && !edited) body(blocks) else MarkdownView(blocks, onOptionPress = callbacks.onOptionPress)
+                    if (edited) Box(Modifier.padding(top = 2.dp)) {
+                        Text(stringResource(R.string.messaging_edited), style = androidx.compose.material3.MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                    }
+                }
+            }
             if (foot && delivery != null) {
                 val slot = remember { TrailingSlot() }
                 val time = rememberMessageTime(row.time ?: message.createdAt)
@@ -288,7 +303,13 @@ fun UserMessage(
             .padding(top = MessageSpec.userPaddingTop),
         horizontalAlignment = alignment,
     ) {
-        if (fromOther) {
+        if (fromOther && showAuthor && authorFace != null) {
+            Row(Modifier.padding(start = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                authorFace()
+                Text(message.author?.name.orEmpty(), style = MessageSpec.author, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(MessageTags.USER_AUTHOR))
+            }
+        } else if (fromOther && showAuthor) {
             Text(
                 text = message.author?.name.orEmpty(),
                 style = MessageSpec.author,
@@ -310,7 +331,7 @@ fun UserMessage(
         val menuActions = listOfNotNull(
             onRetry?.let { CopyMenuAction(retryLabel, Ionicon.RefreshOutline, MessageTags.USER_RETRY, it) },
             onDiscard?.let { CopyMenuAction(discardLabel, Ionicon.TrashOutline, MessageTags.USER_DISCARD, it) },
-        )
+        ) + menuExtras
         val selectable: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = alignment) {
                 if (liftBlocks != null) Bubble(liftBlocks, 0.dp, foot = true, selectable = true) else Text(copyText, style = MessageSpec.author, color = colors.text)
@@ -333,7 +354,7 @@ fun UserMessage(
             horizontalAlignment = alignment,
         ) {
             when (val display = row.display) {
-                is UserDisplay.Text -> Bubble(display.blocks, MessageSpec.bubbleMarginBottom, foot = true)
+                is UserDisplay.Text -> if (!attachmentOnly) Bubble(display.blocks, MessageSpec.bubbleMarginBottom, foot = true)
                 is UserDisplay.Goal -> {
                     Bubble(display.blocks, MessageSpec.bubbleMarginBottomAnnotated, foot = true)
                     Row(
@@ -365,8 +386,9 @@ fun UserMessage(
                     }
                 }
             }
+            if (attachmentOnly) attachments?.invoke()
         }
-        attachments?.invoke()
+        if (!attachmentOnly) attachments?.invoke()
         val failed = row.failedLocalId
         if (!statusLine) {
             Spacer(Modifier.height(MessageSpec.statusMarginBottom))

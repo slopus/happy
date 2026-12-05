@@ -83,7 +83,16 @@ sealed interface ConversationRow {
         val author: String? = null,
         /** The files it carries as attachments, read as a tool's media is: pictures and recordings under the words, other files as cards. */
         val files: List<MediaRef> = emptyList(),
+        /** Present in people-to-people chats; agent messages keep their existing presentation. */
+        val person: Person? = null,
     ) : ConversationRow
+
+    @Immutable
+    data class Person(val id: String, val name: String, val own: Boolean, val startsGroup: Boolean, val edited: Boolean = false, val deleted: Boolean = false)
+
+    data object UnreadDivider : ConversationRow { override val key = "chat:unread" }
+
+    data class Beginning(val channelName: String?) : ConversationRow { override val key = "chat:beginning" }
 
     /**
      * An answer's text. While it streams, [live] carries its words as they

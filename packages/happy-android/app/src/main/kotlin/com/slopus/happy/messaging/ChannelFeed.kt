@@ -45,6 +45,7 @@ data class ChannelView(
     val hasOlder: Boolean = false,
     val loadingOlder: Boolean = false,
     val dividerSeq: Long? = null,
+    val olderFailed: Boolean = false,
 ) {
     val channel: Channel? get() = joined?.channel
     fun member(userId: String): ChannelMember? = members.firstOrNull { it.userId == userId }
@@ -153,7 +154,7 @@ class ChannelFeed internal constructor(
         val current = state.value
         if (!current.hasOlder || current.loadingOlder) return
         val before = beforeSeq ?: return
-        state.update { it.copy(loadingOlder = true) }
+        state.update { it.copy(loadingOlder = true, olderFailed = false) }
         scope.launch {
             try {
                 val page = backend.messages(channelId, beforeSeq = before)
@@ -162,7 +163,7 @@ class ChannelFeed internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                state.update { it.copy(loadingOlder = false) }
+                state.update { it.copy(loadingOlder = false, olderFailed = true) }
             }
         }
     }

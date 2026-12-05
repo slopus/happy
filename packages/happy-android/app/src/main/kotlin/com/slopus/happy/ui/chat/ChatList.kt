@@ -298,9 +298,8 @@ fun ChatList(
     flight?.atNewest = { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 }
 
     Box(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
+        NewestFirstChatList(
             state = state,
-            reverseLayout = true,
             contentPadding = PaddingValues(top = topInset, bottom = ChatListSpec.newestPadding + bottomInset),
             modifier = Modifier.testTag(ChatListTags.LIST).fillMaxSize().graphicsLayer { translationY = reveal.lag() },
         ) {
@@ -362,6 +361,15 @@ fun ChatList(
         }
     }
 }
+
+/** Shared list surface: starts at the latest row and grows back through history. */
+@Composable
+internal fun NewestFirstChatList(
+    state: LazyListState,
+    contentPadding: PaddingValues,
+    modifier: Modifier,
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+) = LazyColumn(state = state, reverseLayout = true, contentPadding = contentPadding, modifier = modifier, content = content)
 
 private const val WORK_HEADER = "workHeader"
 

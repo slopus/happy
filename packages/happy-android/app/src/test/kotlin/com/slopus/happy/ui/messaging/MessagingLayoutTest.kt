@@ -24,6 +24,12 @@ import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentLinkStatus
 import com.slopus.happy.agent.Wire
 import com.slopus.happy.messaging.ChannelNames
+import com.slopus.happy.conversation.ConversationRow
+import com.slopus.happy.conversation.Delivery
+import com.slopus.happy.chat.markdown.MarkdownBlock
+import com.slopus.happy.chat.markdown.SpanStyle
+import com.slopus.happy.ui.chat.MessageTags
+import com.slopus.happy.ui.conversation.ConversationRowTags
 import com.slopus.happy.messaging.MessagingList
 import com.slopus.happy.messaging.MessagingDraftFile
 import com.slopus.happy.messaging.MessagingFile
@@ -168,26 +174,23 @@ class MessagingLayoutTest {
 
     @Test
     fun theDividerStandsBeforeTheFirstUnreadAndRunsShareOneFace() {
-        val items = transcriptItems(MessagingFixtures.general, MessagingFixtures.ME)
-        val divider = items.indexOf(TranscriptItem.Divider)
-        assertEquals("the divider before seq 6", "m6", (items[divider + 1] as TranscriptItem.Message).message.id)
-        val runs = items.filterIsInstance<TranscriptItem.Message>().associate { it.message.id to it.runStart }
+        val items = channelRows(MessagingFixtures.general, MessagingFixtures.ME, { MessagingFixtures.people[it]?.name.orEmpty() }).rows.asReversed()
+        val divider = items.indexOf(ConversationRow.UnreadDivider)
+        assertEquals("the divider before seq 6", "m6", (items[divider + 1] as ConversationRow.User).messageId)
+        val runs = items.filterIsInstance<ConversationRow.User>().associate { it.messageId to it.person?.startsGroup }
         assertEquals(true, runs["m1"])
         assertEquals("Grace's second line is in her run", false, runs["m2"])
         assertEquals(true, runs["m3"])
         assertEquals("a deleted message stays in its author's run", false, runs["m5"])
         assertEquals("the line after the divider starts a run", true, runs["m6"])
-        assertTrue(items.first() is TranscriptItem.Start)
-        assertTrue(items.last() is TranscriptItem.Pending)
+        assertTrue(items.first() is ConversationRow.Beginning)
+        assertEquals(Delivery.Sending, (items.last() as ConversationRow.User).delivery)
         showChannel()
         rule.node(ChannelTags.DIVIDER).assertExists()
         rule.onNodeWithText("New messages", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("This message was deleted.", useUnmergedTree = true).assertExists()
-        val first = rule.node(ChannelTags.message("m7")).bounds
-        val face = rule.onNode(hasTestTag(ChannelTags.FACE) and hasAnyAncestor(hasTestTag(ChannelTags.message("m7"))), useUnmergedTree = true).bounds
-        assertDp("the face 36", ChannelSpec.face, face.width)
-        assertDp("the face on the column's edge", ChannelSpec.side, face.left)
-        assertTrue(face.top >= first.top)
+        rule.onNode(hasTestTag(MessageTags.USER_BUBBLE) and hasAnyAncestor(hasTestTag(ChannelTags.message("m7"))), useUnmergedTree = true).assertExists()
+        rule.onNode(hasTestTag(MessageTags.USER_AUTHOR) and hasAnyAncestor(hasTestTag(ChannelTags.message("m7"))), useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -223,28 +226,28 @@ class MessagingLayoutTest {
         val photo = MessagingFile("sha256:photo", "photo.jpg", "image/jpeg", 12_345, MessagingFileKind.Photo, width = 800, height = 400)
         val doc = MessagingFile("sha256:pdf", "Release notes.pdf", "application/pdf", 4096, MessagingFileKind.Document, pages = 3)
         val video = MessagingFile("sha256:video", "Demo.mp4", "video/mp4", 2_000_000, MessagingFileKind.Video, width = 960, height = 540, durationMs = 17_000)
-        rule.setHappyContent { MessagingAttachments("attachment-message", listOf(photo, photo.copy(name = "second.jpg"), video, doc), null) {} }
-        val photos = rule.onAllNodesWithTag("channel.media.photo", useUnmergedTree = true)
-        photos.assertCountEquals(2)
-        val first = photos[0].bounds
-        val second = photos[1].bounds
-        assertDp("photo reserves its 2:1 shape", first.width / 2, first.height)
-        assertDp("photo grid gap", 4, second.left - first.right)
-        rule.node("channel.media.video").assertExists()
-        assertTrue("document is at least 56 dp high", rule.node("channel.document").bounds.height >= 56 - com.slopus.happy.ui.TOLERANCE)
+        val original = MessagingFixtures.general
+        val view = original.copy(messages = listOf(original.messages.last().copy(text = "", attachments = listOf(photo, photo.copy(name = "second.jpg"), video, doc))), dividerSeq = null, pending = emptyList())
+        val row = channelRows(view, MessagingFixtures.ME, { it }).rows.first() as ConversationRow.User
+        assertEquals(listOf("image", "image", "video", "file"), row.files.map { it.item.kind })
+        assertEquals(2.0, row.files.first().item.let { it.width!! / it.height!! }, 0.0)
+        showChannel(view)
+        rule.node(ConversationRowTags.PICTURE).assertExists()
+        rule.node(ConversationRowTags.MEDIA_FILE).assertExists()
         rule.onNodeWithText("Release notes.pdf", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("3 pages", substring = true, useUnmergedTree = true).assertExists()
     }
 
     @Test
     fun theReadersOwnMentionIsStrongerThanAnothers() {
-        val text = mentionText("@Ada Lovelace and @Linus Torvalds", listOf("u-ada", "u-linus"), MessagingFixtures.ME, { MessagingFixtures.people[it]!!.name }, edited = false, editedWord = "")
-        val own = text.spanStyles.first { it.start == 0 }
-        val other = text.spanStyles.first { it.start > 0 }
-        assertEquals(FontWeight.Bold, own.item.fontWeight)
-        assertEquals(FontWeight.SemiBold, other.item.fontWeight)
+        val blocks = channelMarkdown("**@Ada Lovelace** and @Linus Torvalds", listOf("u-ada", "u-linus"), MessagingFixtures.ME) { MessagingFixtures.people[it]!!.name }
+        val spans = (blocks.single() as MarkdownBlock.Text).content
+        assertTrue(SpanStyle.OwnMention in spans.first().styles)
+        assertTrue(SpanStyle.Bold in spans.first().styles)
+        assertTrue(SpanStyle.Mention in spans.last().styles)
         // A name in the words that wasn't picked is only words.
-        assertTrue(mentionText("@Grace Hopper", emptyList(), MessagingFixtures.ME, { "Grace Hopper" }, false, "").spanStyles.isEmpty())
+        val unpicked = channelMarkdown("@Grace Hopper", emptyList(), MessagingFixtures.ME) { "Grace Hopper" }
+        assertTrue((unpicked.single() as MarkdownBlock.Text).content.single().styles.isEmpty())
     }
 
     @Test
