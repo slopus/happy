@@ -56,6 +56,7 @@ import com.slopus.happy.ui.conversation.ComposerEditor
 import com.slopus.happy.ui.conversation.ComposerReturn
 import com.slopus.happy.ui.conversation.ComposerSuggestionDock
 import com.slopus.happy.ui.conversation.ConversationComposer
+import com.slopus.happy.ui.conversation.SendFlight
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.theme.HappyTheme
@@ -91,10 +92,12 @@ private fun ChannelMessage.editDraft(people: Map<String, TeamUser>): String {
 /** Adapts channel text, members and transfers to the existing conversation composer; it owns no input UI. */
 @Composable
 internal fun ChannelComposerDock(
+    modifier: Modifier = Modifier,
     placeholder: String,
     members: List<String>,
     people: Map<String, TeamUser>,
     glass: GlassSource,
+    flight: SendFlight,
     editing: ChannelMessage?,
     draftText: String?,
     onDraftChange: (String) -> Unit,
@@ -165,7 +168,7 @@ internal fun ChannelComposerDock(
         onRetry = onRetryAttachment,
         onPaste = onPasteAttachments,
     )
-    Column(Modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         ComposerSuggestionDock(autocomplete, backdrop = glass)
         if (editing != null) {
             Row(
@@ -187,6 +190,7 @@ internal fun ChannelComposerDock(
             onSent = {},
             modifier = Modifier.contentMaxWidth(LocalWindowLayout.current),
             backdrop = glass,
+            flight = flight,
             pictures = null,
             focusAsks = focusAsks,
             cursor = autocomplete.cursor,

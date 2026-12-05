@@ -206,7 +206,12 @@ private val LinkUnderline = ComposeSpanStyle(textDecoration = TextDecoration.Und
 internal fun proseSpans(spans: List<MarkdownSpan>): AnnotatedString = buildAnnotatedString {
     for (span in spans) {
         val style = ComposeSpanStyle(
-            fontWeight = if (SpanStyle.Bold in span.styles || SpanStyle.Semibold in span.styles) FontWeight.SemiBold else null,
+            fontWeight = when {
+                SpanStyle.OwnMention in span.styles -> FontWeight.Bold
+                SpanStyle.Mention in span.styles || SpanStyle.Bold in span.styles || SpanStyle.Semibold in span.styles -> FontWeight.SemiBold
+                else -> null
+            },
+            background = com.slopus.happy.ui.chat.messageMentionBackground(span),
             fontStyle = if (SpanStyle.Italic in span.styles) FontStyle.Italic else null,
             fontFamily = if (SpanStyle.Code in span.styles) AppMono else null,
         )

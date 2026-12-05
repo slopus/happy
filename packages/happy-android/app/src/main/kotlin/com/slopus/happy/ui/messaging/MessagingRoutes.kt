@@ -142,7 +142,10 @@ fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermis
 fun NavGraphBuilder.messagingRoutes(graph: AppGraph, nav: NavHostController) {
     page<ChannelRoute> { entry ->
         val route = entry.toRoute<ChannelRoute>()
-        MessagingPage(graph, route.connectionId) { session, source -> ChannelPage(session, source, route, nav) }
+        MessagingPage(graph, route.connectionId) { session, source ->
+            val settings by graph.settings.settings.collectAsStateWithLifecycle()
+            ChannelPage(session, source, route, nav, settings.userMessageBubbleColor)
+        }
     }
     page<ChannelSettingsRoute> { entry ->
         val route = entry.toRoute<ChannelSettingsRoute>()
@@ -217,7 +220,7 @@ private fun me(session: AgentSession): String? {
 }
 
 @Composable
-private fun ChannelPage(session: AgentSession, source: MessagingSource, route: ChannelRoute, nav: NavHostController) {
+private fun ChannelPage(session: AgentSession, source: MessagingSource, route: ChannelRoute, nav: NavHostController, bubbleColor: String?) {
     val holder = viewModel(key = "channel:${route.channelId}") { ChannelHolder(source, route.channelId) }
     val view by holder.feed.view.collectAsStateWithLifecycle()
     val resources = LocalResources.current
@@ -255,7 +258,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
         )
     }
     ChannelScreen(
-        view, me(session), people(session), actions, notice = work.notice,
+        view, me(session), people(session), actions, notice = work.notice, bubbleColor = bubbleColor,
         draftFiles = draftFiles, media = media,
         draftText = drafts[route.channelId].orEmpty(), onDraftChange = { source.drafts.change(route.channelId, it) },
         onAddAttachments = draft?.let { queue -> { files -> queue.add(context, emptyList(), staged = files) } },

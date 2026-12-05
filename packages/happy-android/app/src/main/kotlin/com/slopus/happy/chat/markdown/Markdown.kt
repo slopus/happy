@@ -9,7 +9,7 @@ import com.slopus.happy.agent.HappyUrls
 // markdown, the one the chat renders. Pure Kotlin; rows parse off the main
 // thread and hand the blocks to Compose.
 
-enum class SpanStyle { Italic, Bold, Semibold, Code }
+enum class SpanStyle { Italic, Bold, Semibold, Code, Mention, OwnMention }
 
 /** [button]: a link whose title is exactly `button` (API.md, "Buttons"); only a Happy link is ever shown as one. */
 @Immutable

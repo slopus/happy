@@ -452,7 +452,12 @@ private fun annotatedSpans(spans: List<MarkdownSpan>, onLink: ((String) -> Unit)
             else append(span.text)
         }
         val style = ComposeSpanStyle(
-            fontWeight = if (SpanStyle.Bold in span.styles || SpanStyle.Semibold in span.styles) FontWeight.SemiBold else null,
+            fontWeight = when {
+                SpanStyle.OwnMention in span.styles -> FontWeight.Bold
+                SpanStyle.Mention in span.styles || SpanStyle.Bold in span.styles || SpanStyle.Semibold in span.styles -> FontWeight.SemiBold
+                else -> null
+            },
+            background = messageMentionBackground(span),
             fontStyle = if (SpanStyle.Italic in span.styles) FontStyle.Italic else null,
             fontFamily = if (SpanStyle.Code in span.styles) AppMono else null,
         )
@@ -468,6 +473,12 @@ private fun annotatedSpans(spans: List<MarkdownSpan>, onLink: ((String) -> Unit)
             withStyle(style) { appendSpan() }
         }
     }
+}
+
+internal fun messageMentionBackground(span: MarkdownSpan): Color = when {
+    SpanStyle.OwnMention in span.styles -> Color(0x40FFB020)
+    SpanStyle.Mention in span.styles -> Color(0x302BACCC)
+    else -> Color.Unspecified
 }
 
 @Composable
