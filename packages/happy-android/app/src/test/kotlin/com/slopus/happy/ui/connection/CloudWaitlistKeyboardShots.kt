@@ -85,16 +85,14 @@ class CloudWaitlistKeyboardShots {
                 .build()
             ViewCompat.dispatchApplyWindowInsets(rule.activity.window.decorView, insets)
         }
-        // Tapped into, as a person would: the field takes focus and comes into view.
+        // Tapped into with the keyboard up: the app's own bring-into-view runs, as on a phone.
         rule.onNode(androidx.compose.ui.test.hasTestTag(CloudWaitlistTags.HANDLE), useUnmergedTree = true).performClick()
+        // Tapped into, as a person would: the field takes focus and comes into view.
         for ((name, state) in listOf("warm" to { }, "4-keyboard-empty" to { }, "5-keyboard-typed" to { handle = "acme" })) {
             state()
             rule.waitForIdle()
             rule.mainClock.advanceTimeBy(4_000)
             if (name == "warm") continue
-            // Where focus with the keyboard up leaves it: the field in view (Robolectric has no IME to do so).
-            rule.onNode(androidx.compose.ui.test.hasTestTag(CloudWaitlistTags.HANDLE), useUnmergedTree = true).performScrollTo()
-            rule.mainClock.advanceTimeBy(1_000)
             val page = rule.onRoot().captureToImage().asAndroidBitmap()
             File(dir, "waitlist-$name.png").outputStream().use { page.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }

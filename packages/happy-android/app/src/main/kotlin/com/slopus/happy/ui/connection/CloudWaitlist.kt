@@ -1,18 +1,7 @@
 package com.slopus.happy.ui.connection
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -97,7 +86,6 @@ object CloudWaitlistSpec {
  * where it is known. A join that didn't go through says so over the top
  * ([failed]). Back signs the account out, as Your servers' does.
  */
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun CloudWaitlistScreen(
     waitlist: CloudWaitlist,
@@ -136,6 +124,8 @@ internal fun CloudWaitlistScreen(
         top = { Ticket() },
         // Never hidden: with the keyboard up it scrolls up with the words.
         keepsTop = true,
+        // The field and its status last: in view over the button with the keyboard up.
+        endWithKeyboard = true,
         primary = CloudAction(
             stringResource(if (joined) R.string.cloud_account_waitlist_joined else R.string.cloud_account_waitlist_join),
             onJoin,
@@ -152,12 +142,6 @@ internal fun CloudWaitlistScreen(
         pinActions = true,
     ) {
         Signed(onOpen)
-        // Tapped into with the keyboard coming up: the field and what is said of it come into view, the ticket scrolling up above.
-        val inView = remember { BringIntoViewRequester() }
-        var focused by remember { mutableStateOf(false) }
-        val ime = WindowInsets.isImeVisible
-        LaunchedEffect(focused, ime) { if (focused) inView.bringIntoView() }
-        Column(Modifier.fillMaxWidth().bringIntoViewRequester(inView).onFocusChanged { focused = it.hasFocus }) {
         CloudField(
             handle,
             onHandle,
@@ -169,10 +153,10 @@ internal fun CloudWaitlistScreen(
             // Desktop's: a fixed @, the cursor after it.
             prefix = "@",
             onIme = { if (ready) onJoin() },
+            // With the keyboard up the field comes into view with its status under it, clear of the edge's fade.
             statusBelow = CloudWaitlistSpec.statusRoom,
         )
         HandleStatus(handle, availability, checkFailed, joined)
-        }
     }
 }
 
@@ -205,7 +189,7 @@ private fun HandleStatus(handle: String, availability: CloudName?, checkFailed: 
         else -> stringResource(R.string.cloud_account_waitlist_handle_rules) to bad
     }
     val ink = if (colors.dark) StartSpec.darkText else StartSpec.lightText
-    Box(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = CloudWaitlistSpec.statusRoom), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxWidth().heightIn(min = CloudWaitlistSpec.statusRoom), contentAlignment = Alignment.TopCenter) {
         Text(text, style = CloudWaitlistSpec.status, color = color ?: ink.copy(alpha = StartSpec.SECONDARY_ALPHA), textAlign = TextAlign.Center)
     }
 }
