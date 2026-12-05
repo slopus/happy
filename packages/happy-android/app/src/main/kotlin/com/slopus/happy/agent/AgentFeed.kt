@@ -226,7 +226,7 @@ data class AgentFeed(
                     parentId = parentId,
                     waiting = !muted && wire.wait != null,
                     workspaceId = wire.workspaceId,
-                    lineChanges = git[wire.workspaceId]?.takeIf { it.visible },
+                    lineChanges = wire.workspaceId?.let(git::get)?.takeIf { it.visible },
                 )
                 var delegating = false
                 if (nesting < 2) {

@@ -509,7 +509,7 @@ class CloudAccount(
                 CloudException.Reason.Unreachable -> SignInError.Unreachable
                 CloudException.Reason.SignInRequired -> SignInError.Expired
                 CloudException.Reason.Failed -> SignInError.Unknown
-                CloudException.Reason.Taken, CloudException.Reason.Invalid, CloudException.Reason.NotFound -> SignInError.Rejected
+                CloudException.Reason.Taken, CloudException.Reason.Invalid, CloudException.Reason.NotFound, CloudException.Reason.Limit -> SignInError.Rejected
             },
         )
     }
