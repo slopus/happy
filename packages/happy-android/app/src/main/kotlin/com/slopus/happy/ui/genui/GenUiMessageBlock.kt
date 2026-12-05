@@ -14,7 +14,8 @@ import com.slopus.happy.genui.RenderDocument
 import com.slopus.happy.ui.home.copyToClipboard
 
 /**
- * Message content at the normal Gen UI inset, with no file/image loading or
+ * Message content at the normal Gen UI inset, in one card frame whatever its
+ * root (a root card keeps its own frame alone), with no file/image loading or
  * privileged actions. `plugin` opens the plugin's page where the computer
  * reports `capabilities.plugins` and `artifactActionResults`, and reports nothing: direct Gen UI has no
  * artifact version to report from.
@@ -44,5 +45,5 @@ fun GenUiMessageBlock(identity: String, document: RenderDocument, inline: GenUiI
         )
     }
     val state = remember(inline, identity, document) { inline?.messageState(identity) ?: GenUiState() }
-    GenUiView(document, modifier.testTag("genui.message"), host, state)
+    GenUiView(document, modifier.testTag("genui.message"), host, state, framed = true)
 }
