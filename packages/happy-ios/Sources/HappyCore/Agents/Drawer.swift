@@ -12,6 +12,7 @@ public enum Drawer {
     public static let homeId = "drawer:home"
     public static let settingsId = "drawer:settings"
     public static let surfacesId = "drawer:surfaces"
+    public static let chatsId = "drawer:chats"
 
     /// Home's own row, first in the drawer.
     public static func homeRow(label: String) -> Row {
@@ -31,6 +32,18 @@ public enum Drawer {
         let surfaces = top.filter { $0.targetKind == "surface" }
         let divider = surfaces.isEmpty ? [] : [Row(id: surfacesId, nodeId: surfacesId, kind: .separator, label: "")]
         return [home] + places + divider + surfaces
+    }
+
+    /// An iPhone's home as the split view's sidebar (an iPhone Duo open),
+    /// where no drawer opens: the drawer's places and Surfaces, then the
+    /// home it leaves, one list. No Home row, as the list is home; Settings
+    /// is the sidebar's foot.
+    public static func sidebar(_ rows: [Row]) -> [Row] {
+        var places = Array(items(rows, home: homeRow(label: "")).dropFirst())
+        if places.first?.kind == .separator { places.removeFirst() }
+        let home = home(rows)
+        guard !places.isEmpty, !home.isEmpty else { return places + home }
+        return places + [Row(id: chatsId, nodeId: chatsId, kind: .separator, label: "")] + home
     }
 
     /// Home on a phone: what is left once the drawer's places, the other
