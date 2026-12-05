@@ -26,13 +26,23 @@ extension Palette {
     public static let cloudBadge = ColorToken("#14112E", "#FFFFFF")
     public static let cloudBadgeInk = ColorToken("#FFFFFF", "#14112E")
 
+    /// The waitlist's name check, quiet on the gradient's own palette (no
+    /// bright green or red): a free handle in its deep violet, one that
+    /// isn't in a muted rose. Android's.
+    public static let cloudWaitlistGood = ColorToken("#5B21B6", "#C4B5FD")
+    public static let cloudWaitlistBad = ColorToken("#9F3A5C", "#F0A3BC")
+
     public static let cloud: [ColorToken] = [
         cloudPill, cloudPillLine, cloudApplePill, cloudApplePillPressed, cloudAppleInk, googleBlue, googleGreen, googleYellow, googleRed,
-        cloudBadge, cloudBadgeInk,
+        cloudBadge, cloudBadgeInk, cloudWaitlistGood, cloudWaitlistBad,
     ]
 }
 
 extension TextStyles {
     /// The "Last used" badge's words.
     public static let cloudBadge = TextStyle(.semiBold, size: 12, lineHeight: 16)
+    /// The waitlist's sign-off beside Kirill's picture, and the line under its action.
+    public static let cloudWaitlistNote = TextStyle(.regular, size: 15, lineHeight: 20)
+    /// What the name check says under the handle.
+    public static let cloudWaitlistStatus = TextStyle(.regular, size: 14, lineHeight: 18)
 }

@@ -1,30 +1,34 @@
 import Foundation
 
-// Happy Cloud's waitlist, after signing in, in Kirill's own voice: the
-// account is asked to join it instead of starting onboarding, then told who
-// will write, and where. English only, as the welcome's are.
+// Happy Cloud's waitlist, in Create your server's place for an account
+// with no server, in Kirill's own voice: reserve the first server's
+// handle, which joins the waitlist. Android's words
+// (`cloud_account_waitlist_*`). English only, as the welcome's are.
 extension Strings {
     enum CloudWaitlist {
-        /// Under the picture: who is speaking.
-        static let signature = "Kirill, cofounder"
-        static let title = "Thanks for signing up"
-        static let body = "Happy Cloud is in beta, and I’m personally onboarding every early team. Join the waitlist and I’ll reach out soon."
-        static let join = "Join waitlist"
-        static let reach = "You can always reach me directly: @bra1n_dump"
+        static let title = "Reserve server handle"
+        static let body = "Happy Cloud is in beta, and I’m personally onboarding teams one at a time. Reserve your server’s handle now: it becomes your team’s address, and I’ll hold it for you until your turn."
+        /// Beside the picture: who is speaking.
+        static let signature = "Kirill, Happy co-founder"
+        static let join = "Reserve and join waitlist"
+        static let joined = "On the waitlist"
+        /// Under the action, with the address in bold; never the person's name.
+        static func contact(_ email: String) -> String { "I’ll email \(email) when it’s your turn." }
 
-        static let joinedTitle = "You’re on the waitlist"
-        /// After joining: thanks, by name where the account has one, and the
-        /// address the email goes to where it is known.
-        static func joinedBody(name: String?, email: String?) -> String {
-            let thanks = name.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
-                .map { "Thanks, \($0.split(separator: " ").first.map(String.init) ?? $0)." } ?? "Thank you."
-            guard let email, !email.isEmpty else { return "\(thanks) I’ll email you as soon as it’s your turn." }
-            return "\(thanks) I’ll email you at \(email) as soon as it’s your turn."
-        }
-        static let done = "Done"
-        static let dm = "Can’t wait? DM me: @bra1n_dump"
+        // What the name check says under the field, `handle` with its `@`.
+        static func checking(_ handle: String) -> String { "Checking \(handle)…" }
+        static func available(_ handle: String) -> String { "\(handle) is available" }
+        static func taken(_ handle: String) -> String { "\(handle) is taken. Try another." }
+        static func unavailable(_ handle: String) -> String { "\(handle) isn’t available. Try another." }
+        static let rules = "Use 3–32 lowercase letters, digits or hyphens."
+        static func checkFailed(_ handle: String) -> String { "Couldn’t check \(handle). Check your connection." }
+        static func reserved(_ handle: String) -> String { "\(handle) is reserved for you." }
 
-        static let joinFailed = "Couldn’t join the waitlist. Try again."
+        static func joinFailed(_ handle: String) -> String { "Couldn’t join the waitlist, so \(handle) isn’t reserved yet. Try again." }
+
+        static let xLabel = "Kirill on X"
+        static let discordLabel = "Happy on Discord"
         static let x = URL(string: "https://x.com/bra1n_dump")!
+        static let discord = URL(string: "https://discord.gg/fX9WBAhyfD")!
     }
 }

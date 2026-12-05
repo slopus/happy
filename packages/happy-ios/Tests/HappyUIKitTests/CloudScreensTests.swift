@@ -876,10 +876,10 @@ final class CloudScreensTests: XCTestCase {
     }
 
     /// Signed in with no server: no empty list. The servers are read while
-    /// the sign-in still spins, and Create your server for the first one
-    /// takes the welcome's place; its Back goes back to where Happy Cloud
+    /// the sign-in still spins, and the waitlist, to reserve the first
+    /// one's handle, takes the welcome's place; its Back goes back to where Happy Cloud
     /// was opened from (the first screen) and signs out, as the list's does.
-    func testSignedInWithNoServerGoesStraightToCreate() async throws {
+    func testSignedInWithNoServerGoesStraightToTheWaitlist() async throws {
         let http = CloudHTTP()
         await http.answer("GET /v1/servers", 200, #"{"servers":[]}"#)
         let start = UIViewController()
@@ -889,12 +889,12 @@ final class CloudScreensTests: XCTestCase {
         show(navigation)
         let account = CloudAccount.preview(token: "account", http: http)
         await CloudScreens.signedIn(account, method: nil, context: context(), from: welcome)
-        await settle { navigation.topViewController is CloudCreateViewController && navigation.transitionCoordinator == nil }
-        let create = try XCTUnwrap(navigation.topViewController as? CloudCreateViewController, "\(navigation.viewControllers)")
+        await settle { navigation.topViewController is CloudWaitlistViewController && navigation.transitionCoordinator == nil }
+        let waitlist = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController, "\(navigation.viewControllers)")
         XCTAssertEqual(navigation.viewControllers.count, 2, "in the welcome's place, over where it was opened")
         XCTAssertTrue(navigation.viewControllers.first === start)
         XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudServersViewController }, "an empty list on the way")
-        XCTAssertEqual(create.bodyLabel.string, Strings.CloudConnect.createFirstMessage)
+        XCTAssertEqual(waitlist.titleLabel.string, Strings.CloudWaitlist.title)
         let listed = await http.requests.filter { $0.url.path == "/v1/servers" }.count
         XCTAssertEqual(listed, 1)
         XCTAssertTrue(CloudScreens.account === account)
@@ -902,7 +902,7 @@ final class CloudScreensTests: XCTestCase {
         navigation.popViewController(animated: false)
         await settle { CloudScreens.account == nil }
         XCTAssertTrue(navigation.topViewController === start, "Back returns to where Happy Cloud was opened")
-        XCTAssertNil(CloudScreens.account, "Back from the first server's creation signs out, as the list's does")
+        XCTAssertNil(CloudScreens.account, "Back from the waitlist signs out, as the list's does")
     }
 
     /// Signed in with servers: the list sign-in read, shown at once and not
@@ -926,16 +926,16 @@ final class CloudScreensTests: XCTestCase {
     }
 
     /// Your servers opened again, or back from the browser, with none any
-    /// more: Create your server takes its place.
-    func testAListThatLoadsEmptyGivesWayToCreate() async throws {
+    /// more: the waitlist takes its place.
+    func testAListThatLoadsEmptyGivesWayToTheWaitlist() async throws {
         let account = CloudAccount.preview(token: "account", http: CloudHTTP())
         let start = UIViewController()
         let navigation = UINavigationController(rootViewController: start)
         let screen = CloudServersViewController(context: context(), account: account, load: { [] })
         navigation.pushViewController(screen, animated: false)
         show(navigation)
-        await settle { navigation.topViewController is CloudCreateViewController && navigation.transitionCoordinator == nil }
-        XCTAssertTrue(navigation.topViewController is CloudCreateViewController, "\(navigation.viewControllers)")
+        await settle { navigation.topViewController is CloudWaitlistViewController && navigation.transitionCoordinator == nil }
+        XCTAssertTrue(navigation.topViewController is CloudWaitlistViewController, "\(navigation.viewControllers)")
         XCTAssertEqual(navigation.viewControllers.count, 2)
         XCTAssertTrue((navigation.topViewController as? CloudStageViewController)?.signsOutOnBack == true)
     }
