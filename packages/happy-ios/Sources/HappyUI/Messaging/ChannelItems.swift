@@ -13,6 +13,9 @@ struct ChannelInput: Sendable {
     var me: String?
     /// The first message unread when the channel opened, kept while it shows.
     var firstUnread: String?
+    /// Where "New messages" goes is decided: with the feed loaded, the
+    /// first apply of this input places the list.
+    var dividerDecided = false
     var width: CGFloat = 0
     var maxWidth: CGFloat = .greatestFiniteMagnitude
     var scale: CGFloat = 1

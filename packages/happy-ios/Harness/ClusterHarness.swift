@@ -41,24 +41,29 @@ private struct ClusterNoSocket: WebSocketConnector {
 actor ClusterServer: AgentTransport {
     private let servesMessaging = ProcessInfo.processInfo.arguments.contains("-messaging")
 
-    /// Read fixtures for `-cluster -messaging`: a counted mention, a dot
-    /// on a private channel, and a DM. No remote account or API calls.
+    /// Read fixtures for `-cluster -messaging`: a counted mention, a plain
+    /// count, a dot on a private channel, and a DM; #general holds a photo,
+    /// a video and a document. No remote account or API calls.
     private func messagingPreview(_ path: String) -> String? {
         let root = "/v0/messaging"
         let general = MessagingWire.Channel(id: "general", kind: .channel, name: "general", topic: "Team updates and launch notes",
-            visibility: .public, createdBy: "steve", lastSeq: 3, memberCount: 3, version: "preview")
+            visibility: .public, createdBy: "steve", lastSeq: 4, memberCount: 3, version: "preview")
         let design = MessagingWire.Channel(id: "design", kind: .channel, name: "design", visibility: .private, createdBy: "steve", memberCount: 2, version: "preview")
+        let launch = MessagingWire.Channel(id: "launch", kind: .channel, name: "launch", topic: "Friday’s release", visibility: .public, createdBy: "olga", lastSeq: 5, memberCount: 3, version: "preview")
         let direct = MessagingWire.Channel(id: "olga", kind: .dm, name: nil, visibility: .private, dmUserIds: ["olga", "steve"], createdBy: "steve", memberCount: 2, version: "preview")
         let bakery = MessagingWire.Channel(id: "bakery", kind: .channel, name: "bakery", topic: "What should we bake next?", visibility: .public, createdBy: "sam", memberCount: 1, version: "preview")
         let items: [MessagingWire.JoinedChannel] = [
-            .init(channel: general, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 1, lastSeq: 3, unread: 2, mentions: 1)),
+            .init(channel: general, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 1, lastSeq: 4, unread: 3, mentions: 1)),
             .init(channel: design, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 0, lastSeq: 0, markedUnread: true)),
+            .init(channel: launch, membership: .init(notify: .all), read: .init(readSeq: 1, lastSeq: 5, unread: 4)),
             .init(channel: direct, membership: .init(notify: .all), read: .init(readSeq: 0, lastSeq: 0)),
         ]
         func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
         switch path {
         case "/v0/members":
             return #"{"members":[{"accountId":"steve","userId":"steve","name":"Steve"},{"accountId":"olga","userId":"olga","name":"Olga"},{"accountId":"sam","userId":"sam","name":"Sam"}]}"#
+        case let path where path.hasPrefix("/v0/users?ids="):
+            return #"{"users":[{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"}]}"#
         case root + "/channels":
             return #"{"channels":\#(json(items)),"cursor":"cursor-1"}"#
         case root + "/channels/browse":
@@ -74,15 +79,71 @@ actor ClusterServer: AgentTransport {
                 return #"{"members":\#(json(members))}"#
             }
             if parts[4].hasPrefix("messages?") {
-                let messages: [MessagingWire.Message] = item.id == "general" ? [
+                let messages: [MessagingWire.Message] = switch item.id {
+                case "general": [
                     .init(id: "msgone", channelId: item.id, seq: 1, authorUserId: "steve", text: "I’ve started a checklist for Friday’s launch.", createdAt: 1_796_413_500_000, version: "preview"),
                     .init(id: "msgtwo", channelId: item.id, seq: 2, authorUserId: "olga", text: "Thanks! @Steve, can you review the final screenshots?", mentions: ["steve"], createdAt: 1_796_414_100_000, version: "preview"),
-                    .init(id: "msgthree", channelId: item.id, seq: 3, authorUserId: "olga", text: "I’ll take care of the release notes.", createdAt: 1_796_414_120_000, version: "preview"),
-                ] : []
+                    .init(id: "msgthree", channelId: item.id, seq: 3, authorUserId: "olga", text: "Here are the hero shot and the walkthrough.",
+                          attachments: [Self.previewFile("photo"), Self.previewFile("video")], createdAt: 1_796_414_120_000, version: "preview"),
+                    .init(id: "msgfour", channelId: item.id, seq: 4, authorUserId: "sam", text: "And the release checklist.",
+                          attachments: [Self.previewFile("document")], createdAt: 1_796_414_180_000, version: "preview"),
+                ]
+                case "olga": [
+                    .init(id: "dmone", channelId: item.id, seq: 1, authorUserId: "olga", text: "Do you have a minute to look at the onboarding copy?", createdAt: 1_796_413_800_000, version: "preview"),
+                    .init(id: "dmtwo", channelId: item.id, seq: 2, authorUserId: "steve", text: "Sure, send it over.", createdAt: 1_796_413_860_000, version: "preview"),
+                ]
+                default: []
+                }
                 return #"{"messages":\#(json(messages)),"nextBeforeSeq":null,"nextAfterSeq":null,"cursor":"cursor-1"}"#
             }
             return nil
         }
+    }
+
+    /// #general's attachments as the server describes them.
+    private static func previewFile(_ kind: String) -> MessagingWire.File {
+        switch kind {
+        case "photo":
+            return .init(digest: "sha256:photo", name: "Hero.png", mime: "image/png", size: 480_000, kind: .photo,
+                         photo: .init(width: 1600, height: 1000, thumbhash: nil,
+                                      preview: .init(digest: "sha256:photo-preview", mime: "image/png", width: 800, height: 500, size: 60_000, thumbhash: nil)))
+        case "video":
+            return .init(digest: "sha256:video", name: "Walkthrough.mp4", mime: "video/mp4", size: 12_400_000, kind: .video,
+                         video: .init(width: 1080, height: 1920, durationMs: 42_000, codec: "h264", hasAudio: true,
+                                      poster: .init(digest: "sha256:video-poster", mime: "image/png", width: 540, height: 960, size: 40_000, thumbhash: nil)))
+        default:
+            return .init(digest: "sha256:document", name: "Launch checklist.pdf", mime: "application/pdf", size: 248_000, kind: .document,
+                         document: .init(pages: 6))
+        }
+    }
+
+    /// A file's bytes for `-messaging`: a picture for any photo, preview or poster.
+    private func messagingFile(_ path: String) -> Data? {
+        guard path.hasPrefix("/v0/messaging/channels/"), path.contains("/files/") else { return nil }
+        return Self.picture(poster: path.contains("video"))
+    }
+
+    /// A gradient, landscape for a photo and portrait for a video's poster.
+    nonisolated static func picture(poster: Bool) -> Data? {
+        let size = poster ? CGSize(width: 540, height: 960) : CGSize(width: 800, height: 500)
+        let colors = poster ? [UIColor.systemIndigo, UIColor.systemPink] : [UIColor.systemOrange, UIColor.systemYellow]
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            let gradient = CGGradient(colorsSpace: nil, colors: colors.map(\.cgColor) as CFArray, locations: [0, 1])!
+            context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+        }
+        return image.pngData()
+    }
+
+    /// An upload for `-messaging`: the probe hears 40% landed, and the rest never arrives, so the chip stays uploading.
+    private func messagingUpload(_ path: String, headers: [String: String]) async -> String? {
+        guard path.hasPrefix("/v0/messaging/channels/"), path.contains("/uploads/") else { return nil }
+        let range = headers["Content-Range"] ?? ""
+        guard range.hasPrefix("bytes */"), let total = Int(range.dropFirst("bytes */".count)) else {
+            try? await Task.sleep(for: .seconds(3600))
+            return nil
+        }
+        let digest = path.split(separator: "/").last.map { String($0.split(separator: "?")[0]).removingPercentEncoding ?? "" } ?? ""
+        return #"{"upload":{"digest":"\#(digest)","total":\#(total),"received":[[0,\#(total * 2 / 5)]]}}"#
     }
 
     static let bootstrap = #"""
@@ -290,6 +351,8 @@ actor ClusterServer: AgentTransport {
         func refuse(_ status: Int, _ code: String, _ error: String) -> HTTP1Response { ok(#"{"code":"\#(code)","error":"\#(error)"}"#, status: status) }
         let sent = body.flatMap { try? JSONValue.decode($0) }
         if servesMessaging, method == "GET", let preview = messagingPreview(path) { return ok(preview) }
+        if servesMessaging, method == "GET", let bytes = messagingFile(path) { return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: bytes) }
+        if servesMessaging, method == "PUT", let answer = await messagingUpload(path, headers: headers) { return ok(answer, status: 202) }
         let installation = path.hasPrefix("/v0/plugins/installations/") ? path.dropFirst("/v0/plugins/installations/".count).split(separator: "/").map(String.init) : []
         if servesPipelines, let answer = pipelines.answer(method, path) {
             publish(answer.events)
@@ -553,11 +616,13 @@ final class ClusterHarness {
                 signIn: ServerSignInRecord(method: HappyCloud.method(server: origin), grant: OAuthGrant(clientId: "harness"), userId: "steve"),
                 access: OAuthAccess(token: "harness", expiresAt: nil), name: "Acme")
             let context = AppContext(account: account, variant: .development, version: "cluster")
-            if arguments.contains("-accounts") {
-                let globex = HappyCloud.server(named: "globex")
-                _ = try await account.agentConnections.addServer(AgentOrigin(globex),
-                    signIn: ServerSignInRecord(method: HappyCloud.method(server: globex), grant: OAuthGrant(clientId: "harness"), userId: "steve"),
-                    access: OAuthAccess(token: "harness", expiresAt: nil), name: "Globex")
+            if arguments.contains("-accounts") || arguments.contains("-shell") {
+                if arguments.contains("-accounts") {
+                    let globex = HappyCloud.server(named: "globex")
+                    _ = try await account.agentConnections.addServer(AgentOrigin(globex),
+                        signIn: ServerSignInRecord(method: HappyCloud.method(server: globex), grant: OAuthGrant(clientId: "harness"), userId: "steve"),
+                        access: OAuthAccess(token: "harness", expiresAt: nil), name: "Globex")
+                }
                 try await account.switchAccount(to: connection.id)
                 let coordinator = AppCoordinator(window: window, context: context)
                 self.coordinator = coordinator
@@ -566,6 +631,13 @@ final class ClusterHarness {
                 // `-offline`: the header's longest status, "Waiting for network…".
                 if arguments.contains("-offline") { NetworkPath.shared.force(false) }
                 if arguments.contains("-tour") { await tour(window: window, context: context) }
+                // `-shell -open channel:<id>`: messaging's screens in the app's own shell, the iPad's main panel beside home.
+                if arguments.contains("-shell"), let open = value("-open", in: arguments) {
+                    try? await Task.sleep(for: .seconds(2))
+                    guard let shell = window.rootViewController as? ShellViewController, let home = shell.agentHome,
+                          let session = Session.session(for: connection.id, context: context) else { return }
+                    await openMessaging(open, session: session, arguments: arguments) { shell.setStack([home] + $0, animated: false) }
+                }
                 return
             }
             guard let session = Session.session(for: connection.id, context: context) else { return }
@@ -680,6 +752,8 @@ final class ClusterHarness {
                         if arguments.contains("-save") { await page.save() }
                     }
                 }
+            case let open? where open.hasPrefix("channel:") || open == "createchannel":
+                await openMessaging(open, session: session, arguments: arguments) { navigation.setViewControllers([home] + $0, animated: false) }
             case "newwork":
                 // New work on a server whose bots its admin bot makes: a task, no Task | Bot.
                 navigation.pushViewController(NewWork.chat(session, task: NewTask(client: session.client)), animated: false)
@@ -724,6 +798,40 @@ final class ClusterHarness {
         } catch {
             print("CLUSTER_HARNESS error: \(error)")
         }
+    }
+
+    /// Happy Messaging's screens (`-messaging`): a channel or DM
+    /// (`-open channel:general`), at its foot with `-bottom`, its settings with `-settings`, its
+    /// composer with "@" typed and two files uploading with `-compose`;
+    /// a new channel (`-open createchannel`). `show` sets them over home.
+    private func openMessaging(_ open: String, session: Session, arguments: [String], show: ([UIViewController]) -> Void) async {
+        guard open.hasPrefix("channel:") else {
+            if open == "createchannel" { show([CreateChannelViewController(session: session)]) }
+            return
+        }
+        let id = String(open.dropFirst("channel:".count))
+        let channel = ChannelViewController(session: session, channelId: id)
+        show(arguments.contains("-settings") ? [channel, ChannelSettingsViewController(session: session, channelId: id)] : [channel])
+        if arguments.contains("-bottom") {
+            try? await Task.sleep(for: .seconds(1.5))
+            channel.list.list.scrollToBottom(animated: false)
+        }
+        guard arguments.contains("-compose") else { return }
+        try? await Task.sleep(for: .seconds(1.5))
+        let library = session.engine.messaging
+        var files: [MessagingDraftFile] = []
+        for (name, mime) in [("Launch banner.png", "image/png"), ("Press kit.pdf", "application/pdf")] {
+            let fileId = ClientID.make()
+            let folder = library.attachmentDirectory.appendingPathComponent(fileId, isDirectory: true)
+            let url = folder.appendingPathComponent("content").appendingPathExtension((name as NSString).pathExtension)
+            let bytes = mime.hasPrefix("image/") ? ClusterServer.picture(poster: false) ?? Data() : Data(repeating: 0x25, count: 180_000)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? bytes.write(to: url)
+            if let file = try? MessagingDraftFile(id: fileId, url: url, name: name, mime: mime, size: bytes.count, poster: nil) { files.append(file) }
+        }
+        await library.feed(for: id).send(text: "Launch banner and press kit", mentions: [], files: files)
+        channel.card.focus()
+        channel.card.textView.insertText("Looks great @")
     }
 
     /// `-accounts -tour`, for a device no UI test can drive (screenshots
