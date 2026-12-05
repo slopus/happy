@@ -24,7 +24,8 @@ data class WireWait(val startedAt: Long? = null, val dueAt: Long? = null)
 @Serializable
 data class WireAgent(
     val id: String,
-    val workspaceId: String,
+    /** Absent on Happy Cloud, which has no workspaces. */
+    val workspaceId: String? = null,
     val parentAgentId: String? = null,
     val subtask: Boolean = false,
     /** The direct active subtasks, in sibling order, each with its own. */

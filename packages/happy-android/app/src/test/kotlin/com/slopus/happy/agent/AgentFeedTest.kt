@@ -31,6 +31,30 @@ class AgentFeedTest {
         }
     }
 
+    /** Happy Cloud's bootstrap since it dropped workspaces (hc-api 879dff0ad): no `workspaces`, no agent `workspaceId`. */
+    @Test
+    fun aBootstrapWithoutWorkspacesStillListsBotsAndTasks() {
+        val agent = { id: String -> """{"id":"$id","status":"idle","version":"v1","createdAt":1,"updatedAt":2}""" }
+        val text = """{
+            "projects":[],
+            "bots":[{"id":"b1","name":"Scout","status":"active","version":"v1","agent":${agent("ab1")}}],
+            "tasks":[{"id":"t1","name":"Ship","status":"active","version":"v1","agent":${agent("at1")}}],
+            "taskMemberships":[{"taskId":"t1","orderKey":"1"}],
+            "cursor":"c1"
+        }"""
+        val bootstrap = AgentClient.json.decodeFromString(WireDesktopBootstrap.serializer(), text)
+        assertTrue(bootstrap.workspaces.isEmpty())
+        val catalog = AgentCatalog().withBootstrap(bootstrap)
+        assertEquals(null, catalog.agent("ab1")?.workspaceId)
+        assertEquals("at1", catalog.agent("at1")?.id)
+        val feed = AgentFeed.derive(catalog)
+        val rows = feed.conversations.associateBy { it.agentId }
+        assertEquals(setOf("ab1", "at1"), rows.keys)
+        assertEquals("Scout", rows.getValue("ab1").title)
+        assertEquals("Ship", rows.getValue("at1").title)
+        assertTrue(rows.values.all { it.workspaceId == null && it.lineChanges == null })
+    }
+
     private fun catalog(bootstrap: kotlinx.serialization.json.JsonObject) =
         AgentCatalog().withBootstrap(AgentClient.json.decodeFromJsonElement(WireDesktopBootstrap.serializer(), bootstrap))
 
