@@ -40,8 +40,10 @@
     <string name="cloud_role_admin">Administrador</string>
     <string name="cloud_role_viewer">Lector</string>
     <string name="cloud_slide_cloud_body">Un pla de control reforçat i d’alt rendiment per als teus agents, allotjat per Happy.</string>
+    <string name="cloud_slide_teams_title">Fet per a equips</string>
+    <string name="cloud_slide_teams_body">Col·labora amb el teu equip en tasques i documents, i comparteix un feed.</string>
     <string name="cloud_slide_scale_title">Fet per a molts agents</string>
-    <string name="cloud_slide_scale_body">Happy Cloud et permet executar tants agents com vulguis, sense supervisió.</string>
+    <string name="cloud_slide_scale_body">Executa tants agents com vulguis, sense supervisió. Continuen treballant fins i tot amb el portàtil tancat.</string>
     <string name="cloud_slide_permissions_title">Permisos programables</string>
     <string name="cloud_slide_permissions_body">Decideix què pot veure i fer cada agent, i mantén-los aïllats.</string>
     <string name="cloud_slide_yours_title">Sense lligams</string>
@@ -106,4 +108,18 @@
     <string name="cloud_banned_title">Aquest servidor no està disponible</string>
     <string name="cloud_banned_body">Aquest servidor de Happy Cloud s\'ha suspès. Contacta amb el suport si creus que és un error.</string>
     <string name="cloud_create_server">Crea un servidor</string>
+    <string name="cloud_account_waitlist_signature">Kirill, cofundador de Happy</string>
+    <string name="cloud_account_waitlist_title">Reserva el nom del servidor</string>
+    <string name="cloud_account_waitlist_body">Happy Cloud és en beta i incorporo personalment els equips d’un en un. Reserva ara el nom del teu servidor: serà l’adreça del teu equip i te’l guardaré fins que et toqui.</string>
+    <string name="cloud_account_waitlist_join">Reserva i uneix-te a la llista</string>
+    <string name="cloud_account_waitlist_joined">A la llista d’espera</string>
+    <string name="cloud_account_waitlist_contact">Escriuré a %1$s quan et toqui.</string>
+    <string name="cloud_account_waitlist_handle_checking">Comprovant %1$s…</string>
+    <string name="cloud_account_waitlist_handle_available">%1$s està disponible</string>
+    <string name="cloud_account_waitlist_handle_taken">%1$s ja està agafat. Prova’n un altre.</string>
+    <string name="cloud_account_waitlist_handle_reserved">%1$s està reservat per a tu.</string>
+    <string name="cloud_account_waitlist_handle_unavailable">%1$s no està disponible. Prova’n un altre.</string>
+    <string name="cloud_account_waitlist_handle_rules">Fes servir de 3 a 32 lletres minúscules, xifres o guions.</string>
+    <string name="cloud_account_waitlist_handle_check_failed">No s’ha pogut comprovar %1$s. Comprova la connexió.</string>
+    <string name="cloud_account_waitlist_join_failed">No s’ha pogut unir a la llista, així que %1$s encara no està reservat. Torna-ho a provar.</string>
 </resources>

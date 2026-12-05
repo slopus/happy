@@ -43,9 +43,6 @@ import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import com.slopus.happy.ui.start.StartSpec
-import com.slopus.happy.ui.components.RoundButtonFill
-import com.slopus.happy.ui.theme.DarkColors
-import com.slopus.happy.ui.theme.LightColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -134,10 +131,8 @@ class CloudWelcomeButtonsTest {
     }
 
     /**
-     * Sign in with Apple is Start, by Apple's rules for a custom button: its
-     * fill and ink (white on black in the light, black on near-white in the
-     * dark), the others' size and weight (17, semibold); the other three
-     * keep the gradient's ink, as Scan QR code does.
+     * Sign in with Apple is like the others, none filled (Kirill): the
+     * gradient's ink, as Scan QR code's, at 17, semibold.
      */
     @Test
     fun appleByApplesRulesLight() = checkApple(dark = false)
@@ -150,7 +145,7 @@ class CloudWelcomeButtonsTest {
         val apple = title("Sign in with Apple")
         assertEquals(17f, apple.fontSize.value)
         assertEquals(22f, apple.lineHeight.value)
-        assertEquals(RoundButtonFill.of(if (dark) DarkColors else LightColors).text, apple.color)
+        assertEquals(if (dark) StartSpec.darkText else StartSpec.lightText, apple.color)
         for ((_, label) in buttons.filter { it.first != CloudTags.PRIMARY }) {
             val other = title(label)
             assertEquals(17f, other.fontSize.value)
@@ -203,9 +198,8 @@ class CloudWelcomeButtonsTest {
     }
 
     /**
-     * The pill's own fill, beside its mark: Apple's Start's own (black in
-     * the light, near-white in the dark); the other three the gradient
-     * through Scan QR code's see-through surface, none white or black.
+     * The pill's own fill, beside its mark: all four the gradient through
+     * Scan QR code's see-through surface, none white or black.
      */
     @Test
     fun theSamePillLight() = checkFill(dark = false)
@@ -222,9 +216,7 @@ class CloudWelcomeButtonsTest {
             Color(image.getPixel(((pill.left + 10.dp).value * 3).toInt(), (((pill.top + pill.bottom) / 2).value * 3).toInt()))
         }
         val ink = if (dark) StartSpec.darkText else StartSpec.lightText
-        val apple = buttons.indexOfFirst { it.first == CloudTags.PRIMARY }
-        assertEquals("apple's fill, Start's", RoundButtonFill.of(if (dark) DarkColors else LightColors).background.toArgb(), fills[apple].toArgb())
-        for ((i, fill) in fills.withIndex().filter { it.index != apple }) {
+        for ((i, fill) in fills.withIndex()) {
             assertEquals("${buttons[i].second}: see-through, not the ink", false, fill.toArgb() == ink.toArgb())
             assertEquals("${buttons[i].second}: see-through, not solid white", false, fill.toArgb() == Color.White.toArgb())
             assertEquals("${buttons[i].second}: light in the light, dark in the dark", !dark, fill.red + fill.green + fill.blue > 1.5f)

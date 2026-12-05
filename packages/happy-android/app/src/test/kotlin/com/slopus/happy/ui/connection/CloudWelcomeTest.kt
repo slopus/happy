@@ -104,20 +104,20 @@ class CloudWelcomeTest {
 
     /**
      * Desktop's five slides in its order, with its words (the first in Liquid
-     * Metal), then the four sign-in buttons, in Android's order, Google first: Continue with Google, Sign in with
+     * Metal) and iOS's Built for teams second, then the four sign-in buttons, in Android's order, Google first: Continue with Google, Sign in with
      * Apple, Sign in with GitHub, Continue with email.
      */
     @Test
     fun theWelcomeIsDesktopsSlidesThenTheFourWaysIn() {
         assertEquals(StartSlide.Art.Cloud, CloudSlides[0].art)
         assertEquals(
-            listOf(R.raw.state_robot, R.raw.state_closed_lock, R.raw.state_sparkles, R.raw.state_open_hands),
+            listOf(R.raw.state_alien_monster, R.raw.state_robot, R.raw.state_closed_lock, R.raw.state_sparkles, R.raw.state_open_hands),
             CloudSlides.drop(1).map { (it.art as StartSlide.Art.Scene).raw },
         )
         screen()
         rule.onNodeWithText("Happy Cloud").assertExists()
         rule.onNodeWithText("A hardened, high-performance control plane for your agents, hosted by Happy.").assertExists()
-        for (title in listOf("Built for lots of agents", "Programmable permissions", "No lock-in", "Private open source")) {
+        for (title in listOf("Built for teams", "Built for lots of agents", "Programmable permissions", "No lock-in", "Private open source")) {
             rule.onNodeWithContentDescription(title).assertExists()
         }
         val order = buttons.map { (tag, label) -> rule.node(tag).assert(hasAnyDescendant(hasText(label))).bounds }

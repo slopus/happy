@@ -132,6 +132,12 @@ fun HappyTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     /** Hides what is typed, for a value no one should read over a shoulder. */
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    /**
+     * Fixed text before what is typed, never part of it (desktop's `@` before
+     * a server's name): the cursor starts after it, and it greys with the
+     * placeholder while the field is empty.
+     */
+    prefix: String? = null,
 ) {
     val colors = HappyTheme.colors
     val style = textStyle.copy(color = colors.input.text)
@@ -151,10 +157,13 @@ fun HappyTextField(
         keyboardActions = keyboardActions,
         visualTransformation = visualTransformation,
         decorationBox = { inner ->
-            Box(modifier = Modifier.padding(contentPadding)) {
-                // A one-line field's placeholder stays on its line at any text size, cut short rather than wrapped.
-                if (value.isEmpty()) Text(text = placeholder, style = style.copy(color = colors.input.placeholder), maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
-                inner()
+            androidx.compose.foundation.layout.Row(modifier = Modifier.padding(contentPadding)) {
+                if (prefix != null) Text(text = prefix, style = style.copy(color = if (value.isEmpty()) colors.input.placeholder else colors.input.text), maxLines = 1)
+                Box {
+                    // A one-line field's placeholder stays on its line at any text size, cut short rather than wrapped.
+                    if (value.isEmpty()) Text(text = placeholder, style = style.copy(color = colors.input.placeholder), maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+                    inner()
+                }
             }
         },
     )

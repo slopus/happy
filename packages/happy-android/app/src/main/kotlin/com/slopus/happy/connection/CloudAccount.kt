@@ -63,8 +63,33 @@ data class CloudServerImage(val thumbhash: String? = null, val width: Int? = nul
  */
 enum class CloudProvider(val id: String) { Apple("apple"), GitHub("github"), Google("google") }
 
-/** The account as the API names it (`GET /v1/me`). */
-data class CloudMe(val id: String, val name: String?, val email: String?)
+/**
+ * The account as the API names it (`GET /v1/me`). [waitlist] is whether
+ * Happy Cloud holds it on its waitlist: `"pending"` or `"joined"`. Absent,
+ * or a word this build doesn't know, the account is let in, so the API
+ * opens and closes the waitlist without a new app.
+ */
+data class CloudMe(
+    val id: String,
+    val name: String?,
+    val email: String?,
+    val waitlist: CloudWaitlist? = null,
+    /** The server name reserved with the join (`waitlistHandle`), once joined. */
+    val waitlistHandle: String? = null,
+)
+
+/** Where an account stands on Happy Cloud's waitlist ([CloudMe.waitlist]). */
+enum class CloudWaitlist(val word: String) {
+    /** Held, and not joined yet: asked to join. */
+    Pending("pending"),
+    /** Joined: told who will write, and where. */
+    Joined("joined"),
+    ;
+
+    companion object {
+        fun of(word: String?): CloudWaitlist? = entries.firstOrNull { it.word == word }
+    }
+}
 
 /** What `GET /v1/servers/availability` says of a name. */
 enum class CloudName { Available, Taken, Reserved, Invalid }
@@ -556,7 +581,25 @@ class CloudAccount(
     suspend fun me(): CloudMe {
         val account = call("GET", "/v1/me").second["account"] as? JsonObject ?: throw CloudException(CloudException.Reason.Failed)
         fun text(key: String) = (account[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
-        return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"))
+        return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"), CloudWaitlist.of(text("waitlist")), text("waitlistHandle"))
+    }
+
+    /**
+     * Joins Happy Cloud's waitlist and reserves [handle], the name its first
+     * server will have (`POST /v1/waitlist`), after which [me] says
+     * [CloudWaitlist.Joined]. A name someone has meanwhile is [CloudException.Reason.Taken].
+     */
+    suspend fun joinWaitlist(handle: String) {
+        // Its answer may have no body: only the status and a refusal's code are read.
+        val (status, root) = authorized("POST", "/v1/waitlist", JsonObject(mapOf("handle" to JsonPrimitive(handle))))
+        if (status in 200..299) return
+        throw CloudException(
+            when ((root?.get("code") as? JsonPrimitive)?.contentOrNull) {
+                "taken" -> CloudException.Reason.Taken
+                "invalid" -> CloudException.Reason.Invalid
+                else -> if (status >= 500) CloudException.Reason.Unreachable else CloudException.Reason.Failed
+            },
+        )
     }
 
     suspend fun servers(): List<CloudServer> {

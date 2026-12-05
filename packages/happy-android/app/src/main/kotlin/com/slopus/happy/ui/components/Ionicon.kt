@@ -123,7 +123,10 @@ enum class Ionicon(val codepoint: Int) {
     LogIn(0xf3cd), // log-in
     LogOut(0xf3d0), // log-out
     LogOutOutline(0xf3d1), // log-out-outline
+    LogoDiscord(0xf3e6), // logo-discord
     LogoGithub(0xf3f3), // logo-github
+    LogoTwitter(0xf41c), // logo-twitter
+    LogoX(0xf64b), // logo-x
     Mic(0xf454), // mic
     MicOutline(0xf45e), // mic-outline
     MicOff(0xf458), // mic-off

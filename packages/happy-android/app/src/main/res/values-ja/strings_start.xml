@@ -22,7 +22,7 @@
     <string name="start_cloud">Happy Cloud を使う</string>
     <string name="start_toggle_self_hosted">セルフホスト</string>
     <string name="start_toggle_beta">ベータ</string>
-    <string name="start_cloud_action">Happy\u00A0Cloudにサインイン</string>
+    <string name="start_cloud_action">新規登録</string>
     <string name="start_computer_action">コンピュータとペアリング</string>
     <string name="start_close">閉じる</string>
     <string name="start_or">または</string>

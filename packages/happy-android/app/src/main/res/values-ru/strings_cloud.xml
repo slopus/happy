@@ -40,8 +40,10 @@
     <string name="cloud_role_admin">Администратор</string>
     <string name="cloud_role_viewer">Наблюдатель</string>
     <string name="cloud_slide_cloud_body">Защищённая высокопроизводительная панель управления для ваших агентов, которую размещает Happy.</string>
+    <string name="cloud_slide_teams_title">Для команд</string>
+    <string name="cloud_slide_teams_body">Работайте с командой над задачами и документами и делитесь общей лентой.</string>
     <string name="cloud_slide_scale_title">Для множества агентов</string>
-    <string name="cloud_slide_scale_body">Happy Cloud позволяет запускать сколько угодно агентов без присмотра.</string>
+    <string name="cloud_slide_scale_body">Запускайте сколько угодно агентов без присмотра. Они продолжают работать, даже когда ноутбук закрыт.</string>
     <string name="cloud_slide_permissions_title">Программируемые разрешения</string>
     <string name="cloud_slide_permissions_body">Решайте, что каждый агент может видеть и делать, и держите каждого в изоляции.</string>
     <string name="cloud_slide_yours_title">Без привязки</string>
@@ -106,4 +108,18 @@
     <string name="cloud_banned_title">Этот сервер недоступен</string>
     <string name="cloud_banned_body">Этот сервер Happy Cloud заблокирован. Если вы считаете, что это ошибка, обратитесь в поддержку.</string>
     <string name="cloud_create_server">Создать сервер</string>
+    <string name="cloud_account_waitlist_signature">Кирилл, сооснователь Happy</string>
+    <string name="cloud_account_waitlist_title">Забронируйте имя сервера</string>
+    <string name="cloud_account_waitlist_body">Happy Cloud в бете, и я лично подключаю команды по одной. Забронируйте имя сервера сейчас: оно станет адресом вашей команды, и я придержу его до вашей очереди.</string>
+    <string name="cloud_account_waitlist_join">Забронировать и встать в очередь</string>
+    <string name="cloud_account_waitlist_joined">В листе ожидания</string>
+    <string name="cloud_account_waitlist_contact">Я напишу на %1$s, когда подойдёт ваша очередь.</string>
+    <string name="cloud_account_waitlist_handle_checking">Проверяем %1$s…</string>
+    <string name="cloud_account_waitlist_handle_available">%1$s свободно</string>
+    <string name="cloud_account_waitlist_handle_taken">%1$s уже занято. Попробуйте другое.</string>
+    <string name="cloud_account_waitlist_handle_reserved">%1$s забронировано за вами.</string>
+    <string name="cloud_account_waitlist_handle_unavailable">%1$s недоступно. Попробуйте другое.</string>
+    <string name="cloud_account_waitlist_handle_rules">Используйте 3–32 строчные буквы, цифры или дефисы.</string>
+    <string name="cloud_account_waitlist_handle_check_failed">Не удалось проверить %1$s. Проверьте подключение.</string>
+    <string name="cloud_account_waitlist_join_failed">Не удалось встать в очередь, поэтому %1$s ещё не забронировано. Попробуйте ещё раз.</string>
 </resources>

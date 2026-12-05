@@ -40,8 +40,10 @@
     <string name="cloud_role_admin">管理者</string>
     <string name="cloud_role_viewer">閲覧者</string>
     <string name="cloud_slide_cloud_body">Happy がホストする、エージェントのための堅牢で高性能なコントロールプレーン。</string>
+    <string name="cloud_slide_teams_title">チームのために</string>
+    <string name="cloud_slide_teams_body">チームでタスクやドキュメントに取り組み、フィードを共有できます。</string>
     <string name="cloud_slide_scale_title">多数のエージェントのために</string>
-    <string name="cloud_slide_scale_body">Happy Cloud なら、いくつものエージェントを無人で動かせます。</string>
+    <string name="cloud_slide_scale_body">いくつものエージェントを無人で動かせます。ノートPCを閉じても動き続けます。</string>
     <string name="cloud_slide_permissions_title">プログラム可能な権限</string>
     <string name="cloud_slide_permissions_body">各エージェントが見られるもの、できることを決め、それぞれを隔離できます。</string>
     <string name="cloud_slide_yours_title">ロックインなし</string>
@@ -106,4 +108,18 @@
     <string name="cloud_banned_title">このサーバーは利用できません</string>
     <string name="cloud_banned_body">この Happy Cloud サーバーは停止されています。誤りだと思われる場合はサポートにお問い合わせください。</string>
     <string name="cloud_create_server">サーバーを作成</string>
+    <string name="cloud_account_waitlist_signature">Kirill（Happy 共同創業者）</string>
+    <string name="cloud_account_waitlist_title">サーバーのハンドルを予約</string>
+    <string name="cloud_account_waitlist_body">Happy Cloud はベータ版で、チームは私が一つずつ直接オンボーディングしています。今のうちにサーバーのハンドルを予約してください。チームのアドレスになり、順番が来るまで確保しておきます。</string>
+    <string name="cloud_account_waitlist_join">予約してウェイトリストに登録</string>
+    <string name="cloud_account_waitlist_joined">ウェイトリスト登録済み</string>
+    <string name="cloud_account_waitlist_contact">順番が来たら %1$s にメールします。</string>
+    <string name="cloud_account_waitlist_handle_checking">%1$s を確認中…</string>
+    <string name="cloud_account_waitlist_handle_available">%1$s は利用できます</string>
+    <string name="cloud_account_waitlist_handle_taken">%1$s は使われています。別の名前をお試しください。</string>
+    <string name="cloud_account_waitlist_handle_reserved">%1$s はあなたのために予約されました。</string>
+    <string name="cloud_account_waitlist_handle_unavailable">%1$s は利用できません。別の名前をお試しください。</string>
+    <string name="cloud_account_waitlist_handle_rules">小文字・数字・ハイフンで3〜32文字にしてください。</string>
+    <string name="cloud_account_waitlist_handle_check_failed">%1$s を確認できませんでした。接続を確認してください。</string>
+    <string name="cloud_account_waitlist_join_failed">ウェイトリストに登録できなかったため、%1$s はまだ予約されていません。もう一度お試しください。</string>
 </resources>

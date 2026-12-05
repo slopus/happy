@@ -12,7 +12,8 @@ extension Strings {
         /// promises.
         static let slides: [(title: String, body: String)] = [
             ("Happy Cloud", "A hardened, high-performance control plane for your agents, hosted by Happy."),
-            ("Built for lots of agents", "Happy Cloud helps you unlock running any number of agents, unattended."),
+            ("Built for teams", "Collaborate with your team on tasks and documents, and share a feed."),
+            ("Built for lots of agents", "Run any number of agents, unattended. They keep working even with your laptop closed."),
             ("Programmable permissions", "Decide what every agent can see and do, and keep each one isolated."),
             ("No lock-in", "Never locked into someone else's compute. Use ours or yours, and source tokens and RAM from anywhere."),
             ("Private open source", "We share every line of Happy Cloud with select customers and security companies to review."),

@@ -40,8 +40,10 @@
     <string name="cloud_role_admin">管理員</string>
     <string name="cloud_role_viewer">檢視者</string>
     <string name="cloud_slide_cloud_body">由 Happy 託管、為你的代理打造的強化型高效能控制平面。</string>
+    <string name="cloud_slide_teams_title">為團隊而生</string>
+    <string name="cloud_slide_teams_body">與團隊協作處理任務和文件，並共享動態。</string>
     <string name="cloud_slide_scale_title">為大量代理而生</string>
-    <string name="cloud_slide_scale_body">Happy Cloud 讓你無人值守地執行任意數量的代理。</string>
+    <string name="cloud_slide_scale_body">無人值守地執行任意數量的代理。即使闔上筆電，它們也會繼續工作。</string>
     <string name="cloud_slide_permissions_title">可程式化權限</string>
     <string name="cloud_slide_permissions_body">決定每個代理能看到什麼、做什麼，並讓它們彼此隔離。</string>
     <string name="cloud_slide_yours_title">無綁定</string>
@@ -106,4 +108,18 @@
     <string name="cloud_banned_title">此伺服器無法使用</string>
     <string name="cloud_banned_body">此 Happy Cloud 伺服器已被停用。如果你認為這是誤會，請聯絡支援團隊。</string>
     <string name="cloud_create_server">建立伺服器</string>
+    <string name="cloud_account_waitlist_signature">Kirill，Happy 共同創辦人</string>
+    <string name="cloud_account_waitlist_title">預留伺服器名稱</string>
+    <string name="cloud_account_waitlist_body">Happy Cloud 正處於測試階段，我會親自逐一為團隊完成導入。現在就預留你的伺服器名稱：它將成為你團隊的地址，我會一直為你保留到輪到你。</string>
+    <string name="cloud_account_waitlist_join">預留並加入候補名單</string>
+    <string name="cloud_account_waitlist_joined">已在候補名單中</string>
+    <string name="cloud_account_waitlist_contact">輪到你時，我會寄信到 %1$s。</string>
+    <string name="cloud_account_waitlist_handle_checking">正在檢查 %1$s…</string>
+    <string name="cloud_account_waitlist_handle_available">%1$s 可用</string>
+    <string name="cloud_account_waitlist_handle_taken">%1$s 已被使用，請換一個。</string>
+    <string name="cloud_account_waitlist_handle_reserved">%1$s 已為你預留。</string>
+    <string name="cloud_account_waitlist_handle_unavailable">%1$s 無法使用，請換一個。</string>
+    <string name="cloud_account_waitlist_handle_rules">請使用 3–32 個小寫字母、數字或連字號。</string>
+    <string name="cloud_account_waitlist_handle_check_failed">無法檢查 %1$s，請檢查網路連線。</string>
+    <string name="cloud_account_waitlist_join_failed">無法加入候補名單，%1$s 尚未預留。請重試。</string>
 </resources>

@@ -25,7 +25,7 @@
     <!-- The toggle over Start (Happy Cloud is cloud_title, with its Beta pill) and the action Start takes for each. -->
     <string name="start_toggle_self_hosted">Self Hosted</string>
     <string name="start_toggle_beta">Beta</string>
-    <string name="start_cloud_action">Sign in to Happy\u00A0Cloud</string>
+    <string name="start_cloud_action">Sign up</string>
     <string name="start_computer_action">Pair my computer</string>
     <string name="start_close">Close</string>
     <!-- Between Start and Scan QR code (onboarding_scan_button): either way in will do. -->
