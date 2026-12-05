@@ -43,7 +43,9 @@ final class ModelPreferencesTests: XCTestCase {
         // The access is the person's default, else "auto", as desktop
         // starts it, whatever the configuration's own default says.
         var guarded = catalog
-        guarded.defaultPermissionMode = "read_only"
+        guarded.defaultPermissionMode = "full_access"
+        XCTAssertEqual(guarded.startMode(ModelPreferences()).permissionMode, "auto")
+        guarded.defaultPermissionMode = "custom"
         XCTAssertEqual(guarded.startMode(ModelPreferences()).permissionMode, "auto")
         XCTAssertEqual(guarded.startMode(ModelPreferences(permissionMode: "full_access")).permissionMode, "full_access")
     }
@@ -53,7 +55,7 @@ final class ModelPreferencesTests: XCTestCase {
             // An older desktop's default named the provider too: only the model is read.
             Key.defaultModel: .object(["providerId": .string("claude"), "modelId": .string("openai/sol")]),
             Key.effort: .string("xhigh"),
-            Key.access: .string("read_only"),
+            Key.access: .string("full_access"),
             Key.provider: .string("codex-work"),
             Key.memory: .array([
                 .object(["providerId": .string("codex-work"), "modelId": .string("openai/sol"), "effort": .string("low"), "serviceTier": .string("priority")]),
@@ -63,7 +65,7 @@ final class ModelPreferencesTests: XCTestCase {
             Key.start: .string("default"),
         ])
         XCTAssertEqual(preferences, ModelPreferences(
-            modelId: "openai/sol", effort: "xhigh", permissionMode: "read_only", providerId: "codex-work",
+            modelId: "openai/sol", effort: "xhigh", permissionMode: "full_access", providerId: "codex-work",
             memory: [
                 .init(providerId: "codex-work", modelId: "openai/sol", effort: "low", serviceTier: "priority"),
                 .init(providerId: "claude", modelId: "anthropic/opus-5", effort: nil, serviceTier: nil),
@@ -72,11 +74,39 @@ final class ModelPreferencesTests: XCTestCase {
         ))
         // The new session's effort is the default one, not the model's memory;
         // its speed is the memory's.
-        XCTAssertEqual(catalog.startMode(preferences), mode("codex-work", "openai/sol", "xhigh", tier: "priority", permission: "read_only"))
+        XCTAssertEqual(catalog.startMode(preferences), mode("codex-work", "openai/sol", "xhigh", tier: "priority", permission: "full_access"))
 
         // Anything unreadable is its default; "lastStarted" or nonsense follows the last session.
         let junk = ModelPreferences([Key.effort: .string("extreme"), Key.access: .string("yolo"), Key.start: .string("lastStarted"), Key.defaultModel: .string("openai/sol")])
         XCTAssertEqual(junk, ModelPreferences())
+    }
+
+    /// Read only and Workspace write are retired: one kept reads as Auto,
+    /// and the next write clears it.
+    func testARetiredAccessReadsAsAutoAndIsCleared() {
+        for retired in ["read_only", "workspace_write"] {
+            let settings: [String: JSONValue] = [Key.access: .string(retired)]
+            let preferences = ModelPreferences(settings)
+            XCTAssertNil(preferences.permissionMode)
+            XCTAssertEqual(catalog.startMode(preferences).permissionMode, "auto")
+            XCTAssertTrue(preferences.writes(over: settings).contains { $0.key == Key.access && $0.value == .null })
+        }
+    }
+
+    /// A configuration from an older computer, and a message, draft or agent
+    /// mode it sends, may still name a retired mode: it is Auto.
+    func testARetiredModeFromTheComputerIsAuto() throws {
+        let older = config.replacingOccurrences(of: #""permissionMode": "auto""#, with: #""permissionMode": "workspace_write""#)
+        XCTAssertEqual(ModelCatalog(response: Data(older.utf8))?.defaultPermissionMode, "auto")
+        let decoder = JSONDecoder()
+        let retired = try decoder.decode(AgentWire.Mode.self, from: Data(#"{"providerId":"claude","modelId":"opus","effort":"high","serviceTier":null,"permissionMode":"read_only"}"#.utf8))
+        XCTAssertEqual(retired.permissionMode, "auto")
+        let draft = try decoder.decode(AgentWire.DraftValue.self, from: Data(#"{"text":"hi","providerId":"claude","modelId":"opus","effort":"high","serviceTier":null,"permissionMode":"workspace_write"}"#.utf8))
+        XCTAssertEqual(draft.permissionMode, "auto")
+        let unknown = try decoder.decode(AgentWire.Mode.self, from: Data(#"{"providerId":"claude","modelId":"opus","effort":"high","serviceTier":null,"permissionMode":"ask"}"#.utf8))
+        XCTAssertEqual(unknown.permissionMode, "auto", "anything but Full access is Auto")
+        let full = try decoder.decode(AgentWire.Mode.self, from: Data(#"{"providerId":"claude","modelId":"opus","effort":"high","serviceTier":"fast","permissionMode":"full_access"}"#.utf8))
+        XCTAssertEqual(full, mode("claude", "opus", "high", tier: "fast", permission: "full_access"))
     }
 
     func testEachValueFallsBackOnItsOwn() {

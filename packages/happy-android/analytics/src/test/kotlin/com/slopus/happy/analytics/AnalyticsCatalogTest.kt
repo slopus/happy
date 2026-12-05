@@ -7,10 +7,12 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -45,6 +47,8 @@ class AnalyticsCatalogTest {
                 "frame_list" -> Rule.FrameList
                 "signal" -> Rule.Signal
                 "platform_class" -> Rule.PlatformClass
+                "hash" -> Rule.Hash
+                "happy_identity" -> Rule.HappyIdentity
                 else -> error("unknown type $type")
             }
         }
@@ -68,6 +72,76 @@ class AnalyticsCatalogTest {
             assertEquals(name, fields(event.jsonObject.getValue("properties").jsonObject), AnalyticsSchema.events.getValue(name))
         }
     }
+
+    @Test
+    fun theHashIsTheCatalogsOnEveryTestVector() {
+        val vectors = catalog.getValue("identity").jsonObject.getValue("hash").jsonObject.getValue("test_vectors").jsonArray
+        assertEquals(true, vectors.size >= 8)
+        for (vector in vectors.map { it.jsonObject }) {
+            val input = vector.getValue("input").jsonPrimitive.content
+            assertEquals(input, vector.getValue("output").jsonPrimitive.content, AnalyticsIdentity.hash(input))
+        }
+    }
+
+    /** Each account kind's identity as the catalog's `identity` section makes it, from the test vectors' ids. */
+    @Test
+    fun eachAccountKindsIdentityIsTheCatalogs() {
+        val install = "6f9d2c1e-3b4a-4c5d-8e7f-0a1b2c3d4e5f"
+        fun props(account: AnalyticsAccount) = AnalyticsIdentity.properties(account, install).also {
+            assertEquals(account.toString(), it, AnalyticsSchema.checkCommon(it + device)?.filterKeys(it::containsKey))
+        }
+        val server = "k3x9q2m7p0a4b8c1d5e6f7g2"
+        val user = "m4p8q2r6s0t3v7w1x5y9z2a4"
+        val agent = "h7j3k9m2n5p8q1r4s6t0v3w5"
+        assertEquals(
+            mapOf("happy_identity" to "d57d4ddd717264c9f15936f7363c2967", "account_kind" to "happy_cloud", "connection_hash" to "b80a0513e78e12adeb67c08224c895fd", "member_role" to "member"),
+            props(AnalyticsAccount.HappyCloud(server, user, MemberRole.Member)),
+        )
+        // No profile yet (no user id), roles not read: the install, the server's connection all the same.
+        assertEquals(
+            mapOf("happy_identity" to install, "account_kind" to "happy_cloud", "connection_hash" to "b80a0513e78e12adeb67c08224c895fd", "member_role" to null),
+            props(AnalyticsAccount.HappyCloud(server, null, null)),
+        )
+        assertEquals(install, props(AnalyticsAccount.HappyCloud(null, user, MemberRole.Owner))["happy_identity"])
+        assertEquals(null, props(AnalyticsAccount.HappyCloud(null, user, MemberRole.Owner))["connection_hash"])
+        // An id not in its form is unknown, never hashed.
+        assertEquals(install, props(AnalyticsAccount.HappyCloud("Acme.happy.cloud", user, null))["happy_identity"])
+        assertEquals(
+            mapOf("happy_identity" to "5557bc1b55d86ecf107cc178cc656c3d", "account_kind" to "my_computer", "connection_hash" to "ae1a514e954a010911c973b46fc98173", "member_role" to null),
+            props(AnalyticsAccount.MyComputer(agent)),
+        )
+        // An older Happy Agent has no instance id.
+        assertEquals(mapOf("happy_identity" to install, "account_kind" to "my_computer", "connection_hash" to null, "member_role" to null), props(AnalyticsAccount.MyComputer(null)))
+        assertEquals(mapOf("happy_identity" to "0123456789abcdef", "account_kind" to "happy_relay", "connection_hash" to null, "member_role" to null), props(AnalyticsAccount.HappyRelay("0123456789abcdef")))
+        assertEquals(install, props(AnalyticsAccount.HappyRelay("0123456789ABCDEF"))["happy_identity"])
+        assertEquals(mapOf("happy_identity" to install, "account_kind" to "team_server", "connection_hash" to null, "member_role" to null), props(AnalyticsAccount.TeamServer))
+        assertEquals(mapOf("happy_identity" to install, "account_kind" to "none", "connection_hash" to null, "member_role" to null), props(AnalyticsAccount.None))
+        assertEquals(values(JsonPrimitive("account_kind")), AccountKind.entries.map { it.wire }.toSet())
+    }
+
+    /** `identity.attribution_fixture`: each case's ids, as this client holds them, make the catalog's four values. */
+    @Test
+    fun theAttributionFixtureIsTheCatalogs() {
+        val cases = catalog.getValue("identity").jsonObject.getValue("attribution_fixture").jsonObject.getValue("cases").jsonArray
+        assertTrue(cases.size >= 12)
+        for (case in cases) {
+            val input = case.jsonObject.getValue("input").jsonObject
+            fun id(key: String) = input[key]?.jsonPrimitive?.contentOrNull
+            val owner = input["is_owner"]?.jsonPrimitive?.booleanOrNull
+            val account = when (val kind = id("account_kind")) {
+                "happy_cloud" -> AnalyticsAccount.HappyCloud(id("server_id"), id("user_id"), owner?.let { if (it) MemberRole.Owner else MemberRole.Member })
+                "happy_relay" -> AnalyticsAccount.HappyRelay(id("anon_id"))
+                "my_computer" -> AnalyticsAccount.MyComputer(id("agent_id"))
+                "team_server" -> AnalyticsAccount.TeamServer
+                "none" -> AnalyticsAccount.None
+                else -> error("account_kind $kind")
+            }
+            val expected = case.jsonObject.getValue("output").jsonObject.mapValues { it.value.jsonPrimitive.contentOrNull }
+            assertEquals(case.jsonObject.getValue("name").jsonPrimitive.content, expected, AnalyticsIdentity.properties(account, id("install_id")!!))
+        }
+    }
+
+    private val device = mapOf("client" to "android", "app_version" to "1.8.0", "os" to "android", "os_version" to "15", "device_class" to "phone", "flavor" to "standard")
 
     @Test
     fun theModelFamilyRuleIsTheCatalogs() {
@@ -133,23 +207,53 @@ class AnalyticsCatalogTest {
                 PurchaseError.entries.forEach { add(AnalyticsEvent.PaywallError(product, it)) }
             }
             add(AnalyticsEvent.AppOpened(isColdStart = true))
-            add(AnalyticsEvent.AppOpened(false, AnalyticsEvent.AppOpened.Configuration(Notifications.NotAsked, Bucket.ThreeOrMore)))
             Notifications.entries.forEach { add(AnalyticsEvent.AppOpened(true, AnalyticsEvent.AppOpened.Configuration(notifications = it))) }
-            Bucket.entries.forEach { add(AnalyticsEvent.AppOpened(true, AnalyticsEvent.AppOpened.Configuration(agentsConnected = it))) }
             MessageSource.entries.forEach { add(AnalyticsEvent.MessageSent(it, null, null, null, null, null, taskDepth = null, hasAttachment = false, isSteering = false)) }
             ModelFamily.rules.forEach { (prefix, _) -> add(AnalyticsEvent.ConversationCreated("$prefix-9", null, null)) }
             add(AnalyticsEvent.ConversationCreated("my-team/fine-tune", null, null))
             Effort.entries.forEach {
-                add(AnalyticsEvent.MessageSent(MessageSource.Chat, ChatTarget.ChiefOfStaff, SessionClient.HappyAgent, "anthropic/opus-5", ProviderKind.Anthropic, it, chiefOfStaff = true, taskDepth = 0, hasAttachment = true, isSteering = true))
+                add(AnalyticsEvent.MessageSent(MessageSource.Chat, ChatTarget.ChiefOfStaff, SessionClient.HappyAgent, "anthropic/opus-5", ProviderKind.Anthropic, it, BotSystemKey.ChiefOfStaff, taskDepth = 0, hasAttachment = true, isSteering = true))
                 add(AnalyticsEvent.ConversationCreated("claude:anthropic/opus-5", ProviderKind.Claude, it))
             }
             add(AnalyticsEvent.ConversationCreated(null, null, null))
             add(AnalyticsEvent.BotCreated(null))
-            add(AnalyticsEvent.TaskCreated(null))
+            TaskSource.entries.forEach { add(AnalyticsEvent.TaskCreated(it, null)) }
             CreateError.entries.forEach {
                 add(AnalyticsEvent.BotCreated(it))
-                add(AnalyticsEvent.TaskCreated(it))
+                add(AnalyticsEvent.TaskCreated(TaskSource.Home, it))
+                add(AnalyticsEvent.CloudServerCreated(it, DurationBucket.Under10s))
             }
+            BotSystemKey.entries.forEach { add(AnalyticsEvent.MessageSent(MessageSource.Chat, ChatTarget.ChiefOfStaff, SessionClient.HappyAgent, null, null, null, it, taskDepth = 0, hasAttachment = false, isSteering = false)) }
+            ChatTarget.entries.forEach { add(AnalyticsEvent.MessageSent(MessageSource.Chat, it, SessionClient.HappyAgent, null, null, null, taskDepth = null, hasAttachment = false, isSteering = false)) }
+            add(AnalyticsEvent.TeamServerSignedIn)
+            OnboardingWay.entries.forEach { way -> StartSurface.entries.forEach { add(AnalyticsEvent.OnboardingWayChosen(way, it)) } }
+            SignedInWith.entries.forEach { method ->
+                OnboardingSurface.entries.forEach { add(AnalyticsEvent.SignInCompleted(method, isNewAccount = true, it)) }
+                add(AnalyticsEvent.SignInCompleted(method, isNewAccount = false, OnboardingSurface.FirstLaunch))
+            }
+            DurationBucket.entries.forEach { add(AnalyticsEvent.CloudServerCreated(null, it)) }
+            CloudJoinVia.entries.forEach { add(AnalyticsEvent.CloudServerJoined(it)) }
+            OnboardingGateId.entries.forEach { gate ->
+                OnboardingPart.entries.forEach { part ->
+                    add(AnalyticsEvent.OnboardingGateViewed(gate, part, required = true))
+                    add(AnalyticsEvent.OnboardingGateViewed(gate, part, required = false))
+                    add(AnalyticsEvent.OnboardingGateCompleted(gate, part, skipped = false, DurationBucket.From30sTo2m, ProviderKind.Claude))
+                    add(AnalyticsEvent.OnboardingGateCompleted(gate, part, skipped = true, DurationBucket.Under10s))
+                }
+                GateBlock.entries.forEach { add(AnalyticsEvent.OnboardingGateBlocked(gate, it)) }
+            }
+            ProviderKind.entries.forEach { add(AnalyticsEvent.OnboardingGateCompleted(OnboardingGateId.Inference, OnboardingPart.Organization, skipped = false, DurationBucket.Over1h, it)) }
+            OnboardingPart.entries.forEach { part ->
+                LandsOn.entries.forEach { add(AnalyticsEvent.OnboardingCompleted(part, it, DurationBucket.From2mTo5m)) }
+                add(AnalyticsEvent.OnboardingCompleted(part, LandsOn.Home, null))
+            }
+            InviteMethod.entries.forEach { method ->
+                InviteRole.entries.forEach { role -> InviteSurface.entries.forEach { add(AnalyticsEvent.InviteCreated(method, role, it)) } }
+            }
+            Screen.entries.forEach { add(AnalyticsEvent.ScreenViewed(it)) }
+            ConversationKind.entries.forEach { add(AnalyticsEvent.ScreenViewed(Screen.Conversation, conversationKind = it)) }
+            ArtifactType.entries.forEach { add(AnalyticsEvent.ScreenViewed(Screen.Artifact, artifactType = it)) }
+            AccountKind.entries.forEach { from -> AccountKind.entries.forEach { add(AnalyticsEvent.AccountSwitched(from, it)) } }
         }
         for (event in samples) {
             val checked = AnalyticsSchema.check(event.name, event.properties)

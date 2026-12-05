@@ -32,12 +32,10 @@ import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.feed.AgentFeedRoutes
 import com.slopus.happy.feed.FeedCovers
-import com.slopus.happy.feed.FeedFilter
 import com.slopus.happy.feed.FeedLibrary
 import com.slopus.happy.feed.FeedLookups
 import com.slopus.happy.feed.FeedRows
 import com.slopus.happy.ui.feed.FeedActions
-import com.slopus.happy.ui.feed.FeedFollowingState
 import com.slopus.happy.ui.feed.FeedScreen
 import com.slopus.happy.ui.feed.FeedTags
 import com.slopus.happy.ui.layout.ProvideWindowLayout
@@ -167,16 +165,6 @@ class FeedCoversDeviceShots {
         SystemClock.sleep(1000)
         device.takeScreenshot(File(evidence, "feed-covers-all-scrolled$suffix.png"))
 
-        rule.onNodeWithTag(FeedTags.filter(FeedFilter.Highlights)).performClick()
-        rule.waitUntil(10_000) { library.state.value.filter == FeedFilter.Highlights && daemon.requests.any { "subjects=artifact,task" in it } }
-        rule.waitForIdle()
-        SystemClock.sleep(1500)
-        rule.onNodeWithText("Groceries").assertDoesNotExist()
-        device.takeScreenshot(File(evidence, "feed-covers-highlights$suffix.png"))
-        rule.onNodeWithTag(FeedTags.LIST).performScrollToNode(hasText("Fix the login redirect", substring = true))
-        rule.waitForIdle()
-        SystemClock.sleep(1000)
-        device.takeScreenshot(File(evidence, "feed-covers-highlights-scrolled$suffix.png"))
         // Both covers were read through the artifact file route.
         assertTrue(daemon.requests.toString(), daemon.requests.any { it == "GET /v0/artifacts/fx-q3/versions/2/files/cover.png" })
         assertTrue(daemon.requests.toString(), daemon.requests.any { it == "GET /v0/artifacts/fx-pipeline/versions/1/files/cover.png" })
@@ -203,7 +191,7 @@ class FeedCoversDeviceShots {
                     LaunchedEffect(state.items) { lookups.want(state.items) }
                     val rows = remember(state, found) { FeedRows.make(state.items, state::isUnread, catalog, found, "fixture") }
                     FeedScreen(
-                        state, rows, catalog, FeedFollowingState(loaded = true),
+                        state, rows, catalog,
                         FeedActions(onBack = {}, onFilter = library::show, onRefresh = library::refresh, onLoadMore = library::loadMore),
                         covers = covers,
                     )

@@ -15,5 +15,5 @@
     <string name="account_unlock_failed_remove_title">Удалить этот аккаунт с этого телефона?</string>
     <string name="account_unlock_failed_remove_message">Сохранённые данные для входа будут удалены с этого телефона. Позже аккаунт можно восстановить его секретным ключом.</string>
     <string name="account_unlock_failed_remove_confirm">Удалить</string>
-    <string name="account_menu_connect">Подключить</string>
+    <string name="account_menu_add">Добавить</string>
 </resources>

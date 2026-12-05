@@ -124,7 +124,9 @@ struct ChatSelectable {
     var source: String? = nil
 
     var run: SelectionText {
-        SelectionText(texts.map { SelectionText.Piece($0.layout.string.string, lead: $0.lead, joiner: $0.joiner) })
+        SelectionText(texts.map {
+            SelectionText.Piece($0.layout.string.string, lead: $0.lead, joiner: $0.joiner, replacements: $0.layout.string.chatSelectionReplacements)
+        })
     }
 
     /// Which code block was held, even when two blocks display the same text.

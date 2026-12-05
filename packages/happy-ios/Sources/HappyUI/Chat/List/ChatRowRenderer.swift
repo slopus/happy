@@ -291,7 +291,7 @@ enum ChatRowRenderer {
     /// MessageView's agent text: the markdown, then the copy button, which
     /// shows a tick for a moment after copying.
     static func agentText(_ message: AgentTextMessage, copied: Bool, diagrams: ChatMermaidHeights, width: CGFloat, style: ChatRowStyle) -> ChatRowPlan {
-        let markdown = MarkdownPiece(message.text, color: Palette.text, diagrams: diagrams, syntax: style.render.codeSyntax, in: style.text.environment)
+        let markdown = MarkdownPiece(message.text, color: Palette.text, diagrams: diagrams, syntax: style.render.codeSyntax, in: style.text.environment, chatMath: .legacy)
         let layout = AgentTextLayout(width: width, maxContentWidth: style.maxContentWidth, blocks: markdown.blocks)
         let drawn = markdown.draw(layout.markdown, origin: layout.markdownOrigin)
         let slop = AgentTextLayout.Metrics.copyHitSlop
@@ -372,6 +372,7 @@ struct MarkdownDocument: Sendable {
 /// A markdown text measured block by block: the blocks for a pure layout,
 /// and once that layout has placed them, what to draw where.
 struct MarkdownPiece {
+    enum ChatMathParsing { case legacy, cluster }
     /// One placed block: its marks, its long-press targets, and the texts
     /// in it a lifted message lets a person select.
     struct Drawn {
@@ -417,7 +418,8 @@ struct MarkdownPiece {
     init(
         _ markdown: String, color: ColorToken, selectable: Bool = true, diagrams: ChatMermaidHeights, syntax: CodeSyntaxService, in environment: TextEnvironment?,
         body: ChatTextStyle = ChatTextStyles.markdownText, header: (Int) -> ChatTextStyle = ChatTextStyles.markdownHeader,
-        document: MarkdownDocument? = nil, links: References? = nil, server: String? = nil, ground: ColorToken = Palette.surface, copied: String? = nil
+        document: MarkdownDocument? = nil, links: References? = nil, server: String? = nil, ground: ColorToken = Palette.surface, copied: String? = nil,
+        chatMath: ChatMathParsing? = nil
     ) {
         var blocks: [MarkdownLayout.Block] = []
         var drawers: [Drawer] = []
@@ -427,8 +429,8 @@ struct MarkdownPiece {
             links.map { ChatLinks.opens(url, references: $0, server: server) } ?? false
         }
 
-        func string(_ spans: [MarkdownSpan], style: ChatTextStyle) -> NSAttributedString {
-            ChatSpans.string(spans, style: style, color: color, in: environment, everyLink: document != nil, links: links)
+        func string(_ spans: [MarkdownSpan], style: ChatTextStyle, displayMath: Bool = false) -> NSAttributedString {
+            ChatSpans.string(spans, style: style, color: color, in: environment, everyLink: document != nil, links: links, displayMath: displayMath)
         }
 
         func hold(_ frame: CGRect, _ paragraph: String) -> [ChatHit] {
@@ -440,17 +442,20 @@ struct MarkdownPiece {
                 let frame = placed.frame.offsetBy(dx: origin.x, dy: origin.y)
                 let layout = measured.layout(for: placed.frame)
                 let items: [ChatDrawItem] = [.text(layout, frame)] + ChatSheen.items(layout, frame: frame, ground: ground)
-                return Drawn(items: items, hits: hold(frame, measured.string.string), texts: [.init(layout: layout, frame: frame)])
+                return Drawn(items: items, hits: hold(frame, measured.string.chatPlainText), texts: [.init(layout: layout, frame: frame)])
             }
         }
 
         var diagramIndex = 0
         var paragraph: MeasuredText?
-        for block in LegacyMarkdown.parse(markdown, frontmatter: document != nil) {
+        let parsed = chatMath.map { ChatMarkdown.parse(markdown, joiningSoftBreaks: $0 == .cluster) }
+            ?? LegacyMarkdown.parse(markdown, frontmatter: document != nil)
+        for block in parsed {
             paragraph = nil
             switch block {
             case .text(let spans):
-                let measured = MeasuredText(string(spans, style: body))
+                let display = spans.count == 1 && spans[0].math?.display == true && spans[0].styles.isEmpty && spans[0].url == nil
+                let measured = MeasuredText(string(spans, style: body, displayMath: display))
                 blocks.append(.text(measured.measurable))
                 drawers.append(text(measured))
                 paragraph = measured
@@ -572,7 +577,7 @@ struct MarkdownPiece {
                         for (column, cell) in cells.enumerated() where column < measured[rowIndex].count {
                             let layout = measured[rowIndex][column].layout(for: cell)
                             grid.append(.text(layout, cell))
-                            hits += hold(cell, measured[rowIndex][column].string.string)
+                            hits += hold(cell, measured[rowIndex][column].string.chatPlainText)
                             let joiner = texts.isEmpty ? "\n\n" : column == 0 ? "\n" : "\t"
                             texts.append(.init(layout: layout, frame: cell.offsetBy(dx: scroll.minX, dy: scroll.minY), joiner: joiner, clip: scroll))
                         }
@@ -670,7 +675,7 @@ struct MarkdownPiece {
                 drawn.append(.text(rows[index].marker.layout(for: item.marker), item.marker.offsetBy(dx: origin.x, dy: origin.y)))
                 drawn.append(.text(layout, text))
                 drawn += ChatSheen.items(layout, frame: text, ground: ground)
-                hits += hold(text, rows[index].text.string.string)
+                hits += hold(text, rows[index].text.string.chatPlainText)
                 texts.append(.init(layout: layout, frame: text, lead: rows[index].copied, joiner: index == 0 ? "\n\n" : "\n"))
             }
             return Drawn(items: drawn, hits: hits, texts: texts)

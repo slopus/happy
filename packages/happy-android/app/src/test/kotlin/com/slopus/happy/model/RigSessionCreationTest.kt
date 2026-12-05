@@ -20,7 +20,7 @@ class RigSessionCreationTest {
         bots: Boolean? = null,
         modes: List<Triple<String, String, String>>? = listOf(
             Triple("auto", "Auto", "safe-yolo"),
-            Triple("read_only", "Read only", "read-only"),
+            Triple("full_access", "Full access", "yolo"),
         ),
         models: List<Map<String, Any?>> = listOf(
             mapOf("providerId" to "codex", "id" to "shared-model", "name" to "GPT Shared", "providerName" to "OpenAI Codex", "levels" to listOf("low", "medium", "high"), "default" to "high"),
@@ -74,7 +74,7 @@ class RigSessionCreationTest {
         assertFalse(creation.supportsWorktrees)
         assertEquals(listOf("codex:shared-model", "claude:shared-model"), creation.models.map { it.key })
         assertEquals(listOf("OpenAI Codex", "Anthropic Claude"), creation.models.map { it.providerName })
-        assertEquals(listOf("auto" to "safe-yolo", "read_only" to "read-only"), creation.permissionModes.map { it.key to it.semanticKind })
+        assertEquals(listOf("auto" to "safe-yolo", "full_access" to "yolo"), creation.permissionModes.map { it.key to it.semanticKind })
         assertEquals(listOf("low", "max"), creation.effortsForModel("claude:shared-model"))
         assertEquals("max", creation.defaultEffortForModel("claude:shared-model"))
     }
@@ -119,9 +119,23 @@ class RigSessionCreationTest {
 
     @Test fun buildsTheExactProviderQualifiedSpawn() {
         assertEquals(
-            RigSpawnConfiguration("claude", "shared-model", "read_only", "max"),
-            rig().rigSessionCreation()!!.spawnConfiguration("claude:shared-model", "read_only", "max"),
+            RigSpawnConfiguration("claude", "shared-model", "full_access", "max"),
+            rig().rigSessionCreation()!!.spawnConfiguration("claude:shared-model", "full_access", "max"),
         )
+    }
+
+    /** An older computer still publishes Read only and Workspace write: neither is offered, and a pick or default on one starts on Auto. */
+    @Test fun anOlderComputersRetiredPermissionModesAreNotOfferedAndStartOnAuto() {
+        val older = rig(modes = listOf(
+            Triple("workspace_write", "Workspace write", "default"),
+            Triple("auto", "Auto", "safe-yolo"),
+            Triple("read_only", "Read only", "read-only"),
+            Triple("full_access", "Full access", "yolo"),
+        )).rigSessionCreation()!!
+        assertEquals(listOf("auto", "full_access"), older.permissionModes.map { it.key })
+        assertEquals("auto", older.defaultPermissionMode)
+        assertEquals("auto", older.spawnConfiguration("claude:shared-model", "read_only", "max").permissionMode)
+        assertEquals("auto", older.spawnConfiguration("claude:shared-model", "workspace_write", "max").permissionMode)
     }
 
     @Test fun rejectsAModelEffortCombinationAbsentFromTheCatalog() {

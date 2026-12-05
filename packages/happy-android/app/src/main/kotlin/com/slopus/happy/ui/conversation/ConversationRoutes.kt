@@ -306,6 +306,8 @@ internal fun AgentSession.makeConversation(
     preferences = modelPreferences,
     onStarted = ::recordStart,
     address = { ChatAddress.of(catalog.value, agentId) },
+    // The conversation's account, whichever is on screen when it sends.
+    record = { event -> Analytics.record(event, com.slopus.happy.analytics.AnalyticsAccounts.of(this)) },
     grouped = toolCallsGrouped,
     partials = { client.messagePartials },
 )
@@ -509,12 +511,9 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
         LinkOpener.agent(context, computer, app = references::open, opens = references::opens) { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) }
     }
     val kept = rememberKeptMedia(graph, session, conversation.agentId)
-    // A team's role writes content; the Chief of Staff, an admin bot, takes words only from those who manage bots.
+    // A team's role writes content; the Chief of Staff too, each member's own conversation with it.
     val permissions by session.permissions.collectAsStateWithLifecycle()
-    val chief by remember(session, conversation.agentId) {
-        session.catalog.map { ChatAddress.of(it, conversation.agentId).chiefOfStaff }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(false)
-    val roleCanSend = permissions.allows(if (chief) Permission.BOTS_MANAGE else Permission.CONTENT_WRITE)
+    val roleCanSend = permissions.allows(Permission.CONTENT_WRITE)
     // Whom "@" can mention: the bootstrap's teammates (Happy Agent in team mode, Happy Cloud), kept offline.
     val people by remember(session) { session.team.users.map { it.values.toList() } }.collectAsStateWithLifecycle(session.team.users.value.values.toList())
     val self by remember(session) { session.catalog.map { it.userId }.distinctUntilChanged() }.collectAsStateWithLifecycle(session.catalog.value.userId)

@@ -1,5 +1,6 @@
 package com.slopus.happy.sync
 
+import com.slopus.happy.conversation.HappyAgentPermission
 import com.slopus.happy.crypto.PayloadCipher
 import com.slopus.happy.data.HappyStore
 import com.slopus.happy.data.SessionRecord
@@ -304,7 +305,7 @@ class SessionComposer(
         val base = mirror.copy(draft = text, draftUpdatedAt = remoteStamp)
         if (keepClearedMode) return base
         return base.copy(
-            permissionMode = mode?.permissionMode,
+            permissionMode = mode?.permissionMode?.let(HappyAgentPermission::normalized),
             modelMode = mode?.let { qualifyRigModelKey(it.providerId, it.modelId) },
             effortLevel = mode?.effort,
             serviceTier = mode?.serviceTier,
@@ -589,12 +590,14 @@ class SessionComposer(
                 put("serviceTier", serviceTier)
                 put(
                     "permissionMode",
-                    mirror.permissionMode
-                        ?: mode?.permissionMode
-                        ?: metadata?.currentOperatingModeCode
-                        ?: metadata?.permissionMode
-                        ?: metadata?.session?.permissionMode
-                        ?: "",
+                    HappyAgentPermission.normalized(
+                        mirror.permissionMode
+                            ?: mode?.permissionMode
+                            ?: metadata?.currentOperatingModeCode
+                            ?: metadata?.permissionMode
+                            ?: metadata?.session?.permissionMode
+                            ?: "",
+                    ),
                 )
             }
         }

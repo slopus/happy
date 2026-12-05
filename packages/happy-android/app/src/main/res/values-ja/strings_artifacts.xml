@@ -87,7 +87,7 @@
     <string name="feed_all">すべて</string>
     <string name="feed_highlights">ハイライト</string>
     <string name="feed_highlights_empty_title">ハイライトはまだありません</string>
-    <string name="feed_highlights_empty">アーティファクトと新しいタスクがここに表示されます。</string>
+    <string name="feed_highlights_empty">ハイライトは、参加しているタスクの画像や要約付きアーティファクトです。チーム全体を見るには「すべて」に切り替えてください。</string>
     <string name="feed_show_more">さらに表示</string>
     <string name="feed_mark_all_read">すべて既読にする</string>
     <string name="feed_empty">まだ何も起きていません。新しいタスク、ボット、ドキュメント、ToDoリスト、アーティファクトが、そのすべての変更とともにここに表示されます。</string>

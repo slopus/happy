@@ -43,7 +43,7 @@ class AgentDrawerTest {
         surfaces = listOf(Wire.surface("mon", "Ops", "system_monitor", mapOf(Wire.USER to "1"))),
         bots = listOf(
             Wire.bot("b1", "Happy", Wire.agent("ab1")),
-            Wire.bot("bs", "Chief", Wire.agent("abs"), orderKey = "0").with("kind", "shared"),
+            Wire.bot("bs", "Chief", Wire.agent("abs"), orderKey = "0").with("kind", "personal").with("isAdmin", true).with("systemKey", "chief_of_staff"),
         ),
         tasks = listOf(Wire.task("t1", "Fix login", Wire.agent("at1"))),
         memberships = listOf(Wire.membership("t1", "1")),
@@ -54,7 +54,7 @@ class AgentDrawerTest {
     @Test
     fun theDrawerListsHomesPlacesInItsOrderAndNoSurface() {
         val items = AgentDrawerItems.of(feed)
-        // Desktop's first group: a Surface the person joined is no item; the shared bot stays on home.
+        // Desktop's first group: a Surface the person joined is no item; the Chief of Staff stays on home, among the bots.
         assertEquals(
             listOf(MainPanelKey.FEED, MainPanelKey.ARTIFACTS, MainPanelKey.PLUGINS, MainPanelKey.PIPELINES),
             items.places.map { it.panelKey() },
@@ -73,12 +73,9 @@ class AgentDrawerTest {
     }
 
     @Test
-    fun homeWithTheDrawerIsTheSharedBotBotsAndTasksAlone() {
+    fun homeWithTheDrawerIsTheBotsAndTasksAlone() {
         val keys = feed.withoutPlaces().rows.map { it.key }
-        assertEquals(listOf("section-places", "agent-abs", "section-bots", "agent-ab1", "section-tasks", "agent-at1"), keys)
-        // With no shared bot, the places' heading goes too.
-        val plain = AgentFeed.derive(AgentHomeLayoutTest.catalog(Wire.bootstrap(bots = listOf(Wire.bot("b1", "Happy", Wire.agent("ab1"))))))
-        assertEquals(listOf("section-bots", "agent-ab1"), plain.withoutPlaces().rows.map { it.key })
+        assertEquals(listOf("section-bots", "agent-abs", "agent-ab1", "section-tasks", "agent-at1"), keys)
     }
 
     @Test

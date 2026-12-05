@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -12,8 +13,8 @@ import UIKit
 /// Search, compose and the microphone are in UIKit's bottom toolbar; what
 /// search finds shows over home, which stays where it was.
 ///
-/// On an iPhone ☰ comes before the face and opens the drawer
-/// (`PhoneDrawer`), as a swipe in from the edge does; the drawer holds the
+/// On an iPhone the face is the bar's title, centred, ☰ is at the left and
+/// opens the drawer (`PhoneDrawer`), as a swipe in from the edge does; the drawer holds the
 /// accounts too, the places and Settings, and home lists the bots and tasks
 /// alone (`Drawer.home`).
 ///
@@ -346,15 +347,17 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     /// Account and settings stay in the header while search lives below:
     /// the header never changes for it. As the sidebar, settings is at the
     /// foot and the switcher is alone; with the drawer, settings is the
-    /// drawer's and ☰ comes first.
+    /// drawer's, ☰ is at the left and the switcher is the title, centred.
     private func updateBar() {
         guard let switcher else { return }
-        navigationItem.leftBarButtonItems = usesDrawer ? [menuItem, switcher.barItem] : [switcher.barItem]
+        navigationItem.leftBarButtonItems = usesDrawer ? [menuItem] : [switcher.barItem]
         navigationItem.rightBarButtonItems = traitCollection.isSidebarColumn ? [] : HeaderBar.trailing([
             .select: usesDrawer && picked == nil && v2.pickable ? selectItem : nil,
             .call: mayWrite ? callItem : nil,
             .settings: usesDrawer ? nil : settingsItem,
         ].compactMapValues { $0 })
+        switcher.isTitle = usesDrawer
+        navigationItem.titleView = usesDrawer ? switcher.view : nil
     }
 
     /// The phone's way into picking rows to archive from the list: a bot's
@@ -390,13 +393,8 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     func open(_ row: Row) { v2.open(row) }
 
     private lazy var settingsItem = HeaderBar.settingsItem { [weak self] in self?.openSettings() }
-    /// Its own glass, so the face beside it keeps the glass it morphs into
-    /// Back with.
-    private lazy var menuItem: UIBarButtonItem = {
-        let item = HeaderBar.menuItem { [weak self] in self?.drawer?.open() }
-        item.sharesBackground = false
-        return item
-    }()
+    /// Alone at the left, on the bar's glass, which morphs into Back.
+    private lazy var menuItem = HeaderBar.menuItem { [weak self] in self?.drawer?.open() }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
@@ -446,6 +444,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        Analytics.shared.screenViewed(.home)
         #if DEBUG
         launchCall()
         #endif

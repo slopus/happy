@@ -310,8 +310,10 @@ public enum ModelModeOptions {
     /// the session's CLI (`metadata.version`).
     public static func availablePermissionModes(flavor: String?, metadata: JSONValue?, selectedKey: String? = nil) -> [ModeOption] {
         if RigCatalog.isRigV1(metadata) {
+            // An older computer still lists the retired modes, and a session
+            // may still be on one: it is Auto, and they are not offered.
             var modes = PermissionModeLabels.sorted((metadata?["operatingModes"]?.arrayValue ?? []).compactMap { mode in
-                guard let code = mode["code"]?.stringValue else { return nil }
+                guard let code = mode["code"]?.stringValue, !HappyAgentPermission.isRetired(code) else { return nil }
                 return ModeOption(
                     key: code,
                     name: mode["value"]?.stringValue ?? code,
@@ -319,10 +321,10 @@ public enum ModelModeOptions {
                     semanticKind: mode["kind"]?.stringValue
                 )
             })
-            let current = selectedKey
+            let current = HappyAgentPermission.normalized(selectedKey
                 ?? metadata?["currentOperatingModeCode"]?.stringValue
                 ?? metadata?["permissionMode"]?.stringValue
-                ?? metadata?["session"]?["permissionMode"]?.stringValue
+                ?? metadata?["session"]?["permissionMode"]?.stringValue)
             if let current, !current.isEmpty, !modes.contains(where: { $0.key == current }) {
                 modes.insert(ModeOption(
                     key: current,

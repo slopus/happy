@@ -79,10 +79,8 @@ import com.slopus.happy.agent.AgentCatalog
 import com.slopus.happy.agent.SurfaceType
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.ConversationKind
-import com.slopus.happy.agent.FolderMark
 import com.slopus.happy.agent.string
 import com.slopus.happy.artifacts.DateBucket
-import com.slopus.happy.feed.FeedCluster
 import com.slopus.happy.feed.FeedActorName
 import com.slopus.happy.feed.FeedFace
 import com.slopus.happy.feed.FeedCover
@@ -93,7 +91,6 @@ import com.slopus.happy.feed.FeedLibrary
 import com.slopus.happy.feed.FeedRow
 import com.slopus.happy.feed.FeedRows
 import com.slopus.happy.feed.FeedSubjectKind
-import com.slopus.happy.feed.FeedView
 import com.slopus.happy.ui.artifacts.ArtifactListWords
 import com.slopus.happy.ui.artifacts.PlaceScaffold
 import com.slopus.happy.ui.artifacts.PlaceTags
@@ -106,10 +103,6 @@ import com.slopus.happy.ui.cards.CardListSpec
 import com.slopus.happy.ui.cards.CardNote
 import com.slopus.happy.ui.cards.CardListTags
 import com.slopus.happy.ui.cards.cardPlaces
-import com.slopus.happy.ui.components.Alert
-import com.slopus.happy.ui.components.AlertButton
-import com.slopus.happy.ui.components.HappyAlert
-import com.slopus.happy.ui.components.HappySwitch
 import com.slopus.happy.ui.components.HomeCardPlace
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
@@ -118,7 +111,6 @@ import com.slopus.happy.ui.components.segmentThumb
 import com.slopus.happy.ui.connection.AgentTopBar
 import com.slopus.happy.ui.connection.BarIconButton
 import com.slopus.happy.ui.connection.ConversationMark
-import com.slopus.happy.ui.connection.FolderMarkView
 import com.slopus.happy.ui.connection.RowTile
 import com.slopus.happy.ui.conversation.ConversationScreenTags
 import com.slopus.happy.ui.tablet.BackOrSidebarToggle
@@ -140,21 +132,13 @@ object FeedTags {
     const val FACE = "feed.row.face"
     const val MORE = "feed.row.more"
     const val SUMMARY = "feed.row.summary"
-    const val TABS = "feed.tabs"
-    const val READ_ALL = "feed.readAll"
-    const val FOLLOWING = "feed.following"
-    const val PLACE = "feed.place"
-    const val PEEK = "feed.peek"
     const val FILTER = "feed.filter"
     const val COVER = "feed.post.cover"
     const val POST_SUMMARY = "feed.post.summary"
     const val SUMMARY_TOGGLE = "feed.post.summary.toggle"
-    const val TAB_BADGE = "feed.tab.badge"
 
-    fun tab(tab: FeedTab) = "feed.tab.${tab.name.lowercase()}"
     fun filter(filter: FeedFilter) = "feed.filter.${filter.wire}"
     fun row(id: String) = "feed.row:$id"
-    fun follow(cluster: String) = "feed.follow:$cluster"
 }
 
 /**
@@ -174,25 +158,16 @@ object FeedSpec {
     /** The unread dot, in a lane every row keeps, so reading an entry recolours it and moves nothing. */
     val dot = 8.dp
     val dotGap = 6.dp
-    val clusterAvatar = 32.dp
-    val clusterRow = 52.dp
 
+    /** The bar's row: Activity's mark as home's row wears it, its name, then Highlights | All at its end. */
+    val mark = 28.dp
+    val markGap = 10.dp
     val tabsHeight = 32.dp
-    val tabsWidth = 240.dp
-    /** Activity | Team | Following. */
-    val tabsWidthWithTeam = 300.dp
-    /** Team's unread count beside its name, in the unread dot's blue. */
-    val badgeGap = 4.dp
-    val badgeHeight = 16.dp
-    val badgePadding = 5.dp
-    val badgeLabel = happyTextStyle(fontSize = 11, lineHeight = 13, weight = FontWeight.SemiBold)
+    val tabsWidth = 184.dp
     val tabsPadding = 2.dp
     val tabsRadius = 9.dp
     val tabRadius = 7.dp
     val tabLabel = happyTextStyle(fontSize = 13, weight = FontWeight.SemiBold)
-
-    /** All | Highlights: across the cards' width, 8 above the list. */
-    val filterTop = 8.dp
 
     /**
      * A covered artifact's post: its summary under the row's header, 16 in
@@ -220,26 +195,12 @@ class FeedWords(private val resources: Resources) {
     val loading: String = resources.getString(R.string.feed_loading)
     val unavailable: String = resources.getString(R.string.feed_unavailable)
     val unsupported: String = resources.getString(R.string.feed_unsupported)
-    val everywhere: String = resources.getString(R.string.feed_everywhere)
-    val places: String = resources.getString(R.string.feed_places)
-    val noClusters: String = resources.getString(R.string.feed_no_clusters)
-    val loadingClusters: String = resources.getString(R.string.feed_loading_clusters)
-    val clustersUnavailable: String = resources.getString(R.string.feed_clusters_unavailable)
+    val loadingMore: String = resources.getString(R.string.feed_loading_clusters)
     val unreadMark: String = resources.getString(R.string.feed_unread_mark)
-    val everything: String = resources.getString(R.string.feed_everything)
-    val team: String = resources.getString(R.string.feed_team)
-    val muted: String = resources.getString(R.string.feed_muted)
-    val following: String = resources.getString(R.string.feed_following)
-    val peekEmpty: String = resources.getString(R.string.feed_peek_empty)
     val all: String = resources.getString(R.string.feed_all)
     val highlights: String = resources.getString(R.string.feed_highlights)
     val highlightsEmptyTitle: String = resources.getString(R.string.feed_highlights_empty_title)
     val highlightsEmpty: String = resources.getString(R.string.feed_highlights_empty)
-    val teamView: String = resources.getString(R.string.feed_team_view)
-    val teamEmptyTitle: String = resources.getString(R.string.feed_team_empty_title)
-    val teamEmpty: String = resources.getString(R.string.feed_team_empty)
-
-    fun follow(name: String): String = resources.getString(R.string.feed_follow, name)
 
     /** Who acted, for TalkBack (iOS `FeedWords.actors`): one or two names in full, then how many more, counting those not known by name. */
     fun actors(names: List<FeedActorName>, count: Int): String {
@@ -250,8 +211,6 @@ class FeedWords(private val resources: Resources) {
         if (total == 2 && shown.size >= 2) return resources.getString(R.string.feed_two, first, shown[1])
         return resources.getQuantityString(R.plurals.feed_others, total - 1, first, total - 1)
     }
-    fun mute(name: String): String = resources.getString(R.string.feed_mute, name)
-    fun followFailed(reason: String): String = resources.getString(R.string.feed_follow_failed, reason).trim()
 
     /**
      * What happened, as the folded changes add up: made, changed some
@@ -308,20 +267,17 @@ sealed interface FeedListItem {
  * bucket over a card of its entries, newest change first, as the artifacts
  * list groups them; or one note in their place. [rows] are the entries
  * joined with what the connection syncs ([FeedRows]); an entry it can't
- * show yet isn't one. A place's newest entries, as Following [peek]s at
- * them, say so in their own words. Highlights with none says what shows
- * there, once no older page could hold one; so does Team.
+ * show yet isn't one. Highlights with none says what shows there, once no
+ * older page could hold one.
  */
-fun feedListItems(state: FeedLibrary.State, rows: List<FeedRow>, catalogLoaded: Boolean, words: FeedWords, dates: ArtifactListWords, now: Long, peek: Boolean = false): List<FeedListItem> {
+fun feedListItems(state: FeedLibrary.State, rows: List<FeedRow>, catalogLoaded: Boolean, words: FeedWords, dates: ArtifactListWords, now: Long): List<FeedListItem> {
     if (rows.isEmpty()) {
         val text = when {
-            peek -> if (state.failed) words.clustersUnavailable else if (state.loaded) words.peekEmpty else words.loadingClusters
             state.available == false -> words.unsupported
             state.failed -> words.unavailable
             !state.loaded || state.available == null || state.refreshing -> words.loading
             // Entries whose subjects aren't read yet show once they are.
             state.items.isNotEmpty() && !catalogLoaded -> words.loading
-            state.view == FeedView.Team -> return listOf(FeedListItem.Note("note", words.teamEmpty, words.teamEmptyTitle))
             state.filter == FeedFilter.Highlights && (state.hasMore || state.loadingMore) -> words.loading
             state.filter == FeedFilter.Highlights -> return listOf(FeedListItem.Note("note", words.highlightsEmpty, words.highlightsEmptyTitle))
             else -> words.empty
@@ -336,101 +292,7 @@ fun feedListItems(state: FeedLibrary.State, rows: List<FeedRow>, catalogLoaded: 
             items += FeedListItem.Row(row, place, dates.time(row.lastAt, now), words.summary(row), if (rest > 0) "+$rest" else null)
         }
     }
-    if (state.loadingMore) items += FeedListItem.Note("more", words.loadingClusters)
-    return items
-}
-
-/** What a place in Following wears: a bot's or task's mark, a project's, or its kind's glyph on its tile. */
-@Immutable
-sealed interface FeedPlaceFace {
-    data class Mark(val mark: FeedFace.Mark) : FeedPlaceFace
-    data class Project(val mark: FolderMark) : FeedPlaceFace
-    data class Tile(val glyph: Ionicon, val tint: RowTile) : FeedPlaceFace
-    /** Everything: Activity's own pulse, as home's row wears it. */
-    data object Everything : FeedPlaceFace
-}
-
-/** A place the feed gathers from, named from what the connection syncs (iOS `FeedPlace`). */
-@Immutable
-data class FeedPlace(val cluster: FeedCluster, val name: String, val face: FeedPlaceFace) {
-    /** Everything, or the team: no one thing. */
-    val broad: Boolean get() = cluster.cluster == "*" || cluster.kind == "team"
-
-    companion object {
-        /** [cluster] as [catalog] names it; null for a place it doesn't hold, or a kind this phone doesn't know. */
-        fun of(cluster: FeedCluster, catalog: AgentCatalog, words: FeedWords): FeedPlace? {
-            if (cluster.cluster == "*") return FeedPlace(cluster, words.everything, FeedPlaceFace.Everything)
-            if (cluster.kind == "team") return FeedPlace(cluster, words.team, FeedPlaceFace.Tile(Ionicon.PeopleOutline, RowTile.Teal))
-            val id = cluster.placeId ?: return null
-            return when (cluster.kind) {
-                "task", "bot" -> {
-                    val owner = (if (cluster.kind == "bot") catalog.bots else catalog.tasks)[id] ?: return null
-                    val name = owner.string("name") ?: (owner["agent"] as? JsonObject)?.string("title")
-                    if (name.isNullOrEmpty()) null else FeedPlace(cluster, name, FeedPlaceFace.Mark(FeedRows.mark(cluster.kind, owner)))
-                }
-                "project" -> {
-                    val project = catalog.projects[id] ?: return null
-                    val name = project.string("name")
-                    if (name.isNullOrEmpty()) null else FeedPlace(cluster, name, FeedPlaceFace.Project(FolderMark.of(id, project)))
-                }
-                "workspace" -> catalog.workspaces[id]?.string("name")?.takeIf { it.isNotEmpty() }
-                    ?.let { FeedPlace(cluster, it, FeedPlaceFace.Tile(Ionicon.GitBranchOutline, RowTile.Blue)) }
-                "surface" -> catalog.surfaces[id]?.takeIf { SurfaceType.shown(it.string("type").orEmpty()) }?.string("name")?.takeIf { it.isNotEmpty() }
-                    ?.let { FeedPlace(cluster, it, FeedPlaceFace.Tile(Ionicon.DocumentTextOutline, RowTile.Blue)) }
-                else -> null
-            }
-        }
-
-        /** Followed: subscribed by choice, or following everything without one. */
-        fun following(cluster: FeedCluster, everything: String?): Boolean = (cluster.state ?: everything ?: "subscribed") == "subscribed"
-    }
-}
-
-/** Following, as the screen shows it: the places, read whole each time it shows. */
-@Immutable
-data class FeedFollowingState(
-    val clusters: List<FeedCluster> = emptyList(),
-    /** Places whose follow or mute is on its way. */
-    val pending: Set<String> = emptySet(),
-    val loaded: Boolean = false,
-    val failed: Boolean = false,
-    /** Why the last follow or mute didn't take, for its alert. */
-    val refused: String? = null,
-)
-
-/** One slot of Following: a heading over its card, a place, or a note. */
-@Immutable
-sealed interface FeedFollowingItem {
-    val key: String
-
-    data class Heading(override val key: String, val text: String, val afterCard: Boolean) : FeedFollowingItem
-    data class Place(val place: FeedPlace, val row: HomeCardPlace, val following: Boolean, val pending: Boolean) : FeedFollowingItem {
-        override val key: String get() = place.cluster.cluster
-    }
-    data class Note(val text: String) : FeedFollowingItem {
-        override val key: String get() = "note"
-    }
-}
-
-/**
- * Following (iOS `FeedClusterItems`): everything and the team in one card,
- * each place in another, a switch on each to follow or mute it. A place
- * [catalog] doesn't hold isn't listed.
- */
-fun feedFollowingItems(state: FeedFollowingState, catalog: AgentCatalog, words: FeedWords): List<FeedFollowingItem> {
-    val shown = state.clusters.mapNotNull { FeedPlace.of(it, catalog, words) }
-    if (shown.isEmpty()) {
-        return listOf(FeedFollowingItem.Note(if (state.failed) words.clustersUnavailable else if (state.loaded) words.noClusters else words.loadingClusters))
-    }
-    val everything = state.clusters.firstOrNull { it.cluster == "*" }?.state
-    val items = ArrayList<FeedFollowingItem>()
-    for ((id, label, places) in listOf(Triple("everywhere", words.everywhere, shown.filter { it.broad }), Triple("places", words.places, shown.filterNot { it.broad }))) {
-        if (places.isEmpty()) continue
-        items += FeedFollowingItem.Heading("heading:$id", label, afterCard = items.isNotEmpty())
-        places.zip(cardPlaces(places.size)).forEach { (place, row) ->
-            items += FeedFollowingItem.Place(place, row, FeedPlace.following(place.cluster, everything), place.cluster.cluster in state.pending)
-        }
-    }
+    if (state.loadingMore) items += FeedListItem.Note("more", words.loadingMore)
     return items
 }
 
@@ -442,45 +304,33 @@ data class FeedActions(
     val onOpen: (FeedRow) -> Unit = {},
     val onRefresh: () -> Unit = {},
     val onLoadMore: () -> Unit = {},
-    val onReadAll: () -> Unit = {},
-    /** All or Highlights was picked. */
+    /** Highlights or All was picked. */
     val onFilter: (FeedFilter) -> Unit = {},
-    /** Activity or Team was picked. */
-    val onView: (FeedView) -> Unit = {},
-    /** Following showed, or was pulled: its places are read again. */
-    val onReadFollowing: () -> Unit = {},
-    val onFollow: (cluster: String, follows: Boolean) -> Unit = { _, _ -> },
-    /** A place in Following was tapped: its newest entries. */
-    val onPeek: (FeedCluster) -> Unit = {},
-    val onRefusalSeen: () -> Unit = {},
 )
 
 /**
- * Desktop's Feed page (iOS `FeedViewController`): what happened on this
- * computer, newest first, in home's inset cards under a heading per date.
- * Opening an entry opens its subject and counts it seen; Mark All Read
- * reads everything up to the newest entry shown. Under the bar All |
- * Highlights picks what Activity shows; a covered artifact is a post with
- * its picture ([covers] reads them). The bar's switch turns to Team, other
- * people's tasks with their own unread count, where the computer keeps them
- * apart (desktop 1c41f9af4), and to Following, the places the feed gathers
- * from, each followed or muted. A pull reads the newest page again; the
- * list's end reads the next one.
+ * Desktop's Activity page (dbc3d4a, iOS `FeedViewController`): what
+ * happened on this computer, newest first, in home's inset cards under a
+ * heading per date. One bar row names it, with the mark home's row wears,
+ * and where the computer keeps Highlights switches between Highlights, the
+ * rich previews made in the tasks the person follows, and All, everything
+ * on the team. A covered or summarised artifact is a post with its picture
+ * across the card ([covers] reads them), the rest plain rows. There is
+ * nothing to mark read: being here reads it, and what was new stays marked
+ * until the person leaves. Opening an entry opens its subject. A pull
+ * reads the newest page again; the list's end reads the next one.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedScreen(
     state: FeedLibrary.State,
     rows: List<FeedRow>,
     catalog: AgentCatalog,
-    following: FeedFollowingState,
     actions: FeedActions,
     clock: () -> Long = System::currentTimeMillis,
     covers: FeedCovers? = null,
 ) {
     val words = rememberFeedWords()
     val dates = rememberArtifactListWords()
-    var showsFollowing by rememberSaveable { mutableStateOf(false) }
     // Today may be yesterday by the time the screen comes back.
     var day by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
@@ -491,12 +341,10 @@ fun FeedScreen(
     val items by produceState(seed, state, rows, catalog.loaded, words, dates, day) {
         value = withContext(Dispatchers.Default) { feedListItems(state, rows, catalog.loaded, words, dates, clock()) }
     }
-    val places = remember(following, catalog, words) { feedFollowingItems(following, catalog, words) }
-    LaunchedEffect(showsFollowing) { if (showsFollowing) actions.onReadFollowing() }
     val colors = HappyTheme.colors
-    val readAll = stringResource(R.string.feed_mark_all_read)
+    val title = stringResource(R.string.feed_title)
     PlaceScaffold(
-        title = stringResource(R.string.feed_title),
+        title = title,
         onBack = actions.onBack,
         tag = FeedTags.SCREEN,
         bar = {
@@ -509,104 +357,24 @@ fun FeedScreen(
                     }
                 },
                 title = {
-                    val team = state.teamUnread
-                    val tabs = listOfNotNull(
-                        FeedTab.Activity to stringResource(R.string.feed_activity),
-                        team?.let { FeedTab.Team to words.teamView },
-                        FeedTab.Following to stringResource(R.string.feed_following),
-                    )
-                    val tab = when {
-                        showsFollowing -> FeedTab.Following
-                        state.view == FeedView.Team -> FeedTab.Team
-                        else -> FeedTab.Activity
-                    }
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        FeedSegments(
-                            tabs,
-                            tab,
-                            Modifier.testTag(FeedTags.TABS).widthIn(max = if (team != null) FeedSpec.tabsWidthWithTeam else FeedSpec.tabsWidth).fillMaxWidth(),
-                            tag = FeedTags::tab,
-                            badge = { if (it == FeedTab.Team) team else null },
-                        ) { picked ->
-                            showsFollowing = picked == FeedTab.Following
-                            if (picked != FeedTab.Following) actions.onView(if (picked == FeedTab.Team) FeedView.Team else FeedView.Main)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        FeedTileView(Octicon.Pulse, RowTile.Red, FeedSpec.mark, CardListSpec.tileRadius * (FeedSpec.mark / CardListSpec.tile))
+                        Spacer(Modifier.width(FeedSpec.markGap))
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (state.highlights) {
+                            FeedSegments(
+                                listOf(FeedFilter.Highlights to words.highlights, FeedFilter.All to words.all),
+                                state.filter,
+                                Modifier.testTag(FeedTags.FILTER).padding(start = FeedSpec.markGap, end = FeedSpec.markGap).width(FeedSpec.tabsWidth),
+                                tag = FeedTags::filter,
+                                onChange = actions.onFilter,
+                            )
                         }
-                    }
-                },
-                actions = {
-                    if (!showsFollowing) {
-                        BarIconButton(Ionicon.CheckmarkDoneOutline, readAll, actions.onReadAll, Modifier.testTag(FeedTags.READ_ALL))
-                    } else {
-                        // The bar keeps its middle where it was.
-                        Spacer(Modifier.size(48.dp))
                     }
                 },
             )
         },
     ) {
-        if (showsFollowing) {
-            FeedFollowingList(places, following, words, actions)
-        } else {
-            ProvideFeedWidth {
-                Column(Modifier.fillMaxSize()) {
-                    // Team holds only tasks, which every filter keeps.
-                    if (state.view == FeedView.Main) {
-                        FeedSegments(
-                            listOf(FeedFilter.All to words.all, FeedFilter.Highlights to words.highlights),
-                            state.filter,
-                            Modifier
-                                .contentMaxWidth(LocalWindowLayout.current)
-                                .testTag(FeedTags.FILTER)
-                                .padding(top = FeedSpec.filterTop)
-                                .padding(horizontal = CardListSpec.side)
-                                .fillMaxWidth(),
-                            tag = FeedTags::filter,
-                            onChange = actions.onFilter,
-                        )
-                    }
-                    FeedActivityList(items, state, actions, covers)
-                }
-            }
-        }
-    }
-    following.refused?.let { reason ->
-        HappyAlert(Alert(words.followFailed(reason), null, listOf(AlertButton(stringResource(R.string.common_ok)))), onDismiss = actions.onRefusalSeen)
-    }
-}
-
-/** A peek at one place: its newest entries as the computer last gave them. */
-@Immutable
-data class FeedPeekState(val items: List<FeedItem> = emptyList(), val loaded: Boolean = false, val failed: Boolean = false, val refreshing: Boolean = false)
-
-/**
- * A place's newest entries, as Following peeks at them (iOS
- * `FeedPeekViewController`): the Feed's rows without the dot, read from
- * the computer each time; [title] is the place's name as it is now. A pull
- * reads them again.
- */
-@Composable
-fun FeedPeekScreen(
-    title: String,
-    peek: FeedPeekState,
-    rows: List<FeedRow>,
-    catalog: AgentCatalog,
-    actions: FeedActions,
-    clock: () -> Long = System::currentTimeMillis,
-    covers: FeedCovers? = null,
-) {
-    val words = rememberFeedWords()
-    val dates = rememberArtifactListWords()
-    var day by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) {
-        day++
-        onPauseOrDispose { }
-    }
-    val state = FeedLibrary.State(available = true, items = peek.items, loaded = peek.loaded, failed = peek.failed, refreshing = peek.refreshing)
-    val seed = remember { feedListItems(state, rows, catalog.loaded, words, dates, clock(), peek = true) }
-    val items by produceState(seed, state, rows, catalog.loaded, words, dates, day) {
-        value = withContext(Dispatchers.Default) { feedListItems(state, rows, catalog.loaded, words, dates, clock(), peek = true) }
-    }
-    PlaceScaffold(title = title, onBack = actions.onBack, tag = FeedTags.PEEK) {
         ProvideFeedWidth { FeedActivityList(items, state, actions, covers) }
     }
 }
@@ -619,16 +387,9 @@ private fun ProvideFeedWidth(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalWindowLayout provides layout.copy(content = layout.content.copy(maxContentWidth = held)), content = content)
 }
 
-/** What the bar's switch shows: the person's own feed, Team (where the computer keeps it), or Following. */
-enum class FeedTab { Activity, Team, Following }
-
-/**
- * The segmented control home's dock draws: Activity | Team | Following in
- * the bar's middle, and All | Highlights over Activity's cards. A
- * [badge] above zero is a count beside its segment's name.
- */
+/** The segmented control home's dock draws: Highlights | All at the end of the bar's row. */
 @Composable
-private fun <T> FeedSegments(options: List<Pair<T, String>>, current: T, modifier: Modifier, tag: (T) -> String, badge: (T) -> Int? = { null }, onChange: (T) -> Unit) {
+private fun <T> FeedSegments(options: List<Pair<T, String>>, current: T, modifier: Modifier, tag: (T) -> String, onChange: (T) -> Unit) {
     val colors = HappyTheme.colors
     Row(
         modifier
@@ -650,27 +411,7 @@ private fun <T> FeedSegments(options: List<Pair<T, String>>, current: T, modifie
                     .semantics { selected = picked },
                 contentAlignment = Alignment.Center,
             ) {
-                val count = badge(tab)?.takeIf { it > 0 }
-                if (count == null) {
-                    Text(label, style = FeedSpec.tabLabel, color = if (picked) colors.text else colors.textSecondary, maxLines = 1)
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, style = FeedSpec.tabLabel, color = if (picked) colors.text else colors.textSecondary, maxLines = 1)
-                        Spacer(Modifier.width(FeedSpec.badgeGap))
-                        Box(
-                            Modifier
-                                .testTag(FeedTags.TAB_BADGE)
-                                .heightIn(min = FeedSpec.badgeHeight)
-                                .widthIn(min = FeedSpec.badgeHeight)
-                                .clip(RoundedCornerShape(FeedSpec.badgeHeight / 2))
-                                .background(RowTile.Blue.ink(colors.dark))
-                                .padding(horizontal = FeedSpec.badgePadding),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(if (count > 99) "99+" else count.toString(), style = FeedSpec.badgeLabel, color = Color.White, maxLines = 1)
-                        }
-                    }
-                }
+                Text(label, style = FeedSpec.tabLabel, color = if (picked) colors.text else colors.textSecondary, maxLines = 1)
             }
         }
     }
@@ -683,7 +424,7 @@ private fun FeedActivityList(items: List<FeedListItem>, state: FeedLibrary.State
     LaunchedEffect(state.refreshing) { if (!state.refreshing) pulled = false }
     val list = rememberLazyListState()
     // Another filter or feed starts at its top; coming back to the screen keeps the place.
-    val shown = "${state.view.wire}:${state.filter.wire}"
+    val shown = state.filter.wire
     var listed by rememberSaveable { mutableStateOf(shown) }
     LaunchedEffect(shown) {
         if (shown != listed) {
@@ -691,7 +432,7 @@ private fun FeedActivityList(items: List<FeedListItem>, state: FeedLibrary.State
             list.scrollToItem(0)
         }
     }
-    // The next page, once the last entry held is on screen: Highlights filtered here page on until they fill it.
+    // The next page, once the last entry held is on screen.
     val atEnd by remember {
         derivedStateOf {
             val info = list.layoutInfo
@@ -1010,71 +751,6 @@ internal fun feedTile(kind: FeedSubjectKind, artifactType: String?): Pair<Ionico
         "video" -> Ionicon.FilmOutline to RowTile.Red
         "gen_ui" -> Ionicon.CodeWorkingOutline to RowTile.Teal
         else -> Ionicon.DocumentOutline to RowTile.Indigo
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FeedFollowingList(items: List<FeedFollowingItem>, state: FeedFollowingState, words: FeedWords, actions: FeedActions) {
-    var pulled by remember { mutableStateOf(false) }
-    LaunchedEffect(state.loaded, state.clusters) { pulled = false }
-    PullToRefreshBox(
-        isRefreshing = pulled,
-        onRefresh = {
-            pulled = true
-            actions.onReadFollowing()
-        },
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        LazyColumn(
-            Modifier.fillMaxSize().testTag(FeedTags.FOLLOWING),
-            contentPadding = PaddingValues(top = CardListSpec.contentTop, bottom = CardListSpec.contentBottom + bottom),
-        ) {
-            items(items, key = { it.key }, contentType = { it::class }) { item ->
-                when (item) {
-                    is FeedFollowingItem.Heading -> CardHeading(item.text, item.afterCard)
-                    is FeedFollowingItem.Note -> CardNote(item.text)
-                    is FeedFollowingItem.Place -> FeedPlaceRow(item, words, actions)
-                }
-            }
-        }
-    }
-}
-
-/** A place: its 32 face, its name, and a switch to follow or mute it; a tap peeks at its newest entries. */
-@Composable
-private fun FeedPlaceRow(item: FeedFollowingItem.Place, words: FeedWords, actions: FeedActions) {
-    val colors = HappyTheme.colors
-    val place = item.place
-    FeedCard(item.row, FeedSpec.clusterRow, CardListSpec.inset + FeedSpec.clusterAvatar + CardListSpec.tileGap, FeedTags.PLACE, onClick = { actions.onPeek(place.cluster) }) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = CardListSpec.inset, vertical = 6.dp)
-                .semantics(mergeDescendants = true) { stateDescription = if (item.following) words.following else words.muted },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(FeedSpec.clusterAvatar), contentAlignment = Alignment.Center) {
-                val radius = CardListSpec.tileRadius * (FeedSpec.clusterAvatar / CardListSpec.tile)
-                when (val face = place.face) {
-                    is FeedPlaceFace.Mark -> FeedFaceView(face.mark, FeedSpec.clusterAvatar)
-                    is FeedPlaceFace.Project -> FolderMarkView(face.mark, FeedSpec.clusterAvatar)
-                    is FeedPlaceFace.Tile -> FeedTileView(face.glyph, face.tint, FeedSpec.clusterAvatar, radius)
-                    FeedPlaceFace.Everything -> FeedTileView(Octicon.Pulse, RowTile.Red, FeedSpec.clusterAvatar, radius)
-                }
-            }
-            Spacer(Modifier.width(CardListSpec.tileGap))
-            Text(place.name, style = CardListSpec.title, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(CardListSpec.trailingGap))
-            HappySwitch(
-                checked = item.following,
-                onCheckedChange = { follows -> actions.onFollow(place.cluster.cluster, follows) },
-                enabled = !item.pending,
-                label = words.follow(place.name),
-                modifier = Modifier.testTag(FeedTags.follow(place.cluster.cluster)),
-            )
-        }
     }
 }
 

@@ -1,6 +1,6 @@
 {
-  "version": 6,
-  "about": "Happy product analytics catalog shared by Happy Desktop, happy-ios and happy-android. Every event and property a client may send. Values are closed enums, counts, booleans, versions, the model rule, or app_crashed's code identifiers (class_name, frame_list, signal); nothing else may leave a client. Clients send only the events listed for them. Optional properties may be omitted; nullable properties may be null.",
+  "version": 7,
+  "about": "Happy product analytics catalog shared by Happy Desktop, happy-ios and happy-android. Every event and property a client may send. Values are closed enums, counts, booleans, versions, the model rule, app_crashed's code identifiers (class_name, frame_list, signal), or the identity values the identity section defines (happy_identity, connection_hash); nothing else may leave a client. Clients send only the events listed for them. Optional properties may be omitted; nullable properties may be null.",
   "types": {
     "count": "integer 0..1000000",
     "version": "string matching ^[0-9]+(\\.[0-9]+){0,3}$, at most 32 characters. Clients strip any prerelease or build suffix (everything from the first '-' or '+') before sending; a value that still does not match is sent as null.",
@@ -9,7 +9,9 @@
     "frame_list": "1 to 5 stack frames joined by single spaces, at most 400 characters. Each is one of: iOS binary+offset, ^[A-Za-z0-9_.$-]{1,64}\\+0x[0-9a-f]{1,12}$; Android class.method:line, ^[A-Za-z0-9_$.<>-]{1,128}:[0-9]{1,7}$ (the line R8 leaves, retraced with the build's mapping; 0 when unknown). No file names, paths or arguments.",
     "signal": "integer 1..64, a POSIX signal number",
     "build_uuid": "string matching ^[0-9A-F]{32}$: a binary's build UUID, dashes removed",
-    "platform_class": "string matching ^(java|javax|android|kotlin|dalvik)(\\.[A-Za-z_][A-Za-z0-9_$]*)+$, at most 100 characters: the full name of a platform or JDK class. For an app class, clients send the nearest platform class it extends, never the app's own (or obfuscated) name."
+    "platform_class": "string matching ^(java|javax|android|kotlin|dalvik)(\\.[A-Za-z_][A-Za-z0-9_$]*)+$, at most 100 characters: the full name of a platform or JDK class. For an app class, clients send the nearest platform class it extends, never the app's own (or obfuscated) name.",
+    "hash": "string matching ^[0-9a-f]{32}$: H(x) as identity.hash defines it, and nothing else.",
+    "happy_identity": "string matching ^([0-9a-f]{32}|[0-9a-f]{16}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$: an H(x) hash, a Happy relay account's anonId (16 lowercase hex), or this install's distinct_id (a lowercase UUID), as identity.happy_identity says."
   },
   "shared_enums": {
     "provider_kind": [
@@ -88,16 +90,8 @@
       "max",
       "ultra"
     ],
-    "bucket_123": [
-      "0",
-      "1",
-      "2",
-      "3+"
-    ],
     "permission_mode": [
       "auto",
-      "workspace_write",
-      "read_only",
       "full_access"
     ],
     "create_error_code": [
@@ -116,6 +110,33 @@
       "glm",
       "kimi",
       "other"
+    ],
+    "account_kind": [
+      "happy_cloud",
+      "happy_relay",
+      "team_server",
+      "my_computer",
+      "none"
+    ],
+    "onboarding_surface": [
+      "first_launch",
+      "add_account",
+      "sign_in_again"
+    ],
+    "onboarding_gate": [
+      "profile",
+      "computer",
+      "mobile_app",
+      "inference",
+      "plugins",
+      "teammates",
+      "payment_method",
+      "payment",
+      "unknown"
+    ],
+    "onboarding_part": [
+      "person",
+      "organization"
     ]
   },
   "common": {
@@ -188,6 +209,23 @@
         "preview",
         "development"
       ]
+    },
+    "happy_identity": {
+      "type": "happy_identity"
+    },
+    "account_kind": {
+      "enum": "account_kind"
+    },
+    "connection_hash": {
+      "type": "hash",
+      "nullable": true
+    },
+    "member_role": {
+      "enum": [
+        "owner",
+        "member"
+      ],
+      "nullable": true
     }
   },
   "events": {
@@ -603,16 +641,18 @@
     "sign_in_failed": {
       "tier": "error",
       "clients": [
+        "desktop",
         "ios",
         "android"
       ],
-      "fires": "Creating, restoring, or signing in to an account failed. Leaving the flow sends nothing.",
+      "fires": "Creating, restoring, or signing in to an account failed. Leaving the flow sends nothing. method is the flow's origin (the Happy Cloud sign-in, a relay flow, a team server's sign-in), never the account on screen; its account is identity.flow_accounts'. Desktop sends happy_cloud and team_server only; relay_create and relay_restore are the phones' Happy relay accounts.",
       "properties": {
         "method": {
           "enum": [
             "relay_create",
             "relay_restore",
-            "team_server"
+            "team_server",
+            "happy_cloud"
           ]
         },
         "error_code": {
@@ -690,6 +730,27 @@
         }
       }
     },
+    "onboarding_gate_blocked": {
+      "tier": "error",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A shown gate went from not blocked to blocked, the person unable to pass it: waiting_on_owner (an owner must act first), unavailable (the server can't offer it now), update_required (this app is too old for it). Once each time it goes from not blocked to blocked, a gate blocked when it is first shown included; staying blocked, or a re-render, sends nothing more.",
+      "properties": {
+        "gate": {
+          "enum": "onboarding_gate"
+        },
+        "reason": {
+          "enum": [
+            "waiting_on_owner",
+            "unavailable",
+            "update_required"
+          ]
+        }
+      }
+    },
     "app_opened": {
       "tier": "usage",
       "clients": [
@@ -697,7 +758,7 @@
         "ios",
         "android"
       ],
-      "fires": "Desktop: once per launch. Mobile: a cold start, or returning to the foreground after 30 minutes or more in the background. Carries only notifications permission, app language, and how many agents are connected.",
+      "fires": "Desktop: once per launch. Mobile: a cold start, or returning to the foreground after 30 minutes or more in the background. Carries only notifications permission and whether it was a cold start.",
       "properties": {
         "notifications": {
           "enum": [
@@ -705,10 +766,6 @@
             "denied",
             "not_asked"
           ],
-          "optional": true
-        },
-        "agents_connected": {
-          "enum": "bucket_123",
           "optional": true
         },
         "is_cold_start": {
@@ -891,8 +948,17 @@
         "ios",
         "android"
       ],
-      "fires": "A task was created, when the attempt ends.",
+      "fires": "A task was created, when the attempt ends. source is where the person asked for it: chat (from a conversation with a bot or session), chief_of_staff (the Chief of Staff made it in its conversation at the person's request), sidebar, home, or voice.",
       "properties": {
+        "source": {
+          "enum": [
+            "chat",
+            "chief_of_staff",
+            "sidebar",
+            "home",
+            "voice"
+          ]
+        },
         "result": {
           "enum": [
             "ok",
@@ -911,7 +977,7 @@
         "ios",
         "android"
       ],
-      "fires": "Sign-in to a team server succeeded.",
+      "fires": "Sign-in to a team server succeeded, sent only together with sign_in_completed {method: team_server}. Deprecated in version 7: sent for one release, then removed.",
       "properties": {}
     },
     "voice_session_stopped": {
@@ -1025,10 +1091,28 @@
     "onboarding_completed": {
       "tier": "usage",
       "clients": [
-        "desktop"
+        "desktop",
+        "ios",
+        "android"
       ],
-      "fires": "Onboarding reaches its end.",
-      "properties": {}
+      "fires": "A server's onboarding ended: POST /v0/onboarding/complete returned 200, on the device that sent it. part: organization when this device showed an organization gate (scope server in GET /v0/onboarding) during this walk, else person. lands_on: read from that 200 response alone, whatever the app then shows: chief_of_staff when it names a landingAgentId, home when it names none. duration: from the first onboarding_gate_viewed of this walk on this device; omitted when this device showed no gate. Desktop also keeps its earlier meaning, the end of its local setup, sent without part, lands_on or duration.",
+      "properties": {
+        "part": {
+          "enum": "onboarding_part",
+          "optional": true
+        },
+        "lands_on": {
+          "enum": [
+            "chief_of_staff",
+            "home"
+          ],
+          "optional": true
+        },
+        "duration": {
+          "enum": "duration",
+          "optional": true
+        }
+      }
     },
     "onboarding_assistant_status": {
       "tier": "usage",
@@ -1073,6 +1157,250 @@
         }
       }
     },
+    "onboarding_way_chosen": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The person continues from Start (mobile) or the welcome choice (desktop) with a way to use Happy. self_hosted is a server the person runs themselves; team_server is one someone else runs for their team. surface first_launch: no account on this device yet; add_account: adding another.",
+      "properties": {
+        "way": {
+          "enum": [
+            "happy_cloud",
+            "my_computer",
+            "team_server",
+            "self_hosted"
+          ]
+        },
+        "surface": {
+          "enum": [
+            "first_launch",
+            "add_account"
+          ]
+        }
+      }
+    },
+    "sign_in_completed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A sign-in or account creation succeeded: the account or connection is saved on this device. happy_cloud: the Happy Cloud account's session began (POST /v1/session); it has no server (identity.flow_accounts). happy_relay_create and happy_relay_restore: a Happy relay account was made or restored. team_server: a self-hosted team server's sign-in succeeded, and only then is team_server_signed_in sent with it (for one release). computer_code: this app was linked to a computer with the code it showed (QR code or link), sent with mobile_pairing_completed. is_new_account: true for happy_relay_create. For happy_cloud, true when the product's own unfiltered GET /v1/servers result right after the sign-in is empty, false when it lists a server, and omitted when the flow didn't list servers; no request is made for analytics. For team_server, true when GET /v0/authentication had no userId (no profile there yet). false for happy_relay_restore and computer_code. surface: sign_in_again for any re-authentication of an account already on this device whose session ended (Happy Cloud or team server); else first_launch when this device had no account, add_account when it had one.",
+      "properties": {
+        "method": {
+          "enum": [
+            "happy_cloud",
+            "happy_relay_create",
+            "happy_relay_restore",
+            "team_server",
+            "computer_code"
+          ]
+        },
+        "is_new_account": {
+          "type": "bool",
+          "optional": true
+        },
+        "surface": {
+          "enum": "onboarding_surface"
+        }
+      }
+    },
+    "cloud_server_created": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Creating a Happy Cloud server ended (POST /v1/servers answered, or failed). duration runs from the create request to that answer. A name refused before the request (taken, reserved, invalid) sends nothing. ok belongs to the new server's connection once known; failed, and ok before then, has no server (identity.flow_accounts).",
+      "properties": {
+        "result": {
+          "enum": [
+            "ok",
+            "failed"
+          ]
+        },
+        "error_code": {
+          "enum": "create_error_code",
+          "optional": true
+        },
+        "duration": {
+          "enum": "duration"
+        }
+      }
+    },
+    "cloud_server_joined": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A new Happy Cloud server connection was added to this app for the account; reusing a connection already here sends nothing. invite_link: an invite link was accepted; invite_code: a typed invite code was accepted; sign_in: a server the account already belonged to was added when it signed in. One event per connection added. Creating a server sends cloud_server_created, not this. It belongs to the new server's connection once known (identity.flow_accounts).",
+      "properties": {
+        "via": {
+          "enum": [
+            "invite_link",
+            "invite_code",
+            "sign_in"
+          ]
+        }
+      }
+    },
+    "onboarding_gate_viewed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A server onboarding gate (step, from GET /v0/onboarding) became the top visible screen. Once per arrival at that gate in a walk: not again while the person stays on it, on a re-render, when the gate's state changes while it stays shown (requirement, blocked, waiting), or on coming back from the background; such a change doesn't reset its timer. Leaving the gate and coming back is a new arrival. A gate this client doesn't know is unknown. part is the gate's scope in GET /v0/onboarding: member is person, server is organization (the same in every onboarding_gate_* event).",
+      "properties": {
+        "gate": {
+          "enum": "onboarding_gate"
+        },
+        "part": {
+          "enum": "onboarding_part"
+        },
+        "requirement": {
+          "enum": [
+            "required",
+            "optional"
+          ]
+        }
+      }
+    },
+    "onboarding_gate_completed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The server accepted a gate as done (done) or skipped (skipped). Once per gate per walk, and only for a gate that wasn't already done before this walk began. duration runs from the gate's latest arrival (onboarding_gate_viewed) on this device. provider_kind: for the inference gate, the vendor of the credential the person actually connected in this walk, mapped to provider_kind; omitted when none was observed (skipped, or connected elsewhere) and for every other gate.",
+      "properties": {
+        "gate": {
+          "enum": "onboarding_gate"
+        },
+        "part": {
+          "enum": "onboarding_part"
+        },
+        "outcome": {
+          "enum": [
+            "done",
+            "skipped"
+          ]
+        },
+        "duration": {
+          "enum": "duration"
+        },
+        "provider_kind": {
+          "enum": "provider_kind",
+          "optional": true
+        }
+      }
+    },
+    "invite_created": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "The server accepted a new invite: a link was made (link) or an email invite was sent (email). One event per request, never a count of addresses.",
+      "properties": {
+        "method": {
+          "enum": [
+            "link",
+            "email"
+          ]
+        },
+        "role": {
+          "enum": [
+            "member",
+            "owner"
+          ]
+        },
+        "surface": {
+          "enum": [
+            "onboarding",
+            "settings"
+          ]
+        }
+      }
+    },
+    "screen_viewed": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "A screen became the top visible screen. Once per arrival, not again for the same screen value within 5 seconds, never on a re-render, and not on coming back from the background. account_switcher is sent on every client when the account switcher menu or sheet opens, each time it opens. Screens not listed send nothing. conversation_kind is sent for conversation only; artifact_type for artifact only, and omitted for an artifact type not listed. The only general screen-view event; onboarding_gate_viewed (and desktop's onboarding_step_viewed) record onboarding's own steps.",
+      "properties": {
+        "screen": {
+          "enum": [
+            "home",
+            "conversation",
+            "activity",
+            "artifacts",
+            "artifact",
+            "account_switcher",
+            "account_add",
+            "settings",
+            "team_members",
+            "team_invites",
+            "teams",
+            "computers",
+            "model_providers",
+            "plugins",
+            "handbook",
+            "vault"
+          ]
+        },
+        "conversation_kind": {
+          "enum": [
+            "chief_of_staff",
+            "bot",
+            "task",
+            "session"
+          ],
+          "optional": true
+        },
+        "artifact_type": {
+          "enum": [
+            "markdown",
+            "html",
+            "gen_ui",
+            "image",
+            "video",
+            "document"
+          ],
+          "optional": true
+        }
+      }
+    },
+    "account_switched": {
+      "tier": "usage",
+      "clients": [
+        "desktop",
+        "ios",
+        "android"
+      ],
+      "fires": "Once, after a selection the person made (an account switcher, menu, sheet or list) actually changed the open account to the one they picked. Nothing when the selection fails or picks the open account, when an account opens at launch, when one is added (that is sign_in_completed), or when the app changes account itself (one removed or signed out, a link opening another account). Its account properties are the account switched to.",
+      "properties": {
+        "from_kind": {
+          "enum": "account_kind"
+        },
+        "to_kind": {
+          "enum": "account_kind"
+        }
+      }
+    },
     "mobile_pairing_options_shown": {
       "tier": "experiment",
       "clients": [
@@ -1113,9 +1441,12 @@
     }
   },
   "definitions": {
-    "agents_connected": "Happy Agent connections the client has (paired agents on a phone, configured agents on desktop).",
     "message_sent": "Fires when the person presses send, including when an offline-first client only queues it locally. Conversation creation also sends conversation_created; steering is message_sent with is_steering.",
-    "model use": "Which model family, provider kind and effort people use comes from message_sent. There are no picker events and no raw model ids."
+    "model use": "Which model family, provider kind and effort people use comes from message_sent. There are no picker events and no raw model ids.",
+    "no aggregates": "An event describes one action by one person. It never carries a count or total of state: accounts on the device, agents connected, members, tasks and so on. Count events in PostHog instead.",
+    "screen views": "Screens are recorded through screen_viewed. The exceptions are onboarding's own steps: onboarding_gate_viewed, and desktop's onboarding_step_viewed. No other event fires for opening a screen, viewing something or navigating.",
+    "chief_of_staff": "The bot whose systemKey is \"chief_of_staff\": each person's own on Happy Cloud.",
+    "walk": "One run through a server's onboarding on this device: it begins when this device shows that connection a gate, and ends with onboarding_completed, the onboarding having nothing left, the connection being removed, or the app quitting. Its state (arrivals, timers, gates shown and completed) is in memory only."
   },
   "naming": {
     "events": "snake_case `<object>_<past-tense verb>`, as PostHog's capture docs recommend ('project created', 'user signed up', 'invite sent') and as the existing events already are (message_sent, bot_created, app_opened). One event per step in how a person uses Happy. Static names; variable parts go in properties. No category: prefix.",
@@ -1142,12 +1473,15 @@
       "purchased",
       "restored",
       "signed_in",
-      "viewed"
+      "viewed",
+      "chosen",
+      "joined",
+      "blocked"
     ],
     "properties": "snake_case `<object>_<adjective>`; new booleans start with is_ or has_. Existing property names are never renamed.",
     "continuity": "Event and property names already in PostHog (desktop since 2026-10-08, the earlier Expo app before that) are kept. Only privacy fixes change existing events."
   },
-  "principle": "Err on the side of fewer events and more privacy. An event earns its place only if it answers a question no existing event answers. Anything derivable from message_sent is not its own event.",
+  "principle": "Err on the side of fewer events and more privacy. An event earns its place only if it answers a question no existing event answers. Anything derivable from message_sent is not its own event. An event never carries an aggregate of state (definitions: no aggregates).",
   "packaging": {
     "rule": "Analytics lives in its own package or module on every platform, with one small facade the app calls. Deleting the module plus its one-line call sites removes analytics entirely. A build without a PostHog key compiles the module but sends nothing.",
     "desktop": "packages/happy-desktop-analytics (exists)",
@@ -1213,7 +1547,272 @@
     "default": "On for a new install, with the Settings switch to turn it off (and DO_NOT_TRACK=1 on desktop once wired, account analyticsOptOut on mobile).",
     "fail_closed": "If the stored preference cannot be read or parsed, analytics is off. A failed write of an opt-out is shown to the person.",
     "opt_out": "Turning analytics off stops sending at once, stops analytics-only observers, and deletes all analytics-only stored state: the install id, queue, dedupe set and throttle times. Turning it back on starts with a new install id.",
-    "transport": "Every request uses credentials omit, no referrer, redirect error, and only an https host (or a loopback http capture host in debug)."
+    "transport": "Every request uses credentials omit, no referrer, redirect error, and only an https host (or a loopback http capture host in debug).",
+    "state": "Analytics-only state is created and updated only while analytics is on and consent is settled: walk state, gate and screen arrivals and their timers, dedupe sets and throttles. While consent is off or not yet read nothing is recorded for later, and opting out clears all of it."
   },
-  "storage": "Nothing is saved to disk except the random install id, which is deleted on opt-out, and on Android the last JVM crash's app_crashed class names and frames (see app_crashed), kept only until the next start or opt-out. Queues, dedupe sets and throttle times live in memory only; unsent events are lost when the app quits."
+  "storage": "Nothing is saved to disk except the random install id, which is deleted on opt-out, and on Android the last JVM crash's app_crashed class names and frames (see app_crashed), kept only until the next start or opt-out. Queues, dedupe sets and throttle times live in memory only; unsent events are lost when the app quits.",
+  "identity": {
+    "distinct_id": "The random install ID (a lowercase UUID), the same whichever account is open. Every event also carries $process_person_profile: false, $ip: null and $geoip_disable: true. Never send $identify, $create_alias, alias, $groups, $groupidentify, $set, $set_once or any person property.",
+    "hash": {
+      "about": "H(x) is the lowercase hex SHA-256 of x's UTF-8 bytes, cut to its first 32 characters. x is the exact string shown, with no trimming, normalization or separator other than the ':' written.",
+      "test_vectors": [
+        {
+          "input": "",
+          "output": "e3b0c44298fc1c149afbf4c8996fb924"
+        },
+        {
+          "input": "abc",
+          "output": "ba7816bf8f01cfea414140de5dae2223"
+        },
+        {
+          "input": "happy-identity:cloud:k3x9q2m7p0a4b8c1d5e6f7g2:m4p8q2r6s0t3v7w1x5y9z2a4",
+          "output": "d57d4ddd717264c9f15936f7363c2967"
+        },
+        {
+          "input": "happy-connection:cloud:k3x9q2m7p0a4b8c1d5e6f7g2",
+          "output": "b80a0513e78e12adeb67c08224c895fd"
+        },
+        {
+          "input": "happy-identity:agent:h7j3k9m2n5p8q1r4s6t0v3w5",
+          "output": "5557bc1b55d86ecf107cc178cc656c3d"
+        },
+        {
+          "input": "happy-connection:agent:h7j3k9m2n5p8q1r4s6t0v3w5",
+          "output": "ae1a514e954a010911c973b46fc98173"
+        },
+        {
+          "input": "happy-identity:agent:k3x9q2m7p0a4b8c1d5e6f7g2",
+          "output": "2b634859cb96b8655b7f06033c0f61e4"
+        },
+        {
+          "input": "happy-identity:cloud:été:😀",
+          "output": "c32292b3bc8cbc334e49ac643c84f564"
+        }
+      ]
+    },
+    "ids": {
+      "server_id": "A Happy Cloud server's health instanceId: GET /v0/health's instanceId, or GET /v0/bootstrap's health.instanceId, as the client already keeps per connection for instance links. 24 characters matching ^[a-z][a-z0-9]{23}$, random and fixed for the server's life. Never the server's name, handle, host or URL, and never the accounts API's server id.",
+      "user_id": "The server's user ID for the person: GET /v0/authentication's userId, the same as GET /v0/profile's profile.userId. 24 characters matching ^[a-z][a-z0-9]{23}$. It exists once the person has saved a profile on that server; never the accounts API's account id, an email or a token subject.",
+      "agent_id": "A Happy Agent installation's health instanceId (GET /v0/health), the one in its home's instance-id file. Same pattern as server_id. Older Happy Agents report none.",
+      "anon_id": "A Happy relay account's anonId: the first 16 lowercase hex characters of the key derived from the account secret (usage \"Happy Coder\", path [\"analytics\", \"id\"]). Sent as it is, never hashed again.",
+      "invalid": "An id that doesn't match its pattern is treated as unknown."
+    },
+    "event_account": "Which account an event belongs to: the account the action happened in (the conversation's, or the flow's, such as the server being onboarded or signed in to), else the account on screen, else none. It is captured when the action starts (the person presses send, create, invite or sign in), not when its result arrives: an answer that comes back after the person switched accounts still belongs to the account it started in. Every common identity property describes that one account.",
+    "account_kind": {
+      "happy_cloud": "A Happy Cloud server: a server signed in to whose origin is https://<name>.<Happy Cloud base> (desktop: a connection whose id is cloud-<name>); also the Happy Cloud account's own events that belong to no server (flow_accounts.happy_cloud_serverless).",
+      "happy_relay": "A Happy relay account (the secret-key account of the Happy CLI relay), including computers reached through it. Phones only.",
+      "team_server": "Any other server signed in to (OAuth or WorkOS): self-hosted, whoever runs it.",
+      "my_computer": "A Happy Agent reached with no account: this desktop's own agent, or one paired directly or by relay with a device token (desktop: a bearer connection).",
+      "none": "No account: nothing open yet, or the event belongs to no account."
+    },
+    "happy_identity": {
+      "happy_cloud": "H(\"happy-identity:cloud:\" + server_id + \":\" + user_id). The install ID while server_id or user_id is unknown: no profile saved yet, health not read yet, or an event with no server (flow_accounts.happy_cloud_serverless).",
+      "happy_relay": "The account's anon_id, as it is. The install ID while there is none (a relay flow that failed).",
+      "my_computer": "H(\"happy-identity:agent:\" + agent_id). While agent_id is unknown (an older Happy Agent, or health not read yet), the install ID.",
+      "team_server": "The install ID. Its operator didn't agree to Happy seeing their server, so nothing of it is hashed or sent.",
+      "none": "The install ID."
+    },
+    "connection_hash": {
+      "happy_cloud": "H(\"happy-connection:cloud:\" + server_id); null while server_id is unknown or the event has no server. Sent even while user_id is unknown.",
+      "my_computer": "H(\"happy-connection:agent:\" + agent_id); null while agent_id is unknown.",
+      "happy_relay": "null",
+      "team_server": "null",
+      "none": "null"
+    },
+    "member_role": "happy_cloud only: owner when the server's GET /v0/permissions says owner: true, member when it says false; null while not read yet and for an event with no server. null for every other account_kind.",
+    "flow_accounts": {
+      "about": "The account of an account-making flow's events, where event_account alone doesn't say. The flow's origin decides the kind, never the account on screen.",
+      "happy_cloud_serverless": "A Happy Cloud event that belongs to no server: the Happy Cloud account's sign-in (sign_in_completed or sign_in_failed with method happy_cloud), cloud_server_created with result failed, and cloud_server_created or cloud_server_joined while the destination server's connection isn't known yet. account_kind happy_cloud, happy_identity the install ID, connection_hash null, member_role null.",
+      "cloud_server_created_ok_and_joined": "The destination server's connection, once it is known (its server_id read); until then happy_cloud_serverless.",
+      "happy_relay": "sign_in_completed with happy_relay_create or happy_relay_restore: happy_relay with the new account's anon_id. sign_in_failed with relay_create or relay_restore: happy_relay with the install ID (there is no account).",
+      "team_server": "sign_in_completed and sign_in_failed with team_server, and team_server_signed_in: team_server.",
+      "computer_code": "sign_in_completed with computer_code: my_computer, with the paired agent's agent_id once read, else the install ID and null connection_hash."
+    },
+    "attribution_fixture": {
+      "about": "Inputs to the four common identity values, for every client's contract test. Input: account_kind (from flow_accounts or event_account), install_id, and the ids the client holds for that account (null when unknown; is_owner is GET /v0/permissions' owner). Output: account_kind, happy_identity, connection_hash, member_role.",
+      "cases": [
+        {
+          "name": "Happy Cloud server, profile saved, owner",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_cloud",
+            "server_id": "k3x9q2m7p0a4b8c1d5e6f7g2",
+            "user_id": "m4p8q2r6s0t3v7w1x5y9z2a4",
+            "is_owner": true
+          },
+          "output": {
+            "account_kind": "happy_cloud",
+            "happy_identity": "d57d4ddd717264c9f15936f7363c2967",
+            "connection_hash": "b80a0513e78e12adeb67c08224c895fd",
+            "member_role": "owner"
+          }
+        },
+        {
+          "name": "Happy Cloud server, profile saved, member",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_cloud",
+            "server_id": "k3x9q2m7p0a4b8c1d5e6f7g2",
+            "user_id": "m4p8q2r6s0t3v7w1x5y9z2a4",
+            "is_owner": false
+          },
+          "output": {
+            "account_kind": "happy_cloud",
+            "happy_identity": "d57d4ddd717264c9f15936f7363c2967",
+            "connection_hash": "b80a0513e78e12adeb67c08224c895fd",
+            "member_role": "member"
+          }
+        },
+        {
+          "name": "Happy Cloud server, permissions not read yet",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_cloud",
+            "server_id": "k3x9q2m7p0a4b8c1d5e6f7g2",
+            "user_id": "m4p8q2r6s0t3v7w1x5y9z2a4",
+            "is_owner": null
+          },
+          "output": {
+            "account_kind": "happy_cloud",
+            "happy_identity": "d57d4ddd717264c9f15936f7363c2967",
+            "connection_hash": "b80a0513e78e12adeb67c08224c895fd",
+            "member_role": null
+          }
+        },
+        {
+          "name": "Happy Cloud server, no profile saved yet",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_cloud",
+            "server_id": "k3x9q2m7p0a4b8c1d5e6f7g2",
+            "user_id": null,
+            "is_owner": null
+          },
+          "output": {
+            "account_kind": "happy_cloud",
+            "happy_identity": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "connection_hash": "b80a0513e78e12adeb67c08224c895fd",
+            "member_role": null
+          }
+        },
+        {
+          "name": "Happy Cloud, no server (account sign-in, failed create)",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_cloud",
+            "server_id": null,
+            "user_id": null,
+            "is_owner": null
+          },
+          "output": {
+            "account_kind": "happy_cloud",
+            "happy_identity": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "connection_hash": null,
+            "member_role": null
+          }
+        },
+        {
+          "name": "Happy Cloud server, invalid server_id",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_cloud",
+            "server_id": "Acme-Server",
+            "user_id": "m4p8q2r6s0t3v7w1x5y9z2a4",
+            "is_owner": true
+          },
+          "output": {
+            "account_kind": "happy_cloud",
+            "happy_identity": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "connection_hash": null,
+            "member_role": null
+          }
+        },
+        {
+          "name": "Happy relay account",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_relay",
+            "anon_id": "3fa1c09b77e2d4a8"
+          },
+          "output": {
+            "account_kind": "happy_relay",
+            "happy_identity": "3fa1c09b77e2d4a8",
+            "connection_hash": null,
+            "member_role": null
+          }
+        },
+        {
+          "name": "Happy relay flow that failed",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "happy_relay",
+            "anon_id": null
+          },
+          "output": {
+            "account_kind": "happy_relay",
+            "happy_identity": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "connection_hash": null,
+            "member_role": null
+          }
+        },
+        {
+          "name": "My computer",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "my_computer",
+            "agent_id": "h7j3k9m2n5p8q1r4s6t0v3w5"
+          },
+          "output": {
+            "account_kind": "my_computer",
+            "happy_identity": "5557bc1b55d86ecf107cc178cc656c3d",
+            "connection_hash": "ae1a514e954a010911c973b46fc98173",
+            "member_role": null
+          }
+        },
+        {
+          "name": "My computer, older Happy Agent",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "my_computer",
+            "agent_id": null
+          },
+          "output": {
+            "account_kind": "my_computer",
+            "happy_identity": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "connection_hash": null,
+            "member_role": null
+          }
+        },
+        {
+          "name": "Team server (ids ignored)",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "team_server",
+            "server_id": "k3x9q2m7p0a4b8c1d5e6f7g2",
+            "user_id": "m4p8q2r6s0t3v7w1x5y9z2a4",
+            "is_owner": true
+          },
+          "output": {
+            "account_kind": "team_server",
+            "happy_identity": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "connection_hash": null,
+            "member_role": null
+          }
+        },
+        {
+          "name": "No account",
+          "input": {
+            "install_id": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "account_kind": "none"
+          },
+          "output": {
+            "account_kind": "none",
+            "happy_identity": "0f8e2b6c-3d1a-4c5e-9b7f-2a4d6e8c1b30",
+            "connection_hash": null,
+            "member_role": null
+          }
+        }
+      ]
+    }
+  }
 }

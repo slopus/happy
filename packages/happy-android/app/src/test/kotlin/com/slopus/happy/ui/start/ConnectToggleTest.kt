@@ -80,7 +80,7 @@ class ConnectToggleTest {
         chosen(StartTags.TOGGLE_CLOUD)
         assertEquals(listOf(StartWay.SelfHosted), started)
         rule.onNodeWithText("Self Hosted").assertExists()
-        rule.onNodeWithText("Sign in to Happy\u00A0Cloud").assertExists()
+        rule.onNodeWithText("Sign up").assertExists()
         rule.onNodeWithText("Any\u00A0model. Your\u00A0team. One\u00A0app.").assertExists()
         assertEquals(start, rule.node(StartTags.CONNECT).bounds)
         assertEquals(scan, rule.node(StartTags.SCAN).bounds)

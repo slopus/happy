@@ -70,10 +70,6 @@
     <string name="conversation_untitled">Nowe zadanie</string>
     <string name="conversation_permission_auto">Auto</string>
     <string name="conversation_permission_auto_description">Pracuje w swoim folderze; wszystko poza nim jest najpierw sprawdzane.</string>
-    <string name="conversation_permission_workspace_write">Zapis w obszarze roboczym</string>
-    <string name="conversation_permission_workspace_write_description">Czyta wszędzie, zapisuje tylko w swoim folderze.</string>
-    <string name="conversation_permission_read_only">Tylko odczyt</string>
-    <string name="conversation_permission_read_only_description">Czyta i odpowiada, niczego nie zmienia.</string>
     <string name="conversation_permission_full_access">Pełny dostęp</string>
     <string name="conversation_permission_full_access_description">Uruchamia cokolwiek na tym komputerze bez pytania.</string>
     <string name="conversation_media_reading">Otwieranie…</string>

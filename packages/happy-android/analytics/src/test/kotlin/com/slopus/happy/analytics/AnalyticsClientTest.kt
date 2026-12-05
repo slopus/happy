@@ -80,6 +80,7 @@ class AnalyticsClientTest {
     private var launch = emptyList<AnalyticsEvent>()
     private val marks = mutableListOf<String?>()
     private val flags = mutableListOf<Set<String>>()
+    private var onScreen: AnalyticsAccount = AnalyticsAccount.None
 
     private fun TestScope.client(
         asksFlags: Boolean = false,
@@ -93,8 +94,8 @@ class AnalyticsClientTest {
         consent = consent,
         foreground = foreground,
         device = AnalyticsDevice(appVersion = "1.8.0", flavor = "standard", osVersion = "15", tablet = false),
-        agent = { AnalyticsAgent(location = "remote", version = "0.40.1-preview.2") },
-        configuration = { AnalyticsEvent.AppOpened.Configuration(notifications = Notifications.Granted, agentsConnected = Bucket.One) },
+        agent = { AnalyticsAgent(location = "remote", version = "0.40.1-preview.2", account = onScreen) },
+        configuration = { AnalyticsEvent.AppOpened.Configuration(notifications = Notifications.Granted) },
         crash = { crashAsked++; crash },
         mark = { marks += it },
         flags = if (asksFlags) ({ synchronized(flags) { flags += it } }) else null,
@@ -140,6 +141,9 @@ class AnalyticsClientTest {
             "agent_os" to JsonNull,
             // Numbers only: the agent's `-preview.2` is cut.
             "happy_agent_version" to JsonPrimitive("0.40.1"),
+            "account_kind" to JsonPrimitive("none"),
+            "connection_hash" to JsonNull,
+            "member_role" to JsonNull,
         )
         val own = mapOf("area" to JsonPrimitive("message_send"), "code" to JsonPrimitive("timeout"))
         val posthog = mapOf(
@@ -148,8 +152,10 @@ class AnalyticsClientTest {
             "\$ip" to JsonNull,
             "\$geoip_disable" to JsonPrimitive(true),
         )
-        assertEquals(common + own + posthog, properties - "distinct_id" - "\$insert_id")
+        assertEquals(common + own + posthog, properties - "distinct_id" - "\$insert_id" - "happy_identity")
         val distinct = properties["distinct_id"]!!.jsonPrimitive.content
+        // No account: who did it is the install.
+        assertEquals(JsonPrimitive(distinct), properties["happy_identity"])
         UUID.fromString(distinct)
         UUID.fromString(properties["\$insert_id"]!!.jsonPrimitive.content)
         val other = pairing["properties"]!!.jsonObject
@@ -204,7 +210,7 @@ class AnalyticsClientTest {
     @Test
     fun aFailedBatchGoesAgainWithTheSameIds() = runTest {
         val client = client()
-        client.record(AnalyticsEvent.TaskCreated(null))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         status = 503
         client.flush()
         status = 200
@@ -212,7 +218,7 @@ class AnalyticsClientTest {
         assertEquals(2, posted.size)
         assertEquals(batch(0), batch(1))
         // A batch PostHog will never take is dropped rather than tried forever.
-        client.record(AnalyticsEvent.TaskCreated(CreateError.Refused))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, CreateError.Refused))
         status = 400
         client.flush()
         status = 200
@@ -234,13 +240,13 @@ class AnalyticsClientTest {
     @Test
     fun optingOutDeletesEverythingWithTheInstallIdAndOptingInMakesANewOne() = runTest {
         val client = client(asksFlags = true)
-        client.record(AnalyticsEvent.TaskCreated(null))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         client.flush()
         val first = batch().single().distinctId()
         assertEquals(first, prefs.getString("install_id", null))
 
         status = 503
-        client.record(AnalyticsEvent.TaskCreated(CreateError.Offline))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, CreateError.Offline))
         client.flush()
         status = 200
         consent.value = false
@@ -250,7 +256,7 @@ class AnalyticsClientTest {
         assertEquals(listOf("1.8.0", null), marks)
         assertEquals(listOf(emptySet<String>()), flags)
         // Off records nothing, and what waited is gone.
-        client.record(AnalyticsEvent.TaskCreated(null))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         client.errorShown(ErrorArea.ConversationLoad, ErrorCode.Offline)
         client.flush()
         assertEquals(2, posted.size)
@@ -289,7 +295,7 @@ class AnalyticsClientTest {
         }
         try {
             val client = client(asksFlags = true, posthog = PostHog(OkHttpClient(), "phc_test", "http://127.0.0.1:${server.address.port}"))
-            client.record(AnalyticsEvent.TaskCreated(null))
+            client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
             val sending = backgroundScope.launch(Dispatchers.Default) { client.flush() }
             withContext(Dispatchers.Default) { assertTrue(arrived.await(5, TimeUnit.SECONDS)) }
 
@@ -303,7 +309,7 @@ class AnalyticsClientTest {
             // [consent] is still true, as the setting behind the opt-out may not have reached it: still off.
             runCurrent()
             assertNull(client.live())
-            client.record(AnalyticsEvent.TaskCreated(CreateError.Offline))
+            client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, CreateError.Offline))
             client.flush()
             assertEquals(1, requests.get())
             assertEquals(emptySet<String>(), prefs.all.keys)
@@ -321,19 +327,19 @@ class AnalyticsClientTest {
     @Test
     fun offAndOnBeforeTheLaneRunsStartsOverWithANewId() = runTest {
         val client = client(lane = StandardTestDispatcher(testScheduler))
-        client.record(AnalyticsEvent.TaskCreated(null))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         runCurrent()
         val before = client.live()!!
         val first = prefs.getString("install_id", null)!!
 
-        client.record(AnalyticsEvent.TaskCreated(CreateError.Offline))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, CreateError.Offline))
         client.errorShown(ErrorArea.ConversationLoad, ErrorCode.Offline)
         client.failureShown("m1", now, AnalyticsEvent.ChatFailureShown(FailureKind.Network, null, isPool = false, ChatTarget.Session, SessionClient.Cli))
         client.revoke()
-        client.record(AnalyticsEvent.TaskCreated(CreateError.Refused))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, CreateError.Refused))
         client.allow()
         // Something lasting from before (a call) ends after.
-        client.record(AnalyticsEvent.TaskCreated(CreateError.Unknown), before)
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, CreateError.Unknown), before)
         runCurrent()
 
         client.record(AnalyticsEvent.ErrorShown(ErrorArea.MessageSend, ErrorCode.Timeout))
@@ -371,7 +377,7 @@ class AnalyticsClientTest {
     fun anInstallIdThatCantBeDeletedKeepsAnalyticsOff() = runTest {
         val stuck = Stuck(prefs)
         val client = client(prefs = stuck)
-        client.record(AnalyticsEvent.TaskCreated(null))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         client.flush()
         val first = batch().single().distinctId()
 
@@ -382,7 +388,7 @@ class AnalyticsClientTest {
         consent.value = true
         runCurrent()
         assertNull(client.live())
-        client.record(AnalyticsEvent.TaskCreated(null))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         client.flush()
         assertEquals(1, posted.size)
 
@@ -393,7 +399,7 @@ class AnalyticsClientTest {
         consent.value = true
         runCurrent()
         assertNull(prefs.getString("install_id", null))
-        client.record(AnalyticsEvent.TaskCreated(null))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         client.flush()
         assertNotEquals(first, batch().single().distinctId())
     }
@@ -402,12 +408,12 @@ class AnalyticsClientTest {
     @Test
     fun consentOffStopsEverythingBeforeItsCollectorRuns() = runTest {
         val client = client(lane = StandardTestDispatcher(testScheduler))
-        client.record(AnalyticsEvent.TaskCreated(null))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         runCurrent()
-        client.record(AnalyticsEvent.TaskCreated(CreateError.Offline))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, CreateError.Offline))
         consent.value = false
         assertNull(client.live())
-        client.record(AnalyticsEvent.TaskCreated(CreateError.Refused))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, CreateError.Refused))
         client.errorShown(ErrorArea.ConversationLoad, ErrorCode.Offline)
         client.errorSeen("send:a", ErrorArea.MessageSend, ErrorCode.Timeout)
         client.flush()
@@ -424,7 +430,7 @@ class AnalyticsClientTest {
     fun turningBackOnIsRefusedWhileTheLastIdCantBeDeleted() = runTest {
         val stuck = Stuck(prefs)
         val client = client(prefs = stuck)
-        client.record(AnalyticsEvent.TaskCreated(null))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         client.flush()
         val first = batch().single().distinctId()
 
@@ -442,7 +448,7 @@ class AnalyticsClientTest {
 
         val restarted = client(prefs = stuck)
         assertNull(restarted.live())
-        restarted.record(AnalyticsEvent.TaskCreated(CreateError.Offline))
+        restarted.record(AnalyticsEvent.TaskCreated(TaskSource.Home, CreateError.Offline))
         restarted.flush()
         assertFalse(restarted.allow())
         assertEquals(1, posted.size)
@@ -452,7 +458,7 @@ class AnalyticsClientTest {
         assertNull(prefs.getString("install_id", null))
         consent.value = true
         runCurrent()
-        restarted.record(AnalyticsEvent.TaskCreated(null))
+        restarted.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         restarted.flush()
         assertNotEquals(first, batch().single().distinctId())
     }
@@ -502,7 +508,7 @@ class AnalyticsClientTest {
         consent.value = null
         foreground.value = true
         val client = client()
-        client.record(AnalyticsEvent.TaskCreated(null))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         client.errorShown(ErrorArea.ConversationLoad, ErrorCode.Offline)
         assertEquals(emptyList<String?>(), marks)
         assertEquals("no crash read before consent", 0, crashAsked)
@@ -531,11 +537,11 @@ class AnalyticsClientTest {
         consent.value = false
         foreground.value = true
         val client = client()
-        client.record(AnalyticsEvent.TaskCreated(CreateError.Unknown))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, CreateError.Unknown))
         advanceTimeBy(31_000)
         consent.value = true
         runCurrent()
-        client.record(AnalyticsEvent.TaskCreated(null))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         advanceTimeBy(31_000)
         waitFor { posted.isNotEmpty() }
         assertEquals(listOf("task_created"), names(0))
@@ -547,8 +553,8 @@ class AnalyticsClientTest {
         val client = client()
         foreground.value = true
         runCurrent()
-        client.record(AnalyticsEvent.TaskCreated(null))
-        client.record(AnalyticsEvent.TaskCreated(CreateError.Offline))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, CreateError.Offline))
         foreground.value = false
         runCurrent()
         // Back after half an hour: a warm open.
@@ -560,7 +566,7 @@ class AnalyticsClientTest {
         assertEquals(listOf("app_opened", "task_created", "task_created", "app_opened"), events.map { it["event"]!!.jsonPrimitive.content })
         val own = events.first()["properties"]!!.jsonObject.filterKeys { it in AnalyticsSchema.events.getValue("app_opened") }
         assertEquals(
-            mapOf("notifications" to JsonPrimitive("granted"), "agents_connected" to JsonPrimitive("1"), "is_cold_start" to JsonPrimitive(true)),
+            mapOf("notifications" to JsonPrimitive("granted"), "is_cold_start" to JsonPrimitive(true)),
             own,
         )
         assertEquals(JsonPrimitive("offline"), events[2]["properties"]!!.jsonObject["error_code"])
@@ -580,7 +586,7 @@ class AnalyticsClientTest {
         runCurrent()
         consent.value = true
         runCurrent()
-        client.record(AnalyticsEvent.TaskCreated(null))
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
         client.flush()
         assertEquals(listOf("task_created"), names())
     }
@@ -727,6 +733,64 @@ class AnalyticsClientTest {
         assertEquals(500, kept.size)
         assertEquals("e1", kept.first().insertId)
         assertEquals("e500", kept.last().insertId)
+    }
+
+    /** Who did it: the event's own account, else the one on screen as it was recorded, else none (the install). */
+    @Test
+    fun anEventIsAttributedToItsOwnAccountElseTheOneOnScreen() = runTest {
+        val client = client()
+        val cloud = AnalyticsAccount.HappyCloud("k3x9q2m7p0a4b8c1d5e6f7g2", "m4p8q2r6s0t3v7w1x5y9z2a4", MemberRole.Owner)
+        val computer = AnalyticsAccount.MyComputer("h7j3k9m2n5p8q1r4s6t0v3w5")
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
+        onScreen = cloud
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
+        // The flow's account wins over the one on screen.
+        client.record(AnalyticsEvent.SignInCompleted(SignedInWith.ComputerCode, isNewAccount = false, OnboardingSurface.AddAccount), computer)
+        onScreen = AnalyticsAccount.HappyRelay("0123456789abcdef")
+        client.record(AnalyticsEvent.AccountSwitched(AccountKind.HappyCloud, AccountKind.HappyRelay))
+        onScreen = AnalyticsAccount.TeamServer
+        client.record(AnalyticsEvent.TaskCreated(TaskSource.Home, null))
+        client.flush()
+
+        fun JsonObject.identity() = this["properties"]!!.jsonObject.let { p ->
+            listOf("happy_identity", "account_kind", "connection_hash", "member_role").map { (p[it] as? JsonPrimitive)?.takeIf { v -> v != JsonNull }?.content }
+        }
+        val events = batch()
+        val install = events.first().distinctId()
+        assertEquals(
+            listOf(
+                listOf(install, "none", null, null),
+                listOf("d57d4ddd717264c9f15936f7363c2967", "happy_cloud", "b80a0513e78e12adeb67c08224c895fd", "owner"),
+                listOf("5557bc1b55d86ecf107cc178cc656c3d", "my_computer", "ae1a514e954a010911c973b46fc98173", null),
+                listOf("0123456789abcdef", "happy_relay", null, null),
+                // A team server's operator didn't agree to Happy seeing it: the install, nothing of the server.
+                listOf(install, "team_server", null, null),
+            ),
+            events.map { it.identity() },
+        )
+        // distinct_id stays the install's, whichever account.
+        assertEquals(setOf(install), events.map { it.distinctId() }.toSet())
+    }
+
+    @Test
+    fun aScreenArrivingAgainWithinFiveSecondsIsOneView() = runTest {
+        val client = client()
+        client.screenViewed(AnalyticsEvent.ScreenViewed(Screen.Home))
+        now += 1_000
+        client.screenViewed(AnalyticsEvent.ScreenViewed(Screen.Conversation, ConversationKind.Task))
+        now += 1_000
+        client.screenViewed(AnalyticsEvent.ScreenViewed(Screen.Home))
+        now += ScreenRepeats.WINDOW_MILLIS
+        client.screenViewed(AnalyticsEvent.ScreenViewed(Screen.Home))
+        // The account switcher each time it opens.
+        client.screenViewed(AnalyticsEvent.ScreenViewed(Screen.AccountSwitcher))
+        now += 1_000
+        client.screenViewed(AnalyticsEvent.ScreenViewed(Screen.AccountSwitcher))
+        client.flush()
+        assertEquals(
+            listOf("home", "conversation", "home", "account_switcher", "account_switcher"),
+            batch().map { it["properties"]!!.jsonObject["screen"]!!.jsonPrimitive.content },
+        )
     }
 
     private companion object {

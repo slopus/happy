@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import SafariServices
@@ -78,6 +79,11 @@ final class PluginsViewController: SettingsPageViewController {
         super.viewDidLoad()
         view.accessibilityIdentifier = "plugins"
         watch = session.plugins.watch { [weak self] in self?.reload() }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        Analytics.shared.screenViewed(.plugins)
     }
 
     override func viewWillAppear(_ animated: Bool) {

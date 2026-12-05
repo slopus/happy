@@ -13,7 +13,13 @@ enum class SpanStyle { Italic, Bold, Semibold, Code }
 
 /** [button]: a link whose title is exactly `button` (API.md, "Buttons"); only a Happy link is ever shown as one. */
 @Immutable
-data class MarkdownSpan(val styles: Set<SpanStyle>, val text: String, val url: String? = null, val button: Boolean = false)
+data class MarkdownSpan(
+    val styles: Set<SpanStyle>,
+    val text: String,
+    val url: String? = null,
+    val button: Boolean = false,
+    val math: MessageMath? = null,
+)
 
 @Immutable
 sealed interface MarkdownBlock {
@@ -51,6 +57,13 @@ private val SETTINGS_HOST = Regex("^happy://(?:[a-z][a-z0-9]{23}/)?settings(?:[/
 fun isHttpMarkdownLink(url: String): Boolean = HTTP_URL.containsMatchIn(url.trim())
 
 fun parseMarkdown(markdown: String): List<MarkdownBlock> = parseMarkdownBlocks(markdown)
+
+/** Chat Markdown, with math as opaque spans. Documents, editors and diffs keep their existing parser. */
+fun parseMessageMarkdown(markdown: String, hasPage: ((String) -> Boolean)? = null): List<MarkdownBlock> {
+    val mask = MessageMathMask.read(markdown)
+    val blocks = parseBlocks(mask?.markdown ?: markdown, frontmatter = false, message = true, mask = mask)
+    return if (hasPage == null) blocks else settleSettingsLinks(blocks, hasPage)
+}
 
 /**
  * [markdown] parsed as a whole document (a file, an artifact): its opening
@@ -116,7 +129,7 @@ fun settleSettingsLinks(blocks: List<MarkdownBlock>, hasPage: (String) -> Boolea
         return parsed.instanceId == null && (parsed.link as? HappyLink.Settings)?.page?.let(hasPage) == false
     }
     fun settle(spans: List<MarkdownSpan>): List<MarkdownSpan> =
-        if (spans.none(::inert)) spans else spans.map { if (inert(it)) MarkdownSpan(it.styles, it.text) else it }
+        if (spans.none(::inert)) spans else spans.map { if (inert(it)) it.copy(url = null, button = false) else it }
     var changed = false
     val out = ArrayList<MarkdownBlock>(blocks.size)
     for (block in blocks) {
@@ -269,7 +282,7 @@ private fun splitTableRow(line: String): List<String> {
     return cells
 }
 
-private fun parseTable(lines: List<String>, startIndex: Int): Pair<MarkdownBlock.Table?, Int> {
+private fun parseTable(lines: List<String>, startIndex: Int, spans: (String) -> List<MarkdownSpan>): Pair<MarkdownBlock.Table?, Int> {
     var index = startIndex
     val tableLines = ArrayList<String>()
     // Blank lines between rows are skipped: models often put them there.
@@ -286,15 +299,20 @@ private fun parseTable(lines: List<String>, startIndex: Int): Pair<MarkdownBlock
     if (tableLines.size < 2) return null to startIndex
     val separator = tableLines[1].trim()
     if (!TABLE_SEPARATOR.matches(separator) || '-' !in separator) return null to startIndex
-    val headers = splitTableRow(tableLines[0]).map { parseMarkdownSpans(it, false) }
+    val headers = splitTableRow(tableLines[0]).map(spans)
     if (headers.isEmpty()) return null to startIndex
-    val rows = tableLines.drop(2).map { row -> splitTableRow(row).map { parseMarkdownSpans(it, false) } }.filter { it.isNotEmpty() }
+    val rows = tableLines.drop(2).map { row -> splitTableRow(row).map(spans) }.filter { it.isNotEmpty() }
     return MarkdownBlock.Table(headers, rows) to index
 }
 
 private fun String.indent(): Int = length - trimStart().length
 
-fun parseMarkdownBlocks(markdown: String, frontmatter: Boolean = false): List<MarkdownBlock> {
+fun parseMarkdownBlocks(markdown: String, frontmatter: Boolean = false): List<MarkdownBlock> =
+    parseBlocks(markdown, frontmatter, message = false, mask = null)
+
+private fun parseBlocks(markdown: String, frontmatter: Boolean, message: Boolean, mask: MessageMathMask?): List<MarkdownBlock> {
+    fun spans(text: String, header: Boolean = false): List<MarkdownSpan> =
+        parseMarkdownSpans(text, header).let { mask?.spans(it) ?: it }
     val blocks = ArrayList<MarkdownBlock>()
     val lines = markdown.split('\n')
     var index = 0
@@ -312,20 +330,21 @@ fun parseMarkdownBlocks(markdown: String, frontmatter: Boolean = false): List<Ma
 
         for (level in 1..6) {
             if (line.startsWith("#".repeat(level) + " ")) {
-                blocks.addLifting(MarkdownBlock.Header(level, parseMarkdownSpans(line.substring(level + 1).trim(), true)))
+                blocks.addLifting(MarkdownBlock.Header(level, spans(line.substring(level + 1).trim(), true)))
                 continue@outer
             }
         }
 
         val trimmed = line.trim()
 
-        if (trimmed.startsWith("```")) {
-            val language = trimmed.substring(3).trim().ifEmpty { null }
+        val fence = if (message) messageFence(line) else null
+        if (fence != null || !message && trimmed.startsWith("```")) {
+            val language = if (fence != null) fence.language else trimmed.substring(3).trim().ifEmpty { null }
             val content = ArrayList<String>()
             while (index < lines.size) {
                 val next = lines[index]
                 index++
-                if (next.trim() == "```") break
+                if (fence?.closes(next) ?: (next.trim() == "```")) break
                 content.add(next)
             }
             val text = content.joinToString("\n")
@@ -351,7 +370,8 @@ fun parseMarkdownBlocks(markdown: String, frontmatter: Boolean = false): List<Ma
         }
 
         IMAGE.find(trimmed)?.let { match ->
-            blocks.add(MarkdownBlock.Image(match.groupValues[1], match.groupValues[2].trim()))
+            val alt = match.groupValues[1]
+            blocks.add(MarkdownBlock.Image(mask?.literal(alt) ?: alt, match.groupValues[2].trim()))
             continue@outer
         }
 
@@ -366,7 +386,7 @@ fun parseMarkdownBlocks(markdown: String, frontmatter: Boolean = false): List<Ma
                 index++
             }
             val base = all.minOf { it.indent }
-            blocks.addLifting(MarkdownBlock.NumberedList(all.map { MarkdownBlock.NumberedItem(it.number, Math.floorDiv(it.indent - base, 2), parseMarkdownSpans(it.content, false)) }))
+            blocks.addLifting(MarkdownBlock.NumberedList(all.map { MarkdownBlock.NumberedItem(it.number, Math.floorDiv(it.indent - base, 2), spans(it.content)) }))
             continue@outer
         }
 
@@ -383,12 +403,12 @@ fun parseMarkdownBlocks(markdown: String, frontmatter: Boolean = false): List<Ma
                 index++
             }
             val base = all.minOf { it.first }
-            blocks.addLifting(MarkdownBlock.BulletList(all.map { (indent, content) -> MarkdownBlock.ListItem(Math.floorDiv(indent - base, 2), parseMarkdownSpans(content, false)) }))
+            blocks.addLifting(MarkdownBlock.BulletList(all.map { (indent, content) -> MarkdownBlock.ListItem(Math.floorDiv(indent - base, 2), spans(content)) }))
             continue@outer
         }
 
         if ('|' in trimmed) {
-            val (table, next) = parseTable(lines, index - 1)
+            val (table, next) = parseTable(lines, index - 1) { spans(it) }
             if (table != null) {
                 blocks.add(table)
                 index = next
@@ -396,7 +416,7 @@ fun parseMarkdownBlocks(markdown: String, frontmatter: Boolean = false): List<Ma
             }
         }
 
-        if (trimmed.isNotEmpty()) blocks.addLifting(MarkdownBlock.Text(parseMarkdownSpans(trimmed, false)))
+        if (trimmed.isNotEmpty()) blocks.addLifting(MarkdownBlock.Text(spans(trimmed)))
     }
     return blocks
 }

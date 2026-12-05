@@ -89,16 +89,18 @@ public struct ComposerModes: Equatable, Sendable {
             metadata: metadata,
             selectedKey: sessionModelMode ?? (isRig ? nil : unpickedModelMode)
         )
-        let availableModes = Options.availablePermissionModes(flavor: flavor, metadata: metadata, selectedKey: picks.permissionMode)
+        // A Happy Agent session's retired permission mode is Auto.
+        let pickedPermission = isRig ? HappyAgentPermission.normalized(picks.permissionMode) : picks.permissionMode
+        let availableModes = Options.availablePermissionModes(flavor: flavor, metadata: metadata, selectedKey: pickedPermission)
 
         let permissionMode = Options.resolveCurrentOption(
             availableModes,
-            preferredKeys: [picks.permissionMode] + (isRig
+            preferredKeys: [pickedPermission] + (isRig
                 ? [
                     metadata?["currentOperatingModeCode"]?.stringValue,
                     metadata?["permissionMode"]?.stringValue,
                     metadata?["session"]?["permissionMode"]?.stringValue,
-                ]
+                ].map(HappyAgentPermission.normalized)
                 : [defaults.permissionMode, metadata?["currentOperatingModeCode"]?.stringValue])
         )
         let modelMode = Options.resolveCurrentOption(availableModels, preferredKeys: [

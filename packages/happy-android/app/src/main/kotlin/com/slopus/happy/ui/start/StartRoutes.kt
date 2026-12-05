@@ -1,5 +1,9 @@
 package com.slopus.happy.ui.start
 
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.AnalyticsEvent
+import com.slopus.happy.analytics.OnboardingWay
+import com.slopus.happy.analytics.StartSurface
 import com.slopus.happy.ui.connection.LocalCloudConnect
 import androidx.activity.compose.ReportDrawn
 import androidx.compose.runtime.Composable
@@ -34,7 +38,16 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
     val cloud = LocalCloudConnect.current
     StartScreen(
         connecting = add.isLoading,
-        onStart = { way -> if (way == StartWay.Cloud && cloud != null) cloud() else nav.navigate(InstallDesktopRoute) },
+        onStart = { way ->
+            // Self Hosted's Start is Pair my computer.
+            Analytics.record(
+                AnalyticsEvent.OnboardingWayChosen(
+                    if (way == StartWay.Cloud) OnboardingWay.HappyCloud else OnboardingWay.MyComputer,
+                    if (onClose != null) StartSurface.AddAccount else StartSurface.FirstLaunch,
+                ),
+            )
+            if (way == StartWay.Cloud && cloud != null) cloud() else nav.navigate(InstallDesktopRoute)
+        },
         onScan = add::scan,
         onClose = onClose,
         customServerLabel = rememberCustomServerLabel(graph),

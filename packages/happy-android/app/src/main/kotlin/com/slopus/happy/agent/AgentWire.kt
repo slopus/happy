@@ -73,8 +73,6 @@ data class WireBot(
     val orderKey: String? = null,
     val version: String,
     val archivedAt: Long? = null,
-    /** Happy Cloud's `shared` or `personal` ([BotKind]), apart from [isAdmin]; absent from a Happy Agent daemon. */
-    val kind: String? = null,
     /** The caller may change its name, picture and [instructions]; absent is false. */
     val editable: Boolean? = null,
     /** What it is told to be, outside any file; only where [editable]. */

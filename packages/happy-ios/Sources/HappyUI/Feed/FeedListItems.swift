@@ -104,10 +104,7 @@ enum FeedListItems {
             else if !state.loaded || state.available == nil || state.refreshing { text = words.loading }
             // Entries whose subjects aren't read yet show once they are.
             else if !state.items.isEmpty && !input.directory.loaded { text = words.loading }
-            // Highlights filtered here is still reading older pages for some.
-            else if highlights && state.loadingMore { text = words.loading }
-            else if state.views && state.view == .team { text = words.teamEmpty }
-            else { text = highlights ? words.noHighlights : words.empty }
+            else { text = highlights ? "\(words.noHighlightsTitle)\n\(words.noHighlights)" : words.empty }
             return ([note("feed:note", text, input)], [:], [])
         }
         var made = entries(rows, input: input)

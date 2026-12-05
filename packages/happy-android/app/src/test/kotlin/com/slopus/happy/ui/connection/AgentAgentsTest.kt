@@ -41,7 +41,7 @@ class AgentAgentsTest {
     private val catalog = ModeCatalog.parse(
         Json.parseToJsonElement(
             """{"config":{
-            "defaults":{"providerId":"claude","modelId":"opus","permissionMode":"workspace_write"},
+            "defaults":{"providerId":"claude","modelId":"opus","permissionMode":"full_access"},
             "models":{
                 "opus":{"name":"Opus 5","efforts":["low","medium","high","max"],"defaultEffort":"high"},
                 "sol":{"name":"GPT-6 Sol","efforts":["low","high","xhigh"],"defaultEffort":"high"},
@@ -104,8 +104,11 @@ class AgentAgentsTest {
         rule.node(AgentAgentsTags.EFFORT).performClick()
         rule.node(AgentAgentsTags.choice(AgentAgentsTags.EFFORT, "low")).performClick()
         rule.node(AgentAgentsTags.ACCESS).performClick()
-        rule.node(AgentAgentsTags.choice(AgentAgentsTags.ACCESS, "read_only")).performClick()
-        assertEquals(listOf("start:DefaultModel", "model:opus", "effort:low", "access:read_only"), picks)
+        // Only Auto and Full access: Read only and Workspace write are retired.
+        rule.node(AgentAgentsTags.choice(AgentAgentsTags.ACCESS, "read_only")).assertDoesNotExist()
+        rule.node(AgentAgentsTags.choice(AgentAgentsTags.ACCESS, "workspace_write")).assertDoesNotExist()
+        rule.node(AgentAgentsTags.choice(AgentAgentsTags.ACCESS, "full_access")).performClick()
+        assertEquals(listOf("start:DefaultModel", "model:opus", "effort:low", "access:full_access"), picks)
         // An effort the default model doesn't run shows the model's own; the descriptions follow the mode.
         rule.runOnIdle { preferences = ModelPreferences(defaultModelId = "opus", defaultEffort = "xhigh", access = "full_access", start = NewSessionStart.DefaultModel) }
         assertRowShows(AgentAgentsTags.START, "Default Model")

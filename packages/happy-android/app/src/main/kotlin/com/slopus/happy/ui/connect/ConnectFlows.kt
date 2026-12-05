@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
+import com.slopus.happy.analytics.OnboardingSurface
 import com.slopus.happy.analytics.SignInMethod
 import com.slopus.happy.auth.AuthApi
 import com.slopus.happy.auth.AuthRepository
@@ -86,9 +87,11 @@ class ConnectFlow internal constructor(
     /**
      * connectTerminal / connectAccount: opens the scanner and routes the
      * code it reads ([route]). Only a cancel does nothing. Unlike happy-app,
-     * a code of another kind or a failed scan says so.
+     * a code of another kind or a failed scan says so. [request]: what the
+     * scanner shows, this flow's own unless a screen asks otherwise (Happy
+     * Cloud's Scan an invite, through the app's one Add flow).
      */
-    fun scan() {
+    fun scan(request: ScanRequest = this.request) {
         if (scanning) return
         scanning = true
         scope.launch {
@@ -106,54 +109,48 @@ class ConnectFlow internal constructor(
     }
 
     /**
-     * A scanned code by kind: this flow's own is approved, a Protocol V2
-     * pairing code starts pairing, a Happy Cloud invite opens on its invite
-     * as the same link from anywhere else does, and anything else is an
-     * alert naming where it belongs.
+     * A scanned code, where [ScanRoute] sends it, the table every scanner
+     * shares: this flow's own is approved, a pairing code pairs, a server's
+     * code signs in to it, a Happy Cloud invite opens on its invite as the
+     * same link from anywhere else does, and anything else is an alert
+     * naming where it belongs.
      */
-    internal suspend fun route(text: String, start: PairingStart) {
-        when (val code = HappyCode.classify(text)) {
-            is HappyCode.AgentPairing -> connectAgent?.invoke(code.text, start)
-                ?: run { alert = errorAlert(messages.pairingUnavailable) }
-            is HappyCode.Terminal -> when {
-                kind != ConnectKind.Terminal && kind != ConnectKind.Add -> alert = errorAlert(messages.terminalElsewhere)
-                confirmTerminal?.invoke() != false -> process(code.url)
-            }
-            is HappyCode.Account -> when (kind) {
-                ConnectKind.Account -> process(code.url)
-                ConnectKind.Add -> alert = Alert(messages.accountSignedOutTitle, messages.accountSignedOut, listOf(AlertButton(okTitle)))
-                else -> alert = errorAlert(messages.accountElsewhere)
-            }
-            is HappyCode.Server -> {
-                val signIn = signInToServer
-                val invite = ServerInvite.parse(code.text)
-                when {
-                    // Only outside the app's root, which always provides it.
-                    signIn == null -> alert = errorAlert(messages.notHappy)
-                    invite == null -> alert = errorAlert(messages.serverInvalid)
-                    // Opened if connected already; else, under a path prefix, not reachable yet.
-                    !signIn(invite) -> alert = errorAlert(messages.serverAtPath)
-                }
-            }
-            is HappyCode.NotHappy, is HappyCode.UnknownHappy -> if (!DeepLinks.offerCloudInvite(text.trim())) alert = errorAlert(messages.notHappy)
-        }
-    }
+    internal suspend fun route(text: String, start: PairingStart) = open(ScanRoute.of(text, kind), start)
 
     /**
-     * connectWithUrl: a pasted link, routed by [route] exactly as the same
-     * code read by the camera is, so typing a terminal link into Link New
-     * Device names the screen it belongs to instead of calling it invalid.
-     * Two read differently: a link of no kind this app knows is "Invalid
+     * connectWithUrl: a pasted link, routed by [ScanRoute] as the same code
+     * read by the camera is, so typing a terminal link into Link New Device
+     * names the screen it belongs to instead of calling it invalid. Two
+     * read differently: a link of no kind this app knows is "Invalid
      * authentication URL", since nothing was scanned, and a team server's
      * is refused, since one is taken only from the camera.
      */
     fun connectWithUrl(url: String) {
-        scope.launch {
-            when (val code = HappyCode.classify(url)) {
-                is HappyCode.NotHappy, is HappyCode.UnknownHappy -> if (!DeepLinks.offerCloudInvite(url.trim())) alert = errorAlert(messages.invalidUrl)
-                // A team server is added only from the camera (contract §8), never a pasted link.
-                is HappyCode.Server -> alert = errorAlert(messages.serverScanOnly)
-                else -> route(url, PairingStart.PasteLink)
+        scope.launch { open(ScanRoute.of(url, kind, pasted = true), PairingStart.PasteLink) }
+    }
+
+    private suspend fun open(route: ScanRoute, start: PairingStart) {
+        when (route) {
+            is ScanRoute.Approve -> if (kind == ConnectKind.Account || confirmTerminal?.invoke() != false) process(route.url)
+            is ScanRoute.Pair -> connectAgent?.invoke(route.code, start) ?: run { alert = errorAlert(messages.pairingUnavailable) }
+            is ScanRoute.SignIn -> {
+                val signIn = signInToServer
+                when {
+                    // Only outside the app's root, which always provides it.
+                    signIn == null -> alert = errorAlert(messages.notHappy)
+                    // Opened if connected already; else, under a path prefix, not reachable yet.
+                    !signIn(route.invite) -> alert = errorAlert(messages.serverAtPath)
+                }
+            }
+            is ScanRoute.CloudInvite -> DeepLinks.offer(DeepLink.CloudServerInvite(route.link))
+            is ScanRoute.Problem -> alert = when (route.problem) {
+                ScanProblem.AccountNeedsPhone -> Alert(messages.accountSignedOutTitle, messages.accountSignedOut, listOf(AlertButton(okTitle)))
+                ScanProblem.NotHappy -> errorAlert(messages.notHappy)
+                ScanProblem.InvalidUrl -> errorAlert(messages.invalidUrl)
+                ScanProblem.TerminalElsewhere -> errorAlert(messages.terminalElsewhere)
+                ScanProblem.AccountElsewhere -> errorAlert(messages.accountElsewhere)
+                ScanProblem.ServerInvalid -> errorAlert(messages.serverInvalid)
+                ScanProblem.ServerScanOnly -> errorAlert(messages.serverScanOnly)
             }
         }
     }
@@ -359,7 +356,7 @@ private fun rememberConnectFlow(
  */
 @Composable
 fun rememberAddFlow(graph: AppGraph, onRestore: () -> Unit, onServer: () -> Unit, serverLabel: String?): ConnectFlow = rememberAddConnect(
-    approve = { url -> createAccountForTerminal(graph.auth, graph.authApi, url) },
+    approve = { url -> createAccountForTerminal(graph.auth, graph.authApi, url, graph.signInSurface()) },
     onRestore = onRestore,
     onServer = onServer,
     serverLabel = serverLabel,
@@ -371,9 +368,9 @@ fun rememberAddFlow(graph: AppGraph, onRestore: () -> Unit, onServer: () -> Unit
  * away before the account is made: the server would make an account this
  * phone then drops, and `sign_in_failed` would only say `unknown`.
  */
-internal suspend fun createAccountForTerminal(auth: AuthRepository, api: AuthApi, url: String) {
+internal suspend fun createAccountForTerminal(auth: AuthRepository, api: AuthApi, url: String, surface: OnboardingSurface) {
     if (terminalPublicKey(url) == null) throw InvalidLinkException("Not a terminal link")
-    AnalyticsReasons.signingIn(SignInMethod.RelayCreate) {
+    AnalyticsReasons.signingIn(SignInMethod.RelayCreate, surface, auth) {
         auth.createAccount { account -> approveTerminal(api, account.credentials, account.encryption, url) }
     }
 }

@@ -81,7 +81,7 @@ final class FeedWireTests: XCTestCase {
         await library.start()
         let state = await library.current
         XCTAssertEqual(state.items.map(\.subject), [FeedSubject(type: "task", id: "t1")])
-        XCTAssertEqual(state.unread, 1)
+        XCTAssertEqual(state.unread, 0, "its count was every entry's: only highlights make a badge")
     }
 
     /// Clusters are references only: no name, and one that sends a name

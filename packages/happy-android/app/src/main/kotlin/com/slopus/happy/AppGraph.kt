@@ -34,7 +34,15 @@ import com.slopus.happy.analytics.RnImportError
 import com.slopus.happy.analytics.AnalyticsSwitch
 import com.slopus.happy.analytics.AnalyticsTarget
 import com.slopus.happy.analytics.accountsOptedOut
-import com.slopus.happy.analytics.Bucket
+import com.slopus.happy.analytics.AnalyticsAccount
+import com.slopus.happy.analytics.AnalyticsAccounts
+import com.slopus.happy.analytics.OnboardingSurface
+import com.slopus.happy.analytics.CloudJoinVia
+import com.slopus.happy.analytics.OnboardingWalks
+import com.slopus.happy.analytics.ScreenViews
+import com.slopus.happy.analytics.SignInMethod
+import com.slopus.happy.analytics.SignedInWith
+import com.slopus.happy.connection.CloudSignInReport
 import com.slopus.happy.analytics.ConnectionIncidents
 import com.slopus.happy.analytics.LinkTransport
 import com.slopus.happy.analytics.Notifications
@@ -494,6 +502,7 @@ class AppGraph(
             api = HappyCloud.api ?: return@let null,
             auth = serverAuth,
             http = okHttp,
+            report = cloudSignInReport(),
         )
     }?.also { account ->
         // Cloud servers signed in by an earlier build refresh at the accounts service, which no longer does: ended now, signed in again from their home.
@@ -590,6 +599,20 @@ class AppGraph(
         }
     }
 
+    /**
+     * [open], as the person picks another account than the one on screen
+     * (the account menu, Settings' accounts, Your servers): its
+     * `account_switched` once it shows, as that account's. Never for an
+     * account opening at launch or as it is added.
+     */
+    fun switchTo(id: String): Job = scope.launch {
+        val from = openAccount.value
+        open(id).join()
+        if (from.id == id) return@launch
+        withTimeoutOrNull(SWITCH_SETTLE_MILLIS) { openAccount.first { it.id == id } } ?: return@launch
+        Analytics.record(AnalyticsEvent.AccountSwitched(analyticsAccount(from.id).kind, analyticsAccount(id).kind))
+    }
+
     private val agentPairingState = MutableStateFlow<PairingFlow?>(null)
 
     /** The pairing on screen, if any. In memory only: its code is a secret. */
@@ -598,7 +621,7 @@ class AppGraph(
     /** Starts connecting the agent behind a `happy://direct?` code, replacing any unfinished pairing. */
     fun startAgentPairing(code: String, start: PairingStart) {
         agentPairingState.value?.close()
-        agentPairingState.value = PairingFlow(scope, agentConnections, deviceName, start).also { it.start(code) }
+        agentPairingState.value = PairingFlow(scope, agentConnections, deviceName, start, surface = signInSurface()).also { it.start(code) }
     }
 
     /** The pairing screen left. */
@@ -621,6 +644,8 @@ class AppGraph(
      * the account that sign-in signed in ([CloudAccount.signIn]): an
      * invite's server is added as the account that accepted it, or not at all.
      * [cloudTitle] is a Happy Cloud server's display name, for its steps to say.
+     * [joinedVia] is how a Happy Cloud server came to be added, for its
+     * `cloud_server_joined`; null for one just created.
      */
     fun startServerSignIn(
         address: String,
@@ -629,6 +654,7 @@ class AppGraph(
         cloudId: String? = null,
         cloudSignIn: Long? = null,
         cloudTitle: String? = null,
+        joinedVia: CloudJoinVia? = CloudJoinVia.SignIn,
     ) {
         // The same invite's join asked for again while it runs (its screen
         // composed twice on the way out) is that one: never a second sign-in
@@ -651,6 +677,8 @@ class AppGraph(
         serverSignInState.value = ServerSignInFlow(
             scope, agentConnections, serverAuth, replacing, instanceId ?: existing?.instanceId, onReplaced = { open(it) },
             keepOnboarding = cloudOnboardingMarks::keepOnboarding,
+            surface = signInSurface(),
+            joinedVia = joinedVia,
         )
             .also { flow ->
                 when {
@@ -846,20 +874,72 @@ class AppGraph(
         )
     }
 
-    /** The open account's side of every event: where its agent is, and which Happy Agent. */
+    /** The open account's side of every event: where its agent is, which Happy Agent, and the account itself. */
     private fun analyticsAgent(): AnalyticsAgent = when (val open = openAccount.value) {
         is OpenAccount.Agent -> AnalyticsAgent(
             location = "remote",
             version = agentConnections.accounts.value.firstOrNull { it.id == open.id }?.daemonVersion,
+            account = analyticsAccount(open.id),
         )
-        is OpenAccount.Happy -> AnalyticsAgent(location = "relay")
+        is OpenAccount.Happy -> AnalyticsAgent(location = "relay", account = analyticsAccount(open.id))
         OpenAccount.None -> AnalyticsAgent()
     }
 
-    /** `app_opened`'s configuration, as it is when the app opens. */
+    /**
+     * The account [id] (an agent connection or a Happy account) as
+     * analytics names it ([AnalyticsAccounts]); a Happy account by its
+     * registry entry, whose id is its `anonId`: the account matched, never
+     * whichever key happens to be open as a switch goes on.
+     */
+    fun analyticsAccount(id: String?): AnalyticsAccount {
+        if (id == null) return AnalyticsAccount.None
+        agentConnections.accounts.value.firstOrNull { it.id == id }?.let { connection ->
+            return AnalyticsAccounts.of(connection, agentSessions.running(id)?.permissions?.value)
+        }
+        // A Happy account's entry is named by its anonId ([accountId]), read without its key.
+        val entry = accountStore.registry.value.entry(id) ?: return AnalyticsAccount.None
+        return AnalyticsAccount.HappyRelay(entry.id)
+    }
+
+    /**
+     * Where a sign-in begins, for `sign_in_completed`: [again] an account
+     * whose session ended; else the first on this phone, or another added.
+     */
+    fun signInSurface(again: Boolean = false): OnboardingSurface = when {
+        again -> OnboardingSurface.SignInAgain
+        accountStore.registry.value.entries.isEmpty() && agentConnections.accounts.value.isEmpty() -> OnboardingSurface.FirstLaunch
+        else -> OnboardingSurface.AddAccount
+    }
+
+    /**
+     * The Happy Cloud account's sign-ins, as Happy Cloud's with no server
+     * yet: the account itself has no id analytics may send. The session
+     * adds nothing to the phone (its servers come after), so where it began
+     * is read as it ends.
+     */
+    private fun cloudSignInReport(): CloudSignInReport {
+        val cloud = AnalyticsAccount.HappyCloud(null, null, null)
+        return CloudSignInReport(
+            // Read as it works: told later, only if analytics stayed on.
+            signedIn = { again ->
+                val span = Analytics.span()
+                val surface = signInSurface(again)
+                if (!span.live) null else { new -> span.record(AnalyticsEvent.SignInCompleted(SignedInWith.HappyCloud, new, surface), cloud) }
+            },
+            failed = { error -> Analytics.record(AnalyticsEvent.SignInFailed(SignInMethod.HappyCloud, error), cloud) },
+        )
+    }
+
+    /** Happy Cloud servers' onboarding walks, as analytics follows them, each as its connection's. */
+    val onboardingWalks = OnboardingWalks(Analytics::generation) { event, connectionId -> Analytics.record(event, analyticsAccount(connectionId)) }
+        .also { walks ->
+            Analytics.whenOff(walks::clear)
+            Analytics.whenOff(ScreenViews::forget)
+        }
+
+    /** `app_opened`'s configuration, as it is when the app opens: never a count of anything (no aggregates). */
     private fun analyticsConfiguration() = AnalyticsEvent.AppOpened.Configuration(
         notifications = if (NotificationManagerCompat.from(appContext).areNotificationsEnabled()) Notifications.Granted else Notifications.Denied,
-        agentsConnected = Bucket.of(agentConnections.accounts.value.size),
     )
 
     /**
@@ -1166,6 +1246,9 @@ sealed interface OpenAccount {
 }
 
 private const val TAG = "AppGraph"
+
+/** How long a switch may take to show before its `account_switched` is let go. */
+private const val SWITCH_SETTLE_MILLIS = 5_000L
 
 /** Where older builds kept Happy Cloud's offer (its switch, the first screen's taps); deleted at start. */
 private const val RETIRED_HAPPY_CLOUD_PREFS_NAME = "happy-cloud"

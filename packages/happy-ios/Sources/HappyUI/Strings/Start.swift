@@ -28,7 +28,7 @@ extension Strings {
         public static let toggleCloud = "Happy Cloud"
         /// The tag on the toggle's Happy Cloud.
         public static let cloudTag = "Beta"
-        public static let cloudAction = "Sign in to Happy Cloud"
+        public static let cloudAction = "Sign up"
         public static let computerAction = "Pair my computer"
         /// Between Start and Scan QR code, faint: either way in will do.
         public static let or = "or"

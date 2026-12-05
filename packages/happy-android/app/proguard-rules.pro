@@ -1,3 +1,7 @@
+# RaTeX exports its JNI functions by their Kotlin class and method names.
+-keepclasseswithmembernames class io.ratex.RaTeXEngine {
+    native <methods>;
+}
 # kotlinx.serialization: keep generated serializers for @Serializable classes.
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.**

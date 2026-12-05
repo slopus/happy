@@ -54,7 +54,7 @@ class NewSessionOptionsTest {
             }
             putJsonArray("operatingModes") {
                 addJsonObject { put("code", "auto"); put("value", "Auto") }
-                addJsonObject { put("code", "read_only"); put("value", "Read only") }
+                addJsonObject { put("code", "full_access"); put("value", "Full access") }
             }
         },
     )

@@ -195,11 +195,15 @@ final class FeedCoverTests: XCTestCase {
         XCTAssertEqual(FeedCapabilities(health: json(#"{"capabilities":{"feed":true}}"#)), FeedCapabilities(feed: true))
     }
 
-    func testHighlightsAreArtifactsAndTasks() {
-        XCTAssertEqual(FeedFilter.highlights.subjects, ["artifact", "task"])
-        XCTAssertNil(FeedFilter.all.subjects)
-        let kinds = ["artifact", "task", "bot", "surface"].map { FeedFixture.item(1, $0, "x") }
-        XCTAssertEqual(kinds.filter(FeedFilter.highlights.includes).map(\.subject.type), ["artifact", "task"])
-        XCTAssertEqual(kinds.filter(FeedFilter.all.includes).count, 4)
+    /// Highlights are what the computer picks (`highlight`), whatever the
+    /// subject, where its health says `feedHighlights`.
+    func testHighlightsAreTheComputersPick() throws {
+        XCTAssertEqual(FeedFilter.allCases, [.highlights, .all])
+        let picked = try JSONDecoder().decode(FeedItem.self, from: Data(#"{"id":"i1","version":"v1","cursor":"c1","subject":{"type":"surface","id":"s1"},"highlight":true}"#.utf8))
+        XCTAssertTrue(picked.highlight)
+        XCTAssertFalse(try JSONDecoder().decode(FeedItem.self, from: Data(#"{"id":"i2","version":"v1","cursor":"c2","subject":{"type":"task","id":"t1"}}"#.utf8)).highlight)
+        XCTAssertEqual(FeedCapabilities(health: json(#"{"capabilities":{"feed":true,"feedHighlights":true}}"#)), FeedCapabilities(feed: true, highlights: true))
+        let page = try JSONDecoder().decode(FeedPage.self, from: Data(#"{"items":[],"unread":7,"highlightsUnread":2,"hasMore":false}"#.utf8))
+        XCTAssertEqual(page.counts, FeedUnread(unread: 7, highlights: 2))
     }
 }

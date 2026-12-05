@@ -7,32 +7,32 @@ public protocol FeedKeep: Sendable {
     func write(_ key: String, _ value: JSONValue) async
 }
 
-/// One paired computer's Feed for its person (API.md "Feed"), kept on the
-/// phone (docs/offline-first.md): read from disk first, then the newest
-/// page from the computer, then kept current by the `feed.*` events the
-/// engine hands it. Entries merge by `id`, the greater `version` winning,
-/// newest `cursor` first, so a replayed or late event never moves anything
-/// back.
+/// One paired computer's Feed for its person (API.md "Feed", desktop
+/// dbc3d4a), kept on the phone (docs/offline-first.md): read from disk
+/// first, then the newest page from the computer, then kept current by the
+/// `feed.*` events the engine hands it. Entries merge by `id`, the greater
+/// `version` winning, newest `cursor` first, so a replayed or late event
+/// never moves anything back.
 ///
-/// Seeing is an intent (`feed.seen` per subject, `feed.readAll`): an entry
-/// reads as seen at once, kept through a relaunch and sent once the
-/// computer is reachable; the computer's answer then closes the held copy.
-/// The unread count is the computer's, newest by event cursor, less the
-/// open entries this phone has seen and not yet sent.
+/// Activity shows everything on the team (All) or the person's Highlights
+/// (`FeedFilter`): the rich previews made in the tasks they follow, which a
+/// computer whose health says `feedHighlights` pages on its own
+/// (`highlights=true`), placing live entries by their `highlight`. Its
+/// count, `highlightsUnread`, is home's badge; nothing else is ever
+/// counted. Without `feedHighlights` (a local Happy Agent) Activity is All
+/// alone, with no badge. On `feed.highlights.updated` Highlights is read
+/// anew.
+///
+/// Being on Activity reads it (`enter`): every entry closes at once
+/// (`feed.readAll`, an intent kept through a relaunch and sent once the
+/// computer is reachable), and the entries that were open when they
+/// reached the screen stay marked new (`State.isUnread`) until the person
+/// leaves (`leave`). Opening a subject elsewhere still closes its entry
+/// (`feed.seen`).
 ///
 /// Only a computer whose health says `capabilities.feed` and whose
 /// bootstrap carries `feedUnread` has one; older daemons, and guests, show
 /// none.
-///
-/// It shows all of it or its Highlights (`FeedFilter`), as the person last
-/// chose on this computer. A computer that filters (`feedSubjectFilter`)
-/// pages Highlights on its own, kept beside the whole list; on one that
-/// doesn't, Highlights is the whole list's artifact and task entries, read
-/// on until a screen's worth shows.
-///
-/// A computer with views (`feedViews`) keeps other people's tasks in Team,
-/// read and counted on its own; Main is what home's row counts. A live
-/// entry goes to the view it names.
 ///
 /// It holds references only: what an entry is about, who did it and what
 /// the change was. What they are called and how they look is the account's
@@ -42,25 +42,22 @@ public actor FeedLibrary {
         /// Whether this computer keeps a feed for this person; nil until it
         /// has said, on this phone ever.
         public var available: Bool?
-        /// What it shows: everything, or Highlights.
+        /// What it shows: Highlights by default where the computer keeps
+        /// them, else everything.
         public var filter = FeedFilter.all
-        /// The computer keeps Main and Team apart (`feedViews`).
-        public var views = false
-        /// The view shown; Main where the computer has no views.
-        public var view = FeedView.main
+        /// The computer keeps Highlights (`feedHighlights`), which is what
+        /// offers the switch and the badge.
+        public var highlights = false
         /// The computer's artifacts carry covers (`artifactCovers`).
         public var covers = false
         /// The entries `filter` shows, newest `cursor` first.
         public var items: [FeedItem] = []
-        /// Entries this phone has seen that the computer still calls open.
-        public var seenHere: Set<String> = []
-        /// How many entries are open, as this phone shows it: all of Main's,
-        /// whatever `filter` or `view` shows, as home's row counts them.
+        /// Entries that were open when they reached Activity on this visit:
+        /// new to the person until they leave.
+        public var fresh: Set<String> = []
+        /// The person's open highlights, as this phone shows it: home's
+        /// badge. Always 0 without `highlights`.
         public var unread = 0
-        /// How many of Team's are open, where the computer has views.
-        public var teamUnread = 0
-        /// How many of those `filter` shows are open.
-        public var shownUnread = 0
         /// Older entries `filter` shows exist beyond the last one held.
         public var hasMore = false
         /// Something was read, from disk or the computer.
@@ -72,21 +69,24 @@ public actor FeedLibrary {
 
         public init() {}
 
-        /// Whether `item` shows as not looked at.
-        public func isUnread(_ item: FeedItem) -> Bool { item.open && !seenHere.contains(item.id) }
+        /// Whether `item` shows as new to the person.
+        public func isUnread(_ item: FeedItem) -> Bool { fresh.contains(item.id) }
     }
 
     /// The checkpoint it is kept under, in the account's `direct.sqlite`.
     public static let resource = "feed"
     /// One read's page.
     static let page = 50
-    /// The most entries kept on disk.
+    /// The most entries kept on disk, per list.
     static let keptLimit = 200
-    static let peekLimit = 200
-    /// Highlights filtered here reads on until it holds this many…
-    static let screenful = 20
-    /// …or has read this many more pages for it.
-    static let fillPages = 10
+
+    /// One list as the computer pages it.
+    struct Lane {
+        var held: [FeedItem] = []
+        var hasMore = false
+        /// What it holds may no longer be its list: the next read replaces it whole.
+        var anew = false
+    }
 
     private let routes: FeedRoutes
     private let outbox: IntentOutbox
@@ -94,30 +94,19 @@ public actor FeedLibrary {
     private let now: @Sendable () -> Double
     private var state = State()
     private var listeners: [UUID: AsyncStream<State>.Continuation] = [:]
-    /// What the computer last said, before this phone's seeing is laid over it.
-    private var held: [FeedItem] = []
-    /// Older entries exist beyond the last one held.
-    private var heldMore = false
+    /// Everything on the team.
+    private var everything = Lane()
+    /// The person's highlights, as the computer filters them.
+    private var picked = Lane()
+    /// Every open entry, and the open highlights, as the computer last said.
     private var serverUnread = 0
-    /// What the person chose to see here.
-    private var filter = FeedFilter.all
-    /// Highlights as a filtering computer pages it, with its own count of
-    /// open entries; nil until read.
-    private var picked: [FeedItem]?
-    private var pickedMore = false
-    private var pickedUnread = 0
-    /// Team, read on its own where the computer has views, with its own
-    /// count of open entries; nil until read.
-    private var team: [FeedItem]?
-    private var teamMore = false
-    private var serverTeamUnread = 0
-    /// The view the person chose to see here.
-    private var view = FeedView.main
-    /// What health said of filtering, covers and views, kept from the last time.
-    private var subjectFilter: Bool?
+    private var serverHighlights = 0
+    /// The person's own pick; nil for the default.
+    private var chosen: FeedFilter?
+    /// What health said of highlights and covers, kept from the last time.
+    private var keepsHighlights = false
     private var covers: Bool?
-    private var views: Bool?
-    /// The event cursor `serverUnread` is as of; an older one is ignored.
+    /// The event cursor `serverHighlights` is as of; an older one is ignored.
     private var unreadCursor: String?
     /// What health said of the Feed on this connection, and whether the
     /// last bootstrap carried a count.
@@ -126,6 +115,9 @@ public actor FeedLibrary {
     private var pending: [Intent] = []
     private var live = false
     private var started = false
+    /// The person is on Activity.
+    private var visiting = false
+    private var fresh: Set<String> = []
     private var following: [Task<Void, Never>] = []
     private var reading: Task<Void, Never>?
     private var again = false
@@ -165,27 +157,16 @@ public actor FeedLibrary {
         if let kept = await keep.read(Self.resource) {
             lastKept = kept
             state.available = kept["available"]?.boolValue
-            held = Self.decode(kept["items"])
+            everything.held = Self.decode(kept["items"])
+            everything.hasMore = kept["hasMore"]?.boolValue ?? false
+            picked.held = Self.decode(kept["highlightItems"])
+            picked.hasMore = kept["highlightsHasMore"]?.boolValue ?? false
             serverUnread = max(0, Int(kept["unread"]?.numberValue ?? 0))
+            serverHighlights = max(0, Int(kept["highlightsUnread"]?.numberValue ?? 0))
             unreadCursor = kept["unreadCursor"]?.stringValue
-            heldMore = kept["hasMore"]?.boolValue ?? false
-            filter = kept["filter"]?.stringValue.flatMap(FeedFilter.init(rawValue:)) ?? .all
-            subjectFilter = kept["subjectFilter"]?.boolValue
+            chosen = kept["filter"]?.stringValue.flatMap(FeedFilter.init(rawValue:))
+            keepsHighlights = kept["keepsHighlights"]?.boolValue ?? false
             covers = kept["covers"]?.boolValue
-            views = kept["views"]?.boolValue
-            if views == true {
-                view = kept["view"]?.stringValue.flatMap(FeedView.init(rawValue:)) ?? .main
-                serverTeamUnread = max(0, Int(kept["teamUnread"]?.numberValue ?? 0))
-                if let kept = kept["team"] {
-                    team = Self.decode(kept["items"])
-                    teamMore = kept["hasMore"]?.boolValue ?? false
-                }
-            }
-            if let highlights = kept["highlights"], subjectFilter == true {
-                picked = Self.decode(highlights["items"])
-                pickedMore = highlights["hasMore"]?.boolValue ?? false
-                pickedUnread = max(0, Int(highlights["unread"]?.numberValue ?? 0))
-            }
             state.loaded = true
         }
         pending = await outbox.pending().filter(\.kind.isFeed)
@@ -208,20 +189,18 @@ public actor FeedLibrary {
 
     /// The bootstrap was read: its `feedUnread` (nil from a daemon or for
     /// a person without a feed), as of its event `cursor`, and what its
-    /// `health` says of the Feed. With views that count is both views',
-    /// so Main's waits for the first page.
+    /// `health` says of the Feed. That count is every entry's, never the
+    /// highlights', so it only says there is a feed.
     public func bootstrap(unread: Int?, cursor: String?, capabilities: FeedCapabilities) async {
         counted = unread != nil
-        if let unread, !capabilities.views { setUnread(FeedUnread(unread: unread), cursor: cursor) }
+        if let unread { setUnread(FeedUnread(unread: unread), cursor: cursor) }
         capable = capabilities.feed
         covers = capabilities.covers
-        subjectFilter = capabilities.subjectFilter
-        // Updated to one that doesn't filter: Highlights comes from
-        // the whole list.
-        if !capabilities.subjectFilter { picked = nil }
-        // One without views shows one feed.
-        if !capabilities.views { dropTeam() }
-        views = capabilities.views
+        keepsHighlights = capabilities.highlights
+        if !capabilities.highlights {
+            picked = Lane()
+            serverHighlights = 0
+        }
         await settleAvailability()
         await commit()
         readFirstPage()
@@ -285,34 +264,61 @@ public actor FeedLibrary {
         guard next != state.available else { return }
         state.available = next
         if next == false {
-            held = []
-            heldMore = false
-            picked = nil
-            pickedMore = false
-            pickedUnread = 0
-            dropTeam()
+            everything = Lane()
+            picked = Lane()
             serverUnread = 0
+            serverHighlights = 0
             unreadCursor = nil
             state.error = nil
         }
     }
 
-    private func dropTeam() {
-        team = nil
-        teamMore = false
-        serverTeamUnread = 0
-        view = .main
+    /// What Activity shows: the person's pick where the computer keeps
+    /// Highlights, Highlights without one; All elsewhere.
+    private var shownFilter: FeedFilter { keepsHighlights ? chosen ?? .highlights : .all }
+
+    // MARK: Visiting
+
+    /// The person came to Activity: everything reads at once, and what was
+    /// open as it showed stays marked new until they `leave`. While they
+    /// stay, entries that arrive open are read too.
+    public func enter() async {
+        visiting = true
+        fresh = Set((everything.held + picked.held).filter(\.open).map(\.id))
+        await readAllHere()
+        await refresh()
     }
 
-    /// The view the whole list's reads ask for: Main where there are views.
-    private var mainView: FeedView? { views == true ? .main : nil }
+    /// The person left Activity: nothing is marked new any more.
+    public func leave() async {
+        visiting = false
+        fresh = []
+        await commit()
+    }
+
+    /// While on Activity, `items` that arrived open are new to the person;
+    /// true when any is, which a read-all then closes.
+    private func arrived(_ items: [FeedItem]) -> Bool {
+        guard visiting else { return false }
+        let open = items.filter(\.open)
+        fresh.formUnion(open.map(\.id))
+        return !open.isEmpty
+    }
+
+    private func readAllHere() async {
+        guard state.available == true else { return }
+        _ = try? await outbox.enqueue(.feedReadAll, target: "all", value: .object([:]))
+        // The outbox publishes the change; this shows it without waiting.
+        pending = await outbox.pending().filter(\.kind.isFeed)
+        await commit()
+    }
 
     // MARK: Reading
 
-    /// Reads the newest page and lays it over what is held: entries newer
-    /// than its last one are exactly the page, older ones already read
-    /// stay, so a person scrolled down keeps their place. One under way is
-    /// followed by one more.
+    /// Reads the newest page of what Activity shows and lays it over what
+    /// is held: entries newer than its last one are exactly the page, older
+    /// ones already read stay, so a person scrolled down keeps their place.
+    /// One under way is followed by one more.
     public func refresh() async {
         guard state.available == true else { return }
         if let reading {
@@ -334,10 +340,11 @@ public actor FeedLibrary {
         state.refreshing = true
         publish()
         defer { state.refreshing = false; publish() }
+        let highlights = shownFilter == .highlights
         let page: FeedPage
         do {
-            page = try await routes.feed(before: nil, limit: Self.page, subjects: nil, view: mainView)
-        } catch AgentClientError.status(404, _, _) {
+            page = try await routes.feed(before: nil, limit: Self.page, highlights: highlights)
+        } catch AgentClientError.status(404, _, _) where !highlights {
             // No feed for this person after all (a guest, an older daemon).
             capable = false
             await settleAvailability()
@@ -349,139 +356,46 @@ public actor FeedLibrary {
             return
         }
         guard !Task.isCancelled else { return }
-        // Kept from before the computer had views: Team's entries go.
-        if views == true { held.removeAll { $0.feedView == .team } }
-        (held, heldMore) = Self.laid(page, over: held, hasMore: heldMore)
+        if highlights {
+            picked = Self.laid(page, over: picked.anew ? Lane() : picked)
+        } else {
+            everything = Self.laid(page, over: everything)
+        }
         state.error = nil
         state.loaded = true
         setUnread(page.counts, cursor: page.cursor)
-        await commit()
-        if views == true { await readTeam() }
-        if pagesHighlights { await readHighlights() } else { await fill() }
+        if arrived(page.items) { await readAllHere() } else { await commit() }
     }
 
-    /// Team's newest page.
-    private func readTeam() async {
-        let page: FeedPage
-        do {
-            page = try await routes.feed(before: nil, limit: Self.page, subjects: nil, view: .team)
-        } catch {
-            guard !Task.isCancelled, !(error is CancellationError) else { return }
-            state.error = Store.describe(error)
-            return
-        }
-        guard !Task.isCancelled else { return }
-        (team, teamMore) = Self.laid(page, over: team ?? [], hasMore: teamMore)
-        setUnread(page.counts, cursor: page.cursor)
-        await commit()
-    }
-
-    /// Highlights' newest page from a computer that filters.
-    private func readHighlights() async {
-        guard let subjects = FeedFilter.highlights.subjects else { return }
-        let page: FeedPage
-        do {
-            page = try await routes.feed(before: nil, limit: Self.page, subjects: subjects, view: mainView)
-        } catch {
-            guard !Task.isCancelled, !(error is CancellationError) else { return }
-            state.error = Store.describe(error)
-            return
-        }
-        guard !Task.isCancelled else { return }
-        (picked, pickedMore) = Self.laid(page, over: picked ?? [], hasMore: pickedMore)
-        pickedUnread = page.filteredUnread ?? page.items.filter(\.open).count
-        setUnread(page.counts, cursor: page.cursor)
-        await commit()
-    }
-
-    /// `page`, the newest, laid over `current`: entries newer than its
-    /// last one are exactly the page, older ones already read stay, so a
-    /// person scrolled down keeps their place.
-    nonisolated static func laid(_ page: FeedPage, over current: [FeedItem], hasMore: Bool) -> (items: [FeedItem], hasMore: Bool) {
+    /// `page`, the newest, laid over `lane`: entries newer than its last
+    /// one are exactly the page, older ones already read stay, so a person
+    /// scrolled down keeps their place.
+    nonisolated static func laid(_ page: FeedPage, over lane: Lane) -> Lane {
         let floor = page.items.last?.cursor
         let ids = Set(page.items.map(\.id))
-        let older = floor == nil || !page.hasMore ? [] : current.filter { $0.cursor < floor! && !ids.contains($0.id) }
+        let older = floor == nil || !page.hasMore ? [] : lane.held.filter { $0.cursor < floor! && !ids.contains($0.id) }
         let olderIds = Set(older.map(\.id))
-        let items = upsert(current.filter { ids.contains($0.id) || olderIds.contains($0.id) }, page.items, hasMore: false)
-        return (items, older.isEmpty ? page.hasMore : hasMore)
+        let items = upsert(lane.held.filter { ids.contains($0.id) || olderIds.contains($0.id) }, page.items, hasMore: false)
+        return Lane(held: items, hasMore: older.isEmpty ? page.hasMore : lane.hasMore)
     }
 
-    /// Highlights comes from the computer's own filtered pages.
-    private var pagesHighlights: Bool { filter == .highlights && subjectFilter == true }
-
-    /// Team shows, whose entries are all tasks: no filter applies to it.
-    private var showsTeam: Bool { views == true && view == .team }
-
-    /// Reads the page older than the last entry shown: Highlights' own
-    /// from a computer that filters, else the whole list's.
+    /// Reads the page older than the last entry shown.
     public func loadMore() async {
-        if showsTeam { await loadMoreTeam(); return }
-        guard pagesHighlights else { await loadMoreHeld(); return }
-        guard live, state.available == true, pickedMore, !state.loadingMore, let last = picked?.last else { return }
+        let highlights = shownFilter == .highlights
+        let lane = highlights ? picked : everything
+        guard live, state.available == true, lane.hasMore, !state.loadingMore, let last = lane.held.last else { return }
         state.loadingMore = true
         publish()
         defer { state.loadingMore = false; publish() }
         do {
-            let page = try await routes.feed(before: last.cursor, limit: Self.page, subjects: FeedFilter.highlights.subjects, view: mainView)
-            picked = Self.appended(page, to: picked ?? [])
-            pickedMore = page.hasMore
-            if let unread = page.filteredUnread { pickedUnread = unread }
+            let page = try await routes.feed(before: last.cursor, limit: Self.page, highlights: highlights)
+            let next = Lane(held: Self.appended(page, to: lane.held), hasMore: page.hasMore)
+            if highlights { picked = next } else { everything = next }
             state.error = nil
-            await commit()
+            if arrived(page.items) { await readAllHere() } else { await commit() }
         } catch {
             guard !(error is CancellationError) else { return }
             state.error = Store.describe(error)
-        }
-    }
-
-    /// The whole list's next page; then Highlights, filtered here, reads
-    /// on until a screen's worth shows.
-    @discardableResult
-    private func loadMoreHeld(filling: Bool = false) async -> Bool {
-        guard live, state.available == true, heldMore, !state.loadingMore, let last = held.last else { return false }
-        state.loadingMore = true
-        publish()
-        defer { state.loadingMore = false; publish() }
-        do {
-            let page = try await routes.feed(before: last.cursor, limit: Self.page, subjects: nil, view: mainView)
-            held = Self.appended(page, to: held)
-            heldMore = page.hasMore
-            state.error = nil
-            await commit()
-        } catch {
-            guard !(error is CancellationError) else { return false }
-            state.error = Store.describe(error)
-            return false
-        }
-        if !filling { await fill() }
-        return true
-    }
-
-    private func loadMoreTeam() async {
-        guard live, state.available == true, teamMore, !state.loadingMore, let last = team?.last else { return }
-        state.loadingMore = true
-        publish()
-        defer { state.loadingMore = false; publish() }
-        do {
-            let page = try await routes.feed(before: last.cursor, limit: Self.page, subjects: nil, view: .team)
-            team = Self.appended(page, to: team ?? [])
-            teamMore = page.hasMore
-            state.error = nil
-            await commit()
-        } catch {
-            guard !(error is CancellationError) else { return }
-            state.error = Store.describe(error)
-        }
-    }
-
-    /// Highlights filtered here: older pages of the whole list until it
-    /// shows a screen's worth, the list ends, or `fillPages` were read.
-    private func fill() async {
-        var pages = 0
-        while filter == .highlights, subjectFilter != true, pages < Self.fillPages,
-              held.filter(FeedFilter.highlights.includes).count < Self.screenful {
-            guard await loadMoreHeld(filling: true) else { return }
-            pages += 1
         }
     }
 
@@ -494,54 +408,57 @@ public actor FeedLibrary {
 
     // MARK: Filter
 
-    /// Shows everything, or Highlights, and keeps the choice for this
-    /// computer; Highlights is read at once.
+    /// Shows Highlights or everything, and keeps the choice for this
+    /// computer; the list picked reads its newest page.
     public func setFilter(_ next: FeedFilter) async {
-        guard next != filter else { return }
-        filter = next
+        guard keepsHighlights, next != shownFilter else { return }
+        chosen = next
         await commit()
-        guard next == .highlights, state.available == true, live else { return }
-        if pagesHighlights { await readHighlights() } else { await fill() }
-    }
-
-    /// Shows Main or Team, and keeps the choice for this computer; Team is
-    /// read at once if it wasn't.
-    public func setView(_ next: FeedView) async {
-        guard views == true, next != view else { return }
-        view = next
-        await commit()
-        guard next == .team, team == nil, state.available == true, live else { return }
-        await readTeam()
+        guard state.available == true, live else { return }
+        await refresh()
     }
 
     /// One `feed.*` event, in stream order.
     public func receive(_ event: JSONValue) async {
         guard let type = event["type"]?.stringValue, let payload = event["payload"] else { return }
+        var reread = false
         switch type {
         case "feed.item.created", "feed.item.updated":
             guard state.available != false, let item = Self.decode(.array([payload["item"] ?? .null])).first else { return }
-            // Team's, once it is read; never Main's.
-            if views == true, item.feedView == .team {
-                if let current = team { team = Self.upsert(current, [item], hasMore: teamMore) }
-                break
-            }
-            held = Self.upsert(held, [item], hasMore: heldMore)
-            // Highlights, as the computer pages it, takes only its own.
-            if let current = picked, FeedFilter.highlights.includes(item) {
-                picked = Self.upsert(current, [item], hasMore: pickedMore)
-            }
+            take([item], live: true)
+            if arrived([item]) { await readAllHere(); return }
         case "feed.item.removed":
             guard let id = payload["itemId"]?.stringValue else { return }
-            held.removeAll { $0.id == id }
-            picked?.removeAll { $0.id == id }
-            team?.removeAll { $0.id == id }
+            everything.held.removeAll { $0.id == id }
+            picked.held.removeAll { $0.id == id }
         case "feed.unread.updated":
             guard let unread = payload["unread"]?.numberValue else { return }
-            setUnread(FeedUnread(unread: Int(unread), team: FeedUnread.team(payload["unreadByView"])), cursor: event["cursor"]?.stringValue)
+            setUnread(FeedUnread(unread: Int(unread), highlights: payload["highlightsUnread"]?.numberValue.map { Int($0) }), cursor: event["cursor"]?.stringValue)
+        case "feed.highlights.updated":
+            guard keepsHighlights else { return }
+            if let count = payload["highlightsUnread"]?.numberValue {
+                setUnread(FeedUnread(unread: serverUnread, highlights: Int(count)), cursor: event["cursor"]?.stringValue)
+            }
+            // The tasks followed changed: what is held may no longer be the person's highlights.
+            picked.anew = true
+            reread = live && shownFilter == .highlights
         default:
             return
         }
         await commit()
+        if reread { await refresh() }
+    }
+
+    /// Entries the computer sent, as a greater version of what is held;
+    /// Highlights takes those its `highlight` names and lets go of those it
+    /// no longer does. A live event leaves an entry older than a list's end
+    /// for paging to bring.
+    private func take(_ items: [FeedItem], live: Bool) {
+        everything.held = Self.upsert(everything.held, items, hasMore: live && everything.hasMore)
+        guard keepsHighlights else { return }
+        let gone = Set(items.filter { !$0.highlight }.map(\.id))
+        if !gone.isEmpty { picked.held.removeAll { gone.contains($0.id) } }
+        picked.held = Self.upsert(picked.held, items.filter(\.highlight), hasMore: live && picked.hasMore)
     }
 
     // MARK: Seeing
@@ -549,17 +466,17 @@ public actor FeedLibrary {
     /// The person opened `item` from the feed: its subject is seen through
     /// the change it showed, so a newer one keeps it open.
     public func open(_ item: FeedItem) async {
-        guard state.available == true, state.isUnread(item), !item.version.isEmpty else { return }
+        guard state.available == true, item.open, !covered(item), !item.version.isEmpty else { return }
         await enqueueSeen(item.subject, through: item.cursor)
     }
 
     /// The person opened `subject` elsewhere (an artifact, a Surface): its
     /// open entry closes, whatever it holds. Nothing is sent to a computer
-    /// without a feed, nor while nothing is unread or its entry, held here,
+    /// without a feed, nor while nothing is open or its entry, held here,
     /// is already seen.
     public func seen(_ subject: FeedSubject) async {
-        guard state.available == true, state.unread + state.teamUnread > 0 else { return }
-        if let entry = (held + (team ?? [])).first(where: { $0.subject == subject }), !state.isUnread(entry) { return }
+        guard state.available == true, serverUnread > 0 else { return }
+        if let entry = (everything.held + picked.held).first(where: { $0.subject == subject }), !entry.open || covered(entry) { return }
         await enqueueSeen(subject, through: nil)
     }
 
@@ -568,47 +485,6 @@ public actor FeedLibrary {
         if let through { value["through"] = .string(through) }
         _ = try? await outbox.enqueue(.feedSeen, target: subject.key, value: .object(value))
         // The outbox publishes the change; this shows it without waiting.
-        pending = await outbox.pending().filter(\.kind.isFeed)
-        await commit()
-    }
-
-    /// Every entry shown read, up to the newest one: entries that arrive
-    /// meanwhile stay open. In Highlights only its own entries close: by
-    /// their subjects on a computer that filters, else one by one, each
-    /// open one held, so nothing outside it is ever closed.
-    public func readAll() async {
-        guard state.available == true else { return }
-        if showsTeam {
-            guard let newest = team?.first, state.teamUnread > 0 || team?.contains(where: state.isUnread) == true else { return }
-            // Its own slot, beside Main's.
-            _ = try? await outbox.enqueue(.feedReadAll, target: "view:team", value: .object([
-                "through": .string(newest.cursor), "view": .string(FeedView.team.rawValue),
-            ]))
-            pending = await outbox.pending().filter(\.kind.isFeed)
-            await commit()
-            return
-        }
-        // Main's own, where there are views.
-        let scope: [String: JSONValue] = mainView.map { ["view": .string($0.rawValue)] } ?? [:]
-        switch filter {
-        case .all:
-            guard let newest = held.first, held.contains(where: state.isUnread) || state.unread > 0 else { return }
-            _ = try? await outbox.enqueue(.feedReadAll, target: "all", value: .object(["through": .string(newest.cursor)].merging(scope) { $1 }))
-        case .highlights where pagesHighlights:
-            guard let subjects = filter.subjects, let newest = state.items.first, state.shownUnread > 0 else { return }
-            // Its own slot, so a read-all of everything still on its way stays.
-            _ = try? await outbox.enqueue(.feedReadAll, target: subjects.joined(separator: ","), value: .object([
-                "through": .string(newest.cursor), "subjects": .array(subjects.map(JSONValue.string)),
-            ].merging(scope) { $1 }))
-        case .highlights:
-            let open = state.items.filter(state.isUnread)
-            guard !open.isEmpty else { return }
-            for item in open {
-                _ = try? await outbox.enqueue(.feedSeen, target: item.subject.key, value: .object([
-                    "type": .string(item.subject.type), "id": .string(item.subject.id), "through": .string(item.cursor),
-                ]))
-            }
-        }
         pending = await outbox.pending().filter(\.kind.isFeed)
         await commit()
     }
@@ -629,46 +505,23 @@ public actor FeedLibrary {
             case .feedSeen:
                 guard let type = intent.value["type"]?.stringValue, let id = intent.value["id"]?.stringValue else { return }
                 let answer = try await routes.markFeedSeen(FeedSubject(type: type, id: id), through: intent.value["through"]?.stringValue, mutationId: intent.id)
-                let teams = views == true ? answer.items.filter { $0.feedView == .team } : []
-                if let current = team { team = Self.upsert(current, teams, hasMore: false) }
-                let mains = views == true ? answer.items.filter { $0.feedView != .team } : answer.items
-                held = Self.upsert(held, mains, hasMore: false)
-                if let current = picked {
-                    let closed = current.filter { item in item.open && answer.items.contains { $0.id == item.id && !$0.open } }.count
-                    picked = Self.upsert(current, mains.filter(FeedFilter.highlights.includes), hasMore: false)
-                    pickedUnread = max(0, pickedUnread - closed)
-                }
+                take(answer.items, live: false)
                 setUnread(answer.counts, cursor: nil)
             case .feedReadAll:
-                let through = intent.value["through"]?.stringValue
-                let subjects = intent.value["subjects"]?.arrayValue?.compactMap(\.stringValue)
-                let view = intent.value["view"]?.stringValue.flatMap(FeedView.init(rawValue:))
-                let unread = try await routes.markFeedReadAll(through: through, subjects: subjects, view: view, mutationId: intent.id)
-                // By its contract every entry open at or before `through`
-                // (about `subjects`, when it names them) is now closed,
-                // whether or not its own event has come; a later change
-                // arrives with a greater version.
+                let unread = try await routes.markFeedReadAll()
+                // Every entry held is now closed, whether or not its own
+                // event has come; a later change arrives with a greater version.
                 let at = now()
-                let closes = { (item: FeedItem) in
-                    item.open && (through.map { item.cursor <= $0 } ?? true) && (subjects.map { $0.contains(item.subject.type) } ?? true)
-                }
                 func close(_ items: [FeedItem]) -> [FeedItem] {
                     items.map { item in
-                        guard closes(item) else { return item }
+                        guard item.open else { return item }
                         var item = item
                         item.seenAt = at
                         return item
                     }
                 }
-                if view != .team {
-                    held = close(held)
-                    if let current = picked {
-                        picked = close(current)
-                        // Every one older is closed too: what is open is held.
-                        pickedUnread = picked?.filter(\.open).count ?? 0
-                    }
-                }
-                if view != .main, let current = team { team = close(current) }
+                everything.held = close(everything.held)
+                picked.held = close(picked.held)
                 setUnread(unread, cursor: nil)
             default:
                 return
@@ -684,51 +537,32 @@ public actor FeedLibrary {
         await commit()
     }
 
-    // MARK: Following
-
-    /// The places the feed gathers from, read whole each time.
-    public func clusters() async throws -> [FeedCluster] {
-        try await routes.feedClusters()
-    }
-
-    /// Follows `cluster`, or mutes it; what the computer says it is now.
-    public func follow(_ cluster: String, _ following: Bool) async throws -> FeedCluster {
-        try await routes.followFeedCluster(cluster, follow: following, mutationId: ClientID.make())
-    }
-
-    /// What happened in `cluster` lately, without following it.
-    public func peek(_ cluster: String) async throws -> FeedPeek {
-        try await routes.peekFeedCluster(cluster, limit: Self.peekLimit)
-    }
-
     // MARK: State
 
-    /// The computer's counts: Main's is home's, where it has views.
+    /// The computer's counts, newest by event cursor; one without
+    /// highlights leaves theirs as it was.
     private func setUnread(_ value: FeedUnread, cursor: String?) {
+        guard let highlights = value.highlights else {
+            serverUnread = value.unread
+            return
+        }
         if let cursor {
             if let held = unreadCursor, cursor < held { return }
             unreadCursor = cursor
         }
-        guard views == true, let team = value.team else {
-            serverUnread = value.unread
-            return
-        }
-        serverUnread = value.main
-        serverTeamUnread = team
+        serverUnread = value.unread
+        serverHighlights = highlights
     }
 
     /// Whether this phone's seeing, still on its way, covers `item`.
     private func covered(_ item: FeedItem) -> Bool {
         guard item.open else { return false }
         for intent in pending {
-            let through = intent.value["through"]?.stringValue
-            let subjects = intent.value["subjects"]?.arrayValue?.compactMap(\.stringValue)
-            let view = intent.value["view"]?.stringValue.flatMap(FeedView.init(rawValue:))
             switch intent.kind {
-            case .feedSeen where intent.target == item.subject.key, .feedReadAll:
-                guard subjects.map({ $0.contains(item.subject.type) }) ?? true else { continue }
-                if intent.kind == .feedReadAll, let view, view != item.feedView { continue }
-                if through.map({ item.cursor <= $0 }) ?? true { return true }
+            case .feedReadAll:
+                return true
+            case .feedSeen where intent.target == item.subject.key:
+                if intent.value["through"]?.stringValue.map({ item.cursor <= $0 }) ?? true { return true }
             default:
                 continue
             }
@@ -740,65 +574,41 @@ public actor FeedLibrary {
     /// down when what is kept changed.
     private func commit() async {
         let available = state.available == true
+        let filter = shownFilter
+        let lane = filter == .highlights ? picked : everything
         state.filter = filter
+        state.highlights = keepsHighlights
         state.covers = covers == true
-        state.views = available && views == true
-        state.view = state.views ? view : .main
-        let shown: [FeedItem]
-        let more: Bool
-        switch filter {
-        case _ where showsTeam: (shown, more) = (team ?? [], teamMore)
-        case .all: (shown, more) = (held, heldMore)
-        case .highlights where pagesHighlights: (shown, more) = (picked ?? [], pickedMore)
-        case .highlights: (shown, more) = (held.filter(FeedFilter.highlights.includes), heldMore)
-        }
-        state.items = available ? shown : []
-        state.hasMore = available && more
-        let seenHeld = Set(held.filter(covered).map(\.id))
-        let seenTeam = Set((team ?? []).filter(covered).map(\.id))
-        let seenShown = Set(state.items.filter(covered).map(\.id))
-        state.seenHere = available ? seenHeld.union(seenTeam).union(seenShown) : []
-        state.unread = available ? max(0, serverUnread - seenHeld.count) : 0
-        state.teamUnread = state.views ? max(0, serverTeamUnread - seenTeam.count) : 0
-        let openShown = state.items.filter(state.isUnread).count
-        switch filter {
-        case _ where showsTeam: state.shownUnread = state.teamUnread
-        case .all: state.shownUnread = state.unread
-        case .highlights where pagesHighlights: state.shownUnread = available ? max(openShown, pickedUnread - seenShown.count) : 0
-        case .highlights: state.shownUnread = openShown
-        }
+        state.items = available ? lane.held : []
+        state.hasMore = available && lane.hasMore
+        state.fresh = visiting ? fresh : []
+        // The badge less this phone's seeing still on its way: a read-all covers every highlight.
+        let seen: Int
+        if pending.contains(where: { $0.kind == .feedReadAll }) { seen = serverHighlights }
+        else { seen = Set((everything.held + picked.held).filter { $0.highlight && covered($0) }.map(\.id)).count }
+        state.unread = available && keepsHighlights ? max(0, serverHighlights - seen) : 0
         publish()
         await save()
     }
 
     private func save() async {
+        func items(_ list: [FeedItem]) -> JSONValue {
+            (try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(Array(list.prefix(Self.keptLimit))))) ?? .array([])
+        }
         var object: [String: JSONValue] = [
-            "items": (try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(Array(held.prefix(Self.keptLimit))))) ?? .array([]),
+            "items": items(everything.held),
+            "hasMore": .bool(everything.hasMore || everything.held.count > Self.keptLimit),
             "unread": .number(Double(serverUnread)),
-            "hasMore": .bool(heldMore || held.count > Self.keptLimit),
+            "highlightsUnread": .number(Double(serverHighlights)),
+            "keepsHighlights": .bool(keepsHighlights),
         ]
+        if keepsHighlights {
+            object["highlightItems"] = items(picked.held)
+            object["highlightsHasMore"] = .bool(picked.hasMore || picked.held.count > Self.keptLimit)
+        }
         if let available = state.available { object["available"] = .bool(available) }
-        if filter != .all { object["filter"] = .string(filter.rawValue) }
-        if let subjectFilter { object["subjectFilter"] = .bool(subjectFilter) }
+        if let chosen { object["filter"] = .string(chosen.rawValue) }
         if let covers { object["covers"] = .bool(covers) }
-        if let views { object["views"] = .bool(views) }
-        if views == true {
-            if view != .main { object["view"] = .string(view.rawValue) }
-            object["teamUnread"] = .number(Double(serverTeamUnread))
-            if let team {
-                object["team"] = .object([
-                    "items": (try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(Array(team.prefix(Self.keptLimit))))) ?? .array([]),
-                    "hasMore": .bool(teamMore || team.count > Self.keptLimit),
-                ])
-            }
-        }
-        if let picked {
-            object["highlights"] = .object([
-                "items": (try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(Array(picked.prefix(Self.keptLimit))))) ?? .array([]),
-                "hasMore": .bool(pickedMore || picked.count > Self.keptLimit),
-                "unread": .number(Double(pickedUnread)),
-            ])
-        }
         if let unreadCursor { object["unreadCursor"] = .string(unreadCursor) }
         let value = JSONValue.object(object)
         // A change that changed nothing kept writes nothing.

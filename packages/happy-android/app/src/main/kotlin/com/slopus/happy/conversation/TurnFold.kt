@@ -4,7 +4,7 @@ package com.slopus.happy.conversation
  * Folds each finished turn as desktop does (`happyAgentConnectGroupProject`,
  * iOS 7f6355041 `TurnFold`): closed, a turn keeps the person's words, its
  * final answer (else its last step), what other agents said, file edits,
- * the media and artifacts its calls showed, failures, questions still
+ * the media and artifacts its calls showed, the Gen UI it drew, failures, questions still
  * open, and how it ended, and its "View traces" control rides the answer. Open,
  * every step shows and the control rides the turn's first step. A turn
  * still running, or with nothing to hide, is left as it is.
@@ -20,7 +20,7 @@ object TurnFold {
         val status = group.indexOfFirst { it is ConversationRow.TurnEnd }
         if (status < 0) return group
         val ended = group[status] as ConversationRow.TurnEnd
-        val anchor = group.indexOfLast { it is ConversationRow.Text }.takeIf { it >= 0 } ?: group.indexOfLast(::isStep).takeIf { it >= 0 }
+        val anchor = group.indexOfLast { it is ConversationRow.Text || it is ConversationRow.GenUi }.takeIf { it >= 0 } ?: group.indexOfLast(::isStep).takeIf { it >= 0 }
         val kept = group.indices.filter { index -> index == anchor || keeps(group[index], grouped) }
         val folded = if (kept.size == group.size) {
             group
@@ -60,10 +60,10 @@ object TurnFold {
         is ConversationRow.Tool, is ConversationRow.Section, is ConversationRow.Collaborator -> true
         is ConversationRow.Media -> row.tool != null
         is ConversationRow.Artifact -> row.tool != null
-        is ConversationRow.GenUi -> true
+        // Direct Gen UI is the reply itself, kept as the answer is.
         else -> false
     }
 
     /** What the open control may ride (desktop's `withTrace`): the agent's words, its thinking or one of its steps. */
-    private fun holdsTrace(row: ConversationRow): Boolean = row is ConversationRow.Text || row is ConversationRow.Reasoning || isStep(row)
+    private fun holdsTrace(row: ConversationRow): Boolean = row is ConversationRow.Text || row is ConversationRow.GenUi || row is ConversationRow.Reasoning || isStep(row)
 }

@@ -8,27 +8,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/**
- * Happy Cloud's two kinds of bot (happy-cluster's bot `kind`), apart from
- * `isAdmin`: [Shared] is one conversation that only the team's owners
- * receive, which home lists among its places; [Personal] is a definition
- * every member talks to in a conversation of their own (the bot's `agent`
- * is the caller's), listed under Bots. A Happy Agent daemon sends no kind,
- * and its bots are listed as before.
- */
-enum class BotKind(val wire: String) {
-    Shared("shared"),
-    Personal("personal");
-
-    companion object {
-        /** [bot]'s kind; null for none or one this build doesn't know, which is listed as a bot. */
-        fun of(bot: JsonObject): BotKind? = bot.string("kind")?.let { kind -> entries.firstOrNull { it.wire == kind } }
-
-        /** Whether [bot] carries a kind at all, known or not: only Happy Cloud sends one. */
-        fun carried(bot: JsonObject): Boolean = bot.string("kind") != null
-    }
-}
-
 /** The caller may change [bot]'s name, picture and instructions (`editable`); absent is no. */
 fun botEditable(bot: JsonObject): Boolean = (bot["editable"] as? JsonPrimitive)?.booleanOrNull == true
 

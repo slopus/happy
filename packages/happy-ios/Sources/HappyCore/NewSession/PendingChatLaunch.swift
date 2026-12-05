@@ -105,7 +105,8 @@ extension NewSessionDraft {
             selectedPath: path.isEmpty ? nil : NewSessionChoices.relativeToHome(path, homeDir: metadata?["homeDir"]?.stringValue),
             agentType: agent,
             pickedAgentType: agent,
-            permissionMode: permissionMode,
+            // A Happy Agent session's retired permission mode starts as Auto.
+            permissionMode: rig ? HappyAgentPermission.normalized(permissionMode) : permissionMode,
             modelMode: modelMode,
             effortLevel: effortLevel,
             sessionType: .simple

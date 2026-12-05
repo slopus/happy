@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyWire
 import UIKit
@@ -34,6 +35,11 @@ final class ProvidersViewController: SettingsPageViewController {
             guard let store = self?.session.store else { return }
             for await _ in await store.events(matching: ["config.updated"]) { self?.load() }
         }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        Analytics.shared.screenViewed(.modelProviders)
     }
 
     override func viewWillAppear(_ animated: Bool) {

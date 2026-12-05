@@ -283,12 +283,10 @@ extension Strings {
 
     // The composer's pickers (desktop's ComposerModelControl, flattened).
     public static let model = "Model"
-    /// The four permission modes a message runs with (API.md's `permissionMode`).
+    /// The permission modes a message runs with (API.md's `permissionMode`).
     public static let permission = "Permission"
     public static func permissionName(_ mode: String) -> String {
         switch mode {
-        case "read_only": "Read only"
-        case "workspace_write": "Workspace write"
         case "auto": "Auto"
         case "full_access": "Full access"
         default: mode
@@ -296,8 +294,6 @@ extension Strings {
     }
     public static func permissionDetail(_ mode: String) -> String? {
         switch mode {
-        case "read_only": "Reads files; changes nothing."
-        case "workspace_write": "Changes files in its workspace only."
         case "auto": "Anything past its workspace is reviewed first."
         case "full_access": "Acts on the whole computer without asking."
         default: nil

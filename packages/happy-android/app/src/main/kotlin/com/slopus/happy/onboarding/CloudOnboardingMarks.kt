@@ -8,10 +8,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What the phone keeps of a Happy Cloud server's onboarding, by the
- * server's address: the servers created here, whose creator lands in the
- * Chief of Staff once onboarding is done (desktop's `happy.cloud.created.v1`:
- * Cloud doesn't say who created a server), kept until they have; and the
- * picture Create your server was given, kept in memory until the creator's
+ * server's address: the picture Create your server was given, kept in memory until the creator's
  * profile is saved, when it becomes the server's; and each server's
  * onboarding as it last answered (`GET /v0/onboarding`, read before a join
  * keeps the server too), which its session starts from: a launch shows a
@@ -36,18 +33,9 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
         data object Nothing : CameFrom
     }
 
-    fun created(server: String?): Boolean = server != null && server in read()
-
     /** [server] just created here, with the [picture] it was given (a JPEG). */
     fun create(server: String, picture: ByteArray?) {
-        prefs.edit().putStringSet(CREATED, read() + server).apply()
         picture?.let { pictures[server] = it }
-    }
-
-    /** Its creator landed: the Chief of Staff no longer waits for them. */
-    fun landed(server: String?) {
-        if (server == null || server !in read()) return
-        prefs.edit().putStringSet(CREATED, read() - server).apply()
     }
 
     /** [server]'s onboarding as it last answered on this phone; null when none was kept, or it can't be read. */
@@ -74,11 +62,8 @@ class CloudOnboardingMarks(private val prefs: SharedPreferences) {
     /** The picture waiting for [server], taken once: whoever takes it gives it to the server. */
     fun takePicture(server: String?): ByteArray? = server?.let(pictures::remove)
 
-    private fun read(): Set<String> = prefs.getStringSet(CREATED, null).orEmpty()
-
     companion object {
         const val PREFS_NAME = "cloud_onboarding"
-        private const val CREATED = "created.v1"
         private const val ONBOARDING = "onboarding.v1."
         private const val TITLE = "title.v1."
     }

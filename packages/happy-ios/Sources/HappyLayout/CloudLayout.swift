@@ -5,20 +5,17 @@ import CoreGraphics
 
 /// Happy Cloud's welcome (CloudWelcomeViewController), laid out as the
 /// first screen is so the two read as one flow: desktop's Cloud slides in
-/// the first screen's gallery at its place, Continue with Apple where Start
-/// is, Continue with Google 12 under it, and Sign in with GitHub where Use
-/// Happy Cloud is under them (12 under, at least 24 above the bottom inset,
-/// Apple's and Google's rising to make room), Continue with email 12 under
-/// GitHub's when there is one, all as wide as the widest. The last sign-in's
-/// email and Forget (`remembered`) sit 8 under the last button, in the
-/// lower block, in room the caller keeps whether or not there is one, so
-/// Forget moves nothing.
+/// the first screen's gallery with their top where its slides' is (as far
+/// as they fit), Continue with Apple where Start is, Continue with Google
+/// 12 under it, and Sign in with GitHub where Scan QR code is under them
+/// (12 under, 24 above the bottom inset, Apple's and Google's rising to
+/// make room), Continue with email 12 under GitHub's when there is one, in
+/// Scan QR code's place, all as wide as the widest (the first screen's
+/// 280 at least).
 public struct CloudWelcomeLayout: Equatable, Sendable {
     public enum Metrics {
         /// Between Apple's button and Google's.
         public static let googleGap: CGFloat = StartLayout.Metrics.buttonGap
-        /// Between the last button and the remembered email's row.
-        public static let rememberedGap: CGFloat = 8
         /// The "Last used" badge's end this far in from the button's.
         public static let badgeInset: CGFloat = 20
     }
@@ -35,9 +32,6 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
     public var secondary: CGRect
     /// Continue with email, under GitHub's; zero without it.
     public var tertiary: CGRect = .zero
-    /// The last sign-in's email and Forget, under the buttons, as wide as
-    /// they are; zero without one.
-    public var remembered: CGRect = .zero
 
     /// The "Last used" badge on `button`: astride its top edge, its end
     /// `badgeInset` in from the button's, so the button's words never move.
@@ -49,21 +43,20 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
     /// `safeArea` is the first screen's (without this one's bar, which
     /// sits over the first screen's top row). `button`, `google`,
     /// `secondary` and `tertiary` are the buttons' own sizes; a zero
-    /// `google` or `tertiary` leaves that one out.
+    /// `google` or `tertiary` leaves that one out. `startGallery` is the
+    /// first screen's slides' top, which these take as far as they fit.
     public init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, google googleSize: CGSize = .zero, secondary: CGSize,
-                tertiary: CGSize = .zero, remembered: CGFloat = 0, slides: [StartLayout.Slide], dots: CGSize) {
+                tertiary: CGSize = .zero, slides: [StartLayout.Slide], dots: CGSize, startGallery: CGFloat? = nil) {
         let googleRoom = googleSize.height > 0 ? Metrics.googleGap + googleSize.height : 0
-        let rememberedRoom = remembered > 0 ? Metrics.rememberedGap + remembered : 0
         // Apple's button and Google's are one block where Start is;
-        // GitHub's and email's, and the remembered email, are one block
-        // under it, as `StartLayout`'s second action.
-        var lower = tertiary.height > 0
+        // GitHub's and email's one block under it, as `StartLayout`'s
+        // second action, the last 24 above the bottom inset.
+        let lower = tertiary.height > 0
             ? CGSize(width: max(secondary.width, tertiary.width), height: secondary.height + StartLayout.Metrics.buttonGap + tertiary.height)
             : secondary
-        lower.height += rememberedRoom
         start = StartLayout(size: size, safeArea: safeArea,
                             button: CGSize(width: max(buttonSize.width, googleSize.width), height: buttonSize.height + googleRoom),
-                            cloud: lower, slides: slides, dots: dots)
+                            cloud: lower, slides: slides, dots: dots, galleryTop: startGallery)
         let block = start.button
         button = CGRect(x: block.minX, y: block.maxY - googleRoom - buttonSize.height, width: block.width, height: buttonSize.height)
         google = googleSize.height > 0
@@ -72,31 +65,8 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
         let cloud = start.cloud
         self.secondary = CGRect(x: cloud.minX, y: cloud.minY, width: cloud.width, height: secondary.height)
         if tertiary.height > 0 {
-            self.tertiary = CGRect(x: cloud.minX, y: cloud.maxY - rememberedRoom - tertiary.height, width: cloud.width, height: tertiary.height)
+            self.tertiary = CGRect(x: cloud.minX, y: cloud.maxY - tertiary.height, width: cloud.width, height: tertiary.height)
         }
-        if remembered > 0 {
-            self.remembered = CGRect(x: cloud.minX, y: cloud.maxY - remembered, width: cloud.width, height: remembered)
-        }
-    }
-}
-
-/// The last sign-in's row under the welcome's buttons: the email, 8, then
-/// Forget, the pair centred; an email too long for the row is cut short,
-/// never Forget.
-public struct CloudRememberedLayout: Equatable, Sendable {
-    public enum Metrics {
-        public static let gap: CGFloat = 8
-    }
-
-    public var email: CGRect
-    public var forget: CGRect
-
-    public init(size: CGSize, email: CGSize, forget: CGSize) {
-        let forgetWidth = min(ceil(forget.width), size.width)
-        let emailWidth = min(ceil(email.width), max(0, size.width - forgetWidth - Metrics.gap))
-        let x = ((size.width - emailWidth - Metrics.gap - forgetWidth) / 2).rounded()
-        self.email = CGRect(x: x, y: ((size.height - ceil(email.height)) / 2).rounded(), width: emailWidth, height: ceil(email.height))
-        self.forget = CGRect(x: x + emailWidth + Metrics.gap, y: ((size.height - ceil(forget.height)) / 2).rounded(), width: forgetWidth, height: ceil(forget.height))
     }
 }
 
@@ -262,7 +232,7 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// rest scrolls; `raised` puts the header right under the bar.
     public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat? = nil, keyboardViewportTop: CGFloat? = nil, art side: CGFloat = 0, caption captionSize: CGSize = .zero,
                 title: Measurable, body: Measurable, content: Measurable, steadyBody: Measurable? = nil, steadyContent: Measurable? = nil,
-                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, actions: [Action]) {
+                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, keepsArt: Bool = false, actions: [Action]) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         let column = Self.column(size: size, safeArea: safeArea)
@@ -296,8 +266,9 @@ public struct CloudStageLayout: Equatable, Sendable {
         let bottom = min(resting, (keyboardTop ?? size.height) - M.bottomPadding)
         let minTop = safeArea.top + M.top
         let room = bottom - actionsHeight - M.actionsGap - minTop
-        // With the keyboard up, art the rest doesn't leave room for goes.
-        artShown = artSlot > 0 && (keyboardTop == nil || pinsActions && !raised || room - block - artSlot - M.artGap >= 0)
+        // With the keyboard up, art the rest doesn't leave room for goes;
+        // art that is kept (`keepsArt`) scrolls up with the words instead.
+        artShown = artSlot > 0 && (keepsArt || keyboardTop == nil || pinsActions && !raised || room - block - artSlot - M.artGap >= 0)
         let slot = artShown ? artSlot : 0
         if slot > 0 { block += slot + M.artGap }
         // The reference centred over one action, wherever the keyboard has

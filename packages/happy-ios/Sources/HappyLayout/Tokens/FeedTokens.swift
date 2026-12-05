@@ -49,6 +49,9 @@ public enum FeedMetrics {
     /// two curves run parallel.
     public static let coverRadius: CGFloat = CardListMetrics.radius - CardListMetrics.inset
 
+    /// Between Activity's mark and its name in the bar.
+    public static let titleGap: CGFloat = 6
+
     /// A place's avatar in Following, and its row.
     public static let clusterAvatar: CGFloat = 32
     public static let clusterRow: CGFloat = 52

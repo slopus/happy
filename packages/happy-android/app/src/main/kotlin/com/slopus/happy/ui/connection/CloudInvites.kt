@@ -61,6 +61,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slopus.happy.R
+import com.slopus.happy.analytics.AnalyticsAccount
+import com.slopus.happy.analytics.AnalyticsReasons
+import com.slopus.happy.analytics.InviteSurface
+import com.slopus.happy.analytics.Screen
+import com.slopus.happy.analytics.ScreenViewedOnce
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.InviteSource
@@ -148,8 +153,11 @@ internal fun CloudInvitesSheet(
     team: Team?,
     permissions: ServerPermissions,
     onDismiss: () -> Unit,
+    /** The server's account as analytics names it, read as each action begins. */
+    analyticsAccount: () -> AnalyticsAccount = { AnalyticsAccount.None },
 ) {
     val state by invites.invites.collectAsStateWithLifecycle()
+    ScreenViewedOnce(Screen.TeamInvites, analyticsAccount)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
@@ -220,14 +228,19 @@ internal fun CloudInvitesSheet(
             notice = notice,
             onSend = {
                 act(InviteBusy.Email) {
+                    val account = analyticsAccount()
                     val made = TeamInvites.invite(client, address, chosen)
+                    AnalyticsReasons.inviteCreated(link = false, InviteSurface.Settings, account)
                     email = ""
                     if (made.emailFailed) InviteNotice.EmailFailed(address, made.id, System.currentTimeMillis()) else InviteNotice.Sent(address)
                 }
             },
             onLink = {
                 act(InviteBusy.Link) {
-                    TeamInvites.invite(client, null, chosen).link?.let { InviteNotice.Link(it) } ?: InviteNotice.Refused(R.string.cloud_failed)
+                    val account = analyticsAccount()
+                    val made = TeamInvites.invite(client, null, chosen)
+                    AnalyticsReasons.inviteCreated(link = true, InviteSurface.Settings, account)
+                    made.link?.let { InviteNotice.Link(it) } ?: InviteNotice.Refused(R.string.cloud_failed)
                 }
             },
             onCopy = { link -> scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(link, link))) } },

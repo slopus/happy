@@ -70,10 +70,6 @@
     <string name="conversation_untitled">Nuova attività</string>
     <string name="conversation_permission_auto">Automatico</string>
     <string name="conversation_permission_auto_description">Lavora nella sua cartella; tutto il resto viene prima verificato.</string>
-    <string name="conversation_permission_workspace_write">Scrittura nell\'area di lavoro</string>
-    <string name="conversation_permission_workspace_write_description">Legge ovunque, scrive solo nella sua cartella.</string>
-    <string name="conversation_permission_read_only">Sola lettura</string>
-    <string name="conversation_permission_read_only_description">Legge e risponde, non modifica nulla.</string>
     <string name="conversation_permission_full_access">Accesso completo</string>
     <string name="conversation_permission_full_access_description">Esegue qualsiasi cosa su questo computer senza chiedere.</string>
     <string name="conversation_media_reading">Apertura…</string>

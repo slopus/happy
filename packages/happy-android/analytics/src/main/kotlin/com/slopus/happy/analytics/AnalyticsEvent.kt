@@ -148,19 +148,15 @@ sealed interface AnalyticsEvent {
 
     // Use
 
-    /** A cold start or a return after half an hour, with the phone's setup as it is then. */
+    /** A cold start or a return after half an hour, with the phone's setup as it is then; never a count of anything (no aggregates). */
     data class AppOpened(val isColdStart: Boolean, val configuration: Configuration = Configuration()) : AnalyticsEvent {
         /** What is known of the setup; what isn't is left out. */
-        data class Configuration(
-            val notifications: Notifications? = null,
-            val agentsConnected: Bucket? = null,
-        )
+        data class Configuration(val notifications: Notifications? = null)
 
         override val name get() = "app_opened"
         override val properties: Map<String, Any?> get() = buildMap {
             put("is_cold_start", isColdStart)
             configuration.notifications?.let { put("notifications", it.wire) }
-            configuration.agentsConnected?.let { put("agents_connected", it.wire) }
         }
     }
 
@@ -172,7 +168,8 @@ sealed interface AnalyticsEvent {
         val model: String?,
         val modelProviderKind: ProviderKind?,
         val effort: Effort?,
-        val chiefOfStaff: Boolean = false,
+        /** The bot's own `systemKey`, for the two the catalog names. */
+        val botSystemKey: BotSystemKey? = null,
         val taskDepth: Int?,
         val hasAttachment: Boolean,
         /** Sent while the agent was still working. */
@@ -186,7 +183,7 @@ sealed interface AnalyticsEvent {
             "model_family" to model?.let { ModelFamily.of(it).wire },
             "model_provider_kind" to modelProviderKind?.wire,
             "effort" to effort?.wire,
-            "bot_system_key" to if (chiefOfStaff) "chief_of_staff" else null,
+            "bot_system_key" to botSystemKey?.wire,
             "task_depth" to taskDepth,
             "has_attachment" to hasAttachment,
             "is_steering" to isSteering,
@@ -214,19 +211,118 @@ sealed interface AnalyticsEvent {
         }
     }
 
-    data class TaskCreated(val errorCode: CreateError?) : AnalyticsEvent {
+    /** A task made where the person asked for it ([source]), as the attempt ended. */
+    data class TaskCreated(val source: TaskSource, val errorCode: CreateError?) : AnalyticsEvent {
         override val name get() = "task_created"
         override val properties: Map<String, Any?> get() = buildMap {
+            put("source", source.wire)
             put("result", if (errorCode == null) "ok" else "failed")
             errorCode?.let { put("error_code", it.wire) }
         }
     }
 
+    /** Kept for one release beside `sign_in_completed` (catalog v7). */
     data object TeamServerSignedIn : Bare("team_server_signed_in")
 
     data class VoiceSessionStopped(val duration: DurationBucket) : AnalyticsEvent {
         override val name get() = "voice_session_stopped"
         override val properties get() = mapOf("duration" to duration.wire)
+    }
+
+    // Onboarding and accounts
+
+    /** The person continued from Start with [way]. */
+    data class OnboardingWayChosen(val way: OnboardingWay, val surface: StartSurface) : AnalyticsEvent {
+        override val name get() = "onboarding_way_chosen"
+        override val properties get() = mapOf("way" to way.wire, "surface" to surface.wire)
+    }
+
+    /**
+     * A sign-in or a new account worked: the account or connection is kept
+     * on the phone. [isNewAccount] null (left out) when it isn't known: a
+     * Happy Cloud sign-in after which the app listed no servers.
+     */
+    data class SignInCompleted(val method: SignedInWith, val isNewAccount: Boolean?, val surface: OnboardingSurface) : AnalyticsEvent {
+        override val name get() = "sign_in_completed"
+        override val properties: Map<String, Any?> get() = buildMap {
+            put("method", method.wire)
+            isNewAccount?.let { put("is_new_account", it) }
+            put("surface", surface.wire)
+        }
+    }
+
+    /** Making a Happy Cloud server ended; [duration] from the request to its answer. */
+    data class CloudServerCreated(val errorCode: CreateError?, val duration: DurationBucket) : AnalyticsEvent {
+        override val name get() = "cloud_server_created"
+        override val properties: Map<String, Any?> get() = buildMap {
+            put("result", if (errorCode == null) "ok" else "failed")
+            errorCode?.let { put("error_code", it.wire) }
+            put("duration", duration.wire)
+        }
+    }
+
+    data class CloudServerJoined(val via: CloudJoinVia) : AnalyticsEvent {
+        override val name get() = "cloud_server_joined"
+        override val properties get() = mapOf("via" to via.wire)
+    }
+
+    data class OnboardingGateViewed(val gate: OnboardingGateId, val part: OnboardingPart, val required: Boolean) : AnalyticsEvent {
+        override val name get() = "onboarding_gate_viewed"
+        override val properties get() = mapOf("gate" to gate.wire, "part" to part.wire, "requirement" to if (required) "required" else "optional")
+    }
+
+    /** A gate done or skipped, [duration] since it was last viewed; [providerKind] only for inference's, and never when skipped. */
+    data class OnboardingGateCompleted(
+        val gate: OnboardingGateId,
+        val part: OnboardingPart,
+        val skipped: Boolean,
+        val duration: DurationBucket,
+        val providerKind: ProviderKind? = null,
+    ) : AnalyticsEvent {
+        override val name get() = "onboarding_gate_completed"
+        override val properties: Map<String, Any?> get() = buildMap {
+            put("gate", gate.wire)
+            put("part", part.wire)
+            put("outcome", if (skipped) "skipped" else "done")
+            put("duration", duration.wire)
+            if (gate == OnboardingGateId.Inference && !skipped) providerKind?.let { put("provider_kind", it.wire) }
+        }
+    }
+
+    data class OnboardingGateBlocked(val gate: OnboardingGateId, val reason: GateBlock) : AnalyticsEvent {
+        override val name get() = "onboarding_gate_blocked"
+        override val properties get() = mapOf("gate" to gate.wire, "reason" to reason.wire)
+    }
+
+    /** `POST /v0/onboarding/complete` answered 200; [duration] since the walk's first gate, left out when none was shown. */
+    data class OnboardingCompleted(val part: OnboardingPart, val landsOn: LandsOn, val duration: DurationBucket?) : AnalyticsEvent {
+        override val name get() = "onboarding_completed"
+        override val properties: Map<String, Any?> get() = buildMap {
+            put("part", part.wire)
+            put("lands_on", landsOn.wire)
+            duration?.let { put("duration", it.wire) }
+        }
+    }
+
+    data class InviteCreated(val method: InviteMethod, val role: InviteRole, val surface: InviteSurface) : AnalyticsEvent {
+        override val name get() = "invite_created"
+        override val properties get() = mapOf("method" to method.wire, "role" to role.wire, "surface" to surface.wire)
+    }
+
+    /** A screen came to the top; [conversationKind] only for a conversation, [artifactType] only for an artifact (left out when not listed). */
+    data class ScreenViewed(val screen: Screen, val conversationKind: ConversationKind? = null, val artifactType: ArtifactType? = null) : AnalyticsEvent {
+        override val name get() = "screen_viewed"
+        override val properties: Map<String, Any?> get() = buildMap {
+            put("screen", screen.wire)
+            if (screen == Screen.Conversation) conversationKind?.let { put("conversation_kind", it.wire) }
+            if (screen == Screen.Artifact) artifactType?.let { put("artifact_type", it.wire) }
+        }
+    }
+
+    /** The person opened another account than the one on screen; the event's own account is [to]'s. */
+    data class AccountSwitched(val from: AccountKind, val to: AccountKind) : AnalyticsEvent {
+        override val name get() = "account_switched"
+        override val properties get() = mapOf("from_kind" to from.wire, "to_kind" to to.wire)
     }
 
     /** The paywall's steps for [product]: presented, purchased, restored, cancelled. */
@@ -277,6 +373,15 @@ enum class ProviderKind(override val wire: String) : Wire {
 }
 
 enum class ChatTarget(override val wire: String) : Wire { ChiefOfStaff("chief_of_staff"), Bot("bot"), Session("session") }
+
+/** The bots `message_sent` names by their `systemKey`. */
+enum class BotSystemKey(override val wire: String) : Wire {
+    ChiefOfStaff("chief_of_staff");
+
+    companion object {
+        fun of(systemKey: String?): BotSystemKey? = entries.firstOrNull { it.wire == systemKey }
+    }
+}
 
 enum class SessionClient(override val wire: String) : Wire { HappyAgent("happy_agent"), Cli("cli") }
 
@@ -378,7 +483,84 @@ enum class PairingError(override val wire: String) : Wire {
     SignInRequired("sign_in_required"), Unknown("unknown"),
 }
 
-enum class SignInMethod(override val wire: String) : Wire { RelayCreate("relay_create"), RelayRestore("relay_restore"), TeamServer("team_server") }
+enum class SignInMethod(override val wire: String) : Wire { RelayCreate("relay_create"), RelayRestore("relay_restore"), TeamServer("team_server"), HappyCloud("happy_cloud") }
+
+/** How `sign_in_completed`'s sign-in was made. */
+enum class SignedInWith(override val wire: String) : Wire {
+    HappyCloud("happy_cloud"), HappyRelayCreate("happy_relay_create"), HappyRelayRestore("happy_relay_restore"),
+    TeamServer("team_server"), ComputerCode("computer_code"),
+}
+
+/** Where a sign-in began: the first one on this phone, another account added, or one whose session ended signed in again. */
+enum class OnboardingSurface(override val wire: String) : Wire { FirstLaunch("first_launch"), AddAccount("add_account"), SignInAgain("sign_in_again") }
+
+/** Start as the first screen, or as Add. */
+enum class StartSurface(override val wire: String) : Wire { FirstLaunch("first_launch"), AddAccount("add_account") }
+
+enum class OnboardingWay(override val wire: String) : Wire {
+    HappyCloud("happy_cloud"), MyComputer("my_computer"), TeamServer("team_server"), SelfHosted("self_hosted"),
+}
+
+enum class CloudJoinVia(override val wire: String) : Wire { InviteLink("invite_link"), InviteCode("invite_code"), SignIn("sign_in") }
+
+/** A server onboarding gate by its id; one this build doesn't know is [Unknown]. */
+enum class OnboardingGateId(override val wire: String, val id: String?) : Wire {
+    Profile("profile", "profile"), Computer("computer", "computer"), MobileApp("mobile_app", "mobileApp"),
+    Inference("inference", "inference"), Plugins("plugins", "plugins"), Teammates("teammates", "teammates"),
+    PaymentMethod("payment_method", "paymentMethod"), Payment("payment", "payment"), Unknown("unknown", null);
+
+    companion object {
+        /** The gate's id in `GET /v0/onboarding`. */
+        fun of(id: String): OnboardingGateId = entries.firstOrNull { it.id == id } ?: Unknown
+    }
+}
+
+/** A gate's `scope`: the person's own (member), or the organization's (server). */
+enum class OnboardingPart(override val wire: String) : Wire { Person("person"), Organization("organization") }
+
+enum class GateBlock(override val wire: String) : Wire { WaitingOnOwner("waiting_on_owner"), Unavailable("unavailable"), UpdateRequired("update_required") }
+
+enum class LandsOn(override val wire: String) : Wire { ChiefOfStaff("chief_of_staff"), Home("home") }
+
+enum class InviteMethod(override val wire: String) : Wire { Link("link"), Email("email") }
+
+enum class InviteRole(override val wire: String) : Wire { Member("member"), Owner("owner") }
+
+enum class InviteSurface(override val wire: String) : Wire { Onboarding("onboarding"), Settings("settings") }
+
+/** Where a task was asked for. */
+enum class TaskSource(override val wire: String) : Wire {
+    Chat("chat"), ChiefOfStaff("chief_of_staff"), Sidebar("sidebar"), Home("home"), Voice("voice"),
+}
+
+/** The screens `screen_viewed` names; any other sends nothing. */
+enum class Screen(override val wire: String) : Wire {
+    Home("home"), Conversation("conversation"), Activity("activity"), Artifacts("artifacts"), Artifact("artifact"),
+    AccountSwitcher("account_switcher"), AccountAdd("account_add"), Settings("settings"), TeamMembers("team_members"),
+    TeamInvites("team_invites"), Teams("teams"), Computers("computers"), ModelProviders("model_providers"),
+    Plugins("plugins"), Handbook("handbook"), Vault("vault"),
+}
+
+enum class ConversationKind(override val wire: String) : Wire {
+    ChiefOfStaff("chief_of_staff"), Bot("bot"), Task("task"), Session("session"),
+}
+
+enum class ArtifactType(override val wire: String) : Wire {
+    Markdown("markdown"), Html("html"), GenUi("gen_ui"), Image("image"), Video("video"), Document("document");
+
+    companion object {
+        /** An artifact's wire `type`; null for one the catalog doesn't list. */
+        fun of(type: String?): ArtifactType? = entries.firstOrNull { it.wire == type }
+    }
+}
+
+/** The catalog's `account_kind`: what kind of account an event belongs to ([AnalyticsAccount]). */
+enum class AccountKind(override val wire: String) : Wire {
+    HappyCloud("happy_cloud"), HappyRelay("happy_relay"), TeamServer("team_server"), MyComputer("my_computer"), None("none"),
+}
+
+/** `member_role`: a Happy Cloud member's, by `GET /v0/permissions`' `owner`. */
+enum class MemberRole(override val wire: String) : Wire { Owner("owner"), Member("member") }
 
 enum class SignInError(override val wire: String) : Wire {
     InvalidAddress("invalid_address"), NoSignIn("no_sign_in"), EdgeBlocked("edge_blocked"), Unreachable("unreachable"),
@@ -415,15 +597,6 @@ enum class Effort(override val wire: String) : Wire {
 
     companion object {
         fun of(value: String?): Effort? = entries.firstOrNull { it.wire == value }
-    }
-}
-
-/** `0 | 1 | 2 | 3+`. */
-enum class Bucket(override val wire: String) : Wire {
-    Zero("0"), One("1"), Two("2"), ThreeOrMore("3+");
-
-    companion object {
-        fun of(count: Int): Bucket = entries[count.coerceIn(0, 3)]
     }
 }
 

@@ -15,5 +15,5 @@
     <string name="account_unlock_failed_remove_title">Rimuovere questo account da questo telefono?</string>
     <string name="account_unlock_failed_remove_message">L\'accesso salvato verrà eliminato da questo telefono. Potrai ripristinare l\'account in seguito con la sua chiave segreta.</string>
     <string name="account_unlock_failed_remove_confirm">Rimuovi</string>
-    <string name="account_menu_connect">Connetti</string>
+    <string name="account_menu_add">Aggiungi</string>
 </resources>

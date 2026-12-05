@@ -192,7 +192,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     private var accessWatch: Watch?
     private var homeGateWatch: Watch?
     /// In the composer's place where the person's role can't write here
-    /// (`RoleGate`): a cloud viewer anywhere, a member in the Chief of Staff's.
+    /// (`RoleGate`): a cloud viewer.
     private let readOnlyNote = UILabel()
     /// Whether the composer shows: nil until the gate is first read.
     private var mayWrite: Bool?
@@ -529,6 +529,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if !previewing { Analytics.shared.conversationViewed(shownAgentId, in: session.snapshot) }
         #if DEBUG
         composeTrace?.appeared()
         #endif
@@ -1678,18 +1679,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
 
     // MARK: Role
 
-    /// The Chief of Staff's conversation, known by its bot's `systemKey`
-    /// (the spaces' or home's rows).
-    private var isChiefOfStaff: Bool {
-        let agentId = shownAgentId
-        return !agentId.isEmpty && (session.snapshot.happyAgentId == agentId || session.home.allRows.contains { $0.isHappy && $0.agentId == agentId })
-    }
-
     /// The composer where the person's role may write here, and a line
-    /// saying why not where it can't: never a send the server refuses.
+    /// saying why not where it can't: never a send the server refuses. The
+    /// Chief of Staff's conversation is the person's own, as any bot's.
     private func applyGate() {
         guard !previewing else { return }
-        let may = session.gate.allowsSending(toChiefOfStaff: isChiefOfStaff)
+        let may = session.gate.allows(.contentWrite)
         guard may != mayWrite else { return }
         mayWrite = may
         card.configuration.isEditable = may

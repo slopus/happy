@@ -110,6 +110,8 @@ object StartSpec {
     /** The "or" between Start and Scan QR code (iOS's): quiet, the text's ink at 50%, centred with 12 either side of its line. */
     const val OR_ALPHA = 0.5f
     val orGap = 12.dp
+    /** Between two buttons of the group stacked with no "or" (Happy Cloud's sign-in's four). */
+    val buttonGap = 12.dp
     val or = happyTextStyle(fontSize = 15, lineHeight = 20)
     val controlsPadding = 4.dp
     val control = 48.dp
@@ -138,7 +140,7 @@ object StartSpec {
  *   toggle         [ConnectToggle], Self Hosted (chosen first) or Happy
  *                  Cloud with its Beta pill, as wide as Start, 16 over it
  *   Start          centred across, as wide as its label (at least 280):
- *                  Sign in to Happy Cloud or Pair my computer, [onStart]
+ *                  Sign up (Happy Cloud) or Pair my computer, [onStart]
  *                  with the way chosen
  *   or             a faint "or", 12 under Start and 12 over Scan QR code
  *   Scan QR code   Start's size, the secondary pill (Happy Cloud's steps'
@@ -204,24 +206,7 @@ fun StartScreen(
                 )
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.height(StartGallerySpec.margin))
-                Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.cloudBottomPadding)) {
-                    ConnectToggle(
-                        labels = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.cloud_title)),
-                        tags = listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD),
-                        badges = listOf(null, stringResource(R.string.start_toggle_beta)),
-                        selected = way.ordinal,
-                        onSelect = { way = StartWay.entries[it] },
-                        modifier = Modifier.testTag(StartTags.TOGGLE),
-                    )
-                    Spacer(Modifier.height(ConnectToggleSpec.gap))
-                    RoundButton(
-                        title = stringResource(if (way == StartWay.Cloud) R.string.start_cloud_action else R.string.start_computer_action),
-                        onClick = { onStart(way) },
-                        loading = connecting,
-                        modifier = Modifier.testTag(StartTags.CONNECT),
-                    )
-                    OrScan(tint, onScan, enabled = !connecting)
-                }
+                StartActions(way, { way = it }, connecting, { onStart(way) }, onScan, tint)
             }
             Row(modifier = Modifier.fillMaxWidth().padding(StartSpec.controlsPadding)) {
                 if (onClose != null) {
@@ -239,6 +224,44 @@ fun StartScreen(
                 )
             }
         }
+    }
+}
+
+/**
+ * The first screen's group of buttons, at the bottom: the toggle, 16, Start,
+ * then the "or" and Scan QR code ([OrScan]), 24 above the bottom inset;
+ * as wide as Start's label, at least 280. Happy Cloud's sign-in measures
+ * it, unseen ([tagged] false), to put its slides where these put the
+ * first screen's.
+ */
+@Composable
+internal fun StartActions(
+    way: StartWay,
+    onWay: (StartWay) -> Unit,
+    connecting: Boolean,
+    onStart: () -> Unit,
+    onScan: () -> Unit,
+    tint: Color,
+    tagged: Boolean = true,
+) {
+    fun Modifier.tag(tag: String) = if (tagged) testTag(tag) else this
+    Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.cloudBottomPadding)) {
+        ConnectToggle(
+            labels = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.cloud_title)),
+            tags = if (tagged) listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD) else listOf("", ""),
+            badges = listOf(null, stringResource(R.string.start_toggle_beta)),
+            selected = way.ordinal,
+            onSelect = { onWay(StartWay.entries[it]) },
+            modifier = Modifier.tag(StartTags.TOGGLE),
+        )
+        Spacer(Modifier.height(ConnectToggleSpec.gap))
+        RoundButton(
+            title = stringResource(if (way == StartWay.Cloud) R.string.start_cloud_action else R.string.start_computer_action),
+            onClick = onStart,
+            loading = connecting,
+            modifier = Modifier.tag(StartTags.CONNECT),
+        )
+        OrScan(tint, onScan, enabled = !connecting, tagged = tagged)
     }
 }
 

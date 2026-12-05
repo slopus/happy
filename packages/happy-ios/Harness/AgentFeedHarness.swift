@@ -181,10 +181,20 @@ private actor FeedComputer: AgentTransport {
     private var unread: Int { items.filter { $0["seenAt"] == .null }.count }
     private var teamUnread: Int { items.filter { $0["seenAt"] == .null && $0["view"]?.stringValue == "team" }.count }
     private var unreadByView: JSONValue { .object(["main": .number(Double(unread - teamUnread)), "team": .number(Double(teamUnread))]) }
+    /// The covered and summarised artifacts: the person's highlights.
+    private static let highlighted: Set<String> = ["revenue", "latency", "teaser", "roadmap"]
+    private static func marked(_ item: JSONValue) -> JSONValue {
+        guard case .object(var object) = item else { return item }
+        let highlight = item["subject"]?["type"]?.stringValue == "artifact" && highlighted.contains(item["subject"]?["id"]?.stringValue ?? "")
+        object["preview"] = .bool(highlight)
+        object["highlight"] = .bool(highlight)
+        return .object(object)
+    }
+    private var highlightsUnread: JSONValue { .number(Double(items.map(Self.marked).filter { $0["seenAt"] == .null && $0["highlight"]?.boolValue == true }.count)) }
 
     private var health: JSONValue {
         .object(["ok": .bool(true), "capabilities": .object([
-            "feed": .bool(true), "feedSubjectFilter": .bool(filtering), "artifactCovers": .bool(true), "feedViews": .bool(true),
+            "feed": .bool(true), "feedSubjectFilter": .bool(filtering), "artifactCovers": .bool(true), "feedViews": .bool(true), "feedHighlights": .bool(true),
             "collaborativeArtifacts": .bool(true), "artifactImages": .bool(true), "hostSystemMonitor": .bool(true),
         ])])
     }
@@ -248,11 +258,14 @@ private actor FeedComputer: AgentTransport {
             // An older daemon reads past `subjects`.
             let subjects = filtering ? query.first { $0.name == "subjects" }?.value.map { $0.split(separator: ",").map(String.init) } : nil
             let view = query.first { $0.name == "view" }?.value
-            let about = items.filter { item in
+            let highlights = query.first { $0.name == "highlights" }?.value == "true"
+            let about = items.map(Self.marked).filter { item in
                 (subjects.map { $0.contains(item["subject"]?["type"]?.stringValue ?? "") } ?? true) && (view.map { item["view"]?.stringValue == $0 } ?? true)
+                    && (!highlights || item["highlight"]?.boolValue == true)
             }
             let page = about.filter { before == nil || ($0["cursor"]?.stringValue ?? "") < before! }
-            var answer: [String: JSONValue] = ["items": .array(page), "unread": .number(Double(unread)), "unreadByView": unreadByView, "hasMore": .bool(false)]
+            var answer: [String: JSONValue] = ["items": .array(page), "unread": .number(Double(unread)), "unreadByView": unreadByView,
+                                               "highlightsUnread": highlightsUnread, "hasMore": .bool(false)]
             if subjects != nil { answer["filteredUnread"] = .number(Double(about.filter { $0["seenAt"] == .null }.count)) }
             return try json(.object(answer))
         }
@@ -266,7 +279,7 @@ private actor FeedComputer: AgentTransport {
                         && through.map { (item["cursor"]?.stringValue ?? "") <= $0 } ?? true
                 }
             }
-            return try json(.object(["items": .array(closed), "unread": .number(Double(unread)), "unreadByView": unreadByView]))
+            return try json(.object(["items": .array(closed.map(Self.marked)), "unread": .number(Double(unread)), "unreadByView": unreadByView, "highlightsUnread": highlightsUnread]))
         }
         if path == "/v0/feed/read-all", method == "POST" {
             let through = sent["through"]?.stringValue
@@ -277,7 +290,7 @@ private actor FeedComputer: AgentTransport {
                     && (subjects.map { $0.contains(item["subject"]?["type"]?.stringValue ?? "") } ?? true)
                     && (view.map { item["view"]?.stringValue == $0 } ?? true)
             }
-            return try json(.object(["unread": .number(Double(unread)), "unreadByView": unreadByView]))
+            return try json(.object(["unread": .number(Double(unread)), "unreadByView": unreadByView, "highlightsUnread": highlightsUnread]))
         }
         if path == "/v0/feed/clusters" { return try json(.object(["clusters": .array(clusters)])) }
         if path.hasPrefix("/v0/feed/subscriptions/") {
@@ -586,14 +599,6 @@ final class AgentFeedHarness {
             }
             let feed = FeedViewController(session: session)
             navigation.pushViewController(feed, animated: false)
-            if let tab = arguments.firstIndex(of: "-tab"), arguments.indices.contains(tab + 1) {
-                feed.loadViewIfNeeded()
-                if arguments[tab + 1] == "following" { feed.showFollowing() }
-                if arguments[tab + 1] == "team" {
-                    for _ in 0..<100 where !feed.tabList.contains(.team) { try? await Task.sleep(for: .milliseconds(100)) }
-                    feed.showTeam()
-                }
-            }
             if let index = arguments.firstIndex(of: "-filter"), arguments.indices.contains(index + 1), let filter = FeedFilter(rawValue: arguments[index + 1]) {
                 feed.loadViewIfNeeded()
                 feed.choose(filter)
@@ -797,29 +802,15 @@ private final class FeedScript {
         check("an opened entry is seen", await until { !unread("item-2", in: list) })
         check("and counted off", await until { feedRow()?.count == 4 }, "count \(String(describing: feedRow()?.count))")
 
-        feed.readAll()
-        check("Mark All Read leaves nothing unread", await until { list.items.allSatisfy { $0.accessibilityValue?.hasPrefix("Unread") != true } })
+        // Being on Activity read everything: leaving and coming back marks nothing new.
+        navigation.popViewController(animated: true)
+        _ = await until { navigation.topViewController !== feed }
+        let again = FeedViewController(session: session)
+        navigation.pushViewController(again, animated: true)
+        check("coming back marks nothing new", await until { entry("item-2", in: again.activity) != nil && again.activity.items.allSatisfy { $0.accessibilityValue?.hasPrefix("Unread") != true } })
         check("and the row's count goes", await until { feedRow()?.count == nil })
-        check("and the button rests", feed.navigationItem.rightBarButtonItem?.isEnabled == false)
         await shoot("feed-read")
-
-        feed.showFollowing()
-        let following = feed.following
-        check("Following lists the places", await until { following.items.contains { $0.id == "task:adas" } })
-        check("each named from what the app syncs", following.items.first { $0.id == "task:mine" }?.accessibilityLabel == FeedComputer.renamed
-            && following.items.first { $0.id == "project:p" }?.accessibilityLabel == "happy",
-              following.items.filter { $0.kind == .row }.map(\.accessibilityLabel).joined(separator: ", "))
-        await shoot("feed-following")
-        feed.follow("task:adas", true)
-        check("following a muted place takes", await until { following.items.first { $0.id == "task:adas" }?.overlays.contains { $0.key.hasSuffix("|true|false") } == true })
-
-        following.onSelect?("bot:research")
-        check("a peek opens", await until { navigation.topViewController is FeedPeekViewController })
-        if let peek = navigation.topViewController as? FeedPeekViewController {
-            check("the peek shows the place's entries", await until { peek.list.items.contains { $0.id == "artifact:roadmap" } })
-            check("under the place's name", peek.title == "Research", peek.title ?? "")
-        }
-        await shoot("feed-peek")
+        navigation.popViewController(animated: false)
 
         // The artifacts list: a 16:9 slot in every row, a wide cover filling
         // it, a square whole in its middle, the rest their kind's glyph.

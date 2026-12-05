@@ -316,7 +316,9 @@ internal val LocalRailReach = staticCompositionLocalOf { 0.dp }
  * [inset] each side (the chat's, by default; a carousel scrolls out into
  * it). Its height depends only on the document, that width and the text
  * size (RENDER.md "Measuring"). A document with nothing drawable shows its
- * `fallback` as text.
+ * `fallback` as text. [framed] draws the whole document in one card frame
+ * (a divider hairline, the card radius, the card padding on every side),
+ * unless its root is a card already, which keeps its own frame alone.
  */
 @Composable
 fun GenUiView(
@@ -325,16 +327,33 @@ fun GenUiView(
     host: GenUiHost = GenUiHost(),
     state: GenUiState = remember(document) { GenUiState() },
     inset: Dp = GenUiSpec.chatInset,
+    framed: Boolean = false,
 ) {
     val scope = remember(document, host, state) { GenUiScope(document, host, state) }
     val shared = if (HappyTheme.colors.dark) GenUiColors.Dark else GenUiColors.Light
+    val root = document.root
+    val drawn = document.drawable && root != null
+    val frame = framed && !(drawn && (document.elements[root] as? Element.Box)?.role == BoxRole.Card)
     CompositionLocalProvider(LocalGenUi provides scope, LocalBleed provides inset, LocalGenUiColors provides shared) {
         Box(modifier.fillMaxWidth().padding(horizontal = inset).testTag(GenUiTags.VIEW)) {
-            val root = document.root
-            if (document.drawable && root != null) Draw(root, Modifier.fillMaxWidth())
-            else document.fallback?.let { Text(it, style = roleStyle(TextRole.Body, Surface.Root).style, color = HappyTheme.colors.text) }
+            if (frame) {
+                val shape = RoundedCornerShape(GenUiSpec.cardRadius)
+                Box(Modifier.fillMaxWidth().clip(shape).border(hairline(), HappyTheme.colors.divider, shape).padding(GenUiSpec.cardPadding)) {
+                    CompositionLocalProvider(LocalSurface provides Surface.Card, LocalBleed provides GenUiSpec.cardPadding) {
+                        GenUiRoot(document, root, drawn, Surface.Card)
+                    }
+                }
+            } else {
+                GenUiRoot(document, root, drawn, Surface.Root)
+            }
         }
     }
+}
+
+@Composable
+private fun GenUiRoot(document: RenderDocument, root: String?, drawn: Boolean, surface: Surface) {
+    if (drawn && root != null) Draw(root, Modifier.fillMaxWidth())
+    else document.fallback?.let { Text(it, style = roleStyle(TextRole.Body, surface).style, color = HappyTheme.colors.text) }
 }
 
 /** One element by key, through its primitive. A key with no element draws nothing. */

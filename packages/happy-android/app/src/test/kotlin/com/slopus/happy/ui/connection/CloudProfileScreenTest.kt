@@ -58,7 +58,7 @@ class CloudProfileScreenTest {
         val sent = mutableListOf<String>()
         screen(onSubmit = { sent += it })
         rule.onNodeWithText("Create your profile").assertIsDisplayed()
-        rule.onNodeWithText("How your team sees you on Acme. You can always ask your assistant Joy to change this later.").assertIsDisplayed()
+        rule.onNodeWithText("How your team sees you on Acme. You can always change this later.").assertIsDisplayed()
         rule.onNodeWithText("Your name").assertIsDisplayed()
         rule.onNodeWithTag(ServerSignInTags.NAME).assertIsFocused()
         rule.onNodeWithTag(CloudTags.PRIMARY).assertIsNotEnabled()

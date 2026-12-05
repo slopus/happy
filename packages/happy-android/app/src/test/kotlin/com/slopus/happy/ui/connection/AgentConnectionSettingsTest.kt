@@ -171,14 +171,18 @@ class AgentConnectionSettingsTest {
         assertEquals(listOf("privacy"), done)
     }
 
-    /** Privacy's page: the Analytics switch, the words on what it shares under it. */
+    /** Privacy's page: the Analytics switch, the words on what it sends under it, and the privacy policy. */
     @Test
     fun privacyHoldsTheAnalyticsSwitch() {
         val set = mutableListOf<Boolean>()
         rule.setHappyContent { PrivacyScreen(analytics = true, onAnalytics = { set += it }, onBack = {}) }
         rule.onNodeWithText("Privacy").assertIsDisplayed()
         rule.onNodeWithText("Analytics").assertIsDisplayed()
-        rule.onNodeWithText("Shares usage data", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("This switch is this phone’s own", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Happy sends product analytics to PostHog", substring = true).assertExists()
+        rule.onNodeWithText("Each install has a random ID", substring = true).assertExists()
+        rule.onNodeWithText("Never sent: message content", substring = true).assertExists()
+        rule.node(PrivacyTags.POLICY).assertExists()
         rule.node(PrivacyTags.ANALYTICS_SWITCH).assertIsOn().performClick()
         assertEquals(listOf(false), set)
     }

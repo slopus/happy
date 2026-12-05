@@ -137,7 +137,6 @@ class AnalyticsRulesTest {
         assertEquals(DurationBucket.From10sTo30s, DurationBucket.of(10_000))
         assertEquals(DurationBucket.From15mTo1h, DurationBucket.of(900_000))
         assertEquals(DurationBucket.Over1h, DurationBucket.of(3_600_000))
-        assertEquals(listOf("0", "1", "2", "3+", "3+"), listOf(0, 1, 2, 3, 9).map { Bucket.of(it).wire })
         assertEquals("15", AnalyticsDevice.osVersion("15"))
         assertEquals("8.1", AnalyticsDevice.osVersion("8.1.0"))
         assertNull(AnalyticsDevice.osVersion("Baklava"))

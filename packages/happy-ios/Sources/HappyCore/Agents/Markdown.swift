@@ -6,19 +6,37 @@ import Foundation
 /// as its own block, so soft breaks are joined first.
 public enum Markdown {
     public static func joiningSoftBreaks(_ markdown: String) -> String {
+        joiningSoftBreaks(markdown, chatFences: false)
+    }
+
+    static func joiningSoftBreaks(_ markdown: String, chatFences: Bool) -> String {
         var out: [String] = []
         var fence: String?
+        var chatFence: ChatMarkdown.Fence?
         /// The previous line is paragraph text a soft break may continue.
         var continues = false
         for line in markdown.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false) {
             let text = String(line)
             let trimmed = text.trimmingCharacters(in: .whitespaces)
+            if chatFences {
+                if let open = chatFence {
+                    out.append(text)
+                    if open.closes(trimmed) { chatFence = nil }
+                    continue
+                }
+                if let open = ChatMarkdown.Fence(trimmed) {
+                    chatFence = open
+                    out.append(text)
+                    continues = false
+                    continue
+                }
+            }
             if let open = fence {
                 out.append(text)
                 if trimmed.hasPrefix(open) { fence = nil }
                 continue
             }
-            if let marker = fenceMarker(trimmed) {
+            if !chatFences, let marker = fenceMarker(trimmed) {
                 fence = marker
                 out.append(text)
                 continues = false

@@ -275,6 +275,19 @@ class TeamServerTest {
         assertEquals(setOf(b.id, c.id), connections.accounts.value.map { it.id }.toSet())
     }
 
+    /** Only a connection new to this phone is added (a Happy Cloud server's `cloud_server_joined`); the same member's again is kept, not added. */
+    @Test
+    fun keepingAServerSaysWhetherItAddedAConnection(): Unit = runBlocking {
+        val connections = connections()
+        daemon.valid += setOf("access-a", "access-a2")
+        val first = connections.keepServer(origin, member("u-a", "refresh-a"), AccessToken("access-a", now + 300_000), fallbackName = "happy.acme.example")
+        assertTrue(first.added)
+        // Signed in again without saying which it replaces: the one it had, not added.
+        val again = connections.keepServer(origin, member("u-a", "refresh-a2"), AccessToken("access-a2", now + 300_000), fallbackName = "happy.acme.example")
+        assertFalse(again.added)
+        assertEquals(first.account.id, again.account.id)
+    }
+
     @Test
     fun theReplacedMembersCachesAreWipedEvenWhenItWasntOpen(): Unit = runBlocking {
         val connections = connections()
@@ -873,19 +886,21 @@ class TeamServerTest {
     @Test
     fun closingASignInRecordsHowItEndedOnce() = runBlocking {
         val recorded = mutableListOf<AnalyticsEvent>()
-        val done = ServerSignInFlow(scope, connections(), auth, expectedInstance = INSTANCE, record = { recorded += it })
+        val done = ServerSignInFlow(scope, connections(), auth, expectedInstance = INSTANCE, record = { event, _ -> recorded += event })
         throughBrowser(done, "u1", health(INSTANCE))
         withTimeout(5_000) { done.state.first { it is ServerSignInState.Done } }
         done.close()
         done.close()
-        val wrong = ServerSignInFlow(scope, connections(), auth, expectedInstance = INSTANCE, record = { recorded += it })
+        val wrong = ServerSignInFlow(scope, connections(), auth, expectedInstance = INSTANCE, record = { event, _ -> recorded += event })
         throughBrowser(wrong, "u1", health("z9y8x7w6v5u4t3s2r1q0p9o8"))
         withTimeout(5_000) { wrong.state.first { it is ServerSignInState.Failed } }
         wrong.close()
-        val left = ServerSignInFlow(scope, connections(), auth, record = { recorded += it })
+        val left = ServerSignInFlow(scope, connections(), auth, record = { event, _ -> recorded += event })
         left.close()
         assertEquals(
             listOf(
+                AnalyticsEvent.SignInCompleted(com.slopus.happy.analytics.SignedInWith.TeamServer, isNewAccount = false, com.slopus.happy.analytics.OnboardingSurface.AddAccount),
+                // Kept for one release beside it.
                 AnalyticsEvent.TeamServerSignedIn,
                 AnalyticsEvent.SignInFailed(SignInMethod.TeamServer, SignInError.WrongServer),
                 // Left: nothing.

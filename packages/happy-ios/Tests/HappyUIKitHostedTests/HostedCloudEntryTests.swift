@@ -299,26 +299,24 @@ final class HostedCloudEntryTests: XCTestCase {
         XCTAssertTrue(gone, "Close left the flow up")
     }
 
-    func testTheAccountMenuKeepsSigningOutOfHappyCloud() async throws {
+    func testTheAccountMenuIsTheAccountsAndOneAdd() async throws {
         let account = controller()
         await account.agentConnections.setForeground(false)
         try await account.signIn(Credentials(token: "t", secret: Data(repeating: 6, count: 32)))
         let context = AppContext(account: account, variant: .production, version: "test")
         let switcher = AccountSwitcher(context: context, controller: UIViewController())
         func ways() -> [UIMenuElement] { (switcher.menuElements().last as? UIMenu)?.children ?? [] }
-        let actions = { ways().compactMap { ($0 as? UIAction)?.accessibilityIdentifier } }
 
-        // One Connect, which asks Self Hosted or Happy Cloud; the way out is
-        // the deferred element, which shows only while the account's
-        // session is held.
-        XCTAssertEqual(actions(), ["account-connect"])
-        XCTAssertEqual(ways().count, 2, "Sign Out of Happy Cloud isn't deferred")
-        XCTAssertTrue(ways().last is UIDeferredMenuElement)
-        XCTAssertTrue(AccountSwitcher.cloudSignOut().isEmpty, "signed out, yet it offers signing out")
-        CloudScreens.account = CloudAccount.preview(token: "account", http: NoNetwork())
-        let signOut = try XCTUnwrap(AccountSwitcher.cloudSignOut().first as? UIAction)
-        XCTAssertEqual(signOut.accessibilityIdentifier, "account-cloud-sign-out")
-        XCTAssertEqual(signOut.title, Strings.HappyCloud.signOut)
+        // One Add, which asks Self Hosted or Happy Cloud or scans; nothing
+        // of Happy Cloud's own, signed in to it or not.
+        for live in [false, true] {
+            CloudScreens.account = live ? CloudAccount.preview(token: "account", http: NoNetwork()) : nil
+            let add = try XCTUnwrap(ways().first as? UIAction)
+            XCTAssertEqual(ways().count, 1, "the menu adds more than Add")
+            XCTAssertEqual(add.accessibilityIdentifier, "account-add")
+            XCTAssertEqual(add.title, Strings.AccountSwitcher.add)
+        }
+        CloudScreens.account = nil
     }
 
     private func XCUnwrapURL(_ text: String) throws -> URL { try XCTUnwrap(URL(string: text), text) }

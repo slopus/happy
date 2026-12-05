@@ -36,9 +36,9 @@ enum RigDraftBuilder {
         let requestedTier = composer["serviceTier"] ?? mode["serviceTier"] ?? metadata["session"]?["serviceTier"] ?? .null
         let tiers = model?["serviceTiers"]?.arrayValue ?? []
         let tier = requestedTier == .null || model == nil ? requestedTier : tiers.contains(requestedTier) ? requestedTier : .null
-        let permission = composer["permissionMode"]?.stringValue ?? mode["permissionMode"]?.stringValue
+        let permission = HappyAgentPermission.normalized(composer["permissionMode"]?.stringValue ?? mode["permissionMode"]?.stringValue
             ?? metadata["currentOperatingModeCode"]?.stringValue ?? metadata["permissionMode"]?.stringValue
-            ?? metadata["session"]?["permissionMode"]?.stringValue ?? ""
+            ?? metadata["session"]?["permissionMode"]?.stringValue ?? "")
         return .object([
             "text": .string(text ?? metadata["draft"]?["text"]?.stringValue ?? ""),
             "providerId": .string(provider),

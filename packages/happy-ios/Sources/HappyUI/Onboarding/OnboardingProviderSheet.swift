@@ -23,8 +23,10 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     private var ways: [ProviderRow.Way]
     private let destinations: [CloudProvider.Destination]
     private let server: String
-    /// Something was connected: the step reads its rows and onboarding again.
-    private let added: () -> Void
+    /// Something was connected, under the credential vendor it was saved
+    /// as (nil for a custom endpoint): the step reads its rows and
+    /// onboarding again.
+    private let added: (String?) -> Void
     /// The server has no such sign-in: it is offered no more.
     var unavailable: ((CloudSignIn.CLI) -> Void)?
 
@@ -59,7 +61,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     private let waitText = UILabel()
     private var tryAgainButton: UIButton?
 
-    init(client: AgentClient, row: ProviderRow, destinations: [CloudProvider.Destination], server: String, added: @escaping () -> Void) {
+    init(client: AgentClient, row: ProviderRow, destinations: [CloudProvider.Destination], server: String, added: @escaping (String?) -> Void) {
         self.client = client
         provider = row.provider
         ways = row.ways
@@ -488,11 +490,13 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         guard phase == .idle else { return }
         let client = client
         let send: () async throws -> Void
+        var vendor: String?
         switch (way, provider) {
         case (.token, _):
             let token = value("token")
             guard !token.isEmpty else { return }
             let container = saveTo.container(vendor: "claude-code")
+            vendor = "claude-code"
             send = { try await client.addCloudCredential(container: container, vendor: "claude-code", kind: "oauth_token", secret: token) }
         case (.endpoint, _):
             let custom = CustomProvider(name: value("name"), baseUrl: value("baseUrl"), model: value("model"), apiKey: value("apiKey"))
@@ -504,19 +508,22 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
             var keys: [String: JSONValue] = ["accessKeyId": .string(id), "secretAccessKey": .string(secret)]
             if !region.isEmpty { keys["region"] = .string(region) }
             let text = String(decoding: (try? JSONEncoder().encode(JSONValue.object(keys))) ?? Data(), as: UTF8.self)
+            vendor = "bedrock"
             send = { try await client.addCloudCredential(container: "bedrock", vendor: "bedrock", kind: "aws_keys", secret: text) }
         case (_, .bedrock):
             let key = value("key"), region = value("region")
             guard !key.isEmpty else { return }
+            vendor = "bedrock"
             send = {
                 if !region.isEmpty { try await client.setBedrockRegion(region) }
                 try await client.addCloudCredential(container: "bedrock", vendor: "bedrock", kind: "api_key", secret: key)
             }
         default:
             let key = value("key")
-            guard !key.isEmpty, let vendor = ProviderRow.keyVendor(provider) else { return }
-            let container = saveTo.container(vendor: vendor)
-            send = { try await client.addCloudCredential(container: container, vendor: vendor, kind: "api_key", secret: key) }
+            guard !key.isEmpty, let keyVendor = ProviderRow.keyVendor(provider) else { return }
+            let container = saveTo.container(vendor: keyVendor)
+            vendor = keyVendor
+            send = { try await client.addCloudCredential(container: container, vendor: keyVendor, kind: "api_key", secret: key) }
         }
         view.endEditing(true)
         problem.text = nil
@@ -525,7 +532,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         Task { @MainActor [weak self] in
             do {
                 try await send()
-                self?.connected()
+                self?.connected(vendor: vendor)
             } catch {
                 guard let self else { return }
                 phase = .idle
@@ -535,10 +542,10 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         }
     }
 
-    private func connected() {
+    private func connected(vendor: String?) {
         phase = .done
         problem.text = nil
-        added()
+        added(vendor)
         render(rebuild: true)
     }
 
@@ -563,7 +570,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
                 guard !Task.isCancelled, let self else { return }
                 signIn = end
                 switch end.status {
-                case .succeeded: connected()
+                case .succeeded: connected(vendor: "codex")
                 case .cancelled: phase = .idle; render(rebuild: false)
                 default:
                     phase = .idle

@@ -96,7 +96,7 @@ class UnlockFailedTest {
         val item = rnItem
         rule.waitUntilAtLeastOneExists(hasTestTag(UnlockFailedTags.PAGE), 5_000)
         rule.onNodeWithTag(AccountMenuTags.BUTTON).performClick()
-        rule.onNodeWithTag(AccountMenuTags.CONNECT).assertExists()
+        rule.onNodeWithTag(AccountMenuTags.ADD).assertExists()
     }
 
     @Test

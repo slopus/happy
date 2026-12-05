@@ -3,7 +3,7 @@ import HappyCore
 import UIKit
 
 /// The one way to add a Happy account or an agent connection, from
-/// anywhere: the first screen's Start, the account menu's Connect, settings.
+/// anywhere: the first screen's Start, the account menu's Add, settings.
 /// The camera reads a code and `HappyScan` routes it; the scanner's ⋯
 /// enters a link instead, restores an account, or sets the relay server.
 /// Nothing here changes until a connection is made: closing, cancelling or
@@ -19,7 +19,7 @@ enum AccountAdding {
         }
     }
 
-    /// The account menu's and Settings' Connect: the first screen, its
+    /// The account menu's Add and Settings' Connect: the first screen, its
     /// toggle between Happy Cloud and Self Hosted asked every time
     /// (`StartViewController`), full screen with Close.
     static func connect(context: AppContext, from controller: UIViewController) {
@@ -29,7 +29,7 @@ enum AccountAdding {
     /// Entering a link, restoring an account, and the relay server: the
     /// self-hosted ways in. Any other team server is added by scanning the
     /// code Happy Desktop shows. Happy Cloud isn't here: its way in is the
-    /// Connect choice (the first screen's Start, the account menu's Connect).
+    /// Connect choice (the first screen's Start, the account menu's Add).
     static func otherWays(context: AppContext, from controller: UIViewController, intent: ScanIntent = .addAccount, busy: @escaping (Bool) -> Void = { _ in }) -> [ScannerWay] {
         [
             ScannerWay(title: Strings.Start.enterLink, symbol: "link") { [weak controller] in

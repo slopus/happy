@@ -1290,6 +1290,13 @@ final class ListArchiveTests: XCTestCase {
         await engine.stop()
     }
 
+    func testChiefOfStaffStaysOutsideTheListArchive() {
+        let chief = Row(id: "chief", nodeId: "chief", kind: .space, label: "Chief of Staff",
+                        isHappy: true, agentId: "chiefagent", targetKind: "bot")
+        XCTAssertFalse(ListArchive.archivable(chief))
+        XCTAssertFalse(ListArchive.mirrored(chief))
+    }
+
     /// A preference for a conversation the bootstrap doesn't list is kept
     /// as the computer has it: never read by its ID, never offered.
     func testAPreferenceForAConversationNotListedIsNeverReadByItsID() async throws {

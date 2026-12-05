@@ -31,7 +31,7 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// What is available to the person's account (cloud only): a feature
     /// whose plugin they uninstalled is listed nowhere, and its screens close.
     public var features = AccountFeatures()
-    /// The bots carry a `kind` (`BotKind`): a Happy Cloud server's, whose
+    /// The bots carry a `kind`: a Happy Cloud server's, whose
     /// bots its admin bot makes, so none is made here.
     public var botKinds = false
     public init() {}

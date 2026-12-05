@@ -22,6 +22,8 @@ public struct MarkdownSpan: Equatable, Hashable, Sendable {
     /// A Happy link titled exactly `button` (API.md, "Buttons"): lifted
     /// out of its block into a `.buttons` after it.
     public var button: Bool
+    /// In chat, `text` remains the complete source, including delimiters.
+    public var math: MarkdownMath? = nil
 
     public init(styles: [Style] = [], text: String, url: String? = nil, button: Bool = false) {
         self.styles = styles
@@ -81,19 +83,6 @@ public enum LegacyMarkdown {
         parseBlocks(markdown, frontmatter: frontmatter)
     }
 
-    /// Finds a displayed code block by its order among code blocks. Other
-    /// text can be renamed or omitted without changing the block's source.
-    public static func originalCommand(in markdown: String, at index: Int, displayed: String) -> String? {
-        let commands = parseBlocks(markdown, preservingCodeBreaks: true).compactMap { block -> String? in
-            guard case .codeBlock(_, let content) = block else { return nil }
-            return content
-        }
-        guard commands.indices.contains(index) else { return nil }
-        let command = commands[index]
-        let normalized = command.replacingOccurrences(of: "\r\n", with: "\n")
-        return normalized == displayed ? command : nil
-    }
-
     /// linkUtils.ts `isHttpMarkdownLink`: only http(s) links open.
     public static func isHTTPLink(_ url: String) -> Bool {
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -108,7 +97,9 @@ public enum LegacyMarkdown {
 
     // MARK: Blocks (parseMarkdownBlock.ts)
 
-    static func parseBlocks(_ markdown: String, frontmatter: Bool = false, preservingCodeBreaks: Bool = false) -> [MarkdownBlock] {
+    static func parseBlocks(
+        _ markdown: String, frontmatter: Bool = false, chatFences: Bool = false, preservingCodeBreaks: Bool = false
+    ) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         let lines = markdown.jsSplit("\n")
         var index = 0
@@ -130,12 +121,13 @@ public enum LegacyMarkdown {
 
             let trimmed = trim(line)
 
-            if trimmed.hasPrefix("```") {
-                let language = trim(String(trimmed.utf16Dropping(3)))
+            let fence = chatFences ? ChatMarkdown.Fence(trimmed) : nil
+            if fence != nil || (!chatFences && trimmed.hasPrefix("```")) {
+                let language = fence?.info ?? trim(String(trimmed.utf16Dropping(3)))
                 var content: [String] = []
                 while index < lines.count {
                     let next = lines[index]
-                    if trim(next) == "```" {
+                    if fence?.closes(trim(next)) ?? (trim(next) == "```") {
                         // `jsSplit` leaves the CR of a CRLF on its line. The
                         // last one here belongs to the closing fence's break.
                         if preservingCodeBreaks, let last = content.last, last.hasSuffix("\r") {

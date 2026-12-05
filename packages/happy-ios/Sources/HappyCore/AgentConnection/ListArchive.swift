@@ -71,8 +71,8 @@ public enum ListArchive {
 
     /// Whether the person may archive `row` from the list: a project's or
     /// workspace's conversation, a task, or a subtask under anything, by an
-    /// ID the computer takes. A bot has its own Hide; a shared bot and the
-    /// Chief of Staff never go (desktop draws the same line).
+    /// ID the computer takes. A bot has its own Hide; the Chief of Staff
+    /// stays outside the list archive.
     public static func archivable(_ row: Row) -> Bool {
         guard let id = row.agentId, isAgentId(id) else { return false }
         return row.kind == .session || (row.kind == .space && row.targetKind == "task")
@@ -84,7 +84,7 @@ public enum ListArchive {
     public static func mirrored(_ row: Row) -> Bool {
         if archivable(row) { return true }
         guard let id = row.agentId, isAgentId(id) else { return false }
-        return row.kind == .space && row.targetKind == "bot" && !row.sharedBot && !row.isHappy
+        return row.kind == .space && row.targetKind == "bot" && !row.isHappy
     }
 
     private static let ownerCatalogFields: Set<String> = [

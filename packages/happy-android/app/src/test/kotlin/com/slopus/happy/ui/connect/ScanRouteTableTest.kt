@@ -9,6 +9,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.connection.CloudInviteLink
+import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.connection.LocalServerSignIn
 import com.slopus.happy.ui.setHappyContent
@@ -46,6 +48,9 @@ class ScanRouteTableTest {
         /** It went to team server sign-in, for this base URL. */
         data class SignsIn(val url: String) : Lands
 
+        /** It opened a Happy Cloud invite, as the same link from anywhere does. */
+        data class OpensInvite(val link: CloudInviteLink) : Lands
+
         /** It was refused, with exactly this message. */
         data class Says(val message: String) : Lands
     }
@@ -59,6 +64,10 @@ class ScanRouteTableTest {
     private val serverAtPath = "happy://k3x9q2m7p0a4b8c1d5e6f7g2/server?url=https%3A%2F%2Facme.example%2Fhappy%2F"
     private val serverMalformed = "happy://k3x9q2m7p0a4b8c1d5e6f7g2/server?url=http%3A%2F%2Fhappy.acme.example%2F"
     private val servers = setOf(server, serverAtPath, serverMalformed)
+    private val token = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde"
+    private val cloudInvite = "https://${HappyCloud.webHost}/join#$token"
+    private val cloudInviteApp = "happy://cloud/join#$token"
+    private val cloudInviteMalformed = "https://${HappyCloud.webHost}/join#short"
 
     private val notHappyHere = "This QR code isn't a Happy code."
     private val terminalElsewhere = "This code connects a terminal. Scan it from Settings › Scan QR code to authenticate."
@@ -85,6 +94,10 @@ class ScanRouteTableTest {
         Triple(ConnectKind.Add, server, Lands.SignsIn("https://happy.acme.example/")),
         Triple(ConnectKind.Add, serverAtPath, Lands.Says(serverPathUnsupported)),
         Triple(ConnectKind.Add, serverMalformed, Lands.Says(serverInvalid)),
+        // A Happy Cloud invite, from any scanner: its invite, a malformed one's "Invalid invitation" included.
+        Triple(ConnectKind.Add, cloudInvite, Lands.OpensInvite(CloudInviteLink.of(cloudInvite)!!)),
+        Triple(ConnectKind.Add, cloudInviteApp, Lands.OpensInvite(CloudInviteLink.of(cloudInviteApp)!!)),
+        Triple(ConnectKind.Add, cloudInviteMalformed, Lands.OpensInvite(CloudInviteLink.Malformed)),
 
         // Settings > Scan QR code: this account authenticates a terminal.
         Triple(ConnectKind.Terminal, terminal, Lands.Approved(terminal)),
@@ -95,6 +108,10 @@ class ScanRouteTableTest {
         Triple(ConnectKind.Terminal, server, Lands.SignsIn("https://happy.acme.example/")),
         Triple(ConnectKind.Terminal, serverAtPath, Lands.Says(serverPathUnsupported)),
         Triple(ConnectKind.Terminal, serverMalformed, Lands.Says(serverInvalid)),
+        // A Happy Cloud invite, from any scanner: its invite, a malformed one's "Invalid invitation" included.
+        Triple(ConnectKind.Terminal, cloudInvite, Lands.OpensInvite(CloudInviteLink.of(cloudInvite)!!)),
+        Triple(ConnectKind.Terminal, cloudInviteApp, Lands.OpensInvite(CloudInviteLink.of(cloudInviteApp)!!)),
+        Triple(ConnectKind.Terminal, cloudInviteMalformed, Lands.OpensInvite(CloudInviteLink.Malformed)),
 
         // Settings > Account > Link New Device: this account takes another phone.
         Triple(ConnectKind.Account, account, Lands.Approved(account)),
@@ -105,6 +122,10 @@ class ScanRouteTableTest {
         Triple(ConnectKind.Account, server, Lands.SignsIn("https://happy.acme.example/")),
         Triple(ConnectKind.Account, serverAtPath, Lands.Says(serverPathUnsupported)),
         Triple(ConnectKind.Account, serverMalformed, Lands.Says(serverInvalid)),
+        // A Happy Cloud invite, from any scanner: its invite, a malformed one's "Invalid invitation" included.
+        Triple(ConnectKind.Account, cloudInvite, Lands.OpensInvite(CloudInviteLink.of(cloudInvite)!!)),
+        Triple(ConnectKind.Account, cloudInviteApp, Lands.OpensInvite(CloudInviteLink.of(cloudInviteApp)!!)),
+        Triple(ConnectKind.Account, cloudInviteMalformed, Lands.OpensInvite(CloudInviteLink.Malformed)),
     )
 
     private val approved = CopyOnWriteArrayList<String>()
@@ -140,6 +161,7 @@ class ScanRouteTableTest {
         approved.clear()
         paired.clear()
         signedIn.clear()
+        DeepLinks.pending.value?.let(DeepLinks::consume)
         rule.runOnIdle {
             this.kind = kind
             this.code = code
@@ -152,6 +174,7 @@ class ScanRouteTableTest {
         approved.firstOrNull()?.let { return Lands.Approved(it) }
         paired.firstOrNull()?.let { return Lands.Pairs(it) }
         signedIn.firstOrNull()?.let { return Lands.SignsIn(it) }
+        (DeepLinks.pending.value as? DeepLink.CloudServerInvite)?.let { return Lands.OpensInvite(it.invite) }
         val said = flow.alert?.message ?: error("$kind + $code: nothing happened, and nothing was said")
         rule.onNodeWithText(said).assertExists()
         rule.onNodeWithText("OK").performClick()

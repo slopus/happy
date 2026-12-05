@@ -56,11 +56,11 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The welcome's four ways in, as the accounts service's sign-in page draws
- * them (happy-accounts src/pages.rs, `choose`), with real text metrics:
- * one pill each, Google first, their marks in one column and their words
- * at one x; and the one pressed spinning in its mark's place until its
- * attempt ends.
+ * The welcome's four ways in as the first screen's buttons, with real text
+ * metrics: Start's pill each, Google first, Apple filled as Start, their
+ * marks in one column and their words at one x; and the one pressed
+ * spinning in its mark's place until its attempt ends. Where they stand
+ * against the first screen is [CloudWelcomeLayoutTest]'s.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -98,15 +98,15 @@ class CloudWelcomeButtonsTest {
     }
 
     /**
-     * The page's pill, each the same: 50 tall, as wide as its form (320)
-     * and centred. In each a 20 mark, 12 before its words; the marks in
-     * one column and the words starting at one x, the widest label's
-     * line centred in its pill, as the page's start padding does.
+     * Start's pill, each the same: 50 tall, as wide as Start (280) and
+     * centred. In each a 20 mark, 12 before its words; the marks in one
+     * column and the words starting at one x, the widest label's line
+     * centred in its pill.
      */
     @Test
-    fun fourOfTheSamePillTheirMarksInOneColumn() {
+    fun fourOfStartsPillTheirMarksInOneColumn() {
         screen()
-        checkTheColumn(tall = 50.dp)
+        checkTheColumn(tall = 50.dp, wide = 280.dp)
     }
 
     /** Text 1.3 times as large: the column moves to make room, every label still whole and on one line, and still lined up; the pills grow with their line. */
@@ -117,10 +117,9 @@ class CloudWelcomeButtonsTest {
     }
 
     /**
-     * Catalan's words are the longest ("Inicia la sessió amb GitHub"),
-     * longer than the page's 102 a side allows for: measured, they stay
-     * whole and on one line, and still line up; none shrinks to fit, Apple's
-     * included, all four the others' 17.
+     * Catalan's words are the longest ("Inicia la sessió amb GitHub"):
+     * measured, the four grow past 280 together and stay whole and on one
+     * line, and still line up; none shrinks to fit, all four Start's 17.
      */
     @Test
     @Config(qualifiers = "+ca")
@@ -132,10 +131,8 @@ class CloudWelcomeButtonsTest {
     }
 
     /**
-     * Sign in with Apple by Apple's rules, in the shared layout: white with
-     * a black logo and title in the light and the dark alike, the title the
-     * others' size and weight (17, semibold); the other three keep the
-     * page's ink.
+     * Sign in with Apple is like the others, none filled (Kirill): the
+     * gradient's ink, as Scan QR code's, at 17, semibold.
      */
     @Test
     fun appleByApplesRulesLight() = checkApple(dark = false)
@@ -148,7 +145,7 @@ class CloudWelcomeButtonsTest {
         val apple = title("Sign in with Apple")
         assertEquals(17f, apple.fontSize.value)
         assertEquals(22f, apple.lineHeight.value)
-        assertEquals(Color.Black, apple.color)
+        assertEquals(if (dark) StartSpec.darkText else StartSpec.lightText, apple.color)
         for ((_, label) in buttons.filter { it.first != CloudTags.PRIMARY }) {
             val other = title(label)
             assertEquals(17f, other.fontSize.value)
@@ -164,8 +161,8 @@ class CloudWelcomeButtonsTest {
         return results.single().layoutInput.style
     }
 
-    /** [tall]: every pill's height; null, only that each is at least 50. */
-    private fun checkTheColumn(tall: androidx.compose.ui.unit.Dp?) {
+    /** [tall]: every pill's height; null, only that each is at least 50. [wide]: their width; null, only that it is at least 280. */
+    private fun checkTheColumn(tall: androidx.compose.ui.unit.Dp?, wide: androidx.compose.ui.unit.Dp? = null) {
         val pills = buttons.map { rule.node(it.first).bounds }
         val marks = rule.onAllNodes(hasTestTag(CloudTags.MARK), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
         val labels = buttons.map { (_, label) ->
@@ -182,7 +179,9 @@ class CloudWelcomeButtonsTest {
             if (tall != null) assertDp("${buttons[i].second} $tall tall", tall, pill.height)
             if (tall != null) assertDp("${buttons[i].second} as tall as the first", pills[0].height, pill.height)
             assertEquals("${buttons[i].second} at least 50", true, pill.height >= 50.dp - TOLERANCE)
-            assertDp("${buttons[i].second} as wide as the form", 320.dp, pill.width)
+            if (wide != null) assertDp("${buttons[i].second} as wide as Start", wide, pill.width)
+            assertDp("${buttons[i].second} as wide as the first", pills[0].width, pill.width)
+            assertEquals("${buttons[i].second} at least Start's 280", true, pill.width >= 280.dp - TOLERANCE)
             assertDp("${buttons[i].second} centred", (PHONE_WIDTH / 2f).dp, (pill.left + pill.right) / 2)
             val mark = marks[i]
             assertDp("mark 20", 20.dp, (mark.width / density).dp)
@@ -199,10 +198,8 @@ class CloudWelcomeButtonsTest {
     }
 
     /**
-     * The pill's own fill, beside its mark: Apple's pure white in the light
-     * and the dark, inside the others' hairline (on the light sky, darker
-     * than its white); the other three the gradient through the page's
-     * see-through surface, none white or black.
+     * The pill's own fill, beside its mark: all four the gradient through
+     * Scan QR code's see-through surface, none white or black.
      */
     @Test
     fun theSamePillLight() = checkFill(dark = false)
@@ -219,14 +216,7 @@ class CloudWelcomeButtonsTest {
             Color(image.getPixel(((pill.left + 10.dp).value * 3).toInt(), (((pill.top + pill.bottom) / 2).value * 3).toInt()))
         }
         val ink = if (dark) StartSpec.darkText else StartSpec.lightText
-        val apple = buttons.indexOfFirst { it.first == CloudTags.PRIMARY }
-        assertEquals("apple's own fill", Color.White.toArgb(), fills[apple].toArgb())
-        if (!dark) {
-            val pill = rule.node(CloudTags.PRIMARY).bounds
-            val edge = Color(image.getPixel((((pill.left + pill.right) / 2).value * 3).toInt(), (pill.top.value * 3).toInt() + 1))
-            assertEquals("apple's hairline", false, edge.toArgb() == Color.White.toArgb())
-        }
-        for ((i, fill) in fills.withIndex().filter { it.index != apple }) {
+        for ((i, fill) in fills.withIndex()) {
             assertEquals("${buttons[i].second}: see-through, not the ink", false, fill.toArgb() == ink.toArgb())
             assertEquals("${buttons[i].second}: see-through, not solid white", false, fill.toArgb() == Color.White.toArgb())
             assertEquals("${buttons[i].second}: light in the light, dark in the dark", !dark, fill.red + fill.green + fill.blue > 1.5f)

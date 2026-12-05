@@ -69,7 +69,7 @@ final class AccountSettingsViewController: SettingsPageViewController {
         let optOut = AccountSettings(snapshot).analyticsOptOut
         let privacy = [Row(id: "analytics", title: Text.analytics, icon: ("analytics-outline", .blue), accessory: .toggle, isOn: !optOut, toggled: { [weak self] on in
             self?.session.updateSettings(["analyticsOptOut": .bool(!on)])
-        }, footer: Text.privacyDescription)]
+        }, footer: Text.analyticsFooter)]
         return [info, privacy] + pushCards()
     }
 

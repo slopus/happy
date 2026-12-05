@@ -1,6 +1,7 @@
 package com.slopus.happy.model
 
 import androidx.compose.runtime.Immutable
+import com.slopus.happy.conversation.HappyAgentPermission
 import com.slopus.happy.sync.ComposerMirror
 import com.slopus.happy.sync.HappyAgentSpawnTarget
 import com.slopus.happy.sync.rigReasoningSelection
@@ -83,8 +84,10 @@ fun newSessionLikeSession(session: Session, mirror: ComposerMirror?): SessionSta
     val path = metadata?.path?.trim().orEmpty()
     val rig = metadata.isRig()
     val modelMode = mirror?.modelMode ?: if (rig) metadata.rigSelectedModel()?.let { (provider, id) -> qualifyRigModelKey(provider, id) } else null
-    val permissionMode = mirror?.permissionMode
+    val pickedPermission = mirror?.permissionMode
         ?: if (rig) metadata?.currentOperatingModeCode ?: metadata?.permissionMode ?: metadata?.session?.permissionMode else null
+    // A Happy Agent session's retired permission mode starts as Auto.
+    val permissionMode = if (rig) pickedPermission?.let(HappyAgentPermission::normalized) else pickedPermission
     val effortLevel = mirror?.effortLevel ?: if (rig) metadata.rigReasoningSelection(modelMode) else null
     val target = if (rig) {
         SpawnTargetOverride(

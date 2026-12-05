@@ -8,7 +8,9 @@ extension Analytics {
     /// A scanned or pasted code that couldn't be used: a pairing that
     /// failed, or for a team server's code, a sign-in.
     public func scanFailed(_ problem: ScanProblem, start: PairingStart) {
-        log(Self.event(problem, start: start))
+        let event = Self.event(problem, start: start)
+        // A team server's code that can't be used is that server's sign-in failing.
+        if case .signInFailed = event { log(event, in: .flow(.teamServer)) } else { log(event) }
     }
 
     /// A relay pairing answered from a scan or a paste.
@@ -16,16 +18,19 @@ extension Analytics {
         log(Self.event(result, start: start))
     }
 
-    /// The computer's code made a Happy account: the pairing, and if the
-    /// account's creation failed with it, why.
+    /// The computer's code made a Happy account: the pairing, and the
+    /// account made, or if its creation failed with it, why.
     public func accountForComputerEnded(_ result: LegacyPairingResult, start: PairingStart) {
         log(Self.event(result, start: start))
-        if let failed = Self.accountCreateFailed(result) { log(failed) }
+        if let failed = Self.accountCreateFailed(result) { log(failed, in: .flow(.happyRelay)) }
+        else { log(.signInCompleted(method: .happyRelayCreate, isNewAccount: true, surface: surface(.shown))) }
     }
 
-    /// A direct pairing with a Happy Agent that ended paired.
+    /// A direct pairing with a Happy Agent that ended paired: the computer
+    /// is open now.
     public func directPairingCompleted(start: PairingStart) {
         log(.mobilePairingCompleted(method: .direct, start: AnalyticsEvent.PairingStart(start)))
+        log(.signInCompleted(method: .computerCode, isNewAccount: false, surface: surface(.shown)))
     }
 
     /// A direct pairing left, or turned down because the emoji didn't match

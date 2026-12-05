@@ -110,7 +110,7 @@ final class MessageTextSelectionView: UIView, UIGestureRecognizerDelegate, @prec
                 let ordinal = pieces[..<commandIndex].count(where: \.code)
                 let displayed = pieces[commandIndex].text
                 preparedCommand = Task.detached(priority: .userInitiated) {
-                    if let original = LegacyMarkdown.originalCommand(in: source, at: ordinal, displayed: displayed) {
+                    if let original = ChatMarkdown.originalCommand(in: source, at: ordinal, displayed: displayed) {
                         return original
                     }
                     let mapped = await alignment.value

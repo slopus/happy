@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import UIKit
 
@@ -373,6 +374,7 @@ final class Session {
 
     private func adopt(_ permissions: Permissions) {
         self.permissions = permissions
+        Analytics.shared.permissionsRead(connection: accountID, owner: permissions.owner)
         for watcher in accessWatchers.values { watcher() }
     }
 

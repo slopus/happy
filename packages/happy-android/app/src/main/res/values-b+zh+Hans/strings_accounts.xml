@@ -15,5 +15,5 @@
     <string name="account_unlock_failed_remove_title">要从这部手机移除此账户吗？</string>
     <string name="account_unlock_failed_remove_message">保存的登录信息将从这部手机删除。之后你可以用密钥恢复该账户。</string>
     <string name="account_unlock_failed_remove_confirm">移除</string>
-    <string name="account_menu_connect">连接</string>
+    <string name="account_menu_add">添加</string>
 </resources>

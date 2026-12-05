@@ -127,7 +127,8 @@ data class ModelPreferences(
         private const val MEMORY_ENTRIES = 256
         private const val MEMORY_BYTES = 48 * 1024
         private val EFFORTS = setOf("off", "on", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
-        private val ACCESS_MODES = setOf("auto", "workspace_write", "read_only", "full_access")
+        /** Any other, a retired one included, is `auto`. */
+        private val ACCESS_MODES = HappyAgentPermission.MODES.toSet()
 
         private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() }
 

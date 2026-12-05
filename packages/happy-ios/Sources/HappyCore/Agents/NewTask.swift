@@ -28,6 +28,8 @@ public actor NewTask {
     }
 
     public nonisolated let identity: Identity
+    /// Started by a voice call rather than compose.
+    public nonisolated let byVoice: Bool
     /// The conversation's ID as named here, until the computer gives its own.
     public nonisolated var agentId: String { identity.agentId }
 
@@ -41,9 +43,10 @@ public actor NewTask {
     /// with the unsent work, so compose again opens it as it was left.
     private nonisolated let chosen = Chosen()
 
-    public init(client: AgentClient, identity: Identity = .make()) {
+    public init(client: AgentClient, identity: Identity = .make(), byVoice: Bool = false) {
         self.client = client
         self.identity = identity
+        self.byVoice = byVoice
     }
 
     public var isMade: Bool { madeAgentId != nil }
@@ -65,6 +68,8 @@ public actor NewTask {
         let identity = identity
         let mutationId = mutationId
         let choice = choice
+        let byVoice = byVoice
+        Happenings.post(.newWorkStarted(agentId: identity.agentId))
         let attempt = Task<String, Error> {
             var tries = 0
             while true {
@@ -86,12 +91,12 @@ public actor NewTask {
         do {
             let agentId = try await attempt.value
             // Only the first answer gets here; later sends read `madeAgentId`.
-            Happenings.post(.newWorkMade(choice.kind, agentId: identity.agentId, .made))
+            Happenings.post(.newWorkMade(choice.kind, agentId: identity.agentId, byVoice: byVoice, .made))
             made(agentId)
             return agentId
         } catch {
             making = nil
-            if !(error is CancellationError) { Happenings.post(.newWorkMade(choice.kind, agentId: identity.agentId, .failure(error))) }
+            if !(error is CancellationError) { Happenings.post(.newWorkMade(choice.kind, agentId: identity.agentId, byVoice: byVoice, .failure(error))) }
             throw error
         }
     }

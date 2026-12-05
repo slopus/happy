@@ -32,11 +32,11 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * Debug builds only: Happy Cloud's shared and personal bots over an
- * in-memory server. `--es bots.scene owner` (default) is an owner's home,
- * the shared bot among the places; `member` a member's, personal bots
- * alone; `page` a personal bot's agent page with its settings row; `edit`
- * its settings, saving in memory. Start it with
+ * Debug builds only: Happy Cloud's bots, each the caller's own
+ * conversation, over an in-memory server. `--es bots.scene owner` (default)
+ * is an owner's home, `member` a member's: the same bots, the Chief of
+ * Staff among them, which a member may not edit; `page` a bot's agent page
+ * with its settings row; `edit` its settings, saving in memory. Start it with
  * `adb shell am start -n com.slopus.happy.dev/com.slopus.happy.ui.bots.BotsFixturesActivity --es bots.scene member`.
  */
 class BotsFixturesActivity : ComponentActivity() {
@@ -97,24 +97,24 @@ class BotsFixturesActivity : ComponentActivity() {
             put("subtasks", JsonArray(emptyList())); put("createdAt", 1L); put("updatedAt", 2L)
         }
 
-        fun bot(id: String, name: String, kind: String, admin: Boolean, editable: Boolean, orderKey: String, unread: Boolean = false) = buildJsonObject {
+        fun bot(id: String, name: String, admin: Boolean, editable: Boolean, orderKey: String, unread: Boolean = false) = buildJsonObject {
             put("id", id); put("name", name); put("version", "01"); put("orderKey", orderKey); put("status", "active")
-            put("kind", kind); put("isAdmin", admin); put("editable", editable)
+            put("kind", "personal"); put("isAdmin", admin); put("editable", editable)
             if (admin) put("systemKey", "chief_of_staff")
             put("agent", agent("a-$id", unread = unread))
         }
 
         val RESEARCHER = JsonObject(
-            bot("research", "Researcher", "personal", admin = false, editable = true, orderKey = "2", unread = true) +
+            bot("research", "Researcher", admin = false, editable = true, orderKey = "2", unread = true) +
                 ("instructions" to kotlinx.serialization.json.JsonPrimitive("Read the papers the team links in chat and summarise them in five bullets.\nCite every claim.")),
         )
 
         fun catalog(owner: Boolean): AgentCatalog {
-            val bots = listOfNotNull(
-                bot("chief", "Chief of Staff", "shared", admin = true, editable = false, orderKey = "1").takeIf { owner },
+            val bots = listOf(
+                bot("chief", "Chief of Staff", admin = true, editable = false, orderKey = "1"),
                 RESEARCHER,
-                bot("writer", "Release Notes", "personal", admin = false, editable = true, orderKey = "3"),
-                bot("triage", "Triage", "personal", admin = false, editable = true, orderKey = "4"),
+                bot("writer", "Release Notes", admin = false, editable = owner, orderKey = "3"),
+                bot("triage", "Triage", admin = false, editable = owner, orderKey = "4"),
             )
             val task = buildJsonObject {
                 put("id", "t1"); put("name", "Fix the login redirect"); put("version", "01"); put("status", "active")

@@ -15,80 +15,59 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
-/** Happy Cloud's shared and personal bots: how they read, where home lists them, and how one is edited. */
-class BotKindsTest {
+/** Happy Cloud's bots, each the caller's own conversation: how they read, where home lists them, and how one is edited. */
+class CloudBotsTest {
     private fun catalog(bootstrap: JsonObject) =
         AgentCatalog().withBootstrap(AgentClient.json.decodeFromJsonElement(WireDesktopBootstrap.serializer(), bootstrap))
 
-    private fun bot(id: String, name: String, kind: String?, admin: Boolean, editable: Boolean? = null, orderKey: String = "1") =
+    private fun bot(id: String, name: String, admin: Boolean, editable: Boolean? = null, orderKey: String = "1") =
         Wire.bot(id, name, Wire.agent("a$id"), orderKey = orderKey)
             .with("isAdmin", admin)
-            .let { if (kind != null) it.with("kind", kind) else it }
+            .with("kind", "personal")
             .let { if (editable != null) it.with("editable", editable) else it }
 
-    // An owner gets the shared bot and the personal ones; a member the personal ones alone.
-    private val shared = bot("chief", "Chief of Staff", "shared", admin = true).with("systemKey", "chief_of_staff")
-    private val researcher = bot("research", "Researcher", "personal", admin = false, editable = true, orderKey = "2")
+    // Every member, owner or not, gets the Chief of Staff (never editable) and the other bots, each their own conversation.
+    private val chief = bot("chief", "Chief of Staff", admin = true, editable = false).with("systemKey", "chief_of_staff")
+    private val researcher = bot("research", "Researcher", admin = false, editable = true, orderKey = "2")
         .with("instructions", "Read papers.").with("revision", 3)
-    private val writer = bot("writer", "Writer", "personal", admin = false, editable = false, orderKey = "3")
+    private val writer = bot("writer", "Writer", admin = false, editable = false, orderKey = "3")
 
     @Test
-    fun theWireBotReadsEveryKindAndAdminTogetherAndALegacyBotWithout() {
+    fun theWireBotReadsWhatMayBeEditedAndALegacyBotWithout() {
         fun decode(bot: JsonObject) = AgentClient.json.decodeFromJsonElement(WireBot.serializer(), bot)
         val personal = decode(researcher)
-        assertEquals("personal", personal.kind)
         assertEquals(true, personal.editable)
         assertEquals("Read papers.", personal.instructions)
         assertEquals(3, personal.revision)
         assertEquals(false, personal.isAdmin)
-        // kind and isAdmin are apart: each pair reads, and places by kind alone.
-        for (kind in listOf("shared", "personal")) for (admin in listOf(true, false)) {
-            val wire = bot("b", "B", kind, admin)
-            assertEquals(kind, decode(wire).kind)
-            assertEquals(admin, decode(wire).isAdmin)
-            assertEquals(if (kind == "shared") BotKind.Shared else BotKind.Personal, BotKind.of(wire))
-        }
+        assertTrue(botEditable(researcher))
+        assertFalse(botEditable(chief))
         val legacy = Wire.bot("b1", "Scout", Wire.agent("ab1"))
-        assertNull(decode(legacy).kind)
         assertNull(decode(legacy).editable)
-        assertNull(BotKind.of(legacy))
-        assertFalse(BotKind.carried(legacy))
         assertFalse(botEditable(legacy))
-        // A kind this build doesn't know is a cluster bot listed as one.
-        val later = legacy.with("kind", "team")
-        assertNull(BotKind.of(later))
-        assertTrue(BotKind.carried(later))
+        // A kind this build never reads, an old server's `shared` included, is a bot like any other.
+        assertEquals("Scout", decode(legacy.with("kind", "shared")).name)
     }
 
     @Test
-    fun anOwnerHasTheSharedBotLastAmongThePlacesAndThePersonalOnesUnderBots() {
-        val feed = AgentFeed.derive(catalog(Wire.bootstrap(bots = listOf(writer, shared, researcher))), feedUnread = 1)
+    fun everyBotIsUnderBotsTheChiefOfStaffInItsOrder() {
+        val feed = AgentFeed.derive(catalog(Wire.bootstrap(bots = listOf(writer, chief, researcher))), feedUnread = 1)
         assertEquals(
-            listOf("section-places", "feed", "artifacts", "agent-achief", "section-bots", "agent-aresearch", "agent-awriter"),
+            listOf("section-places", "feed", "artifacts", "section-bots", "agent-achief", "agent-aresearch", "agent-awriter"),
             feed.rows.map { it.key },
         )
-        val chief = feed.conversations.first { it.agentId == "achief" }
-        assertEquals(ConversationKind.Bot, chief.kind)
-        assertEquals("Chief of Staff", chief.title)
-        assertTrue(chief.happy)
+        val row = feed.conversations.first { it.agentId == "achief" }
+        assertEquals(ConversationKind.Bot, row.kind)
+        assertEquals("Chief of Staff", row.title)
+        assertTrue(row.happy)
     }
 
     @Test
-    fun aMemberHasOnlyThePersonalBotsUnderBots() {
-        val feed = AgentFeed.derive(catalog(Wire.bootstrap(bots = listOf(researcher, writer))))
+    fun anOldServersSharedBotIsListedAmongTheBotsToo() {
+        val shared = Wire.bot("s", "Desk", Wire.agent("as")).with("kind", "shared").with("isAdmin", true)
+        val feed = AgentFeed.derive(catalog(Wire.bootstrap(bots = listOf(shared, bot("p", "Builder", admin = false, orderKey = "2")))))
         assertEquals(
-            listOf("section-places", "artifacts", "section-bots", "agent-aresearch", "agent-awriter"),
-            feed.rows.map { it.key },
-        )
-    }
-
-    @Test
-    fun placesFollowTheKindNotTheAdminFlag() {
-        val sharedPlain = bot("s", "Desk", "shared", admin = false)
-        val personalAdmin = bot("p", "Builder", "personal", admin = true, orderKey = "2")
-        val feed = AgentFeed.derive(catalog(Wire.bootstrap(bots = listOf(sharedPlain, personalAdmin))))
-        assertEquals(
-            listOf("section-places", "artifacts", "agent-as", "section-bots", "agent-ap"),
+            listOf("section-places", "artifacts", "section-bots", "agent-as", "agent-ap"),
             feed.rows.map { it.key },
         )
     }
@@ -189,17 +168,17 @@ class BotKindsTest {
     @Test
     fun aRefusalIsTheServersAndPicturesGoToTheirOwnRoute() = runBlocking {
         val agent = Answers(
-            "PATCH /v0/bots/chief" to (403 to """{"error":"Shared bots can't be changed.","code":"forbidden"}"""),
+            "PATCH /v0/bots/chief" to (403 to """{"error":"Only owners can change an admin bot.","code":"forbidden"}"""),
             "PUT /v0/bots/research/avatar" to (200 to answer(researcher.with("avatar", JsonObject(mapOf("kind" to JsonPrimitive("image"), "thumbhash" to JsonPrimitive("abc")))))),
             "DELETE /v0/bots/research/avatar" to (200 to answer(researcher)),
         )
         val client = AgentClient(agent, "t")
         try {
-            BotEditor(client, "chief").save(BotEditForm.of(shared).copy(name = "Boss"), "01")
+            BotEditor(client, "chief").save(BotEditForm.of(chief).copy(name = "Boss"), "01")
             fail("A refusal throws")
         } catch (e: AgentApiException) {
             assertEquals(403, e.status)
-            assertEquals("Shared bots can't be changed.", e.message)
+            assertEquals("Only owners can change an admin bot.", e.message)
             assertFalse(Permission.refused(e.status, e.code, e.message))
         }
         val editor = BotEditor(client, "research")

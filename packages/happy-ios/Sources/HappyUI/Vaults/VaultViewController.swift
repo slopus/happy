@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyIcons
 import HappyLayout
@@ -247,6 +248,11 @@ final class VaultViewController: UIViewController {
             guard let self, let entry else { return }
             self.push(entry, ancestors: path)
         }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        Analytics.shared.screenViewed(.vault)
     }
 
     override func viewWillAppear(_ animated: Bool) {

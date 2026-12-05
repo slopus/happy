@@ -116,17 +116,6 @@ open class ConversationApi(
             .firstOrNull { it["systemKey"].str == "chief_of_staff" && it["status"].str == "active" }
             ?.get("agent").obj?.get("id").str
 
-    /**
-     * The agent of the person's own Joy, which Happy Cloud shows as "Your
-     * Joy": the active bot whose `systemKey` is `joy`, where onboarding
-     * ends for someone who joined a server. Null when there is none yet.
-     */
-    open suspend fun joyAgentId(): String? =
-        call("GET", "/v0/bots")["bots"].arr.orEmpty()
-            .mapNotNull { it.obj }
-            .firstOrNull { it["systemKey"].str == "joy" && (it["status"].str ?: "active") == "active" }
-            ?.get("agent").obj?.get("id").str
-
     open suspend fun bootstrap(agentId: String): Bootstrap =
         Bootstrap.parse(call("GET", "/v0/agents/${escape(agentId)}/bootstrap")) ?: throw invalid()
 
@@ -426,7 +415,7 @@ open class ConversationApi(
             val providerId = defaults["providerId"].str ?: return null
             val modelId = defaults["modelId"].str ?: return null
             val effort = defaults["effort"].str ?: root["models"].obj?.get(modelId).obj?.get("defaultEffort").str ?: "medium"
-            return Mode(providerId, modelId, effort, defaults["serviceTier"].str, defaults["permissionMode"].str ?: "auto")
+            return Mode(providerId, modelId, effort, defaults["serviceTier"].str, HappyAgentPermission.read(defaults["permissionMode"].str))
         }
 
         private fun invalid() = AgentConnectionException(AgentConnectionException.Reason.InvalidResponse)

@@ -79,8 +79,24 @@ final class ExactCopyTests: XCTestCase {
         let shown = drawn(source) { _ in .link("Quarterly report") }
         XCTAssertNil(ExactCopy(shown, source: source))
         XCTAssertEqual(shown.filter(\.code).map(\.text), [first, first])
-        XCTAssertEqual(Array(try XCTUnwrap(LegacyMarkdown.originalCommand(in: source, at: 0, displayed: first)).utf8), Array(first.utf8))
-        XCTAssertEqual(Array(try XCTUnwrap(LegacyMarkdown.originalCommand(in: source, at: 1, displayed: first)).utf8), Array(second.utf8))
+        XCTAssertEqual(Array(try XCTUnwrap(ChatMarkdown.originalCommand(in: source, at: 0, displayed: first)).utf8), Array(first.utf8))
+        XCTAssertEqual(Array(try XCTUnwrap(ChatMarkdown.originalCommand(in: source, at: 1, displayed: first)).utf8), Array(second.utf8))
+    }
+
+    func testChatCommandsKeepMixedLineEndingsWithTildesAndLongBacktickFences() throws {
+        let innerFence = "```"
+        let outerFence = "````"
+        let displayed = "alpha\n\(innerFence)\nbeta"
+        let first = "alpha\r\n\(innerFence)\nbeta"
+        let second = "alpha\n\(innerFence)\r\nbeta"
+        let source = "$x^2$\r\n\r\n~~~~sh\r\n\(first)\r\n~~~~\r\n\r\n\(outerFence)sh\r\n\(second)\r\n\(outerFence)"
+        let rendered = ChatMarkdown.parse(source, joiningSoftBreaks: true).compactMap { block -> String? in
+            guard case .codeBlock(_, let content) = block else { return nil }
+            return content
+        }
+        XCTAssertEqual(rendered, [displayed, displayed])
+        XCTAssertEqual(Array(try XCTUnwrap(ChatMarkdown.originalCommand(in: source, at: 0, displayed: displayed)).utf8), Array(first.utf8))
+        XCTAssertEqual(Array(try XCTUnwrap(ChatMarkdown.originalCommand(in: source, at: 1, displayed: displayed)).utf8), Array(second.utf8))
     }
 
     func testBlocksKeepTheBreaksBetweenThemAsWritten() throws {

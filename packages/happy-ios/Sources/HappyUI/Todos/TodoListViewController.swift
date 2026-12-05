@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -171,6 +172,11 @@ final class TodoListViewController: UIViewController, UITextFieldDelegate, UIGes
         more.accessibilityLabel = Strings.Todos.more
         more.accessibilityIdentifier = "todo-more"
         navigationItem.rightBarButtonItems = [more, viewers]
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        Analytics.shared.artifactViewed(type: "todo")
     }
 
     override func viewWillDisappear(_ animated: Bool) {

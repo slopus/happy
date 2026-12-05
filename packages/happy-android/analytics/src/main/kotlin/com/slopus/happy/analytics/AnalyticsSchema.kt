@@ -22,6 +22,10 @@ object AnalyticsSchema {
         data object Signal : Rule
         /** A platform or JDK class's full name ([platformClass]). */
         data object PlatformClass : Rule
+        /** `H(x)` ([AnalyticsIdentity.hash]): 32 lowercase hex. */
+        data object Hash : Rule
+        /** `happy_identity`: a hash, a relay account's `anonId` or the install id ([AnalyticsIdentity.properties]). */
+        data object HappyIdentity : Rule
     }
 
     data class Field(val rule: Rule, val nullable: Boolean = false, val optional: Boolean = false)
@@ -43,6 +47,10 @@ object AnalyticsSchema {
         "agent_os" to Field(Rule.OneOf(setOf("mac", "win", "linux", "other")), nullable = true),
         "happy_agent_version" to Field(Rule.Version, nullable = true),
         "flavor" to values("standard", "nightly", "preview", "development"),
+        "happy_identity" to Field(Rule.HappyIdentity),
+        "account_kind" to oneOf<AccountKind>(),
+        "connection_hash" to Field(Rule.Hash, nullable = true),
+        "member_role" to oneOf<MemberRole>(nullable = true),
     )
 
     private val product = oneOf<PurchaseProduct>()
@@ -51,6 +59,9 @@ object AnalyticsSchema {
     private val model = oneOf<ModelFamily>(nullable = true)
     private val providerKind = oneOf<ProviderKind>(nullable = true)
     private val effort = oneOf<Effort>(nullable = true)
+    private val duration = oneOf<DurationBucket>()
+    private val gate = oneOf<OnboardingGateId>()
+    private val part = oneOf<OnboardingPart>()
 
     val events: Map<String, Map<String, Field>> = mapOf(
         "chat_failure_shown" to mapOf(
@@ -103,7 +114,6 @@ object AnalyticsSchema {
         "paywall_error" to mapOf("product" to product, "error_code" to oneOf<PurchaseError>()),
         "app_opened" to mapOf(
             "notifications" to oneOf<Notifications>(optional = true),
-            "agents_connected" to oneOf<Bucket>(optional = true),
             "is_cold_start" to bool,
         ),
         "message_sent" to mapOf(
@@ -113,7 +123,7 @@ object AnalyticsSchema {
             "model_family" to model,
             "model_provider_kind" to providerKind,
             "effort" to effort,
-            "bot_system_key" to Field(Rule.OneOf(setOf("chief_of_staff")), nullable = true),
+            "bot_system_key" to oneOf<BotSystemKey>(nullable = true),
             "task_depth" to Field(Rule.Count, nullable = true),
             "has_attachment" to bool,
             "is_steering" to bool,
@@ -126,8 +136,37 @@ object AnalyticsSchema {
             "effort" to effort,
         ),
         "bot_created" to mapOf("source" to values("sidebar", "voice", "home")) + created,
-        "task_created" to created,
+        "task_created" to mapOf("source" to oneOf<TaskSource>()) + created,
         "team_server_signed_in" to emptyMap(),
+        "onboarding_way_chosen" to mapOf("way" to oneOf<OnboardingWay>(), "surface" to oneOf<StartSurface>()),
+        "sign_in_completed" to mapOf(
+            "method" to oneOf<SignedInWith>(),
+            "is_new_account" to Field(Rule.Bool, optional = true),
+            "surface" to oneOf<OnboardingSurface>(),
+        ),
+        "cloud_server_created" to created + ("duration" to duration),
+        "cloud_server_joined" to mapOf("via" to oneOf<CloudJoinVia>()),
+        "onboarding_gate_viewed" to mapOf("gate" to gate, "part" to part, "requirement" to values("required", "optional")),
+        "onboarding_gate_completed" to mapOf(
+            "gate" to gate,
+            "part" to part,
+            "outcome" to values("done", "skipped"),
+            "duration" to duration,
+            "provider_kind" to oneOf<ProviderKind>(optional = true),
+        ),
+        "onboarding_gate_blocked" to mapOf("gate" to gate, "reason" to oneOf<GateBlock>()),
+        "onboarding_completed" to mapOf(
+            "part" to oneOf<OnboardingPart>(optional = true),
+            "lands_on" to oneOf<LandsOn>(optional = true),
+            "duration" to oneOf<DurationBucket>(optional = true),
+        ),
+        "invite_created" to mapOf("method" to oneOf<InviteMethod>(), "role" to oneOf<InviteRole>(), "surface" to oneOf<InviteSurface>()),
+        "screen_viewed" to mapOf(
+            "screen" to oneOf<Screen>(),
+            "conversation_kind" to oneOf<ConversationKind>(optional = true),
+            "artifact_type" to oneOf<ArtifactType>(optional = true),
+        ),
+        "account_switched" to mapOf("from_kind" to oneOf<AccountKind>(), "to_kind" to oneOf<AccountKind>()),
         "voice_session_stopped" to mapOf("duration" to oneOf<DurationBucket>()),
         "paywall_presented" to mapOf("product" to product),
         "paywall_purchased" to mapOf("product" to product),
@@ -140,6 +179,8 @@ object AnalyticsSchema {
     private val className = Regex("^[A-Za-z_$][A-Za-z0-9_$.]{0,127}$")
     private val javaFrame = Regex("^[A-Za-z0-9_$.<>-]{1,128}:[0-9]{1,7}$")
     private val nativeFrame = Regex("^[A-Za-z0-9_.$-]{1,64}\\+0x[0-9a-f]{1,12}$")
+    private val hash = Regex("^[0-9a-f]{32}$")
+    private val happyIdentity = Regex("^([0-9a-f]{32}|[0-9a-f]{16}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$")
 
     /** Whether [value] is a class name the catalog takes. */
     fun isClassName(value: String): Boolean = className.matches(value)
@@ -221,6 +262,8 @@ object AnalyticsSchema {
         Rule.FrameList -> value is String && isFrameList(value)
         Rule.Signal -> value.asWhole()?.let { it in 1..64 } == true
         Rule.PlatformClass -> value is String && isPlatformClass(value)
+        Rule.Hash -> value is String && hash.matches(value)
+        Rule.HappyIdentity -> value is String && happyIdentity.matches(value)
     }
 
     private fun Any.asWhole(): Long? = when (this) {

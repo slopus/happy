@@ -1,6 +1,7 @@
 package com.slopus.happy.chat
 
 import androidx.compose.runtime.Immutable
+import com.slopus.happy.conversation.HappyAgentPermission
 import com.slopus.happy.model.SessionMetadata
 import com.slopus.happy.model.isRig
 import com.slopus.happy.model.isRigV1
@@ -74,11 +75,14 @@ object ComposerModeResolver {
             defaults.modelMode
         }
         val models = ModeOptions.availableModels(flavor, metadata, translate, sessionModel ?: if (rig) null else unpickedModel)
-        val modes = ModeOptions.availablePermissionModes(flavor, metadata, translate, mirror.permissionMode)
+        // A Happy Agent session's retired permission mode is Auto.
+        val pickedPermission = if (rig) mirror.permissionMode?.let(HappyAgentPermission::normalized) else mirror.permissionMode
+        val modes = ModeOptions.availablePermissionModes(flavor, metadata, translate, pickedPermission)
         val permission = ModeOptions.resolveCurrentOption(
             modes,
             if (rig) {
-                listOf(mirror.permissionMode, metadata?.currentOperatingModeCode, metadata?.permissionMode, metadata?.session?.permissionMode)
+                listOf(pickedPermission, metadata?.currentOperatingModeCode, metadata?.permissionMode, metadata?.session?.permissionMode)
+                    .map { it?.let(HappyAgentPermission::normalized) }
             } else {
                 listOf(mirror.permissionMode, defaults.permissionMode, metadata?.currentOperatingModeCode)
             },

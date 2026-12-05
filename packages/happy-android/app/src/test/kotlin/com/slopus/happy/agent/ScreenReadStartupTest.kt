@@ -60,7 +60,7 @@ class ScreenReadStartupTest {
     }
 
     @Test fun firstFeedPageAndPagingAndHighlightsReadWhileChatHoldsSecondaryStartup(): Unit = runBlocking {
-        agent.bootstrap = agent.bootstrap.with("health", json("""{"ready":true,"version":{"protocol":30},"capabilities":{"feed":true,"feedSubjectFilter":true}}""")).with("feedUnread", 0)
+        agent.bootstrap = agent.bootstrap.with("health", json("""{"ready":true,"version":{"protocol":30},"capabilities":{"feed":true,"feedHighlights":true}}""")).with("feedUnread", 0)
         val home = CompletableDeferred<Unit>()
         val releaseHome = CompletableDeferred<Unit>()
         val chat = CompletableDeferred<Unit>()
@@ -99,8 +99,9 @@ class ScreenReadStartupTest {
         session.feedLibrary.loadMore()
         eventually { session.feedLibrary.state.value.items.size == 2 }
         assertTrue(agent.calls.any { "before=c2" in it })
-        session.feedLibrary.show(FeedFilter.Highlights)
-        eventually { agent.calls.any { "subjects=" in it } }
+        assertTrue(agent.calls.filter { it.startsWith("GET /v0/feed?") }.all { "highlights=true" in it })
+        session.feedLibrary.show(FeedFilter.All)
+        eventually { agent.calls.any { it.startsWith("GET /v0/feed?") && "highlights=true" !in it } }
         assertTrue(agent.calls.none { it.startsWith("GET /v0/artifacts") || it == "POST /v0/git/watch" })
         releaseChat.complete(Unit)
     }

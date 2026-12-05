@@ -201,10 +201,10 @@ class ToolViewsDeviceShots {
         const val AGENT = "fx-agent"
         const val WORKSPACE = "fx-workspace"
 
-        const val MODE = """{"providerId":"fx","modelId":"fx/model","effort":"medium","serviceTier":null,"permissionMode":"workspace_write"}"""
+        const val MODE = """{"providerId":"fx","modelId":"fx/model","effort":"medium","serviceTier":null,"permissionMode":"auto"}"""
         const val BOOTSTRAP = """{"agent":{"id":"$AGENT","workspaceId":"$WORKSPACE","status":"idle","title":"Fix the login loop","pendingQuestionId":null},"mode":$MODE,"draft":{"value":null,"updatedAt":null},"pending":[]}"""
         const val CONFIG = """{"config":{
-            "defaults":{"providerId":"fx","modelId":"fx/model","permissionMode":"workspace_write"},
+            "defaults":{"providerId":"fx","modelId":"fx/model","permissionMode":"auto"},
             "models":{"fx/model":{"name":"Fixture model","efforts":["medium"],"defaultEffort":"medium","serviceTiers":[]}},
             "providers":{"fx":{"name":"Fixture","type":"fixture","models":[{"id":"fx/model"}]}}
         }}"""

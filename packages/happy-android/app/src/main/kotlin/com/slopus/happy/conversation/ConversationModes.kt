@@ -105,9 +105,6 @@ data class ModeCatalog(
     }
 
     companion object {
-        /** The four permission modes, least to most trusted (permissions-and-sandbox.md). */
-        val PERMISSION_MODES = listOf("read_only", "workspace_write", "auto", "full_access")
-
         fun parse(config: JsonObject): ModeCatalog {
             val root = config["config"].obj ?: config
             val definitions = root["models"].obj

@@ -12,6 +12,7 @@ import com.slopus.happy.analytics.ErrorCode
 import com.slopus.happy.analytics.MessageSource
 import com.slopus.happy.analytics.ProviderKind
 import com.slopus.happy.analytics.SessionClient
+import com.slopus.happy.analytics.TaskSource
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.attachments.AttachmentPreview
 import com.slopus.happy.attachments.PendingPicture
@@ -1290,7 +1291,7 @@ class Conversation(
                 var made = false
                 try {
                     next.images.indices.forEach { uploads.set(UploadBoard.pictureKey(next.id, it), UploadPhase.Preparing) }
-                    ensureCreated()
+                    ensureCreated(voice = next.voice)
                     made = true
                     val mode = sendingMode() ?: throw IllegalStateException("No model is set up on this computer.")
                     // Pictures inline and files in the workspace only where the computer takes no attachments.
@@ -1488,8 +1489,12 @@ class Conversation(
         send.skill = null
     }
 
-    /** The task or bot a new chat lives in, made once: a retry repeats the same ids, which is the same one. */
-    private suspend fun ensureCreated() {
+    /**
+     * The task or bot a new chat lives in, made once: a retry repeats the
+     * same ids, which is the same one. [voice]: its first message was said
+     * in a call, where the task was asked for.
+     */
+    private suspend fun ensureCreated(voice: Boolean = false) {
         val task = newTask ?: return
         val work = creating ?: scope.async(lane) {
             val made = try {
@@ -1497,10 +1502,10 @@ class Conversation(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                recordCreated(AnalyticsReasons.create(e))
+                recordCreated(AnalyticsReasons.create(e), voice)
                 throw e
             }
-            recordCreated(null)
+            recordCreated(null, voice)
             newTask = null
             onTaskCreated(made)
             (made["task"] ?: made["bot"]).obj?.get("agent")?.let(AgentInfo::parse)?.let { agent = it }
@@ -1531,9 +1536,13 @@ class Conversation(
         }
     }
 
-    /** `task_created` or `bot_created` as the attempt ended; [error] null when it worked. */
-    private fun recordCreated(error: CreateError?) {
-        record(if (choice.kind == WorkKind.Bot) AnalyticsEvent.BotCreated(error) else AnalyticsEvent.TaskCreated(error))
+    /**
+     * `task_created` or `bot_created` as the attempt ended; [error] null when
+     * it worked. A new chat is opened from home (or the tablet's sidebar,
+     * home there), so a task is asked for at home, or in a call.
+     */
+    private fun recordCreated(error: CreateError?, voice: Boolean) {
+        record(if (choice.kind == WorkKind.Bot) AnalyticsEvent.BotCreated(error) else AnalyticsEvent.TaskCreated(if (voice) TaskSource.Voice else TaskSource.Home, error))
     }
 
     /**
@@ -1572,7 +1581,7 @@ class Conversation(
                 model = mode?.modelId,
                 modelProviderKind = mode?.let(::providerKind),
                 effort = mode?.let { Effort.of(it.effort) },
-                chiefOfStaff = address?.chiefOfStaff == true,
+                botSystemKey = address?.botSystemKey,
                 taskDepth = address?.taskDepth,
                 hasAttachment = attachments > 0,
                 isSteering = steering,
@@ -1970,7 +1979,7 @@ class Conversation(
             val delivery = send.failure?.let(Delivery::Failed) ?: if (send.accepted) Delivery.Pending else Delivery.Sending
             val time = shownAt.getOrPut(send.id) { send.sentAt }
             val text = shown(send)
-            rows += ConversationRow.User("${send.id}:user", send.id, text, com.slopus.happy.chat.markdown.parseMarkdown(text, hasSettingsPage), send.images + send.thumbnails, delivery, time)
+            rows += ConversationRow.User("${send.id}:user", send.id, text, com.slopus.happy.chat.markdown.parseMessageMarkdown(text, hasSettingsPage), send.images + send.thumbnails, delivery, time)
         }
         if (opened.isNotEmpty()) rows.replaceAll { if (it is ConversationRow.User && it.key in opened) it.copy(opened = true) else it }
         builder.forget(messages.keys)

@@ -42,6 +42,7 @@ import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.HappyDropdownMenu
+import com.slopus.happy.ui.components.HappyMenuDivider
 import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
@@ -171,8 +172,9 @@ private fun CalendarArtifactScreen(session: AgentSession, artifactId: String, na
  * `capabilities.artifactImages`; desktop's Picture menu), Copy link to
  * artifact where it has one, and Delete, asked first. A role that only
  * reads gets [extra] and the link. The viewer of any other artifact has
- * the picture alone here ([renames] and [deletes] false; its bar keeps
- * Copy link and Delete), and no menu where it has nothing. Each change shows at once through the
+ * the picture here ([renames] and [deletes] false) between its own Copy
+ * link and History ([extra]) and, past a divider, its Delete ([end]),
+ * and no menu where it has nothing. Each change shows at once through the
  * catalog ([com.slopus.happy.artifacts.ArtifactCatalogFeed.known]); one
  * refused says so.
  */
@@ -187,10 +189,11 @@ internal fun ArtifactMenu(
     extra: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
     renames: Boolean = true,
     deletes: Boolean = true,
+    end: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
 ) {
     val writes = session.permissions.collectAsStateWithLifecycle().value.canWrite
     val pictures by session.artifactImagesAvailable.collectAsStateWithLifecycle()
-    if (extra == null && shareLink == null && !(writes && (renames || deletes || pictures))) return
+    if (extra == null && end == null && shareLink == null && !(writes && (renames || deletes || pictures))) return
     val client = remember(session) { ArtifactClient(session.client) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -248,6 +251,10 @@ internal fun ArtifactMenu(
                     onClick = { close(); if (copyToClipboard(context, shareLink)) haptics.performHapticFeedback(HapticFeedbackType.Confirm) },
                     modifier = Modifier.testTag(ArtifactMenuTags.LINK),
                 )
+            }
+            if (end != null) {
+                if (extra != null || shareLink != null || (writes && (renames || pictures))) HappyMenuDivider()
+                end(close)
             }
             if (writes && deletes) {
                 HappyMenuItem(stringResource(R.string.common_delete), onClick = { close(); deleting = true }, destructive = true, modifier = Modifier.testTag(ArtifactMenuTags.DELETE))

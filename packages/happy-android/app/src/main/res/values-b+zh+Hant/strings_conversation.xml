@@ -70,10 +70,6 @@
     <string name="conversation_untitled">新任務</string>
     <string name="conversation_permission_auto">自動</string>
     <string name="conversation_permission_auto_description">在自己的資料夾中工作；超出範圍的操作會先經過審核。</string>
-    <string name="conversation_permission_workspace_write">工作區可寫</string>
-    <string name="conversation_permission_workspace_write_description">可在任何位置讀取，只在自己的資料夾中寫入。</string>
-    <string name="conversation_permission_read_only">唯讀</string>
-    <string name="conversation_permission_read_only_description">讀取並回答，不做任何變更。</string>
     <string name="conversation_permission_full_access">完整存取</string>
     <string name="conversation_permission_full_access_description">無需詢問即可在此電腦上執行任何內容。</string>
     <string name="conversation_media_reading">正在開啟…</string>

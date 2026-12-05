@@ -1,14 +1,16 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
 
-/// Home's left bar item, after ☰ on a phone's agent home and alone there
-/// otherwise: the active account's picture and name on one line, and a
-/// chevron. A tap opens the native menu: every account and agent
+/// Home's switcher: the bar's title, centred, on an iPhone's agent home
+/// (`isTitle`, ☰ at the left), and the left bar item otherwise: the active
+/// account's picture and name on one line, and a chevron. A tap opens the native menu: every account and agent
 /// connection (the active one ticked; another switches to it), then
-/// Connect (`AccountAdding.connect`: Self Hosted or Happy Cloud). Adding or
-/// a failed switch leaves the active account as it was.
+/// Add (`AccountAdding.connect`: Self Hosted or Happy Cloud, or a scanned
+/// code), and nothing of any one kind. Adding or a failed switch leaves
+/// the active account as it was.
 ///
 /// Every kind of account is one row in the menu: a legacy account, one made
 /// for a computer and an agent connection differ only in their name and
@@ -51,7 +53,11 @@ final class AccountSwitcher: NSObject {
     /// The last change VoiceOver was told of, and the one on its way.
     private var announced: LinkState = .online
     private var announcement: DispatchWorkItem?
-    private lazy var menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.menuElements() ?? []) }])
+    /// Built each time it opens, which is when it says it was viewed.
+    private lazy var menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
+        Analytics.shared.accountSwitcherOpened()
+        done(self?.menuElements() ?? [])
+    }])
 
     init(context: AppContext, controller: UIViewController) {
         self.context = context
@@ -73,6 +79,20 @@ final class AccountSwitcher: NSObject {
     /// The item the screen puts in its bar. One item throughout, so a
     /// screen places it once and it keeps itself up to date.
     var barItem: UIBarButtonItem { item }
+
+    /// The face is the bar's title (`view` as `navigationItem.titleView`),
+    /// which the bar centres, rather than `barItem`. A title has none of
+    /// the bar's glass round it, so the face draws its own, as a chat's
+    /// title does; it is in no item, so the bar crossfades it whole as a
+    /// chat is pushed.
+    var isTitle = false {
+        didSet {
+            guard isTitle != oldValue else { return }
+            button.ownsGlass = isTitle
+            if !isTitle { item.customView = button }
+            layout()
+        }
+    }
 
     /// The face itself, for a place outside a bar (the drawer's header).
     var view: UIButton { button }
@@ -110,7 +130,7 @@ final class AccountSwitcher: NSObject {
         button.liveSeed = ProfilePictures.liveSeed(active, context: context)
         describe()
         button.frame.size = button.sizeThatFits(.zero)
-        item.customView = button
+        if !isTitle { item.customView = button }
         layout()
     }
 
@@ -149,6 +169,15 @@ final class AccountSwitcher: NSObject {
 
     func layout() {
         guard let controller, let navigation = controller.navigationController else { return }
+        if isTitle {
+            button.maximumWidth = AccountSwitcherLayout.centredWidth(
+                barWidth: navigation.navigationBar.bounds.width,
+                safeArea: LayoutInsets(navigation.navigationBar.safeAreaInsets),
+                leadingItems: controller.navigationItem.leftBarButtonItems?.count ?? 0,
+                trailingItems: controller.navigationItem.rightBarButtonItems?.count ?? 0
+            )
+            return
+        }
         button.maximumWidth = AccountSwitcherLayout.availableWidth(
             barWidth: navigation.navigationBar.bounds.width,
             safeArea: LayoutInsets(navigation.navigationBar.safeAreaInsets),
@@ -233,32 +262,17 @@ final class AccountSwitcher: NSObject {
             action.accessibilityIdentifier = "account-\(account.id)"
             return action
         }
-        // Self Hosted or Happy Cloud, asked every time (`AccountAdding.connect`).
-        let connect = UIAction(title: Strings.AccountSwitcher.connect, image: UIImage(systemName: "plus")) { [weak self] _ in
+        // Self Hosted or Happy Cloud, asked every time, and the scanner
+        // (`AccountAdding.connect`).
+        let add = UIAction(title: Strings.AccountSwitcher.add, image: UIImage(systemName: "plus")) { [weak self] _ in
             guard let self, let controller else { return }
             AccountAdding.connect(context: context, from: controller)
         }
-        connect.accessibilityIdentifier = "account-connect"
-        // Whether or not Happy Cloud is offered: the switch hides the way
-        // in, never the way out.
-        let cloudSignOut = UIDeferredMenuElement.uncached { completion in
-            MainActor.assumeIsolated { completion(Self.cloudSignOut()) }
-        }
+        add.accessibilityIdentifier = "account-add"
         return [
             UIMenu(options: .displayInline, children: choices),
-            UIMenu(options: .displayInline, children: [connect, cloudSignOut]),
+            UIMenu(options: .displayInline, children: [add]),
         ]
-    }
-
-    /// "Sign Out of Happy Cloud", only while the account's session is held.
-    /// It ends the session (revoked at the API), and the servers stay.
-    static func cloudSignOut() -> [UIMenuElement] {
-        guard CloudScreens.account?.isLive() == true else { return [] }
-        let signOut = UIAction(title: Strings.HappyCloud.signOut, image: UIImage(systemName: "rectangle.portrait.and.arrow.right")) { _ in
-            CloudScreens.account = nil
-        }
-        signOut.accessibilityIdentifier = "account-cloud-sign-out"
-        return [signOut]
     }
 
     /// UIKit's compact menu reserves a fixed lane for the check and picture.
@@ -284,7 +298,9 @@ final class AccountSwitcher: NSObject {
             defer { switching = false }
             do {
                 // The coordinator puts the other account's home in place.
+                let switched = Analytics.shared.accountSwitch()
                 try await context.account.switchAccount(to: account.id)
+                switched()
             } catch {
                 guard let controller else { return }
                 Alerts.show(Strings.Common.error, Strings.AccountSwitcher.switchFailed, on: controller)
@@ -319,6 +335,24 @@ final class AccountSwitcherButton: UIButton {
     private(set) var status: String?
     /// The words last shown, kept while they fade away.
     private var lastStatus: String?
+
+    /// Its own glass capsule round it, as the bar's title: the bar's
+    /// buttons' glass, 4 out on every side, as the bar draws round an item.
+    var ownsGlass = false {
+        didSet {
+            guard ownsGlass != oldValue else { return }
+            glass?.removeFromSuperview()
+            glass = nil
+            if ownsGlass {
+                let capsule = GlassCapsuleView(tinted: false)
+                capsule.isUserInteractionEnabled = false
+                insertSubview(capsule, at: 0)
+                glass = capsule
+            }
+            setNeedsLayout()
+        }
+    }
+    private var glass: GlassCapsuleView?
 
     var maximumWidth: CGFloat = .greatestFiniteMagnitude {
         didSet {
@@ -382,6 +416,8 @@ final class AccountSwitcherButton: UIButton {
     override func layoutSubviews() {
         super.layoutSubviews()
         let layout = measured(maxWidth: bounds.width)
+        let outset = AccountSwitcherLayout.Metrics.barGlassOutset
+        glass?.frame = bounds.insetBy(dx: -outset, dy: -outset)
         pictureView.setLayoutFrame(layout.picture)
         // The lanes are the button's bounds, placed by bounds and centre so
         // a slide's transform leaves their frames alone.

@@ -55,4 +55,9 @@
     <string name="settings_analytics_not_saved">分析暫時已關閉，但無法儲存此設定。下次啟動 Happy 時將重新開啟。</string>
     <string name="settings_analytics_not_turned_on">無法開啟分析。請稍後再試。</string>
     <string name="settings_developer_mode_footer">開發者模式已開啟。連續點按「版本」十次即可關閉。</string>
+    <string name="settings_privacy_analytics_what">Happy 會將產品分析資料傳送到 PostHog，以了解大家使用哪些功能、在引導設定的哪一步流失，以及應用程式在哪裡出錯：包括引導步驟、登入、傳送的訊息（不含內容）、建立的任務和開啟的畫面等操作，以及應用程式、作業系統和裝置類型。</string>
+    <string name="settings_privacy_analytics_ids">每次安裝都有一個隨機 ID，事件也會帶上你正在使用的帳號的 ID。Happy Cloud：你的伺服器 ID 和使用者 ID 的雜湊，Happy 可以將其與你的 Happy Cloud 帳號對應，並據此連結你在桌面版和手機上於該帳號中的活動；伺服器 ID 的另一個雜湊，用於依伺服器歸類事件和計算人數；以及你在該伺服器上的角色（擁有者或成員）。Happy 中繼帳號：由其密鑰衍生的 ID，Happy 無法將其與你的帳號對應。你自己的電腦：其代理程式 ID 的雜湊，以及用於依電腦歸類事件的另一個雜湊。自行架設的團隊伺服器：不傳送任何帳號或伺服器 ID。在 Happy Cloud 伺服器上儲存個人資料之前，事件使用安裝 ID 而非帳號雜湊，但仍會傳送伺服器雜湊；尚不屬於任何伺服器的 Happy Cloud 事件（例如登入）帶有安裝 ID，不帶伺服器雜湊；在 Happy Agent 版本過舊、無法回報 ID 的電腦上，事件使用安裝 ID，不帶雜湊。由於安裝 ID 保持不變，PostHog 可以看出同一台裝置上使用了哪些帳號。</string>
+    <string name="settings_privacy_analytics_never">絕不傳送：訊息內容、提示詞、程式碼、檔案名稱或路徑、姓名、電子郵件，以及專案、機器人或帳號的名稱。不會用你的 IP 位址來定位（PostHog 會收到每個請求的 IP）。關閉分析後會立即停止傳送，並刪除安裝 ID。Happy Agent（在你的電腦上執行代理程式的程式）不會傳送任何分析資料。</string>
+    <string name="settings_privacy_analytics_device">此開關屬於這支手機：關閉後，無論其帳號如何設定，這支手機都不會傳送任何內容。</string>
+    <string name="settings_account_analytics_scope">此開關屬於這個 Happy 帳號，適用於登入該帳號的每台裝置：關閉後，這些裝置都不會傳送分析資料。每支手機在 設定 › 隱私 中還有自己的開關。</string>
 </resources>

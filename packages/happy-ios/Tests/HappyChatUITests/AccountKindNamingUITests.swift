@@ -39,7 +39,7 @@ final class AccountKindNamingUITests: XCTestCase {
     func testTheSwitcherAndAddingNameBothKinds() {
         let app = launch()
         app.buttons["account-switcher"].tap()
-        XCTAssertTrue(app.buttons["Connect"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["account-add"].waitForExistence(timeout: 5))
         // The rows look alike; VoiceOver hears each one's kind.
         XCTAssertTrue(app.buttons["Studio Mac, Happy Agent"].exists, "the agent connection's kind isn't spoken")
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Happy CLI' OR label == 'Happy CLI'")).count, 2, "the two Happy CLI accounts")
@@ -47,8 +47,8 @@ final class AccountKindNamingUITests: XCTestCase {
         sleep(1)
         keep("kinds-switcher")
 
-        // Connect, Self Hosted: the scanner, whose ⋯ names what only Happy CLI has.
-        app.buttons["Connect"].tap()
+        // Add, Self Hosted: the scanner, whose ⋯ names what only Happy CLI has.
+        app.buttons["account-add"].tap()
         let local = app.descendants(matching: .any)["start-toggle-self-hosted"]
         XCTAssertTrue(local.waitForExistence(timeout: 5))
         // The screen is all the way up before its toggle takes a tap.

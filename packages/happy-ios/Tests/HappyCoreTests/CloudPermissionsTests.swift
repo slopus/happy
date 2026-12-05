@@ -51,12 +51,15 @@ final class CloudPermissionsTests: XCTestCase {
         XCTAssertFalse(RoleGate.cloud(nil).allowsSending(toChiefOfStaff: false))
     }
 
-    func testOnlyBotsManageWritesToTheChiefOfStaff() {
+    /// Each person writes to their own Chief of Staff with `content.write`;
+    /// asking it for an admin's work takes `bots.manage` too.
+    func testOnlyBotsManageAsksTheChiefOfStaffForAdminWork() {
         let viewer = RoleGate.cloud(Permissions(granted: []))
         let member = RoleGate.cloud(Permissions(teams: ["members"], granted: ["content.write", "projects.manage"]))
         let owner = RoleGate.cloud(Permissions(owner: true, teams: ["members", "owners"], granted: ["content.write", "projects.manage", "bots.manage"]))
         XCTAssertFalse(viewer.allowsSending(toChiefOfStaff: false))
         XCTAssertTrue(member.allowsSending(toChiefOfStaff: false))
+        XCTAssertTrue(member.allows(.contentWrite), "a member writes to their own Chief of Staff")
         XCTAssertFalse(member.allowsSending(toChiefOfStaff: true))
         XCTAssertTrue(owner.allowsSending(toChiefOfStaff: true))
     }

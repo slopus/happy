@@ -74,6 +74,29 @@ internal class SeenErrors {
 }
 
 /**
+ * `screen_viewed`'s rule: one arrival per screen value every
+ * [WINDOW_MILLIS], so a screen left and come back to at once is one view.
+ * The app tells arrivals only (never a re-render or a return from the
+ * background); this drops the quick repeats. In memory only.
+ */
+internal class ScreenRepeats {
+    private val viewedAt = HashMap<Screen, Long>()
+
+    /** Whether [screen], arriving at [now], goes. The account switcher goes each time it opens. */
+    fun arrive(screen: Screen, now: Long): Boolean {
+        if (screen == Screen.AccountSwitcher) return true
+        val last = viewedAt[screen]
+        if (last != null && now - last < WINDOW_MILLIS) return false
+        viewedAt[screen] = now
+        return true
+    }
+
+    companion object {
+        const val WINDOW_MILLIS = 5_000L
+    }
+}
+
+/**
  * `agent_connection_lost`: one event per incident, sent when it ends, and only
  * when the link was down [MIN_MILLIS] or more while the app was in front.
  * An incident ends when the link is back (recovered), the app goes behind

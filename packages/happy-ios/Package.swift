@@ -57,6 +57,9 @@ let package = Package(
         // Happy Cloud's Continue with Google: Google's own sign-in, whose ID
         // token, bound to a nonce, the accounts service takes natively.
         .package(url: "https://github.com/google/GoogleSignIn-iOS.git", exact: "10.1.0"),
+        // Chat LaTeX: native TeX typesetting and bundled OpenType math fonts,
+        // without a web view, remotely loaded resources or a JS bridge.
+        .package(url: "https://github.com/erweixin/RaTeX.git", exact: "0.1.16"),
     ],
     targets: [
         .target(name: "HappyGuest", dependencies: [cryptoBackend]),
@@ -92,7 +95,7 @@ let package = Package(
             // HappyCore never imports it. Deleting this target and the
             // facade's call sites in HappyUI and HappyApp removes it all.
             name: "HappyAnalytics",
-            dependencies: ["HappyCore", "HappyWire", "HappyStore"]
+            dependencies: ["HappyCore", "HappyCrypto", "HappyWire", "HappyStore"]
         ),
         .target(
             // Foundation only, no UIKit: sizes in, frames out.
@@ -113,6 +116,7 @@ let package = Package(
                 .product(name: "UltraView", package: "ultraview", condition: .when(platforms: [.iOS])),
                 .product(name: "Lottie", package: "lottie-spm", condition: .when(platforms: [.iOS])),
                 .product(name: "GoogleSignIn", package: "GoogleSignIn-iOS", condition: .when(platforms: [.iOS])),
+                .product(name: "RaTeX", package: "RaTeX", condition: .when(platforms: [.iOS])),
             ],
             // Fonts and images live with the code that draws them, so
             // `Bundle.module` resolves the same way under xtool and Xcode.

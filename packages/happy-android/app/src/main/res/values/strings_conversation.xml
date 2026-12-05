@@ -71,10 +71,6 @@
     <string name="conversation_untitled">New Task</string>
     <string name="conversation_permission_auto">Auto</string>
     <string name="conversation_permission_auto_description">Works in its folder; anything beyond is reviewed first.</string>
-    <string name="conversation_permission_workspace_write">Workspace write</string>
-    <string name="conversation_permission_workspace_write_description">Reads anywhere, writes only in its folder.</string>
-    <string name="conversation_permission_read_only">Read only</string>
-    <string name="conversation_permission_read_only_description">Reads and answers, changes nothing.</string>
     <string name="conversation_permission_full_access">Full access</string>
     <string name="conversation_permission_full_access_description">Runs anything on this computer without asking.</string>
     <string name="conversation_media_reading">Opening…</string>

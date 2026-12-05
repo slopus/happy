@@ -174,6 +174,9 @@ class AgentSessions(
         synchronized(sessions) { sessions.values.toList() }.forEach { it.backgrounded() }
     }
 
+    /** [connectionId]'s session if one is running, never starting one. */
+    fun running(connectionId: String): AgentSession? = synchronized(sessions) { sessions[connectionId] }
+
     /** The session for [connectionId]; null when no such connection is on the phone, or its team server's session ended. */
     fun session(connectionId: String): AgentSession? {
         if (connections.accounts.value.none { it.id == connectionId && !it.sessionEnded }) return null

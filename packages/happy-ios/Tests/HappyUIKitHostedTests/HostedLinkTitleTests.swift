@@ -107,9 +107,12 @@ final class HostedLinkTitleTests: XCTestCase {
     }
 
     /// Everything in the header that must hold still, in the window.
+    /// The bar, where the switcher stands (an item's origin; a centred
+    /// title's centre to the point and top, as it grows about its middle), its
+    /// picture (a title's in it) and the items.
     private struct Header: Equatable {
         var bar: CGRect
-        var switcherOrigin: CGPoint
+        var switcherPlace: CGPoint
         var picture: CGRect
         var items: [CGRect]
     }
@@ -132,10 +135,12 @@ final class HostedLinkTitleTests: XCTestCase {
             func r(_ value: CGFloat) -> CGFloat { (value * 1_000).rounded() / 1_000 }
             return CGRect(x: r(rect.minX), y: r(rect.minY), width: r(rect.width), height: r(rect.height))
         }
+        let frame = r(switcher.convert(switcher.bounds, to: window))
+        let centred = navigation.topViewController?.navigationItem.titleView === switcher
         return Header(
             bar: r(bar.convert(bar.bounds, to: window)),
-            switcherOrigin: r(switcher.convert(switcher.bounds, to: window)).origin,
-            picture: r(picture.convert(picture.bounds, to: window)),
+            switcherPlace: centred ? CGPoint(x: frame.midX.rounded(), y: frame.minY) : frame.origin,
+            picture: r(centred ? picture.frame : picture.convert(picture.bounds, to: window)),
             items: found.map(r)
         )
     }
@@ -175,8 +180,9 @@ final class HostedLinkTitleTests: XCTestCase {
             let rising = (status?.transform.m42 ?? 0) as CGFloat
             let lifting = (title?.transform.m42 ?? 0) as CGFloat
             // The bar's glass is round the switcher's container in the bar,
-            // which the bar lays out in the same animation.
-            let glass = try XCTUnwrap(switcher.superview, "the switcher isn't in the bar")
+            // which the bar lays out in the same animation; a title's is
+            // its own, laid out with it.
+            let glass = try XCTUnwrap(switcher.subviews.first { $0 is GlassCapsuleView } ?? switcher.superview, "the switcher isn't in the bar")
             let glassWidth = glass.layer.presentation()?.bounds.width ?? -1
             lines.append("\(name) +\(ms)ms: title opacity \(titleOpacity) dy \(lifting), status opacity \(statusOpacity) dy \(rising), glass width \(glassWidth) on its way to \(glass.bounds.width)")
             XCTAssertEqual(try header(navigation, switcher, items: items), resting, "\(name) +\(ms)ms: the header moved")
@@ -234,7 +240,7 @@ final class HostedLinkTitleTests: XCTestCase {
         session.receive(status: .connected)
         session.receive(home: snapshot)
         content.applyConnection(snapshot)
-        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItems?.last?.customView as? AccountSwitcherButton)
+        let switcher = try XCTUnwrap(home.navigationItem.accountSwitcher)
         try await until("live: the name") { home.headerState == .online && self.shows(switcher) == nil }
         try await Task.sleep(for: .milliseconds(700))
         // Settings, or on an iPhone, whose Settings is the drawer's, none.
@@ -404,7 +410,7 @@ final class HostedLinkTitleTests: XCTestCase {
         XCTAssertEqual(link.status, .connecting)
         link.receive(status: .connected)
         link.receive(catchingUp: false)
-        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItems?.last?.customView as? AccountSwitcherButton)
+        let switcher = try XCTUnwrap(home.navigationItem.accountSwitcher)
         try await until("live: the name", 3) { home.headerState == .online && self.shows(switcher) == nil && switcher.titleLaneView.alpha == 1 }
         try await Task.sleep(for: .milliseconds(400))
         // Beside the sidebar (a tablet) home has no items at the right.
@@ -527,7 +533,7 @@ final class HostedLinkTitleTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(300))
         link.receive(status: .connected)
         link.receive(catchingUp: false)
-        let switcher = try XCTUnwrap(home.navigationItem.leftBarButtonItems?.last?.customView as? AccountSwitcherButton)
+        let switcher = try XCTUnwrap(home.navigationItem.accountSwitcher)
         try await until("live: the name", 3) { home.headerState == .online && self.idle(switcher) }
         try await Task.sleep(for: .milliseconds(500))
         let resting = try header(bar, switcher, items: [])

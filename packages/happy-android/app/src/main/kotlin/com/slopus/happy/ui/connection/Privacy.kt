@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
@@ -16,10 +17,12 @@ import com.slopus.happy.ui.components.Alert
 import com.slopus.happy.ui.components.AlertButton
 import com.slopus.happy.ui.components.HappyAlert
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.browser.rememberLinkMenu
 import com.slopus.happy.ui.page
 import com.slopus.happy.ui.settings.SettingsCard
 import com.slopus.happy.ui.settings.SettingsEntry
 import com.slopus.happy.ui.settings.SettingsSection
+import com.slopus.happy.ui.settings.SettingsSpec
 import com.slopus.happy.ui.settings.SettingsTile
 import com.slopus.happy.ui.settings.SettingsTiles
 import kotlinx.coroutines.launch
@@ -32,6 +35,7 @@ object PrivacyTags {
     const val ROW = "settings.privacy"
     const val ANALYTICS = "privacy.analytics"
     const val ANALYTICS_SWITCH = "privacy.analytics.switch"
+    const val POLICY = "privacy.policy"
 }
 
 internal fun NavGraphBuilder.privacyRoutes(graph: AppGraph, nav: NavHostController) {
@@ -83,9 +87,12 @@ private fun PrivacyPage(graph: AppGraph, nav: NavHostController) {
 /**
  * Privacy: this phone's Analytics switch. Off, nothing is shared from this
  * phone whatever its accounts say, and what waited to be sent is deleted.
+ * Under it, that it is this phone's, what is sent, in PRIVACY.md's words
+ * (what, the IDs, what never is), and the privacy policy.
  */
 @Composable
 fun PrivacyScreen(analytics: Boolean, onAnalytics: (Boolean) -> Unit, onBack: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
     AgentPage(stringResource(R.string.settings_account_privacy), onBack) {
         SettingsCard(SettingsSection(
             listOf(SettingsEntry(
@@ -97,7 +104,21 @@ fun PrivacyScreen(analytics: Boolean, onAnalytics: (Boolean) -> Unit, onBack: ()
                 toggleTag = PrivacyTags.ANALYTICS_SWITCH,
                 chevron = false,
             )),
-            footer = stringResource(R.string.settings_account_privacy_description),
+            footer = listOf(
+                stringResource(R.string.settings_privacy_analytics_device),
+                stringResource(R.string.settings_privacy_analytics_what),
+                stringResource(R.string.settings_privacy_analytics_ids),
+                stringResource(R.string.settings_privacy_analytics_never),
+            ).joinToString("\n\n"),
+        ))
+        SettingsCard(SettingsSection(
+            listOf(SettingsEntry(
+                id = PrivacyTags.POLICY,
+                title = stringResource(R.string.settings_privacy_policy),
+                icon = { SettingsTile(Ionicon.ShieldCheckmarkOutline, SettingsTiles.blue) },
+                onClick = { uriHandler.openUri(SettingsSpec.PRIVACY_URL) },
+                onLongClick = rememberLinkMenu(SettingsSpec.PRIVACY_URL),
+            )),
         ))
     }
 }

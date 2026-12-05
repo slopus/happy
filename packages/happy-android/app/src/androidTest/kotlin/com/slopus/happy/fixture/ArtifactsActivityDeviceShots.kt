@@ -5,11 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.core.view.WindowCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -22,17 +20,13 @@ import com.slopus.happy.feed.FeedLibrary
 import com.slopus.happy.feed.FeedLookups
 import com.slopus.happy.feed.FeedRows
 import com.slopus.happy.feed.FeedSubject
-import com.slopus.happy.feed.FeedView
 import com.slopus.happy.todos.TodoItem
 import com.slopus.happy.todos.TodoListState
 import com.slopus.happy.ui.artifacts.PlaceScaffold
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.connection.BarIconButton
 import com.slopus.happy.ui.feed.FeedActions
-import com.slopus.happy.ui.feed.FeedFollowingState
 import com.slopus.happy.ui.feed.FeedScreen
-import com.slopus.happy.ui.feed.FeedTab
-import com.slopus.happy.ui.feed.FeedTags
 import com.slopus.happy.ui.layout.ProvideWindowLayout
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.ThemePreference
@@ -92,17 +86,17 @@ class ArtifactsActivityDeviceShots {
         ),
     )
 
-    private fun item(id: String, subject: FeedSubject, hoursAgo: Int, open: Boolean, view: FeedView, created: Boolean = false, updates: Int = 0, actors: List<FeedActor> = emptyList(), latest: FeedLatest? = null) =
-        FeedItem(id, "1", "c$id", subject, created, updates, actors, actors.size, latest, firstAt = now - hoursAgo * hour, lastAt = now - hoursAgo * hour, seenAt = if (open) null else now, view = view)
+    private fun item(id: String, subject: FeedSubject, hoursAgo: Int, open: Boolean, created: Boolean = false, updates: Int = 0, actors: List<FeedActor> = emptyList(), latest: FeedLatest? = null) =
+        FeedItem(id, "1", "c$id", subject, created, updates, actors, actors.size, latest, firstAt = now - hoursAgo * hour, lastAt = now - hoursAgo * hour, seenAt = if (open) null else now)
 
     private val mine = listOf(
-        item("9", FeedSubject.artifact("l1"), 1, open = true, view = FeedView.Main, updates = 2, actors = listOf(FeedActor(userId = "me")), latest = FeedLatest("todo.created", todoId = "g3")),
-        item("8", FeedSubject("task", "t1"), 2, open = true, view = FeedView.Main, created = true, updates = 4, actors = listOf(FeedActor(agentId = "agent-t1"))),
-        item("7", FeedSubject.artifact("d1"), 27, open = false, view = FeedView.Main, updates = 1, actors = listOf(FeedActor(userId = "me"))),
+        item("9", FeedSubject.artifact("l1"), 1, open = true, updates = 2, actors = listOf(FeedActor(userId = "me")), latest = FeedLatest("todo.created", todoId = "g3")),
+        item("8", FeedSubject("task", "t1"), 2, open = true, created = true, updates = 4, actors = listOf(FeedActor(agentId = "agent-t1"))),
+        item("7", FeedSubject.artifact("d1"), 27, open = false, updates = 1, actors = listOf(FeedActor(userId = "me"))),
     )
     private val theirs = listOf(
-        item("6", FeedSubject("task", "t2"), 1, open = true, view = FeedView.Team, created = true, updates = 3, actors = listOf(FeedActor(userId = "u2"))),
-        item("5", FeedSubject("task", "t3"), 3, open = true, view = FeedView.Team, created = true, actors = listOf(FeedActor(userId = "u3"))),
+        item("6", FeedSubject("task", "t2"), 1, open = true, created = true, updates = 3, actors = listOf(FeedActor(userId = "u2"))),
+        item("5", FeedSubject("task", "t3"), 3, open = true, created = true, actors = listOf(FeedActor(userId = "u3"))),
     )
     private val found = FeedLookups.Found(
         artifacts = mapOf(
@@ -112,8 +106,7 @@ class ArtifactsActivityDeviceShots {
         todos = mapOf(FeedLookups.todoKey("l1", "g3") to "Sourdough"),
     )
 
-    private val main = FeedLibrary.State(available = true, items = mine, unread = 2, teamUnread = 2, loaded = true)
-    private val team = main.copy(items = theirs, view = FeedView.Team)
+    private val all = FeedLibrary.State(available = true, items = mine + theirs, unread = 2, loaded = true, highlights = true, fresh = setOf("9", "8", "6", "5"))
 
     @Test fun light() = walk(dark = false)
 
@@ -129,14 +122,14 @@ class ArtifactsActivityDeviceShots {
         rule.setContent {
             HappyTheme(if (dark) ThemePreference.Dark else ThemePreference.Light) {
                 ProvideWindowLayout {
-                    var state by remember { mutableStateOf(main) }
+                    val state = all
                     when (page) {
                         "todo" -> PlaceScaffold("Groceries", {}, tag = "todo.screen", actions = {
                             BarIconButton(Ionicon.EllipsisVertical, "More", {})
                         }) { TodoListContent(groceries, noop) }
                         else -> FeedScreen(
-                            state, FeedRows.make(state.items, state::isUnread, catalog, found, "me"), catalog, FeedFollowingState(),
-                            FeedActions(onBack = {}, onView = { state = if (it == FeedView.Team) team else main }),
+                            state, FeedRows.make(state.items.sortedWith(FeedItem.newestFirst), state::isUnread, catalog, found, "me"), catalog,
+                            FeedActions(onBack = {}),
                         )
                     }
                 }
@@ -144,9 +137,7 @@ class ArtifactsActivityDeviceShots {
         }
         capture("todo-list-artifact-$theme")
         page = "activity"
-        capture("activity-main-$theme")
-        rule.onNodeWithTag(FeedTags.tab(FeedTab.Team)).performClick()
-        capture("activity-team-$theme")
+        capture("activity-all-$theme")
     }
 
     private fun capture(name: String) {

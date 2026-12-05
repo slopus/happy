@@ -126,7 +126,7 @@ final class HostedComposeTargetTests: XCTestCase {
             ]),
             "operatingModes": .array([
                 .object(["code": .string("auto"), "value": .string("Auto")]),
-                .object(["code": .string("read_only"), "value": .string("Read only")]),
+                .object(["code": .string("full_access"), "value": .string("Full access")]),
             ]),
         ]
         if let displayName { fields["displayName"] = .string(displayName) }

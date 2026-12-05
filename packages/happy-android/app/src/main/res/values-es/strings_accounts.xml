@@ -15,5 +15,5 @@
     <string name="account_unlock_failed_remove_title">¿Eliminar esta cuenta de este teléfono?</string>
     <string name="account_unlock_failed_remove_message">El inicio de sesión guardado se borrará de este teléfono. Puedes restaurar la cuenta más tarde con su clave secreta.</string>
     <string name="account_unlock_failed_remove_confirm">Eliminar</string>
-    <string name="account_menu_connect">Conectar</string>
+    <string name="account_menu_add">Añadir</string>
 </resources>

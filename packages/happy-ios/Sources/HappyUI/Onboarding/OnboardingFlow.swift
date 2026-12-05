@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -18,9 +19,9 @@ import UIKit
 /// leaves the server instead, for what was open before it was joined, else
 /// another server here, else where the app starts. Once nothing is left onboarding
 /// is completed (`completeOnboarding`) and, for someone who walked the
-/// steps here or just joined the server on this phone, their own Joy's
-/// conversation opens; for whoever created the server here, the Chief of
-/// Staff's, where they may talk to it (desktop's landing).
+/// steps here or just joined the server on this phone, the conversation the
+/// server lands them in opens: their own Chief of Staff, which greets them;
+/// where it names none, home (desktop's landing).
 ///
 /// Onboarding as the server last answered it on this phone
 /// (`OnboardingCache`, read before a join opens the server) decides from
@@ -48,7 +49,7 @@ final class OnboardingFlow {
     private var finishing = false
     /// Completed once with nothing to show (the steps a phone passes over).
     private var completedQuietly = false
-    /// Waiting to open Your Joy or the Chief of Staff (`land`).
+    /// Waiting to open the Chief of Staff (`land`).
     private var landing = false
     /// Over home until the flow is presented over it, on its first
     /// appearance only.
@@ -63,12 +64,13 @@ final class OnboardingFlow {
     static var profiled: Set<String> = []
 
     /// Servers, by address, joined on this phone (new to it) and not yet
-    /// landed in: every joiner, member or admin, ends in their Your Joy,
-    /// whether there were steps to walk or not.
+    /// landed in: every joiner ends where the server lands them, whether
+    /// there were steps to walk or not.
     static var joined: Set<String> = []
 
     /// Servers, by address, created on this phone and not yet landed in:
-    /// their creator lands in the Chief of Staff. Kept across launches, as
+    /// their creator lands in the Chief of Staff, where the server didn't
+    /// say (its answer to completing was lost). Kept across launches, as
     /// desktop keeps `happy.cloud.created.v1` (Cloud doesn't say who
     /// created a server).
     static var created: Set<String> {
@@ -107,7 +109,7 @@ final class OnboardingFlow {
 
     /// Home is about to show: one whose flow will show a step (as
     /// onboarding stands, cached or read), or that was just joined here
-    /// (it lands in Your Joy), is covered first, in the same frame, by the
+    /// (it may land in the Chief of Staff), is covered first, in the same frame, by the
     /// gradient the flow opens on, over the window's other views (home's
     /// toolbar too), until the flow is presented over it when home has
     /// appeared, or the landing is pushed under it; given up within a
@@ -155,6 +157,7 @@ final class OnboardingFlow {
 
     private func follow(_ onboarding: Onboarding?) {
         guard let onboarding, !finishing else { return }
+        Analytics.shared.onboardingRead(onboarding, connection: id)
         givePicture(onboarding)
         let plan = plan(onboarding)
         guard let gate = plan.current, let stance = plan.stance else {
@@ -167,9 +170,11 @@ final class OnboardingFlow {
             guard !later || plan.blocked, let home, home.view.window != nil, home.presentedViewController == nil else { return }
             pinned = gate.id
             present(first: dressed(screen(for: plan, onboarding: onboarding), plan: plan), shown: next, over: home)
+            Analytics.shared.gateShown(gate, stance: stance, connection: id)
         } else if next.gate != shown?.gate || next.stance != shown?.stance {
             pinned = gate.id
             replace(with: dressed(screen(for: plan, onboarding: onboarding), plan: plan), shown: next)
+            Analytics.shared.gateShown(gate, stance: stance, connection: id)
         } else if let top = navigation?.viewControllers.first {
             if let screen = top as? OnboardingNoticeViewController, stance != .act { screen.show(notice(for: gate, plan: plan)) }
             if next.done != shown?.done, next.done, let step = top as? any OnboardingStepScreen { step.showDone { [weak self] in self?.leave(gate.id) } }
@@ -377,6 +382,7 @@ final class OnboardingFlow {
             if let current = session.onboarding?.gate(gate.id), current.status == .done || current.status == .skipped { return leave(gate.id) }
             do {
                 session.took(try await session.client.skipOnboardingGate(gate.id))
+                Analytics.shared.gateSkipped(gate, connection: id)
                 leave(gate.id)
             } catch {
                 screen.say(Strings.CloudOnboarding.couldntSkip)
@@ -425,8 +431,7 @@ final class OnboardingFlow {
     // MARK: The finish
 
     /// Nothing is left: onboarding is completed, the flow goes, and someone
-    /// who walked the steps here lands in their own Joy, or its creator in
-    /// the Chief of Staff.
+    /// who walked the steps here lands where the server says.
     private func finish(_ plan: OnboardingPlan) {
         finishing = true
         // A join stays in `joined` until it lands (`land`), so a home
@@ -438,11 +443,11 @@ final class OnboardingFlow {
         }
         let session = session
         Task { @MainActor [weak self] in
-            await Self.complete(session, legacy: plan.legacy)
+            let landed = await Self.complete(session, legacy: plan.legacy)
             guard let self else { return }
             // Their conversation goes in under the flow, or the cover, first:
             // either goes off over it, never over home.
-            if walked { await land() }
+            if walked { await land(landed) }
             uncover(animated: true)
             close { [weak self] in self?.finishing = false }
         }
@@ -482,43 +487,50 @@ final class OnboardingFlow {
         Task { await Self.complete(session, legacy: false) }
     }
 
-    /// `POST /v0/onboarding/complete`, then read again. Refused while a gate
+    /// `POST /v0/onboarding/complete`, then read again; answers the
+    /// conversation the server lands the person in. Refused while a gate
     /// a phone passes over is required (a computer, payment): that one is
     /// done on a computer, and the person isn't held here for it.
-    private static func complete(_ session: Session, legacy: Bool) async {
-        if !legacy { try? await session.client.completeOnboarding() }
+    @discardableResult
+    private static func complete(_ session: Session, legacy: Bool) async -> String? {
+        var landing: String?
+        if !legacy {
+            do {
+                landing = try await session.client.completeOnboarding()
+                Analytics.shared.onboardingCompleted(connection: session.accountID, landing: landing)
+            } catch {}
+        }
         _ = try? await session.readOnboarding()
+        return landing
     }
 
-    /// Where the walk ends: the Chief of Staff's conversation for whoever
-    /// created the server here, where they may talk to it; else Your Joy's.
-    /// Pushed over home once the bots say which it is (they may still be
-    /// arriving on a server just joined) and home is on top: at once under
-    /// this flow or the cover, else after a screen presented over home goes;
-    /// given up ten seconds on, or once something else is pushed over home.
-    private func land() async {
+    /// Where the walk ends: `landed`, the conversation the server lands
+    /// the person in (their own Chief of Staff), else, where it didn't
+    /// say, the Chief of Staff's for whoever created the server here, where
+    /// they may talk to it; else home. Pushed over home once home is on top:
+    /// at once under this flow or the cover, else after a screen presented
+    /// over home goes; given up once something else is pushed over home.
+    private func land(_ landed: String?) async {
         guard !landing else { return }
         landing = true
         let session = session, server = server, flow = navigation
-        let chief = server.flatMap { Self.created.contains($0) ? session.onboarding?.chiefOfStaff : nil }
+        let chief = landed ?? server.flatMap { Self.created.contains($0) ? session.onboarding?.chiefOfStaff : nil }
             .flatMap { $0.canTalk ? $0.agentId : nil }
-        var waited = 0
-        for _ in 0..<1200 where waited < 20 {
-            // A home rebuilt has its own flow, which lands instead.
-            guard let home else { return }
-            let over = home.presentedViewController
-            if over == nil || over === flow, let navigation = home.navigationController {
-                guard navigation.topViewController === home else { break }
-                if let agentId = chief ?? session.snapshot.joyAgentId {
+        if let agentId = chief {
+            for _ in 0..<1200 {
+                // A home rebuilt has its own flow, which lands instead.
+                guard let home else { return }
+                let over = home.presentedViewController
+                if over == nil || over === flow, let navigation = home.navigationController {
+                    guard navigation.topViewController === home else { break }
                     let row = session.snapshot.allRows.first { $0.agentId == agentId } ?? session.home.allRows.first { $0.agentId == agentId }
                     session.warm.tap(agentId)
-                    navigation.pushViewController(ChatViewController(session: session, agentId: agentId, title: row?.label ?? (agentId == chief ? Strings.CloudOnboarding.chiefOfStaff : Strings.CloudOnboarding.joy),
+                    navigation.pushViewController(ChatViewController(session: session, agentId: agentId, title: row?.label ?? Strings.CloudOnboarding.chiefOfStaff,
                                                                      spaceId: row?.spaceId, intro: nil), animated: over == nil && cover == nil)
                     break
                 }
-                waited += 1
+                try? await Task.sleep(for: .milliseconds(500))
             }
-            try? await Task.sleep(for: .milliseconds(500))
         }
         if let server {
             Self.joined.remove(server)

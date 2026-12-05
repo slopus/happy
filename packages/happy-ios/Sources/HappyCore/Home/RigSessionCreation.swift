@@ -71,8 +71,9 @@ public struct RigSessionCreation: Equatable, Sendable {
             )
         }
 
+        // An older computer still lists the retired modes: they are not offered.
         let published: [Mode] = (metadata["operatingModes"]?.arrayValue ?? []).compactMap { mode in
-            guard mode.objectValue != nil, let key = Self.nonEmpty(mode["code"]) else { return nil }
+            guard mode.objectValue != nil, let key = Self.nonEmpty(mode["code"]), !HappyAgentPermission.isRetired(key) else { return nil }
             return Mode(
                 key: key,
                 name: Self.nonEmpty(mode["value"]) ?? key,
@@ -92,7 +93,7 @@ public struct RigSessionCreation: Equatable, Sendable {
         }
         // The harness's own first mode, not the display-sorted one: a sort
         // that ranks Full access above Default must not decide the fallback.
-        let publishedPermission = Self.nonEmpty(defaults?["permissionMode"])
+        let publishedPermission = HappyAgentPermission.normalized(Self.nonEmpty(defaults?["permissionMode"]))
         let defaultPermissionMode = publishedPermission.flatMap { key in modes.contains { $0.key == key } ? key : nil }
             ?? published.first?.key
 
@@ -205,7 +206,7 @@ public struct RigSpawnConfiguration: Equatable, Sendable {
         guard !clientRequestId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Failure.missingRequestId }
         let key = modelKey ?? creation.defaultModelKey
         guard let model = creation.models.first(where: { $0.key == key }) else { throw Failure.modelUnavailable }
-        guard let permission = permissionMode ?? creation.defaultPermissionMode,
+        guard let permission = HappyAgentPermission.normalized(permissionMode) ?? creation.defaultPermissionMode,
               creation.permissionModes.contains(where: { $0.key == permission }) else { throw Failure.permissionUnavailable }
         guard let effort = effort ?? creation.defaultEffort(forModel: model.key),
               model.thinkingLevels.contains(effort) else { throw Failure.effortUnavailable }

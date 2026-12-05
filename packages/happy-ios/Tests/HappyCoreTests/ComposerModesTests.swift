@@ -48,8 +48,6 @@ private let rigFixture = json("""
   "currentOperatingModeCode": "auto",
   "operatingModes": [
     { "code": "auto", "value": "Auto", "description": "Uses the workspace sandbox and asks before actions that need full access.", "kind": "safe-yolo" },
-    { "code": "workspace_write", "value": "Workspace write", "description": "Allows workspace changes while blocking shell network and outside writes.", "kind": "default" },
-    { "code": "read_only", "value": "Read only", "description": "Allows inspection without workspace changes or shell network access.", "kind": "read-only" },
     { "code": "full_access", "value": "Full access", "description": "Removes Rig filesystem, shell, and network restrictions.", "kind": "yolo" }
   ],
   "reasoning": { "current": "high", "levels": ["low", "medium", "high"] },
@@ -375,10 +373,30 @@ final class ModelModeOptionsTests: XCTestCase {
         let modes = Options.availablePermissionModes(flavor: "codex", metadata: rigFixture)
         XCTAssertEqual(modes.map { [$0.key, $0.name, $0.semanticKind] }, [
             ["auto", "Auto", "safe-yolo"],
-            ["workspace_write", "Workspace write", "default"],
-            ["read_only", "Read only", "read-only"],
             ["full_access", "Full access", "yolo"],
         ])
+    }
+
+    /// An older computer still lists Read only and Workspace write and may be
+    /// on one: neither is offered, and it reads as Auto.
+    func testARigSessionsRetiredPermissionModesAreNotOfferedAndReadAsAuto() {
+        let older = merging(rigFixture, [
+            "operatingModes": json(#"""
+            [
+              { "code": "auto", "value": "Auto", "kind": "safe-yolo" },
+              { "code": "workspace_write", "value": "Workspace write", "kind": "default" },
+              { "code": "read_only", "value": "Read only", "kind": "read-only" },
+              { "code": "full_access", "value": "Full access", "kind": "yolo" }
+            ]
+            """#),
+            "currentOperatingModeCode": .string("read_only"),
+            "permissionMode": .string("read_only"),
+        ])
+        XCTAssertEqual(Options.availablePermissionModes(flavor: "codex", metadata: older).map(\.key), ["auto", "full_access"])
+        XCTAssertEqual(ComposerModes(metadata: older, picks: ComposerPicks(), agentDefaultOverrides: [:]).permissionMode?.key, "auto")
+        let picked = ComposerModes(metadata: older, picks: ComposerPicks(permissionMode: "workspace_write"), agentDefaultOverrides: [:])
+        XCTAssertEqual(picked.permissionMode?.key, "auto")
+        XCTAssertEqual(picked.availableModes.map(\.key), ["auto", "full_access"])
     }
 
     func testAnUnlistedRigPermissionLeadsDisabled() {
@@ -389,7 +407,7 @@ final class ModelModeOptionsTests: XCTestCase {
             description: "Unavailable in the current Happy mode catalog",
             isDisabled: true
         ))
-        XCTAssertEqual(modes.count, 5)
+        XCTAssertEqual(modes.map(\.key), ["bespoke", "auto", "full_access"])
     }
 
     func testAstraLeadsTheHappyAgentPicker() {
@@ -667,7 +685,7 @@ final class RigCatalogTests: XCTestCase {
     }
 
     func testTheComposerReadsDraftThenLastModeThenTheDisplayFields() {
-        let lastMode = json(#"{ "providerId": "claude", "modelId": "shared-model", "effort": "low", "serviceTier": null, "permissionMode": "read_only" }"#)
+        let lastMode = json(#"{ "providerId": "claude", "modelId": "shared-model", "effort": "low", "serviceTier": null, "permissionMode": "auto" }"#)
         let draft = json(#"{ "providerId": "codex", "modelId": "shared-model", "effort": "medium", "serviceTier": "fast", "permissionMode": "full_access", "text": "  keep  " }"#)
 
         let fromDraft = merging(rigFixture, ["draft": draft, "lastMode": lastMode])
@@ -784,10 +802,10 @@ final class ComposerModesTests: XCTestCase {
 
         let picked = ComposerModes(
             metadata: rigFixture,
-            picks: ComposerPicks(permissionMode: "read_only", modelMode: "claude:shared-model"),
+            picks: ComposerPicks(permissionMode: "full_access", modelMode: "claude:shared-model"),
             agentDefaultOverrides: [:]
         )
-        XCTAssertEqual(picked.permissionMode?.key, "read_only")
+        XCTAssertEqual(picked.permissionMode?.key, "full_access")
         XCTAssertEqual(picked.modelMode?.key, "claude:shared-model")
         XCTAssertEqual(picked.effortLevel?.key, "high")
         XCTAssertEqual(picked.availableEffortLevels.map(\.key), ["low", "high", "max"])

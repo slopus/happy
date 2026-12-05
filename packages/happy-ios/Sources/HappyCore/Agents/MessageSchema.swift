@@ -139,6 +139,7 @@ public enum MessageSchema {
         _ = try mode.string("modelId")
         _ = try mode.string("effort")
         _ = try mode.nullableString("serviceTier")
+        // History keeps the retired read_only and workspace_write: they read as Auto.
         _ = try mode.oneOf("permissionMode", ["read_only", "workspace_write", "auto", "full_access"])
     }
 

@@ -226,7 +226,7 @@ enum ModelPickers {
     static func key(_ kind: Kind, _ id: String) -> String { "\(kind.rawValue)\t\(id)" }
 
     /// The modes a message may run with, from least to most it may do.
-    static let permissionModes = ["read_only", "workspace_write", "auto", "full_access"]
+    static let permissionModes = HappyAgentPermission.modes
 
     /// The permission the next message runs with, each with what it allows.
     static func permissionMenu(_ menus: ModelMenus) -> AgentInputMenu {

@@ -119,8 +119,11 @@ public struct StartLayout: Equatable, Sendable {
     /// control's own size for the slides. `separator` is the "or"'s own
     /// size, between Start and `cloud`, the second action; zero leaves it
     /// out. `toggle` is the toggle's height; zero leaves it out.
+    /// `galleryTop` puts the slides' top there rather than centred, as far
+    /// as they fit (Happy Cloud's welcome, at the first screen's slides
+    /// over its taller block of buttons); nil centres them.
     public init(size: CGSize, safeArea: LayoutInsets, button buttonSize: CGSize, cloud cloudSize: CGSize = .zero, separator separatorSize: CGSize = .zero,
-                slides: [Slide] = [], dots dotsSize: CGSize = .zero, toggle toggleHeight: CGFloat = 0) {
+                slides: [Slide] = [], dots dotsSize: CGSize = .zero, toggle toggleHeight: CGFloat = 0, galleryTop: CGFloat? = nil) {
         typealias M = Metrics
         let left = safeArea.left, width = max(0, size.width - safeArea.left - safeArea.right)
         let viewport = max(0, size.height - safeArea.top - safeArea.bottom)
@@ -166,7 +169,11 @@ public struct StartLayout: Equatable, Sendable {
         }
         bottomPadding = bottom
         let free = max(0, buttonY - toggleRoom - safeArea.top - top - galleryHeight)
-        gallery = CGRect(x: left, y: safeArea.top + top + free / 2, width: width, height: galleryHeight)
+        let centred = safeArea.top + top + free / 2
+        // Where it is asked for, but clear of what is under it, and never over the top row.
+        let lowest = max(centred, buttonY - toggleRoom - M.galleryMargin - galleryHeight)
+        let galleryY = galleryTop.map { min(max($0, safeArea.top + top), lowest) } ?? centred
+        gallery = CGRect(x: left, y: galleryY, width: width, height: galleryHeight)
         pager = CGRect(x: 0, y: 0, width: width, height: pagerHeight)
         dots = CGRect(x: (width - dotsWidth) / 2, y: pagerHeight + dotsGap, width: dotsWidth, height: dotsSize.height)
 

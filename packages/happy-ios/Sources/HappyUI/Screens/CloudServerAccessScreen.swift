@@ -17,10 +17,10 @@ final class CloudAccessNavigationController: UINavigationController {
 }
 
 /// A Happy Cloud server the account may not use yet. Waitlisted: "You're
-/// on the waitlist", asked again (`check`) every 30 seconds while it is on
-/// screen with the app in front, when the app comes back, and on Check
-/// again; Back to servers under it. Banned: "This server is unavailable",
-/// with Back to servers. ⋯ in the bar has Get help. Nothing here signs the
+/// on the waitlist", asked again (`check`) every 15 seconds while it is on
+/// screen with the app in front, and at once when the app comes back; no
+/// button asks. Banned: "This server is unavailable". Both have Back to
+/// servers. ⋯ in the bar has Get help. Nothing here signs the
 /// account or the server out; `answered` hears an answer that isn't the
 /// one shown (let in, or banned meanwhile). Joining one (`replace`) and a
 /// signed-in server's home (`AppCoordinator`) show the same screen.
@@ -33,7 +33,7 @@ final class CloudServerAccessViewController: CloudStageViewController {
     private var checking = false
     private var polling: Task<Void, Never>?
     /// Between asks while the screen is up.
-    static var pollInterval: Duration = .seconds(30)
+    static var pollInterval: Duration = .seconds(15)
 
     init(context: AppContext, access: CloudServer.Access, check: @escaping () async throws -> CloudServer.Access,
          answered: @escaping (CloudServerAccessViewController, CloudServer.Access) -> Void,
@@ -46,8 +46,7 @@ final class CloudServerAccessViewController: CloudStageViewController {
         super.init(context: context, scene: waitlisted ? .snail : .closedLock,
                    title: waitlisted ? Strings.HappyCloud.waitlistedTitle : Strings.HappyCloud.bannedTitle,
                    body: waitlisted ? Strings.HappyCloud.waitlistedBody : Strings.HappyCloud.bannedBody,
-                   primary: waitlisted ? Strings.HappyCloud.checkAgain : Strings.CloudConnect.backToServers,
-                   secondary: waitlisted ? Strings.CloudConnect.backToServers : nil)
+                   primary: Strings.CloudConnect.backToServers)
     }
 
     /// `unavailable` in `step`'s place, over the servers' list where there
@@ -78,15 +77,10 @@ final class CloudServerAccessViewController: CloudStageViewController {
         super.viewDidLoad()
         view.accessibilityIdentifier = access == .waitlisted ? "cloud-waitlisted" : "cloud-banned"
         navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-access-more")
+        primary.accessibilityIdentifier = "cloud-access-back"
+        primary.onTap = { [weak self] in self.map { $0.back($0) } }
         if access == .waitlisted {
-            primary.accessibilityIdentifier = "cloud-access-check"
-            primary.action = { [weak self] in await self?.checkAgain() }
-            secondary?.accessibilityIdentifier = "cloud-access-back"
-            secondary?.onTap = { [weak self] in self.map { $0.back($0) } }
             NotificationCenter.default.addObserver(self, selector: #selector(foregrounded), name: UIApplication.willEnterForegroundNotification, object: nil)
-        } else {
-            primary.accessibilityIdentifier = "cloud-access-back"
-            primary.onTap = { [weak self] in self.map { $0.back($0) } }
         }
     }
 
@@ -97,7 +91,7 @@ final class CloudServerAccessViewController: CloudStageViewController {
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.pollInterval)
                 guard !Task.isCancelled, let self else { return }
-                if UIApplication.shared.applicationState == .active { await self.checkAgain() }
+                if UIApplication.shared.applicationState == .active { await self.askAgain() }
             }
         }
     }
@@ -110,18 +104,17 @@ final class CloudServerAccessViewController: CloudStageViewController {
 
     @objc private func foregrounded() {
         guard isOnTop else { return }
-        Task { await checkAgain() }
+        Task { await askAgain() }
     }
 
     private var isOnTop: Bool { navigationController?.topViewController === self && viewIfLoaded?.window != nil }
 
     /// Asks again. The same answer leaves the screen as it is; another
-    /// goes to `answered`. A failure is said, and the screen stays.
-    func checkAgain() async {
+    /// goes to `answered`. A failure leaves it too, for the next ask.
+    func askAgain() async {
         guard access == .waitlisted, !checking else { return }
         checking = true
         defer { checking = false }
-        warn(nil)
         do {
             let now = try await check()
             guard isOnTop, now != access else { return }
@@ -130,10 +123,7 @@ final class CloudServerAccessViewController: CloudStageViewController {
             answered(self, now)
         } catch CloudAccountError.signInRequired {
             CloudScreens.signedOut(context: context, from: self)
-        } catch {
-            guard isOnTop else { return }
-            warn(CloudScreens.problem(error))
-        }
+        } catch {}
     }
 }
 #endif

@@ -219,7 +219,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         XCTAssertTrue(permission.waitForExistence(timeout: 5), app.debugDescription)
         keep("detail permission row")
         permission.tap()
-        let key = "permission\tworkspace_write"
+        let key = "permission\tfull_access"
         let choice = app.buttons[key]
         XCTAssertTrue(choice.waitForExistence(timeout: 3), app.debugDescription)
         XCTAssertTrue(choice.isEnabled)

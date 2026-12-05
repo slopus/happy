@@ -7,8 +7,8 @@ import HappyWire
 import UIKit
 import XCTest
 
-/// A Happy Cloud server with everything the drawer lists: the shared bot, a
-/// personal one, two tasks, a project, a document, a todo list and a
+/// A Happy Cloud server with everything the drawer lists: the Chief of
+/// Staff, another bot, two tasks, a project, a document, a todo list and a
 /// calendar, Plugins and Pipelines, and a Surface kept for a rich document
 /// (Kirill's "Pluggable compute") beside one whose document the reader
 /// can't see.
@@ -19,7 +19,7 @@ private final class DrawerCloud: AgentTransport, @unchecked Sendable {
      "projects":[{"id":"p1","name":"happy","status":"active","orderKey":"a","agents":[{"id":"root","workspaceId":"p1","title":"Root chat","status":"idle"}]}],
      "workspaces":[],
      "bots":[
-       {"id":"happy","name":"Happy","systemKey":"chief_of_staff","kind":"shared","status":"active","agent":{"id":"bot-agent","workspaceId":"bot-work","status":"idle"}},
+       {"id":"happy","name":"Happy","systemKey":"chief_of_staff","isAdmin":true,"kind":"personal","status":"active","agent":{"id":"bot-agent","workspaceId":"bot-work","status":"idle"}},
        {"id":"research","name":"Research","kind":"personal","status":"active","agent":{"id":"research-agent","workspaceId":"research-work","status":"idle"}}],
      "tasks":[
        {"id":"ship","name":"Ship the cache","status":"active","agent":{"id":"ship-agent","workspaceId":"ship-work","status":"idle"}},
@@ -151,13 +151,14 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         // Home: the shared bot, the bots, the tasks; no place, project or Surface.
         let homeList = try XCTUnwrap(Self.subview(SidebarList.self, in: rig.home.view))
         try await wait("home's bots and tasks") { self.drawn(homeList).contains("task:notes") }
-        XCTAssertEqual(drawn(homeList), ["bot:happy", "direct:bots", "bot:research", "direct:tasks", "task:ship", "task:notes"])
-        // ☰ opens the drawer and the face after it the accounts' menu, which
-        // switches; the call is the bar's one other button, no settings.
+        XCTAssertEqual(drawn(homeList), ["bot:happy", "bot:research", "direct:tasks", "task:ship", "task:notes"])
+        // ☰ at the left opens the drawer and the face, the bar's title,
+        // the accounts' menu, which switches; the call is the bar's one
+        // other button, no settings.
         let left = rig.home.navigationItem.leftBarButtonItems ?? []
-        XCTAssertEqual(left.map { $0.customView?.accessibilityIdentifier ?? $0.accessibilityIdentifier }, ["drawer-menu", "account-switcher"])
+        XCTAssertEqual(left.map { $0.customView?.accessibilityIdentifier ?? $0.accessibilityIdentifier }, ["drawer-menu"])
         XCTAssertEqual(left.first?.accessibilityLabel, Strings.Drawer.open)
-        let face = try XCTUnwrap(left.last?.customView as? AccountSwitcherButton)
+        let face = try XCTUnwrap(rig.home.navigationItem.titleView as? AccountSwitcherButton)
         XCTAssertEqual(face.accessibilityLabel, Strings.AccountSwitcher.switcher)
         XCTAssertTrue(face.showsMenuAsPrimaryAction)
         XCTAssertNotNil(face.menu)
@@ -215,7 +216,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         try await settled(rig.navigation)
         XCTAssertEqual(rig.navigation.viewControllers.count, 1)
         XCTAssertTrue(rig.navigation.viewControllers.first === rig.home)
-        XCTAssertEqual(drawn(homeList), ["bot:happy", "direct:bots", "bot:research", "direct:tasks", "task:ship", "task:notes"])
+        XCTAssertEqual(drawn(homeList), ["bot:happy", "bot:research", "direct:tasks", "task:ship", "task:notes"])
 
         // Settings at the foot is a place too: the root, with ☰, and the drawer opens over it.
         drawer.open(animated: false)

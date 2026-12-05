@@ -106,6 +106,8 @@ private struct GenUIChatComputer: AgentTransport {
     /// Happy Cloud's manifest: each artifact at its second version, whose
     /// files leave out the render document it serves all the same.
     let unlisted: Bool
+    /// Each turn's call shows its document directly (`gen_ui`), not an artifact.
+    var direct = false
     let secrets = GenUIChatSecrets()
     let clusterSecrets = GenUIChatClusterSecrets()
 
@@ -126,9 +128,10 @@ private struct GenUIChatComputer: AgentTransport {
     private var runs: [JSONValue] {
         (0..<count).map { index in
             let name = examples[index % examples.count]
+            let shown = direct ? document(name).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) } : nil
             let call: JSONValue = .object([
-                "type": .string("tool_call"), "id": .string("t\(index)"), "name": .string("create_artifact"), "status": .string("completed"),
-                "presentation": .object([
+                "type": .string("tool_call"), "id": .string("t\(index)"), "name": .string(direct ? "gen_ui" : "create_artifact"), "status": .string("completed"),
+                "presentation": shown.map { .object(["type": .string("gen_ui"), "document": $0]) } ?? .object([
                     "type": .string("artifact"), "artifactId": .string("genui-\(index)"), "artifactType": .string("gen_ui"),
                     "title": .string(name), "version": .number(1), "shows": .string("latest"),
                 ]),
@@ -261,7 +264,8 @@ private struct GenUIChatComputer: AgentTransport {
 /// default, `-genuiExamples a,b` to show only those, `actions` among them
 /// the action conformance document; `-genuiCloud` on a Happy Cloud server,
 /// whose `cluster_secret` forms it serves; `-genuiUnlisted` each artifact at a
-/// second version whose files don't list its render document; `-genuiLanguage` its screens' language): every turn a call that shows a `gen_ui` artifact, drawn under
+/// second version whose files don't list its render document; `-genuiDirect` each call's
+/// document shown directly, a `gen_ui` presentation and no artifact; `-genuiLanguage` its screens' language): every turn a call that shows a `gen_ui` artifact, drawn under
 /// its card. With `HAPPY_GYM_METER=1` it runs the gym's scroll script
 /// (`HAPPY_GYM_SCRIPT`) once the rows are in and prints the meter's reading
 /// as `GENUI_GYM key=value…`, also written to `Documents/genui-gym.txt`.
@@ -281,10 +285,12 @@ final class GenUIChatHarness {
         let examples = arguments.firstIndex(of: "-genuiExamples").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1].split(separator: ",").map(String.init) : nil }
             ?? GenUIChatComputer.examples
         let unlisted = arguments.contains("-genuiUnlisted")
+        var computer = GenUIChatComputer(count: count, folder: folder, examples: examples, unlisted: unlisted)
+        computer.direct = arguments.contains("-genuiDirect")
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/genui-chat",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in GenUIChatComputer(count: count, folder: folder, examples: examples, unlisted: unlisted) },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { [computer] _ in computer },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: GenUIChatHTTP(), connector: GenUIChatSockets()
         )
         self.account = account

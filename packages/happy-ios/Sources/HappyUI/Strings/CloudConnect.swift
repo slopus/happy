@@ -12,7 +12,8 @@ extension Strings {
         /// promises.
         static let slides: [(title: String, body: String)] = [
             ("Happy Cloud", "A hardened, high-performance control plane for your agents, hosted by Happy."),
-            ("Built for lots of agents", "Happy Cloud helps you unlock running any number of agents, unattended."),
+            ("Built for teams", "Collaborate with your team on tasks and documents, and share a feed."),
+            ("Built for lots of agents", "Run any number of agents, unattended. They keep working even with your laptop closed."),
             ("Programmable permissions", "Decide what every agent can see and do, and keep each one isolated."),
             ("No lock-in", "Never locked into someone else's compute. Use ours or yours, and source tokens and RAM from anywhere."),
             ("Private open source", "We share every line of Happy Cloud with select customers and security companies to review."),
@@ -33,36 +34,23 @@ extension Strings {
         /// A test account's sign-in.
         static let signInTitle = "Sign in"
 
-        /// The way the last sign-in on this phone was made, and its email,
-        /// which a tap on Forget drops.
+        /// The way the last sign-in on this phone was made.
         static let lastUsed = "Last used"
-        static let forget = "Forget"
-        static func forgetLabel(_ email: String) -> String { "Forget \(email)" }
 
-        /// Your servers, desktop's: the ones in the app, then the ones the
-        /// account can join; creating one is desktop's alone for now.
+        /// Your servers, desktop's: one list, the ones in the app first.
         static let serversTitle = "Your servers"
-        static let serversMessage = "Open a server or join one your account is on."
-        static let serversEmpty = "Your account isn’t on a server yet. Scan or paste an invite from your team to join one."
+        static let serversMessage = "Open any server your account is on."
         /// The list's way to an invite on the phone: its code scanned, or
         /// its link pasted.
-        static let scanOrPasteInvite = "Scan or paste an invite"
-        static let pasteInvite = "Paste invite link"
-        static let pasteInviteTitle = "Paste an invite"
-        static let pasteInviteMessage = "Paste the invite link your team sent you."
-        static let openInvite = "Open"
-        static let notAnInvite = "That isn’t a Happy Cloud invite. Scan or paste the invite your team sent you."
-        static let inThisApp = "In this app"
-        static let youCanJoin = "You can join"
+        static let pasteLinkMessage = "Paste an invite link, or the link Happy Desktop shows."
+        /// The ⋯ menu's title over Use another account.
         static func signedInAs(_ email: String) -> String { "Signed in as \(email)" }
         static let signedIn = "Signed in to Happy Cloud"
         static let useAnotherAccount = "Use another account"
-        static let open = "Open"
-        static func openServer(_ name: String) -> String { "Open \(name)" }
         static let join = "Join"
         static let joined = "Joined"
-        static func joinServer(_ name: String) -> String { "Join \(name)" }
-        static let createOwn = "Create your own"
+        /// The bar's +, to VoiceOver.
+        static let createServer = "Create server"
 
         /// Creating a server, desktop's step 0.
         static let createTitle = "Create your server"

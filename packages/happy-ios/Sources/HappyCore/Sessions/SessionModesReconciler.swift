@@ -44,7 +44,7 @@ public enum SessionModesReconciler {
                 values["modelMode"] = .string("\(provider):\(model)")
             } else { values["modelMode"] = .null }
             values["effortLevel"] = mode?["effort"] ?? .null
-            values["permissionMode"] = mode?["permissionMode"] ?? .null
+            values["permissionMode"] = HappyAgentPermission.normalized(mode?["permissionMode"]) ?? .null
             values["serviceTier"] = mode?["serviceTier"]
         }
         result.composer.values = .object(values)

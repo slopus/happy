@@ -55,4 +55,9 @@
     <string name="settings_analytics_not_saved">分析暂时已关闭，但无法保存此设置。下次启动 Happy 时将重新开启。</string>
     <string name="settings_analytics_not_turned_on">无法开启分析。请稍后重试。</string>
     <string name="settings_developer_mode_footer">开发者模式已开启。连续点按“版本”十次即可关闭。</string>
+    <string name="settings_privacy_analytics_what">Happy 会将产品分析数据发送到 PostHog，以了解大家使用哪些功能、在引导设置的哪一步流失以及应用在哪里出错：包括引导步骤、登录、发送的消息（不含内容）、创建的任务和打开的界面等操作，以及应用、操作系统和设备类型。</string>
+    <string name="settings_privacy_analytics_ids">每次安装都有一个随机 ID，事件还会带上你正在使用的账户的 ID。Happy Cloud：你的服务器 ID 和用户 ID 的哈希，Happy 可以将其与你的 Happy Cloud 账户对应，并据此关联你在桌面端和手机上在该账户中的活动；服务器 ID 的另一个哈希，用于按服务器归组事件和统计人数；以及你在该服务器上的角色（所有者或成员）。Happy 中继账户：由其密钥派生的 ID，Happy 无法将其与你的账户对应。你自己的电脑：其代理 ID 的哈希，以及用于按电脑归组事件的另一个哈希。自托管的团队服务器：不发送任何账户或服务器 ID。在 Happy Cloud 服务器上保存个人资料之前，事件使用安装 ID 而不是账户哈希，但仍会发送服务器哈希；尚不属于任何服务器的 Happy Cloud 事件（例如登录）带有安装 ID，不带服务器哈希；在 Happy Agent 版本过旧、无法报告 ID 的电脑上，事件使用安装 ID，不带哈希。由于安装 ID 保持不变，PostHog 可以看出同一台设备上使用了哪些账户。</string>
+    <string name="settings_privacy_analytics_never">绝不发送：消息内容、提示词、代码、文件名或路径、姓名、电子邮件，以及项目、机器人或账户的名称。不会用你的 IP 地址来定位（PostHog 会收到每个请求的 IP）。关闭分析后会立即停止发送，并删除安装 ID。Happy Agent（在你的电脑上运行代理的程序）不发送任何分析数据。</string>
+    <string name="settings_privacy_analytics_device">此开关属于这台手机：关闭后，无论其账户如何设置，这台手机都不会发送任何内容。</string>
+    <string name="settings_account_analytics_scope">此开关属于这个 Happy 账户，适用于登录该账户的每台设备：关闭后，这些设备都不会发送分析数据。每台手机在 设置 › 隐私 中还有自己的开关。</string>
 </resources>

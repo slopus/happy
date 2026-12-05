@@ -2,7 +2,7 @@
 <resources>
     <string name="cloud_profile_title">创建你的个人资料</string>
     <string name="cloud_profile_detail">团队在 %1$s 上看到的你。</string>
-    <string name="cloud_profile_change_later">之后随时可以让你的助手 Joy 修改。</string>
+    <string name="cloud_profile_change_later">之后随时可以修改。</string>
     <string name="cloud_profile_add_photo">添加照片</string>
     <string name="cloud_profile_change_photo">更换照片</string>
     <string name="cloud_profile_name_failed">无法保存你的名字。请检查网络连接后重试。</string>

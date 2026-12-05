@@ -494,6 +494,30 @@ class CloudAccountTest {
         assertEquals("Bearer $access", request.headers["Authorization"])
     }
 
+    /** A second server while Happy Cloud has a waitlist: `409 limit`, the service's sentence kept to be said. */
+    @Test
+    fun aCreateOverTheLimitSaysTheServicesSentence() = runBlocking {
+        val account = account()
+        signIn(account, jwt(audience, tag = "a1"))
+        server.enqueue(json("""{"code":"limit","error":"You already have a server on the waitlist."}""", code = 409))
+        try {
+            account.create("acme")
+            fail("A create over the limit must throw")
+        } catch (e: CloudException) {
+            assertEquals(CloudException.Reason.Limit, e.reason)
+            assertEquals("You already have a server on the waitlist.", e.error)
+        }
+        assertEquals("POST /v1/servers", server.takeRequest().let { "${it.method} ${it.target}" })
+        server.enqueue(json("""{"code":"taken"}""", code = 409))
+        try {
+            account.create("acme")
+            fail("A taken name must throw")
+        } catch (e: CloudException) {
+            assertEquals(CloudException.Reason.Taken, e.reason)
+            assertEquals(null, e.error)
+        }
+    }
+
     @Test
     fun aServersDisplayNameAndPictureAreRead() = runBlocking {
         val account = account()

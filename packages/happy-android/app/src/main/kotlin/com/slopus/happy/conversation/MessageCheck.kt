@@ -165,6 +165,7 @@ object MessageCheck {
         o.required("modelId", path, ::string)
         o.required("effort", path, ::string)
         o.nullable("serviceTier", path, ::string)
+        // History keeps the retired read_only and workspace_write: they read as Auto.
         o.required("permissionMode", path) { v, p -> oneOf(v, p, "read_only", "workspace_write", "auto", "full_access") }
     }
 

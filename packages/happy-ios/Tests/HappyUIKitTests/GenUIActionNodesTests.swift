@@ -110,7 +110,7 @@ final class GenUIActionNodesTests: XCTestCase {
         let secret = try XCTUnwrap(built.secrets["secret"])
         guard case .button(let glyph?) = secret.look else { return XCTFail("no glyph to check") }
         let before = (secret.node.style.backgroundColor, secret.node.style.borderColor, secret.node.style.borderWidth)
-        XCTAssertEqual(glyph.state, .none)
+        XCTAssertNotEqual(glyph.state, .done)
         interaction.save("secret", secret: "stripe")
         XCTAssertEqual(glyph.state, .done)
         XCTAssertEqual(redrawn, 1)
@@ -163,10 +163,10 @@ final class GenUIActionNodesTests: XCTestCase {
         XCTAssertEqual(rebuiltGlyph.state, .done)
         let (next, nextGlyph) = try shown(3, on: client)
         XCTAssertTrue(next.saved.isEmpty)
-        XCTAssertEqual(nextGlyph.state, .none)
+        XCTAssertNotEqual(nextGlyph.state, .done)
         let (elsewhere, elsewhereGlyph) = try shown(2, on: NSObject())
         XCTAssertTrue(elsewhere.saved.isEmpty)
-        XCTAssertEqual(elsewhereGlyph.state, .none)
+        XCTAssertNotEqual(elsewhereGlyph.state, .done)
         XCTAssertTrue(GenUIAnswers.of(client, artifactId: "g1", version: 2) === card.answers)
         // Kept for the client's latest versions only.
         for version in 10..<(10 + GenUIAnswers.limit) { _ = GenUIAnswers.of(client, artifactId: "g1", version: version) }

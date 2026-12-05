@@ -266,7 +266,8 @@ win:
   (grouping is in Appearance) or "Sessions" title. Compose is a FAB at the
   bottom right of both homes (`ComposeFab`); home has no text input. One account is open at a
   time: a Happy account or an agent connection (`openAgentId`); each has
-  its own back stack. **Connect** (the account menu's one add row, and
+  its own back stack. **Connect** (the account menu's one add row, "+ Add" as iOS's, with
+  nothing of Happy Cloud's beside it (Steve), and
   Settings' accounts card's Add, `LocalConnect`) opens the first screen
   itself with a ✕ (`ConnectRoute`, as iOS's): Self Hosted or Happy Cloud,
   and Scan QR code either way. Self Hosted's Start goes to Open Happy on
@@ -291,7 +292,7 @@ win:
   StartLayout) between Self Hosted, chosen first, and Happy Cloud, its
   violet Beta pill on the track's top edge, 16 over one centred Start that
   goes the way chosen: Pair my computer opens the next screen, which
-  scans; Sign in to Happy Cloud opens Happy Cloud's welcome. Under Start a
+  scans; Sign up opens Happy Cloud's welcome. Under Start a
   faint "or" (15, the ink at 50%, 12 either side) and Scan QR code, a
   secondary pill of Start's size (the surface under the ink, as Happy
   Cloud's steps' secondary), 24 above the bottom inset (`OrScan`, Steve: the choice
@@ -588,9 +589,18 @@ win:
   item goes. A debug build reaches a local bridge with
   `adb shell setprop debug.happy.guest_api http://127.0.0.1:<port>`, never
   from the link. iOS Preview's demo host isn't taken.
-- **QR codes:** every scan is classified (terminal, account, agent
-  connection, or not ours) and routed. A code the screen can't use shows an
-  error; nothing is silently ignored. Scanning works while signed in.
+- **QR codes:** every scanner in the app routes by one table,
+  `ui/connect/ScanRoute.kt` (iOS's `ScanRoute`, Steve: "a global one ...
+  able to scan both cloud and self hosted"): a computer's pairing code
+  pairs, a team or self-hosted server's code signs in to it, a Happy Cloud
+  invite (`https://<web>/join#…`, `happy://cloud/join#…`) opens its invite
+  as the same link from anywhere does (signed in to Happy Cloud first if
+  need be), a Happy CLI terminal or device code is approved where it
+  belongs, and anything else says it isn't a Happy code. Only those last
+  depend on where the scan started (`ConnectKind`). Happy Cloud's own
+  scan and paste go through the app's one Add flow (`LocalAddFlow`). A
+  code the screen can't use shows an error; nothing is silently ignored
+  (`ScanRouteTest`, `ScanRouteTableTest`). Scanning works while signed in.
 
 ## Layout
 
@@ -1203,6 +1213,7 @@ shared one). It knows none of the app's types: the app calls the
 `Analytics` facade (`start` once in `AppGraph`, then `record`, `errorShown`,
 `failureShown`) with the typed events, and maps its own reasons to the
 catalog's sets in `app/…/analytics/` (`AnalyticsReasons`, `ChatAddress`,
+`AnalyticsAccounts`, `OnboardingWalks`, `ScreenViews`,
 `accountsOptedOut`). Deleting the module, that folder and the call sites
 removes analytics; `docs/product-analytics.md` lists every line.
 
@@ -1221,6 +1232,22 @@ suffix). `AnalyticsClient` adds the common properties and PostHog's own
 an https host or a loopback one only) every 30 s in the foreground and as
 the app goes behind. A failed batch goes again with the same `$insert_id`;
 what a process held when it died is lost.
+
+Every event names its account (catalog v7): `happy_identity`,
+`account_kind`, `connection_hash`, `member_role`, made by
+`AnalyticsIdentity` from an `AnalyticsAccount` with the catalog's `H()`
+(SHA-256 hex, first 32; `AnalyticsCatalogTest` checks the test vectors
+and `identity.attribution_fixture`).
+The account is the action's own (`Analytics.record(event, account)`),
+else the one on screen as it is recorded (`AppGraph.analyticsAgent`),
+else none. `AnalyticsAccounts` names them: a Happy Cloud server by its
+health `instanceId` and the person's `userId` there (never `CloudServer.id`,
+`CloudMe.id` or a local connection id), its role from `/v0/permissions`;
+any other server is `team_server` with nothing of it; a paired computer by
+its Happy Agent's `instanceId`; a Happy relay account by its `anonId` (its
+registry entry's id). An id not in its catalog form is unknown, and the
+install id stands in; a role goes only with a server. Flows that make an
+account follow the catalog's `identity.flow_accounts`.
 
 Nothing on the phone but the install id (and the switch) in `analytics`
 prefs: the queue, `error_shown`'s throttle and the failure cards seen live
@@ -1241,8 +1268,14 @@ the libraries; in a store build they are R8's names and lines, retraced
 with the build's mapping. Turning analytics off deletes the file.
 
 Fewer events and more privacy: an event is only what no other event
-answers. Nothing is counted on the phone, and no screen, view, navigation,
-picker change, stop, approval or todo is sent; model and effort ride on
+answers. Nothing is counted on the phone (no aggregates: no count of
+accounts, servers or anything else rides on an event), and no view,
+navigation, picker change, stop, approval or todo is sent but the catalog's
+`screen_viewed`: the fixed list of pages, once as each arrives
+(`ScreenViewsEffect`, a back stack entry once; the invites sheet once as
+it shows, the account menu each time it opens), never on a re-render, a
+rotation or a return, and the same screen again within 5 s is dropped
+(`ScreenRepeats`; never the account menu); model and effort ride on
 `message_sent`. Each event goes once its step worked (or failed, for the
 `*_failed`/`_error` ones). The "fires" rules are `AnalyticsRules.kt`:
 `error_shown`'s throttle, `chat_failure_shown`'s fresh-and-unseen check,
@@ -1255,13 +1288,17 @@ card's `chat_failure_shown` and a failed Happy CLI send's `error_shown`
 row and opt-in) go once the card or row is seen (`Modifier.onSeen`: half on screen, the page
 resumed, no overlay up, as a `PageDialog` leaves the page resumed). A call
 is reported only if analytics was on from its start to its end
-(`Analytics.span`).
+(`Analytics.span`). What the app keeps for analytics alone (onboarding
+walks, screen arrivals) is kept only while analytics is on, under its
+generation (`Analytics.generation`), and dropped as it goes off
+(`Analytics.whenOff`); an action's account is read as it begins.
 
 Only release and preview builds with a key send, never debug, bench, a test
 harness, an instrumented run or Robolectric (`AnalyticsTarget`). Consent is
-this phone's switch (Data and Storage › Analytics, `AnalyticsSwitch`; a
+this phone's switch (Settings › Privacy › Analytics, `AnalyticsSwitch`; a
 stored value that can't be read is off) and every Happy account signed in
-here allowing it (`accountsOptedOut`: the open account's setting as it is
+here allowing it (the Account screen's switch, the account's on every
+device; `accountsOptedOut`: the open account's setting as it is
 now, the others from their own databases; settings that can't be read, or
 an `analyticsOptOut` that isn't a boolean, are opted out, a missing one is
 not). Nothing is recorded until both are read. Analytics is on in one
@@ -1435,33 +1472,34 @@ change its wire behaviour on Android alone.
   state would outlive an update), and one opens on its invite
   (`DeepLinkEffect`'s `cloudInvites` is whether the build has Happy
   Cloud).
-  The first screen's Sign in to Happy Cloud opens a full-screen
+  The first screen's Sign up opens a full-screen
   welcome (no dialog), desktop's (CloudConnectScreen.tsx at dca9b205): its
-  CLOUD_SLIDES (`CloudSlides`, the logo then robot, closed-lock, sparkles and
+  CLOUD_SLIDES (`CloudSlides`, the logo then iOS's Built for teams on the
+  alien monster, then robot, closed-lock, sparkles and
   open-hands, desktop's Lottie files minified, and its words) as the first
   screen's `StartGallery`, moving on every 12 s, under a clear bar with
-  back and a ⋮ holding Get help alone (`StartMore`), then the accounts service's sign-in page's four buttons
-  (happy-accounts `src/pages.rs`, `choose`), in its words and Android's
-  order, Google first (iOS keeps Apple first): Continue with Google, Sign
-  in with Apple, Sign in with GitHub, Continue with email
-  (`CloudProviderButtons`). They are one pill, none standing out: 50
-  tall, fully round, 12 apart, up to 320 wide; light rgba(255,255,255,.8)
-  under a 1 rgba(20,17,46,.18) line, dark rgba(24,21,44,.82) under
-  rgba(255,255,255,.2); 17/22 semibold in the gradient's ink. Each has a 20
-  mark 12 before its words (GitHub's and an envelope in the ink, Google's G
-  in its own four colours, never recoloured), laid from
-  the start so the marks make one column and the words start at one x.
-  The page pads them by max(16, 50% − 102), its English words' width; the
-  app measures the widest label instead, so every language and text size
-  stays whole and lined up. Change these with the page, not apart. **Sign
-  in with Apple keeps that layout but follows Apple's button rules**: white
-  with a black logo and title in the light and the dark alike (black only
-  where something requires it), inside the others' hairline, F2F2F2
-  pressed, its title the others' 17/22 semibold, and the logo Apple's own
-  file (`cloud_mark_apple.xml`: the left-aligned Small logo from Apple
-  Design Resources' Logo-Sign-in-with-Apple.dmg, unaltered, the variant
-  whose glyph sits closest to its file's middle, drawn as tall as the
-  button, uncropped and unpadded, centred on the marks' column). Never
+  back and a ⋮ holding Get help alone (`StartMore`), then four buttons in
+  Android's order, Google first (iOS keeps Apple first; Steve kept it):
+  Continue with Google, Sign in with Apple, Sign in with GitHub, Continue
+  with email (`CloudProviderButtons`; placed as iOS 1229277c1's
+  CloudWelcomeLayout). **They are the first screen's button
+  group, in its place** (`CloudDeck`): Start's 50 tall pill, 12 apart,
+  17/22, as wide as Start (280) or the widest label needs; Google's and
+  Apple's where Start is, GitHub's and email's where Scan QR code is,
+  the last 24 above the bottom inset. The slides' top is the first
+  screen's, measured off its own group (`StartActions`, composed unseen
+  in a `Layout`), rising only as far as the taller group needs; no
+  last sign-in row (no Forget), only "Last used" on its pill. None is filled (Kirill: no way
+  in is put over the others, Apple's included): all four are Scan QR
+  code's see-through surface with no line, dimmed when pressed. Each has
+  a 20 mark 12 before its words (GitHub's and an envelope in the ink,
+  Google's G in its own four colours, never recoloured), laid from the
+  start so the marks make one column and the words start at one x, the
+  widest line centred. Apple's logo is Apple's own file
+  (`cloud_mark_apple.xml`: the left-aligned Small logo from Apple Design
+  Resources' Logo-Sign-in-with-Apple.dmg, its path unaltered, drawn as
+  tall as the button in the button's ink, which is Apple's White or Black
+  file). Never
   redraw it. From the press until the attempt ends the one pressed spins
   in its mark's 20, in its ink, its words still, and all four, email's
   included, are disabled: through the browser (`InBrowser`), Google's
@@ -1538,22 +1576,62 @@ change its wire behaviour on Android alone.
   `expired`). The phone keeps no session, only the last sign-in's label
   (`CloudLastSignIn`, prefs `happy-cloud-last-sign-in`: the email from
   `GET /v1/me` and the way, Apple, Google, GitHub or email): the welcome
-  marks that way's pill "Last used", shows the email with Forget under the
-  pills, and the email step starts with it. Signed in, Happy Cloud skips the welcome and shows "Your servers"
-  (`GET /v1/servers`) under "Signed in as {email}" and "Use another account"
-  (which signs out to the welcome), in two groups: In this app (Open, which
-  signs in there again as this account and opens it) and You can join
-  (Join); each server titled by its `displayName` over `@name`,
+  marks that way's pill "Last used" and the email step starts with the
+  email; the next sign-in replaces both (no Forget: Steve).
+  **The waitlist is per server, with no API of its own** (Kirill): signed
+  in, Happy Cloud shows Your servers at once (`GET /v1/me` only names the
+  email beside it). An account with no server gets, in Create your server
+  (first)'s place (`createFirstServer`, `CloudCreateRoute(first = true)`,
+  `CloudReserve`), the waitlist page (`CloudWaitlistScreen`, a
+  `CloudFrame`): the ticket stub, Kirill's note, the handle's field with
+  its name check, his sign-off with X and Discord, and the address he will
+  write to. Reserve and join waitlist is Create: `POST /v1/servers` with
+  the handle, then the server sign-in as Create's (`openCloudServer`). The
+  server is kept in `CloudWaitlistReservations`, so that sign-in
+  (`ServerSignInRoute`) goes on drawing the same page, spinning, and when
+  it lands `ServerSignInState.Restricted(..., Waitlisted)` the page's
+  joined state ("On the waitlist", "@name is reserved for you."), asked
+  again every 15 s (`PollWhileShown`, `ServerSignInFlow.recheck`) and
+  straight into onboarding (Create your profile) once the server lets them
+  in. Banned is `CloudAccessScreen`; a failed sign-in, `CloudConnectingScreen`.
+  A create refused because the account already has a server while the
+  waitlist is on is `409 {"code":"limit","error":...}`
+  (`CloudException.Reason.Limit`, `CloudException.error`): the service's
+  sentence in the page's toast; any other failure says the join didn't go
+  through. A server opened later from Your servers that is still
+  waitlisted is `CloudAccessScreen`. The page's words are
+  `cloud_account_waitlist_*` (a server's own waitlist screen keeps
+  `cloud_waitlist_*`). Let in, Happy Cloud skips the welcome and shows "Your servers"
+  (`GET /v1/servers`; Steve's layout, drawn as iOS's `CloudServersViewController`
+  to the point, `CloudServersSpec`): no art, the title 8 under the bar
+  and "Open any server your account is on." 6 under it, nothing else in
+  the header. The bar is back in a round glass control and, at the end,
+  one glass capsule of + (Create server, `CloudCreateRoute`) and the ⋮ at
+  the edge (iOS's order; Android's vertical ⋮ for iOS's ⋯):
+  "Signed in as <email>" (`GET /v1/me`) over Use another account (signing
+  out, back to the welcome) and Get help. Then one list,
+  those in this app first, no group names; each server titled by its
+  `displayName` over `@name`,
   with its picture (the ThumbHash painted first, then the bytes from its
   `url`, which `CloudAccount.image` fetches under the account's session only
   from the API; no picture, the placeholder its bare name picks, as
-  desktop's rail and iOS's list) and Join, which signs in there without
-  leaving the list (one at a time; a name or a failure goes to the sign-in
-  screen) and reads Joined once it is on the phone. Continue appears once one
-  is, and opens the last joined. Under them, "Create your own", off, with
-  "New server setup currently only works on desktop.": a phone never makes
-  a server (`CloudCreateRoute` stays, unreached). An account with no
-  servers stays here, saying to open an invite link from the team.
+  desktop's rail and iOS's list) and a chevron. **The whole row is one tap
+  all the way in** (Steve: never Join, then Open): a new sign-in there as
+  this account (joining it when it isn't on the phone), its token, its
+  access (the waitlist), then its home, a new join's through where the
+  server lands it. Its
+  chevron spins while it runs, the other rows dimmed and waiting, back
+  gone and +, ⋮ and Scan QR code greyed until it ends; a name, a
+  waitlist or a failure goes to the sign-in screen. Scan QR code is held at
+  the bottom (16 over the inset), the start screen's secondary pill across
+  the column, the list scrolling alone between the line and it, fading
+  at both (Steve; where "Scan or paste an invite" was): the app's
+  one scanner, the Add flow's (`ScanRoute`), so an invite opens over the
+  list and a computer's or a server's code goes to its own flow; its ⋮'s
+  Enter link manually takes a pasted link. An account with no
+  servers never sees the list empty (Steve): Create your server (first)
+  comes in its place (`createFirstServer`), so its back goes where the
+  sign-in began, and creating opens the sign-in over that.
   There is no join with a code: an invite is a private link, in exactly two
   forms: `https://WEB/join#<token>` (`HAPPY_CLOUD_WEB`, happybases.com: the
   link people are sent) and `happy://cloud/join#<token>` (the web join
@@ -1583,7 +1661,7 @@ change its wire behaviour on Android alone.
   `happy://cloud/servers` (exactly that: the scheme and host in any case,
   a query or fragment ignored, `isCloudServersLink`) is where the web join
   page sends someone who joined there: it opens Happy Cloud as the account
-  menu's Connect does, with or without
+  menu's Add does, with or without
   an account in the app (`DeepLink.CloudServers`, `openCloudServers`):
   signed in, the account's servers on a screen made then, so the list is
   loaded now and has the server just joined; signed out, the sign-in. An
@@ -1697,7 +1775,7 @@ change its wire behaviour on Android alone.
   `ServerSignInState.Restricted` (`CloudAccessScreen`: "You're on the
   waitlist" over the tickets scene, or "This server is unavailable" over
   the closed lock; Back to servers; Get help in the ⋮), the grant held and
-  nothing kept; a waitlist asks again every 30 s while shown and on each
+  nothing kept; a waitlist asks again every 15 s while shown and at once on each
   resume (`PollWhileShown`, `ServerSignInFlow.recheck`) and goes on by
   itself once active. Any other route of a kept server may refuse with
   `403 {"code":"server_waitlisted"|"server_banned"}` (websocket upgrades
@@ -1747,9 +1825,10 @@ change its wire behaviour on Android alone.
   `protocol`), opening that provider's own bottom sheet: save line,
   Connect with, its steps, then "<Provider> connected" with Add another
   and Done. Continue is on once an account is or the gate is done.
-  `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it. A joiner who walked a step ends in their Your Joy
-  (`ConversationApi.joyAgentId`, the active `joy` bot), never the Chief
-  of Staff. The choice, sign-in, servers, onboarding and scanner stay
+  `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it. A joiner, or
+  anyone who walked a step, ends where `POST /v0/onboarding/complete`
+  lands them (`landOn: "chief"`, `landingAgentId`): their own Chief of
+  Staff conversation, owner or member; `home` (an older server) is home. The choice, sign-in, servers, onboarding and scanner stay
   upright on a phone (`PortraitOnPhone`); a tablet turns.
   Besides Apple and GitHub, one sign-in is hidden: the welcome's slide art pressed ten
   times within four seconds (`CloudWelcome`) reveal a test account's login
@@ -1830,8 +1909,9 @@ change its wire behaviour on Android alone.
   or when reading fails; any other server gates nothing. Without
   `content.write` there is no compose, voice call, todo or document
   editing, adding or moving calendar events, or vault changes, and a chat
-  says it can't send messages in the composer's place; the Chief
-  of Staff's chat and settings' asks of it need `bots.manage`. A vault
+  says it can't send messages in the composer's place; settings' asks of
+  the Chief of Staff need `bots.manage` (its chat, each member's own,
+  needs `content.write` like any other). A vault
   Surface's `access` (`none` locks it: its name, and nothing asked;
   `read` hides every change) and `policyVault` (its `Global` and
   `Security` folders and their `AGENTS.md` / `SECURITY.md` keep their
@@ -3143,20 +3223,20 @@ document, todo or calendar event opens its artifact. A
 `ArtifactRoute(id)` (`SurfaceScreens`, `openSurface`): they kept their
 IDs.
 
-### Activity's Team view
+### Activity: Highlights and All
 
-happy-agent API.md, "Feed", Views (desktop 1c41f9af4): where health says
-`capabilities.feedViews`, other people's tasks are kept out of the
-person's own feed. `FeedLibrary` reads Main with `view=main`, and
-`State.unread`, which home's Activity row, the drawer and the badge show,
-counts only it (`unreadByView.main`; the bootstrap's `feedUnread` counts
-both, so it isn't shown there). Team (`FeedView.Team`) is read with
-`view=team` while it shows, has its own count (`State.teamUnread`, null
-where the daemon keeps one feed) and its own Mark All Read (`view` on
-read-all); it is never narrowed to Highlights. Live entries, seen answers
-and `feed.unread.updated` go by their `view`. The Feed's bar is Activity
-| Team | Following, Team with its unread count beside its name; older
-daemons show Activity | Following and one feed.
+happy-agent API.md, "Feed", Highlights (desktop dbc3d4a, 691b4cc): one bar
+row, Activity's mark and name, then Highlights | All where health says
+`capabilities.feedHighlights`. Highlights (the default; a pick is kept per
+connection) is `GET /v0/feed?highlights=true`, live entries placed by their
+`highlight`, read anew on `feed.highlights.updated`; All is every entry on
+the team. Covered or summarised artifacts are posts in both. The badge
+(home's row, the drawer) is `highlightsUnread` alone, never the whole count.
+Opening Activity reads it (`FeedLibrary.enter`: `POST /v0/feed/read-all`
+with an empty body, through the outbox); entries open as they reached the
+screen keep the dot until it is left (`leave`). There is no Team, Following,
+peek or Mark All Read. Without `feedHighlights` (a local happy-agent)
+Activity is All alone, with no switch and no badge.
 
 ### Phone drawer
 
@@ -3181,7 +3261,11 @@ account menu and switches as the drawer's header does
 (`AccountMenuButton`; Steve wants the instance's picture kept), the
 name and search; home lists the shared
 bot, bots and tasks alone (`AgentFeed.withoutPlaces`; projects' chats are
-found by search), as iOS's does. The drawer
+found by search), as iOS's does. Every home of an agent connection
+starts so (`AgentHomeLeading`), the signed-out one and a Happy Cloud
+server's waitlist or ban included (Steve: "no hamburger menu ... it should
+be there"); their drawer has Home, the accounts and Settings, no places
+(a session ended has none, a server holding its member out serves none). The drawer
 opens from home's ☰, a root's ☰, and by a swipe on any screen of the
 stack (Steve: "swipe should work as well on any screen"), pushed ones
 included, but Happy Cloud's onboarding, a gate. The swipe is Material's
@@ -3241,18 +3325,18 @@ words are `strings_plugins.xml` in every locale.
 
 ### Bots on Happy Cloud
 
-A Happy Cloud bot carries `kind` (happy-cluster's bot object; a Happy Agent
-daemon sends none, and its bots stay as they were). `agent/Bots.kt` reads it
-(`BotKind`, `botEditable`) and edits one (`BotEditForm`, `BotEditor`).
+Every Happy Cloud bot is personal (happy-cluster's `kind` is always
+`personal`, and nothing here reads it): the team's definition, which each
+member talks to in a conversation of their own, the Chief of Staff's too.
+`agent/Bots.kt` reads what may be changed (`botEditable`) and edits one
+(`BotEditForm`, `BotEditor`).
 
-- **Where:** a `shared` bot (only owners are sent it) is the last row of
-  home's places card, after the order there (Activity, Artifacts,
-  Plugins, Pipelines; desktop's first group, no Surface rows), opening its
-  conversation; `personal`
-  bots are the Bots section, each `agent` the caller's own conversation.
-  Placement follows `kind` alone and editing `editable` alone, never
-  `isAdmin` or `systemKey` (any pair of kind and admin reads). An unknown
-  kind is listed as a bot.
+- **Where:** every bot, the Chief of Staff among them, is in the Bots
+  section in catalog order, each `agent` the caller's own conversation;
+  the places card holds only places (Activity, Artifacts, Plugins,
+  Pipelines). Editing follows `editable` alone, never `isAdmin` or
+  `systemKey`: the server says no for an admin bot, and for a member
+  without `bots.manage`.
 - **No making bots, anywhere, for now** (Kirill): every agent connection,
   local Happy Agent and Happy Cloud alike (`AgentSession.makesBots` is
   false), makes new work a task: no Task | Bot choice, and a kept or
@@ -3268,8 +3352,8 @@ daemon sends none, and its bots stay as they were). `agent/Bots.kt` reads it
   more over a `409`'s newer version). The page waits for `GET /v0/bots/:id`,
   whose instructions the catalog's copy may lack; a field not touched
   follows `bot.updated`, one being typed keeps what was typed. Back with
-  unsaved changes asks first. A bot that isn't editable (the shared one)
-  has no row and no edit affordances.
+  unsaved changes asks first. A bot that isn't editable (the Chief of
+  Staff) has no row and no edit affordances.
 - **Fixture:** debug builds have `ui.bots.BotsFixturesActivity`
   (`--es bots.scene owner|member|page|edit`).
 

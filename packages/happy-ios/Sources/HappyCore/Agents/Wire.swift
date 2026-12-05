@@ -273,8 +273,8 @@ extension AgentWire {
         public var avatar: Avatar?
         public var version: String?
         public var agent: Agent?
-        /// A Happy Cloud bot's: `shared` or `personal` (`BotKind`), nil
-        /// from a daemon. Independent of `isAdmin`: any kind may be admin.
+        /// A Happy Cloud bot's: always `personal`, its `agent` the reader's
+        /// own conversation; nil from a daemon.
         public var kind: String?
         public var isAdmin: Bool?
         /// The reader may change its name, picture and instructions.
@@ -373,6 +373,18 @@ extension AgentWire {
             self.effort = effort
             self.serviceTier = serviceTier
             self.permissionMode = permissionMode
+        }
+
+        enum CodingKeys: String, CodingKey { case providerId, modelId, effort, serviceTier, permissionMode }
+
+        /// Any permission mode but Full access, a retired one included, reads as Auto.
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            providerId = try container.decode(String.self, forKey: .providerId)
+            modelId = try container.decode(String.self, forKey: .modelId)
+            effort = try container.decode(String.self, forKey: .effort)
+            serviceTier = try container.decodeIfPresent(String.self, forKey: .serviceTier)
+            permissionMode = HappyAgentPermission.read(try container.decode(String.self, forKey: .permissionMode))
         }
 
         public func encode(to encoder: Encoder) throws {
@@ -1049,6 +1061,19 @@ extension AgentWire {
         }
 
         public var mode: Mode { Mode(providerId: providerId, modelId: modelId, effort: effort, serviceTier: serviceTier, permissionMode: permissionMode) }
+
+        enum CodingKeys: String, CodingKey { case text, providerId, modelId, effort, serviceTier, permissionMode }
+
+        /// Any permission mode but Full access, a retired one included, reads as Auto.
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            text = try container.decode(String.self, forKey: .text)
+            providerId = try container.decode(String.self, forKey: .providerId)
+            modelId = try container.decode(String.self, forKey: .modelId)
+            effort = try container.decode(String.self, forKey: .effort)
+            serviceTier = try container.decodeIfPresent(String.self, forKey: .serviceTier)
+            permissionMode = HappyAgentPermission.read(try container.decode(String.self, forKey: .permissionMode))
+        }
 
         public func encode(to encoder: Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)

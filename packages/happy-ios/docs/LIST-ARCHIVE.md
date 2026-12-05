@@ -78,10 +78,9 @@ touch the same key. The value carries no ID of its own.
   - Archived from here (`ListArchive.archivable`): a task's row, a
     project's or workspace's conversation, a subtask under anything.
   - Followed and brought back, never offered (`ListArchive.mirrored`): the
-    person's own bot (not shared, not the Chief of Staff), which has its
+    person's bot, except the Chief of Staff, which has its
     own ways out (hidden, its archive).
-  - Neither: a shared bot, the Chief of Staff, a delegated subagent (never
-    listed).
+  - Neither: the Chief of Staff or a delegated subagent (never listed).
 - A parent archived takes what nests under it, which comes back with it.
   A child archived itself shows once, under its archived parent or as an
   entry of its own, with its own Restore, so nothing archived is ever
@@ -89,9 +88,8 @@ touch the same key. The value carries no ID of its own.
 
 ## With desktop
 
-Agreed with desktop's author (`bdrmuvm1noovvbephfn7q3ks`, branch
-`feat/archived-agents-state`, base `f1165c58`), by the computer's agent ID,
-the key's: a task's and a bot's is the agent the computer sends with them
+Both clients use the computer's agent ID as the key.
+A task's and a bot's is the agent the computer sends with them
 (`tasks[].agent.id`, `bots[].agent.id`, desktop's `conversation.id`), a
 subtask's its own, a project's conversation its session's. Neither side
 puts a workspace ID or another alias in the key.
@@ -103,7 +101,7 @@ puts a workspace ID or another alias in the key.
 | The person's own bot | neither | both |
 | A project's or worktree's conversation | phone only | both: desktop lists it under Archived, and its group leaves once all its conversations have |
 | A subtask under a project's conversation | phone only | phone only |
-| A shared bot, the Chief of Staff | neither | neither |
+| The Chief of Staff | neither | neither |
 
 Who can start it, where one side alone can: a project's or worktree's
 conversation is archived from the phone only, as desktop has no row for one

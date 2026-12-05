@@ -1,6 +1,9 @@
 package com.slopus.happy.connection
 
 import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.AnalyticsAccount
+import com.slopus.happy.analytics.OnboardingSurface
+import com.slopus.happy.analytics.SignedInWith
 import com.slopus.happy.analytics.AnalyticsEvent
 import com.slopus.happy.analytics.AnalyticsReasons
 import com.slopus.happy.analytics.PairingError
@@ -52,7 +55,10 @@ class PairingFlow(
     private val start: PairingStart = PairingStart.Scan,
     private val makeTransport: (PairingLink) -> Transport = { agentTransport(it.address, it.port, it.publicUrl) },
     private val now: () -> Long = System::currentTimeMillis,
-    private val record: (AnalyticsEvent) -> Unit = Analytics::record,
+    /** Where the pairing began, for `sign_in_completed`. */
+    private val surface: OnboardingSurface = OnboardingSurface.AddAccount,
+    /** Each event of the pairing, as the computer's ([AnalyticsAccount.MyComputer]). */
+    private val record: (AnalyticsEvent, AnalyticsAccount) -> Unit = Analytics::record,
 ) {
     private val mutableState = MutableStateFlow<PairingState?>(null)
     val state: StateFlow<PairingState?> = mutableState.asStateFlow()
@@ -115,6 +121,7 @@ class PairingFlow(
         if (reported) return
         reported = true
         val method = PairingMethod.Direct
+        val computer = AnalyticsAccount.MyComputer((state as? PairingState.Paired)?.account?.instanceId)
         record(
             when {
                 state is PairingState.Paired -> AnalyticsEvent.MobilePairingCompleted(method, AnalyticsReasons.start(start))
@@ -126,7 +133,10 @@ class PairingFlow(
                 )
                 else -> AnalyticsEvent.MobilePairingCancelled(method, AnalyticsReasons.start(start))
             },
+            computer,
         )
+        // Linked with the code the computer showed: an account kept here, as any sign-in's.
+        if (state is PairingState.Paired) record(AnalyticsEvent.SignInCompleted(SignedInWith.ComputerCode, isNewAccount = false, surface), computer)
     }
 
     private fun stop() {
