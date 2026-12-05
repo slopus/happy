@@ -14,6 +14,7 @@ public protocol FeedLookupRoutes: Sendable {
 
 extension AgentClient: FeedLookupRoutes {
     public func place(_ kind: String, _ id: String) async throws -> JSONValue {
+        guard !workspaceless else { throw AgentClientError.noWorkspaces }
         let answer = try await decode(JSONValue.self, "GET", "/v0/\(kind == "project" ? "projects" : "workspaces")/\(Self.escape(id))")
         guard let object = answer[kind] else { throw AgentClientError.invalidResponse }
         return object

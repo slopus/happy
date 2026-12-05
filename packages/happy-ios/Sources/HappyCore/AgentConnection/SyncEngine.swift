@@ -1252,7 +1252,8 @@ public actor SyncEngine {
     /// Returns what ends with the first watch's answer, when one is asked.
     @discardableResult
     private func watchGit() -> Task<Void, Never>? {
-        guard snapshot.live, verified, !waitingForChat, !stopped else { return nil }
+        // A workspaceless server has no workspaces to watch.
+        guard snapshot.live, verified, !waitingForChat, !stopped, !client.workspaceless else { return nil }
         let ids = Set(snapshot.rows.compactMap(\.workspaceId))
         // Nothing to watch yet: home's first rows on a fresh install come with its bootstrap.
         guard gitWatcher == nil ? !ids.isEmpty : ids != gitInterest else { return nil }

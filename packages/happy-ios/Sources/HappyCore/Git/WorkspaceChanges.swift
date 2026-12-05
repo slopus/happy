@@ -9,6 +9,7 @@ import HappyWire
 extension AgentClient {
     /// `GET /v0/workspaces/:id/git`; nil for a workspace without a repository.
     public func workspaceGit(_ workspaceId: String) async throws -> HappyAgentGitState? {
+        guard !workspaceless else { return nil }
         do {
             let response = try await decode(JSONValue.self, "GET", "/v0/workspaces/\(Self.escape(workspaceId))/git")
             guard let git = response["git"] else { throw AgentClientError.invalidResponse }
@@ -33,6 +34,7 @@ extension AgentClient {
     /// `GET /v0/workspaces/:id/file`: the file's bytes as base64.
     func workspaceFile(_ workspaceId: String, path: String) async throws -> String {
         struct Response: Decodable { let content: String }
+        guard !workspaceless else { throw AgentClientError.noWorkspaces }
         return try await decode(Response.self, "GET", "/v0/workspaces/\(Self.escape(workspaceId))/file?path=\(Self.escape(path))").content
     }
 
@@ -40,6 +42,7 @@ extension AgentClient {
     /// exist at that revision.
     func workspaceFileRevision(_ workspaceId: String, path: String, revision: String) async throws -> String? {
         struct Response: Decodable { let content: String }
+        guard !workspaceless else { return nil }
         do {
             return try await decode(Response.self, "GET", "/v0/workspaces/\(Self.escape(workspaceId))/file-revision?path=\(Self.escape(path))&revision=\(Self.escape(revision))").content
         } catch AgentClientError.status(404, _, _) {

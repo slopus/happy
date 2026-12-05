@@ -2177,6 +2177,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 navigationController?.pushViewController(viewer, animated: true)
             case .forbidden:
                 Alerts.show(Strings.FileLinks.noAccessTitle, Strings.FileLinks.noAccess, on: self)
+            case .noCompute:
+                Alerts.show(Strings.FileLinks.noComputeTitle, Strings.FileLinks.noCompute, on: self)
             case .unavailable:
                 closedFiles.insert(url)
                 replan()

@@ -95,7 +95,9 @@ extension AgentClient {
     /// missing range until it has all. A broken request, a `5xx` or a chunk
     /// the computer didn't keep is asked about again after `retryDelay`,
     /// doubling. `progress` hears the share of the file there.
-    /// Throws `AttachmentsUnsupported` on a `404`, `405` or `501` before any answer.
+    /// Throws `AttachmentsUnsupported` on a `404`, `405` or `501` before any
+    /// answer, except from a workspaceless server, which always has the
+    /// route: there it is the refusal it says.
     func attach(_ agentId: String, id: String, bytes: Data, name: String, mimeType: String, chunk: Int = Attachments.chunk, retryDelay: Duration = .seconds(1),
                 progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
         struct Answer: Decodable {
@@ -149,7 +151,7 @@ extension AgentClient {
                 if Attachments.count(now) > most { most = Attachments.count(now); failures = 0 } else if !body.isEmpty { failures += 1 }
                 guard failures < Attachments.attempts else { throw AgentClientError.invalidResponse }
                 held = now
-            } catch AgentClientError.status(let status, _, _) where !answered && [404, 405, 501].contains(status) {
+            } catch AgentClientError.status(let status, _, _) where !answered && !workspaceless && [404, 405, 501].contains(status) {
                 attachmentSupport.missing()
                 throw AttachmentsUnsupported()
             } catch AgentClientError.status(400, "invalid_request"?, _) where held != nil && !restarted {

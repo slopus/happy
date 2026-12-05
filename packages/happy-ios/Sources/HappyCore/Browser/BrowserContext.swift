@@ -7,7 +7,7 @@ extension AgentClient {
             let object = try await artifact(artifactID)
             let source = object["updatedSource"] ?? object["source"]
             if let id = source?["workspaceId"]?.stringValue ?? source?["projectId"]?.stringValue, BrowserPolicy.validID(id) { return id }
-            if let id = source?["agentId"]?.stringValue { return try await agent(id).workspaceId }
+            if let id = source?["agentId"]?.stringValue { return try await workspace(ofAgent: id) }
             for (key, resource, field) in [("botId", "bots", "bot"), ("taskId", "tasks", "task")] {
                 if let id = source?[key]?.stringValue, BrowserPolicy.validID(id) {
                     let object = try await decode(JSONValue.self, "GET", "/v0/\(resource)/\(id)")
@@ -16,7 +16,7 @@ extension AgentClient {
                 }
             }
         }
-        if let agentID, !agentID.isEmpty { return try await agent(agentID).workspaceId }
+        if let agentID, !agentID.isEmpty { return try await workspace(ofAgent: agentID) }
         // The API has no unscoped host CONNECT route. A confirmed local host
         // workspace provides exactly that network context; never pick a runner.
         struct Listing: Decodable {
@@ -26,9 +26,17 @@ extension AgentClient {
             }
             let workspaces: [Workspace]
         }
+        guard !workspaceless else { throw BrowserError.unavailable }
         let listing = try await decode(Listing.self, "GET", "/v0/workspaces")
         guard let workspace = listing.workspaces.first(where: { $0.status == "active" && $0.compute.type == "host" && $0.compute.runnerId == nil }) else { throw BrowserError.unavailable }
         return workspace.id
+    }
+
+    /// The workspace `agentID` runs in; unavailable on a Happy Cloud
+    /// server, whose agents have none.
+    private func workspace(ofAgent agentID: String) async throws -> String {
+        guard let id = try await agent(agentID).workspaceId else { throw BrowserError.unavailable }
+        return id
     }
 
     /// The network `agentID`'s commands run in, as desktop finds it:
@@ -45,7 +53,8 @@ extension AgentClient {
     /// The agent's network and which destinations its tunnels carry
     /// (`destinations`; every one where the answer doesn't say).
     public func agentRoute(_ agentID: String) async throws -> (network: BrowserNetwork, destinations: BrowserDestinations) {
-        let workspaceID = try await agent(agentID).workspaceId
+        if workspaceless { return try await agentProxy(agentID) }
+        let workspaceID = try await workspace(ofAgent: agentID)
         guard BrowserPolicy.validID(workspaceID) else { throw BrowserError.unavailable }
         do {
             let answer = try await decode(JSONValue.self, "GET", "/v0/workspaces/\(Self.escape(workspaceID))/agents/\(Self.escape(agentID))/proxy")
@@ -54,6 +63,22 @@ extension AgentClient {
         } catch AgentClientError.status(404, _, _) {
             if signsIn { throw BrowserError.unavailable }
             return (.workspace(workspaceID), .all)
+        } catch AgentClientError.status(let status, let code, _) {
+            if BrowserCompute.gone(status: status, code: code) { throw BrowserError.computeGone }
+            throw BrowserError.upstream(status)
+        }
+    }
+
+    /// The same on a workspaceless server: `GET /v0/agents/:id/proxy`
+    /// names the agent's network.
+    private func agentProxy(_ agentID: String) async throws -> (network: BrowserNetwork, destinations: BrowserDestinations) {
+        guard BrowserPolicy.validID(agentID) else { throw BrowserError.unavailable }
+        do {
+            let answer = try await decode(JSONValue.self, "GET", "/v0/agents/\(Self.escape(agentID))/proxy")
+            guard let id = answer["networkId"]?.stringValue, BrowserPolicy.validNetworkID(id) else { throw BrowserError.unavailable }
+            return (.network(id), BrowserDestinations(answer["destinations"]?.stringValue))
+        } catch AgentClientError.status(404, _, _) {
+            throw BrowserError.unavailable
         } catch AgentClientError.status(let status, let code, _) {
             if BrowserCompute.gone(status: status, code: code) { throw BrowserError.computeGone }
             throw BrowserError.upstream(status)

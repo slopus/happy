@@ -209,7 +209,8 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         projects = try container.decode([Project].self, forKey: .projects)
-        workspaces = try container.decode([Workspace].self, forKey: .workspaces)
+        // A Happy Cloud server has no workspaces and leaves them out.
+        workspaces = try container.decodeIfPresent([Workspace].self, forKey: .workspaces) ?? []
         bots = try container.decodeIfPresent([Owner].self, forKey: .bots)
         tasks = try container.decodeIfPresent([Owner].self, forKey: .tasks)
         taskMemberships = try container.decodeIfPresent([Membership].self, forKey: .taskMemberships)

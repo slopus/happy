@@ -250,6 +250,41 @@ final class AttachmentUploadTests: XCTestCase {
         XCTAssertEqual(kept, picture)
     }
 
+    /// Happy Cloud has no workspaces: a file always goes to the agent's
+    /// attachments. A 404 there is asked again, never taken for a
+    /// computer without attachments, and attachments found missing
+    /// before are tried anyway.
+    func testAWorkspacelessServerSendsFilesOnlyAsAttachments() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let document = bytes(40)
+        let file = root.appendingPathComponent("doc")
+        try document.write(to: file)
+        let queued = { (id: String) in
+            QueuedMessage(id: id, agentID: "agent", text: "", pictures: [], mode: self.mode,
+                files: [QueuedFile(fileURL: file, name: "notes.pdf", mimeType: "application/pdf", size: document.count, path: ".happy-uploads/\(id)/0-notes.pdf")])
+        }
+        let computer = AttachmentComputer()
+        let client = AgentClient(transport: computer, token: "t", signsIn: true)
+        await computer.fail([.missingRoute(404)])
+        try await client.deliverMessage(queued("m1"), board: UploadProgressBoard(), retryDelay: .zero) { _ in }
+        XCTAssertTrue(client.attachmentSupport.worthTrying, "a cloud 404 isn't a missing route")
+
+        client.attachmentSupport.missing()
+        try await client.deliverMessage(queued("m2"), board: UploadProgressBoard(), retryDelay: .zero) { _ in }
+        let sends = await computer.sent()
+        XCTAssertEqual(sends.count, 2)
+        for send in sends {
+            XCTAssertEqual(send["content"], .array([
+                .object(["type": .string("file"), "attachment": .string(Attachments.id(document)), "name": .string("notes.pdf")]),
+            ]))
+        }
+        let paths = await computer.requests().map(\.path)
+        XCTAssertEqual(paths.filter { $0.contains("/attachments/") }.count, 3)
+        XCTAssertFalse(paths.contains { $0.contains("/workspaces") })
+    }
+
     func testOlderComputerGetsPicturesInline() async throws {
         let computer = AttachmentComputer()
         await computer.fail([.missingRoute(404)])
