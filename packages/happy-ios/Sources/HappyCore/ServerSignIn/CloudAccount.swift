@@ -255,12 +255,6 @@ public actor CloudAccount {
         return try await call("GET", "/v1/me", as: Response.self).account
     }
 
-    /// Joins Happy Cloud's waitlist: `POST /v1/waitlist`, after which
-    /// `me()` says `joined`.
-    public func waitlistJoin() async throws {
-        _ = try await send("POST", url: URL(string: HappyCloud.api + "/v1/waitlist")!, body: Data("{}".utf8))
-    }
-
     public func servers() async throws -> [CloudServer] {
         struct Response: Decodable { let servers: [CloudServer] }
         return try await call("GET", "/v1/servers", as: Response.self).servers

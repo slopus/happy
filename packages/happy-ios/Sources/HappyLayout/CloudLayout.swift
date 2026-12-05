@@ -232,7 +232,7 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// rest scrolls; `raised` puts the header right under the bar.
     public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat? = nil, keyboardViewportTop: CGFloat? = nil, art side: CGFloat = 0, caption captionSize: CGSize = .zero,
                 title: Measurable, body: Measurable, content: Measurable, steadyBody: Measurable? = nil, steadyContent: Measurable? = nil,
-                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, actions: [Action]) {
+                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, keepsArt: Bool = false, actions: [Action]) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         let column = Self.column(size: size, safeArea: safeArea)
@@ -266,8 +266,9 @@ public struct CloudStageLayout: Equatable, Sendable {
         let bottom = min(resting, (keyboardTop ?? size.height) - M.bottomPadding)
         let minTop = safeArea.top + M.top
         let room = bottom - actionsHeight - M.actionsGap - minTop
-        // With the keyboard up, art the rest doesn't leave room for goes.
-        artShown = artSlot > 0 && (keyboardTop == nil || pinsActions && !raised || room - block - artSlot - M.artGap >= 0)
+        // With the keyboard up, art the rest doesn't leave room for goes;
+        // art that is kept (`keepsArt`) scrolls up with the words instead.
+        artShown = artSlot > 0 && (keepsArt || keyboardTop == nil || pinsActions && !raised || room - block - artSlot - M.artGap >= 0)
         let slot = artShown ? artSlot : 0
         if slot > 0 { block += slot + M.artGap }
         // The reference centred over one action, wherever the keyboard has
