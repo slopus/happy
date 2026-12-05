@@ -1466,6 +1466,8 @@ fun CloudCreateScreen(
     seed: String = "",
     picture: ImageBitmap? = null,
     onChoosePicture: () -> Unit = {},
+    /** The service's own sentence for [failure], said in its place (a second server while Happy Cloud has a waitlist). */
+    failureMessage: String? = null,
 ) {
     val colors = HappyTheme.colors
     CloudFrame(
@@ -1487,7 +1489,7 @@ fun CloudCreateScreen(
         CloudField(name, onName, stringResource(R.string.cloud_name_placeholder), CloudTags.NAME, !busy, KeyboardType.Uri, ImeAction.Done, statusBelow = CloudSpec.statusRoom, prefix = "@")
         val handle = "@$name"
         val (note, color) = when {
-            failure != null && failure != CloudException.Reason.Taken -> stringResource(cloudFailureText(failure)) to colors.textDestructive
+            failure != null && failure != CloudException.Reason.Taken -> (failureMessage ?: stringResource(cloudFailureText(failure))) to colors.textDestructive
             name.isEmpty() -> null to null
             !CloudNames.valid(name) -> stringResource(R.string.cloud_name_rules) to colors.textDestructive
             availability == null -> stringResource(R.string.cloud_name_checking) to null
@@ -2136,5 +2138,6 @@ internal fun cloudFailureText(reason: CloudException.Reason): Int = when (reason
     CloudException.Reason.NotFound -> R.string.cloud_failed
     CloudException.Reason.SignInRequired -> R.string.team_server_error_sign_in_required
     CloudException.Reason.Unreachable -> R.string.cloud_unreachable
-    CloudException.Reason.Failed -> R.string.cloud_failed
+    // The service's own sentence is said where it gave one ([CloudException.error]).
+    CloudException.Reason.Failed, CloudException.Reason.Limit -> R.string.cloud_failed
 }

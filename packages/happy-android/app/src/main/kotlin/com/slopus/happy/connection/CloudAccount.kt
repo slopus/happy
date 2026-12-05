@@ -63,40 +63,31 @@ data class CloudServerImage(val thumbhash: String? = null, val width: Int? = nul
  */
 enum class CloudProvider(val id: String) { Apple("apple"), GitHub("github"), Google("google") }
 
-/**
- * The account as the API names it (`GET /v1/me`). [waitlist] is whether
- * Happy Cloud holds it on its waitlist: `"pending"` or `"joined"`. Absent,
- * or a word this build doesn't know, the account is let in, so the API
- * opens and closes the waitlist without a new app.
- */
+/** The account as the API names it (`GET /v1/me`). */
 data class CloudMe(
     val id: String,
     val name: String?,
     val email: String?,
-    val waitlist: CloudWaitlist? = null,
-    /** The server name reserved with the join (`waitlistHandle`), once joined. */
-    val waitlistHandle: String? = null,
 )
-
-/** Where an account stands on Happy Cloud's waitlist ([CloudMe.waitlist]). */
-enum class CloudWaitlist(val word: String) {
-    /** Held, and not joined yet: asked to join. */
-    Pending("pending"),
-    /** Joined: told who will write, and where. */
-    Joined("joined"),
-    ;
-
-    companion object {
-        fun of(word: String?): CloudWaitlist? = entries.firstOrNull { it.word == word }
-    }
-}
 
 /** What `GET /v1/servers/availability` says of a name. */
 enum class CloudName { Available, Taken, Reserved, Invalid }
 
-/** Why a Happy Cloud call failed, from its `code` where it gave one. */
-class CloudException(val reason: Reason) : Exception(reason.name) {
-    enum class Reason { Taken, Invalid, NotFound, SignInRequired, Unreachable, Failed }
+/**
+ * Why a Happy Cloud call failed, from its `code` where it gave one, with
+ * the service's own sentence ([error]) where it said one.
+ */
+class CloudException(val reason: Reason, val error: String? = null) : Exception(reason.name) {
+    enum class Reason {
+        Taken,
+        Invalid,
+        NotFound,
+        SignInRequired,
+        Unreachable,
+        Failed,
+        /** `409 limit`: no more servers for this account while Happy Cloud has a waitlist; [error] says so. */
+        Limit,
+    }
 }
 
 /** How a test account's password sign-in went ([CloudAccount.signInWithPassword]). */
@@ -581,25 +572,7 @@ class CloudAccount(
     suspend fun me(): CloudMe {
         val account = call("GET", "/v1/me").second["account"] as? JsonObject ?: throw CloudException(CloudException.Reason.Failed)
         fun text(key: String) = (account[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
-        return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"), CloudWaitlist.of(text("waitlist")), text("waitlistHandle"))
-    }
-
-    /**
-     * Joins Happy Cloud's waitlist and reserves [handle], the name its first
-     * server will have (`POST /v1/waitlist`), after which [me] says
-     * [CloudWaitlist.Joined]. A name someone has meanwhile is [CloudException.Reason.Taken].
-     */
-    suspend fun joinWaitlist(handle: String) {
-        // Its answer may have no body: only the status and a refusal's code are read.
-        val (status, root) = authorized("POST", "/v1/waitlist", JsonObject(mapOf("handle" to JsonPrimitive(handle))))
-        if (status in 200..299) return
-        throw CloudException(
-            when ((root?.get("code") as? JsonPrimitive)?.contentOrNull) {
-                "taken" -> CloudException.Reason.Taken
-                "invalid" -> CloudException.Reason.Invalid
-                else -> if (status >= 500) CloudException.Reason.Unreachable else CloudException.Reason.Failed
-            },
-        )
+        return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"))
     }
 
     suspend fun servers(): List<CloudServer> {
@@ -621,7 +594,10 @@ class CloudAccount(
         }
     }
 
-    /** A new server named [name], the person its owner. */
+    /**
+     * A new server named [name], the person its owner. While Happy Cloud has
+     * a waitlist an account holds one server at most: another is [CloudException.Reason.Limit].
+     */
     suspend fun create(name: String): CloudServer = server(call("POST", "/v1/servers", JsonObject(mapOf("name" to JsonPrimitive(name)))).second)
 
     /**
@@ -787,8 +763,10 @@ class CloudAccount(
                 "taken" -> CloudException.Reason.Taken
                 "invalid" -> CloudException.Reason.Invalid
                 "not_found" -> CloudException.Reason.NotFound
+                "limit" -> CloudException.Reason.Limit
                 else -> if (status >= 500) CloudException.Reason.Unreachable else CloudException.Reason.Failed
             },
+            (root?.get("error") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() },
         )
     }
 

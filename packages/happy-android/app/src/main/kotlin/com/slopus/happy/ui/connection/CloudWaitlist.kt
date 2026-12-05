@@ -33,13 +33,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.connection.CloudName
-import com.slopus.happy.connection.CloudWaitlist
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.start.StartControl
 import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
+
+/** Where [CloudWaitlistScreen] is: the handle asked for, or reserved with the waitlist joined. */
+enum class CloudWaitlist {
+    /** Asked to reserve a handle and join. */
+    Pending,
+    /** The server reserved and on its waitlist: told who will write, and where. */
+    Joined,
+}
 
 object CloudWaitlistTags {
     const val PICTURE = "cloudWaitlist.picture"
@@ -72,19 +79,20 @@ object CloudWaitlistSpec {
 }
 
 /**
- * Happy Cloud's waitlist, in Your servers' place while the API holds the
- * account on it ([com.slopus.happy.connection.CloudMe.waitlist]): join and
- * reserve the server's handle. The ticket stub, small, stays over the words
+ * Happy Cloud's waitlist, in the first server's Create's place while
+ * Happy Cloud keeps new servers on it: reserve the server's handle, which
+ * creates the server (`POST /v1/servers`) and signs in to it, whose
+ * answer is its waitlist. The ticket stub, small, stays over the words
  * with the keyboard up where it fits; then a short note from Kirill,
  * left-aligned, the handle's field ([handle], not focused for them, desktop's fixed `@` before it) with
  * what the name check says under it ([availability]), and the sign-off on
  * one line: "[picture] Kirill, Happy co-founder" with X and Discord
- * ([onOpen]). Join & reserve ([onJoin]) is held at the bottom over the
+ * ([onOpen]). Reserve and join ([onJoin]) is held at the bottom over the
  * keyboard, enabled once the handle is free, spins while it joins, then
  * greys out done; the field then shows the handle reserved, read-only, and
  * nothing else changes. Under it, the address he will write to, in bold,
  * where it is known. A join that didn't go through says so over the top
- * ([failed]). Back signs the account out, as Your servers' does.
+ * ([failed]): the service's own sentence where it gave one ([message]).
  */
 @Composable
 internal fun CloudWaitlistScreen(
@@ -101,6 +109,8 @@ internal fun CloudWaitlistScreen(
     onCloseFailure: () -> Unit,
     onOpen: (String) -> Unit,
     onBack: () -> Unit,
+    /** What the service said of a join it refused, shown in [failed]'s place of words. */
+    message: String? = null,
 ) {
     // Kept on one line: no break at its @ or dots.
     val address = email?.takeIf { it.isNotBlank() }?.replace(".", "\u2060.\u2060")?.replace("@", "\u2060@\u2060")
@@ -133,7 +143,7 @@ internal fun CloudWaitlistScreen(
             loading = joining,
         ),
         footnote = footnote,
-        notice = if (failed) CloudNotice(stringResource(R.string.cloud_account_waitlist_join_failed, "@$handle"), onCloseFailure) else null,
+        notice = if (failed) CloudNotice(message ?: stringResource(R.string.cloud_account_waitlist_join_failed, "@$handle"), onCloseFailure) else null,
         columnMaxWidth = CloudProfileSpec.columnMaxWidth,
         bodyMinLines = 2,
         // A note from him, read as prose: left-aligned.

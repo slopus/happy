@@ -1578,21 +1578,29 @@ change its wire behaviour on Android alone.
   `GET /v1/me` and the way, Apple, Google, GitHub or email): the welcome
   marks that way's pill "Last used" and the email step starts with the
   email; the next sign-in replaces both (no Forget: Steve).
-  **The waitlist** (iOS's `CloudWaitlistViewController`): signed in, other
-  than for an invite, `GET /v1/me` is read first, the pressed sign-in still
-  spinning (the welcome as `Finishing`). Its `waitlist` (`CloudMe.waitlist`)
-  is `"pending"` or `"joined"`; absent, unknown or unreadable, the account
-  is let in, so the API opens and closes the waitlist with no new app.
-  Held, it takes Your servers' place on `CloudRoute`
-  (`CloudWaitlistScreen`, a `CloudFrame`): Kirill's picture
-  (`cloud_waitlist_kirill`, iOS's file) with "Kirill, cofounder" under it,
-  "Thanks for signing up", his word and Join waitlist (`POST /v1/waitlist`,
-  `CloudAccount.joinWaitlist`, a body-less answer fine); then the same page,
-  nothing moved, says "You're on the waitlist", thanks by first name and the
-  address he will write to in bold, with Done, which leaves Happy Cloud still
-  signed in. Under the action, the way to reach him on X (`openOutside`).
-  A failed join is a `Toast`; Back signs out, as Your servers' does. Its
-  words are `cloud_account_waitlist_*` (a server's own waitlist keeps
+  **The waitlist is per server, with no API of its own** (Kirill): signed
+  in, Happy Cloud shows Your servers at once (`GET /v1/me` only names the
+  email beside it). An account with no server gets, in Create your server
+  (first)'s place (`createFirstServer`, `CloudCreateRoute(first = true)`,
+  `CloudReserve`), the waitlist page (`CloudWaitlistScreen`, a
+  `CloudFrame`): the ticket stub, Kirill's note, the handle's field with
+  its name check, his sign-off with X and Discord, and the address he will
+  write to. Reserve and join waitlist is Create: `POST /v1/servers` with
+  the handle, then the server sign-in as Create's (`openCloudServer`). The
+  server is kept in `CloudWaitlistReservations`, so that sign-in
+  (`ServerSignInRoute`) goes on drawing the same page, spinning, and when
+  it lands `ServerSignInState.Restricted(..., Waitlisted)` the page's
+  joined state ("On the waitlist", "@name is reserved for you."), asked
+  again every 15 s (`PollWhileShown`, `ServerSignInFlow.recheck`) and
+  straight into onboarding (Create your profile) once the server lets them
+  in. Banned is `CloudAccessScreen`; a failed sign-in, `CloudConnectingScreen`.
+  A create refused because the account already has a server while the
+  waitlist is on is `409 {"code":"limit","error":...}`
+  (`CloudException.Reason.Limit`, `CloudException.error`): the service's
+  sentence in the page's toast; any other failure says the join didn't go
+  through. A server opened later from Your servers that is still
+  waitlisted is `CloudAccessScreen`. The page's words are
+  `cloud_account_waitlist_*` (a server's own waitlist screen keeps
   `cloud_waitlist_*`). Let in, Happy Cloud skips the welcome and shows "Your servers"
   (`GET /v1/servers`; Steve's layout, drawn as iOS's `CloudServersViewController`
   to the point, `CloudServersSpec`): no art, the title 8 under the bar

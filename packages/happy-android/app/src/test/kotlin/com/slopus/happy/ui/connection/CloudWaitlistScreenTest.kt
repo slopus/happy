@@ -16,7 +16,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.connection.CloudName
-import com.slopus.happy.connection.CloudWaitlist
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.components.HeaderTags
@@ -47,6 +46,7 @@ class CloudWaitlistScreenTest {
     private var availability by mutableStateOf<CloudName?>(null)
     private var joining by mutableStateOf(false)
     private var failed by mutableStateOf(false)
+    private var message by mutableStateOf<String?>(null)
     private val address = "ada\u2060@\u2060example\u2060.\u2060com"
 
     private fun screen(email: String? = "ada@example.com") = rule.setHappyContent {
@@ -56,6 +56,7 @@ class CloudWaitlistScreenTest {
             onCloseFailure = { failed = false },
             onOpen = { opened += it },
             onBack = { backs += Unit },
+            message = message,
         )
     }
 
@@ -125,5 +126,15 @@ class CloudWaitlistScreenTest {
         failed = true
         screen()
         rule.onNodeWithText("Couldn’t join the waitlist, so @acme isn’t reserved yet. Try again.").assertIsDisplayed()
+    }
+
+    /** A second server refused while Happy Cloud has a waitlist: the service's own sentence. */
+    @Test
+    fun aRefusedJoinSaysWhatTheServiceSaid() {
+        handle = "acme"
+        failed = true
+        message = "You already have a server on the waitlist."
+        screen()
+        rule.onNodeWithText("You already have a server on the waitlist.").assertIsDisplayed()
     }
 }
