@@ -196,6 +196,15 @@ enum ChatDrawItem {
     /// A tool section's one line (`ChatToolLineView`): it keeps what it
     /// showed and replaces it letter by letter.
     case toolLine(ChatToolLine, frame: CGRect)
+    /// Another person's face beside their message (`ChatFaceView`).
+    case face(ChatPersonFace, frame: CGRect)
+}
+
+/// A person's face as a channel shows it beside their message: their
+/// picture over its ThumbHash, else their placeholder, round.
+struct ChatPersonFace: Equatable, Sendable {
+    var userId: String
+    var mark: Row.Mark
 }
 
 /// What an embedded view shows.

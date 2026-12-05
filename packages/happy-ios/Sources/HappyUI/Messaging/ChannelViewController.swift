@@ -14,19 +14,24 @@ enum MessagingScreens {
 
 /// A Happy Messaging channel or DM, as desktop shows one: the header names
 /// it ("# name" over its topic, or the people in a DM) with its members a
-/// tap away, the transcript runs newest at the foot (each group under its
-/// author's face, the person's own on a tint, "New messages" over the
-/// first they hadn't read when it opened), and the composer rides the
-/// keyboard with an `@` picker of the channel's members. What is read is
-/// marked read once the reader is at the foot. A hold on a message offers
-/// Copy, Mark unread from here, and for one's own Edit and Delete; on one
-/// not sent, Send again and Discard.
+/// tap away, and the transcript is the agent chat's (`ChannelChat`,
+/// `ChatPlanner`, `AgentChatUltraList`): the reader's own messages are its
+/// bubbles at the right, everyone else's sit at the left under their name
+/// and beside their face, "New messages" lies over the first the reader
+/// hadn't read when it opened, and a send flies in from the composer,
+/// which rides the keyboard with an `@` picker of the channel's members.
+/// What is read is marked read once the reader is at the foot. A hold on a
+/// message lifts it with Copy and Select, Mark unread from here, and for
+/// one's own Edit and Delete; on one not sent, Send again and Discard.
 final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     let session: Session
     let channelId: String
     private let library: MessagingLibrary
     private let feed: ChannelFeed
-    let list = CardListView()
+    let transcript = AgentChatUltraList()
+    private let planner: ChatPlanner
+    private let headerScrim = HeaderScrimView()
+    private let empty = UILabel()
     let card: AgentInputCardView
     private let pictures: ComposerImagePicker
     private lazy var attach = AttachMenuPresenter(pictures: pictures, composer: .init(
@@ -47,8 +52,14 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private let keyboardTracker = UIView()
     private var keyboard: ChatUltraKeyboard?
     private var insetMotion: ChatUltraKeyboard.Change?
-    private var pipeline: ApplyPipeline<ChannelInput, PipelineRows.Applied, Output>?
     private var following: [Task<Void, Never>] = []
+    /// The latest planning pass: only its rows are shown.
+    private var planning: Task<Void, Never>?
+    private var planned: (feed: ChannelFeed.State, key: ChatPlanner.Key, opened: Set<String>)?
+    /// Long messages opened in full.
+    private var opened: Set<String> = []
+    /// The first message unread when the channel opened, kept while it shows.
+    private var firstUnread: String?
     private var joined: MessagingWire.JoinedChannel?
     private var people: [String: TeamUser] = [:]
     private var feedState = ChannelFeed.State()
@@ -64,14 +75,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     private var holdsUnread = false
     private var firstApply = true
     private var keyboardTop: CGFloat?
-
-    struct Output: Sendable {
-        var items: [CardItem]
-        var width: CGFloat
-        /// Derived from a loaded feed with the divider decided: it may place the list.
-        var opens: Bool
-        var replan: @Sendable (CGFloat) -> [CardItem]
-    }
+    /// The upload rings the sends' files have now.
+    private var uploading: Set<String> = []
 
     init(session: Session, channelId: String, title: String? = nil) {
         self.session = session
@@ -82,6 +87,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         pictures = ComposerImagePicker(staging: ComposerAttachmentStaging(filesDirectory: session.engine.messaging.attachmentDirectory),
                                        maxFileBytes: 1024 * 1024 * 1024, maxPhotoBytes: 50 * 1024 * 1024, maxItems: 10)
         mentions = MentionPalette(images: session.images)
+        planner = ChatPlanner(syntax: session.syntax)
         super.init(nibName: nil, bundle: nil)
         self.title = title
         navigationItem.largeTitleDisplayMode = .never
@@ -92,32 +98,26 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     // Not `isolated deinit` (see `Watch`).
     deinit {
         following.forEach { $0.cancel() }
-        pipeline?.cancel()
+        planning?.cancel()
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         followsTextSize()
-        view.backgroundColor = UIColor(Palette.groupedGround)
+        view.backgroundColor = UIColor(Palette.surface)
         view.accessibilityIdentifier = "channel"
-        list.accessibilityIdentifier = "channel-list"
-        list.list.bottomGravity = ListBottomGravity(followBudget: .infinity)
-        view.addSubview(list)
-        HeaderBar.edge(list.edge, in: self)
-        list.onScroll = { [weak self] in self?.scrolled() }
-        list.menu = { [weak self] id in self?.menu(id) }
-        list.makeOverlay = { [weak self] overlay, id in self?.makeOverlay(overlay, rowId: id) }
-        list.accessibilityActions = { [weak self] id in
-            guard let message = self?.message(id), message.status == .active else { return [] }
-            return message.attachments.map { file in
-                UIAccessibilityCustomAction(name: file.name, actionHandler: { [weak self] _ in
-                    guard let self else { return false }
-                    self.channelMedia.open(file)
-                    return true
-                })
-            }
-        }
-        list.list.onUserScrollDelta = { [weak self] _, _ in self?.holdsUnread = false }
+        transcript.accessibilityIdentifier = "channel-list"
+        transcript.host = self
+        transcript.onReachedOldest = { [weak self] in self?.loadOlder() }
+        view.addSubview(transcript)
+        headerScrim.presence = 0
+        view.addSubview(headerScrim)
+        empty.text = Strings.Messaging.empty
+        empty.textColor = UIColor(Palette.textSecondary)
+        empty.font = UIFont.preferredFont(forTextStyle: .subheadline)
+        empty.adjustsFontForContentSizeCategory = true
+        empty.textAlignment = .center
+        empty.numberOfLines = 0
 
         card.delegate = self
         card.textView.accessibilityIdentifier = "composer"
@@ -144,7 +144,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             keyboardTracker.heightAnchor.constraint(equalToConstant: 1),
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChange(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
-        keyboard = ChatUltraKeyboard(list: list.list, view: view,
+        keyboard = ChatUltraKeyboard(list: transcript.list, view: view,
             accessoryHeight: { [weak self] in
                 guard let self else { return 0 }
                 return max(0, view.bounds.maxY - (keyboard?.height ?? 0) - card.frame.minY)
@@ -157,13 +157,6 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         members.accessibilityIdentifier = "channel-members"
         navigationItem.rightBarButtonItem = members
 
-        let pipeline = ApplyPipeline<ChannelInput, PipelineRows.Applied, Output>(
-            input: currentInput(),
-            state: PipelineRows.Applied(),
-            derive: { input, applied in Self.derive(input, applied: applied) },
-            apply: { [weak self] output in self?.show(output) ?? false }
-        )
-        self.pipeline = pipeline
         let (feed, library) = (feed, library)
         following.append(Task { [weak self] in
             for await state in await library.states() {
@@ -179,7 +172,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         })
         Task { await feed.start() }
         registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (self: Self, _) in
-            self.updateInput()
+            self.replan()
         }
         NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
     }
@@ -206,7 +199,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         keyboard?.deactivate()
-        ChatComposerMotion.land(list: list.list, riders: keyboardRiders, scrim: composerScrim)
+        ChatComposerMotion.land(list: transcript.list, riders: keyboardRiders, scrim: composerScrim)
     }
 
     // MARK: State
@@ -230,10 +223,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         guard changed else { return }
         updateMentionPeople()
         applyHeader()
-        pipeline?.update { [people, me = session.home.userId] input in
-            input.people = people
-            input.me = me
-        }
+        replan()
     }
 
     private func feedChanged(_ state: ChannelFeed.State) {
@@ -241,17 +231,15 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         updatePrimary()
         decideDivider()
         updateMentionPeople()
-        pipeline?.update { $0.feed = state }
+        showUploads()
+        replan()
     }
 
     private func decideDivider() {
         guard !dividerDecided, hasOpeningRead, feedState.loaded else { return }
-        let first = readSeqAtOpen.flatMap { MessagingRules.firstUnread(feedState.messages, readSeq: $0, me: session.home.userId) }
-        pipeline?.update { input in
-            input.firstUnread = first
-            input.dividerDecided = true
-        }
+        firstUnread = readSeqAtOpen.flatMap { MessagingRules.firstUnread(feedState.messages, readSeq: $0, me: session.home.userId) }
         dividerDecided = true
+        replan()
     }
 
     private func updateMentionPeople() {
@@ -275,55 +263,72 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         navigation.setViewControllers(Array(navigation.viewControllers[..<index]), animated: true)
     }
 
-    // MARK: Derivation
+    // MARK: Transcript
 
-    private func currentInput() -> ChannelInput {
-        var input = ChannelInput()
-        input.width = list.contentWidth
-        input.maxWidth = .greatestFiniteMagnitude
-        input.scale = traitCollection.textEnvironment?.scale.multiplier ?? 1
-        input.displayScale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 2
-        input.dark = traitCollection.userInterfaceStyle == .dark
-        input.me = session.home.userId
-        input.people = people
-        return input
+    private var transcriptWidth: CGFloat {
+        LayoutInsets(view.safeAreaInsets).sides(of: view.bounds.size).width
     }
 
-    private func updateInput() {
-        let next = currentInput()
-        pipeline?.update { input in
-            input.width = next.width
-            input.scale = next.scale
-            input.displayScale = next.displayScale
-            input.dark = next.dark
+    private var planKey: ChatPlanner.Key {
+        var key = ChatPlanner.Key(width: transcriptWidth, maxContentWidth: ContentWidth.maxWidth, environment: traitCollection.textEnvironment)
+        key.people = ChannelChat.people(people, me: session.home.userId)
+        return key
+    }
+
+    /// The transcript as the feed stands, planned off the main thread
+    /// once it is loaded and where "New messages" goes is decided, so the
+    /// first rows shown place the list.
+    private func replan() {
+        guard isViewLoaded, feedState.loaded, dividerDecided, transcriptWidth > 0 else { return }
+        let key = planKey
+        if let planned, planned.feed == feedState, planned.key == key, planned.opened == opened { return }
+        planned = (feedState, key, opened)
+        var files: [String: MessagingWire.File] = [:]
+        for message in feedState.messages { for file in message.attachments { files[file.digest] = file } }
+        channelMedia.files = files
+        channelMedia.sent = Dictionary(feedState.pending.flatMap { $0.files ?? [] }.map { ($0.id, $0.poster ?? $0.url) }, uniquingKeysWith: { first, _ in first })
+        let (feed, me, first, opened, planner) = (feedState, session.home.userId, firstUnread, opened, planner)
+        planning?.cancel()
+        planning = Task { [weak self] in
+            let items = await Task.detached(priority: .userInitiated) { ChannelChat.items(feed, me: me, firstUnread: first) }.value
+            let plans = await planner.plans(items, key: key, copied: nil, opened: opened)
+            guard !Task.isCancelled, let self else { return }
+            show(plans)
         }
     }
 
-    nonisolated static func derive(_ input: ChannelInput, applied: PipelineRows.Applied) -> (output: Output, state: PipelineRows.Applied)? {
-        guard input.width > 0, let revised = PipelineRows.revise(ChannelItems.items(input), applied: applied) else { return nil }
-        let replan: @Sendable (CGFloat) -> [CardItem] = { width in
-            var input = input
-            input.width = width
-            return ChannelItems.items(input)
+    private func show(_ plans: [ChatRowPlan]) {
+        // Opened on the first unread when there is one, else at the foot.
+        if firstApply, plans.contains(where: { $0.id == ChannelChat.dividerId }) {
+            transcript.opensAt = AgentChatUltraList.Place(rowId: ChannelChat.dividerId, top: 0)
         }
-        return (Output(items: revised.items, width: input.width, opens: input.feed.loaded && input.dividerDecided, replan: replan), revised.state)
-    }
-
-    private func show(_ output: Output) -> Bool {
-        guard output.width == list.contentWidth else { return false }
-        // Opened on the first unread when there is one, else at the foot;
-        // never by an output derived before then, which would open an empty list.
-        let opens = firstApply && output.opens
-        let divider = opens && output.items.contains { $0.id == ChannelItems.dividerId }
-        // Rows still growing must not carry the list from the divider back to its foot.
-        if divider { list.list.stopFollowingBottom() }
-        list.apply(output.items, animated: !firstApply, replan: output.replan, scrollTo: divider ? ChannelItems.dividerId : nil)
-        if opens {
-            firstApply = false
-            if !divider { list.list.scrollToBottom(animated: false) }
+        var intro: (view: UIView, height: CGFloat)?
+        if plans.isEmpty {
+            empty.text = feedState.failed ? Strings.Messaging.loadFailed : Strings.Messaging.empty
+            let height = empty.sizeThatFits(CGSize(width: max(0, transcriptWidth - 64), height: .greatestFiniteMagnitude)).height + 64
+            intro = (empty, height)
         }
+        transcript.apply(plans, intro: intro, animated: !firstApply)
+        firstApply = false
         DispatchQueue.main.async { [weak self] in self?.markReadIfAtFoot() }
-        return true
+    }
+
+    /// The sends' files on the chat's upload board, where their rings read them.
+    private func showUploads() {
+        var now: Set<String> = []
+        for pending in feedState.pending where !pending.failed {
+            for file in pending.files ?? [] {
+                now.insert(file.id)
+                UploadProgressBoard.shared.set(file.id, .uploading(feedState.uploads[file.id, default: 0]))
+            }
+        }
+        for gone in uploading.subtracting(now) { UploadProgressBoard.shared.clear(key: gone) }
+        uploading = now
+    }
+
+    private func loadOlder() {
+        guard feedState.hasOlder, !feedState.loadingOlder else { return }
+        Task { [feed] in await feed.older() }
     }
 
     // MARK: Layout
@@ -331,7 +336,6 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let maxWidth = ContentWidth.maxWidth
-        list.maxWidth = maxWidth
         let guide = keyboardTracker.frame.minY
         let safe = LayoutInsets(view.safeAreaInsets)
         let rest = keyboardTop ?? (guide < view.bounds.maxY - safe.bottom - 0.5 ? guide : .greatestFiniteMagnitude)
@@ -342,18 +346,22 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let layout = ChatScreenLayout(size: view.bounds.size, safeArea: safe, keyboardTop: top, maxContentWidth: maxWidth, cardHeight: card.height(fitting:))
         card.setLayoutFrame(layout.card)
         composerScrim.setLayoutFrame(ChatFootLayout(size: view.bounds.size, card: layout.card).scrim)
-        list.frame = layout.list
-        list.setInsets(UIEdgeInsets(top: layout.listTop, left: 0, bottom: layout.listBottom, right: 0), keyboard: insetMotion)
+        headerScrim.setLayoutFrame(layout.headerScrim)
+        // The transcript starts under the navigation bar and scrolls under
+        // it; its foot is the composer's edge.
+        if transcript.frame != view.bounds { transcript.frame = view.bounds }
+        transcript.followBudget = ChatFollow.budget(body: ChatTextStyles.text, scale: traitCollection.textEnvironment?.scale ?? .standard)
+        transcript.setViewport(frame: layout.list, insets: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: layout.listBottom, right: 0), keyboard: insetMotion)
         mentions.place(card: card.frame, top: view.safeAreaInsets.top + SlashPaletteLayout.gap, scale: traitCollection.displayScale)
         keyboard?.refresh()
-        updateInput()
+        replan()
     }
 
     private var keyboardRiders: [UIView] { [card, composerScrim, mentions.list] }
 
     private func followKeyboard(_ change: ChatUltraKeyboard.Change) {
         guard viewIfLoaded?.window != nil else { return }
-        ChatComposerMotion.follow(list: list.list, riders: keyboardRiders, scrim: composerScrim, finishes: change.finishes) {
+        ChatComposerMotion.follow(list: transcript.list, riders: keyboardRiders, scrim: composerScrim, finishes: change.finishes) {
             insetMotion = change
             defer { insetMotion = nil }
             view.setNeedsLayout()
@@ -372,9 +380,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     // MARK: Reading
 
     private func scrolled() {
-        if list.edge.contentOffset.y < 40 - list.contentInsets.top || list.contentOffsetY < 200 - list.contentInsets.top {
-            if feedState.hasOlder, !feedState.loadingOlder, list.frame(of: ChannelItems.olderId) != nil { Task { [feed] in await feed.older() } }
-        }
+        headerScrim.presence = HeaderScrim.presence(scrolledUnder: transcript.distanceFromOldest)
+        if transcript.distanceFromOldest < 200 { loadOlder() }
         markReadIfAtFoot()
     }
 
@@ -385,7 +392,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         guard !holdsUnread, visible, dividerDecided, UIApplication.shared.applicationState == .active, let joined, feedState.loaded else { return }
         let last = feedState.messages.last?.seq ?? 0
         if let lastReadSent, last <= lastReadSent, !joined.read.markedUnread { return }
-        guard (list.list.distanceFromBottom ?? .infinity) <= 24 else { return }
+        guard transcript.distanceFromNewest <= AgentChatUltraList.followThreshold else { return }
         guard joined.read.isUnread || joined.read.readSeq < last else { lastReadSent = last; return }
         lastReadSent = last
         Task { [library, channelId] in await library.markRead(channelId, seq: last) }
@@ -405,7 +412,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     func agentInputCardDidInvalidateHeight(_ card: AgentInputCardView) {
         guard card.animatesHeightChange else { view.setNeedsLayout(); return }
-        let ultra = list.list
+        let ultra = transcript.list
         insetMotion = .init(transition: .easeInOut(0.2), compensates: !(ultra.isTracking || ultra.isDragging || ultra.isDecelerating))
         defer { insetMotion = nil }
         UIView.animate(withDuration: 0.2) { self.view.setNeedsLayout(); self.view.layoutIfNeeded() }
@@ -496,12 +503,18 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         let mentioned = MessagingRules.mentions(in: text, picked: picked)
         let original = pictures.images.map(\.id)
         let directory = library.attachmentDirectory
+        // Telegram's send: at the foot the message flies in from the
+        // composer, from history it arrives with the scroll.
+        let id = ClientID.make()
+        if ChatSendFlight.flies(distance: transcript.distanceFromNewest) {
+            transcript.flight = ChatSendFlight(source: ChatSendFlight.source(from: card, in: view), host: view, message: id)
+        }
         Task { [self] in
             defer { committing = false; updatePrimary() }
             await pictures.ready()
             let selection = pictures.images.filter { original.contains($0.id) }
             // A failed preparation must not silently send only the text.
-            guard selection.count == original.count, !text.isEmpty || !selection.isEmpty else { return }
+            guard selection.count == original.count, !text.isEmpty || !selection.isEmpty else { transcript.flight = nil; return }
             do {
                 let files = try await Task.detached(priority: .userInitiated) {
                     var files: [MessagingDraftFile] = []
@@ -513,7 +526,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
                         throw error
                     }
                 }.value
-                await feed.send(text: text, mentions: mentioned, files: files)
+                await feed.send(id: id, text: text, mentions: mentioned, files: files)
                 // Text the person typed during file preparation is still their draft.
                 if card.text == typed {
                     picked = [:]
@@ -522,8 +535,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
                 pictures.removeSent(selection.map(\.id))
                 holdsUnread = false
                 Haptics.play(.send)
-                list.list.scrollToBottom(animated: true)
+                transcript.revealNextSend(animated: true)
             } catch {
+                transcript.flight = nil
                 Alerts.show(Strings.Messaging.attach, Strings.Messaging.attachmentFailed, on: self)
             }
         }
@@ -531,36 +545,26 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     // MARK: Messages
 
-    private func message(_ rowId: String) -> MessagingWire.Message? {
-        guard let target = ChannelItems.target(of: rowId), !target.pending else { return nil }
-        return feedState.messages.first { $0.id == target.id }
-    }
-
-    private func menu(_ rowId: String) -> UIMenu? {
-        guard let target = ChannelItems.target(of: rowId) else { return nil }
-        if target.pending {
-            guard let pending = feedState.pending.first(where: { $0.id == target.id }) else { return nil }
-            var actions = [UIAction(title: Strings.Messaging.copy, image: Glyphs.image("copy-outline")) { _ in UIPasteboard.general.string = pending.text }]
-            if pending.failed {
-                actions.append(UIAction(title: Strings.Messaging.retry, image: Glyphs.image("refresh")) { [feed] _ in Task { await feed.retry(pending.id) } })
-                actions.append(UIAction(title: Strings.Messaging.discard, image: Glyphs.image("trash"), attributes: .destructive) { [feed] _ in Task { await feed.discard(pending.id) } })
-            }
-            return UIMenu(children: actions)
+    /// What a hold on message `id` offers besides Copy and Select.
+    private func actions(_ id: String) -> [MenuItem] {
+        if let pending = feedState.pending.first(where: { $0.id == id }) {
+            guard pending.failed else { return [] }
+            return [
+                MenuItem(title: Strings.Messaging.retry, icon: "refresh") { [feed] in Task { await feed.retry(pending.id) } },
+                MenuItem(title: Strings.Messaging.discard, icon: "trash", destructive: true) { [feed] in Task { await feed.discard(pending.id) } },
+            ]
         }
-        guard let message = message(rowId), message.status == .active else { return nil }
+        guard let message = feedState.messages.first(where: { $0.id == id }), message.status == .active else { return [] }
         let me = session.home.userId
-        var actions: [UIMenuElement] = [
-            UIAction(title: Strings.Messaging.copy, image: Glyphs.image("copy-outline")) { _ in UIPasteboard.general.string = message.text },
-            UIAction(title: Strings.Messaging.markUnreadFromHere, image: Glyphs.image("mail-outline")) { [weak self] _ in self?.markUnread(from: message) },
-        ]
+        var actions = [MenuItem(title: Strings.Messaging.markUnreadFromHere, icon: "mail-outline") { [weak self] in self?.markUnread(from: message) }]
         if message.authorUserId == me {
-            actions.append(UIAction(title: Strings.Messaging.edit, image: Glyphs.image("pencil")) { [weak self] _ in self?.edit(message) })
+            actions.append(MenuItem(title: Strings.Messaging.edit, icon: "pencil") { [weak self] in self?.edit(message) })
         }
         let admin = joined?.membership.role == .admin && joined?.channel.kind == .channel
         if message.authorUserId == me || admin || session.permissions?.owner == true && joined?.channel.kind == .channel {
-            actions.append(UIAction(title: Strings.Messaging.delete, image: Glyphs.image("trash"), attributes: .destructive) { [weak self] _ in self?.delete(message) })
+            actions.append(MenuItem(title: Strings.Messaging.delete, icon: "trash", destructive: true) { [weak self] in self?.delete(message) })
         }
-        return UIMenu(children: actions)
+        return actions
     }
 
     private func markUnread(from message: MessagingWire.Message) {
@@ -593,23 +597,96 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         }
     }
 
-    private func makeOverlay(_ overlay: CardOverlay, rowId: String) -> UIView? {
-        if overlay.kind == ChannelItems.avatarKind {
-            return FeedFaceView(face: .mark(Self.mark(overlay.key, people: people), round: false), radius: overlay.radius, ringed: false, side: overlay.frame.width, images: session.images)
-        }
-        guard overlay.kind == ChannelItems.fileKind, let message = message(rowId),
-              let first = overlay.key.split(separator: ":").first, let index = Int(first), message.attachments.indices.contains(index) else { return nil }
-        return channelMedia.tile(message.attachments[index])
-    }
-
-    /// A person's face: their picture over its ThumbHash, else their placeholder.
-    static func mark(_ userId: String, people: [String: TeamUser]) -> Row.Mark {
-        guard let photo = people[userId]?.photo else { return .placeholder(seed: PersonSeed.seed(userId: userId, otherwise: userId)) }
-        return .image(path: TeamUser.photoPath(userId), thumbhash: photo.thumbhash)
-    }
-
     @objc private func openSettings() {
         navigationController?.pushViewController(ChannelSettingsViewController(session: session, channelId: channelId), animated: true)
+    }
+}
+
+extension ChannelViewController: ChatMediaProviding, ChatFaceProviding {
+    var chatMedia: ChatMediaSource? { channelMedia }
+    var faceImages: Images? { session.images }
+}
+
+/// The transcript asks the screen what a row shows and what a tap or a
+/// hold on one means, as an agent's conversation is asked.
+extension ChannelViewController: AgentChatTranscriptHost {
+    func show(_ plan: ChatRowPlan, in view: ChatPlanView) {
+        view.apply(plan)
+        placedChunks(of: plan, in: view)
+    }
+
+    /// A message reads as its words, then each picture, recording or file.
+    func placedChunks(of plan: ChatRowPlan, in view: ChatPlanView) {
+        view.accessibilityLabel = plan.accessibilityLabel
+        let selects = plan.selection.map { selection in
+            [UIAccessibilityCustomAction(name: Strings.Chat.copy) { _ in UIPasteboard.general.string = selection.whole; return true }]
+        } ?? []
+        let channel = actions(plan.id).map { item in UIAccessibilityCustomAction(name: item.title) { _ in item.run(); return true } }
+        view.accessibilityCustomActions = selects + channel
+        let media = view.mediaViews
+        view.isAccessibilityElement = media.isEmpty
+        guard !media.isEmpty else { view.accessibilityElements = nil; return }
+        let message = UIAccessibilityElement(accessibilityContainer: view)
+        message.accessibilityLabel = plan.accessibilityLabel
+        message.accessibilityIdentifier = "message"
+        message.accessibilityCustomActions = selects + channel
+        message.accessibilityFrameInContainerSpace = CGRect(origin: .zero, size: plan.size)
+        view.accessibilityElements = [message] + media
+    }
+
+    func transcriptScrolled() { scrolled() }
+    func transcriptWillBeginDragging() { holdsUnread = false }
+    func transcriptDidEndDragging() {}
+
+    func transcriptTapped(_ action: ChatRowAction) {
+        switch action {
+        case .openMedia(let key), .toggleDownload(let key), .openFile(let key):
+            if let file = channelMedia.file(key) { channelMedia.open(file) }
+        case .retry(let localId):
+            Task { [feed] in await feed.retry(localId) }
+        case .cancelUpload(let messageId, _):
+            Task { [feed] in await feed.discard(messageId) }
+        case .toggleTool(let id):
+            if opened.remove(id) == nil { opened.insert(id) }
+            transcript.holdPlace()
+            replan()
+        case .openURL(let url):
+            transcriptOpened(url)
+        default:
+            break
+        }
+    }
+
+    func transcriptOpened(_ url: String) {
+        guard let url = URL(string: url), url.scheme == "https" || url.scheme == "http" else { return }
+        UIApplication.shared.open(url)
+    }
+
+    /// A message lifts, the agent chat's way, with Copy and Select and the
+    /// channel's own actions; one of only pictures or files offers them
+    /// in a sheet.
+    func transcriptHeld(_ action: ChatRowAction, in view: UIView, frame: CGRect, at point: CGPoint) {
+        guard let plan = (view as? ChatPlanView)?.plan else { return }
+        let actions = actions(plan.id)
+        if let selection = plan.selection, let window = view.window {
+            let transcript = transcript
+            let source = MessageLiftSource(
+                plan: plan, selection: selection,
+                canvas: { [weak transcript] in transcript?.canvas(forPlan: plan.id) },
+                setLifted: { [weak transcript] lifted in transcript?.liftedId = lifted ? plan.id : nil },
+                host: self, actions: actions
+            )
+            if MessageLiftOverlay.present(source, in: window) != nil { return }
+        }
+        guard !actions.isEmpty else { return }
+        let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        for item in actions {
+            sheet.addAction(UIAlertAction(title: item.title, style: item.destructive ? .destructive : .default) { _ in item.run() })
+        }
+        sheet.addAction(UIAlertAction(title: Strings.cancel, style: .cancel))
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = frame
+        present(sheet, animated: true)
     }
 }
 #endif

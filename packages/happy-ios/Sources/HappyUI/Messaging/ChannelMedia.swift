@@ -28,34 +28,16 @@ final class ChannelMedia {
          client.messagingMedia(channelId, file: file, variant: variant))
     }
 
-    func tile(_ file: MessagingWire.File) -> UIView {
-        if file.kind == .document {
-            let button = UIButton(type: .system)
-            var style = UIButton.Configuration.tinted()
-            style.title = file.name
-            style.titleLineBreakMode = .byTruncatingMiddle
-            let size = ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file)
-            style.subtitle = [size, file.document?.pages.map(Strings.Messaging.pageCount)].compactMap { $0 }.joined(separator: " · ")
-            style.image = Glyphs.image("document-outline", size: 24)
-            style.imagePadding = 10
-            style.titleAlignment = .leading
-            style.cornerStyle = .medium
-            button.contentHorizontalAlignment = .leading
-            button.configuration = style
-            button.addAction(UIAction { [weak self] _ in self?.open(file) }, for: .touchUpInside)
-            return button
-        }
-        let variant: MessagingWire.FileVariant? = file.kind == .video ? .poster : (file.photo?.preview != nil ? .preview : nil)
-        let placeholder = file.video?.poster?.thumbhash ?? file.photo?.preview?.thumbhash ?? file.photo?.thumbhash
-        let duration = file.video.map { Self.duration($0.durationMs) }
-        let tile = ChannelMediaTile(placeholder: placeholder, duration: duration, name: file.name) { [weak self] in self?.open(file) }
-        if file.kind == .photo || file.video?.poster != nil {
-            tile.load { [weak self] in
-                guard let self else { return nil }
-                return await picture(file, variant: variant, pixels: 1100)
-            }
-        }
-        return tile
+    /// The files the transcript shows, by digest, and the sends' files on
+    /// this phone by piece ID: what the chat's media keys name.
+    var files: [String: MessagingWire.File] = [:]
+    var sent: [String: URL] = [:]
+    private let pictures = NSCache<NSString, UIImage>()
+
+    /// The file an attachment's key (`Media.key`) names.
+    func file(_ key: String) -> MessagingWire.File? {
+        guard key.hasPrefix("attachment/") else { return nil }
+        return files[String(key.dropFirst("attachment/".count))]
     }
 
     private func picture(_ file: MessagingWire.File, variant: MessagingWire.FileVariant? = nil, pixels: Int) async -> UIImage? {
@@ -116,64 +98,33 @@ final class ChannelMedia {
         }
     }
 
-    private static func duration(_ ms: Double) -> String {
-        let total = Int(ms.isFinite ? min(86_400_000, max(0, ms / 1000)) : 0)
-        if total >= 3600 { return String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60) }
-        return String(format: "%d:%02d", total / 60, total % 60)
-    }
 }
 
-@MainActor
-private final class ChannelMediaTile: UIControl {
-    private let image = UIImageView()
-    private let play = UIImageView(image: Glyphs.image("play-circle", size: 42))
-    private let badge = UILabel()
-    private var loading: Task<Void, Never>?
-
-    init(placeholder: String?, duration: String?, name: String, open: @escaping @MainActor () -> Void) {
-        super.init(frame: .zero)
-        isAccessibilityElement = true
-        accessibilityTraits = .button
-        accessibilityLabel = [name, duration].compactMap { $0 }.joined(separator: ", ")
-        backgroundColor = UIColor(Palette.messageOwn)
-        clipsToBounds = true
-        layer.cornerRadius = 10
-        layer.cornerCurve = .continuous
-        image.contentMode = .scaleAspectFill
-        image.image = ThumbHashImages.image(placeholder)
-        addSubview(image)
-        if let duration {
-            play.tintColor = .white
-            play.contentMode = .center
-            addSubview(play)
-            badge.text = duration
-            badge.textAlignment = .center
-            badge.font = UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
-            badge.textColor = .white
-            badge.backgroundColor = UIColor.black.withAlphaComponent(0.68)
-            badge.layer.cornerRadius = 5
-            badge.clipsToBounds = true
-            addSubview(badge)
-        }
-        addAction(UIAction { _ in open() }, for: .touchUpInside)
+/// The transcript's pictures, as the chat reads its own (`ChatMediaView`):
+/// a photo's preview or a video's poster, through the channel's file
+/// route; a send's from its copy on this phone.
+extension ChannelMedia: ChatMediaSource {
+    func cachedImage(_ key: String, pixels: Int) -> UIImage? {
+        pictures.object(forKey: "\(key)#\(pixels)" as NSString)
     }
 
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-    deinit { loading?.cancel() }
-
-    func load(_ read: @escaping @MainActor () async -> UIImage?) {
-        loading = Task { [weak self] in
-            guard let picture = await read(), !Task.isCancelled, let self else { return }
-            image.image = picture
+    func image(_ key: String, pixels: Int) async -> UIImage? {
+        var image: UIImage?
+        if let file = file(key) {
+            let variant: MessagingWire.FileVariant? = file.kind == .video ? .poster : (file.photo?.preview != nil ? .preview : nil)
+            guard file.kind == .photo || file.video?.poster != nil else { return nil }
+            image = await picture(file, variant: variant, pixels: pixels)
+        } else if key.hasPrefix("sent/"), let url = sent[String(key.dropFirst("sent/".count))] {
+            image = await Task.detached(priority: .userInitiated) { (try? Data(contentsOf: url)).flatMap { Images.decode($0, maxPixels: pixels) } }.value
         }
+        if let image { pictures.setObject(image, forKey: "\(key)#\(pixels)" as NSString) }
+        return image
     }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let layout = MessageMediaTileLayout(size: bounds.size, badge: badge.sizeThatFits(bounds.size))
-        image.frame = bounds
-        play.frame = layout.play
-        badge.frame = layout.duration
+    /// A video's length for its badge; it plays from the channel when tapped.
+    func download(_ key: String) -> ChatDownload? {
+        guard let video = file(key)?.video else { return nil }
+        return ChatDownload(boardKey: "messaging/\(channelId)/\(key)", duration: video.durationMs / 1000)
     }
 }
 

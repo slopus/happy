@@ -39,6 +39,9 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// (`AgentWire.Message.unreadable`): one line saying so, and a way
         /// to report it.
         case unreadable(Unreadable)
+        /// A line across the transcript with these words on it: a channel's
+        /// "New messages" over the first the reader hadn't read.
+        case divider(String)
     }
 
     /// The message that failed and why, for its bug report.
@@ -128,6 +131,16 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// section's duration is read from (`ToolSections`). Nil for a
     /// person's message and anything not made from one of the agent's.
     public var madeAt: Double? { didSet { revision = 0 } }
+    /// The people a person's message mentions, by user ID: their "@Name"
+    /// is lit where the transcript knows people (a channel).
+    public var mentions: [String] = [] { didSet { revision = 0 } }
+    /// The message was changed after it was sent: its time says so.
+    public var edited = false { didSet { revision = 0 } }
+    /// The message was deleted: only a line saying so is left.
+    public var deleted = false { didSet { revision = 0 } }
+    /// Goes on from the message above it, by the same person a moment
+    /// later: no name or face of its own, and closer to it.
+    public var continues = false { didSet { revision = 0 } }
 
     public init(id: String, role: Role, pieces: [Piece], delivery: Delivery, turn: String? = nil, time: Double? = nil, author: String? = nil, madeAt: Double? = nil) {
         self.id = id
@@ -161,6 +174,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     public static func == (lhs: ChatItem, rhs: ChatItem) -> Bool {
         if lhs.revision != 0, lhs.revision == rhs.revision { return true }
         return lhs.id == rhs.id && lhs.role == rhs.role && lhs.pieces == rhs.pieces && lhs.delivery == rhs.delivery && lhs.turn == rhs.turn && lhs.time == rhs.time && lhs.author == rhs.author && lhs.madeAt == rhs.madeAt
+            && lhs.mentions == rhs.mentions && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues
     }
 
     /// Stamps unique across the app, so items of two conversations are never
