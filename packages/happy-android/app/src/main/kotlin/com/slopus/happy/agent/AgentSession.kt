@@ -1159,6 +1159,8 @@ class AgentSession internal constructor(
         catalogLock.withLock { snapshotWindows += window }
         try {
             val bootstrap = withContext(response) { client.decode<WireDesktopBootstrap>("GET", "/v0/bootstrap/desktop") }
+                // Happy Cloud has no projects or workspaces (hc-api 879dff0ad): none listed, so none read.
+                .let { if (client.cloud) it.copy(projects = emptyList(), workspaces = emptyList()) else it }
             val decoded = Timing.now()
             val owner = connections.accounts.value.firstOrNull { it.id == connectionId }?.userId
             if (owner != null && bootstrap.profile?.string("userId") != owner) {
@@ -1376,8 +1378,8 @@ class AgentSession internal constructor(
             }
             return
         }
-        // Happy Cloud has no folders to read.
-        if (stale.kind == "workspace" && client.cloud) return
+        // Happy Cloud has no projects or workspaces to read.
+        if ((stale.kind == "workspace" || stale.kind == "project") && client.cloud) return
         reads.update { it + 1 }
         val (path, key) = when (stale.kind) {
             "project" -> "/v0/projects/${AgentClient.escape(stale.id)}" to "project"

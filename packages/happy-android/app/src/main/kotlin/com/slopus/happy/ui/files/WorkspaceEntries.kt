@@ -15,6 +15,7 @@ import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.AgentApiException
+import com.slopus.happy.agent.AgentCatalog
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.WorkspaceFiles
@@ -43,10 +44,30 @@ fun AgentSession.workspaceSource(workspaceId: String): WorkspaceSource {
 }
 
 /** The workspace [agentId] works in: home's catalog, else the agent itself (a hidden subagent isn't listed). */
-private suspend fun AgentSession.workspaceOf(agentId: String): String {
-    catalog.value.agent(agentId)?.workspaceId?.let { return it }
+private suspend fun AgentSession.workspaceOf(agentId: String): String =
+    catalog.value.agent(agentId)?.workspaceId ?: readAgent(agentId)?.string("workspaceId") ?: throw AgentApiException(404, "not_found", null)
+
+private suspend fun AgentSession.readAgent(agentId: String): JsonObject? {
     val body = AgentClient.json.parseToJsonElement(client.send("GET", "/v0/agents/${AgentClient.escape(agentId)}").text) as? JsonObject
-    return (body?.get("agent") as? JsonObject)?.string("workspaceId") ?: throw AgentApiException(404, "not_found", null)
+    return body?.get("agent") as? JsonObject
+}
+
+/**
+ * Where [workspaceId]'s files, or the files of the workspace [agentId] works
+ * in, are read. Happy Cloud has no workspaces: there [workspaceId] names a
+ * conversation (a bot's or task's id), and its root agent's files are read
+ * on the computer it is on; with none attached, [WorkspaceFiles.NoCompute]
+ * and nothing is asked.
+ */
+internal suspend fun AgentSession.filesAt(workspaceId: String?, agentId: String?): WorkspaceFiles.At {
+    if (!client.cloud) return WorkspaceFiles.At.Workspace(workspaceId ?: workspaceOf(agentId!!))
+    val id = workspaceId ?: agentId!!
+    catalog.value.cloudFilesAt(id)?.let { return it }
+    if (catalog.value.rootAgent(id) != null) throw WorkspaceFiles.NoCompute()
+    // A hidden subagent isn't listed: its root agent is read from the agent itself.
+    val agent = readAgent(id) ?: throw AgentApiException(404, "not_found", null)
+    val root = agent.string("rootAgentId")?.takeIf { it != id }?.let { catalog.value.rootAgent(it) ?: readAgent(it) } ?: agent
+    return AgentCatalog.cloudFilesOf(root) ?: throw WorkspaceFiles.NoCompute()
 }
 
 /** One folder of the workspace: a folder pushes the next, a file opens the viewer. */
@@ -56,7 +77,7 @@ internal fun WorkspaceFilesEntry(graph: AppGraph, route: WorkspaceFilesRoute, na
     val scope = rememberCoroutineScope()
     val folder = remember(session, route.workspaceId, route.path) {
         val files = session?.let { WorkspaceFiles(it.client) }
-        WorkspaceFolder(scope, { path, cursor -> files?.tree(route.workspaceId, path, cursor) ?: throw IllegalStateException() }, route.path)
+        WorkspaceFolder(scope, { path, cursor -> session?.let { files?.tree(it.filesAt(route.workspaceId, null), path, cursor) } ?: throw IllegalStateException() }, route.path)
     }
     LaunchedEffect(folder) { folder.open() }
     val state by folder.state.collectAsStateWithLifecycle()
@@ -93,8 +114,7 @@ internal fun WorkspaceFileEntry(graph: AppGraph, route: WorkspaceFileRoute, onBa
             return@produceState
         }
         value = try {
-            val workspaceId = route.workspaceId ?: live.workspaceOf(route.agentId!!)
-            val file = WorkspaceFiles(live.client).read(workspaceId, route.path)
+            val file = WorkspaceFiles(live.client).read(live.filesAt(route.workspaceId, route.agentId), route.path)
             bytes = file.bytes
             withContext(Dispatchers.Default) { fileLoadOf(route.path, file.bytes) }
         } catch (e: CancellationException) {

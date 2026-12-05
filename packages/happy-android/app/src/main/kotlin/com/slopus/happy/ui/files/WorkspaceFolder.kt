@@ -86,6 +86,7 @@ class WorkspaceFolder(private val scope: CoroutineScope, private val pages: Fold
             error is com.slopus.happy.agent.AgentApiException && error.status == 404 -> Words.ours(R.string.workspace_not_found)
             error is com.slopus.happy.agent.AgentApiException && error.status == 409 -> Words.ours(R.string.workspace_initializing)
             error is WorkspaceFiles.TooLarge -> Words.ours(R.string.workspace_file_too_large)
+            error is WorkspaceFiles.NoCompute -> Words.ours(R.string.compute_empty_title)
             error is com.slopus.happy.connection.AgentConnectionException -> Words.ours(R.string.workspace_unreachable)
             else -> Words.said(error.message, R.string.files_load_failed)
         }

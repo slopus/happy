@@ -24,7 +24,10 @@ data class WireWait(val startedAt: Long? = null, val dueAt: Long? = null)
 @Serializable
 data class WireAgent(
     val id: String,
-    val workspaceId: String,
+    /** Absent on Happy Cloud, which has no workspaces: [AgentCatalog.conversationOf] stands in. */
+    val workspaceId: String? = null,
+    /** The top of its subtask tree, the bot's or task's own agent; Happy Cloud sends it. */
+    val rootAgentId: String? = null,
     val parentAgentId: String? = null,
     val subtask: Boolean = false,
     /** The direct active subtasks, in sibling order, each with its own. */

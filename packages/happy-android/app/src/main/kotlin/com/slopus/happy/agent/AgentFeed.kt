@@ -193,6 +193,7 @@ data class AgentFeed(
             val removed = intents.removed
             val rows = ArrayList<AgentFeedRow>()
             val shown = HashSet<String>()
+            val owners = catalog.rootOwners()
 
             fun active(resource: JsonObject) = resource["archivedAt"].isNullish() &&
                 (resource.string("status") ?: "active") == "active"
@@ -225,8 +226,8 @@ data class AgentFeed(
                     activityAt = wire.unread?.since ?: wire.updatedAt,
                     parentId = parentId,
                     waiting = !muted && wire.wait != null,
-                    workspaceId = wire.workspaceId,
-                    lineChanges = git[wire.workspaceId]?.takeIf { it.visible },
+                    workspaceId = catalog.conversationOf(wire, owners),
+                    lineChanges = wire.workspaceId?.let(git::get)?.takeIf { it.visible },
                 )
                 var delegating = false
                 if (nesting < 2) {

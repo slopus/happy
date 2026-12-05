@@ -518,13 +518,14 @@ private fun conversationFolders(feed: AgentFeed): Map<String, String> {
  * or message of one, in no workspace. People stand apart, under their own
  * heading; skills never parse. Nothing the phone doesn't show: no vault
  * item, no hidden Surface ([SurfaceType.shown], desktop's `resultShown`).
+ * On Happy Cloud ([cloud]), which has no workspaces, every conversation is in none.
  */
-internal fun searchHitOpens(hit: SearchHit): Boolean = when (hit) {
+internal fun searchHitOpens(hit: SearchHit, cloud: Boolean = false): Boolean = when (hit) {
     is SearchHit.Project, is SearchHit.Workspace, is SearchHit.User -> false
     is SearchHit.VaultFile, is SearchHit.VaultFolder -> SurfaceType.CHATS_AND_VAULTS_ENABLED
     is SearchHit.Surface -> SurfaceType.shown(hit.surfaceType)
-    is SearchHit.Agent -> !hit.archived && hit.workspaceId != null
-    is SearchHit.Message -> hit.workspaceId != null
+    is SearchHit.Agent -> !hit.archived && (cloud || hit.workspaceId != null)
+    is SearchHit.Message -> cloud || hit.workspaceId != null
     else -> true
 }
 
@@ -550,6 +551,8 @@ fun agentSearchResults(
     sources: AgentSearchSources = AgentSearchSources.None,
     remote: SearchAnswer? = null,
     people: Boolean = false,
+    /** A Happy Cloud server: its conversations are in no workspace ([searchHitOpens]). */
+    cloud: Boolean = false,
 ): List<AgentSearchResult> {
     val out = ArrayList<AgentSearchResult>()
     if (query.isBlank()) {
@@ -558,7 +561,7 @@ fun agentSearchResults(
         return out
     }
     val local = localSearch(feed, query, label, words, sources).take(AgentSearch.FOUND_LIMIT)
-    val hits = remote?.hits.orEmpty().filter(::searchHitOpens)
+    val hits = remote?.hits.orEmpty().filter { searchHitOpens(it, cloud) }
     val fused = SearchFusion.fuse(hits, local, { it.key }, { it.rank }, { it.key }).take(AgentSearch.FOUND_LIMIT)
     val names = SearchNames(feed, label, sources, words)
     val found = ArrayList<AgentSearchResult>()

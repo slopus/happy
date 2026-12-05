@@ -142,9 +142,9 @@ class BrowserTest {
                     "/v0/artifacts/art3" to """{"artifact":{"source":{"workspaceId":"artifactworkspace"}}}""",
                     "/v0/bots/bot1" to """{"bot":{"id":"bot1","agent":{"id":"botagent1"}}}""",
                     "/v0/agents/maker1" to """{"agent":{"id":"maker1","workspaceId":"makerworkspace","status":"idle"}}""",
-                    "/v0/workspaces/makerworkspace/agents/maker1/proxy" to """{"networkId":"agent-maker1"}""",
+                    "/v0/agents/maker1/proxy" to """{"networkId":"agent-maker1"}""",
                     "/v0/agents/botagent1" to """{"agent":{"id":"botagent1","workspaceId":"botworkspace","status":"idle"}}""",
-                    "/v0/workspaces/botworkspace/agents/botagent1/proxy" to """{"networkId":"agent-botagent1","kind":"container"}""",
+                    "/v0/agents/botagent1/proxy" to """{"networkId":"agent-botagent1","kind":"container"}""",
                     "/v0/agents/chat1" to """{"agent":{"id":"chat1","workspaceId":"chatworkspace","status":"idle"}}""",
                 ),
             ),
@@ -313,7 +313,7 @@ class BrowserTest {
             Routing(
                 mapOf(
                     "/v0/agents/chat1" to """{"agent":{"id":"chat1","workspaceId":"w1","status":"idle"}}""",
-                    "/v0/workspaces/w1/agents/chat1/proxy" to answer,
+                    "/v0/agents/chat1/proxy" to answer,
                 ),
             ),
             "test",
@@ -365,9 +365,9 @@ class BrowserTest {
             Routing(
                 mapOf(
                     "/v0/agents/chat1" to """{"agent":{"id":"chat1","workspaceId":"botworkspace","status":"idle"}}""",
-                    "/v0/workspaces/botworkspace/agents/chat1/proxy" to """{"error":"No compute","code":"no_compute"}""",
+                    "/v0/agents/chat1/proxy" to """{"error":"No compute","code":"no_compute"}""",
                 ),
-                statuses = mapOf("/v0/workspaces/botworkspace/agents/chat1/proxy" to 409),
+                statuses = mapOf("/v0/agents/chat1/proxy" to 409),
             ),
             "test",
             cloud = true,

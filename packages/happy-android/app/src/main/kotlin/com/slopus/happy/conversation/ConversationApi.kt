@@ -97,7 +97,8 @@ open class ConversationApi(
         val owner = if (choice.kind == WorkKind.Bot) "bot" else "task"
         val body = buildJsonObject {
             put("id", task.taskId)
-            put("workspaceId", task.workspaceId)
+            // Happy Cloud has no workspaces: the bot or task is keyed by its own id.
+            if (!cloud) put("workspaceId", task.workspaceId)
             put("agentId", task.agentId)
             put("mutationId", task.mutationId)
             choice.name.trim().takeIf { it.isNotEmpty() }?.let { put("name", it) }
