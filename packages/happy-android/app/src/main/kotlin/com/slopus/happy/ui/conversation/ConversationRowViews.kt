@@ -236,9 +236,10 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
                 InlinePictures(row.key, listOf(row.image), actions, MediaFlow.tool, alignEnd = false)
             }
             is ConversationRow.Media -> ToolResult(row.tool, actions, content) { MediaRow(row, actions, it) }
-            is ConversationRow.GenUi -> ToolResult(row.tool, actions, content) {
-                com.slopus.happy.ui.genui.GenUiMessageBlock(row.key, row.document, actions.genUi, it)
-            }
+            // Reply content, not a tool's result: no call line above it, and nothing opens it elsewhere.
+            is ConversationRow.GenUi -> com.slopus.happy.ui.genui.GenUiMessageBlock(
+                row.key, row.document, actions.genUi, content.padding(vertical = ConversationRowSpec.marginVertical),
+            )
             is ConversationRow.Artifact -> ToolResult(row.tool, actions, content) {
                 Column(it) {
                     val page = row.page
