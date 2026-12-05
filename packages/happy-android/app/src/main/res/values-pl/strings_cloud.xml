@@ -40,8 +40,10 @@
     <string name="cloud_role_admin">Administrator</string>
     <string name="cloud_role_viewer">Obserwator</string>
     <string name="cloud_slide_cloud_body">Wzmocniona, wydajna platforma sterowania dla Twoich agentów, hostowana przez Happy.</string>
+    <string name="cloud_slide_teams_title">Dla zespołów</string>
+    <string name="cloud_slide_teams_body">Pracuj z zespołem nad zadaniami i dokumentami i dzielcie wspólny kanał.</string>
     <string name="cloud_slide_scale_title">Dla wielu agentów</string>
-    <string name="cloud_slide_scale_body">Happy Cloud pozwala uruchamiać dowolną liczbę agentów bez nadzoru.</string>
+    <string name="cloud_slide_scale_body">Uruchamiaj dowolną liczbę agentów bez nadzoru. Pracują dalej nawet przy zamkniętym laptopie.</string>
     <string name="cloud_slide_permissions_title">Programowalne uprawnienia</string>
     <string name="cloud_slide_permissions_body">Decyduj, co każdy agent może widzieć i robić, i trzymaj każdego w izolacji.</string>
     <string name="cloud_slide_yours_title">Bez uzależnienia</string>
@@ -106,4 +108,18 @@
     <string name="cloud_banned_title">Ten serwer jest niedostępny</string>
     <string name="cloud_banned_body">Ten serwer Happy Cloud został zawieszony. Jeśli uważasz, że to pomyłka, skontaktuj się z pomocą.</string>
     <string name="cloud_create_server">Utwórz serwer</string>
+    <string name="cloud_account_waitlist_signature">Kirill, współzałożyciel Happy</string>
+    <string name="cloud_account_waitlist_title">Zarezerwuj nazwę serwera</string>
+    <string name="cloud_account_waitlist_body">Happy Cloud jest w fazie beta, a ja osobiście wdrażam zespoły jeden po drugim. Zarezerwuj teraz nazwę serwera: stanie się adresem Twojego zespołu, a ja zatrzymam ją do Twojej kolejki.</string>
+    <string name="cloud_account_waitlist_join">Zarezerwuj i dołącz</string>
+    <string name="cloud_account_waitlist_joined">Na liście oczekujących</string>
+    <string name="cloud_account_waitlist_contact">Napiszę na %1$s, gdy przyjdzie Twoja kolej.</string>
+    <string name="cloud_account_waitlist_handle_checking">Sprawdzam %1$s…</string>
+    <string name="cloud_account_waitlist_handle_available">%1$s jest dostępna</string>
+    <string name="cloud_account_waitlist_handle_taken">%1$s jest zajęta. Spróbuj innej.</string>
+    <string name="cloud_account_waitlist_handle_reserved">%1$s jest zarezerwowana dla Ciebie.</string>
+    <string name="cloud_account_waitlist_handle_unavailable">%1$s jest niedostępna. Spróbuj innej.</string>
+    <string name="cloud_account_waitlist_handle_rules">Użyj 3–32 małych liter, cyfr lub łączników.</string>
+    <string name="cloud_account_waitlist_handle_check_failed">Nie udało się sprawdzić %1$s. Sprawdź połączenie.</string>
+    <string name="cloud_account_waitlist_join_failed">Nie udało się dołączyć, więc %1$s nie jest jeszcze zarezerwowane. Spróbuj ponownie.</string>
 </resources>

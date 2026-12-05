@@ -40,8 +40,10 @@
     <string name="cloud_role_admin">管理员</string>
     <string name="cloud_role_viewer">查看者</string>
     <string name="cloud_slide_cloud_body">由 Happy 托管、为你的智能体打造的加固型高性能控制平面。</string>
+    <string name="cloud_slide_teams_title">为团队而生</string>
+    <string name="cloud_slide_teams_body">与团队协作处理任务和文档，并共享动态。</string>
     <string name="cloud_slide_scale_title">为大量智能体而生</string>
-    <string name="cloud_slide_scale_body">Happy Cloud 让你无人值守地运行任意数量的智能体。</string>
+    <string name="cloud_slide_scale_body">无人值守地运行任意数量的智能体。即使合上笔记本，它们也会继续工作。</string>
     <string name="cloud_slide_permissions_title">可编程权限</string>
     <string name="cloud_slide_permissions_body">决定每个智能体能看到什么、做什么，并让它们彼此隔离。</string>
     <string name="cloud_slide_yours_title">无锁定</string>
@@ -106,4 +108,18 @@
     <string name="cloud_banned_title">此服务器不可用</string>
     <string name="cloud_banned_body">此 Happy Cloud 服务器已被停用。如果你认为这是误会，请联系支持团队。</string>
     <string name="cloud_create_server">创建服务器</string>
+    <string name="cloud_account_waitlist_signature">Kirill，Happy 联合创始人</string>
+    <string name="cloud_account_waitlist_title">预留服务器名称</string>
+    <string name="cloud_account_waitlist_body">Happy Cloud 正处于测试阶段，我会亲自逐个为团队完成接入。现在就预留你的服务器名称：它将成为你团队的地址，我会一直为你保留到轮到你。</string>
+    <string name="cloud_account_waitlist_join">预留并加入候补名单</string>
+    <string name="cloud_account_waitlist_joined">已在候补名单中</string>
+    <string name="cloud_account_waitlist_contact">轮到你时，我会发邮件到 %1$s。</string>
+    <string name="cloud_account_waitlist_handle_checking">正在检查 %1$s…</string>
+    <string name="cloud_account_waitlist_handle_available">%1$s 可用</string>
+    <string name="cloud_account_waitlist_handle_taken">%1$s 已被占用，请换一个。</string>
+    <string name="cloud_account_waitlist_handle_reserved">%1$s 已为你预留。</string>
+    <string name="cloud_account_waitlist_handle_unavailable">%1$s 不可用，请换一个。</string>
+    <string name="cloud_account_waitlist_handle_rules">请使用 3–32 个小写字母、数字或连字符。</string>
+    <string name="cloud_account_waitlist_handle_check_failed">无法检查 %1$s，请检查网络连接。</string>
+    <string name="cloud_account_waitlist_join_failed">无法加入候补名单，%1$s 尚未预留。请重试。</string>
 </resources>

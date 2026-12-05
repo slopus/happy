@@ -42,4 +42,33 @@ public struct CloudMe: Decodable, Equatable, Sendable {
     public var id: String
     public var name: String?
     public var email: String?
+    /// Whether Happy Cloud is holding this account on its waitlist, as the
+    /// API says: `"pending"` (not joined yet) or `"joined"`. Absent, or a
+    /// word this build doesn't know, the account is let in and its
+    /// onboarding starts, so the API opens and closes the waitlist without
+    /// a new app.
+    public var waitlist: CloudWaitlist? {
+        waitlistWord.flatMap(CloudWaitlist.init(rawValue:))
+    }
+    private var waitlistWord: String?
+
+    public init(id: String, name: String? = nil, email: String? = nil, waitlist: CloudWaitlist? = nil) {
+        self.id = id
+        self.name = name
+        self.email = email
+        waitlistWord = waitlist?.rawValue
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, email
+        case waitlistWord = "waitlist"
+    }
+}
+
+/// Where an account stands on Happy Cloud's waitlist (`CloudMe.waitlist`).
+public enum CloudWaitlist: String, Equatable, Sendable {
+    /// Held, and not joined yet: asked to join.
+    case pending
+    /// Joined: told who will write, and where.
+    case joined
 }

@@ -46,7 +46,7 @@ final class StartGalleryView: UIView, UIScrollViewDelegate {
     /// Happy Cloud's sign-in: desktop's Cloud slides, the Happy Cloud mark
     /// in liquid metal, then 🤖, 🔒, ✨, 👐.
     static let cloudSlides: [Slide] = zip(
-        [Art.cloud, .scene(.robot), .scene(.closedLock), .scene(.sparkles), .scene(.openHands)],
+        [Art.cloud, .scene(.alienMonster), .scene(.robot), .scene(.closedLock), .scene(.sparkles), .scene(.openHands)],
         Strings.CloudConnect.slides
     ).map { Slide(art: $0, title: $1.title, body: $1.body) }
     /// Their lines run to two or three: longer than the first screen's.

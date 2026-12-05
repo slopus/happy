@@ -153,14 +153,24 @@ enum CloudScreens {
             Task { await account.signOut() }
             return
         }
-        // The label the next sign-in offers: the way, and the email the API
-        // names. Never the session.
-        Task { CloudLastSignIn.remember(email: (try? await account.me())?.email, method: method) }
         // Read before the account changes, which ends it.
         let join = pendingJoin.flatMap { $0.belongs(to: controller) ? $0 : nil }
         self.account = account
         pendingJoin = nil
-        if let join { return replace(from: controller, with: CloudInviteViewController(context: context, link: .invite(join.invite), joining: join.offer)) }
+        if let join {
+            Task { CloudLastSignIn.remember(email: (try? await account.me())?.email, method: method) }
+            return replace(from: controller, with: CloudInviteViewController(context: context, link: .invite(join.invite), joining: join.offer))
+        }
+        // Who signed in: the label the next sign-in offers (the way, and the
+        // email the API names; never the session), and whether Happy Cloud
+        // holds the account on its waitlist, which then takes onboarding's
+        // place. A `me` that can't be read lets the account in.
+        let me = try? await account.me()
+        CloudLastSignIn.remember(email: me?.email, method: method)
+        guard isShown(controller), self.account === account else { return }
+        if let me, let waitlist = me.waitlist {
+            return replace(from: controller, with: CloudWaitlistViewController(context: context, account: account, me: me, waitlist: waitlist))
+        }
         // A list that can't be read now is the servers' to say so, with Try Again.
         let listed = try? await account.servers()
         // Left meanwhile (Close, a link's flow), or signed out: nothing moves.
@@ -2491,6 +2501,14 @@ public enum CloudScreensPreview {
             navigation.setViewControllers([start], animated: false)
         case "startWelcome":
             navigation.setViewControllers([StartViewController(context: context), welcome], animated: false)
+        // Signed in while Happy Cloud holds the account on its waitlist:
+        // asked to join (Join waitlist joins), or already joined.
+        case "waitlist", "waitlistJoined":
+            let me = CloudMe(id: "harness", name: "Alex Rivera", email: "alex@example.com")
+            let waitlist = CloudWaitlistViewController(context: context, account: account, me: me,
+                                                       waitlist: screen == "waitlist" ? .pending : .joined)
+            waitlist.join = { try await Task.sleep(nanoseconds: 600_000_000) }
+            navigation.setViewControllers([waitlist], animated: false)
         case "startInstall":
             navigation.setViewControllers([StartViewController(context: context, way: .computer), InstallDesktopViewController(context: context)], animated: false)
         default: break

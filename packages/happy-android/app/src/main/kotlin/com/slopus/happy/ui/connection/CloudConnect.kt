@@ -42,6 +42,8 @@ import com.slopus.happy.connection.CloudAccount
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.CloudInviteLink
+import com.slopus.happy.connection.CloudMe
+import com.slopus.happy.connection.CloudWaitlist
 import com.slopus.happy.connection.CloudInviteService
 import com.slopus.happy.connection.inviteImage
 import com.slopus.happy.connection.CloudName
@@ -53,6 +55,7 @@ import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.connection.ServerSignInFlow
 import com.slopus.happy.connection.ServerSignInState
 import com.slopus.happy.ui.HomeRoute
+import com.slopus.happy.ui.browser.openOutside
 import com.slopus.happy.ui.connect.LocalAddFlow
 import com.slopus.happy.ui.page
 import kotlinx.coroutines.CancellationException
@@ -232,14 +235,15 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
         if (state != CloudAccountState.SignedIn) return@LaunchedEffect
         // Signed in over an invite link: back to its Join screen, which accepts it if this sign-in was begun for it.
         if (nav.popBackStack<CloudInviteRoute>(inclusive = false)) return@LaunchedEffect
+        // Who signed in, read first while the sign-in still spins: Happy Cloud may hold the account on its
+        // waitlist, which then takes the servers' place. A `me` that can't be read lets the account in.
+        if (picker.readAccount()?.waitlist != null) return@LaunchedEffect
         picker.load()
         // Back from the browser, where an invite link may have added a server.
         serversOnReturn(graph.isForeground, account::servers).collect(picker::show)
     }
     val none = state == CloudAccountState.SignedIn && picker.servers?.isEmpty() == true
     LaunchedEffect(none) { if (none) nav.createFirstServer() }
-    // Who is signed in, by the email `GET /v1/me` gives.
-    LaunchedEffect(state) { if (state == CloudAccountState.SignedIn) picker.readAccount() }
     // A join from the list signs in here, without leaving it; what needs the person (a name, a failure) goes to the sign-in screen.
     val flow by graph.serverSignIn.collectAsStateWithLifecycle()
     val signIn = key(flow) { flow?.state?.collectAsStateWithLifecycle()?.value }
@@ -273,6 +277,28 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
     // Scan QR code: the app's one scanner (the Add flow's), so what is read goes where any scanner's would (ScanRoute):
     // an invite opens over this list, as the link from anywhere does, and a computer's or a server's code its own flow.
     val add = LocalAddFlow.current
+    val waitlist = picker.waitlist
+    if (state == CloudAccountState.SignedIn && waitlist != null) {
+        // The handle's name check, once the person pauses typing, as Create your server's.
+        LaunchedEffect(picker.handle) {
+            picker.checkHandle()
+        }
+        CloudWaitlistScreen(
+            waitlist = waitlist,
+            email = picker.me?.email,
+            handle = picker.me?.waitlistHandle?.takeIf { waitlist == CloudWaitlist.Joined } ?: picker.handle,
+            availability = picker.handleAvailability,
+            checkFailed = picker.handleCheckFailed,
+            onHandle = picker::typeHandle,
+            joining = picker.joiningWaitlist,
+            failed = picker.waitlistFailed,
+            onJoin = picker::joinWaitlist,
+            onCloseFailure = picker::closeWaitlistFailure,
+            onOpen = { openOutside(context, it) },
+            onBack = signOut,
+        )
+        return
+    }
     CloudScreen(
         onScan = { add?.scan() },
         email = picker.email,
@@ -289,7 +315,8 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
                 }
             }
         },
-        state = state,
+        // Signed in, the sign-in spins on until who it is has been read.
+        state = if (state == CloudAccountState.SignedIn && !picker.asked) CloudAccountState.Finishing else state,
         // Empty only on the way to Create your server: the spinner until it shows.
         servers = picker.servers?.takeIf { it.isNotEmpty() },
         failure = picker.failure,
@@ -341,18 +368,85 @@ private class CloudServers(private val account: CloudAccount) : ViewModel() {
     /** The server being opened (signed in to again), by id, rather than joined. */
     var opening by mutableStateOf<String?>(null)
         private set
-    /** The signed-in account's email (`GET /v1/me`), for "Signed in as". */
-    var email by mutableStateOf<String?>(null)
+    /** Who is signed in (`GET /v1/me`): "Signed in as" its email, and the waitlist's thanks. */
+    var me by mutableStateOf<CloudMe?>(null)
+        private set
+    val email: String? get() = me?.email
+    /** Whether this sign-in's [me] has been asked for, read or not: until then the sign-in spins. */
+    var asked by mutableStateOf(false)
+        private set
+    /** Where Happy Cloud holds the account on its waitlist, which takes the servers' place; null, it is let in. */
+    var waitlist by mutableStateOf<CloudWaitlist?>(null)
+        private set
+    var joiningWaitlist by mutableStateOf(false)
+        private set
+    /** A join that didn't go through, said over the top until closed or tried again. */
+    var waitlistFailed by mutableStateOf(false)
+        private set
+    /** The server handle to reserve with the join, as typed ([CloudNames.typed]). */
+    var handle by mutableStateOf("")
+        private set
+    /** What the name check says of [handle]; null while it is asked, or for a name that isn't one. */
+    var handleAvailability by mutableStateOf<CloudName?>(null)
+        private set
+    /** The last check of [handle] couldn't be asked. */
+    var handleCheckFailed by mutableStateOf(false)
         private set
 
-    fun readAccount() {
+    fun typeHandle(typed: String) {
+        handle = CloudNames.typed(typed)
+        waitlistFailed = false
+    }
+
+    suspend fun checkHandle() {
+        handleAvailability = null
+        handleCheckFailed = false
+        if (!CloudNames.valid(handle)) return
+        delay(300)
+        handleAvailability = try {
+            account.availability(handle)
+        } catch (_: CloudException) {
+            handleCheckFailed = true
+            null
+        }
+    }
+
+    /** Reads who signed in; null where that can't be read, which lets the account in. */
+    suspend fun readAccount(): CloudMe? {
+        asked = false
+        val read = try {
+            account.me()
+        } catch (_: CloudException) {
+            null
+        }
+        me = read
+        waitlist = read?.waitlist
+        asked = true
+        return read
+    }
+
+    fun joinWaitlist() {
+        if (joiningWaitlist) return
+        joiningWaitlist = true
+        waitlistFailed = false
         viewModelScope.launch {
-            email = try {
-                account.me().email
-            } catch (_: CloudException) {
-                null
+            try {
+                account.joinWaitlist(handle)
+                me = me?.copy(waitlist = CloudWaitlist.Joined, waitlistHandle = handle)
+                waitlist = CloudWaitlist.Joined
+            } catch (e: CloudException) {
+                // Taken meanwhile: the check says so, under the field.
+                if (e.reason == CloudException.Reason.Taken) return@launch run { handleAvailability = CloudName.Taken }
+                // A sign-in that is over is the welcome's to say, which takes this page's place.
+                waitlistFailed = e.reason != CloudException.Reason.SignInRequired
+            } finally {
+                joiningWaitlist = false
             }
         }
+    }
+
+    fun closeWaitlistFailure() {
+        waitlistFailed = false
     }
 
     fun load() {
@@ -396,7 +490,12 @@ private class CloudServers(private val account: CloudAccount) : ViewModel() {
     fun forget() {
         joins.clear()
         opening = null
-        email = null
+        me = null
+        asked = false
+        waitlist = null
+        waitlistFailed = false
+        handle = ""
+        handleAvailability = null
     }
 }
 

@@ -140,7 +140,7 @@ object StartSpec {
  *   toggle         [ConnectToggle], Self Hosted (chosen first) or Happy
  *                  Cloud with its Beta pill, as wide as Start, 16 over it
  *   Start          centred across, as wide as its label (at least 280):
- *                  Sign in to Happy Cloud or Pair my computer, [onStart]
+ *                  Sign up (Happy Cloud) or Pair my computer, [onStart]
  *                  with the way chosen
  *   or             a faint "or", 12 under Start and 12 over Scan QR code
  *   Scan QR code   Start's size, the secondary pill (Happy Cloud's steps'

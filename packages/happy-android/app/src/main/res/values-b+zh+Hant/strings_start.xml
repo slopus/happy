@@ -22,7 +22,7 @@
     <string name="start_cloud">使用 Happy Cloud</string>
     <string name="start_toggle_self_hosted">自行託管</string>
     <string name="start_toggle_beta">測試版</string>
-    <string name="start_cloud_action">登入 Happy\u00A0Cloud</string>
+    <string name="start_cloud_action">註冊</string>
     <string name="start_computer_action">配對我的電腦</string>
     <string name="start_close">關閉</string>
     <string name="start_or">或</string>

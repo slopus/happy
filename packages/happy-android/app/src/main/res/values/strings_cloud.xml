@@ -42,8 +42,10 @@
     <string name="cloud_role_admin">Admin</string>
     <string name="cloud_role_viewer">Viewer</string>
     <string name="cloud_slide_cloud_body">A hardened, high-performance control plane for your agents, hosted by Happy.</string>
+    <string name="cloud_slide_teams_title">Built for teams</string>
+    <string name="cloud_slide_teams_body">Collaborate with your team on tasks and documents, and share a feed.</string>
     <string name="cloud_slide_scale_title">Built for lots of agents</string>
-    <string name="cloud_slide_scale_body">Happy Cloud helps you unlock running any number of agents, unattended.</string>
+    <string name="cloud_slide_scale_body">Run any number of agents, unattended. They keep working even with your laptop closed.</string>
     <string name="cloud_slide_permissions_title">Programmable permissions</string>
     <string name="cloud_slide_permissions_body">Decide what every agent can see and do, and keep each one isolated.</string>
     <string name="cloud_slide_yours_title">No lock-in</string>
@@ -108,4 +110,19 @@
     <string name="cloud_banned_title">This server is unavailable</string>
     <string name="cloud_banned_body">This Happy Cloud server has been suspended. Contact support if you think this is a mistake.</string>
     <string name="cloud_create_server">Create server</string>
+    <!-- Happy Cloud's waitlist, in Kirill's own voice (CloudWaitlistScreen). -->
+    <string name="cloud_account_waitlist_signature">Kirill, Happy co-founder</string>
+    <string name="cloud_account_waitlist_title">Reserve server handle</string>
+    <string name="cloud_account_waitlist_body">Happy Cloud is in beta, and I’m personally onboarding teams one at a time. Reserve your server’s handle now: it becomes your team’s address, and I’ll hold it for you until your turn.</string>
+    <string name="cloud_account_waitlist_join">Reserve and join waitlist</string>
+    <string name="cloud_account_waitlist_joined">On the waitlist</string>
+    <string name="cloud_account_waitlist_contact">I’ll email %1$s when it’s your turn.</string>
+    <string name="cloud_account_waitlist_handle_checking">Checking %1$s…</string>
+    <string name="cloud_account_waitlist_handle_available">%1$s is available</string>
+    <string name="cloud_account_waitlist_handle_taken">%1$s is taken. Try another.</string>
+    <string name="cloud_account_waitlist_handle_reserved">%1$s is reserved for you.</string>
+    <string name="cloud_account_waitlist_handle_unavailable">%1$s isn’t available. Try another.</string>
+    <string name="cloud_account_waitlist_handle_rules">Use 3–32 lowercase letters, digits or hyphens.</string>
+    <string name="cloud_account_waitlist_handle_check_failed">Couldn’t check %1$s. Check your connection.</string>
+    <string name="cloud_account_waitlist_join_failed">Couldn’t join the waitlist, so %1$s isn’t reserved yet. Try again.</string>
 </resources>
