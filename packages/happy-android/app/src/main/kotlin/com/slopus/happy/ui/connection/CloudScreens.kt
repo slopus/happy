@@ -341,9 +341,8 @@ internal fun CloudFrame(
     /** The title's and body's alignment: centred, or [TextAlign.Start] for words read as prose (the waitlist's letter). */
     textAlign: TextAlign = TextAlign.Center,
     /**
-     * Buttons as wide as the column whatever they say, the secondary a
-     * surface pill, and its room kept without one: a screen whose states
-     * swap in place.
+     * The secondary a surface pill, and its room kept without one: a
+     * screen whose states swap in place. Widths follow every step's rule.
      */
     steadyButtons: Boolean = false,
     /** The actions held at the bottom, the words scrolling above them: a step whose words may outgrow the screen (large text). */
@@ -366,11 +365,8 @@ internal fun CloudFrame(
     Box(Modifier.fillMaxSize()) {
         GrainGradient(palette = if (dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize())
         val actions: @Composable ColumnScope.() -> Unit = {
-            val buttonWidth = if (steadyButtons) {
-                Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = columnMaxWidth).fillMaxWidth()
-            } else {
-                Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max)
-            }
+            // Every step's one width rule (the welcome's): at least connectMinWidth, wider for longer words.
+            val buttonWidth = Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max)
             if (primary != null) {
                 RoundButton(
                     title = primary.title,
