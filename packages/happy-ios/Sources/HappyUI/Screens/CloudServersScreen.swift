@@ -928,6 +928,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // Every step's ⋯ with Get help, as the welcome's; a step with its own replaces it.
+        navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-step-more")
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.alwaysBounceVertical = true
         scroll.keyboardDismissMode = .interactive
@@ -1145,16 +1147,25 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         layoutContent()
         var frames = layout.actions[...]
         if primaryPlaced, let frame = frames.popFirst() {
-            primary.setLayoutFrame(frame)
+            primary.setLayoutFrame(Self.pill(frame, primary))
             primaryReplacement?.setLayoutFrame(frame)
         }
-        if let secondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(frame) }
+        if let secondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(Self.pill(frame, secondary)) }
         if let tertiary, !tertiary.isHidden || keepsActionRoom, let frame = frames.popFirst() { tertiary.setLayoutFrame(frame) }
         if let footnote, footnoteShown, let frame = frames.popFirst() { footnote.setLayoutFrame(frame) }
         actionsTop = pinsActions ? [primaryShown ? primary.frame : nil, secondary.flatMap { $0.isHidden ? nil : $0.frame }].compactMap { $0?.minY }.min() ?? size.height : nil
         // A raised step's whole scroll fades out under the bar.
         listTop = pinsActions ? layout.listTop : view.safeAreaInsets.top
         placeFade()
+    }
+
+    /// A filled pill as wide as the first screen's and the welcome's:
+    /// at least `buttonMinWidth`, wider for longer words, centred in the
+    /// column; a text action keeps the column.
+    static func pill(_ frame: CGRect, _ button: RoundButton) -> CGRect {
+        guard button.display == .filled else { return frame }
+        let width = min(frame.width, max(StartLayout.Metrics.buttonMinWidth, button.layout(width: StartLayout.Metrics.buttonMinWidth).size.width))
+        return CGRect(x: frame.midX - width / 2, y: frame.minY, width: width, height: frame.height)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) { placeFade() }
@@ -2555,7 +2566,8 @@ public enum CloudScreensPreview {
             }
             waitlist.admission = { _ in .waitlisted }
             waitlist.signsOutOnBack = true
-            navigation.setViewControllers([waitlist], animated: false)
+            // Over the first screen, as signing in leaves it: Back signs out.
+            navigation.setViewControllers([StartViewController(context: context), waitlist], animated: false)
             if screen == "waitlistTyped" || screen == "waitlistKeyboard" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                     if screen == "waitlistKeyboard" { waitlist.field.text.becomeFirstResponder() }
