@@ -58,7 +58,6 @@ import com.slopus.happy.ui.components.MaterialSymbols
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import com.slopus.happy.ui.start.StartControl
-import com.slopus.happy.ui.start.StartMore
 import com.slopus.happy.ui.components.HappyMenuItem
 import com.slopus.happy.ui.components.HappyMenuSection
 import com.slopus.happy.ui.components.HappyMenuDivider
@@ -68,10 +67,8 @@ import com.slopus.happy.ui.components.hairline
 import com.slopus.happy.ui.components.HappyDropdownMenu
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -153,7 +150,6 @@ import com.slopus.happy.connection.ServerSignInFlow
 import com.slopus.happy.ui.components.HappyTextField
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
-import com.slopus.happy.ui.components.LocalBarOnGlass
 import com.slopus.happy.ui.components.RemoteImage
 import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.components.RoundButtonDisplay
@@ -164,10 +160,8 @@ import com.slopus.happy.ui.start.StartActions
 import com.slopus.happy.ui.start.StartWay
 import com.slopus.happy.ui.start.ConnectToggleSpec
 import com.slopus.happy.ui.components.SceneAnimation
-import com.slopus.happy.ui.components.StackHeader
 import com.slopus.happy.ui.components.PortraitOnPhone
 import com.slopus.happy.ui.components.HeaderTags
-import com.slopus.happy.ui.components.TopBar
 import com.slopus.happy.ui.components.Toast
 import com.slopus.happy.ui.components.ToastTone
 import com.slopus.happy.ui.components.avatar.PlaceholderAvatar
@@ -563,41 +557,21 @@ internal fun CloudFrame(
                 }
             }
         }
-        // Clear: the gradient shows through the bar, as on the first screen's next one.
-        if (onBack != null || closeAction != null) Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
-            CompositionLocalProvider(LocalBarOnGlass provides true) {
-                val end: @Composable RowScope.() -> Unit = {
-                    if (closeAction != null) {
-                        // As the back is drawn (StackHeader's), so the two read as a pair.
-                        IconButton(onClick = closeAction.onClick, enabled = closeAction.enabled, modifier = Modifier.testTag(closeAction.tag ?: CloudTags.CLOSE)) {
-                            Icon(Ionicon.Close, 24.dp, LocalContentColor.current, contentDescription = closeAction.title)
+        // One bar for every Happy Cloud step, Your servers' (iOS's): back in a round glass control, and at the end
+        // one glass capsule of the step's ✕ and ⋮, over the gradient.
+        if (onBack != null || closeAction != null || menu.isNotEmpty()) Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+            CloudBar(
+                ink = text,
+                onBack = onBack,
+                end = if (closeAction == null && menu.isEmpty()) null else {
+                    {
+                        if (closeAction != null) {
+                            BarControl(Ionicon.Close, closeAction.title, text, enabled = closeAction.enabled, onClick = closeAction.onClick, modifier = Modifier.testTag(closeAction.tag ?: CloudTags.CLOSE))
                         }
+                        if (menu.isNotEmpty()) CloudBarMenu(menu, text)
                     }
-                    if (menu.isNotEmpty()) {
-                        Box {
-                            var open by remember { mutableStateOf(false) }
-                            StartControl(Ionicon.EllipsisVertical, stringResource(R.string.start_more), text, { open = true }, Modifier.testTag(CloudTags.MENU))
-                            HappyDropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.widthIn(min = StartSpec.menuMinWidth)) {
-                                menu.forEach { item ->
-                                    HappyMenuItem(
-                                        label = item.title,
-                                        leading = { Icon(item.icon ?: Ionicon.LogOutOutline, StartSpec.menuIcon, LocalContentColor.current) },
-                                        onClick = {
-                                            open = false
-                                            item.onClick()
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                if (onBack != null) {
-                    StackHeader(title = "", onBack = onBack, fullWidth = true, actions = end)
-                } else {
-                    TopBar(navigationIcon = {}, title = {}, modifier = Modifier.fillMaxWidth().testTag(HeaderTags.BAR), actions = end)
-                }
-            }
+                },
+            )
         }
         // Over everything, the bar too, and in nobody's way: it takes no room.
         Toast(notice?.text, notice?.onClose ?: {}, tone = notice?.tone ?: ToastTone.Warning)
@@ -974,6 +948,48 @@ private fun ServersBar(
     }
 }
 
+/**
+ * Every Happy Cloud step's bar (iOS's CloudStage bar): [onBack] in a round
+ * glass control at the start, and at the end one glass capsule holding
+ * [end]'s controls; Material's 64 tall, 16 in from the edges.
+ */
+@Composable
+internal fun CloudBar(ink: Color, onBack: (() -> Unit)?, end: (@Composable RowScope.() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().height(CloudServersSpec.barHeight).padding(horizontal = CloudServersSpec.barInset).testTag(HeaderTags.BAR),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            Box(Modifier.glass(CircleShape)) {
+                BarControl(Ionicon.ArrowBack, stringResource(R.string.common_back), ink, onClick = onBack, modifier = Modifier.testTag(HeaderTags.LEFT))
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        if (end != null) Row(Modifier.glass(RoundedCornerShape(percent = 50)), content = end)
+    }
+}
+
+/** A [CloudBar]'s ⋮, opening [menu]. */
+@Composable
+internal fun CloudBarMenu(menu: List<CloudAction>, ink: Color) {
+    Box {
+        var open by remember { mutableStateOf(false) }
+        BarControl(Ionicon.EllipsisVertical, stringResource(R.string.start_more), ink, onClick = { open = true }, modifier = Modifier.testTag(CloudTags.MENU))
+        HappyDropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.widthIn(min = StartSpec.menuMinWidth)) {
+            menu.forEach { item ->
+                HappyMenuItem(
+                    label = item.title,
+                    leading = { Icon(item.icon ?: Ionicon.LogOutOutline, StartSpec.menuIcon, LocalContentColor.current) },
+                    onClick = {
+                        open = false
+                        item.onClick()
+                    },
+                )
+            }
+        }
+    }
+}
+
 /** iOS's glass under a bar control: the theme's surface see-through, with a light edge. */
 @Composable
 private fun Modifier.glass(shape: Shape): Modifier {
@@ -1127,8 +1143,8 @@ private const val UNLOCK_MILLIS = 4_000L
 
 /**
  * The welcome's frame, the first screen's with back (iOS's
- * CloudWelcomeLayout): the gradient, the clear bar with a ⋮ holding Get
- * help ([StartMore]), [CloudSlides] where the first screen's slides are,
+ * CloudWelcomeLayout): the gradient, every Cloud step's bar ([CloudBar])
+ * with a ⋮ holding Get help, [CloudSlides] where the first screen's slides are,
  * then the four buttons ([CloudProviderButtons]) as the first screen's
  * group: the first two where Start is, GitHub's and email's where
  * Scan QR code is, the last 24 above the bottom inset. The last sign-in's
@@ -1201,12 +1217,12 @@ private fun CloudDeck(
                 }
             }
         }
-        Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
-            CompositionLocalProvider(LocalBarOnGlass provides true) {
-                // The first screen's ⋮, with Get help alone.
-                StackHeader(title = "", onBack = onBack, fullWidth = true) {
-                    StartMore(text, Modifier.testTag(CloudTags.MENU))
-                }
+        // Every Cloud step's bar: back, and the ⋮ with Get help alone.
+        var help by remember { mutableStateOf(false) }
+        if (help) GetHelpAlert(onDismiss = { help = false })
+        Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+            CloudBar(ink = text, onBack = onBack) {
+                CloudBarMenu(listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline)), text)
             }
         }
     }
