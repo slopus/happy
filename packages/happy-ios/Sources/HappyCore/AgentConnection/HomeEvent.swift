@@ -76,12 +76,15 @@ enum HomeEvent {
     /// A task's or bot's agent comes whole in its owner's event, and one in
     /// a workspace home doesn't list draws nothing; one in a project or a
     /// listed workspace, or under another agent, takes a place in an order
-    /// the event doesn't carry, so home is read again.
+    /// the event doesn't carry, so home is read again. A workspaceless
+    /// server's root agent (no `workspaceId`) is its bot's or task's, whose
+    /// own event places it.
     private static func created(_ agent: JSONValue, in desktop: DesktopSnapshot) -> Outcome {
-        guard let id = agent["id"]?.stringValue, let workspaceId = agent["workspaceId"]?.stringValue else { return .reread }
+        guard let id = agent["id"]?.stringValue else { return .reread }
         let owners = (desktop.bots ?? []) + (desktop.tasks ?? [])
         if owners.contains(where: { $0.agent?.id == id }) { return .unchanged }
         if agent["parentAgentId"]?.stringValue != nil { return .reread }
+        guard let workspaceId = agent["workspaceId"]?.stringValue else { return agent["rootAgentId"]?.stringValue != nil ? .unchanged : .reread }
         let listed = desktop.projects.contains { $0.id == workspaceId } || desktop.workspaces.contains { $0.id == workspaceId }
         return listed ? .reread : .unchanged
     }

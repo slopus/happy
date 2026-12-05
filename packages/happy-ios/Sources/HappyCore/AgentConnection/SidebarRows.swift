@@ -26,7 +26,7 @@ public enum SidebarRows {
         let bots = (desktop.bots ?? []).filter { $0.status != "archived" }
         func collect(_ agent: AgentWire.Agent) {
             for child in agent.subtasks ?? [] {
-                descendants.insert(child.workspaceId)
+                if let workspaceId = child.workspaceId { descendants.insert(workspaceId) }
                 collect(child)
             }
         }

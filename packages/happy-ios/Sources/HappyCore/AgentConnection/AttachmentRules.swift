@@ -142,6 +142,8 @@ extension AgentClient {
                 }
             }
             if !(message.files ?? []).isEmpty {
+                // A file goes into a workspace's folder, which a workspaceless server hasn't.
+                if workspaceless { throw AttachmentRules.invalid("This server can’t take files yet.") }
                 if message.workspaceID == nil {
                     message.workspaceID = try await agent(message.agentID).workspaceId
                     try await persist(message)
@@ -195,6 +197,7 @@ extension AgentClient {
         let body = try encoder.encode(JSONValue.object([
             "path": .string(file.path), "content": .string(content), "expectedHash": .null,
         ]))
+        guard !workspaceless else { throw AgentClientError.noWorkspaces }
         let path = "/v0/workspaces/\(Self.escape(workspaceID))/file"
         let response: HTTP1Response
         if let progress {

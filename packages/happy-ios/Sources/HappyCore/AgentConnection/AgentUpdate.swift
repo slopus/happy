@@ -162,13 +162,13 @@ extension AgentWire.Agent {
         return AgentWire.Agent(id: id, workspaceId: workspaceId, parentAgentId: parentAgentId, title: title, status: status, wait: wait,
                                subtasks: subtasks, pendingQuestionId: pendingQuestionId, unread: unread, canSendMessages: canSendMessages,
                                archivedAt: archivedAt, version: version, retrying: retrying, subagents: subagents, statusLine: statusLine,
-                               lastActivityAt: lastActivityAt, updatedAt: updatedAt)
+                               lastActivityAt: lastActivityAt, updatedAt: updatedAt, rootAgentId: rootAgentId)
     }
 
     func with(subtasks: [AgentWire.Agent]?) -> AgentWire.Agent {
         AgentWire.Agent(id: id, workspaceId: workspaceId, parentAgentId: parentAgentId, title: title, status: status, wait: wait,
                         subtasks: subtasks, pendingQuestionId: pendingQuestionId, unread: unread, canSendMessages: canSendMessages,
                         archivedAt: archivedAt, version: version, retrying: retrying, subagents: subagents, statusLine: statusLine,
-                        lastActivityAt: lastActivityAt, updatedAt: updatedAt)
+                        lastActivityAt: lastActivityAt, updatedAt: updatedAt, rootAgentId: rootAgentId)
     }
 }
