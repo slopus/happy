@@ -335,6 +335,12 @@ internal fun CloudFrame(
     top: (@Composable () -> Unit)? = null,
     /** [top] kept with the keyboard up even where it doesn't fit: it scrolls up with the words instead. */
     keepsTop: Boolean = false,
+    /**
+     * With [pinActions], the words scrolled to their end while the keyboard
+     * is up: a step whose field is last, so it and what is said under it
+     * are in view over the actions, never under the edge's fade.
+     */
+    endWithKeyboard: Boolean = false,
     columnMaxWidth: Dp = CloudSpec.columnMaxWidth,
     /** The lines [body] keeps room for, so a shorter one moves nothing: two, as desktop's. */
     bodyMinLines: Int = 2,
@@ -527,6 +533,7 @@ internal fun CloudFrame(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val scroll = rememberScrollState()
+                    if (endWithKeyboard) LaunchedEffect(ime, scroll.maxValue) { if (ime) scroll.animateScrollTo(scroll.maxValue) }
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().fadedEdges(scroll)) {
                         val room = maxHeight
                         // The words' room: the scroll's, less its top margin.
