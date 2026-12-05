@@ -104,6 +104,9 @@ struct ChatSelectable {
         /// The strip it shows through (a code block, a table), which a
         /// highlight never runs past.
         var clip: CGRect? = nil
+        /// The whole code block's hold target, including its label and padding.
+        var codeFrame: CGRect? = nil
+        var code: Bool { codeFrame != nil }
     }
 
     var texts: [Text]
@@ -114,6 +117,11 @@ struct ChatSelectable {
     var frame: CGRect
     /// No bubble of its own (an agent's words): it lifts on a card.
     var card: Bool
+    /// What the texts are drawn from, as it came, where the chat copies a
+    /// selection exactly as that says it (`ExactCopy`, the agent chat's);
+    /// nil: a selection copies as drawn, `Text`'s `lead` and `joiner`
+    /// between its texts.
+    var source: String? = nil
 
     var run: SelectionText {
         SelectionText(texts.map {
@@ -121,11 +129,17 @@ struct ChatSelectable {
         })
     }
 
+    /// Which code block was held, even when two blocks display the same text.
+    func commandIndex(at frame: CGRect?) -> Int? {
+        guard let frame else { return nil }
+        return texts.firstIndex { $0.codeFrame == frame }
+    }
+
     /// What an agent's words lift as: the marks of `items` together.
-    static func covering(_ items: [ChatDrawItem], texts: [Text], whole: String) -> ChatSelectable? {
+    static func covering(_ items: [ChatDrawItem], texts: [Text], whole: String, source: String? = nil) -> ChatSelectable? {
         guard !texts.isEmpty else { return nil }
         let frame = items.map(\.markFrame).filter { !$0.isEmpty }.reduce(CGRect.null) { $0.union($1) }
-        return ChatSelectable(texts: texts, whole: whole, frame: frame, card: true)
+        return ChatSelectable(texts: texts, whole: whole, frame: frame, card: true, source: source)
     }
 }
 

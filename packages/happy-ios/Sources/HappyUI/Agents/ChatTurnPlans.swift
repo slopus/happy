@@ -298,11 +298,14 @@ struct ToolLine {
     }
 
     /// A tap opens the call's own screen (`AgentToolViewController`); a
-    /// long press copies what scrolled out of the line.
+    /// long press copies a terminal call's command exactly as it ran
+    /// (`ToolDetail.command`), else what scrolled out of the line.
     func hits(_ layout: ToolRowLayout, id: String) -> [ChatHit] {
         let line = CGRect(origin: .zero, size: layout.size)
         var hits = [ChatHit(frame: line, action: .openMessage(id))]
-        if !words.subject.isEmpty { hits.append(ChatHit(frame: line, action: .copyMenu(words.subject), hold: true)) }
+        // A command copies as it was run, never the line's shortened words.
+        let copied = ToolDetail.command(tool) ?? words.subject
+        if !copied.isEmpty { hits.append(ChatHit(frame: line, action: .copyMenu(copied), hold: true)) }
         return hits
     }
 

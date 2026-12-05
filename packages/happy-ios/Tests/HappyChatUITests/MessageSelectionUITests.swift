@@ -3,7 +3,9 @@ import XCTest
 /// A message held in either chat lifts over the dimmed conversation with
 /// its menu, as Telegram's does; Select puts handles on its words, a
 /// dragged handle moves the selection, and Copy puts exactly what is
-/// selected on the pasteboard. The harness's probe (`ChatScrollProbe`)
+/// selected on the pasteboard. In the agent chat an agent's answer lifts
+/// with Copy Response, and its selection copies with Copy Selection; a
+/// person's message, and the relay's chat, keep Copy. The harness's probe (`ChatScrollProbe`)
 /// reports the lifted message (`MessageLiftOverlay.probe`), the rows that
 /// hide for it, and the pasteboard.
 ///
@@ -87,6 +89,10 @@ final class MessageSelectionUITests: XCTestCase {
         var incoming: String {
             self == .agent ? "label BEGINSWITH 'Answer 39.'" : "label BEGINSWITH 'I re-ran the suite'"
         }
+        /// What the answer's hold menu copies it with.
+        var answerCopy: String { self == .agent ? "Copy Response" : "Copy" }
+        /// What a selection over the answer copies with.
+        var selectionCopy: String { self == .agent ? "Copy Selection" : "Copy" }
     }
 
     private func open(_ chat: Chat, dark: Bool = false) -> XCUIApplication {
@@ -116,15 +122,15 @@ final class MessageSelectionUITests: XCTestCase {
 
     private func incoming(_ app: XCUIApplication, _ chat: Chat) -> XCUICoordinate { message(app, chat.incoming) }
 
-    /// Holds `target` until the message lifts with its menu.
+    /// Holds `target` until the message lifts with its menu, `copy` in it.
     @discardableResult
-    private func hold(_ app: XCUIApplication, _ target: XCUICoordinate) -> [String: Any] {
+    private func hold(_ app: XCUIApplication, _ target: XCUICoordinate, copy: String = "Copy") -> [String: Any] {
         target.press(forDuration: 0.8)
         let lifted = probe(app) { (lift($0)?["menu"] as? [Any])?.count == 4 && number($0["liftedRows"]) == 1 }
         if lift(lifted) == nil { screenshot("nothing-lifted") }
         XCTAssertNotNil(lift(lifted), "nothing lifted: \(lifted)")
         XCTAssertEqual(number(lifted["liftedRows"]), 1, "the row under the lifted copy still shows")
-        XCTAssertTrue(app.otherElements["hold-menu"].buttons["Copy"].exists)
+        XCTAssertTrue(app.otherElements["hold-menu"].buttons[copy].exists)
         XCTAssertTrue(app.otherElements["hold-menu"].buttons["Select"].exists)
         Thread.sleep(forTimeInterval: 0.5)
         return probe(app)
@@ -156,7 +162,7 @@ final class MessageSelectionUITests: XCTestCase {
             for dark in [false, true] {
                 let app = open(chat, dark: dark)
                 let style = dark ? "dark" : "light"
-                hold(app, incoming(app, chat))
+                hold(app, incoming(app, chat), copy: chat.answerCopy)
                 screenshot("\(chat.rawValue)-menu-\(style)")
                 app.otherElements["hold-menu"].buttons["Select"].tap()
                 let all = probe(app) { self.range(self.lift($0)) != nil }
@@ -180,7 +186,7 @@ final class MessageSelectionUITests: XCTestCase {
 
     private func selectDragAndCopy(_ chat: Chat) throws {
         let app = open(chat)
-        let lifted = hold(app, incoming(app, chat))
+        let lifted = hold(app, incoming(app, chat), copy: chat.answerCopy)
         let length = Int(number(lift(lifted)?["length"]))
         XCTAssertGreaterThan(length, 20)
 
@@ -221,8 +227,8 @@ final class MessageSelectionUITests: XCTestCase {
 
         // Copy, from the menu over the selection: exactly that, and the
         // message goes back.
-        let copy = editMenuCopy(app)
-        XCTAssertTrue(copy.waitForExistence(timeout: 5), "no Copy over the selection")
+        let copy = editMenuCopy(app, chat.selectionCopy)
+        XCTAssertTrue(copy.waitForExistence(timeout: 5), "no \(chat.selectionCopy) over the selection")
         copy.tap()
         let gone = dismissed(app)
         XCTAssertEqual(gone["pasteboard"] as? String, selected)
@@ -245,7 +251,7 @@ final class MessageSelectionUITests: XCTestCase {
     /// the row shows again: never both hidden, never both shown.
     private func putsTheRowBack(_ chat: Chat) throws {
         let app = open(chat)
-        hold(app, incoming(app, chat))
+        hold(app, incoming(app, chat), copy: chat.answerCopy)
         app.descendants(matching: .any)["lift-dismiss"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         let deadline = Date().addingTimeInterval(5)
         var samples = 0
@@ -270,10 +276,10 @@ final class MessageSelectionUITests: XCTestCase {
         (text as NSString).substring(with: NSRange(location: range.lowerBound, length: range.count))
     }
 
-    /// The edit menu's Copy, not the hold menu's.
-    private func editMenuCopy(_ app: XCUIApplication) -> XCUIElement {
-        let item = app.menuItems["Copy"]
+    /// The edit menu's copy, `title`, not the hold menu's.
+    private func editMenuCopy(_ app: XCUIApplication, _ title: String) -> XCUIElement {
+        let item = app.menuItems[title]
         if item.waitForExistence(timeout: 2) { return item }
-        return app.collectionViews.buttons["Copy"].exists ? app.collectionViews.buttons["Copy"] : app.buttons.matching(NSPredicate(format: "label == 'Copy'")).element(boundBy: 0)
+        return app.collectionViews.buttons[title].exists ? app.collectionViews.buttons[title] : app.buttons.matching(NSPredicate(format: "label == %@", title)).element(boundBy: 0)
     }
 }

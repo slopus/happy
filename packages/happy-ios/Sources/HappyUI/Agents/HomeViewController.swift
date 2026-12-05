@@ -87,11 +87,41 @@ final class HomeViewController: UIViewController {
     /// The phone's home, with the drawer beside it: the bots and tasks
     /// alone (`Drawer.home`). Its places are the drawer's.
     var botsAndTasksOnly = false {
-        didSet { if botsAndTasksOnly != oldValue { sidebar.apply(listed(snapshot.rows)) } }
+        didSet {
+            guard botsAndTasksOnly != oldValue else { return }
+            let rows = listed(snapshot.rows)
+            sidebar.apply(rows)
+            notePickable(rows)
+        }
     }
 
-    /// The rows home's list draws.
-    private func listed(_ rows: [Row]) -> [Row] { botsAndTasksOnly ? Drawer.home(rows) : rows }
+    /// The rows home's list draws, the Archived section's heading in the
+    /// person's language.
+    private func listed(_ rows: [Row]) -> [Row] {
+        var rows = botsAndTasksOnly ? Drawer.home(rows) : rows
+        if let heading = rows.firstIndex(where: { $0.id == ListArchive.sectionId }) {
+            rows[heading].label = Strings.ListArchive.archived(rows[heading].count ?? 0)
+        }
+        return rows
+    }
+
+    /// Picking rows to archive from the list (`Select`), and how many are
+    /// picked; nil while not picking. The bar's owner shows what applies.
+    var onPicking: ((Int?) -> Void)?
+    /// Whether this home may pick rows: its owner has a bar to act on them.
+    var picksRows = false
+    /// Whether the list shows a row that may be picked, and when that
+    /// changes: only then is there anything to begin picking.
+    private(set) var pickable = false
+    var onPickable: ((Bool) -> Void)?
+
+    /// Tells the owner whether `listed` has a row to pick.
+    private func notePickable(_ listed: [Row]) {
+        let now = listed.contains { !$0.inArchive && ListArchive.archivable($0) }
+        guard now != pickable else { return }
+        pickable = now
+        onPickable?(now)
+    }
 
     /// Home's rows as last derived, for the drawer opening before the next change.
     var rows: [Row] { snapshot.rows }
@@ -148,7 +178,10 @@ final class HomeViewController: UIViewController {
         sidebar.preview = { [weak self] row in self?.preview(for: row) }
         sidebar.onOpenPreview = { [weak self] row in self?.open(row, animated: false) }
         sidebar.onReorder = { [weak self] move in self?.reorder(move) }
-        sidebar.onArchive = { [weak self] row in self?.archive(row) }
+        sidebar.swipeAction = { [weak self] row in self?.swipeAction(for: row) }
+        sidebar.onSwipeAction = { [weak self] row in self?.swiped(row) }
+        sidebar.menu = { [weak self] row in self?.menu(for: row) }
+        sidebar.onPicked = { [weak self] picked in self?.onPicking?(picked.count) }
         sidebar.onWillBeginDragging = { [weak self] in self?.listWillBeginDragging() }
         sidebar.onScroll = { [weak self] in self?.listDidScroll() }
         sidebar.onMove = { [weak self] in self?.onListScroll?() }
@@ -216,7 +249,10 @@ final class HomeViewController: UIViewController {
         session = id.flatMap { Session.session(for: $0, context: context) }
         sidebar.images = session?.images
         resultsView.list.images = session?.images
+        // What was picked was the last computer's.
+        endPicking()
         sidebar.apply([])
+        notePickable([])
         sidebar.opensAt = keptPlace()
         snapshot = Snapshot()
         agentHome = HomeSnapshot()
@@ -254,7 +290,9 @@ final class HomeViewController: UIViewController {
         snapshot.error = (waitingForNetwork ? nil : agentHome.error) ?? agentHome.notice.map { $0.isEmpty ? Strings.refused : $0 }
         onSnapshot?(snapshot)
         if previous != snapshot.rows {
-            sidebar.apply(listed(snapshot.rows))
+            let rows = listed(snapshot.rows)
+            sidebar.apply(rows)
+            notePickable(rows)
             if shownBeside != nil { updateSelection() }
             onRows?(snapshot.rows)
         }
@@ -286,11 +324,96 @@ final class HomeViewController: UIViewController {
         Task { await engine.reorder(move) }
     }
 
-    /// A bot or task swiped to Archive, as desktop's row menu archives it:
-    /// at once, without asking; its row comes back if the computer refuses.
+    /// A bot swiped to Archive, as desktop's row menu archives it: at once,
+    /// without asking; its row comes back if the computer refuses. Its run
+    /// ends; a task, a project's conversation and a subtask go to the list's
+    /// Archived section instead (`swipeAction`), still running.
     private func archive(_ row: Row) {
         guard let engine = session?.engine, let kind = row.targetKind, let id = row.targetId else { return }
         Task { await engine.archive(kind: kind, id: id) }
+    }
+
+    // MARK: List archive
+
+    /// What a row's swipe does. One in the Archived section that is
+    /// archived itself comes back; a task, a project's conversation or a
+    /// subtask leaves the list, still running (`ListArchive`); a bot keeps
+    /// its own archive, which ends its run.
+    private enum Swipe { case restore(String), listArchive(String), ownArchive }
+
+    private func swipe(for row: Row) -> Swipe? {
+        guard session != nil else { return nil }
+        if row.inArchive {
+            guard row.listArchived, let agentId = row.agentId else { return nil }
+            return .restore(agentId)
+        }
+        if ListArchive.archivable(row), let agentId = row.agentId { return .listArchive(agentId) }
+        if row.targetKind == "bot", row.canArchive, SidebarReorder.movable(row) { return .ownArchive }
+        return nil
+    }
+
+    private func swipeAction(for row: Row) -> SidebarList.SwipeAction? {
+        switch swipe(for: row) {
+        case .restore: SidebarList.SwipeAction(title: Strings.ListArchive.restore, icon: "return-up-back-outline", destructive: false)
+        case .listArchive: SidebarList.SwipeAction(title: Strings.ListArchive.archive, icon: "archive-outline", destructive: false)
+        case .ownArchive: SidebarList.SwipeAction(title: Strings.archive, icon: "archive-outline", destructive: true)
+        case nil: nil
+        }
+    }
+
+    private func swiped(_ row: Row) {
+        guard let engine = session?.engine else { return }
+        switch swipe(for: row) {
+        case .restore(let agentId): Task { await engine.restoreToList(agentId) }
+        case .listArchive(let agentId): Task { await engine.archiveFromList([agentId]) }
+        case .ownArchive: archive(row)
+        case nil: break
+        }
+    }
+
+    /// What a hold on a conversation offers under its preview: archiving it
+    /// from the list, or bringing it back, and picking it among others. A
+    /// bot's or task's hold carries it instead.
+    private func menu(for row: Row) -> [[MenuItem]]? {
+        guard let swipe = swipe(for: row) else { return nil }
+        switch swipe {
+        case .restore:
+            return [[MenuItem(title: Strings.ListArchive.restore, icon: "return-up-back-outline") { [weak self] in self?.swiped(row) }]]
+        case .listArchive:
+            var groups = [[MenuItem(title: Strings.ListArchive.archive, icon: "archive") { [weak self] in self?.swiped(row) }]]
+            if picksRows {
+                groups.append([MenuItem(title: Strings.MessageSelection.select, icon: "checkmark-circle-outline") { [weak self] in self?.beginPicking(row) }])
+            }
+            return groups
+        case .ownArchive:
+            return nil
+        }
+    }
+
+    /// Picking begins, with `row` picked if there is one: a tap picks or
+    /// unpicks what may be archived from the list.
+    func beginPicking(_ row: Row? = nil) {
+        guard picksRows else { return }
+        sidebar.picking = { row in !row.inArchive && ListArchive.archivable(row) }
+        if let row { sidebar.pick(row) }
+        onPicking?(sidebar.pickedRowIds.count)
+    }
+
+    func endPicking() {
+        guard sidebar.picking != nil else { return }
+        sidebar.picking = nil
+        onPicking?(nil)
+    }
+
+    /// Archives every row picked from the list, each its own change, and
+    /// stops picking. Nothing here ends a run.
+    func archivePicked() {
+        let picked = sidebar.pickedRowIds
+        let agentIds = snapshot.allRows.filter { picked.contains($0.id) && ListArchive.archivable($0) }.compactMap(\.agentId)
+        endPicking()
+        guard let engine = session?.engine, !agentIds.isEmpty else { return }
+        Haptics.play(.putAway)
+        Task { await engine.archiveFromList(agentIds) }
     }
 
     // MARK: Search

@@ -179,6 +179,39 @@ final class MessageTextSelectionTests: XCTestCase {
         XCTAssertEqual(selection.whole, markdown)
     }
 
+    func testHeldCodeBlockCopiesItsOwnLineEndings() async throws {
+        let displayed = "echo α\necho β"
+        let original = "echo α\r\necho β"
+        let source = "```sh\n\(displayed)\n```\n\n```sh\r\n\(original)\r\n```"
+        let plan = agent(Markdown.joiningSoftBreaks(source))
+        var selection = try XCTUnwrap(plan.selection)
+        selection.source = source
+        let hits = plan.hits.filter { hit in
+            if case .markdownSelectable(let text, _) = hit.action { return text == displayed }
+            return false
+        }
+        XCTAssertEqual(hits.count, 2)
+        let held = try XCTUnwrap(hits.last)
+        let index = try XCTUnwrap(selection.commandIndex(at: held.frame))
+        let view = MessageTextSelectionView(selectable: selection, size: plan.size, commandIndex: index)
+        let copied = await view.command()
+        XCTAssertEqual(Array(try XCTUnwrap(copied).utf8), Array(original.utf8))
+    }
+
+    func testHeldCommandKeepsCRLFWhenTheReferenceNameBreaksTextAlignment() async throws {
+        let source = "Veja <happy-agent id=\"agentabc1\"/>.\n\n```sh\r\necho café\r\necho β\n```"
+        let rendered = HappyReferences.markdown(source) { _ in .link("Quarterly report") }
+        let plan = agent(Markdown.joiningSoftBreaks(rendered))
+        var selection = try XCTUnwrap(plan.selection)
+        selection.source = source
+        let index = try XCTUnwrap(selection.texts.firstIndex(where: \.code))
+        let view = MessageTextSelectionView(selectable: selection, size: plan.size, commandIndex: index)
+        // Ask immediately, so the tap must join preparation even if the
+        // mapping or the Markdown parse has yet to start.
+        let copied = await view.command()
+        XCTAssertEqual(Array(try XCTUnwrap(copied).utf8), Array("echo café\r\necho β".utf8))
+    }
+
     func testMarkdownRectsLieOnTheirGlyphsInEveryBlock() throws {
         let plan = agent(markdown)
         let selection = try XCTUnwrap(plan.selection)

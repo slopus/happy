@@ -49,6 +49,11 @@ struct MessageLiftSource {
     var setLifted: (Bool) -> Void
     /// What the lifted message's media and links answer to.
     weak var host: UIViewController?
+    /// An agent's response (the agent chat's): copied as Copy Response, and
+    /// a hold on one of its code blocks (`heldFrame`) copies the
+    /// code as Copy Command. Anything else lifts with Copy and Select.
+    var response = false
+    var heldFrame: CGRect?
 }
 
 /// A held message lifted out of the chat, as Telegram lifts one into its
@@ -112,11 +117,21 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
         let whole = selection.whole
         // The items run once the overlay exists.
         let target = LiftTarget()
-        menu = HoldMenuView(items: [[
-            MenuItem(title: Strings.Chat.copy, icon: "copy-outline") { target.overlay?.copy(whole) },
-            MenuItem(title: Strings.MessageSelection.select, icon: "text-outline") { target.overlay?.selection.selectAll() },
-        ]])
-        self.selection = MessageTextSelectionView(selectable: selection, size: source.plan.size)
+        var items = [MenuItem(title: source.response ? Strings.MessageSelection.copyResponse : Strings.Chat.copy, icon: "copy-outline") { target.overlay?.copy(whole) }]
+        let commandIndex = source.response ? selection.commandIndex(at: source.heldFrame) : nil
+        if commandIndex != nil {
+            items.append(MenuItem(title: Strings.MessageSelection.copyCommand, icon: "terminal-outline") {
+                Task { [weak overlay = target.overlay] in
+                    guard let command = await overlay?.selection.command() else { return }
+                    overlay?.copy(command)
+                }
+            })
+        }
+        items.append(MenuItem(title: Strings.MessageSelection.select, icon: "text-outline") { target.overlay?.selection.selectAll() })
+        menu = HoldMenuView(items: [items])
+        let selectionView = MessageTextSelectionView(selectable: selection, size: source.plan.size, commandIndex: commandIndex)
+        if source.response { selectionView.copyTitle = Strings.MessageSelection.copySelection }
+        self.selection = selectionView
         let insets = window.safeAreaInsets
         layout = MessageLiftLayout(
             screen: window.bounds.size, top: insets.top, bottom: insets.bottom, source: from, menu: menu.layout.size,
