@@ -52,7 +52,6 @@ object TurnFold {
         is ConversationRow.Tool -> if (grouped) !ToolSections.joins(row) else row.tool.isResult
         // Answered, a question stays as it was filled in: it never folds away.
         is ConversationRow.Ask -> true
-        is ConversationRow.GenUi -> true
         else -> true
     }
 
