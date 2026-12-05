@@ -119,15 +119,15 @@ final class GenUIPlanner: @unchecked Sendable {
     private let lock = NSLock()
     private var plans: [CGFloat: GenUIPlan] = [:]
 
-    init(document: GenUIRenderDocument, traits: GenUITraits) {
+    /// `framed`: the whole document in one card, as a direct message draws
+    /// it; a root that is a card already is that card, never a second one.
+    init(document: GenUIRenderDocument, traits: GenUITraits, framed: Bool = false) {
         self.traits = traits
         let context = GenUIPlanContext(document: document, traits: traits)
         let place = GenUIPlace(inCard: false, bleed: traits.bleed)
-        if let tree = document.tree() {
-            root = GenUIElements.make(tree, context: context, place: place)
-        } else {
-            root = GenUITextElement(key: "fallback", GenUIText([GenUISpan(document.fallback)], role: .body), place: place, context: context)
-        }
+        var tree = document.tree() ?? GenUINode(key: "fallback", kind: .text(GenUIText([GenUISpan(document.fallback)], role: .body)))
+        if framed, !tree.isCard { tree = GenUINode(key: "#frame", kind: .box(GenUIBox(role: .card), [tree])) }
+        root = GenUIElements.make(tree, context: context, place: place)
     }
 
     func plan(width: CGFloat) -> GenUIPlan {
@@ -220,6 +220,13 @@ class GenUIElement: @unchecked Sendable {
             measure: { [unowned self] in measure($0) }, baseline: { [unowned self] in baseline($0) },
             minWidth: minWidth, grow: grows, fills: fills, fixed: fixed
         )
+    }
+}
+
+extension GenUINode {
+    var isCard: Bool {
+        if case .box(let box, _) = kind { return box.role == .card }
+        return false
     }
 }
 
