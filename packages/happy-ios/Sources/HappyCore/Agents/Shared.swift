@@ -79,7 +79,7 @@ public struct Shared: Equatable, Sendable {
             case .text(let text): texts.append(text)
             // Not the computer's yet: it is shared once it is there.
             // A sticker is something said, not something shared.
-            case .sticker, .artifact, .sidebarProposal, .sentFile, .genUI, .space, .widget: break
+            case .sticker, .artifact, .sidebarProposal, .sentFile, .genUI, .space, .widget, .mediaUnavailable: break
             }
         }
         shared.add(media: media, texts: texts)

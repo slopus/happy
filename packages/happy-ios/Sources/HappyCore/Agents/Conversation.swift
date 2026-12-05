@@ -124,6 +124,8 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// A sidebar Prioritizing proposed (a `sidebar_proposal` artifact),
         /// drawn by the sidebar's own rows and answered where it stands.
         case sidebarProposal(artifactId: String)
+        /// A layout block's pictures could not be shown on this device.
+        case mediaUnavailable
         /// A widget an agent presented (`widget_present`): drawn live as the
         /// widget is now where the server keeps widgets, else, or once it is
         /// gone, as the `gen_ui` snapshot it carries (`snapshot`, a `.genUI`).
@@ -2992,9 +2994,11 @@ public actor Conversation {
     }
 
     /// An agent's text with its layout blocks as the trees they make of
-    /// media shown earlier. A block that places nothing shown, or lost
-    /// content to a limit, is the Markdown it is; one still arriving is held
-    /// back until it closes.
+    /// media shown earlier. A block that places nothing shown is its words
+    /// alone (`MediaReadable`) and a line saying its pictures can't be
+    /// shown, never its HTML; one that places some but lost content to a
+    /// limit is the Markdown it is. One still arriving is held back until
+    /// it closes.
     static func pieces(_ text: String, shown: [String: Media], streaming: Bool) -> [ChatItem.Piece] {
         made(text, shown: shown, streaming: streaming).pieces
     }
@@ -3029,7 +3033,12 @@ public actor Conversation {
                     media.append(found)
                     return media.count - 1
                 }
-                guard !parsed.placed.isEmpty, !parsed.truncated else { markdown(layout.raw); continue }
+                if parsed.placed.isEmpty {
+                    markdown(MediaReadable.markdown(html: layout.raw))
+                    pieces.append(.mediaUnavailable)
+                    continue
+                }
+                guard !parsed.truncated else { markdown(layout.raw); continue }
                 pieces.append(.tree(media, parsed.tree))
             }
         }

@@ -21,6 +21,7 @@ private struct AgentChatSockets: WebSocketConnector {
 /// (`answers: null`) between the question and the answer. With
 /// `endpointFailure`, a last turn failed at a team's own endpoint that has
 /// no model by the name sent (River AI's `Kimi-K3.1-Pro`).
+/// `unshownGrid` arranges pictures whose paths are only on the agent's machine.
 private struct AgentChatComputer: AgentTransport {
     var slash = false
     var unreadable = false
@@ -32,6 +33,7 @@ private struct AgentChatComputer: AgentTransport {
     /// health says `genuiForms` (on) or not (off), and whose last turn
     /// has two `join_computer` calls with `formRef`s beside their cards.
     var formsServer: Bool?
+    var unshownGrid = false
 
     /// The turn River AI refused: the cluster's `provider_error` with what it sent.
     private static let endpointRefusal: JSONValue = .object([
@@ -51,6 +53,16 @@ private struct AgentChatComputer: AgentTransport {
             ]),
         ]),
     ])
+    private static let unshownGridText = """
+    **Scene 4: the tour.** The five claims become a plain list of links, with one visual beside them.
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+    <figure><img src="/var/folders/ab/cd1234/T/claude-resume-1/tool-results/mcp-rig-blob-1796483938428-bg7fww.webp"><figcaption><b>A · The church's app icon</b> (the agent's pick)</figcaption></figure>
+    <figure><img src="/var/folders/ab/cd1234/T/claude-resume-1/tool-results/mcp-rig-blob-1796483938432-d2amg3.webp"><figcaption><b>B · One phone in dark mode</b></figcaption></figure>
+    </div>
+
+    **Scene 5: every day.** No weekdays, and things people can do on any day.
+    """
 
     private static let cancelledCard: JSONValue = .object([
         "id": .string("cancelled-card"), "role": .string("agent"), "createdAt": .number(1), "metadata": .object([:]),
@@ -112,6 +124,11 @@ private struct AgentChatComputer: AgentTransport {
     private var history: [JSONValue] {
         if formsServer != nil { return Array(Self.runs.prefix(6)) + [ServedForms.run] }
         if linkPreviews { return Array(Self.runs.prefix(3)) + [Self.linkRun] }
+        if unshownGrid, case .object(var last)? = Self.runs.last, case .array(var messages)? = last["messages"] {
+            messages[1] = Self.message("m39", role: "agent", [Self.text(Self.unshownGridText)])
+            last["messages"] = .array(messages)
+            return Self.runs.dropLast() + [.object(last)]
+        }
         guard unreadable, case .object(var last)? = Self.runs.last, case .array(var messages)? = last["messages"] else { return Self.runs }
         messages.insert(Self.cancelledCard, at: 1)
         last["messages"] = .array(messages)
@@ -302,6 +319,7 @@ private enum ServedForms {
 /// `-ask` leaves the agent waiting on a question; `-endpointFailure` ends
 /// it on a team endpoint's refusal, its Details under it; `-linkPreviews`
 /// makes it a Happy Cloud server's, whose people's links close with cards.
+/// `-unshownGrid` makes the last answer a layout block of pictures never shown.
 @MainActor
 final class AgentChatHarness {
     private var account: AccountController?
@@ -316,8 +334,13 @@ final class AgentChatHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/agent-chat",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentChatComputer(slash: arguments.contains("-slash"), unreadable: arguments.contains("-unreadable"), ask: arguments.contains("-ask"), endpointFailure: arguments.contains("-endpointFailure"), linkPreviews: arguments.contains("-linkPreviews"),
-                                                                                                                         formsServer: arguments.firstIndex(of: "-formsServer").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] == "on" : nil }) },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in
+                AgentChatComputer(slash: arguments.contains("-slash"), unreadable: arguments.contains("-unreadable"),
+                                  ask: arguments.contains("-ask"), endpointFailure: arguments.contains("-endpointFailure"),
+                                  linkPreviews: arguments.contains("-linkPreviews"),
+                                  formsServer: arguments.firstIndex(of: "-formsServer").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] == "on" : nil },
+                                  unshownGrid: arguments.contains("-unshownGrid"))
+            },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: AgentChatHTTP(), connector: AgentChatSockets()
         )
         self.account = account

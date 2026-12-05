@@ -106,6 +106,8 @@ extension Strings {
     public static var proposalLoading: String { L.native_agents_proposalLoading }
     public static var proposalMissing: String { L.native_agents_proposalMissing }
     public static var proposalFailed: String { L.native_agents_proposalFailed }
+    /// After the words of a layout block whose pictures aren't here.
+    public static let mediaUnavailable = "Images aren’t available on this device."
 
     // States.
     public static var noAgentConnection: String { L.native_agents_noAgentConnection }

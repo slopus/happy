@@ -74,7 +74,7 @@ struct Picture: Equatable {
                     }
                 case .sentFile(let file) where file.isVisual && !file.isVideo:
                     pictures.append(Picture(key: MediaLoader.sentKey(file.id), thumbhash: nil, label: file.name))
-                case .text, .file, .artifact, .sidebarProposal, .sentFile, .genUI, .space, .widget, .sticker:
+                case .text, .file, .artifact, .sidebarProposal, .sentFile, .genUI, .space, .widget, .sticker, .mediaUnavailable:
                     break
                 }
             }
