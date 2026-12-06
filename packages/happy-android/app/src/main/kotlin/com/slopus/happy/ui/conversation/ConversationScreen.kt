@@ -263,6 +263,8 @@ fun ConversationScreen(
     /** The team, in name order, whom an `@` in the composer can mention; [self], the reader, is never offered. */
     people: List<com.slopus.happy.agent.TeamUser> = emptyList(),
     self: String? = null,
+    /** A draft task, the person's alone until its first message: its status line says "Draft". */
+    draft: Boolean = false,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -445,8 +447,8 @@ fun ConversationScreen(
                             ) {
                                 TitleWithStatus(
                                     status = BarStatus(
-                                        linkWords ?: working ?: stringResource(R.string.status_online),
-                                        dot,
+                                        linkWords ?: working ?: stringResource(if (draft) R.string.pins_draft else R.string.status_online),
+                                        dot.takeUnless { draft && linkWords == null && working == null },
                                         linkWords == null && state.activity != null,
                                         shimmer = linkWords == null && running,
                                         spins = linkWords != null,

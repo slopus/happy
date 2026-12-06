@@ -64,6 +64,7 @@ import com.slopus.happy.search.SearchClient
 import com.slopus.happy.search.SearchHit
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -191,6 +192,8 @@ class AgentHomeActions(
     val onPinChange: ((PinChange) -> Unit)? = null,
     /** What the Channels and Direct messages rows do; null on a server without Happy Messaging. */
     val messaging: com.slopus.happy.ui.messaging.MessagingRowActions? = null,
+    /** Discards a draft task (archives it): its held row's Discard draft. */
+    val onDiscardDraft: ((taskId: String) -> Unit)? = null,
 )
 
 /** A Material icon button around one of the app's glyphs, at Material's 24. */
@@ -369,7 +372,7 @@ fun AgentHomeScreen(
     }
     val chatPreview = remember { ChatPreview() }
     // Pinning, where the server keeps pins and the person may start work.
-    val pins = rememberPinControls(feed, actions.onPinChange.takeIf { actions.canCompose })
+    val pins = rememberPinControls(feed, actions.onPinChange.takeIf { actions.canCompose }, actions.onDiscardDraft)
     val previewBlur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     Box(Modifier.fillMaxSize()) {
         GlassBarLayout(
@@ -917,6 +920,7 @@ private fun SignedInAgentHome(
     onOpenPerson: (userId: String) -> Unit,
     messagingNavigation: com.slopus.happy.ui.messaging.MessagingHomeNavigation?,
 ) {
+    val scope = rememberCoroutineScope()
     val session = remember(id) { graph.agentSessions.session(id) } ?: return
     val people by session.team.users.collectAsStateWithLifecycle()
     val feed by session.feed.collectAsStateWithLifecycle()
@@ -971,6 +975,7 @@ private fun SignedInAgentHome(
             onOpenPerson = onOpenPerson.takeIf { session.client.cloud },
             onPinChange = session::changePins,
             messaging = messaging,
+            onDiscardDraft = { taskId -> scope.launch { session.archive("task", taskId) } },
         )
     }
     CompositionLocalProvider(LocalAgentPictures provides session.pictures) {

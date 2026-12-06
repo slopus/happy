@@ -203,6 +203,24 @@ data class AgentCatalog(
         return copy(tasks = tasks + (id to kept), memberships = memberships + (id to joined), agents = index)
     }
 
+    /**
+     * The agent of a draft task still as it was made (happy-cluster's rule for
+     * the one `POST /v0/tasks` reuses): unnamed, nothing sent, in no pin group.
+     * Compose opens it rather than making another.
+     */
+    fun emptyDraftAgent(): String? = tasks.values.filter { task ->
+        val agent = (task["agent"] as? JsonObject)?.string("id")?.let(agents::get) ?: task["agent"] as? JsonObject
+        (task["draft"] as? JsonPrimitive)?.content == "true" && task["archivedAt"].let { it == null || it is kotlinx.serialization.json.JsonNull } &&
+            task.string("name").let { it == null || it == DRAFT_NAME } &&
+            task.string("id") !in pins()?.pinned.orEmpty() &&
+            (agent?.get("lastActivityAt") as? JsonPrimitive)?.content.let { it == null || it == (task["createdAt"] as? JsonPrimitive)?.content }
+    }.maxByOrNull { (it["createdAt"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0 }?.let { (it["agent"] as? JsonObject)?.string("id") }
+
+    /** Whether [agentId] is a draft task's (happy-cluster's `draft: true`): the person's alone, until its first message publishes it. */
+    fun isDraft(agentId: String): Boolean = tasks.values.any { task ->
+        (task["draft"] as? JsonPrimitive)?.content == "true" && (task["agent"] as? JsonObject)?.string("id") == agentId
+    }
+
     /** One conversation as read on its own (bootstrap, `GET /v0/agents/:id`); the newer copy wins. */
     fun withAgent(agent: JsonObject): AgentCatalog {
         val index = HashMap(agents)
@@ -406,6 +424,9 @@ data class AgentCatalog(
     }
 
     companion object {
+        /** The name a draft task is made with, until it is named (happy-cluster's untouched naming state). */
+        const val DRAFT_NAME = "New Task"
+
         /** Stores [owner]'s embedded agents (`agents`, `agent`) in [index]; the owner keeps them as sent. */
         internal fun indexOwner(owner: JsonObject, index: MutableMap<String, JsonObject>): JsonObject {
             (owner["agents"] as? JsonArray)?.forEach { (it as? JsonObject)?.let { agent -> putAgent(agent, index) } }

@@ -272,6 +272,8 @@ internal fun AgentSession.makeConversation(
     newTask: NewTask? = null,
     initialDraft: String = "",
     initialChoice: WorkChoice = WorkChoice(),
+    /** A new chat is made at once as a draft task ([Conversation]'s `draftTask`). */
+    draftTask: Boolean = false,
     created: () -> Unit = {},
 ): Conversation = Conversation(
     api = ConversationApi(
@@ -289,6 +291,7 @@ internal fun AgentSession.makeConversation(
     knownTitle = feed.value.title(agentId),
     initialChoice = initialChoice,
     makesBots = makesBots,
+    draftTask = draftTask,
     onTaskCreated = { answer ->
         created()
         answer["task"].obj?.let { upsertTask(it, answer["membership"].obj) }
@@ -362,7 +365,14 @@ internal class ConversationHolder(
     init {
         // A new chat that is not this entry's own yet takes the work left unsent, if any.
         val unsent = if (route.agentId == null && saved.get<String>(TASK) == null) session.unsentWork?.also { session.unsentWork = null } else null
-        task = if (route.agentId != null) null else NewTask(
+        val drafts = session.taskDraftsAvailable.value
+        // Else, where new work is a draft task, the empty draft already in Recent: one, not one per compose.
+        val reused = saved.get<String>(REUSED) ?: if (unsent == null && drafts && route.agentId == null && saved.get<String>(TASK) == null) {
+            session.catalog.value.emptyDraftAgent()?.also { saved[REUSED] = it }
+        } else {
+            null
+        }
+        task = if (route.agentId != null || reused != null) null else NewTask(
             saved.get<String>(TASK) ?: (unsent?.task?.taskId ?: ConversationApi.clientId()).also { saved[TASK] = it },
             saved.get<String>(WORKSPACE) ?: (unsent?.task?.workspaceId ?: ConversationApi.clientId()).also { saved[WORKSPACE] = it },
             saved.get<String>(AGENT) ?: (unsent?.task?.agentId ?: ConversationApi.clientId()).also { saved[AGENT] = it },
@@ -373,7 +383,7 @@ internal class ConversationHolder(
             saved.get<String>(NAME).orEmpty(),
         )
         unsent?.let { setChoiceSaved(it.choice) }
-        val agentId = route.agentId ?: task!!.agentId
+        val agentId = route.agentId ?: reused ?: task!!.agentId
         // The one a call holds, or a send still on its way when this chat was last left (new work's first message
         // too): the same conversation, so it shows and never goes twice.
         hold = session.conversations.hold(agentId) {
@@ -383,6 +393,7 @@ internal class ConversationHolder(
                 newTask = task.takeIf { saved.get<Boolean>(CREATED) != true },
                 initialDraft = unsent?.draft.orEmpty(),
                 initialChoice = choice,
+                draftTask = drafts,
                 created = {
                     saved[CREATED] = true
                     // Made, it is home's to open now, not the next compose's.
@@ -423,6 +434,7 @@ internal class ConversationHolder(
         const val CREATED = "created"
         const val KIND = "kind"
         const val NAME = "name"
+        const val REUSED = "reusedDraft"
     }
 }
 
@@ -518,6 +530,9 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     // Whom "@" can mention: the bootstrap's teammates (Happy Agent in team mode, Happy Cloud), kept offline.
     val people by remember(session) { session.team.users.map { it.values.toList() } }.collectAsStateWithLifecycle(session.team.users.value.values.toList())
     val self by remember(session) { session.catalog.map { it.userId }.distinctUntilChanged() }.collectAsStateWithLifecycle(session.catalog.value.userId)
+    // Still a draft task: private, its agent unstarted, until its first message publishes it.
+    val draft by remember(session, conversation) { session.catalog.map { it.isDraft(conversation.agentId) }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(session.catalog.value.isDraft(conversation.agentId))
     // Pipelines uninstalled for the account: a run's card is only read, opening nothing.
     val pipelinesOff by session.pipelinesTurnedOff.collectAsStateWithLifecycle()
     // A command's artwork is read and kept as the agent's other pictures are.
@@ -531,6 +546,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
             viewers = { ViewersSlot(session, ViewerTarget.agent(conversation.agentId)) },
             people = people,
             self = self,
+            draft = draft,
             link = link,
             usage = usage,
             onRefreshUsage = session.usage::refresh,

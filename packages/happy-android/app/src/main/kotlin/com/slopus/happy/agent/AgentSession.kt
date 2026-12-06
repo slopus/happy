@@ -424,6 +424,13 @@ class AgentSession internal constructor(
     private val hostSystemMonitorAvailability = keptCapability(HOST_SYSTEM_MONITOR_AVAILABLE)
     val hostSystemMonitorAvailable: StateFlow<Boolean> get() = hostSystemMonitorAvailability.available
 
+    /**
+     * Whether new work is made as a draft task the moment compose opens it: bootstrap health's
+     * `capabilities.taskDrafts`. Without it a new chat makes its task on its first send.
+     */
+    private val taskDraftsAvailability = keptCapability(TASK_DRAFTS_AVAILABLE)
+    val taskDraftsAvailable: StateFlow<Boolean> get() = taskDraftsAvailability.available
+
     /** The provider accounts' sign-ins (Settings › Inference), made when a page first asks. */
     val providerAccounts: ProviderAccounts by lazy { ProviderAccounts(AgentProviderSignIns(client), events, scope) }
 
@@ -1246,6 +1253,7 @@ class AgentSession internal constructor(
         artifactImagesAvailability.noteHealth(info.artifactImages)
         systemMonitorAvailability.noteHealth(info.systemMonitorSurfaces || info.hostSystemMonitor)
         hostSystemMonitorAvailability.noteHealth(info.hostSystemMonitor)
+        taskDraftsAvailability.noteHealth(info.taskDrafts)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
         if (known != null) {
             val hasNode = bootstrap.config?.get("node") is JsonObject
@@ -1656,6 +1664,7 @@ class AgentSession internal constructor(
         const val ARTIFACT_IMAGES_AVAILABLE = "artifact-images-available"
         const val SYSTEM_MONITOR_AVAILABLE = "system-monitor-available"
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
+        const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"
 
         /** Surface events that come together read the snapshot once. */
         const val SNAPSHOT_COALESCE = 300L

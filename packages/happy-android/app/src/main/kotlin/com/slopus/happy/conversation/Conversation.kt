@@ -171,6 +171,12 @@ class Conversation(
     initialChoice: WorkChoice = WorkChoice(),
     /** A new chat may be a bot; false makes it a task ([NewWork.bots]). */
     private val makesBots: Boolean = true,
+    /**
+     * A new chat is made at once as a draft task (the server's `draft: true`), private and
+     * unstarted, rather than on its first send: from then on it is an empty chat whose composer
+     * text is the agent's draft. Its first message publishes it.
+     */
+    private val draftTask: Boolean = false,
     /** The answer to `POST /v0/tasks` or `/v0/bots`, so home lists it at once. */
     private val onTaskCreated: (JsonObject) -> Unit = {},
     private val lane: CoroutineContext = Dispatchers.Default.limitedParallelism(1),
@@ -382,12 +388,15 @@ class Conversation(
             // Show thinking turned on or off: the same.
             thinking?.let { flow -> launch { flow.drop(1).collect { publish() } } }
             if (created) reload() else readSkills()
+            if (draftTask) makeDraft()
             signals.collect { signal ->
                 // The computer's models changed, or may have while away: the pickers read them again.
                 if (signal == ConversationSignal.Resync || (signal as? ConversationSignal.Event)?.type == "config.updated") rereadCatalog()
                 if (!created) {
                     // A new chat offers the computer's skills: changed, or maybe while away, they are read again.
                     if (signal == ConversationSignal.Resync || (signal as? ConversationSignal.Event)?.type == SKILLS_UPDATED) readSkills()
+                    // A draft not made while away is asked for again now the link is back.
+                    if (signal == ConversationSignal.Resync && draftTask) makeDraft()
                     return@collect
                 }
                 when (signal) {
@@ -1502,7 +1511,7 @@ class Conversation(
         val task = newTask ?: return
         val work = creating ?: scope.async(lane) {
             val made = try {
-                withRetries { api.createWork(task, choice) }
+                withRetries { api.createWork(task, choice, draft = draftTask && choice.kind == WorkKind.Task) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1523,6 +1532,23 @@ class Conversation(
             work.await()
         } finally {
             if (creating === work && !work.isActive) creating = null
+        }
+    }
+
+    /**
+     * A [draftTask]'s task and agent, made as the chat opens so it is in
+     * Recent from the start; one that fails (offline) is asked for again on
+     * the next resync or by the first send, under the same ids.
+     */
+    private fun CoroutineScope.makeDraft() {
+        if (created || creating != null) return
+        launch {
+            try {
+                ensureCreated()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
         }
     }
 

@@ -124,6 +124,8 @@ object AgentHomeTags {
     fun row(key: String) = "agentHome.row.$key"
     const val ROW_TITLE = "agentHome.rowTitle"
     const val ROW_MARK = "agentHome.rowMark"
+    /** A draft task's "Draft" after its title. */
+    const val ROW_DRAFT = "agentHome.rowDraft"
     /** The Feed row's unread count. */
     const val ROW_COUNT = "agentHome.rowCount"
     const val ROW_DIVIDER = HomeCardTags.DIVIDER
@@ -630,6 +632,16 @@ internal fun ConversationRow(
                 shimmering = row.running,
                 fade = true,
                 modifier = Modifier.wrapContentHeight(unbounded = true).agentTitleBaseline(),
+            )
+        }
+        // A draft task says so, quietly, until its first message publishes it.
+        if (row.draft) {
+            Text(
+                stringResource(R.string.pins_draft),
+                style = AgentHomeSpec.title,
+                color = colors.textSecondary,
+                maxLines = 1,
+                modifier = Modifier.padding(start = AgentHomeSpec.markGap).testTag(AgentHomeTags.ROW_DRAFT),
             )
         }
         WorkspaceCounts(row.lineChanges)
