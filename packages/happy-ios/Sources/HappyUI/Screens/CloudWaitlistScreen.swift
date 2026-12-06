@@ -9,18 +9,16 @@ import UIKit
 /// ("[picture] Kirill, Happy co-founder" with X and Discord); the handle's
 /// field, desktop's fixed `@` before it and not focused for them, with
 /// what the name check says centred under it in one line's kept room; then
-/// Reserve and join waitlist, enabled once the handle is free, and under
-/// it the address he will write to, in bold, where it is known.
+/// Reserve and join waitlist, enabled once the handle is free. His note
+/// ends with the address he will write to, in bold, where it is known.
 ///
 /// Reserving is Create your server's own `POST /v1/servers`: while Happy
 /// Cloud's waitlist is on, the server starts waitlisted. The screen stays
-/// and says so: the title that the handle is secured, his note that he
-/// holds it and will write to the address (in bold, in the note now, the
-/// line under the actions hidden, its room kept), the field read-only with
-/// a green check at its end and nothing under it (its line's room kept).
-/// The primary, in the same place, is Pair my computer now, with a line
-/// right over it; it opens Start's own (install
-/// desktop): someone waiting for Happy Cloud can pair their computer
+/// and says so: You're on the waitlist, the field read-only with a green
+/// check at its end and "@name is secured" quietly under it. The primary,
+/// in the same place, is Pair my computer now, with a line right over it
+/// whose room both states keep, so nothing moves; it opens Start's own
+/// (install desktop): someone waiting for Happy Cloud can pair their computer
 /// meanwhile, and Back from there comes back here, signed in. The server
 /// is asked (`admission`) every 15 seconds while the screen is up (not
 /// while install desktop covers it), and at once when the app comes back;
@@ -57,6 +55,9 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private var checking: Task<Void, Never>?
     private var polling: Task<Void, Never>?
     private var asking = false
+    /// Just reserved: once the keyboard is down, the screen scrolls only as
+    /// far as Pair my computer needs to show (an SE's room).
+    private var revealsPair = false
 
     /// The harness's stand-ins for the API: the name check, the reserve,
     /// and the server's answer once reserved.
@@ -71,7 +72,6 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         ticket = StateSceneView(scene: .tickets, size: Self.ticketSide, replayLabel: Strings.CloudWaitlist.title)
         super.init(context: context, scene: nil, title: Strings.CloudWaitlist.title, body: Strings.CloudWaitlist.body, primary: Strings.CloudWaitlist.join)
         keepsArt = true
-        footnote = StyledLabel(style: TextStyles.cloudWaitlistNote, color: Palette.startTextSecondary, alignment: .center)
         headnote = StyledLabel(style: TextStyles.cloudWaitlistNote, color: Palette.startTextSecondary, alignment: .center)
     }
 
@@ -122,7 +122,6 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
             guard let self else { return }
             if reserved == nil { await reserve() } else { pairComputer() }
         }
-        footnote?.accessibilityIdentifier = "cloud-waitlist-contact"
         NotificationCenter.default.addObserver(self, selector: #selector(foregrounded), name: UIApplication.willEnterForegroundNotification, object: nil)
         say()
         if email == nil, availability == nil {
@@ -203,9 +202,10 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         let name = reserved?.name ?? handle
         let at = HappyCloud.handle(name)
         let (text, color): (String, ColorToken) = switch (joined, check) {
-        // Nothing yet, or joined (the field's check says it): its room
-        // kept, nothing said.
-        case (true, _), _ where name.isEmpty, (_, .typing?): ("", Palette.startTextSecondary)
+        // Joined: quiet, the field's green check says it too.
+        case (true, _): (Strings.CloudWaitlist.secured(at), Palette.startTextSecondary)
+        // Nothing yet: its room kept, nothing said.
+        case _ where name.isEmpty, (_, .typing?): ("", Palette.startTextSecondary)
         case _ where !Self.isValid(name): (Strings.CloudWaitlist.rules, Palette.cloudWaitlistBad)
         case (_, .failed?): (Strings.CloudWaitlist.checkFailed(at), Palette.cloudWaitlistBad)
         case (_, .answered(.available)?): (Strings.CloudWaitlist.available(at), Palette.cloudWaitlistGood)
@@ -225,15 +225,15 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         showWords()
     }
 
-    /// The title, his note and the line under the actions: the address in
-    /// bold under the actions until the handle is reserved, then in the
-    /// note, which says the handle is held, the line under the actions
-    /// hidden with its room kept, so Pair my computer is where Reserve was.
+    /// The title and his note: the address, where it is known, in bold at
+    /// the note's end, in both states.
     private func showWords() {
         // Kept on one line: no break at its @ or dots.
         let address = email.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
             .map { $0.replacingOccurrences(of: ".", with: "\u{2060}.\u{2060}").replacingOccurrences(of: "@", with: "\u{2060}@\u{2060}") }
-        let bold: (NSMutableAttributedString) -> Void = { text in
+        titleLabel.string = reserved == nil ? Strings.CloudWaitlist.title : Strings.CloudWaitlist.joinedTitle
+        bodyLabel.decoration = { text in
+            StartGalleryView.noOrphan(text)
             guard let address else { return }
             let range = (text.string as NSString).range(of: address)
             guard range.location != NSNotFound else { return }
@@ -242,18 +242,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
                 text.addAttribute(.font, value: Fonts.ui(.semiBold, size: font.pointSize), range: part)
             }
         }
-        if let reserved {
-            let at = HappyCloud.handle(reserved.name)
-            titleLabel.string = Strings.CloudWaitlist.joinedTitle(at)
-            bodyLabel.decoration = { text in
-                StartGalleryView.noOrphan(text)
-                bold(text)
-            }
-            bodyLabel.string = address.map { Strings.CloudWaitlist.joinedBody(at, email: $0) } ?? Strings.CloudWaitlist.joinedBodyWithoutEmail(at)
-        }
-        footnote?.decoration = bold
-        footnote?.string = address.map(Strings.CloudWaitlist.contact) ?? ""
-        footnote?.isHidden = reserved != nil
+        bodyLabel.string = Strings.CloudWaitlist.body + (address.map(Strings.CloudWaitlist.contact) ?? "")
         relayout()
     }
 
@@ -279,6 +268,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         if let origin = server.origin { OnboardingFlow.created.insert(origin) }
         guard CloudScreens.isCurrent(self) else { return }
         reserved = server
+        revealsPair = true
         field.text.resignFirstResponder()
         say()
         startPolling()
@@ -348,6 +338,15 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
 
     // MARK: Layout
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // In the keyboard's own animation, where it goes down.
+        guard revealsPair, keyboardTop == nil, !scroll.isDragging else { return }
+        revealsPair = false
+        scroll.contentOffset.y = CloudStageLayout.reveal(primary.frame, viewport: scroll.bounds.height, safeBottom: view.safeAreaInsets.bottom,
+                                                         contentHeight: scroll.contentSize.height, offset: scroll.contentOffset.y)
+    }
+
     override var artSide: CGFloat { Self.ticketSide }
     override func layoutArt(_ art: CGRect, caption: CGRect, shown: Bool) {
         ticket.alpha = shown ? 1 : 0
@@ -358,21 +357,24 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         [
             .init(height: Self.signatureHeight),
             .init(height: CloudField.height, gap: 16),
-            .init(height: max(Self.statusLine, status.string.isEmpty ? 0 : status.measurable.height(fitting: width), headnoteRoom(width: width)), gap: Self.statusGap),
+            .init(height: max(Self.statusLine, status.string.isEmpty ? 0 : status.measurable.height(fitting: width)), gap: Self.statusGap),
+            .init(height: headnoteRoom(width: width), gap: 0),
         ]
     }
 
-    /// Joined, the line over Pair my computer sits in the status line's
-    /// room and the gap under it, so Pair my computer is where Reserve was;
-    /// only a line taller than that (very large text) grows the room.
+    /// The room under the status line for the line over Pair my computer
+    /// (`headnote`, placed over the primary), kept in both states so the
+    /// primary is where Reserve was: the line, `statusGap` over it, less
+    /// the actions' gap it already sits in.
     private func headnoteRoom(width: CGFloat) -> CGFloat {
-        guard let headnote, !headnote.isHidden else { return 0 }
-        return headnote.measurable.height(fitting: width) + CloudStageLayout.Metrics.actionGap - CloudStageLayout.Metrics.actionsGap
+        guard let headnote else { return 0 }
+        return max(0, Self.statusGap + headnote.measurable.height(fitting: width) + CloudStageLayout.Metrics.actionGap - CloudStageLayout.Metrics.actionsGap)
     }
 
     override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
     override func steadyContentHeight(width: CGFloat) -> CGFloat {
-        CloudColumnLayout.stack([.init(height: Self.signatureHeight), .init(height: CloudField.height, gap: 16), .init(height: Self.statusLine, gap: Self.statusGap)], width: width).height
+        CloudColumnLayout.stack([.init(height: Self.signatureHeight), .init(height: CloudField.height, gap: 16), .init(height: Self.statusLine, gap: Self.statusGap),
+                                 .init(height: headnoteRoom(width: width), gap: 0)], width: width).height
     }
 
     override func layoutContent() {
