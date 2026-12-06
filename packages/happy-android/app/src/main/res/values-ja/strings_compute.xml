@@ -35,6 +35,9 @@
     <plurals name="compute_agents_count">
         <item quantity="other">%1$d / %2$d エージェント</item>
     </plurals>
+    <plurals name="compute_agents_count_unlimited">
+        <item quantity="other">%1$d エージェント</item>
+    </plurals>
     <string name="compute_no_agents">ここで作業しているエージェントはいません。</string>
     <string name="compute_remove">外す</string>
     <string name="compute_remove_confirm">「%1$s」を外しますか？</string>
@@ -43,6 +46,8 @@
     <string name="compute_boundary_footer">このコンピューターではフルアクセスのコマンドだけが実行されます。</string>
     <string name="compute_concurrency_title">同時に動くエージェント</string>
     <string name="compute_concurrency_footer">このコンピューターで同時に作業できるエージェントの数です（1〜%1$d）。</string>
+    <string name="compute_concurrency_unlimited">無制限</string>
+    <string name="compute_concurrency_unlimited_footer">このコンピューターでは同時に何体でもエージェントが作業できます。</string>
     <string name="compute_concurrency_fewer">エージェントを減らす</string>
     <string name="compute_concurrency_more">エージェントを増やす</string>
     <string name="compute_gone">このコンピューターはもう一覧にありません。</string>

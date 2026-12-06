@@ -107,4 +107,31 @@ class CloudWorkspacelessTest {
         val forbidden = agent.calls.filter { "/v0/projects" in it || "/v0/workspaces" in it }
         assertEquals(emptyList<String>(), forbidden)
     }
+
+    private fun repositories(insertions: Int, deletions: Int) = json("""{"tasks":[{"taskId":"task_cloud","agentId":"at","repositories":[
+        {"repositoryId":"r1","name":"happy","path":"slopus/happy","host":"github.com","checkouts":[
+            {"checkoutId":"c1","agentId":"at","folder":"happy","branch":"happy/at","status":"ready","scoped":true,"computer":null,"changes":{"changedFiles":2,"insertions":$insertions,"deletions":$deletions,"comparison":"ready"}}
+        ]}
+    ]}]}""")
+
+    /** Rows' line counts come from one `GET /v0/tasks/repositories` (desktop's taskRepositories.ts), read again once per burst of checkout events. */
+    @Test
+    fun taskRowsCountTheirCheckoutsFromOneReadAndReadAgainOnCheckoutEvents() = runBlocking {
+        agent.resources["/v0/tasks/repositories"] = repositories(12, 3)
+        val session = AgentSession(id, connections, null, foreground, scope, { agent })
+        eventually({ session.catalog.value.loaded }) { it }
+        agent.frames.send(Wire.hello("c0"))
+        eventually({ session.feed.value.conversations.first { it.agentId == "at" }.lineChanges }) { it?.insertions == 12L && it.deletions == 3L }
+        val reads = { agent.calls.count { it == "GET /v0/tasks/repositories" } }
+        assertEquals(1, reads())
+        assertTrue(agent.calls.none { "/v0/git/watch" in it })
+
+        agent.resources["/v0/tasks/repositories"] = repositories(40, 0)
+        for ((n, type) in listOf("checkout.updated", "checkout.updated", "checkout.deleted", "repository.updated").withIndex()) {
+            agent.frames.send(Wire.frame("c${n + 1}", type, buildJsonObject { put("checkoutId", "c1") }))
+        }
+        eventually({ session.feed.value.conversations.first { it.agentId == "at" }.lineChanges }) { it?.insertions == 40L && it.deletions == 0L }
+        kotlinx.coroutines.delay(500)
+        assertEquals(2, reads())
+    }
 }

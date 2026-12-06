@@ -76,6 +76,9 @@ enum class ComputeRole {
 object ComputeConcurrency {
     const val MIN = 1
     const val MAX = 64
+
+    /** What the cluster sends for a computer with no limit (`hc_compute::access::UNLIMITED`). */
+    const val UNLIMITED = 0
 }
 
 /** One computer agents can join (`GET /v0/computers`). */
@@ -91,8 +94,8 @@ data class Computer(
     val access: ComputeAccess,
     /** A private computer's owner; null for a shared one or one whose owner wasn't sent. */
     val owner: ComputeOwner?,
-    /** How many agents it takes at once. */
-    val concurrency: Int,
+    /** How many agents it takes at once; null where it takes any number. */
+    val concurrency: Int?,
     /** The most it can be set to, where the computer says. */
     val maxConcurrency: Int?,
     val agents: List<ComputeAgent>,
@@ -102,8 +105,8 @@ data class Computer(
     /** When [status] last changed, in milliseconds. */
     val since: Long?,
 ) {
-    /** Every place taken: listed still, but no other agent joins. */
-    val full: Boolean get() = agents.size >= concurrency
+    /** Every place taken: listed still, but no other agent joins. An unlimited computer is never full. */
+    val full: Boolean get() = concurrency != null && agents.size >= concurrency
 
     /** The highest [concurrency] it may be set to. */
     val concurrencyLimit: Int get() = minOf(ComputeConcurrency.MAX, maxConcurrency ?: ComputeConcurrency.MAX).coerceAtLeast(ComputeConcurrency.MIN)
@@ -258,7 +261,11 @@ object Computers {
         val id = node["id"].str?.takeIf { it.isNotBlank() } ?: return null
         val status = ComputeStatus.of(node["status"].str) ?: return null
         val access = ComputeAccess.of(node["access"].str) ?: return null
-        val concurrency = node["concurrency"].long?.toInt()?.takeIf { it >= ComputeConcurrency.MIN } ?: return null
+        val concurrency = when (val sent = node["concurrency"].long?.toInt() ?: return null) {
+            ComputeConcurrency.UNLIMITED -> null
+            in ComputeConcurrency.MIN..Int.MAX_VALUE -> sent
+            else -> return null
+        }
         val boundary = node["boundary"].obj ?: return null
         val hostname = node["hostname"].text
         return Computer(
@@ -273,7 +280,7 @@ object Computers {
                 if (owner == readerId) ComputeOwner.Reader else ComputeOwner.Member(owner, null)
             },
             concurrency = concurrency,
-            maxConcurrency = node["maxConcurrency"].long?.toInt(),
+            maxConcurrency = node["maxConcurrency"].long?.toInt()?.takeIf { it >= ComputeConcurrency.MIN },
             agents = node["agents"].arr.orEmpty().mapNotNull { agent ->
                 agent.obj?.let { ComputeAgent(it["id"].str ?: return@mapNotNull null, it["title"].text) }
             },
