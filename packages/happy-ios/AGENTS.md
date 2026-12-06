@@ -114,6 +114,16 @@ and fixtures remain. Preserve credential and push compatibility on upgrades.
 11. **No data migrations (not live)**; the only exception is importing the
     RN app's credentials.
 
+## Full-screen steps
+
+Before changing a full-screen step (the first screen, install desktop, Happy
+Cloud's welcome and steps, the waitlist, onboarding's steps, migration), read
+[docs/full-screen-steps.md](../../docs/full-screen-steps.md) (the rules, all
+platforms) and [docs/FULL-SCREEN-STEPS.md](docs/FULL-SCREEN-STEPS.md) (the iOS
+code, known gaps, fix order). Use one of its four templates rather than a new
+layout flag. Attach screenshots of the step and its neighbours, keyboard down
+and up, on an iPhone 17 Pro and an iPhone SE, to the change.
+
 ## Scope
 
 - **The current Happy protocol, meaning what the native clients, CLI

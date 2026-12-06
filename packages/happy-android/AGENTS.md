@@ -1323,6 +1323,18 @@ To see the payloads, a debug build sends to a local endpoint only:
 `adb shell setprop debug.happy.analytics_host http://127.0.0.1:8787` and a
 cold start.
 
+## Full-screen steps
+
+Before changing a full-screen step (`StartScreen`, `InstallDesktopScreen`,
+`CloudFrame` and every Happy Cloud and onboarding step drawn with it), read
+[docs/full-screen-steps.md](../../docs/full-screen-steps.md): the four
+templates, anchor lines, spacing, keyboard, chrome and button rules, shared
+with iOS and desktop. iOS's mapping and known gaps are in
+`packages/happy-ios/docs/FULL-SCREEN-STEPS.md`; Android's mapping doc is still
+to write. `CloudFrame`'s `steadyButtons` full-column pills break the shared
+button-width rule; don't add more uses. Attach screenshots of the step and its
+neighbours, keyboard down and up, on a large and a small phone.
+
 ## Onboarding and connect
 
 Entry points other screens call (all in `ui/onboarding` and `ui/connect`):
