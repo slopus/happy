@@ -1,10 +1,14 @@
 import { existsSync } from 'node:fs';
+import os from 'node:os';
 
 import type { Metadata } from '@/api/types';
 import { encodeBase64 } from '@/api/encryption';
 import { hasLocalHappyAgentAuth } from '@/resume/localHappyAgentAuth';
 import { spawnHappyCLI } from '@/utils/spawnHappyCLI';
 import { buildSessionChildEnvironment, sanitizeSessionEnvironment } from '@/daemon/sessionEnvironment';
+import { listDaemonSessions } from '@/daemon/controlClient';
+import { hasPersistedProcessConflict, isPidAlive, machineBootTimeMs } from '@/daemon/sessionLiveness';
+import { readPersistedSessions } from '@/persistence';
 
 import { LocalResumeSessionError, resolveLocalReconnectableSession } from './localResumeStore';
 import { resolveHappySession, type ReconnectableHappySession, type ResumableHappySession } from './resolveHappySession';
@@ -153,6 +157,24 @@ function spawnResumeChild(launch: ResumeLaunch, env: NodeJS.ProcessEnv = sanitiz
     });
 }
 
+/**
+ * Refuse while the session already has a live owner. A second process would
+ * attach to the same Happy session and both would answer every message. The
+ * daemon's resume RPC makes the same checks; this command spawns directly, so
+ * it asks the daemon what it runs and reads the saved owner PID itself.
+ */
+export async function assertSessionNotRunning(sessionId: string): Promise<void> {
+    const children: Array<{ happySessionId: string; pid: number }> = await listDaemonSessions();
+    const owner = children.find((child) => child.happySessionId === sessionId && isPidAlive(child.pid));
+    if (owner) {
+        throw new Error(`Session ${sessionId} is already running (PID ${owner.pid}). Stop it, or archive it in the app, before resuming it here.`);
+    }
+    const saved = readPersistedSessions()[sessionId];
+    if (hasPersistedProcessConflict(saved, machineBootTimeMs(os.uptime(), Date.now()))) {
+        throw new Error(`Session ${sessionId} may still be running (PID ${saved?.metadata?.hostPid}). Wait for that process to exit before resuming it here.`);
+    }
+}
+
 async function resolveLegacySessionIfAvailable(sessionId: string): Promise<ResumableHappySession | null> {
     if (!hasLocalHappyAgentAuth()) {
         return null;
@@ -179,6 +201,7 @@ export async function handleResumeCommand(args: string[]): Promise<void> {
     }
 
     if (reconnectableSession) {
+        await assertSessionNotRunning(reconnectableSession.id);
         const launch = buildResumeLaunch(reconnectableSession);
 
         if (!existsSync(launch.cwd)) {
@@ -196,6 +219,7 @@ export async function handleResumeCommand(args: string[]): Promise<void> {
     if (!session) {
         throw localError;
     }
+    await assertSessionNotRunning(session.id);
     const launch = buildResumeLaunch(session);
 
     if (!existsSync(launch.cwd)) {

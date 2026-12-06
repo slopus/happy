@@ -16,6 +16,7 @@ import { initialMachineMetadata } from '@/daemon/run';
 import { createSessionMetadata, type BackendFlavor } from '@/utils/createSessionMetadata';
 import { setupOfflineReconnection } from '@/utils/setupOfflineReconnection';
 import { notifyDaemonSessionStarted } from '@/daemon/controlClient';
+import { consumeReconnectEnvironment, type ReconnectEnvironment } from '@/daemon/sessionEnvironment';
 import { decodeBase64, encodeBase64 } from '@/api/encryption';
 import { registerKillSessionHandler } from '@/claude/registerKillSessionHandler';
 import { startHappyServer } from '@/claude/utils/startHappyServer';
@@ -473,7 +474,7 @@ type PendingTurn = {
 };
 
 /** The resume-in-place session the daemon hands a resumed child (HAPPY_RECONNECT_*). */
-function readReconnectEnvironment(env: NodeJS.ProcessEnv = process.env): Omit<ApiSession, 'metadata' | 'agentState'> | null {
+function readReconnectEnvironment(env: ReconnectEnvironment): Omit<ApiSession, 'metadata' | 'agentState'> | null {
   const id = env.HAPPY_RECONNECT_SESSION_ID;
   const key = env.HAPPY_RECONNECT_ENCRYPTION_KEY;
   const variant = env.HAPPY_RECONNECT_ENCRYPTION_VARIANT as 'legacy' | 'dataKey' | undefined;
@@ -555,7 +556,7 @@ export async function runAcp(opts: {
 
   // Set by the daemon to resume in place: reattach to the existing Happy
   // session (same chat in the app) instead of creating a new one.
-  const reconnect = readReconnectEnvironment();
+  const reconnect = readReconnectEnvironment(consumeReconnectEnvironment());
   let response: ApiSession | null;
   if (reconnect) {
     logger.debug(`[${opts.agentName}] Reconnecting to existing session ${reconnect.id}`);

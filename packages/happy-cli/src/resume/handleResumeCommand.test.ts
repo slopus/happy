@@ -7,6 +7,16 @@ const mocks = vi.hoisted(() => ({
     mockResolveLocalReconnectableSession: vi.fn(),
     mockHasLocalHappyAgentAuth: vi.fn(),
     mockResolveHappySession: vi.fn(),
+    mockListDaemonSessions: vi.fn(),
+    mockReadPersistedSessions: vi.fn(),
+}));
+
+vi.mock('@/daemon/controlClient', () => ({
+    listDaemonSessions: mocks.mockListDaemonSessions,
+}));
+
+vi.mock('@/persistence', () => ({
+    readPersistedSessions: mocks.mockReadPersistedSessions,
 }));
 
 vi.mock('node:fs', async (importOriginal) => {
@@ -98,6 +108,8 @@ beforeEach(() => {
         new LocalResumeSessionError('no local session', 'not_found'),
     );
     mocks.mockHasLocalHappyAgentAuth.mockReturnValue(false);
+    mocks.mockListDaemonSessions.mockResolvedValue([]);
+    mocks.mockReadPersistedSessions.mockReturnValue({});
 });
 
 afterEach(() => {
@@ -291,5 +303,32 @@ describe('handleResumeCommand', () => {
         for (const key of SESSION_SCOPED_ENV_KEYS) {
             expect(spawnedEnv).not.toHaveProperty(key);
         }
+    });
+
+    it('refuses while the daemon runs a live process for the session', async () => {
+        mocks.mockResolveLocalReconnectableSession.mockResolvedValue(createReconnectableSession());
+        mocks.mockListDaemonSessions.mockResolvedValue([{ startedBy: 'daemon', happySessionId: 'session-1', pid: process.pid }]);
+
+        await expect(handleResumeCommand(['session-1'])).rejects.toThrow(`Session session-1 is already running (PID ${process.pid})`);
+        expect(spawnHappyCLI).not.toHaveBeenCalled();
+    });
+
+    it('refuses while the saved owner PID from this boot is still alive', async () => {
+        mocks.mockResolveLocalReconnectableSession.mockResolvedValue(createReconnectableSession());
+        mocks.mockReadPersistedSessions.mockReturnValue({
+            'session-1': { metadata: { hostPid: process.pid }, savedAt: Date.now() },
+        });
+
+        await expect(handleResumeCommand(['session-1'])).rejects.toThrow('Session session-1 may still be running');
+        expect(spawnHappyCLI).not.toHaveBeenCalled();
+    });
+
+    it('ignores a daemon-listed process that has exited', async () => {
+        mocks.mockResolveLocalReconnectableSession.mockResolvedValue(createReconnectableSession());
+        mocks.mockListDaemonSessions.mockResolvedValue([{ startedBy: 'terminal', happySessionId: 'session-1', pid: 2 ** 22 + 12345 }]);
+
+        await handleResumeCommand(['session-1']);
+
+        expect(spawnHappyCLI).toHaveBeenCalledTimes(1);
     });
 });
