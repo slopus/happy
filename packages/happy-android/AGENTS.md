@@ -3247,7 +3247,9 @@ the stack, always in the tree so the stack keeps its place). Its header is
 the open account's picture and name, which opens the account menu
 (`AccountMenuDropdown`: switch, Add, Happy Cloud); then Home, Activity
 (its unread count), Artifacts, Plugins and Pipelines where the connection
-has them (`AgentDrawerItems`), and Settings at the foot. Every item and the
+has them, then Sessions while it lists projects (none on Happy Cloud or
+with desktop's Hide projects; `AgentDrawerItems.sessions`), and Settings
+at the foot. Every item and the
 header's switcher is Material's 56 pill, fully round (`AgentDrawerSpec.itemShape`;
 a card's 26 on it left flat sides, Kirill: "squished"), full width, which
 the header lights as one when pressed. The item for the
@@ -3260,8 +3262,18 @@ should also have hamburger menu"), the account's avatar, which is the
 account menu and switches as the drawer's header does
 (`AccountMenuButton`; Steve wants the instance's picture kept), the
 name and search; home lists the shared
-bot, bots and tasks alone (`AgentFeed.withoutPlaces`; projects' chats are
-found by search), as iOS's does. Every home of an agent connection
+bot, bots and tasks alone (`AgentFeed.withoutPlaces`), as iOS's does.
+Projects' chats are the drawer's **Sessions** (Kirill: some still use
+them) and search's: `AgentSessionsRoute` (`ui/connection/AgentSessions.kt`,
+`MainPanelKey.SESSIONS`, "Sessions" is the catalog's `tabs.sessions`) draws
+`AgentFeed.projects()`, home's Projects section as the tablet's sidebar has
+it, in orderKey order and live from the same feed, except that a project's
+own conversations stand under a first folder of its root workspace (its
+name in the catalog, else "main"; only while it has any). Projects and
+workspaces are quiet headers (`agentHomeRows(headers = true)`,
+`AgentHomeSpec.Header`: 34 high, 13/18 secondary, a 20 mark in the 30
+lane, a heading nothing presses); conversations are home's rows and open
+on a tap. Every home of an agent connection
 starts so (`AgentHomeLeading`), the signed-out one and a Happy Cloud
 server's waitlist or ban included (Steve: "no hamburger menu ... it should
 be there"); their drawer has Home, the accounts and Settings, no places

@@ -217,7 +217,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                     }
                 }
                 // The tablet shell (home in a sidebar beside the stack) or, on a phone, just the stack.
-                // An agent connection's drawer on a phone: Home, its places and Settings, each the stack's new root.
+                // An agent connection's drawer on a phone: Home, its places, Sessions and Settings, each the stack's new root.
                 val drawer: (@Composable (MainPanel, () -> Unit) -> Unit)? = agent?.let { id ->
                     { panel, close ->
                         com.slopus.happy.ui.connection.AgentDrawerHost(graph, id, nav, panel, close, route = { row -> agentPlaceRoute(id, row) }, onSettings = { nav.navigate(SettingsRoute()) })

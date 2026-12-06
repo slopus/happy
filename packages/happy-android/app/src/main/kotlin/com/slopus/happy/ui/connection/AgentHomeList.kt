@@ -187,6 +187,22 @@ object AgentHomeSpec {
     @Composable
     fun detailRowHeight(): Dp = with(LocalDensity.current) { paddingVertical * 2 + (TITLE_LINE + DETAIL_LINE).sp.toDp() }
 
+    /**
+     * A folder as a header, the drawer's Sessions' projects and workspaces:
+     * a row's layout and lanes, smaller and quiet. 8 + an 18 line + 8 (34
+     * at the default font scale), 13/18 text in the secondary ink, a 20
+     * mark centred in the 30 lane, so titles still start where a row's do.
+     */
+    object Header {
+        val paddingVertical = 8.dp
+        val mark = 20.dp
+        const val LINE = 18
+        val title = happyTextStyle(fontSize = 13, lineHeight = LINE, weight = FontWeight.SemiBold)
+
+        @Composable
+        fun height(): Dp = with(LocalDensity.current) { paddingVertical * 2 + LINE.sp.toDp() }
+    }
+
     /** 13 + a 22 line + 13: 48 at the default font scale, iOS's row. */
     @Composable
     fun rowHeight(): Dp = with(LocalDensity.current) { paddingVertical * 2 + TITLE_LINE.sp.toDp() }
@@ -387,6 +403,8 @@ fun LazyListScope.agentHomeRows(
     onOpenFeed: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenPipelines: () -> Unit = {},
+    /** Folders are quiet headers ([AgentHomeSpec.Header]): the drawer's Sessions. */
+    headers: Boolean = false,
 ) {
     items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: it::class }) { item ->
         val motion = if (reduceMotion) Modifier else Modifier.animateItem(
@@ -404,7 +422,7 @@ fun LazyListScope.agentHomeRows(
             // Drawn from what its line shows: a change to nothing on it composes nothing.
             is AgentHomeItem.Row -> AgentHomeCardRow(
                 item.drawn(), motion, selected != null && selected == item.row.panelKey(), AgentHomeTags.row(item.key),
-                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines,
+                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, headers,
             )
         }
     }
@@ -428,10 +446,12 @@ internal fun AgentHomeCardRow(
     onOpenFeed: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenPipelines: () -> Unit = {},
+    headers: Boolean = false,
 ) {
+    val header = headers && item.row is AgentFeedRow.Folder
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
-        height = AgentHomeSpec.rowHeight(),
+        height = if (header) AgentHomeSpec.Header.height() else AgentHomeSpec.rowHeight(),
         dividerStart = titleStart(item.row),
         modifier = modifier,
         tag = tag,
@@ -439,7 +459,7 @@ internal fun AgentHomeCardRow(
     ) {
         when (val row = item.row) {
             is AgentFeedRow.Conversation -> ConversationRow(row, onOpen, onHold)
-            is AgentFeedRow.Folder -> FolderRow(row)
+            is AgentFeedRow.Folder -> FolderRow(row, header)
             AgentFeedRow.Artifacts -> PlaceRow(stringResource(R.string.artifacts_title), { PlaceMark(row) }, onOpenArtifacts)
             AgentFeedRow.Plugins -> PlaceRow(stringResource(R.string.plugins_title), { PlaceMark(row) }, onOpenPlugins)
             AgentFeedRow.Pipelines -> PlaceRow(stringResource(R.string.pipelines_title), { PlaceMark(row) }, onOpenPipelines)
@@ -652,12 +672,14 @@ private fun PlaceRow(name: String, mark: @Composable () -> Unit, onClick: () -> 
 /**
  * A project or a worktree: its name, shimmering while work runs inside it
  * and fading at its end where it runs out of room ([com.slopus.happy.ui.components.TitleFade]), and a
- * project's mark before it ([FolderMarkView]). It opens nothing.
+ * project's mark before it ([FolderMarkView]). It opens nothing. As a
+ * [header] it is smaller and quiet ([AgentHomeSpec.Header]).
  */
 @Composable
-private fun FolderRow(row: AgentFeedRow.Folder) {
+private fun FolderRow(row: AgentFeedRow.Folder, header: Boolean = false) {
     val colors = HappyTheme.colors
     val mark = row.mark
+    val ink = if (header) colors.textSecondary else colors.text
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -666,7 +688,10 @@ private fun FolderRow(row: AgentFeedRow.Folder) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (mark != null) {
-            Box(modifier = Modifier.size(AgentHomeSpec.mark).testTag(AgentHomeTags.ROW_MARK)) { FolderMarkView(mark, AgentHomeSpec.mark) }
+            Box(modifier = Modifier.size(AgentHomeSpec.mark), contentAlignment = Alignment.Center) {
+                val size = if (header) AgentHomeSpec.Header.mark else AgentHomeSpec.mark
+                Box(Modifier.size(size).testTag(AgentHomeTags.ROW_MARK)) { FolderMarkView(mark, size) }
+            }
         }
         Box(
             modifier = Modifier
@@ -676,12 +701,13 @@ private fun FolderRow(row: AgentFeedRow.Folder) {
         ) {
             ShimmerText(
                 text = row.name,
-                style = AgentHomeSpec.title,
-                baseColor = colors.text,
-                highlightColor = ShimmerSpec.sheen(colors.text, colors.surfaceHigh),
+                style = if (header) AgentHomeSpec.Header.title else AgentHomeSpec.title,
+                baseColor = ink,
+                highlightColor = ShimmerSpec.sheen(ink, colors.surfaceHigh),
                 shimmering = row.running,
                 fade = true,
-                modifier = Modifier.wrapContentHeight(unbounded = true).agentTitleBaseline(),
+                // The baseline is tuned to the 17 title; a header's smaller line sits centred.
+                modifier = Modifier.wrapContentHeight(unbounded = true).then(if (header) Modifier else Modifier.agentTitleBaseline()),
             )
         }
         WorkspaceCounts(row.lineChanges)
