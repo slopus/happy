@@ -74,7 +74,7 @@ class ComposerPopupTest {
         assertEquals(draft, rule.node(ConversationComposerTags.INPUT).fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
     }
 
-    /** Search's "New task with a picture" (happy-ios 7a605f6ce): new work opens with "+"'s sheet up. */
+    /** Search's "New thread with a picture" (happy-ios 7a605f6ce): new work opens with "+"'s sheet up. */
     @Test fun `new work opened for a picture has the attachment sheet up`() {
         rule.setHappyContent {
             ConversationScreen(
