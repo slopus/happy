@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isCuid } from '@paralleldrive/cuid2';
 import type { AgentMessage } from '@/agent/core';
-import { AcpSessionManager } from './AcpSessionManager';
+import { AcpSessionManager, isAtTextBoundary } from './AcpSessionManager';
 
 function mapMany(mapper: AcpSessionManager, messages: AgentMessage[]) {
   return messages.flatMap((message) => mapper.mapMessage(message));
@@ -410,5 +410,77 @@ describe('AcpSessionManager id consistency', () => {
     expect(firstStart.turn).not.toBe(secondStart.turn);
     expect(isCuid(firstStart.turn!)).toBe(true);
     expect(isCuid(secondStart.turn!)).toBe(true);
+  });
+});
+
+describe('AcpSessionManager text splitting at hidden tool calls', () => {
+  const output = (textDelta: string): AgentMessage => ({ type: 'model-output', textDelta } as AgentMessage);
+  const toolCall = (callId: string): AgentMessage => ({ type: 'tool-call', toolName: 'execute', args: {}, callId } as AgentMessage);
+  const texts = (envelopes: ReturnType<AcpSessionManager['mapMessage']>) =>
+    envelopes.flatMap((e) => (e.ev.t === 'text' ? [e.ev.text] : []));
+
+  it('keeps a sentence whole when a tool call arrives mid-sentence', () => {
+    const mapper = new AcpSessionManager({ toolCallsHidden: true });
+    mapper.startTurn();
+    const mid = mapMany(mapper, [output('Lanes running from `rust` (`ec5fc2232`, currently **26,'), toolCall('c1')]);
+    expect(texts(mid)).toEqual([]);
+    const rest = mapMany(mapper, [output('091** lines).\n')]);
+    expect(texts(rest)).toEqual([]);
+    const ended = mapper.endTurn('completed');
+    expect(texts(ended)).toEqual(['Lanes running from `rust` (`ec5fc2232`, currently **26,091** lines).']);
+  });
+
+  it('keeps sentences of one paragraph together across a hidden tool call', () => {
+    const mapper = new AcpSessionManager({ toolCallsHidden: true });
+    mapper.startTurn();
+    const envelopes = mapMany(mapper, [output('Lane 1 merged.'), toolCall('c1'), output(' Lane 2 is next.')]);
+    expect(texts(envelopes)).toEqual([]);
+    expect(texts(mapper.endTurn('completed'))).toEqual(['Lane 1 merged. Lane 2 is next.']);
+  });
+
+  it('flushes once the stream is quiet', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(1_000_000);
+      const mapper = new AcpSessionManager({ toolCallsHidden: true });
+      mapper.startTurn();
+      mapMany(mapper, [output('Checking the build.'), toolCall('c1')]);
+      expect(texts(mapper.flushIdle(1_000_000 + 1_000))).toEqual([]);
+      expect(texts(mapper.flushIdle(1_000_000 + 2_000))).toEqual(['Checking the build.']);
+      expect(texts(mapper.flushIdle(1_000_000 + 3_000))).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits longer for text cut mid-sentence, then sends it anyway', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(2_000_000);
+      const mapper = new AcpSessionManager({ toolCallsHidden: true });
+      mapper.startTurn();
+      mapMany(mapper, [output('currently **26,')]);
+      expect(texts(mapper.flushIdle(2_000_000 + 5_000))).toEqual([]);
+      expect(texts(mapper.flushIdle(2_000_000 + 10_000))).toEqual(['currently **26,']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('splits at every tool call when tool calls are shown', () => {
+    const mapper = new AcpSessionManager();
+    mapper.startTurn();
+    const envelopes = mapMany(mapper, [output('currently **26,'), toolCall('c1')]);
+    expect(texts(envelopes)).toEqual(['currently **26,']);
+  });
+
+  it('detects text boundaries', () => {
+    expect(isAtTextBoundary('Done.')).toBe(true);
+    expect(isAtTextBoundary('line one\n')).toBe(true);
+    expect(isAtTextBoundary('currently **26,')).toBe(false);
+    expect(isAtTextBoundary('see `foo.')).toBe(false);
+    expect(isAtTextBoundary('```ts\nconst a = 1;\n')).toBe(false);
+    expect(isAtTextBoundary('```ts\nconst a = 1;\n```\n')).toBe(true);
+    expect(isAtTextBoundary('')).toBe(true);
   });
 });
