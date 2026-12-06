@@ -3,15 +3,30 @@ package com.slopus.happy.agent
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 /** One row of an agent connection's home. [key] is stable for the row's whole life. */
 @Immutable
 sealed interface AgentFeedRow {
     val key: String
 
-    /** Where a section starts: its rows are one card. It has no title, as on iOS. */
-    data class Section(val section: AgentFeedSection) : AgentFeedRow {
-        override val key get() = "section-${section.key}"
+    /** Where a section starts: its rows are one card. It has no title, as on iOS; a pin group's [id] tells its cards apart. */
+    data class Section(val section: AgentFeedSection, val id: String? = null) : AgentFeedRow {
+        override val key get() = "section-${section.key}" + (id?.let { "-$it" } ?: "")
+    }
+
+    /**
+     * A pin group's title over its card (happy-cluster docs/pinned-tasks.md):
+     * its icon, name and a chevron; its tasks follow unless [collapsed].
+     */
+    data class PinGroupHeader(val id: String, val name: String, val icon: PinIcon?, val collapsed: Boolean, val count: Int) : AgentFeedRow {
+        override val key get() = "pin-group-$id"
+    }
+
+    /** "Recent" over the tasks in no pin group, where the server has pins. */
+    data object RecentHeading : AgentFeedRow {
+        override val key get() = "recent-heading"
     }
 
     /** Desktop's fixed Artifacts row, under Activity: the agent's artifacts, newest first. */
@@ -80,6 +95,10 @@ sealed interface AgentFeedRow {
         val delegating: Boolean = false,
         val workspaceId: String? = null,
         val lineChanges: WorkspaceLineChanges? = null,
+        /** A task's own row: the task's ID, which pins it. */
+        val taskId: String? = null,
+        /** The pin group it is in; null in Recent. */
+        val pinGroupId: String? = null,
     ) : AgentFeedRow {
         override val key get() = "agent-$agentId"
 
@@ -139,13 +158,16 @@ sealed interface FolderMark {
     }
 }
 
-enum class AgentFeedSection(val key: String) { Places("places"), Bots("bots"), Tasks("tasks"), Projects("projects") }
+/** Home's sections; [Tasks] is Recent, and each pin group is a [Pinned] section of its own. */
+enum class AgentFeedSection(val key: String) { Places("places"), Bots("bots"), Pinned("pinned"), Tasks("tasks"), Projects("projects") }
 
 /** What home shows for an agent connection. [loaded] is false until a snapshot (cached or read) is in. */
 @Immutable
 data class AgentFeed(
     val loaded: Boolean = false,
     val rows: List<AgentFeedRow> = emptyList(),
+    /** The person's pins as shown, changes made here included; null where the server has none (no Pin to offer). */
+    val pins: TaskPins? = null,
 ) {
     val conversations: List<AgentFeedRow.Conversation> get() = rows.filterIsInstance<AgentFeedRow.Conversation>()
 
@@ -163,7 +185,13 @@ data class AgentFeed(
          * (Activity, Artifacts, Plugins, Pipelines; the phone's drawer's
          * order), then the bots (catalog order; on Happy Cloud every bot is
          * the caller's own conversation, the Chief of Staff's too), then
-         * the tasks in the person's list (their order), then the
+         * the person's pin groups, each a card under its title with its
+         * tasks in its order (none while collapsed), then Recent: the tasks
+         * in the person's list in no group, by when they were last active
+         * or came back from a group, newest first
+         * (happy-cluster docs/pinned-tasks.md, "Recent order"). Where the
+         * server has no pins ([pins] null) the tasks are in the person's
+         * list order, with no heading. Then the
          * projects, each a folder over its root workspace's conversations,
          * then each worktree's folder over its own. Under each conversation, its active subtasks, at most two
          * levels (API.md, "Agents"); a worktree a bot's or task's subtask
@@ -188,6 +216,10 @@ data class AgentFeed(
             plugins: Boolean = false,
             /** The server runs pipelines: a Pipelines row under Plugins. */
             pipelines: Boolean = false,
+            /** The pins to show, changes made here applied ([PinChange]); null where the server has none. */
+            pins: TaskPins? = catalog.pins(),
+            /** `returnedAt` by task for those a change made here put back in Recent, over their memberships'. */
+            returned: Map<String, Long> = emptyMap(),
         ): AgentFeed {
             if (!catalog.loaded) return Empty
             val removed = intents.removed
@@ -202,7 +234,7 @@ data class AgentFeed(
             fun agentRows(
                 agentId: String, title: String?, kind: ConversationKind, depth: Int,
                 picture: String? = null, thumbhash: String? = null, parentId: String? = null, nesting: Int = 0,
-                seed: String? = null, happy: Boolean = false,
+                seed: String? = null, happy: Boolean = false, taskId: String? = null, pinGroupId: String? = null,
                 /** A bot muted on the desktop: listed, its subtasks too, without activity or unread (iOS SidebarRows' `muted`). */
                 muted: Boolean = false,
             ): Boolean {
@@ -228,6 +260,8 @@ data class AgentFeed(
                     waiting = !muted && wire.wait != null,
                     workspaceId = catalog.conversationOf(wire, owners),
                     lineChanges = wire.workspaceId?.let(git::get)?.takeIf { it.visible },
+                    taskId = taskId,
+                    pinGroupId = pinGroupId,
                 )
                 var delegating = false
                 if (nesting < 2) {
@@ -255,8 +289,13 @@ data class AgentFeed(
             }
 
             val bots = catalog.bots.values.filter(::active).sortedWith(byOrderKey)
-            val tasks = catalog.memberships.values.sortedWith(byOrderKey)
+            val pinned = pins?.pinned.orEmpty()
+            val joined = catalog.memberships.values.filter { it.string("taskId") !in pinned }
+            val tasks = (if (pins == null) joined.sortedWith(byOrderKey) else joined.sortedWith(byRecent(catalog, returned)))
                 .mapNotNull { membership -> membership.string("taskId")?.let(catalog.tasks::get)?.takeIf(::active) }
+            val groupTasks = pins?.groups.orEmpty().associate { group ->
+                group.id to group.tasks.mapNotNull { pin -> catalog.tasks[pin.taskId]?.takeIf(::active) }
+            }
             // The worktrees bots' and tasks' subtasks work in: listed under those subtasks, not again under their project.
             val owned = HashSet<String>()
             fun collect(agentId: String) {
@@ -266,7 +305,7 @@ data class AgentFeed(
                     collect(id)
                 }
             }
-            (bots + tasks).forEach { owner -> (owner["agent"] as? JsonObject)?.string("id")?.let(::collect) }
+            (bots + tasks + groupTasks.values.flatten()).forEach { owner -> (owner["agent"] as? JsonObject)?.string("id")?.let(::collect) }
 
             /** A bot's row and its subtasks', as the Bots list draws it. */
             fun botRows(bot: JsonObject) {
@@ -291,24 +330,38 @@ data class AgentFeed(
                 if (pipelines) rows += AgentFeedRow.Pipelines
             }
             section(AgentFeedSection.Bots) { bots.forEach(::botRows) }
-            section(AgentFeedSection.Tasks) {
-                tasks.forEach { task ->
-                    val agentId = (task["agent"] as? JsonObject)?.string("id") ?: return@forEach
-                    val id = task.string("id")
-                    if (id != null && id in removed) return@forEach
-                    // In a team a task wears its author's face (iOS a2597f4d6): the person's own from the profile,
-                    // another member's as read, else that member's placeholder.
-                    val author = task.string("ownerUserId")?.takeIf { catalog.userId != null }
-                    val photo = when (author) {
-                        null -> null
-                        catalog.userId -> catalog.profilePhoto
-                        else -> users[author]?.photo
-                    }
-                    agentRows(
-                        agentId, id?.let(intents.titles::get) ?: task.string("name"), ConversationKind.Task, 0,
-                        picture = author?.takeIf { photo != null }?.let(TeamUser::photoPath), thumbhash = photo, seed = author ?: id ?: agentId,
-                    )
+            /** A task's row and its subtasks', in Recent or its pin group. */
+            fun taskRows(task: JsonObject, pinGroupId: String?) {
+                val agentId = (task["agent"] as? JsonObject)?.string("id") ?: return
+                val id = task.string("id")
+                if (id != null && id in removed) return
+                // In a team a task wears its author's face (iOS a2597f4d6): the person's own from the profile,
+                // another member's as read, else that member's placeholder.
+                val author = task.string("ownerUserId")?.takeIf { catalog.userId != null }
+                val photo = when (author) {
+                    null -> null
+                    catalog.userId -> catalog.profilePhoto
+                    else -> users[author]?.photo
                 }
+                agentRows(
+                    agentId, id?.let(intents.titles::get) ?: task.string("name"), ConversationKind.Task, 0,
+                    picture = author?.takeIf { photo != null }?.let(TeamUser::photoPath), thumbhash = photo, seed = author ?: id ?: agentId,
+                    taskId = id, pinGroupId = pinGroupId,
+                )
+            }
+            // Each group a card under its title, which stays while collapsed and the card has nothing else.
+            pins?.groups.orEmpty().forEach { group ->
+                rows += AgentFeedRow.Section(AgentFeedSection.Pinned, group.id)
+                val listed = groupTasks[group.id].orEmpty()
+                rows += AgentFeedRow.PinGroupHeader(group.id, group.name, group.icon, group.collapsed, listed.size)
+                if (!group.collapsed) listed.forEach { taskRows(it, group.id) }
+            }
+            section(AgentFeedSection.Tasks) {
+                if (pins != null) rows += AgentFeedRow.RecentHeading
+                val at = rows.size
+                tasks.forEach { taskRows(it, null) }
+                // A heading with nothing under it goes.
+                if (rows.size == at && pins != null) rows.removeAt(at - 1)
             }
             if (!catalog.projectsHidden) section(AgentFeedSection.Projects) {
                 catalog.projects.values.filter(::active).sortedWith(byOrderKey).forEach { project ->
@@ -336,7 +389,23 @@ data class AgentFeed(
                     folderActivity(projectAt)
                 }
             }
-            return AgentFeed(loaded = true, rows = rows)
+            return AgentFeed(loaded = true, rows = rows, pins = pins)
+        }
+
+        /**
+         * Recent's order: `max(agent.lastActivityAt, membership.returnedAt)`
+         * newest first, then by task ID (docs/pinned-tasks.md), [returned]
+         * standing in for a membership's `returnedAt` until the server's comes.
+         */
+        private fun byRecent(catalog: AgentCatalog, returned: Map<String, Long>): Comparator<JsonObject> {
+            fun recentAt(membership: JsonObject): Long {
+                val taskId = membership.string("taskId")
+                val agentId = (catalog.tasks[taskId]?.get("agent") as? JsonObject)?.string("id")
+                val active = (agentId?.let(catalog.agents::get)?.get("lastActivityAt") as? JsonPrimitive)?.longOrNull ?: 0
+                val back = returned[taskId] ?: (membership["returnedAt"] as? JsonPrimitive)?.longOrNull ?: 0
+                return maxOf(active, back)
+            }
+            return compareByDescending<JsonObject>(::recentAt).thenBy { it.string("taskId") }
         }
 
         private val byOrderKey = compareBy<JsonObject>({ it.string("orderKey") ?: "\uFFFF" }, { it.string("id") ?: it.string("taskId") })

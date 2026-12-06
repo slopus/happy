@@ -46,7 +46,7 @@ class AgentSearchTest {
             AgentFeedRow.Plugins -> "Plugins"
             AgentFeedRow.Pipelines -> "Pipelines"
             is AgentFeedRow.Feed -> "Activity"
-            is AgentFeedRow.Section -> null
+            is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader, AgentFeedRow.RecentHeading -> null
         }
     }
 

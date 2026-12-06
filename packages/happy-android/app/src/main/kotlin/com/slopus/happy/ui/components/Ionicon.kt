@@ -81,6 +81,7 @@ enum class Ionicon(val codepoint: Int) {
     DocumentTextOutline(0xf2b4), // document-text-outline
     DownloadOutline(0xf2ba), // download-outline
     EllipseOutline(0xf2cc), // ellipse-outline
+    EllipsisHorizontal(0xf2ce), // ellipsis-horizontal
     EllipsisVertical(0xf2d4), // ellipsis-vertical
     ExitOutline(0xf2de), // exit-outline
     ExpandOutline(0xf2e1), // expand-outline

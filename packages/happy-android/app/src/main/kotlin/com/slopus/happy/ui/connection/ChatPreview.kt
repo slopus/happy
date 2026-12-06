@@ -9,6 +9,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -78,6 +83,7 @@ import com.slopus.happy.ui.conversation.ConversationRowView
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.WidthClass
 import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.theme.happyTextStyle
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -101,6 +107,16 @@ object ChatPreviewSpec {
     val bottomInset = 10.dp
     /** HoldLayout keeps this under the card for its menu, kept with none. */
     val spacing = 10.dp
+
+    /** HoldLayout's menu: 220–240 wide, each item 11 over and under its 22 line, 16 in, its glyph at its end. */
+    val menuMinWidth = 220.dp
+    val menuMaxWidth = 240.dp
+    val menuItemPadding = 11.dp
+    val menuInset = 16.dp
+    val menuCorner = 14.dp
+    val menuGlyph = 20.dp
+    const val MENU_LINE = 22
+    val menuTitle = happyTextStyle(fontSize = 17, lineHeight = MENU_LINE)
     val corner = 30.dp
 
     /** The name's capsule: 10 from the card's top, 44 tall, 16 either side of the name, 16 clear of the card's sides. */
@@ -133,17 +149,18 @@ object ChatPreviewSpec {
      * Where the card goes, in pixels: the screen less [inset] a side (at
      * most [maxWidth] when [regular]), [maxHeight] tall or the room between
      * the insets, centred, then kept [topInset] under the status bar and
-     * [bottomInset] over the navigation bar.
+     * [bottomInset] over the navigation bar, with a [menu] that tall
+     * [spacing] under it (iOS's HoldLayout).
      */
-    fun card(screen: Size, top: Float, bottom: Float, regular: Boolean, px: (Dp) -> Float): Rect {
+    fun card(screen: Size, top: Float, bottom: Float, regular: Boolean, px: (Dp) -> Float, menu: Float = 0f): Rect {
         var width = max(0f, screen.width - px(inset) * 2)
         if (regular) width = min(width, px(maxWidth))
-        val wanted = min(px(maxHeight), max(0f, screen.height - px(inset) * 2 - top - bottom))
+        val wanted = min(px(maxHeight), max(0f, screen.height - px(inset) * 2 - top - bottom - menu))
         val ceiling = top + px(topInset)
         val floorY = screen.height - bottom - px(bottomInset)
-        val height = min(wanted, max(0f, floorY - ceiling - px(spacing)))
+        val height = min(wanted, max(0f, floorY - ceiling - px(spacing) - menu))
         var y = floor((screen.height - height) / 2)
-        val overrun = y + height + px(spacing) - floorY
+        val overrun = y + height + px(spacing) + menu - floorY
         if (overrun > 0) y -= overrun
         y = max(ceiling, y)
         val x = floor((screen.width - width) / 2)
@@ -157,6 +174,8 @@ object ChatPreviewTags {
     const val TITLE = "chatPreview.title"
     const val LIST = "chatPreview.list"
     const val LOADING = "chatPreview.loading"
+    const val MENU = "chatPreview.menu"
+    fun menuItem(index: Int) = "chatPreview.menu.$index"
 }
 
 /** The held row, while its preview shows: [source] is where the row was, in the window. */
@@ -217,8 +236,15 @@ fun Modifier.chatPreviewBackdrop(preview: ChatPreview, blur: Float): Modifier = 
  * inside: the conversation's newest messages, read only.
  */
 @Composable
-fun BoxScope.ChatPreviewOverlay(preview: ChatPreview, onOpen: (agentId: String) -> Unit, content: @Composable (AgentFeedRow.Conversation) -> Unit) {
+fun BoxScope.ChatPreviewOverlay(
+    preview: ChatPreview,
+    onOpen: (agentId: String) -> Unit,
+    /** The held row's menu, under the card (iOS's HoldView): Pin and the like; none leaves the card alone. */
+    menu: (AgentFeedRow.Conversation) -> List<HoldAction> = { emptyList() },
+    content: @Composable (AgentFeedRow.Conversation) -> Unit,
+) {
     val held = preview.held ?: return
+    val actions = remember(held) { menu(held.row) }
     val density = LocalDensity.current
     val colors = HappyTheme.colors
     val place = remember(held) { Animatable(0f) }
@@ -254,7 +280,9 @@ fun BoxScope.ChatPreviewOverlay(preview: ChatPreview, onOpen: (agentId: String) 
     val top = WindowInsets.statusBars.getTop(density).toFloat()
     val bottom = WindowInsets.navigationBars.getBottom(density).toFloat()
     val regular = LocalWindowLayout.current.widthClass != WidthClass.Compact
-    val card = remember(screen, top, bottom, regular) { ChatPreviewSpec.card(screen, top, bottom, regular) { with(density) { it.toPx() } } }
+    // Each item a 22 line between its paddings, at the font's scale.
+    val menuHeight = if (actions.isEmpty()) 0f else with(density) { actions.size * (ChatPreviewSpec.MENU_LINE.sp.toPx() + (ChatPreviewSpec.menuItemPadding * 2).toPx()) }
+    val card = remember(screen, top, bottom, regular, menuHeight) { ChatPreviewSpec.card(screen, top, bottom, regular, { with(density) { it.toPx() } }, menuHeight) }
     val dim = if (colors.dark) MessageLiftSpec.dimDark else MessageLiftSpec.dimLight
     val close = stringResource(R.string.conversation_close)
     Box(
@@ -299,6 +327,47 @@ fun BoxScope.ChatPreviewOverlay(preview: ChatPreview, onOpen: (agentId: String) 
                     onOpen(held.row.agentId)
                 },
         )
+    }
+    if (actions.isNotEmpty()) {
+        // Under the card, its start on the card's, growing from its top edge as the card grows.
+        Column(
+            Modifier
+                .offset { IntOffset(card.left.toInt(), (card.bottom + with(density) { ChatPreviewSpec.spacing.toPx() }).toInt()) }
+                .widthIn(min = ChatPreviewSpec.menuMinWidth, max = ChatPreviewSpec.menuMaxWidth)
+                .width(IntrinsicSize.Max)
+                .graphicsLayer {
+                    val p = place.value
+                    translationY = -distance * (1 - p)
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                    val scale = lerp(0.01f, 1f, p)
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = shown.value
+                }
+                .clip(RoundedCornerShape(ChatPreviewSpec.menuCorner))
+                .background(colors.surfaceHigh)
+                .testTag(ChatPreviewTags.MENU),
+        ) {
+            actions.forEachIndexed { index, action ->
+                val tint = if (action.destructive) colors.textDestructive else colors.text
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) {
+                            if (preview.opening || preview.closing) return@clickable
+                            preview.close()
+                            action.run()
+                        }
+                        .padding(horizontal = ChatPreviewSpec.menuInset, vertical = ChatPreviewSpec.menuItemPadding)
+                        .testTag(ChatPreviewTags.menuItem(index)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(action.title, style = ChatPreviewSpec.menuTitle, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    com.slopus.happy.ui.components.Icon(action.icon, ChatPreviewSpec.menuGlyph, tint, modifier = Modifier.padding(start = 12.dp))
+                }
+                if (index < actions.lastIndex) Box(Modifier.fillMaxWidth().height(com.slopus.happy.ui.components.hairline()).background(colors.divider))
+            }
+        }
     }
 }
 

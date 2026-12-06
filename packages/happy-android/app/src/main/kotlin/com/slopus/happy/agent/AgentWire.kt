@@ -165,6 +165,8 @@ data class WireDesktopBootstrap(
     val cursor: String? = null,
     /** The person's open Feed entries; null from a daemon, or for a person, without a Feed. */
     val feedUnread: Int? = null,
+    /** The person's pinned tasks (happy-cluster docs/pinned-tasks.md); null from a server without them. */
+    val taskPins: JsonObject? = null,
 )
 
 /** `x` of [o] when it is a JSON string. */

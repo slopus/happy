@@ -50,7 +50,7 @@ enum class MaterialCommunityIcon(val codepoint: Int) {
     Tree(0xf0531), // tree
 }
 
-private val OcticonsFamily = FontFamily(Font(R.font.octicons))
+internal val OcticonsFamily = FontFamily(Font(R.font.octicons))
 private val MaterialCommunityIconsFamily = FontFamily(Font(R.font.material_community_icons))
 
 /** `<Octicons size={size} />` */
