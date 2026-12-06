@@ -60,6 +60,10 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         /// the lines the card shows (Telegram's expand). The button is
         /// send's size, in send's column.
         public static let expandIconSize: CGFloat = 18
+        /// Ruflo's chip: a hairline capsule round its label, 8 either side,
+        /// 24 tall, centred in the chip's 40.
+        public static let capsulePaddingH: CGFloat = 8
+        public static let capsuleHeight: CGFloat = 24
     }
 
     /// Where the thumbnails sit in the strip's scrolling content: the first
@@ -114,6 +118,8 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         public var effort: Chip?
         /// The "·" between model and effort.
         public var separator: CGSize
+        /// Ruflo's switch, a capsule just before the model; nil hides it.
+        public var ruflo: Chip?
         /// AgentInput.tsx `zenMode`: no add button and no chips, whatever
         /// the rest says; the middle box stays, empty, and send keeps its
         /// place.
@@ -150,6 +156,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             modelIsMenu: Bool = true,
             effort: Chip? = nil,
             separator: CGSize = .zero,
+            ruflo: Chip? = nil,
             zenMode: Bool = false,
             offersExpand: Bool = false,
             compact: Bool = false,
@@ -170,6 +177,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             self.modelIsMenu = modelIsMenu
             self.effort = effort
             self.separator = separator
+            self.ruflo = ruflo
             self.zenMode = zenMode
             self.offersExpand = offersExpand
             self.compact = compact
@@ -187,12 +195,17 @@ public struct AgentInputCardLayout: Equatable, Sendable {
     /// Everything between add and send, in the middle box.
     public struct MiddleContent: Equatable, Sendable {
         public var permission: ChipFrame?
+        public var ruflo: ChipFrame?
+        /// Ruflo's capsule, in its chip.
+        public var rufloCapsule: CGRect?
         public var model: ChipFrame?
         public var separator: CGRect?
         public var effort: ChipFrame?
 
-        public init(permission: ChipFrame? = nil, model: ChipFrame? = nil, separator: CGRect? = nil, effort: ChipFrame? = nil) {
+        public init(permission: ChipFrame? = nil, ruflo: ChipFrame? = nil, rufloCapsule: CGRect? = nil, model: ChipFrame? = nil, separator: CGRect? = nil, effort: ChipFrame? = nil) {
             self.permission = permission
+            self.ruflo = ruflo
+            self.rufloCapsule = rufloCapsule
             self.model = model
             self.separator = separator
             self.effort = effort
@@ -390,9 +403,9 @@ public struct AgentInputCardLayout: Equatable, Sendable {
     }
 
     /// The middle box as Yoga lays out
-    /// `[permission] [spacer, flex 1] [model] [·] [effort ≥ 64]`, 2 apart:
-    /// the spacer takes the slack, and only the model gives way when there
-    /// is none. Chips are 40 tall in the 42pt row.
+    /// `[permission] [spacer, flex 1] [ruflo] [model] [·] [effort ≥ 64]`,
+    /// 2 apart: the spacer takes the slack, and only the model gives way
+    /// when there is none. Chips are 40 tall in the 42pt row.
     ///
     /// Labels sit where iOS's native menu triggers draw them over the chip:
     /// centred in the permission chip, flush right in the model's, flush
@@ -418,6 +431,7 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         let effortWidth = input.effort.map {
             effort.content.resolvedPaddingLeft + $0.labelSize.width + effort.content.resolvedPaddingRight
         }
+        let rufloWidth = input.ruflo.map { 2 * Metrics.capsulePaddingH + $0.labelSize.width }
 
         // The spacer is always there; so is the model's slot.
         var items = 1 + (input.model == nil ? 0 : 1)
@@ -429,6 +443,10 @@ public struct AgentInputCardLayout: Equatable, Sendable {
         if let effortWidth {
             items += 2
             fixed += input.separator.width + effortWidth
+        }
+        if let rufloWidth {
+            items += 1
+            fixed += rufloWidth
         }
         let free = width - CGFloat(items - 1) * gap - fixed - modelBasis
         let spacer = max(0, free)
@@ -448,6 +466,13 @@ public struct AgentInputCardLayout: Equatable, Sendable {
             x += permissionWidth + gap
         }
         x += spacer
+        if let rufloWidth, let chip = input.ruflo {
+            x += gap
+            let frame = CGRect(x: x, y: chipY, width: rufloWidth, height: chipHeight)
+            content.ruflo = ChipFrame(frame: frame, label: label(chip.labelSize, in: frame) { (frame.width - $0) / 2 })
+            content.rufloCapsule = CGRect(x: 0, y: (chipHeight - Metrics.capsuleHeight) / 2, width: rufloWidth, height: Metrics.capsuleHeight)
+            x += rufloWidth
+        }
         if let chip = input.model {
             x += gap
             let frame = CGRect(x: x, y: chipY, width: model, height: chipHeight)

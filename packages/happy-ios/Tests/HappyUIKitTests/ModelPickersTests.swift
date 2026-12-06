@@ -55,9 +55,12 @@ final class ModelPickersTests: XCTestCase {
         XCTAssertEqual(ModelPickers.listedAccounts(menus), ["codex", "claude", "claude-work"])
     }
 
-    /// The effort chip's own list: the model's efforts, the current one checked.
+    /// The effort chip's own list: the model's efforts, the current one
+    /// checked; a model with one route and no Fast anywhere lists nothing else.
     func testTheEffortListIsTheModelsOwn() {
-        let content = ModelPickers.effortContent(menus)
+        let sol = AgentWire.Mode(providerId: "codex", modelId: "openai/sol", effort: "high", serviceTier: nil, permissionMode: "auto")
+        let content = ModelPickers.effortContent(ModelMenus(catalog: catalog, selection: sol))
+        XCTAssertEqual(content.label, "Select effort")
         XCTAssertEqual(options(content.lines).map(\.label), ["Low", "Medium", "High"])
         XCTAssertEqual(options(content.lines).filter(\.checked).map(\.label), ["High"])
         XCTAssertEqual(content.selected, 2)
@@ -79,8 +82,9 @@ final class ModelPickersTests: XCTestCase {
         let headings: [String] = content.lines.compactMap { if case .heading(let title, nil, [], nil, _) = $0 { title } else { nil } }
         XCTAssertEqual(headings, ["Effort", "Speed"])
         XCTAssertEqual(content.lines.filter { $0 == .separator }.count, 1)
-        XCTAssertEqual(options(content.lines).map(\.label), ["Low", "Medium", "High", "Regular", "Fast", "Ultrafast"])
-        XCTAssertEqual(options(content.lines).filter(\.checked).map(\.label), ["High", "Regular"])
+        // The default is Standard and priority Fast, whatever the computer calls them.
+        XCTAssertEqual(options(content.lines).map(\.label), ["Low", "Medium", "High", "Standard", "Fast", "Ultrafast"])
+        XCTAssertEqual(options(content.lines).filter(\.checked).map(\.label), ["High", "Standard"])
         XCTAssertEqual(content.selected, 3, "it opens on the effort")
         XCTAssertEqual(ModelPickers.chips(menus).effort, "High")
         let fast = options(content.lines).first { $0.label == "Fast" }!
@@ -90,17 +94,18 @@ final class ModelPickersTests: XCTestCase {
         sol.serviceTier = "priority"
         let onFast = ModelMenus(catalog: catalog, selection: sol)
         XCTAssertEqual(ModelPickers.chips(onFast).effort, "High · Fast")
-        let regular = options(ModelPickers.effortContent(onFast).lines).first { $0.label == "Regular" }!
+        let regular = options(ModelPickers.effortContent(onFast).lines).first { $0.label == "Standard" }!
         XCTAssertEqual(ModelPickers.pick(regular.key, menus: onFast, catalog: catalog)?.serviceTier, .some(nil))
         // Ultrafast is its own choice, sent as the computer names it.
         let ultrafast = options(ModelPickers.effortContent(onFast).lines).first { $0.label == "Ultrafast" }!
         XCTAssertEqual(ModelPickers.pick(ultrafast.key, menus: onFast, catalog: catalog)?.serviceTier, "ultrafast")
         XCTAssertNil(ModelPickers.pick("speed\tturbo", menus: onFast, catalog: catalog), "a speed the model doesn't offer")
-        // A model without one lists its efforts alone, as before.
-        let sonnet = ModelPickers.effortContent(self.menus)
-        XCTAssertEqual(sonnet.label, "Select effort")
-        XCTAssertFalse(sonnet.lines.contains { if case .heading = $0 { true } else { false } })
-        XCTAssertNil(ModelPickers.pick("speed\t", menus: self.menus, catalog: catalog))
+        // A model without one, on one route, lists its efforts alone, as before.
+        let plain = ModelMenus(catalog: self.catalog, selection: AgentWire.Mode(providerId: "codex", modelId: "openai/sol", effort: "high", serviceTier: nil, permissionMode: "auto"))
+        let alone = ModelPickers.effortContent(plain)
+        XCTAssertEqual(alone.label, "Select effort")
+        XCTAssertFalse(alone.lines.contains { if case .heading = $0 { true } else { false } })
+        XCTAssertNil(ModelPickers.pick("speed\t", menus: plain, catalog: catalog))
     }
 
     /// A service's accounts, the one it lists checked, with what is left of

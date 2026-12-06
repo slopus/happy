@@ -112,7 +112,7 @@ private actor GroupedHomeTransport: AgentTransport {
     private func desktop() -> [String: Any] {
         [
             "cursor": "c1", "profile": ["userId": NSNull()],
-            "userSettings": [],
+            "userSettings": userSettings.map { ["key": $0.key, "value": $0.value, "updatedAt": Self.now] },
             "bots": lengthened(bots), "tasks": lengthened(marked(tasks)),
             "taskMemberships": tasks.map { task -> [String: Any] in
                 let id = task["id"] as! String
@@ -171,6 +171,46 @@ private actor GroupedHomeTransport: AgentTransport {
     /// three: Happy's, a task's and another server's.
     var shareLinks = false
     func setShareLinks(_ on: Bool) { shareLinks = on }
+
+    /// `-routeSpeeds`: the models the effort list's Speed and Harness are
+    /// shown against, all made up. Codex is served three ways, two with
+    /// Fast; Claude two ways, neither. `PUT /v0/user-settings/:key` is
+    /// kept, so Ruflo's switch in Settings holds (`-rufloOn` starts it on).
+    var routeSpeeds = false
+    func setRouteSpeeds(_ on: Bool, rufloOn: Bool) {
+        routeSpeeds = on
+        if rufloOn { userSettings["happy-desktop.ruflo"] = ["enabled": true, "maxAgents": 4, "usageLimit": "standard-stop", "projects": [String](), "onDisable": "keep-resume"] }
+    }
+    private var userSettings: [String: Any] = [:]
+    /// Written out, so the accounts keep their order as the daemon's do.
+    private static let routeSpeedsConfig = Data(#"""
+    {"config": {
+        "node": {"name": "Personal MacBook Pro"},
+        "defaults": {"providerId": "agent-openai", "modelId": "openai/gpt-6.2-sol", "permissionMode": "auto"},
+        "models": {
+            "openai/gpt-6.2-sol": {"name": "GPT-6.2 Sol", "efforts": ["medium", "high", "max"], "defaultEffort": "high", "serviceTiers": ["priority"],
+                "serviceTierOptions": [{"id": null, "label": "Regular"}, {"id": "priority", "label": "Fast"}]},
+            "openai/gpt-6.2-astra": {"name": "GPT-6.2 Astra", "efforts": ["medium", "high"], "defaultEffort": "high", "serviceTiers": ["priority"],
+                "serviceTierOptions": [{"id": null, "label": "Regular"}, {"id": "priority", "label": "Fast"}]},
+            "anthropic/opus-5.5": {"name": "Opus 5.5", "efforts": ["high", "max"], "defaultEffort": "high", "serviceTiers": [],
+                "serviceTierOptions": [{"id": null, "label": "Regular"}]},
+            "anthropic/fable-5.2": {"name": "Fable 5.2 1M", "efforts": ["high", "max"], "defaultEffort": "high", "serviceTiers": [],
+                "serviceTierOptions": [{"id": null, "label": "Regular"}]}
+        },
+        "providers": {
+            "agent-openai": {"name": "Happy Agent · OpenAI", "type": "codex", "enabled": true,
+                "models": [{"id": "openai/gpt-6.2-sol", "enabled": true}, {"id": "openai/gpt-6.2-astra", "enabled": true}]},
+            "codex-cli": {"name": "Codex CLI · OpenAI", "type": "codex", "enabled": true,
+                "models": [{"id": "openai/gpt-6.2-sol", "enabled": true}, {"id": "openai/gpt-6.2-astra", "enabled": true}]},
+            "opencode-openai": {"name": "OpenCode · OpenAI", "type": "codex", "enabled": true,
+                "models": [{"id": "openai/gpt-6.2-sol", "enabled": true, "serviceTiers": [], "serviceTierOptions": [{"id": null, "label": "Regular"}]}]},
+            "agent-claude": {"name": "Happy Agent · Claude", "type": "claude", "enabled": true,
+                "models": [{"id": "anthropic/opus-5.5", "enabled": true}, {"id": "anthropic/fable-5.2", "enabled": true}]},
+            "claude-code": {"name": "Claude Code · OmniRoute", "type": "claude", "enabled": true,
+                "models": [{"id": "anthropic/opus-5.5", "enabled": true}, {"id": "anthropic/fable-5.2", "enabled": true}]}
+        }
+    }}
+    """#.utf8)
     static let instanceId = "k3x9q2m7p0a4b8c1d5e6f7g2"
     private static var shareLinksRuns: Data {
         let page = "https://link.happy.page/#1/\(instanceId)/agents"
@@ -348,6 +388,12 @@ private actor GroupedHomeTransport: AgentTransport {
         let route = path.split(separator: "?").first.map(String.init) ?? path
         if route == "/v0/projects/p1/avatar" { return .init(status: 200, body: avatar) }
         let sent = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        if routeSpeeds, method == "PUT", route.hasPrefix("/v0/user-settings/") {
+            let key = String(route.dropFirst("/v0/user-settings/".count)).removingPercentEncoding ?? ""
+            userSettings[key] = sent["value"] ?? NSNull()
+            let setting: [String: Any] = ["key": key, "value": sent["value"] ?? NSNull(), "updatedAt": sent["updatedAt"] ?? Self.now]
+            return .init(status: 200, body: try JSONSerialization.data(withJSONObject: ["setting": setting]))
+        }
         if route == "/v0/git/watch" {
             if churns {
                 var snapshots: [String: Any] = [:]
@@ -465,6 +511,7 @@ private actor GroupedHomeTransport: AgentTransport {
             var health: [String: Any] = ["ready": true, "version": ["protocol": 27], "capabilities": ["sidebarOperations": true]]
             if shareLinks || linkChips { health["instanceId"] = Self.instanceId }
             object = health
+        case "/v0/config" where routeSpeeds: return .init(status: 200, body: Self.routeSpeedsConfig)
         case "/v0/config": object = ["config": [
             "node": ["name": "Personal MacBook Pro"],
             "defaults": ["providerId": "claude", "modelId": "anthropic/opus-5", "permissionMode": "auto"],
@@ -684,6 +731,7 @@ final class GroupedHomeHarness {
         let transport = GroupedHomeTransport(avatar: Self.repoPicture(), lineCounts: lineCounts, longTitles: longTitles, statusMarks: statusMarks)
         await transport.setChurns(churns)
         await transport.setShareLinks(shareLinks)
+        await transport.setRouteSpeeds(ProcessInfo.processInfo.arguments.contains("-routeSpeeds"), rufloOn: ProcessInfo.processInfo.arguments.contains("-rufloOn"))
         await transport.setLinkChips(linkChips)
         await transport.setPins(ProcessInfo.processInfo.arguments.contains("-pins"))
         self.transport = transport
