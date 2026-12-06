@@ -64,6 +64,7 @@ import com.slopus.happy.search.SearchClient
 import com.slopus.happy.search.SearchHit
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -165,6 +166,14 @@ class AgentHomeActions(
     val onOpenArtifact: (ArtifactRef) -> Unit = {},
     /** Opens the person's Feed on this computer. */
     val onOpenFeed: () -> Unit = {},
+    /**
+     * Moves a project's chat after another chat of its list, or first when
+     * that is null ([com.slopus.happy.agent.AgentSession.reorder]), as the
+     * desktop's tab strip does: it stands there at once, on every device once
+     * the computer has it, and goes back if the computer refuses. Null
+     * offers no drag.
+     */
+    val onReorder: (suspend (AgentFeedRow.Conversation, afterId: String?) -> Unit)? = null,
     /** Signs a team server in again, once its sign-in expired (edge SSO). */
     val onSignIn: () -> Unit = {},
     /** Opens new work with "+"'s sheet up, for its first message's picture. */
@@ -280,6 +289,7 @@ fun AgentHomeScreen(
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
     val closeSearch = {
         focus.clearFocus()
         searching = false
@@ -366,6 +376,10 @@ fun AgentHomeScreen(
     val chatPreview = remember { ChatPreview() }
     // Pinning, where the server keeps pins and the person may start work.
     val pins = rememberPinControls(feed, actions.onPinChange.takeIf { actions.canCompose })
+    // A chat carried in its list, or moved by a screen reader, stands there without waiting on the computer.
+    val reorder: ((AgentFeedRow.Conversation, String?) -> Unit)? = remember(actions.onReorder, scope) {
+        actions.onReorder?.let { run -> { row: AgentFeedRow.Conversation, afterId: String? -> scope.launch { run(row, afterId) }; Unit } }
+    }
     val previewBlur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     Box(Modifier.fillMaxSize()) {
         GlassBarLayout(
@@ -445,6 +459,7 @@ fun AgentHomeScreen(
                             onOpenSurface = actions.onOpenSurface,
                             onHold = preview?.let { { row, source -> chatPreview.open(row, source) } },
                             pins = pins,
+                            onReorder = reorder,
                             // The list starts under the glass bar and scrolls on beneath it.
                             contentPadding = PaddingValues(top = top),
                             // The notice is the list's first row (iOS ba0d7da0e): it comes and goes as a row does, the rows it
@@ -949,6 +964,8 @@ private fun SignedInAgentHome(
             onOpenSurface = onOpenSurface,
             onOpenArtifact = onOpenArtifact,
             onOpenFeed = onOpenFeed,
+            // A chat moved in its project's list moves in every device's, as the desktop's tab strip does.
+            onReorder = if (canCompose) { row, afterId -> row.workspaceId?.let { owner -> session.reorder(row.agentId, afterId, owner) } } else null,
             onSignIn = { graph.agentConnections.accounts.value.firstOrNull { it.id == id }?.server?.let(onSignIn) },
             onVoice = voice.takeIf { canCompose },
             onOpenVaultItem = onOpenVaultItem,
