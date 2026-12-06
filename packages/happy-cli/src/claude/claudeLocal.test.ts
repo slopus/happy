@@ -347,4 +347,39 @@ describe('claudeLocal --continue handling', () => {
         expect(spawnArgs).toContain('claude-haiku-5-5');
         expect(spawnArgs).not.toContain('claude-sonnet-5-5');
     });
+
+    it('should keep an explicit --session-id in hook mode', async () => {
+        mockClaudeFindLastSession.mockReturnValue(null);
+        const sessionId = '11111111-2222-4333-8444-555555555555';
+
+        await claudeLocal({
+            abort: new AbortController().signal,
+            sessionId: null,
+            path: '/tmp',
+            onSessionFound,
+            claudeArgs: ['--session-id', sessionId],
+            hookSettingsPath: '/tmp/hook-settings.json',
+        });
+
+        const spawnArgs: string[] = mockSpawn.mock.calls[0][1];
+        expect(spawnArgs.filter(arg => arg === '--session-id')).toHaveLength(1);
+        expect(spawnArgs[spawnArgs.indexOf('--session-id') + 1]).toBe(sessionId);
+    });
+
+    it('should resume instead of reusing --session-id when a session is already known', async () => {
+        const resumeId = 'aaaaaaaa-2222-4333-8444-555555555555';
+
+        await claudeLocal({
+            abort: new AbortController().signal,
+            sessionId: resumeId,
+            path: '/tmp',
+            onSessionFound,
+            claudeArgs: ['--resume', resumeId],
+            hookSettingsPath: '/tmp/hook-settings.json',
+        });
+
+        const spawnArgs: string[] = mockSpawn.mock.calls[0][1];
+        expect(spawnArgs).toContain('--resume');
+        expect(spawnArgs).not.toContain('--session-id');
+    });
 });

@@ -157,7 +157,7 @@ export class Session {
 
     /**
      * Consume one-time Claude flags from claudeArgs after Claude spawn
-     * Handles: --resume (with or without session ID), --continue
+     * Handles: --resume (with or without session ID), --continue, --session-id <uuid>
      */
     consumeOneTimeFlags = (): void => {
         if (!this.claudeArgs) return;
@@ -168,6 +168,13 @@ export class Session {
             
             if (arg === '--continue') {
                 logger.debug('[Session] Consumed --continue flag');
+                continue;
+            }
+
+            // A respawn resumes the session, so re-sending its ID would make Claude refuse an ID already in use
+            if (arg === '--session-id') {
+                i++;
+                logger.debug('[Session] Consumed --session-id flag');
                 continue;
             }
             

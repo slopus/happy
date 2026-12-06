@@ -227,6 +227,9 @@ export async function claudeLocal(opts: {
                 // (Flags have been extracted, so we re-add --resume with the session ID we found)
                 if (startFrom) {
                     args.push('--resume', startFrom);
+                } else if (explicitSessionId) {
+                    // The flag was extracted above; without re-adding it Claude picks a random ID
+                    args.push('--session-id', explicitSessionId);
                 }
             }
             // If hasResumeFlag && !startFrom: --resume is in claudeArgs, let Claude handle it
