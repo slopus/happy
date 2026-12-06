@@ -509,7 +509,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // Back from a screen over this one, or a swipe back let go of.
         updateBar(animated: animated)
         let conversation = conversation
-        Task { await conversation.setVisible(true) }
+        // Show thinking as Settings has it now, turned on or off on a screen
+        // over this one included: the rows are made again only on a flip.
+        let thinking = session.localSettings.showsThinking
+        Task {
+            await conversation.showThinking(thinking)
+            await conversation.setVisible(true)
+        }
         // The model chip warns as its account runs low, so the readings are
         // followed while the composer shows.
         if usageWatch == nil { usageWatch = session.models.followUsage() }
@@ -936,7 +942,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let session = session
         Task { @MainActor in
             defer { composing = false }
-            let task = await store.newTask()
+            let task = await store.newTask(drafts: session.drafts)
             guard self.navigationController?.topViewController === self else { return }
             Haptics.play(.newWork)
             if task === newTask {

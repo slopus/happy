@@ -32,6 +32,48 @@ class AgentFeedTest {
     }
 
     /**
+     * Happy Cloud's counts (`GET /v0/tasks/repositories`, desktop's taskRepositories.ts): a task's
+     * row sums every checkout in its tree, a subtask's only its own agent's; a failed checkout or one
+     * without changes counts nothing, and nothing shows while both sums are 0.
+     */
+    @Test
+    fun cloudCountsSumATasksCheckoutsAndASubtasksOwn() {
+        val snapshot = Wire.bootstrap(
+            tasks = listOf(
+                Wire.task("task", "Task", Wire.agent("parent", subtasks = listOf(
+                    Wire.agent("child", subtask = true, parent = "parent"),
+                    Wire.agent("idle", subtask = true, parent = "parent"),
+                ))),
+                Wire.task("clean", "Clean", Wire.agent("tidy")),
+            ),
+            memberships = listOf(Wire.membership("task", "1"), Wire.membership("clean", "2")),
+        )
+        val changes = TaskLineChanges.parse(AgentClient.json.parseToJsonElement("""{"tasks":[
+            {"taskId":"task","agentId":"parent","repositories":[
+                {"repositoryId":"r1","name":"happy","path":"slopus/happy","host":"github.com","avatar":null,"avatarUrl":null,"checkouts":[
+                    {"checkoutId":"c1","agentId":"parent","folder":"happy","branch":"happy/a","status":"ready","scoped":true,"computer":{"id":"cmp_1","name":"joy"},"changes":{"changedFiles":3,"insertions":10,"deletions":2,"comparison":"ready"}},
+                    {"checkoutId":"c2","agentId":"child","folder":"happy-2","branch":"happy/b","status":"ready","scoped":true,"computer":null,"changes":{"changedFiles":1,"insertions":5,"deletions":1,"comparison":"ready"}},
+                    {"checkoutId":"c3","agentId":"child","folder":"happy-3","branch":"happy/c","status":"failed","scoped":true,"computer":null,"changes":{"changedFiles":9,"insertions":100,"deletions":100,"comparison":"ready"}},
+                    {"checkoutId":"c4","agentId":"idle","folder":"happy-4","branch":"happy/d","status":"pending","scoped":true,"computer":null,"changes":null}
+                ]},
+                {"repositoryId":"r2","name":"cluster","path":"slopus/cluster","host":"github.com","checkouts":[
+                    {"checkoutId":"c5","agentId":"child","folder":"cluster","branch":"happy/e","status":"ready","scoped":false,"computer":null,"changes":{"changedFiles":1,"insertions":1,"deletions":0,"comparison":"ready"}}
+                ]}
+            ]},
+            {"taskId":"clean","agentId":"tidy","repositories":[{"repositoryId":"r1","checkouts":[
+                {"checkoutId":"c6","agentId":"tidy","status":"ready","changes":{"changedFiles":0,"insertions":0,"deletions":0,"comparison":"ready"}}
+            ]}]}
+        ]}""") as JsonObject)
+        val rows = AgentFeed.derive(catalog(snapshot), taskChanges = changes).conversations.associateBy { it.agentId }
+        assertEquals(WorkspaceLineChanges("ready", 16, 3, true, 0.0), rows.getValue("parent").lineChanges)
+        assertEquals(WorkspaceLineChanges("ready", 6, 1, true, 0.0), rows.getValue("child").lineChanges)
+        assertEquals(null, rows.getValue("idle").lineChanges)
+        assertEquals(null, rows.getValue("tidy").lineChanges)
+        // Off Happy Cloud nothing is read, and the workspace counts stand.
+        assertTrue(AgentFeed.derive(catalog(snapshot)).conversations.all { it.lineChanges == null })
+    }
+
+    /**
      * Happy Cloud's bootstrap since it dropped workspaces (hc-api 879dff0ad): no `workspaces`, no
      * agent `workspaceId`, each agent its `rootAgentId`. A bot's or task's rows are its own id
      * (desktop's `workspaceless`), its subtasks' too; an agent whose bot or task isn't here yet its root agent's.

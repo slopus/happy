@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_attachment_limit">最多可新增 10 個附件。</string>
+    <string name="messaging_attachment_camera_denied">請允許取用相機以拍照。</string>
+    <string name="messaging_attachment_too_large">此檔案超過 %1$d MB 的大小限制。</string>
+    <string name="messaging_attachment_opening">正在開啟…</string>
+    <string name="messaging_attachment_open">開啟</string>
+    <string name="messaging_attachment_share">分享</string>
+    <plurals name="messaging_attachment_pages">
+        <item quantity="other">%1$d 頁</item>
+    </plurals>
+</resources>

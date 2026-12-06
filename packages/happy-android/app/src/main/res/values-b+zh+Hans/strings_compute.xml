@@ -35,6 +35,9 @@
     <plurals name="compute_agents_count">
         <item quantity="other">%1$d / %2$d 个智能体</item>
     </plurals>
+    <plurals name="compute_agents_count_unlimited">
+        <item quantity="other">%1$d 个智能体</item>
+    </plurals>
     <string name="compute_no_agents">这里没有正在工作的智能体。</string>
     <string name="compute_remove">移除</string>
     <string name="compute_remove_confirm">移除“%1$s”？</string>
@@ -43,6 +46,8 @@
     <string name="compute_boundary_footer">这台电脑只运行完全访问权限的命令。</string>
     <string name="compute_concurrency_title">同时运行的智能体</string>
     <string name="compute_concurrency_footer">这台电脑上可同时工作的智能体数量，1 到 %1$d。</string>
+    <string name="compute_concurrency_unlimited">不限</string>
+    <string name="compute_concurrency_unlimited_footer">这台电脑可同时运行任意数量的智能体。</string>
     <string name="compute_concurrency_fewer">减少智能体</string>
     <string name="compute_concurrency_more">增加智能体</string>
     <string name="compute_gone">这台电脑已不在列表中。</string>

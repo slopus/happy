@@ -227,6 +227,11 @@ public actor SyncEngine {
     private var deriving: Task<Void, Never>?
     private var gitInterest: Set<String> = []
     private var gitSnapshots: [String: WorkspaceLineChanges] = [:]
+    /// A workspaceless server's line counts, by task and agent (`readTaskLines`).
+    private var taskLines = TaskLineChanges()
+    private var taskLinesRead: Task<Void, Never>?
+    private var taskLinesAgain = false
+    private var taskLinesID: UUID?
     /// Tasks this phone sent back to Recent (unpinned, or their group
     /// deleted), with when: on top until the server's memberships say it.
     private var returned: [String: Double] = [:]
@@ -421,8 +426,9 @@ public actor SyncEngine {
         holdTimer?.cancel(); holdTimer = nil
         let release = releaseHold; releaseHold = nil
         let events = eventStream; eventStream = nil
-        let tasks = [runner, refresh, delivery, messageDelivery, gitWatcher].compactMap { $0 }
+        let tasks = [runner, refresh, delivery, messageDelivery, gitWatcher, taskLinesRead].compactMap { $0 }
         gitWatcher = nil; gitInterest = []
+        taskLinesRead = nil; taskLinesAgain = false
         runner = nil; refresh = nil; delivery = nil; messageDelivery = nil
         deriving?.cancel(); deriving = nil
         tasks.forEach { $0.cancel() }
@@ -705,6 +711,7 @@ public actor SyncEngine {
                        let state = try? JSONDecoder().decode(WorkspaceLineChanges.self, from: JSONEncoder().encode(value)) {
                         receiveGit([id: state])
                     }
+                    if let type = event["type"]?.stringValue, TaskLineChanges.events.contains(type) { readTaskLines() }
                     // Only this process's: a journal kept across a restart
                     // replays the one before's.
                     if event["type"] == .string("daemon.draining"), event["payload"]?["draining"] != .bool(false),
@@ -885,6 +892,7 @@ public actor SyncEngine {
         guard await stage() else { return }
         waitingForChat = false
         await watchGit()?.value
+        await readTaskLines()?.value
         guard await stage() else { return }
         await documents.resume()
         guard await stage() else { return }
@@ -1212,7 +1220,7 @@ public actor SyncEngine {
             recentAgents = SidebarRows.recentAgents(desktop, returned: returned)
             agentRows = [:]
             for index in snapshot.allRows.indices {
-                snapshot.allRows[index].lineChanges = snapshot.allRows[index].workspaceId.flatMap { gitSnapshots[$0]?.visible }
+                snapshot.allRows[index].lineChanges = snapshot.allRows[index].workspaceId.flatMap { gitSnapshots[$0]?.visible } ?? taskLines.changes(for: snapshot.allRows[index])
                 if SidebarRows.drawsAgent(snapshot.allRows[index]), let agentId = snapshot.allRows[index].agentId { agentRows[agentId] = index }
             }
             snapshot.rows = Rows.visible(snapshot.allRows)
@@ -1327,6 +1335,28 @@ public actor SyncEngine {
             }
         }
         return Task { for await _ in answered {} }
+    }
+
+    /// A workspaceless server has no workspaces to watch: its tasks'
+    /// checkouts are read whole instead, once per connection and again on
+    /// their events, one read on its way and at most one after it.
+    /// Returns the read on its way.
+    @discardableResult
+    private func readTaskLines() -> Task<Void, Never>? {
+        guard verified, !waitingForChat, !stopped, client.workspaceless else { return nil }
+        guard taskLinesRead == nil else { taskLinesAgain = true; return taskLinesRead }
+        let generation = generation, id = UUID()
+        taskLinesID = id
+        let read = Task {
+            repeat {
+                taskLinesAgain = false
+                guard let read = try? await client.decode(TaskLineChanges.self, "GET", "/v0/tasks/repositories"), current(generation) else { break }
+                if read != taskLines { taskLines = read; derive() }
+            } while taskLinesAgain && current(generation)
+            if taskLinesID == id { taskLinesRead = nil }
+        }
+        taskLinesRead = read
+        return read
     }
 
     private func receiveGit(_ states: [String: WorkspaceLineChanges]) {

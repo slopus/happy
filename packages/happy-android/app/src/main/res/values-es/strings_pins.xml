@@ -25,4 +25,6 @@
     <string name="pins_group_actions">Acciones del grupo</string>
     <string name="pins_collapsed">Contraído</string>
     <string name="pins_expanded">Expandido</string>
+    <string name="pins_draft">Borrador</string>
+    <string name="pins_discard_draft">Descartar borrador</string>
 </resources>

@@ -1,0 +1,346 @@
+package com.slopus.happy.messaging
+
+import androidx.compose.runtime.Immutable
+import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.agent.AgentEvent
+import com.slopus.happy.agent.AgentHello
+import com.slopus.happy.chat.str
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** A message written here on its way: its [id] and [mutationId] stay the same on every try, so the server keeps one. */
+@Immutable
+data class OutgoingMessage(
+    val id: String,
+    val mutationId: String,
+    val text: String,
+    val mentions: List<String>,
+    val createdAt: Long,
+    /** Null while it is being sent; why it wasn't once it gave up. */
+    val failed: MessagingRefusal? = null,
+    val attachments: List<MessagingFile> = emptyList(),
+)
+
+/** What a channel's page shows. [dividerSeq] is where "New messages" stood when it opened, fixed while it stays open. */
+@Immutable
+data class ChannelView(
+    val joined: JoinedChannel? = null,
+    val messages: List<ChannelMessage> = emptyList(),
+    val pending: List<OutgoingMessage> = emptyList(),
+    val members: List<ChannelMember> = emptyList(),
+    val loaded: Boolean = false,
+    /** Not there for the reader: gone, or private and not theirs. */
+    val missing: Boolean = false,
+    /** The first read failed; the page says so until one works. */
+    val failed: Boolean = false,
+    val hasOlder: Boolean = false,
+    val loadingOlder: Boolean = false,
+    val dividerSeq: Long? = null,
+    val olderFailed: Boolean = false,
+) {
+    val channel: Channel? get() = joined?.channel
+    fun member(userId: String): ChannelMember? = members.firstOrNull { it.userId == userId }
+}
+
+/**
+ * One open channel or DM: its newest page and as far back as the reader
+ * scrolled, the members a mention may name, and what was written here on
+ * its way. It follows the same `messaging.*` events as [MessagingSource];
+ * a `hello` reads what came after the newest message held. The reader
+ * reaching the end marks it read ([atEnd]), unless they just marked it
+ * unread here.
+ */
+class ChannelFeed internal constructor(
+    private val source: MessagingSource,
+    val channelId: String,
+    private val scope: CoroutineScope,
+) {
+    private val backend = source.backend
+    private val state = MutableStateFlow(ChannelView(joined = source.list.value[channelId]))
+    val view: StateFlow<ChannelView> = state.asStateFlow()
+
+    private val reading = Mutex()
+    @Volatile private var beforeSeq: Long? = null
+    @Volatile private var atEnd = false
+    /** "Mark unread" was chosen here: nothing marks it read again while the page stays. */
+    @Volatile private var holdRead = false
+    @Volatile private var readAsked = 0L
+
+    init {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { source.events.collect(::receive) }
+        // The list's copy is the reader's latest read state; the page follows it.
+        scope.launch { source.list.collect { list -> list[channelId]?.let { joined -> state.update { it.copy(joined = joined) } } } }
+        scope.launch { open() }
+    }
+
+    private suspend fun open() {
+        val joined = try {
+            backend.channel(channelId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            state.update { it.copy(failed = !it.loaded) }
+            return
+        }
+        if (joined == null) {
+            state.update { it.copy(missing = true, loaded = true) }
+            return
+        }
+        source.put(joined)
+        val read = joined.read
+        // The first unread message, where the divider goes and the page opens; none when only marked.
+        val divider = if (read.unread > 0 && read.readSeq < joined.channel.lastSeq) read.readSeq + 1 else null
+        state.update { it.copy(joined = joined, dividerSeq = divider, missing = false) }
+        latest(divider)
+        members()
+    }
+
+    /** The newest page, and older ones back to [until] when it is further, at most a few. */
+    private suspend fun latest(until: Long?) = reading.withLock {
+        try {
+            var page = backend.messages(channelId)
+            var all = page.messages
+            var pages = 1
+            while (until != null && (all.firstOrNull()?.seq ?: 0) > until && page.nextBeforeSeq != null && pages < 4) {
+                page = backend.messages(channelId, beforeSeq = page.nextBeforeSeq)
+                all = page.messages + all
+                pages++
+            }
+            beforeSeq = page.nextBeforeSeq
+            state.update { it.copy(messages = merge(it.messages, all), hasOlder = beforeSeq != null, loaded = true, failed = false) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            state.update { it.copy(failed = !it.loaded) }
+        }
+        markReadIfDue()
+    }
+
+    private suspend fun members() {
+        val members = try { backend.members(channelId) } catch (e: CancellationException) { throw e } catch (_: Exception) { return }
+        state.update { it.copy(members = members) }
+    }
+
+    /** Read past the newest held, or re-read the loaded range when the journal could not resume. */
+    private suspend fun after(reconcileHistory: Boolean = false) = reading.withLock {
+        val messages = state.value.messages
+        var from = if (reconcileHistory) (messages.firstOrNull()?.seq ?: 1) - 1 else messages.lastOrNull()?.seq ?: 0L
+        try {
+            while (true) {
+                val page = backend.messages(channelId, afterSeq = from)
+                state.update { it.copy(messages = merge(it.messages, page.messages)) }
+                val next = page.nextAfterSeq ?: break
+                if (next <= from) break
+                from = next
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The next hello tries again.
+        }
+        markReadIfDue()
+    }
+
+    fun loadOlder() {
+        val current = state.value
+        if (!current.hasOlder || current.loadingOlder) return
+        val before = beforeSeq ?: return
+        state.update { it.copy(loadingOlder = true, olderFailed = false) }
+        scope.launch {
+            try {
+                val page = backend.messages(channelId, beforeSeq = before)
+                beforeSeq = page.nextBeforeSeq?.takeIf { it < before }
+                state.update { it.copy(messages = merge(it.messages, page.messages), hasOlder = beforeSeq != null, loadingOlder = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                state.update { it.copy(loadingOlder = false, olderFailed = true) }
+            }
+        }
+    }
+
+    fun retryOpen() {
+        state.update { it.copy(failed = false) }
+        scope.launch { open() }
+    }
+
+    private fun receive(event: AgentEvent) {
+        val data = event.data
+        when (event.type) {
+            AgentEvent.HELLO -> scope.launch {
+                if (state.value.loaded && !state.value.missing) {
+                    val hello = AgentHello.of(event)
+                    after(reconcileHistory = !hello.resumed || hello.gap)
+                    members()
+                } else {
+                    open()
+                }
+            }
+            MessagingSource.MESSAGE_CREATED, MessagingSource.MESSAGE_UPDATED -> {
+                val message = ChannelMessage.parse(data["message"])?.takeIf { it.channelId == channelId } ?: return
+                val held = state.value.messages
+                val newest = held.lastOrNull()?.seq
+                if (newest != null && message.seq > newest + 1) {
+                    // A gap: what came between is read, this one with it.
+                    scope.launch { after() }
+                    return
+                }
+                // An edit of a message outside the pages the reader loaded does not extend history.
+                if (event.type == MessagingSource.MESSAGE_UPDATED && held.none { it.id == message.id }) return
+                state.update { it.copy(messages = merge(it.messages, listOf(message)), pending = it.pending.filter { p -> p.id != message.id }) }
+                if (event.type == MessagingSource.MESSAGE_CREATED) markReadIfDue()
+            }
+            MessagingSource.MEMBER_UPDATED -> {
+                if (data["channelId"].str != channelId) return
+                val userId = data["userId"].str ?: return
+                val member = ChannelMember.parse(data["member"])
+                state.update { view ->
+                    val others = view.members.filter { it.userId != userId }
+                    view.copy(members = if (member != null) others + member else others)
+                }
+            }
+        }
+    }
+
+    /** Whether the reader sees the end of the page; reaching it marks the channel read. */
+    fun atEnd(at: Boolean) {
+        atEnd = at
+        if (at) markReadIfDue()
+    }
+
+    private fun markReadIfDue() {
+        if (!atEnd || holdRead) return
+        val view = state.value
+        val joined = view.joined ?: return
+        val last = view.messages.lastOrNull()?.seq ?: 0L
+        if (!view.loaded || last < maxOf(joined.channel.lastSeq, joined.read.lastSeq) || (last == 0L && !joined.read.markedUnread)) return
+        if (joined.read.readSeq >= last && !joined.read.markedUnread) return
+        if (readAsked >= last && !joined.read.markedUnread) return
+        readAsked = last
+        scope.launch {
+            try {
+                source.markRead(channelId, last)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                readAsked = 0
+            }
+        }
+    }
+
+    /** "Mark unread from here" on [message], or the whole channel with none. Nothing marks it read again while the page stays. */
+    suspend fun markUnread(message: ChannelMessage?) {
+        holdRead = true
+        source.markUnread(channelId, message?.seq)
+    }
+
+    /** Sends [text] naming [mentions]: shown at once, then sent under the same ids until the server takes it or refuses. */
+    fun send(text: String, mentions: List<String>, attachments: List<MessagingFile> = emptyList()) {
+        val words = text.trim()
+        if (words.isEmpty() && attachments.isEmpty()) return
+        holdRead = false
+        val outgoing = OutgoingMessage(AgentClient.newId(), AgentClient.newId(), words, mentions.distinct().sorted().take(MAX_MENTIONS), System.currentTimeMillis(), attachments = attachments)
+        state.update { it.copy(pending = it.pending + outgoing) }
+        deliver(outgoing)
+    }
+
+    fun retry(id: String) {
+        val outgoing = state.value.pending.firstOrNull { it.id == id && it.failed != null } ?: return
+        state.update { it.copy(pending = it.pending.map { p -> if (p.id == id) p.copy(failed = null) else p }) }
+        deliver(outgoing.copy(failed = null))
+    }
+
+    fun discard(id: String) {
+        state.update { it.copy(pending = it.pending.filter { p -> p.id != id }) }
+    }
+
+    private fun deliver(outgoing: OutgoingMessage) {
+        source.scope.launch {
+            var attempt = 0
+            while (true) {
+                try {
+                    val sent = backend.send(channelId, outgoing.id, outgoing.text, outgoing.mentions, outgoing.mutationId, outgoing.attachments)
+                    state.update { it.copy(messages = merge(it.messages, listOf(sent)), pending = it.pending.filter { p -> p.id != outgoing.id }) }
+                    // Writing moves the author's own read on.
+                    source.list.value[channelId]?.let { joined ->
+                        source.putRead(channelId, joined.read.copy(readSeq = maxOf(joined.read.readSeq, sent.seq), unread = 0, mentions = 0, markedUnread = false))
+                    }
+                    return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: MessagingException) {
+                    if (e.refusal == MessagingRefusal.Offline && attempt < RETRIES) {
+                        delay(RETRY_MILLIS shl attempt)
+                        attempt++
+                        continue
+                    }
+                    state.update { it.copy(pending = it.pending.map { p -> if (p.id == outgoing.id) p.copy(failed = e.refusal) else p }) }
+                    return@launch
+                }
+            }
+        }
+    }
+
+    /** Changes the reader's own [message] to [text]; a stale version is read again and tried once more. */
+    suspend fun edit(message: ChannelMessage, text: String, mentions: List<String>) {
+        val words = text.trim()
+        if (words.isEmpty() && message.attachments.isEmpty() || words == message.text && mentions == message.mentions) return
+        val mutationId = AgentClient.newId()
+        val picked = mentions.distinct().sorted().take(MAX_MENTIONS)
+        val edited = try {
+            backend.edit(channelId, message.id, words, picked, message.version, mutationId)
+        } catch (e: MessagingException) {
+            if (e.refusal !is MessagingRefusal.Conflict) throw e
+            val current = current(message) ?: throw e
+            if (current.deleted) throw e
+            backend.edit(channelId, message.id, words, picked, current.version, mutationId)
+        }
+        state.update { it.copy(messages = merge(it.messages, listOf(edited))) }
+    }
+
+    suspend fun delete(message: ChannelMessage) {
+        val deleted = try {
+            backend.delete(channelId, message.id, message.version)
+        } catch (e: MessagingException) {
+            if (e.refusal !is MessagingRefusal.Conflict) throw e
+            val current = current(message) ?: throw e
+            if (current.deleted) return state.update { it.copy(messages = merge(it.messages, listOf(current))) }
+            backend.delete(channelId, message.id, current.version)
+        }
+        state.update { it.copy(messages = merge(it.messages, listOf(deleted))) }
+    }
+
+    /** [message] as the server has it now. */
+    private suspend fun current(message: ChannelMessage): ChannelMessage? =
+        backend.messages(channelId, afterSeq = message.seq - 1, limit = 1).messages.firstOrNull { it.id == message.id }?.also { found ->
+            state.update { it.copy(messages = merge(it.messages, listOf(found))) }
+        }
+
+    companion object {
+        private const val RETRIES = 4
+        private const val RETRY_MILLIS = 1_000L
+
+        /** [held] with [incoming] laid over it by id, oldest first; versions are opaque, so compare change times. */
+        fun merge(held: List<ChannelMessage>, incoming: List<ChannelMessage>): List<ChannelMessage> {
+            if (incoming.isEmpty()) return held
+            val byId = LinkedHashMap<String, ChannelMessage>(held.size + incoming.size)
+            held.forEach { byId[it.id] = it }
+            incoming.forEach { message ->
+                val current = byId[message.id]
+                if (current == null || !current.deleted && (message.deleted || message.changedAt >= current.changedAt)) byId[message.id] = message
+            }
+            return byId.values.sortedBy { it.seq }
+        }
+
+        private val ChannelMessage.changedAt: Long get() = deletedAt ?: editedAt ?: createdAt
+    }
+}

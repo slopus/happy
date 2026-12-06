@@ -98,8 +98,22 @@ final class CloudComputeTests: XCTestCase {
         XCTAssertThrowsError(try node(Self.member.replacingOccurrences(of: #""access":"shared""#, with: #""mode":"shared""#)))
         XCTAssertThrowsError(try node(Self.member.replacingOccurrences(of: #""access":"shared""#, with: #""access":"exclusive""#)))
         XCTAssertThrowsError(try node(Self.member.replacingOccurrences(of: #""concurrency":8,"#, with: "")))
-        XCTAssertThrowsError(try node(Self.member.replacingOccurrences(of: #""concurrency":8"#, with: #""concurrency":0"#)))
+        XCTAssertThrowsError(try node(Self.member.replacingOccurrences(of: #""concurrency":8"#, with: #""concurrency":-1"#)))
         XCTAssertThrowsError(try node(Self.member.replacingOccurrences(of: #","boundary":{"available":true,"reason":null}"#, with: "")))
+    }
+
+    /// Happy Cloud says 0, no limit, of every computer now: listed, never
+    /// full, whatever is on it.
+    func testAComputerWithoutALimitIsNeverFull() throws {
+        let node = try node(Self.managed.replacingOccurrences(of: #""concurrency":2"#, with: #""concurrency":0"#))
+        XCTAssertEqual(node.concurrency, 0)
+        XCTAssertFalse(node.limited)
+        XCTAssertFalse(node.full, "two agents on a computer without a limit")
+        XCTAssertTrue(try self.node(Self.managed).limited)
+        let current = #"{"id":"n","pool":"default","name":"build","status":"online","os":"linux","arch":"x86_64","hostname":"build-01","version":"2026.12.1","osVersion":"6.8","shell":"/bin/bash","backend":"bwrap","access":"shared","boundary":{"available":true,"reason":null},"system":"off","pipelineLeases":[],"idleDetachMinutes":null,"features":{},"host":{"cpu_cores":8},"enrolledAt":1,"lastSeenAt":2,"revokedAt":null,"since":1,"boot":null,"upgrade":null,"description":null,"owner":null,"agents":[{"id":"a1","title":"Fix","lastCommandAt":3}],"effectiveIdleDetachMinutes":30,"concurrency":0,"maxConcurrency":null}"#
+        let listed = try self.node(current)
+        XCTAssertEqual(listed.displayName, "build")
+        XCTAssertFalse(listed.full)
     }
 
     func testWhoMayManageAComputer() throws {

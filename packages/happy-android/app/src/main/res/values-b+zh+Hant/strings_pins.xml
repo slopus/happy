@@ -25,4 +25,6 @@
     <string name="pins_group_actions">群組操作</string>
     <string name="pins_collapsed">已收合</string>
     <string name="pins_expanded">已展開</string>
+    <string name="pins_draft">草稿</string>
+    <string name="pins_discard_draft">捨棄草稿</string>
 </resources>

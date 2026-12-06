@@ -302,6 +302,7 @@ final class ChatUltraQAProbe: NSObject {
         case .empty(_, let status): return "empty:\(status)"
         case .pendingChat: return "pendingChat"
         case .deleted: return "deleted"
+        case .notFound: return "notFound"
         }
     }
 

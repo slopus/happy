@@ -64,6 +64,7 @@ import com.slopus.happy.search.SearchClient
 import com.slopus.happy.search.SearchHit
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -189,6 +190,10 @@ class AgentHomeActions(
     val onOpenPerson: ((userId: String) -> Unit)? = null,
     /** Changes the person's pins ([com.slopus.happy.agent.AgentSession.changePins]); null offers no Pin. */
     val onPinChange: ((PinChange) -> Unit)? = null,
+    /** What the Channels and Direct messages rows do; null on a server without Happy Messaging. */
+    val messaging: com.slopus.happy.ui.messaging.MessagingRowActions? = null,
+    /** Discards a draft task (archives it): its held row's Discard draft. */
+    val onDiscardDraft: ((taskId: String) -> Unit)? = null,
 )
 
 /** A Material icon button around one of the app's glyphs, at Material's 24. */
@@ -343,7 +348,9 @@ fun AgentHomeScreen(
                 AgentFeedRow.Plugins -> plugins
                 AgentFeedRow.Pipelines -> pipelines
                 is AgentFeedRow.Feed -> feedTitle
-                is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader, AgentFeedRow.RecentHeading -> null
+                is AgentFeedRow.Channel -> "#${row.name}"
+                is AgentFeedRow.DirectMessage -> row.people.joinToString(", ") { it.name }.ifBlank { null }
+                is AgentFeedRow.MessagingAdd, is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader, AgentFeedRow.RecentHeading -> null
             }
         }
         // Only the answer to what is typed now joins in; an earlier query's would bring in what no longer answers.
@@ -365,7 +372,7 @@ fun AgentHomeScreen(
     }
     val chatPreview = remember { ChatPreview() }
     // Pinning, where the server keeps pins and the person may start work.
-    val pins = rememberPinControls(feed, actions.onPinChange.takeIf { actions.canCompose })
+    val pins = rememberPinControls(feed, actions.onPinChange.takeIf { actions.canCompose }, actions.onDiscardDraft)
     val previewBlur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     Box(Modifier.fillMaxSize()) {
         GlassBarLayout(
@@ -442,6 +449,7 @@ fun AgentHomeScreen(
                             onOpenFeed = actions.onOpenFeed,
                             onOpenPlugins = actions.onOpenPlugins,
                             onOpenPipelines = actions.onOpenPipelines,
+                            messaging = actions.messaging,
                             onOpenSurface = actions.onOpenSurface,
                             onHold = preview?.let { { row, source -> chatPreview.open(row, source) } },
                             pins = pins,
@@ -777,6 +785,8 @@ fun AgentHome(
     onOpenVaultItem: (surfaceId: String, itemId: String, folder: Boolean, name: String) -> Unit = { _, _, _, _ -> },
     /** Opens a team member's profile, which only a Happy Cloud server has. */
     onOpenPerson: (userId: String) -> Unit = {},
+    /** Where home's Channels and Direct messages go, on a server with Happy Messaging. */
+    messaging: com.slopus.happy.ui.messaging.MessagingHomeNavigation? = null,
 ) {
     val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val connection = agents.firstOrNull { it.id == id } ?: return
@@ -804,7 +814,7 @@ fun AgentHome(
         )
         return
     }
-    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson)
+    SignedInAgentHome(graph, id, agents, onOpenConversation, onCompose, onSettings, onSettingsRow, onComposeWithPicture, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, onSignIn, onOpenPlugins, onOpenPipelines, onOpenVaultItem, onOpenPerson, messaging)
 }
 
 /**
@@ -908,7 +918,9 @@ private fun SignedInAgentHome(
     onOpenPipelines: () -> Unit,
     onOpenVaultItem: (surfaceId: String, itemId: String, folder: Boolean, name: String) -> Unit,
     onOpenPerson: (userId: String) -> Unit,
+    messagingNavigation: com.slopus.happy.ui.messaging.MessagingHomeNavigation?,
 ) {
+    val scope = rememberCoroutineScope()
     val session = remember(id) { graph.agentSessions.session(id) } ?: return
     val people by session.team.users.collectAsStateWithLifecycle()
     val feed by session.feed.collectAsStateWithLifecycle()
@@ -934,7 +946,8 @@ private fun SignedInAgentHome(
     val providerSignIn by session.providerSignInAvailable.collectAsStateWithLifecycle()
     val connect = com.slopus.happy.ui.home.rememberConnectAction()
     val push = servesPush(graph, id)
-    val actions = remember(graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn) {
+    val (messaging, messagingNotice) = com.slopus.happy.ui.messaging.rememberMessagingRowActions(session, permissions, messagingNavigation)
+    val actions = remember(messaging, graph, session, push, onOpenConversation, onCompose, onComposeWithPicture, onSettings, onSettingsRow, onOpenArtifacts, onOpenSurface, onOpenArtifact, onOpenFeed, add, connect, switchAccount, onSignIn, onOpenPlugins, onOpenPipelines, voice, onOpenVaultItem, onOpenPerson, canCompose, canAskChief, providerSignIn) {
         AgentHomeActions(
             onOpenConversation = onOpenConversation,
             onCompose = onCompose,
@@ -961,6 +974,8 @@ private fun SignedInAgentHome(
             cloudSettingsAvailable = session.client.cloud,
             onOpenPerson = onOpenPerson.takeIf { session.client.cloud },
             onPinChange = session::changePins,
+            messaging = messaging,
+            onDiscardDraft = { taskId -> scope.launch { session.archive("task", taskId) } },
         )
     }
     CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
@@ -972,7 +987,7 @@ private fun SignedInAgentHome(
             actions = actions,
             profileRequired = agents.firstOrNull { it.id == id }?.profileRequired == true,
             link = link,
-            notice = notice,
+            notice = notice ?: messagingNotice,
             preview = { row -> ConversationPreview(session, row, settings.userMessageBubbleColor) },
             listState = rememberAgentHomeListState(graph, id),
             searchSources = remember(session) {

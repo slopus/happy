@@ -161,6 +161,9 @@ class ConversationRowActions(
     val onOpenPipelineRun: ((PipelineRunNotice) -> Unit)? = null,
     /** Reports a message that couldn't be shown as a bug; null where nothing reports, and its row has no button. */
     val onReportUndisplayable: ((ConversationRow.Undisplayable) -> Unit)? = null,
+    val personFace: (@Composable (ConversationRow.Person) -> Unit)? = null,
+    val personMenu: @Composable (ConversationRow.User) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
+    val fileDetail: @Composable (MediaRef) -> String? = { null },
 )
 
 /** Plays the recording [ref] whose tile is [key]: in the viewer, once it can ([VideoOpening]). */
@@ -194,9 +197,9 @@ private fun ToolResult(tool: ToolUse?, actions: ConversationRowActions, modifier
  * own components (MessageView); a tool call is its one line in plain words
  * and a turn's end and fold control are desktop's ([TurnRowSpec]); the rest
  * are drawn here. Spec: every row here
- * is 16 in from the sides and 6 above and below. Reasoning: an 13/18
- * semibold "Thinking" line with a 16 chevron in textSecondary, opening to
- * the 14/20 text in textSecondary. Pictures are laid out as iOS lays them
+ * is 16 in from the sides and 6 above and below. Reasoning (only with
+ * Show thinking on): a 13/18 semibold "Thinking" line in textSecondary over
+ * the 14/20 text in textSecondary, always open, quoted 12 in. Pictures are laid out as iOS lays them
  * ([MediaFlow], [MediaFlowLayout]), each whole in a tile of its own shape
  * ([MediaTile]: radius 8, a divider hairline), 8 apart, planned from their
  * sizes before the bytes come. A person's photos go 8 under their bubble
@@ -228,6 +231,20 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
     Box(modifier.fillMaxWidth().testTag(ConversationRowTags.ROW)) {
         when (row) {
             is ConversationRow.User -> UserRow(row, bubble, actions, content)
+            ConversationRow.UnreadDivider -> Row(
+                content.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag("channel.divider"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val red = HappyTheme.colors.textDestructive
+                androidx.compose.material3.HorizontalDivider(Modifier.weight(1f), color = red.copy(alpha = .6f))
+                Text(stringResource(R.string.messaging_new_messages), style = ConversationRowSpec.notice, color = red, modifier = Modifier.padding(horizontal = 8.dp))
+                androidx.compose.material3.HorizontalDivider(Modifier.weight(1f), color = red.copy(alpha = .6f))
+            }
+            is ConversationRow.Beginning -> Text(
+                row.channelName?.let { stringResource(R.string.messaging_start_channel, it) } ?: stringResource(R.string.messaging_start_dm),
+                style = ConversationRowSpec.notice, color = HappyTheme.colors.textSecondary, textAlign = TextAlign.Center,
+                modifier = content.fillMaxWidth().padding(16.dp).testTag("channel.start"),
+            )
             is ConversationRow.Text -> TextRow(row, actions, content)
             is ConversationRow.Tool -> ToolLine(row.tool, content, onOpen = actions.opener(row.tool))
             is ConversationRow.Section -> ToolSectionRow(row, actions, content)
@@ -331,6 +348,7 @@ internal fun framed(live: LiveText): LiveText.Content {
 @Composable
 private fun UserRow(row: ConversationRow.User, bubble: BubblePalette, actions: ConversationRowActions, modifier: Modifier) {
     val failed = row.delivery is Delivery.Failed
+    val person = row.person
     // The mark says where it stands (iOS 3c24acf5c): the clock on its way, one check
     // taken by the agent's API, two once a run took it, a red mark if refused.
     val delivery = when (row.delivery) {
@@ -340,7 +358,8 @@ private fun UserRow(row: ConversationRow.User, bubble: BubblePalette, actions: C
         is Delivery.Failed -> MessageDelivery.Failed
     }
     val message = remember(row) {
-        ChatMessage.UserText(id = row.key, localId = row.messageId, createdAt = row.createdAt, text = row.text)
+        ChatMessage.UserText(id = row.key, localId = row.messageId, createdAt = row.createdAt, text = row.text,
+            author = person?.let { com.slopus.happy.chat.SessionAuthor(it.id, it.name, it.own) })
     }
     // The photos go under the words, against the right edge as the bubble is; each still
     // going to the computer under its ring (iOS 5ac4296c2). Movable: a message of pictures
@@ -354,7 +373,7 @@ private fun UserRow(row: ConversationRow.User, bubble: BubblePalette, actions: C
                     upload = { index -> if (sending) actions.uploads?.phase(UploadBoard.pictureKey(row.messageId, index)) ?: UploadPhase.Preparing else null },
                     onCancel = { index -> actions.onRemovePicture(row.messageId, index) },
                 )
-                if (row.files.isNotEmpty()) AttachedFiles(row.files, actions)
+                if (row.files.isNotEmpty()) AttachedFiles(row.files, actions, alignEnd = row.person?.own != false)
             }
         }
     }
@@ -363,8 +382,9 @@ private fun UserRow(row: ConversationRow.User, bubble: BubblePalette, actions: C
     val prose = if (row.text.isNotEmpty()) rememberProse(ProseSource(row.key, ProseKind.User, row.text, row.blocks)) else null
     val cut = remember(prose) { prose?.cut(UserFold.FOLD_LINES) }
     val toggle = stringResource(if (row.opened) R.string.machine_launcher_show_less else R.string.conversation_show_full)
-    if (row.text.isNotEmpty() || failed) {
-        Column(modifier.fillMaxWidth()) {
+    if (row.text.isNotEmpty() || failed || person?.deleted == true || person != null && media) {
+        val rowTag = if (person == null) Modifier else Modifier.testTag("channel.message.${row.messageId}")
+        Column(modifier.fillMaxWidth().then(rowTag)) {
             UserMessage(
                 ChatRow.User(message, UserDisplay.Text(row.text, row.blocks), delivery = delivery, time = row.createdAt),
                 bubble,
@@ -379,6 +399,12 @@ private fun UserRow(row: ConversationRow.User, bubble: BubblePalette, actions: C
                 onTap = if (cut != null) ({ actions.onToggleMessage(row.key) }) else null,
                 tapLabel = toggle,
                 body = if (prose != null) { _ -> CompositionLocalProvider(LocalLinkGround provides bubble.background) { UserProse(row, prose, cut, actions.legacy) } } else null,
+                showAuthor = person?.startsGroup != false,
+                authorFace = if (person != null) actions.personFace?.let { face -> { face(person) } } else null,
+                menuExtras = if (person != null) actions.personMenu(row) else emptyList(),
+                edited = person?.edited == true,
+                deleted = person?.deleted == true,
+                attachmentOnly = person != null && row.text.isEmpty() && !person.deleted && media,
             )
         }
     } else if (media) {
@@ -483,7 +509,7 @@ private fun MediaRow(row: ConversationRow.Media, actions: ConversationRowActions
  * thumbhash first, the bytes kept once read); other files are cards.
  */
 @Composable
-private fun AttachedFiles(files: List<MediaRef>, actions: ConversationRowActions) {
+private fun AttachedFiles(files: List<MediaRef>, actions: ConversationRowActions, alignEnd: Boolean = true) {
     val visual = files.filter { it.item.isVisual }
     val other = files.filter { !it.item.isVisual }
     Column(verticalArrangement = Arrangement.spacedBy(MediaFlow.GAP.dp)) {
@@ -499,7 +525,7 @@ private fun AttachedFiles(files: List<MediaRef>, actions: ConversationRowActions
             MediaFlowLayout(
                 items = shown.map { MediaFlow.Item(it.item.kind == "video", it.item.flowImage()) },
                 limits = MediaFlow.message,
-                alignEnd = true,
+                alignEnd = alignEnd,
                 measure = MediaFlow::messageMeasure,
                 modifier = Modifier.testTag(ConversationRowTags.PICTURE),
             ) { index -> PresentedTile(shown[index], loads[index], posters[index], actions, more = if (index == shown.lastIndex) more else 0) }
@@ -517,6 +543,7 @@ private fun PresentedFile(ref: MediaRef, actions: ConversationRowActions) {
     val kept = actions.kept
     if (kept != null) LaunchedEffect(ref.key) { kept.shown(ref) }
     val phase = kept?.phase(ref)
+    val suppliedDetail = actions.fileDetail(ref)
     InfoCard(
         icon = Ionicon.DocumentTextOutline,
         title = ref.item.name,
@@ -524,9 +551,9 @@ private fun PresentedFile(ref: MediaRef, actions: ConversationRowActions) {
             opening is MediaOpening.Failed -> opening.reason
             phase != null && !phase.isComplete -> MediaSizeText.text(phase)
             opening is MediaOpening.Reading -> stringResource(R.string.conversation_media_reading)
-            open == null -> stringResource(R.string.conversation_file_unavailable)
+            open == null -> suppliedDetail ?: stringResource(R.string.conversation_file_unavailable)
             // Here, its size, as Telegram's file bubble says.
-            else -> phase?.let(MediaSizeText::text)
+            else -> phase?.let(MediaSizeText::text) ?: suppliedDetail
         },
         onClick = open?.let { { it(ref) } },
         modifier = Modifier.testTag(ConversationRowTags.MEDIA_FILE),

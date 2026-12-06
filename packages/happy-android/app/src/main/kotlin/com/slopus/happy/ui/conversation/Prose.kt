@@ -206,7 +206,12 @@ private val LinkUnderline = ComposeSpanStyle(textDecoration = TextDecoration.Und
 internal fun proseSpans(spans: List<MarkdownSpan>): AnnotatedString = buildAnnotatedString {
     for (span in spans) {
         val style = ComposeSpanStyle(
-            fontWeight = if (SpanStyle.Bold in span.styles || SpanStyle.Semibold in span.styles) FontWeight.SemiBold else null,
+            fontWeight = when {
+                SpanStyle.OwnMention in span.styles -> FontWeight.Bold
+                SpanStyle.Mention in span.styles || SpanStyle.Bold in span.styles || SpanStyle.Semibold in span.styles -> FontWeight.SemiBold
+                else -> null
+            },
+            background = com.slopus.happy.ui.chat.messageMentionBackground(span),
             fontStyle = if (SpanStyle.Italic in span.styles) FontStyle.Italic else null,
             fontFamily = if (SpanStyle.Code in span.styles) AppMono else null,
         )
@@ -369,12 +374,13 @@ internal class ProseBuilder(resolver: FontFamily.Resolver) {
         return ProsePart(null, label, listOf(ProsePiece(text, layout, 0, 0, secondary = true, reveals = false)), NO_RULES, layout.size.width, layout.size.height)
     }
 
-    /** An opened thought: 14/20 secondary, 4 under the line that opens it. */
+    /** A thought: 14/20 secondary, quoted [ReasoningSpec.quoteIndent] in and 4 under its "Thinking" line. */
     private fun reasoning(words: String, geometry: ProseGeometry, available: Int): ProsePart {
         val text = AnnotatedString(words)
         val top = geometry.px(ReasoningSpec.bodyGap)
-        val layout = measure(text, ConversationRowSpec.body, Constraints(maxWidth = available), geometry)
-        return ProsePart(null, null, listOf(ProsePiece(text, layout, 0, top, secondary = true, reveals = false)), NO_RULES, layout.size.width, top + layout.size.height)
+        val indent = geometry.px(ReasoningSpec.quoteIndent).coerceAtMost(available)
+        val layout = measure(text, ConversationRowSpec.body, Constraints(maxWidth = available - indent), geometry)
+        return ProsePart(null, null, listOf(ProsePiece(text, layout, indent, top, secondary = true, reveals = false)), NO_RULES, indent + layout.size.width, top + layout.size.height)
     }
 
     private companion object {
@@ -384,6 +390,6 @@ internal class ProseBuilder(resolver: FontFamily.Resolver) {
 
 /** The thinking row's own measures (ConversationRowSpec has the type). */
 object ReasoningSpec {
-    val gap = 4.dp
     val bodyGap = 4.dp
+    val quoteIndent = 12.dp
 }

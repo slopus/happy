@@ -69,6 +69,11 @@ private actor GroupedHomeTransport: AgentTransport {
     private var made: [[String: Any]] = []
     private var madeBots: [[String: Any]] = []
     private var unnamed: Set<String> = []
+    /// Says `capabilities.taskDrafts` (`-taskDrafts`): a task asked for as a
+    /// draft stays one until its first message, as happy-cluster's does.
+    private var taskDrafts = false
+    /// Each agent's composer draft, as `PUT /v0/agents/:id/draft` left it.
+    private var composerDrafts: [String: Any] = [:]
     private var events: AsyncThrowingStream<Data, Error>.Continuation?
     private var sequence = 1
 
@@ -109,9 +114,16 @@ private actor GroupedHomeTransport: AgentTransport {
         ["id": "calendar", "name": "Team calendar", "type": "calendar", "members": [["userId": NSNull(), "orderKey": "c"]]],
     ] }
 
+    /// `GET /v0/health`'s answer, which the bootstrap carries too.
+    private func health() -> [String: Any] {
+        var health: [String: Any] = ["ready": true, "version": ["protocol": 27], "capabilities": ["sidebarOperations": true, "taskDrafts": taskDrafts]]
+        if shareLinks || linkChips { health["instanceId"] = Self.instanceId }
+        return health
+    }
+
     private func desktop() -> [String: Any] {
         [
-            "cursor": "c1", "profile": ["userId": NSNull()],
+            "cursor": "c1", "health": health(), "profile": ["userId": NSNull()],
             "userSettings": userSettings.map { ["key": $0.key, "value": $0.value, "updatedAt": Self.now] },
             "bots": lengthened(bots), "tasks": lengthened(marked(tasks)),
             "taskMemberships": tasks.map { task -> [String: Any] in
@@ -309,6 +321,7 @@ private actor GroupedHomeTransport: AgentTransport {
     private var returnedAt: [String: Double] = [:]
     private var groupImages: [String: Data] = [:]
     func setPins(_ on: Bool) { pins = on ? Self.startPins : nil }
+    func setTaskDrafts(_ on: Bool) { taskDrafts = on }
 
     static var pinTasks: [[String: Any]] { [
         ["id": "pricing", "name": "Pricing experiment", "agent": agent("pricing-agent", "Pricing experiment", line: "Two variants live", ago: 90)],
@@ -424,7 +437,8 @@ private actor GroupedHomeTransport: AgentTransport {
             if sent["name"] == nil { unnamed.insert(agentId) }
             var agent = Self.agent(agentId, name, ago: 0)
             agent["workspaceId"] = sent["workspaceId"] as? String ?? "w-\(agentId)"
-            let made: [String: Any] = ["id": sent["id"] as? String ?? agentId, "name": name, "status": "active", "agent": agent]
+            var made: [String: Any] = ["id": sent["id"] as? String ?? agentId, "name": name, "status": "active", "agent": agent]
+            if taskDrafts, !bot, sent["draft"] as? Bool == true { made["draft"] = true }
             if bot {
                 madeBots.insert(made, at: 0)
                 tell("bot.created", ["bot": made])
@@ -432,6 +446,7 @@ private actor GroupedHomeTransport: AgentTransport {
             }
             self.made.insert(made, at: 0)
             tell("task.created", ["task": made])
+            if taskDrafts { tell("task.joined", ["membership": ["taskId": made["id"]!, "orderKey": "0"]]) }
             return .init(status: 200, body: try JSONSerialization.data(withJSONObject: ["task": made, "membership": ["taskId": made["id"]!]]))
         }
         // A bot or task read, moved or archived (`/v0/bots/:id`, `/v0/tasks/:id`).
@@ -482,7 +497,17 @@ private actor GroupedHomeTransport: AgentTransport {
         }
         if route.hasPrefix("/v0/agents/") {
             let agentId = route.split(separator: "/")[2]
+            if route.hasSuffix("/draft") {
+                if method == "PUT" { composerDrafts[String(agentId)] = ["value": sent["draft"] ?? NSNull(), "updatedAt": sent["updatedAt"] ?? NSNull()] }
+                let draft = composerDrafts[String(agentId)] ?? ["value": NSNull(), "updatedAt": NSNull()]
+                return .init(status: 200, body: try JSONSerialization.data(withJSONObject: ["draft": draft]))
+            }
             if method == "POST", route.hasSuffix("/send") {
+                // A draft task's first message publishes it.
+                if let index = made.firstIndex(where: { ($0["agent"] as? [String: Any])?["id"] as? String == String(agentId) && $0["draft"] as? Bool == true }) {
+                    made[index]["draft"] = false
+                    tell("task.updated", ["taskId": made[index]["id"]!, "changes": ["draft": false]])
+                }
                 // The first message names its task or bot, if it has no name.
                 if unnamed.remove(String(agentId)) != nil, let text = sent["text"] as? String {
                     func owns(_ entry: [String: Any]) -> Bool { (entry["agent"] as? [String: Any])?["id"] as? String == String(agentId) }
@@ -507,10 +532,7 @@ private actor GroupedHomeTransport: AgentTransport {
         }
         let object: [String: Any]
         switch route {
-        case "/v0/health":
-            var health: [String: Any] = ["ready": true, "version": ["protocol": 27], "capabilities": ["sidebarOperations": true]]
-            if shareLinks || linkChips { health["instanceId"] = Self.instanceId }
-            object = health
+        case "/v0/health": object = health()
         case "/v0/config" where routeSpeeds: return .init(status: 200, body: Self.routeSpeedsConfig)
         case "/v0/config": object = ["config": [
             "node": ["name": "Personal MacBook Pro"],
@@ -580,6 +602,7 @@ final class GroupedHomeHarness {
             if churns { await churn(window: window, jumps: !arguments.contains("-noJumps"), flips: !arguments.contains("-noFlips")) }
             if arguments.contains("-moveAndArchive") { await moveAndArchive() }
             if arguments.contains("-pinTour") { await pinTour() }
+            if arguments.contains("-composeTour") { await composeTour() }
             // With `-bottom`, the list's end, where the projects are.
             guard bottom else { return }
             try? await Task.sleep(for: .seconds(1.5))
@@ -670,6 +693,59 @@ final class GroupedHomeHarness {
         PinIconPickerViewController.present(title: Strings.Pins.chooseIcon, current: "bug-outline", from: controller) { _ in }
     }
 
+    /// `-composeTour` (with `-taskDrafts`, on a server that keeps task
+    /// drafts): new work as compose's button opens it, a step every four
+    /// seconds for screenshots: compose opened; words typed, back home;
+    /// compose again (a new one where a typed draft is kept), its first
+    /// message sent; home, scrolled to Recent. The task rows are logged
+    /// after each return home.
+    private func composeTour() async {
+        func pause(_ seconds: Double = 4) async { try? await Task.sleep(for: .seconds(seconds)) }
+        func homeController() -> HomeViewController? {
+            var queue: [UIViewController] = home.map { [$0] } ?? []
+            while !queue.isEmpty {
+                let next = queue.removeFirst()
+                if let found = next as? HomeViewController { return found }
+                queue += next.children
+            }
+            return nil
+        }
+        func chat() -> ChatViewController? { home?.navigationController?.topViewController as? ChatViewController }
+        // The task rows as home has them, for a run nobody watches.
+        func dump(_ step: String) {
+            guard let list = home?.view.firstSubview(of: SidebarList.self) else { return }
+            let tasks = list.rows.filter { $0.id.hasPrefix("task:") }.map { "\($0.label)\($0.isDraft ? " [Draft]" : "")" }
+            NSLog("composeTour rows %@: %@", step, tasks.joined(separator: " | "))
+        }
+        await pause(3)
+        guard let controller = homeController(), let navigation = home?.navigationController else { return }
+        // 1 (t≈3): compose opened.
+        controller.compose()
+        await pause()
+        // 2 (t≈7): words typed, then back home.
+        chat()?.card.textView.insertText("Half a thought")
+        await pause(1.5)
+        chat()?.card.textView.resignFirstResponder()
+        navigation.popToRootViewController(animated: true)
+        await pause()
+        dump("typed draft left")
+        // 3 (t≈13): compose again, its first message sent.
+        controller.compose()
+        await pause()
+        if let card = chat()?.card {
+            card.textView.insertText("Audit the billing exports")
+            await pause(0.6)
+            card.delegate?.agentInputCardDidPressPrimary(card)
+        }
+        await pause()
+        // 4 (t≈21): home.
+        chat()?.card.textView.resignFirstResponder()
+        navigation.popToRootViewController(animated: true)
+        await pause()
+        dump("published")
+        if let list = home?.view.firstSubview(of: SidebarList.self) { list.setContentOffsetY(list.contentOffsetY + 700, animated: true) }
+    }
+
     private func moveAndArchive() async {
         func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
         await pause(2.5)
@@ -734,6 +810,7 @@ final class GroupedHomeHarness {
         await transport.setRouteSpeeds(ProcessInfo.processInfo.arguments.contains("-routeSpeeds"), rufloOn: ProcessInfo.processInfo.arguments.contains("-rufloOn"))
         await transport.setLinkChips(linkChips)
         await transport.setPins(ProcessInfo.processInfo.arguments.contains("-pins"))
+        await transport.setTaskDrafts(ProcessInfo.processInfo.arguments.contains("-taskDrafts"))
         self.transport = transport
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/grouped-home",

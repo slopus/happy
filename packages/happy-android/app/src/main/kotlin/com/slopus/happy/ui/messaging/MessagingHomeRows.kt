@@ -1,0 +1,387 @@
+package com.slopus.happy.ui.messaging
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.slopus.happy.R
+import com.slopus.happy.agent.AgentFeedRow
+import com.slopus.happy.agent.AgentFeedSection
+import com.slopus.happy.agent.TeamUser
+import com.slopus.happy.messaging.NotifyLevel
+import com.slopus.happy.ui.components.HappyDropdownMenu
+import com.slopus.happy.ui.components.HappyMenuItem
+import com.slopus.happy.ui.components.Icon
+import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.StatusDot
+import com.slopus.happy.ui.connection.AgentHomeSpec
+import com.slopus.happy.ui.connection.AgentHomeTags
+import com.slopus.happy.ui.connection.PersonMark
+import com.slopus.happy.ui.connection.RowTile
+import com.slopus.happy.ui.layout.LocalWindowLayout
+import com.slopus.happy.ui.layout.contentMaxWidth
+import com.slopus.happy.ui.theme.HappyTheme
+import com.slopus.happy.ui.theme.happyTextStyle
+
+object MessagingTags {
+    fun sectionTitle(key: String) = "messaging.section.$key"
+    const val BADGE = "messaging.badge"
+    const val MENU = "messaging.menu"
+    const val MARK_READ = "messaging.menu.read"
+    const val MARK_UNREAD = "messaging.menu.unread"
+    const val LEAVE = "messaging.menu.leave"
+    const val NOTIFICATIONS = "messaging.menu.notifications"
+    fun notify(level: NotifyLevel) = "messaging.menu.notify.${level.wire}"
+}
+
+/**
+ * Home's Channels and Direct messages (desktop's sidebar sections): each
+ * under its title, in home's cards, its rows home's own 48 at the default
+ * font scale, so an unread count arriving moves nothing.
+ */
+object MessagingHomeSpec {
+    /** The section's title: the grouped lists' own header, 13 over the card. */
+    val sectionTitle = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.SemiBold)
+    val sectionTitleTop = 4.dp
+    val sectionTitleBottom = 8.dp
+    /** The count's capsule: 20 high, at least round, 6 in. */
+    val badgeHeight = 20.dp
+    val badgePadding = 6.dp
+    val badgeText = happyTextStyle(fontSize = 12, lineHeight = 16, weight = FontWeight.SemiBold)
+    /** The mark's glyph: `#` as text, the lock as an icon, both the tile's 18. */
+    val markGlyph = happyTextStyle(fontSize = 18, lineHeight = 22, weight = FontWeight.SemiBold)
+    /** Red for a mention's capsule and for the marked-unread dot. */
+    val mention = Color(0xFFE5484D)
+    /** Over 99, a count reads "99+". */
+    const val MAX_SHOWN = 99
+
+    fun count(n: Int): String = if (n > MAX_SHOWN) "$MAX_SHOWN+" else n.toString()
+}
+
+/** What home's messaging rows do; null on a server without Happy Messaging. */
+@Stable
+class MessagingRowActions(
+    val onOpen: (channelId: String) -> Unit,
+    val onCreate: () -> Unit,
+    val onBrowse: () -> Unit,
+    val onNewDm: () -> Unit,
+    val onMarkRead: (channelId: String) -> Unit,
+    val onMarkUnread: (channelId: String) -> Unit,
+    val onLeave: (channelId: String) -> Unit,
+    val onNotify: (channelId: String, NotifyLevel) -> Unit,
+    /** `messaging.channels.create`: the person may make channels. */
+    val canCreate: Boolean = true,
+)
+
+/** The title over a messaging section, on the column of the cards' rows. */
+@Composable
+fun MessagingSectionTitle(section: AgentFeedSection, modifier: Modifier = Modifier) {
+    val title = when (section) {
+        AgentFeedSection.Channels -> stringResource(R.string.messaging_channels)
+        AgentFeedSection.DirectMessages -> stringResource(R.string.messaging_direct_messages)
+        else -> return
+    }
+    Text(
+        title,
+        style = MessagingHomeSpec.sectionTitle,
+        color = HappyTheme.colors.grouped.sectionTitle,
+        maxLines = 1,
+        modifier = modifier
+            .contentMaxWidth(LocalWindowLayout.current)
+            .fillMaxWidth()
+            .padding(
+                start = AgentHomeSpec.cardInset + AgentHomeSpec.markInset,
+                end = AgentHomeSpec.cardInset + AgentHomeSpec.paddingEnd,
+                top = MessagingHomeSpec.sectionTitleTop,
+                bottom = MessagingHomeSpec.sectionTitleBottom,
+            )
+            .semantics { heading() }
+            .testTag(MessagingTags.sectionTitle(section.key)),
+    )
+}
+
+/** A channel's row: `#` (a lock when private) in the mark's lane, its name, and its unread count or dot. */
+@Composable
+fun ChannelHomeRow(row: AgentFeedRow.Channel, actions: MessagingRowActions?) {
+    val privateLabel = stringResource(R.string.messaging_private_channel)
+    MessagingRow(
+        channelId = row.channelId,
+        title = row.name,
+        unread = row.unread,
+        mentions = row.mentions,
+        marked = row.marked,
+        notify = row.notify,
+        dm = false,
+        actions = actions,
+        mark = {
+            MarkTile {
+                if (row.private) Icon(Ionicon.LockClosedOutline, AgentHomeSpec.tileGlyph, it, contentDescription = privateLabel)
+                else Text("#", style = MessagingHomeSpec.markGlyph, color = it, textAlign = TextAlign.Center)
+            }
+        },
+    )
+}
+
+/** A DM's row: the first other person's face, everyone's names. */
+@Composable
+fun DirectMessageHomeRow(row: AgentFeedRow.DirectMessage, actions: MessagingRowActions?) {
+    MessagingRow(
+        channelId = row.channelId,
+        title = dmTitle(row.people),
+        unread = row.unread,
+        mentions = row.mentions,
+        marked = row.marked,
+        notify = row.notify,
+        dm = true,
+        actions = actions,
+        mark = {
+            val first = row.people.firstOrNull()
+            if (first == null || row.people.size > 2) MarkTile { Icon(Ionicon.PeopleOutline, AgentHomeSpec.tileGlyph, it) }
+            else PersonMark(first.id, first.photo, AgentHomeSpec.mark)
+        },
+    )
+}
+
+/** The names a DM goes by: everyone in it but the reader, in their order. */
+@Composable
+fun dmTitle(people: List<TeamUser>): String {
+    val someone = stringResource(R.string.messaging_someone)
+    return people.joinToString(", ") { it.name.ifBlank { someone } }.ifEmpty { stringResource(R.string.messaging_you) }
+}
+
+/** The foot of a messaging card: add a channel (create or browse), or a new DM. */
+@Composable
+fun MessagingAddHomeRow(row: AgentFeedRow.MessagingAdd, actions: MessagingRowActions?) {
+    var menu by remember { mutableStateOf(false) }
+    val channels = row.section == AgentFeedSection.Channels
+    val title = stringResource(if (channels) R.string.messaging_add_channels else R.string.messaging_new_dm)
+    Box(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .combinedClickable(role = Role.Button) {
+                    when {
+                        actions == null -> Unit
+                        !channels -> actions.onNewDm()
+                        actions.canCreate -> menu = true
+                        else -> actions.onBrowse()
+                    }
+                }
+                .padding(start = AgentHomeSpec.markInset, end = AgentHomeSpec.paddingEnd),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MarkTile(RowTile.Gray) { Icon(Ionicon.Add, AgentHomeSpec.tileGlyph, it) }
+            Text(
+                title,
+                style = AgentHomeSpec.title,
+                color = HappyTheme.colors.textSecondary,
+                maxLines = 1,
+                modifier = Modifier.padding(start = AgentHomeSpec.markGap).weight(1f).wrapContentHeight(unbounded = true).testTag(AgentHomeTags.ROW_TITLE),
+            )
+        }
+        if (actions != null) {
+            HappyDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                HappyMenuItem(stringResource(R.string.messaging_create_channel), { menu = false; actions.onCreate() }, leading = { Icon(Ionicon.CreateOutline, 20.dp, HappyTheme.colors.text) })
+                HappyMenuItem(stringResource(R.string.messaging_browse_channels), { menu = false; actions.onBrowse() }, leading = { Icon(Ionicon.SearchOutline, 20.dp, HappyTheme.colors.text) })
+            }
+        }
+    }
+}
+
+/**
+ * One channel or DM: its [mark], its [title] cut where it runs out of room,
+ * bold while unread, then the count's capsule (red once the reader is
+ * mentioned) or, marked unread with no count, a red dot. A tap opens
+ * it; a hold offers mark read or unread, notifications and leaving.
+ */
+@Composable
+private fun MessagingRow(
+    channelId: String,
+    title: String,
+    unread: Int,
+    mentions: Int,
+    marked: Boolean,
+    notify: NotifyLevel,
+    dm: Boolean,
+    actions: MessagingRowActions?,
+    mark: @Composable () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val isUnread = unread > 0 || marked
+    val state = when {
+        mentions > 0 -> pluralStringResource(R.plurals.messaging_mention_count, mentions, mentions)
+        unread > 0 -> pluralStringResource(R.plurals.messaging_unread_count, unread, unread)
+        marked -> stringResource(R.string.messaging_marked_unread)
+        else -> null
+    }
+    Box(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .combinedClickable(
+                    role = Role.Button,
+                    onLongClick = actions?.let {
+                        {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            menu = true
+                        }
+                    },
+                ) { actions?.onOpen?.invoke(channelId) }
+                .then(if (state != null) Modifier.semantics { stateDescription = state } else Modifier)
+                .padding(start = AgentHomeSpec.markInset, end = AgentHomeSpec.paddingEnd),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(AgentHomeSpec.mark).testTag(AgentHomeTags.ROW_MARK), contentAlignment = Alignment.Center) { mark() }
+            Text(
+                title,
+                style = if (isUnread) AgentHomeSpec.title.copy(fontWeight = FontWeight.SemiBold) else AgentHomeSpec.title,
+                color = if (isUnread) HappyTheme.colors.text else HappyTheme.colors.text.copy(alpha = 0.82f),
+                maxLines = 1,
+                softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(start = AgentHomeSpec.markGap)
+                    .weight(1f)
+                    .wrapContentHeight(unbounded = true)
+                    .testTag(AgentHomeTags.ROW_TITLE),
+            )
+            when {
+                unread > 0 -> UnreadBadge(unread, mentions > 0, Modifier.padding(start = AgentHomeSpec.statusGap))
+                marked -> Box(Modifier.padding(start = AgentHomeSpec.statusGap).size(AgentHomeSpec.statusSlot).testTag(AgentHomeTags.ROW_STATUS), contentAlignment = Alignment.Center) {
+                    StatusDot(MessagingHomeSpec.mention, size = AgentHomeSpec.dot, modifier = Modifier.testTag(AgentHomeTags.ROW_DOT))
+                }
+            }
+        }
+        if (actions != null) {
+            ChannelMenu(menu, { menu = false }, channelId, isUnread, notify, dm, actions)
+        }
+    }
+}
+
+/** How many are unread, "99+" past 99: quiet, or red when the reader is among those named. */
+@Composable
+fun UnreadBadge(unread: Int, mentioned: Boolean, modifier: Modifier = Modifier) {
+    val colors = HappyTheme.colors
+    val ground = if (mentioned) MessagingHomeSpec.mention else colors.text.copy(alpha = if (colors.dark) 0.22f else 0.12f)
+    val ink = if (mentioned) Color.White else colors.text
+    Box(
+        modifier = modifier
+            .testTag(MessagingTags.BADGE)
+            // The row says how many, in words.
+            .clearAndSetSemantics {}
+            .heightIn(min = MessagingHomeSpec.badgeHeight)
+            .widthIn(min = MessagingHomeSpec.badgeHeight)
+            .clip(RoundedCornerShape(50))
+            .background(ground)
+            .padding(horizontal = MessagingHomeSpec.badgePadding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(MessagingHomeSpec.count(unread), style = MessagingHomeSpec.badgeText, color = ink, maxLines = 1)
+    }
+}
+
+/** A row's hold: mark read or unread, how it notifies (checked where it stands), and, for a channel, leave. */
+@Composable
+private fun ChannelMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    channelId: String,
+    unread: Boolean,
+    notify: NotifyLevel,
+    dm: Boolean,
+    actions: MessagingRowActions,
+) {
+    var levels by remember { mutableStateOf(false) }
+    val close = {
+        levels = false
+        onDismiss()
+    }
+    val colors = HappyTheme.colors
+    HappyDropdownMenu(expanded = expanded, onDismissRequest = close, modifier = Modifier.testTag(MessagingTags.MENU)) {
+        if (!levels) {
+            if (unread) {
+                HappyMenuItem(stringResource(R.string.messaging_mark_read), { close(); actions.onMarkRead(channelId) }, Modifier.testTag(MessagingTags.MARK_READ), leading = { Icon(Ionicon.CheckmarkDoneOutline, 20.dp, colors.text) })
+            } else {
+                HappyMenuItem(stringResource(R.string.messaging_mark_unread), { close(); actions.onMarkUnread(channelId) }, Modifier.testTag(MessagingTags.MARK_UNREAD), leading = { Icon(Ionicon.ChatbubbleEllipsesOutline, 20.dp, colors.text) })
+            }
+            HappyMenuItem(
+                stringResource(R.string.messaging_notifications),
+                { levels = true },
+                Modifier.testTag(MessagingTags.NOTIFICATIONS),
+                supporting = notifyWords(notify),
+                leading = { Icon(Ionicon.NotificationsOutline, 20.dp, colors.text) },
+            )
+            if (!dm) {
+                HappyMenuItem(stringResource(R.string.messaging_leave), { close(); actions.onLeave(channelId) }, Modifier.testTag(MessagingTags.LEAVE), destructive = true, leading = { Icon(Ionicon.ExitOutline, 20.dp, colors.textDestructive) })
+            }
+        } else {
+            NotifyLevel.entries.forEach { level ->
+                HappyMenuItem(
+                    notifyWords(level),
+                    { close(); if (level != notify) actions.onNotify(channelId, level) },
+                    Modifier.testTag(MessagingTags.notify(level)),
+                    selected = level == notify,
+                    trailing = if (level == notify) ({ Icon(Ionicon.Checkmark, 20.dp, colors.text) }) else null,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun notifyWords(level: NotifyLevel): String = stringResource(
+    when (level) {
+        NotifyLevel.All -> R.string.messaging_notify_all
+        NotifyLevel.Mentions -> R.string.messaging_notify_mentions
+        NotifyLevel.None -> R.string.messaging_notify_none
+    },
+)
+
+/** Home's mark tile: the glyph [content] draws in the tile's ink, on its fill. */
+@Composable
+internal fun MarkTile(tile: RowTile = RowTile.Blue, size: Dp = AgentHomeSpec.mark, content: @Composable (Color) -> Unit) {
+    val dark = HappyTheme.colors.dark
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(AgentHomeSpec.tileRadius)).background(tile.fill(dark)),
+        contentAlignment = Alignment.Center,
+    ) { content(tile.ink(dark)) }
+}
+
+/** A person's face, or a placeholder for one not known yet. */
+@Composable
+internal fun PersonFace(user: TeamUser?, userId: String, size: Dp) = PersonMark(userId, user?.photo, size)

@@ -1,0 +1,211 @@
+package com.slopus.happy.ui.messaging
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.slopus.happy.R
+import com.slopus.happy.agent.HappyLink
+import com.slopus.happy.agent.HappyReferenceKind
+import com.slopus.happy.agent.HappyUrls
+import com.slopus.happy.agent.TeamUser
+import com.slopus.happy.attachments.AttachAccepts
+import com.slopus.happy.attachments.AttachmentPreview
+import com.slopus.happy.autocomplete.Suggestion
+import com.slopus.happy.autocomplete.SuggestionSource
+import com.slopus.happy.autocomplete.TextSelection
+import com.slopus.happy.autocomplete.draftMentions
+import com.slopus.happy.autocomplete.findActiveWord
+import com.slopus.happy.autocomplete.mentionMarkdown
+import com.slopus.happy.autocomplete.searchPeople
+import com.slopus.happy.autocomplete.shownDraft
+import com.slopus.happy.messaging.ChannelMessage
+import com.slopus.happy.messaging.MAX_MENTIONS
+import com.slopus.happy.messaging.MAX_MESSAGING_FILES
+import com.slopus.happy.messaging.MESSAGING_FILE_LIMIT
+import com.slopus.happy.messaging.MessagingDraftFile
+import com.slopus.happy.messaging.MessagingRefusal
+import com.slopus.happy.references.HappyMarkdownLinks
+import com.slopus.happy.ui.autocomplete.rememberComposerAutocomplete
+import com.slopus.happy.ui.components.Icon
+import com.slopus.happy.ui.components.GlassSource
+import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.conversation.ComposerAttachment
+import com.slopus.happy.ui.conversation.ComposerAttachmentBridge
+import com.slopus.happy.ui.conversation.ComposerEditor
+import com.slopus.happy.ui.conversation.ComposerReturn
+import com.slopus.happy.ui.conversation.ComposerSuggestionDock
+import com.slopus.happy.ui.conversation.ConversationComposer
+import com.slopus.happy.ui.conversation.SendFlight
+import com.slopus.happy.ui.layout.LocalWindowLayout
+import com.slopus.happy.ui.layout.contentMaxWidth
+import com.slopus.happy.ui.theme.HappyTheme
+
+private val ChannelFiles = AttachAccepts.Agent.copy(maxFileBytes = MESSAGING_FILE_LIMIT, maxItems = MAX_MESSAGING_FILES, normalizePhotos = false)
+
+/** Channels offer only their own members, with the agent composer's person rows and caret handling. */
+internal class ChannelMentionSuggestions(private val members: List<TeamUser>) : SuggestionSource {
+    override fun query(text: String, selection: TextSelection): String? = findActiveWord(text, selection, listOf('@'))?.activeWord
+
+    override suspend fun suggestions(query: String): List<Suggestion> = searchPeople(members, query.removePrefix("@"), self = null)
+        .mapNotNull { user -> mentionMarkdown(user)?.let { Suggestion.Person(user, it) } }
+}
+
+/** The draft carries explicit user links; the wire carries plain text and separate IDs. */
+internal fun channelDraftMessage(draft: String, members: Collection<String>): Pair<String, List<String>> {
+    val mentions = draftMentions(draft).mapTo(HashSet()) { it.start }
+    val ids = if (mentions.isEmpty()) emptyList() else HappyMarkdownLinks.matches(draft).mapNotNull { match ->
+        if (match.start !in mentions) return@mapNotNull null
+        val link = HappyUrls.parse(match.url)?.link as? HappyLink.Reference ?: return@mapNotNull null
+        link.id.takeIf { link.kind == HappyReferenceKind.User && it in members }
+    }.distinct().take(MAX_MENTIONS)
+    return shownDraft(draft).trim() to ids
+}
+
+private fun ChannelMessage.editDraft(people: Map<String, TeamUser>): String {
+    val links = mentions.mapNotNull(people::get).mapNotNull { user -> mentionMarkdown(user)?.let { "@${user.name}" to it } }.toMap()
+    if (links.isEmpty()) return text
+    val pattern = links.keys.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
+    return Regex("(?:$pattern)(?![\\p{L}\\p{N}_])").replace(text) { links.getValue(it.value) }
+}
+
+/** Adapts channel text, members and transfers to the existing conversation composer; it owns no input UI. */
+@Composable
+internal fun ChannelComposerDock(
+    modifier: Modifier = Modifier,
+    placeholder: String,
+    members: List<String>,
+    people: Map<String, TeamUser>,
+    glass: GlassSource,
+    flight: SendFlight,
+    editing: ChannelMessage?,
+    draftText: String?,
+    onDraftChange: (String) -> Unit,
+    draftFiles: List<MessagingDraftFile>,
+    onAddAttachments: ((List<AttachmentPreview>) -> Unit)?,
+    onPasteAttachments: ((List<Uri>) -> Unit)?,
+    onRemoveAttachment: (String) -> Unit,
+    onRetryAttachment: (String) -> Unit,
+    onCancelEdit: () -> Unit,
+    onSend: (String, List<String>) -> Boolean,
+) {
+    val resources = LocalResources.current
+    val colors = HappyTheme.colors
+    var localDraft by rememberSaveable { mutableStateOf("") }
+    var editText by rememberSaveable(editing?.id) { mutableStateOf(editing?.editDraft(people).orEmpty()) }
+    var focusAsks by remember { mutableIntStateOf(0) }
+    // Sending a sheet selection queues the caption while its files finish. Typing something else cancels the queue.
+    var queuedCaption by remember { mutableStateOf<String?>(null) }
+    var queuedCount by remember { mutableIntStateOf(0) }
+    val text = if (editing != null) editText else draftText ?: localDraft
+    val changeText: (String) -> Unit = { words ->
+        if (editing != null) editText = words else {
+            localDraft = words
+            onDraftChange(words)
+        }
+    }
+    fun submit(words: String): Boolean {
+        val (plain, ids) = channelDraftMessage(words, members)
+        val sent = onSend(plain, ids)
+        if (sent && editing == null) changeText("")
+        return sent
+    }
+    LaunchedEffect(editing?.id) { if (editing != null) focusAsks++ }
+    LaunchedEffect(queuedCaption, text, editing?.id, draftFiles) {
+        val caption = queuedCaption ?: return@LaunchedEffect
+        if (editing != null || text != caption || draftFiles.any { it.failure != null }) queuedCaption = null
+        else if (draftFiles.size >= queuedCount && draftFiles.all { it.uploaded != null }) {
+            queuedCaption = null
+            submit(caption)
+        }
+    }
+    BackHandler(enabled = editing != null, onBack = onCancelEdit)
+    val suggestions = remember(members, people) { ChannelMentionSuggestions(members.mapNotNull(people::get).sortedBy { it.name.lowercase() }) }
+    val autocomplete = rememberComposerAutocomplete(text, suggestions, changeText)
+    var expanded by rememberSaveable { mutableLongStateOf(-1L) }
+    val caret = if (expanded < 0) null else TextRange((expanded ushr 32).toInt(), expanded.toInt())
+    var returned by remember { mutableStateOf<ComposerReturn?>(null) }
+    val transfers = if (editing != null || onAddAttachments == null) null else ComposerAttachmentBridge(
+        accepts = ChannelFiles,
+        items = draftFiles.map { file ->
+            ComposerAttachment(
+                preview = file.preview ?: AttachmentPreview(file.id, "", 0, 0, "", 0, file.name ?: resources.getString(R.string.attach_title)),
+                uploading = file.uploaded == null && file.failure == null,
+                progress = file.fraction,
+                error = file.failure?.let(resources::messagingRefusalText),
+                retryable = file.failure !is MessagingRefusal.FileTooLarge,
+            )
+        },
+        ready = draftFiles.all { it.uploaded != null },
+        onAdd = { picked, sendWhenReady ->
+            if (sendWhenReady && picked.isNotEmpty()) {
+                queuedCount = minOf(MAX_MESSAGING_FILES, draftFiles.size + picked.size)
+                queuedCaption = text
+            }
+            onAddAttachments(picked)
+        },
+        onRemove = { queuedCaption = null; onRemoveAttachment(it) },
+        onRetry = onRetryAttachment,
+        onPaste = onPasteAttachments,
+    )
+    Column(modifier.fillMaxWidth()) {
+        ComposerSuggestionDock(autocomplete, backdrop = glass)
+        if (editing != null) {
+            Row(
+                Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth().padding(start = 16.dp, end = 4.dp).testTag(ChannelTags.EDITING),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Ionicon.CreateOutline, 16.dp, colors.textSecondary)
+                Text(stringResource(R.string.messaging_editing), style = ChannelSpec.quiet, color = colors.textSecondary, modifier = Modifier.padding(start = 6.dp).weight(1f))
+                IconButton(onClick = onCancelEdit, modifier = Modifier.testTag(ChannelTags.EDIT_CANCEL)) {
+                    Icon(Ionicon.Close, 18.dp, colors.textSecondary, contentDescription = stringResource(R.string.common_cancel))
+                }
+            }
+        }
+        ConversationComposer(
+            state = null,
+            text = text,
+            onTextChange = changeText,
+            onSend = { words, _ -> queuedCaption = null; submit(words) },
+            onSent = {},
+            modifier = Modifier.contentMaxWidth(LocalWindowLayout.current),
+            backdrop = glass,
+            flight = flight,
+            pictures = null,
+            focusAsks = focusAsks,
+            cursor = autocomplete.cursor,
+            onExpand = { if (expanded < 0) expanded = (it.start.toLong() shl 32) or it.end.toLong() },
+            returned = returned,
+            barFoot = 0.dp,
+            placeholder = placeholder,
+            attachments = transfers,
+            extraContent = editing?.attachments?.isNotEmpty() == true,
+            showAttach = transfers != null,
+            savingEdit = editing != null,
+        )
+    }
+    ComposerEditor(opened = caret, text = text, onTextChange = changeText, onClose = { selection, focused ->
+        returned = ComposerReturn(selection, focused, (returned?.serial ?: 0) + 1)
+        expanded = -1L
+    })
+}

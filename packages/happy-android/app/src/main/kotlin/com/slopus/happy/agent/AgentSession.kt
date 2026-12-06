@@ -111,6 +111,8 @@ class AgentSession internal constructor(
     initiallyActive: Boolean = false,
     /** Appearance's Group tool calls, which this connection's chats follow ([com.slopus.happy.conversation.ToolSections]). */
     val toolCallsGrouped: StateFlow<Boolean> = MutableStateFlow(false),
+    /** Appearance's Show thinking, which this connection's chats follow: off, they hold no thinking rows. */
+    val thinkingShown: StateFlow<Boolean> = MutableStateFlow(false),
     /** Each Happy Cloud server's last onboarding: [onboarding] starts from it, and keeps what it reads. */
     private val onboardingCache: com.slopus.happy.onboarding.CloudOnboardingMarks? = null,
 ) {
@@ -338,6 +340,9 @@ class AgentSession internal constructor(
         }
 
     private val gitSnapshots = MutableStateFlow<Map<String, WorkspaceLineChanges>>(emptyMap())
+    private val taskChanges = MutableStateFlow(TaskLineChanges())
+    private val taskChangesQueued = AtomicBoolean(false)
+    private val taskChangesLock = Mutex()
     private val chatReads = MutableStateFlow(0)
 
     /** Only bookkeeping: chat reads are never held behind secondary work. */
@@ -419,6 +424,13 @@ class AgentSession internal constructor(
     private val hostSystemMonitorAvailability = keptCapability(HOST_SYSTEM_MONITOR_AVAILABLE)
     val hostSystemMonitorAvailable: StateFlow<Boolean> get() = hostSystemMonitorAvailability.available
 
+    /**
+     * Whether new work is made as a draft task the moment compose opens it: bootstrap health's
+     * `capabilities.taskDrafts`. Without it a new chat makes its task on its first send.
+     */
+    private val taskDraftsAvailability = keptCapability(TASK_DRAFTS_AVAILABLE)
+    val taskDraftsAvailable: StateFlow<Boolean> get() = taskDraftsAvailability.available
+
     /** The provider accounts' sign-ins (Settings › Inference), made when a page first asks. */
     val providerAccounts: ProviderAccounts by lazy { ProviderAccounts(AgentProviderSignIns(client), events, scope) }
 
@@ -485,14 +497,36 @@ class AgentSession internal constructor(
     /** Sends pin changes one at a time, in order. */
     private val pinLock = Mutex()
 
+    /**
+     * Happy Messaging on a Happy Cloud server (happy-cluster `/v0/messaging`):
+     * the person's channels and DMs, kept beside the catalog and read on
+     * every connect; null on any other server.
+     */
+    val messaging: com.slopus.happy.messaging.MessagingSource? =
+        if (client.cloud) {
+            com.slopus.happy.messaging.MessagingSource(
+                com.slopus.happy.messaging.ClusterMessaging(client), events, scope, me = { catalogState.value.userId },
+                kept = { withContext(Dispatchers.IO) { cachedResource(com.slopus.happy.messaging.MessagingSource.RESOURCE) } },
+                keep = { value -> withContext(Dispatchers.IO) { keepResource(com.slopus.happy.messaging.MessagingSource.RESOURCE, value) } },
+                fileClient = client,
+                keptDrafts = { cachedResource(com.slopus.happy.messaging.MessagingTextDrafts.RESOURCE) },
+                keepDrafts = { keepResource(com.slopus.happy.messaging.MessagingTextDrafts.RESOURCE, it) },
+            )
+        } else {
+            null
+        }
+
     /** Home's rows, derived off the main thread; equal rows keep their instances. */
     val feed: StateFlow<AgentFeed> = combine(
-        combine(catalogState, pinChanges, ::Pair), intents.pending, gitSnapshots,
+        combine(catalogState, pinChanges, ::Pair), intents.pending, combine(gitSnapshots, taskChanges, ::Pair),
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
-        combine(team.users, pluginsAvailable, pipelinesAvailable, ::Triple),
-    ) { (catalog, changes), pending, git, feedUnread, (users, plugins, pipelines) ->
+        combine(team.users, pluginsAvailable, pipelinesAvailable, messaging?.list ?: MutableStateFlow(null)) { users, plugins, pipelines, channels -> FeedExtras(users, plugins, pipelines, channels) },
+    ) { (catalog, changes), pending, (git, tasks), feedUnread, extras ->
         val (pins, returned) = shownPins(catalog, changes)
-        AgentFeed.derive(catalog.withSurfaceIntents(pending), git = git, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = users, plugins = plugins, pipelines = pipelines, pins = pins, returned = returned)
+        AgentFeed.derive(
+            catalog.withSurfaceIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = extras.users,
+            plugins = extras.plugins, pipelines = extras.pipelines, pins = pins, returned = returned, messaging = extras.channels,
+        )
     }
         .distinctUntilChanged()
         .scan(null as AgentFeed?) { previous, next -> AgentFeed.reuse(previous, next) }
@@ -1096,6 +1130,7 @@ class AgentSession internal constructor(
         chatStarting.value = false
         // Open documents keep what they hold and say goodbye, briefly: a lost link must not hold the close up.
         withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.withTimeoutOrNull(2_000) { documents.stop() } }
+        messaging?.clearAttachmentDrafts()
         scope.cancel()
         withContext(kotlinx.coroutines.NonCancellable) {
             media?.stop()
@@ -1218,6 +1253,7 @@ class AgentSession internal constructor(
         artifactImagesAvailability.noteHealth(info.artifactImages)
         systemMonitorAvailability.noteHealth(info.systemMonitorSurfaces || info.hostSystemMonitor)
         hostSystemMonitorAvailability.noteHealth(info.hostSystemMonitor)
+        taskDraftsAvailability.noteHealth(info.taskDrafts)
         avatarHash = info.thumbhash?.takeIf { it != known?.thumbhash || known.avatarFile == null }
         if (known != null) {
             val hasNode = bootstrap.config?.get("node") is JsonObject
@@ -1323,6 +1359,7 @@ class AgentSession internal constructor(
                         }
                         snapshot.await()
                         if (event.type == "config.updated") bootstrapConfig = null
+                        if (client.cloud && event.type in TaskLineChanges.REREAD_BY) scope.launch { rereadTaskChanges() }
                         if (event.type == "git.updated") {
                             val id = event.data.string("workspaceId")
                             val state = WorkspaceLineChanges.parse(event.data["git"])
@@ -1352,6 +1389,8 @@ class AgentSession internal constructor(
         feedLibrary.connected().join()
         awaitChatReads()
         artifacts.refresh().join()
+        awaitChatReads()
+        readTaskChanges()
         awaitChatReads()
         val ids = gitWorkspaceIds(feed.value)
         readGit(ids)
@@ -1425,6 +1464,29 @@ class AgentSession internal constructor(
                 readGit(ids)
             }
         }
+    }
+
+    /** Happy Cloud's line counts, every task's in one read; rows never read their own. A failed read keeps what shows. */
+    private suspend fun readTaskChanges() {
+        if (!client.cloud) return
+        taskChangesLock.withLock {
+            try {
+                taskChanges.value = TaskLineChanges.parse(client.decode<JsonObject>("GET", TaskLineChanges.PATH))
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* Counts are optional; never block the home feed. */ }
+        }
+    }
+
+    /** Reads the counts again once for a burst of checkout and repository events. */
+    private suspend fun rereadTaskChanges() {
+        if (!taskChangesQueued.compareAndSet(false, true)) return
+        try {
+            delay(SNAPSHOT_COALESCE)
+        } finally {
+            // Events from here on queue the next read.
+            taskChangesQueued.set(false)
+        }
+        readTaskChanges()
     }
 
     private fun receiveGit(states: Map<String, WorkspaceLineChanges>) {
@@ -1602,6 +1664,7 @@ class AgentSession internal constructor(
         const val ARTIFACT_IMAGES_AVAILABLE = "artifact-images-available"
         const val SYSTEM_MONITOR_AVAILABLE = "system-monitor-available"
         const val HOST_SYSTEM_MONITOR_AVAILABLE = "host-system-monitor-available"
+        const val TASK_DRAFTS_AVAILABLE = "task-drafts-available"
 
         /** Surface events that come together read the snapshot once. */
         const val SNAPSHOT_COALESCE = 300L
@@ -1613,3 +1676,11 @@ class AgentSession internal constructor(
         const val JITTER = 0.5
     }
 }
+
+/** What home's rows take besides the catalog. */
+private data class FeedExtras(
+    val users: Map<String, TeamUser>,
+    val plugins: Boolean,
+    val pipelines: Boolean,
+    val channels: com.slopus.happy.messaging.MessagingList?,
+)

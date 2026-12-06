@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_attachment_limit">Pots adjuntar fins a 10 fitxers.</string>
+    <string name="messaging_attachment_camera_denied">Permet l’accés a la càmera per fer una foto.</string>
+    <string name="messaging_attachment_too_large">Aquest fitxer supera el límit de %1$d MB.</string>
+    <string name="messaging_attachment_opening">S’està obrint…</string>
+    <string name="messaging_attachment_open">Obre</string>
+    <string name="messaging_attachment_share">Comparteix</string>
+    <plurals name="messaging_attachment_pages">
+        <item quantity="one">%1$d pàgina</item>
+        <item quantity="many">%1$d pàgines</item>
+        <item quantity="other">%1$d pàgines</item>
+    </plurals>
+</resources>

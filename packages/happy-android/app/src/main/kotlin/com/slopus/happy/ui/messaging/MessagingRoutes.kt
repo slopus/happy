@@ -1,0 +1,431 @@
+package com.slopus.happy.ui.messaging
+
+import android.content.res.Resources
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
+import androidx.navigation.toRoute
+import com.slopus.happy.AppGraph
+import com.slopus.happy.R
+import com.slopus.happy.agent.AgentSession
+import com.slopus.happy.agent.Permission
+import com.slopus.happy.agent.ServerPermissions
+import com.slopus.happy.agent.TeamUser
+import com.slopus.happy.messaging.Channel
+import com.slopus.happy.messaging.ChannelChange
+import com.slopus.happy.messaging.ChannelFeed
+import com.slopus.happy.messaging.MessagingException
+import com.slopus.happy.messaging.MessagingRefusal
+import com.slopus.happy.messaging.MessagingSource
+import com.slopus.happy.ui.connection.LocalAgentPictures
+import com.slopus.happy.ui.page
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+
+/** One channel or DM of a connection's Happy Messaging. */
+@Serializable data class ChannelRoute(val connectionId: String, val channelId: String)
+
+/** A channel's or DM's details and settings. */
+@Serializable data class ChannelSettingsRoute(val connectionId: String, val channelId: String)
+
+/** People to add to a channel. */
+@Serializable data class ChannelAddPeopleRoute(val connectionId: String, val channelId: String)
+
+@Serializable data class CreateChannelRoute(val connectionId: String)
+
+@Serializable data class NewDirectMessageRoute(val connectionId: String)
+
+@Serializable data class BrowseChannelsRoute(val connectionId: String)
+
+/** Where home's messaging rows go: the stack's own pushes, or the tablet's main panel. */
+@Stable
+class MessagingHomeNavigation(
+    val onOpen: (channelId: String) -> Unit,
+    val onCreate: () -> Unit,
+    val onBrowse: () -> Unit,
+    val onNewDm: () -> Unit,
+)
+
+/** Opens [channelId] of [connectionId], one already on top replaced rather than piled behind. */
+fun NavHostController.openChannel(connectionId: String, channelId: String) {
+    val current = currentBackStackEntry
+    if (current?.destination?.hasRoute<ChannelRoute>() == true) {
+        navigate(ChannelRoute(connectionId, channelId)) { popUpTo(current.destination.id) { inclusive = true } }
+    } else {
+        navigate(ChannelRoute(connectionId, channelId))
+    }
+}
+
+/** [refusal] in the person's words; the server's own sentence as it came. */
+fun Resources.messagingRefusalText(refusal: MessagingRefusal): String = when (refusal) {
+    MessagingRefusal.Offline -> getString(R.string.messaging_error_offline)
+    MessagingRefusal.Forbidden -> getString(R.string.problem_forbidden)
+    MessagingRefusal.NotFound -> getString(R.string.messaging_error_missing)
+    is MessagingRefusal.Conflict -> if (refusal.code?.contains("name") == true) getString(R.string.messaging_channel_name_taken) else refusal.said ?: getString(R.string.messaging_error_failed)
+    is MessagingRefusal.Said -> refusal.text
+    is MessagingRefusal.FileTooLarge -> getString(R.string.messaging_attachment_too_large, refusal.maxBytes / (1024 * 1024))
+    MessagingRefusal.Failed -> getString(R.string.messaging_error_failed)
+}
+
+/** Whether the person may make channels: granted, or a server that gates no such thing. */
+fun ServerPermissions.mayCreateChannels(): Boolean =
+    allows(Permission.MESSAGING_CHANNELS_CREATE) || (known.isNotEmpty() && !knows(Permission.MESSAGING_CHANNELS_CREATE))
+
+/**
+ * Home's messaging row actions for [session], and what the last one that
+ * didn't work said, for home's notice (gone after a few seconds); null
+ * actions where the server has no Happy Messaging.
+ */
+@Composable
+fun rememberMessagingRowActions(session: AgentSession, permissions: ServerPermissions, navigation: MessagingHomeNavigation?): Pair<MessagingRowActions?, String?> {
+    val source = session.messaging
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    var notice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            delay(4_000)
+            notice = null
+        }
+    }
+    val canCreate = permissions.mayCreateChannels()
+    val actions = remember(source, navigation, canCreate) {
+        if (source == null || navigation == null) return@remember null
+        fun run(block: suspend MessagingSource.() -> Unit) {
+            scope.launch {
+                try {
+                    source.block()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: MessagingException) {
+                    notice = resources.messagingRefusalText(e.refusal)
+                }
+            }
+        }
+        MessagingRowActions(
+            onOpen = navigation.onOpen,
+            onCreate = navigation.onCreate,
+            onBrowse = navigation.onBrowse,
+            onNewDm = navigation.onNewDm,
+            onMarkRead = { id -> run { list.value[id]?.let { markRead(id, it.channel.lastSeq) } } },
+            onMarkUnread = { id -> run { markUnread(id) } },
+            onLeave = { id -> run { leave(id) } },
+            onNotify = { id, level -> run { setNotify(id, level) } },
+            canCreate = canCreate,
+        )
+    }
+    return actions to notice
+}
+
+fun NavGraphBuilder.messagingRoutes(graph: AppGraph, nav: NavHostController) {
+    page<ChannelRoute> { entry ->
+        val route = entry.toRoute<ChannelRoute>()
+        MessagingPage(graph, route.connectionId) { session, source ->
+            val settings by graph.settings.settings.collectAsStateWithLifecycle()
+            ChannelPage(session, source, route, nav, settings.userMessageBubbleColor)
+        }
+    }
+    page<ChannelSettingsRoute> { entry ->
+        val route = entry.toRoute<ChannelSettingsRoute>()
+        MessagingPage(graph, route.connectionId) { session, source -> ChannelSettingsPage(session, source, route, nav) }
+    }
+    page<ChannelAddPeopleRoute> { entry ->
+        val route = entry.toRoute<ChannelAddPeopleRoute>()
+        MessagingPage(graph, route.connectionId) { session, source -> AddPeoplePage(session, source, route, nav) }
+    }
+    page<CreateChannelRoute> { entry ->
+        val route = entry.toRoute<CreateChannelRoute>()
+        MessagingPage(graph, route.connectionId) { session, source -> CreatePage(session, source, route.connectionId, nav) }
+    }
+    page<NewDirectMessageRoute> { entry ->
+        val route = entry.toRoute<NewDirectMessageRoute>()
+        MessagingPage(graph, route.connectionId) { session, source -> NewDmPage(session, source, route.connectionId, nav) }
+    }
+    page<BrowseChannelsRoute> { entry ->
+        val route = entry.toRoute<BrowseChannelsRoute>()
+        MessagingPage(graph, route.connectionId) { session, source -> BrowsePage(source, route.connectionId, nav) }
+    }
+}
+
+/** A messaging page of [connectionId], with its pictures; nothing where the connection is gone or has no messaging. */
+@Composable
+private fun MessagingPage(graph: AppGraph, connectionId: String, content: @Composable (AgentSession, MessagingSource) -> Unit) {
+    val session = remember(connectionId) { graph.agentSessions.session(connectionId) } ?: return
+    val source = session.messaging ?: return
+    CompositionLocalProvider(LocalAgentPictures provides session.pictures) { content(session, source) }
+}
+
+/** One write at a time from a page, and what the last refusal said. */
+internal class PageWork(private val scope: CoroutineScope) {
+    var busy by mutableStateOf(false)
+        private set
+    var notice by mutableStateOf<String?>(null)
+
+    fun run(resources: Resources, block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        notice = null
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: MessagingException) {
+                notice = resources.messagingRefusalText(e.refusal)
+            } finally {
+                busy = false
+            }
+        }
+    }
+}
+
+/** The open channel's feed, for as long as its page is on the stack. */
+internal class ChannelHolder(source: MessagingSource, channelId: String) : ViewModel() {
+    val feed: ChannelFeed = source.feed(channelId, viewModelScope)
+    val work = PageWork(viewModelScope)
+}
+
+@Composable
+private fun people(session: AgentSession): Map<String, TeamUser> {
+    val users by session.team.users.collectAsStateWithLifecycle()
+    return users
+}
+
+@Composable
+private fun me(session: AgentSession): String? {
+    val catalog by session.catalog.collectAsStateWithLifecycle()
+    return catalog.userId
+}
+
+@Composable
+private fun ChannelPage(session: AgentSession, source: MessagingSource, route: ChannelRoute, nav: NavHostController, bubbleColor: String?) {
+    val holder = viewModel(key = "channel:${route.channelId}") { ChannelHolder(source, route.channelId) }
+    val view by holder.feed.view.collectAsStateWithLifecycle()
+    val resources = LocalResources.current
+    val feed = holder.feed
+    val work = holder.work
+    val draft = remember(source, route.channelId) { source.attachmentDraft(route.channelId) }
+    val draftFlow = remember(draft) { draft?.items ?: flowOf(emptyList()) }
+    val draftFiles by draftFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val drafts by source.drafts.text.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val onAttachmentError: (Int) -> Unit = { work.notice = resources.getString(it) }
+    val media = remember(source, route.channelId) { source.files?.let { MessagingMediaAccess(it, route.channelId, session.connectionId) } }
+    // Left, archived or removed elsewhere while open: the page goes.
+    val list by source.list.collectAsStateWithLifecycle()
+    val listed = list[route.channelId] != null
+    var wasListed by remember { mutableStateOf(false) }
+    LaunchedEffect(listed) {
+        if (listed) wasListed = true
+        else if (wasListed && nav.currentBackStackEntry?.destination?.hasRoute<ChannelRoute>() == true) nav.popBackStack()
+    }
+    val actions = remember(feed, work, resources) {
+        ChannelScreenActions(
+            onBack = { nav.popBackStack() },
+            onDetails = { nav.navigate(ChannelSettingsRoute(route.connectionId, route.channelId)) },
+            onSend = { text, mentions -> feed.send(text, mentions) },
+            onEdit = { message, text, mentions -> work.run(resources) { feed.edit(message, text, mentions) } },
+            onDelete = { message -> work.run(resources) { feed.delete(message) } },
+            onMarkUnread = { message -> work.run(resources) { feed.markUnread(message) } },
+            onRetry = feed::retry,
+            onDiscard = feed::discard,
+            onLoadOlder = feed::loadOlder,
+            onAtEnd = feed::atEnd,
+            onRetryOpen = feed::retryOpen,
+            onNoticeClosed = { work.notice = null },
+        )
+    }
+    ChannelScreen(
+        view, me(session), people(session), actions, notice = work.notice, bubbleColor = bubbleColor,
+        draftFiles = draftFiles, media = media,
+        draftText = drafts[route.channelId].orEmpty(), onDraftChange = { source.drafts.change(route.channelId, it) },
+        onAddAttachments = draft?.let { queue -> { files -> queue.add(context, emptyList(), staged = files) } },
+        onPasteAttachments = draft?.let { queue -> { uris -> queue.add(context, uris) } },
+        onRemoveAttachment = { draft?.remove(it) }, onRetryAttachment = { draft?.retry(it) },
+        onSendAttached = { text, mentions ->
+            val files = draft?.takeReady()
+            if (files.isNullOrEmpty()) false else {
+                feed.send(text, mentions, files)
+                true
+            }
+        },
+        onAttachmentError = onAttachmentError,
+    )
+}
+
+@Composable
+private fun ChannelSettingsPage(session: AgentSession, source: MessagingSource, route: ChannelSettingsRoute, nav: NavHostController) {
+    val holder = viewModel(key = "channelSettings:${route.channelId}") { ChannelHolder(source, route.channelId) }
+    val view by holder.feed.view.collectAsStateWithLifecycle()
+    val resources = LocalResources.current
+    val work = holder.work
+    val leaveToHome = {
+        // The channel's page goes with its settings.
+        nav.popBackStack()
+        if (nav.currentBackStackEntry?.destination?.hasRoute<ChannelRoute>() == true) nav.popBackStack()
+    }
+    val actions = remember(work, resources, view.channel) {
+        ChannelSettingsActions(
+            onBack = { nav.popBackStack() },
+            onSave = { change -> view.channel?.let { channel -> work.run(resources) { source.update(channel, change) } } },
+            onNotify = { level -> work.run(resources) { source.setNotify(route.channelId, level) } },
+            onAddPeople = { nav.navigate(ChannelAddPeopleRoute(route.connectionId, route.channelId)) },
+            onRemove = { userId -> work.run(resources) { source.removeMember(route.channelId, userId) } },
+            onLeave = { work.run(resources) { source.leave(route.channelId); leaveToHome() } },
+            onArchive = { view.channel?.let { channel -> work.run(resources) { source.update(channel, ChannelChange(archived = true)); leaveToHome() } } },
+            onNoticeClosed = { work.notice = null },
+        )
+    }
+    ChannelSettingsScreen(view, me(session), people(session), work.busy, work.notice, actions)
+}
+
+@Composable
+private fun AddPeoplePage(session: AgentSession, source: MessagingSource, route: ChannelAddPeopleRoute, nav: NavHostController) {
+    val holder = viewModel(key = "channelAdd:${route.channelId}") { ChannelHolder(source, route.channelId) }
+    val view by holder.feed.view.collectAsStateWithLifecycle()
+    val resources = LocalResources.current
+    val me = me(session)
+    val everyone = people(session).values.filter { it.id != me }
+    PeoplePickerScreen(
+        title = androidx.compose.ui.res.stringResource(R.string.messaging_add_people),
+        people = everyone,
+        excluded = view.members.map { it.userId }.toSet(),
+        action = androidx.compose.ui.res.stringResource(R.string.messaging_add),
+        busy = holder.work.busy,
+        notice = holder.work.notice,
+        onNoticeClosed = { holder.work.notice = null },
+        onDone = { ids -> holder.work.run(resources) { source.addMembers(route.channelId, ids); nav.popBackStack() } },
+        onBack = { nav.popBackStack() },
+    )
+}
+
+internal class WorkHolder : ViewModel() {
+    val work = PageWork(viewModelScope)
+}
+
+@Composable
+private fun CreatePage(session: AgentSession, source: MessagingSource, connectionId: String, nav: NavHostController) {
+    val holder = viewModel { WorkHolder() }
+    val resources = LocalResources.current
+    val me = me(session)
+    // One create per page: a retry after a lost answer makes no second channel.
+    val mutationId = remember { com.slopus.happy.agent.AgentClient.newId() }
+    CreateChannelScreen(
+        people = people(session).values.filter { it.id != me },
+        busy = holder.work.busy,
+        notice = holder.work.notice,
+        onNoticeClosed = { holder.work.notice = null },
+        onCreate = { name, topic, visibility, ids ->
+            holder.work.run(resources) {
+                val made = source.create(name, topic, visibility, ids, mutationId)
+                nav.popBackStack()
+                nav.openChannel(connectionId, made.id)
+            }
+        },
+        onBack = { nav.popBackStack() },
+    )
+}
+
+@Composable
+private fun NewDmPage(session: AgentSession, source: MessagingSource, connectionId: String, nav: NavHostController) {
+    val holder = viewModel { WorkHolder() }
+    val resources = LocalResources.current
+    val me = me(session)
+    PeoplePickerScreen(
+        title = androidx.compose.ui.res.stringResource(R.string.messaging_new_dm),
+        people = people(session).values.filter { it.id != me },
+        max = MAX_DM_OTHERS,
+        action = androidx.compose.ui.res.stringResource(R.string.messaging_start),
+        busy = holder.work.busy,
+        notice = holder.work.notice,
+        onNoticeClosed = { holder.work.notice = null },
+        onDone = { ids ->
+            holder.work.run(resources) {
+                val dm = source.openDm(ids)
+                nav.popBackStack()
+                nav.openChannel(connectionId, dm.id)
+            }
+        },
+        onBack = { nav.popBackStack() },
+    )
+}
+
+/** Browse's list, read when the page opens and on Retry. */
+internal class BrowseHolder(private val source: MessagingSource) : ViewModel() {
+    private val mutable = MutableStateFlow<BrowseState>(BrowseState.Loading)
+    val state: StateFlow<BrowseState> = mutable.asStateFlow()
+    var joining by mutableStateOf<String?>(null)
+    var notice by mutableStateOf<String?>(null)
+
+    init { load() }
+
+    fun load() {
+        mutable.value = BrowseState.Loading
+        viewModelScope.launch {
+            mutable.value = try { BrowseState.Loaded(source.browse()) } catch (e: CancellationException) { throw e } catch (_: Exception) { BrowseState.Failed }
+        }
+    }
+
+    fun join(channel: Channel, resources: Resources, then: (Channel) -> Unit) {
+        if (joining != null) return
+        joining = channel.id
+        viewModelScope.launch {
+            try {
+                source.join(channel.id)
+                then(channel)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: MessagingException) {
+                notice = resources.messagingRefusalText(e.refusal)
+            } finally {
+                joining = null
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowsePage(source: MessagingSource, connectionId: String, nav: NavHostController) {
+    val holder = viewModel { BrowseHolder(source) }
+    val state by holder.state.collectAsStateWithLifecycle()
+    val resources = LocalResources.current
+    BrowseChannelsScreen(
+        state = state,
+        joining = holder.joining,
+        notice = holder.notice,
+        onNoticeClosed = { holder.notice = null },
+        onJoin = { channel ->
+            holder.join(channel, resources) { joined ->
+                nav.popBackStack()
+                nav.openChannel(connectionId, joined.id)
+            }
+        },
+        onRetry = holder::load,
+        onBack = { nav.popBackStack() },
+    )
+}
+
+/** A DM's others: nine people in all, the reader one of them. */
+const val MAX_DM_OTHERS = 8

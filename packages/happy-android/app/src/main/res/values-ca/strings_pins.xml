@@ -25,4 +25,6 @@
     <string name="pins_group_actions">Accions del grup</string>
     <string name="pins_collapsed">Plegat</string>
     <string name="pins_expanded">Desplegat</string>
+    <string name="pins_draft">Esborrany</string>
+    <string name="pins_discard_draft">Descarta l\'esborrany</string>
 </resources>

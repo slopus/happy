@@ -200,8 +200,15 @@ public final class AgentClient: Sendable {
     /// this phone; the same `id` again answers the same task. Unnamed, it is
     /// "New Task" until its first message names it, as desktop's blank
     /// name does. Its conversation's ID, as the computer gives it.
-    public func createTask(_ identity: Identity, mutationId: String, name: String? = nil) async throws -> String {
-        let answer = try await decode(JSONValue.self, "POST", "/v0/tasks", json: creation(identity, mutationId: mutationId, name: name))
+    /// `draft` makes it private to the person and leaves its agent unstarted
+    /// until its first message (`capabilities.taskDrafts`).
+    public func createTask(_ identity: Identity, mutationId: String, name: String? = nil, draft: Bool = false) async throws -> String {
+        var body = creation(identity, mutationId: mutationId, name: name)
+        if draft, case .object(var fields) = body {
+            fields["draft"] = .bool(true)
+            body = .object(fields)
+        }
+        let answer = try await decode(JSONValue.self, "POST", "/v0/tasks", json: body)
         guard let agentId = answer["task"]?["agent"]?["id"]?.stringValue else { throw AgentClientError.invalidResponse }
         return agentId
     }
@@ -426,6 +433,12 @@ public final class AgentClient: Sendable {
     /// rolling token windows Settings › Usage reads (`UsageOverview`).
     public func usageResponse() async throws -> JSONValue {
         try await decode(JSONValue.self, "GET", "/v0/usage")
+    }
+
+    /// Whether the server makes draft tasks (`capabilities.taskDrafts`):
+    /// new work is then a draft task from the moment it opens.
+    public func servesTaskDrafts() async -> Bool {
+        (try? await served())?["capabilities"]?["taskDrafts"]?.boolValue == true
     }
 
     /// Whether the server keeps a daily history (`capabilities.dailyUsage`).
