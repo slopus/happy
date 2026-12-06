@@ -124,7 +124,9 @@ final class AccountSettingsViewController: SettingsPageViewController {
         }
     }
 
-    nonisolated private static func systemPermission() async -> PushPermission {
+    /// The notification permission as iOS has it now; a server's push
+    /// settings (`CloudPushSettingsViewController`) read it too.
+    nonisolated static func systemPermission() async -> PushPermission {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         switch settings.authorizationStatus {
         case .denied: return PushPermission(system: .denied)

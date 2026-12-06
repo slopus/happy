@@ -96,6 +96,27 @@ public extension AgentClient {
         catch AgentClientError.status(404, _, _) {}
         catch AgentClientError.status(let status, _, _) { throw CloudPushError(status: status) }
     }
+
+    /// Whether the server notifies the signed-in member at all (`GET
+    /// /v0/cloud/push/settings`), on every phone they registered; on
+    /// until they turn it off.
+    func cloudPushSettings() async throws -> CloudPushSettings {
+        try await decode(CloudPushSettings.self, "GET", "/v0/cloud/push/settings")
+    }
+
+    /// Saves `settings` (`PUT /v0/cloud/push/settings`); answers what the
+    /// server kept.
+    func saveCloudPushSettings(_ settings: CloudPushSettings) async throws -> CloudPushSettings {
+        try await decode(CloudPushSettings.self, "PUT", "/v0/cloud/push/settings", json: .object(["enabled": .bool(settings.enabled)]))
+    }
+}
+
+/// The member's push settings on a server: one switch for all of its
+/// notifications.
+public struct CloudPushSettings: Codable, Equatable, Sendable {
+    public var enabled: Bool
+
+    public init(enabled: Bool) { self.enabled = enabled }
 }
 
 /// This install's ids for cloud push, each a random lowercase UUID made

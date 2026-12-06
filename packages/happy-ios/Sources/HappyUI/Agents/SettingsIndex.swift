@@ -58,6 +58,9 @@ enum SettingsIndex {
     static var agentVoice: Entry { Entry(id: "agent-voice", title: Strings.AgentVoice.title, glyph: "mic-outline", tile: .orange) }
     static var supportUs: Entry { Entry(id: "support-us", title: Strings.SupportUs.title, glyph: "heart-outline", tile: .red) }
     static var dataStorage: Entry { Entry(id: "data-storage", title: Strings.DataStorage.title, glyph: "server-outline", tile: .green) }
+    /// A server's push settings, where it keeps phones to notify
+    /// (`CloudPushSettingsViewController`): always on Happy Cloud.
+    static var notifications: Entry { Entry(id: "notifications", title: Strings.CloudPush.title, glyph: "notifications-outline", tile: .red) }
     /// Privacy, a page of its own: this phone's Analytics switch.
     static var privacySettings: Entry { Entry(id: "privacy-settings", title: Strings.SettingsAccount.privacy, glyph: "lock-closed-outline", tile: .blue) }
     /// This phone's own Analytics switch, on every kind of account's Privacy page.
@@ -86,7 +89,9 @@ enum SettingsIndex {
     static func computer(isCloud: Bool, computeAvailable: Bool = false) -> [Entry] {
         guard isCloud else { return computer }
         return computer.filter { $0.id != hideProjects.id }.flatMap { entry in
-            entry.id == usage.id ? (computeAvailable ? [computes] : []) + [secrets, entry] : entry.id == privacySettings.id ? [members, teams, entry] : [entry]
+            entry.id == usage.id ? (computeAvailable ? [computes] : []) + [secrets, entry]
+                : entry.id == privacySettings.id ? [members, teams, entry]
+                : entry.id == dataStorage.id ? [entry, notifications] : [entry]
         }
     }
 
