@@ -172,7 +172,7 @@ Preserve credential and push compatibility on upgrades.
    itself under `LocalSidebarHome`, which gives it the sidebar's chrome: the
    bar holds the account and its name alone, agent home's search is a 36
    field at the top of the list with Cancel while open, and the foot has a
-   48 settings circle and a 48 "New task" / "New session" pill
+   48 settings circle and a 48 "New thread" / "New session" pill
    (`SidebarFootBar`; settings alone with nothing to start). The sidebar
    never pushes: home opens through a `MainPanelOpener`, and the sidebar's
    (`MainPanel.opener`) makes what it opens the main panel's new root at
@@ -3302,6 +3302,44 @@ drag. `AgentPhoneDrawerTest` swipes it open over a screen pushed on home.
 The
 tablet's sidebar is home as before, its places card in the drawer's
 order. Happy CLI accounts have no drawer.
+
+### Pinned tasks and Recent
+
+A Happy Cloud server's pins (happy-cluster docs/pinned-tasks.md), private to
+the person; desktop and iOS have the same. `agent/TaskPins.kt` is the state and
+the changes, `ui/connection/PinGroups.kt` the titles, menus, picker and editor;
+words are `strings_pins.xml` in every locale.
+
+- **Home:** places, bots, then each pin group as its own card under a title
+  (icon, name, ⋯, chevron) in the server's order, then "Recent" over the
+  joined tasks in no group, then projects. Recent is ordered by
+  `max(agent.lastActivityAt, membership.returnedAt)`, newest first, then task
+  ID, so an unpinned task comes back on top. A bootstrap without `taskPins`
+  (a Happy Agent, an older server) keeps the list's `orderKey` order, no
+  titles, and no Pin. The compose action reads "New thread" either way.
+- **State:** `AgentCatalog.taskPins` is the server's whole state, the highest
+  `revision` seen, from the bootstrap (gaps read it again), each change's
+  answer and `task_pins.updated`; `task.membership.updated` brings a
+  membership's `returnedAt`. A change made here (`AgentSession.changePins`,
+  a `PinChange`) shows at once over that state with the `returnedAt` it
+  gives, goes out in order with its `mutationId`, and is tried again with
+  the same body until answered; a refusal drops it and says why in home's
+  notice. Pending changes live in memory only. New groups' IDs are made
+  here (`newGroup.id` always sent).
+- **Actions:** a held task row's preview has iOS's menu under the card
+  (`ChatPreviewOverlay(menu)`): Pin while in Recent, which opens the group
+  sheet (the groups, then New group…; a pick goes last in the group); in a
+  group Move up, Move down, Move to group… and Unpin. A title's tap folds or
+  unfolds the group (`PATCH collapsed`, so every device follows); its ⋯ or a
+  hold offers Edit group… (name, a glyph, None, or a photo from the photo
+  picker, sent as a square JPEG with `PUT …/image`), Remove image, Move up,
+  Move down and Delete group (confirmed; its tasks go back to Recent). No
+  drag to reorder yet.
+- **Glyphs:** a wire glyph is a bare Ionicons name, `ionicons:` or
+  `octicons:` and a name; it is drawn from the bundled Ionicons and Octicons
+  fonts by name (`ui/components/GlyphNames.kt`, generated from the fonts'
+  own tables), so it is the glyph desktop draws; anything unknown is
+  `folder-outline`.
 
 ### Plugins
 

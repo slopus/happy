@@ -142,6 +142,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import com.slopus.happy.agent.PinChange
 
 /** Everything an agent connection's home asks of the app. */
 @Immutable
@@ -186,6 +187,8 @@ class AgentHomeActions(
     val cloudSettingsAvailable: Boolean = false,
     /** Opens a team member's profile; null where there are none (any server but Happy Cloud's), and search finds no people. */
     val onOpenPerson: ((userId: String) -> Unit)? = null,
+    /** Changes the person's pins ([com.slopus.happy.agent.AgentSession.changePins]); null offers no Pin. */
+    val onPinChange: ((PinChange) -> Unit)? = null,
 )
 
 /** A Material icon button around one of the app's glyphs, at Material's 24. */
@@ -340,7 +343,7 @@ fun AgentHomeScreen(
                 AgentFeedRow.Plugins -> plugins
                 AgentFeedRow.Pipelines -> pipelines
                 is AgentFeedRow.Feed -> feedTitle
-                is AgentFeedRow.Section -> null
+                is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader, AgentFeedRow.RecentHeading -> null
             }
         }
         // Only the answer to what is typed now joins in; an earlier query's would bring in what no longer answers.
@@ -361,6 +364,8 @@ fun AgentHomeScreen(
         else -> HomePhase.List
     }
     val chatPreview = remember { ChatPreview() }
+    // Pinning, where the server keeps pins and the person may start work.
+    val pins = rememberPinControls(feed, actions.onPinChange.takeIf { actions.canCompose })
     val previewBlur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     Box(Modifier.fillMaxSize()) {
         GlassBarLayout(
@@ -439,6 +444,7 @@ fun AgentHomeScreen(
                             onOpenPipelines = actions.onOpenPipelines,
                             onOpenSurface = actions.onOpenSurface,
                             onHold = preview?.let { { row, source -> chatPreview.open(row, source) } },
+                            pins = pins,
                             // The list starts under the glass bar and scrolls on beneath it.
                             contentPadding = PaddingValues(top = top),
                             // The notice is the list's first row (iOS ba0d7da0e): it comes and goes as a row does, the rows it
@@ -546,7 +552,8 @@ fun AgentHomeScreen(
             }
         }
         // Over the bar too: the whole screen blurs under a held row's preview.
-        if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, preview)
+        if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, menu = { row -> pins?.taskActions(row).orEmpty() }, content = preview)
+        pins?.Dialogs()
     }
 }
 
@@ -952,6 +959,7 @@ private fun SignedInAgentHome(
             providerAccountsAvailable = providerSignIn && !session.client.cloud,
             cloudSettingsAvailable = session.client.cloud,
             onOpenPerson = onOpenPerson.takeIf { session.client.cloud },
+            onPinChange = session::changePins,
         )
     }
     CompositionLocalProvider(LocalAgentPictures provides session.pictures) {

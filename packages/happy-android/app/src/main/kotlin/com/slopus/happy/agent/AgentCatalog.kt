@@ -45,7 +45,31 @@ data class AgentCatalog(
     val loaded: Boolean = false,
     /** Whether this daemon's bootstrap provides the person's user settings. */
     val userSettingsSupported: Boolean = false,
+    /**
+     * The person's pinned tasks as the server last said (happy-cluster
+     * docs/pinned-tasks.md), the highest `revision` seen; null where the
+     * bootstrap carries none (a server without pins, a Happy Agent).
+     */
+    val taskPins: JsonObject? = null,
 ) {
+    /** [taskPins] read; null where the server has no pins. */
+    fun pins(): TaskPins? = TaskPins.of(taskPins)
+
+    /** The server's whole pin state, kept when its `revision` is above the one here. */
+    fun withTaskPins(value: JsonElement?): AgentCatalog {
+        val pins = value as? JsonObject ?: return this
+        if (TaskPins.of(pins) == null || TaskPins.revisionOf(pins) <= TaskPins.revisionOf(taskPins)) return this
+        return copy(taskPins = pins)
+    }
+
+    /** Tasks an unpin or a group's deletion made here put back in Recent: their memberships' `returnedAt`, until the server's own comes. */
+    fun withReturned(returned: Map<String, Long>): AgentCatalog {
+        if (returned.isEmpty()) return this
+        val next = memberships.toMutableMap()
+        for ((taskId, at) in returned) next[taskId]?.let { next[taskId] = JsonObject(it + ("returnedAt" to JsonPrimitive(at))) }
+        return copy(memberships = next)
+    }
+
     /** A change to one setting made here: what it sets, its `mutationId`, and when the person made it. */
     @Serializable
     data class PendingSetting(val value: JsonElement, val mutationId: String, val updatedAt: Long)
@@ -149,6 +173,8 @@ data class AgentCatalog(
             cursor = bootstrap.cursor?.takeIf { it.isNotEmpty() } ?: cursor,
             loaded = true,
             userSettingsSupported = bootstrap.userSettings != null,
+            // Only a higher revision replaces what an answer or event already brought.
+            taskPins = bootstrap.taskPins?.let { read -> if (TaskPins.revisionOf(taskPins) > TaskPins.revisionOf(read)) taskPins else read },
         )
     }
 
@@ -269,7 +295,7 @@ data class AgentCatalog(
             "bot.updated" -> moved.updated("bot", data.string("botId"), data)
             "task.updated" -> moved.updated("task", data.string("taskId"), data)
             "agent.updated" -> moved.updated("agent", data.string("agentId"), data)
-            "task.joined", "task.reordered" -> {
+            "task.joined", "task.reordered", "task.membership.updated" -> {
                 val membership = data["membership"] as? JsonObject
                 val taskId = membership?.string("taskId")
                 if (membership == null || taskId == null) {
@@ -282,6 +308,8 @@ data class AgentCatalog(
                 val taskId = (data["membership"] as? JsonObject)?.string("taskId")
                 Applied(if (taskId == null) moved else moved.copy(memberships = memberships - taskId))
             }
+            // The whole state each time; the highest revision wins (pinned-tasks.md, "Events").
+            "task_pins.updated" -> Applied(moved.withTaskPins(data["taskPins"]))
             // Standalone, the whole profile comes; a team's is only who changed ([withProfile] when read).
             "profile.updated" -> Applied((data["profile"] as? JsonObject)?.let(moved::withProfile) ?: moved)
             // A whole setting, not a version-chained diff: the greater version wins.

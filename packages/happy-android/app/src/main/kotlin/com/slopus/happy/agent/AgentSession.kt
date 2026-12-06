@@ -476,13 +476,23 @@ class AgentSession internal constructor(
         keep = { value -> withContext(Dispatchers.IO) { keepResource(TeamDirectory.RESOURCE, value) } },
     )
 
+    /** A change to the pins made here, when it was made, and the tasks it put back in Recent then. */
+    private class PendingPin(val change: PinChange, val at: Long, val returned: Map<String, Long>)
+
+    /** Pin changes made here and not yet answered, in the order they were made: shown over the server's state. */
+    private val pinChanges = MutableStateFlow<List<PendingPin>>(emptyList())
+
+    /** Sends pin changes one at a time, in order. */
+    private val pinLock = Mutex()
+
     /** Home's rows, derived off the main thread; equal rows keep their instances. */
     val feed: StateFlow<AgentFeed> = combine(
-        catalogState, intents.pending, gitSnapshots,
+        combine(catalogState, pinChanges, ::Pair), intents.pending, gitSnapshots,
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
         combine(team.users, pluginsAvailable, pipelinesAvailable, ::Triple),
-    ) { catalog, pending, git, feedUnread, (users, plugins, pipelines) ->
-        AgentFeed.derive(catalog.withSurfaceIntents(pending), git = git, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = users, plugins = plugins, pipelines = pipelines)
+    ) { (catalog, changes), pending, git, feedUnread, (users, plugins, pipelines) ->
+        val (pins, returned) = shownPins(catalog, changes)
+        AgentFeed.derive(catalog.withSurfaceIntents(pending), git = git, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = users, plugins = plugins, pipelines = pipelines, pins = pins, returned = returned)
     }
         .distinctUntilChanged()
         .scan(null as AgentFeed?) { previous, next -> AgentFeed.reuse(previous, next) }
@@ -675,6 +685,73 @@ class AgentSession internal constructor(
     /** Names a task or bot (`kind`): the row wears it at once. */
     suspend fun rename(kind: String, id: String, title: String): Intent =
         intents.enqueue(Intent.RENAME, id, buildJsonObject { put("kind", kind); put("title", title) })
+
+    /** The server's pins with [changes] over them, and the `returnedAt` they gave; null where the server has no pins. */
+    private fun shownPins(catalog: AgentCatalog, changes: List<PendingPin>): Pair<TaskPins?, Map<String, Long>> {
+        var pins = catalog.pins() ?: return null to emptyMap()
+        val returned = HashMap<String, Long>()
+        for (pending in changes) {
+            returned += pending.returned
+            pins = pending.change.apply(pins, pending.at)
+        }
+        return pins to returned
+    }
+
+    /**
+     * Changes the person's pins (happy-cluster docs/pinned-tasks.md): shown
+     * at once, then sent in order and retried with the same body and
+     * `mutationId` until the server answers; its answer (the higher
+     * revision) then shows. A refusal drops the change and says why in
+     * home's notice. Nothing happens where the server has no pins.
+     */
+    fun changePins(change: PinChange) {
+        val catalog = catalogState.value
+        val (pins, _) = shownPins(catalog, pinChanges.value)
+        pins ?: return
+        val at = System.currentTimeMillis()
+        val pending = PendingPin(change, at, change.returned(pins, at))
+        pinChanges.update { it + pending }
+        scope.launch { pinLock.withLock { deliverPin(pending) } }
+    }
+
+    private suspend fun deliverPin(pending: PendingPin) {
+        var attempt = 0
+        try {
+            while (true) {
+                phase.first { it == SyncPhase.Verified }
+                try {
+                    val (method, path, body) = pending.change.request()
+                    val image = pending.change as? PinChange.Image
+                    val response = if (image != null) client.sendBytes(method, path, image.bytes, mapOf("Content-Type" to image.mime))
+                        else client.send(method, path, body)
+                    val answer = AgentClient.json.parseToJsonElement(response.text) as? JsonObject
+                    catalogLock.withLock { catalogState.update { it.withTaskPins(answer?.get("taskPins")).withReturned(pending.returned) } }
+                    return
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: AgentApiException) {
+                    if (e.status in 400..499 && e.status != 408 && e.status != 429) {
+                        notice(if (Permission.refused(e.status, e.code, e.message)) IntentRefusal.FORBIDDEN else e.message.orEmpty())
+                        return
+                    }
+                } catch (_: Exception) {
+                    // Not heard: tried again once the link is back.
+                }
+                delay(settingsBackoff(attempt++))
+            }
+        } finally {
+            pinChanges.update { list -> list.filterNot { it === pending } }
+        }
+    }
+
+    /** The computer's refusal of something done here, in home's notice for a few seconds. */
+    private fun notice(reason: String) {
+        scope.launch {
+            noticeState.value = reason
+            delay(NOTICE_MILLIS)
+            if (noticeState.value == reason) noticeState.value = null
+        }
+    }
 
     /**
      * Leaves a Surface (iOS's `leave(surfaceId:)`): its row goes from home
