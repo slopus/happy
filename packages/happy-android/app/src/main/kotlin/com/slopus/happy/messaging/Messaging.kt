@@ -65,6 +65,7 @@ data class Channel(
     val lastMessageAt: Long? = null,
     val memberCount: Int = 0,
     val version: String? = null,
+    val isDefault: Boolean = false,
 ) {
     val isDm: Boolean get() = kind == ChannelKind.Dm
     val isPrivate: Boolean get() = visibility == ChannelVisibility.Private
@@ -94,6 +95,7 @@ data class Channel(
                 lastMessageAt = o["lastMessageAt"].long,
                 memberCount = (o["memberCount"].long ?: 0).toInt(),
                 version = versionOf(o["version"]),
+                isDefault = o["isDefault"].bool ?: false,
             )
         }
     }

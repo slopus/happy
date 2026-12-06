@@ -35,8 +35,11 @@ data class MessagingList(
 ) {
     operator fun get(channelId: String): JoinedChannel? = channels.firstOrNull { it.id == channelId }
 
-    /** Channels by name, as people sort them. */
-    val named: List<JoinedChannel> get() = channels.filter { !it.channel.isDm }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.channel.name.orEmpty() })
+    /** Default channel first, then channels by name. */
+    val named: List<JoinedChannel> get() = channels.filter { !it.channel.isDm }.sortedWith(
+        compareByDescending<JoinedChannel> { it.channel.isDefault }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.channel.name.orEmpty() },
+    )
 
     /** DMs, the newest conversation first. */
     val dms: List<JoinedChannel> get() = channels.filter { it.channel.isDm }.sortedByDescending { it.channel.lastMessageAt ?: it.channel.createdAt }
@@ -299,6 +302,7 @@ class MessagingSource(
                 put("lastSeq", c.lastSeq)
                 c.lastMessageAt?.let { put("lastMessageAt", it) }
                 put("memberCount", c.memberCount)
+                put("isDefault", c.isDefault)
                 c.version?.let { put("version", it) }
             })
             put("membership", buildJsonObject {

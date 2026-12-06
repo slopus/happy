@@ -107,6 +107,27 @@ class MessagingLayoutTest {
     }
 
     @Test
+    fun defaultChannelComesFirstAfterReadingTheCache() {
+        val channel = com.slopus.happy.messaging.Channel.parse(buildJsonObject {
+            put("id", "c-humans")
+            put("name", "humans")
+            put("kind", "channel")
+            put("visibility", "public")
+            put("isDefault", true)
+        })!!
+        val legacy = com.slopus.happy.messaging.Channel.parse(buildJsonObject {
+            put("id", "c-aardvark")
+            put("name", "aardvark")
+        })!!
+        assertTrue(channel.isDefault)
+        assertEquals(false, legacy.isDefault)
+        val fixture = MessagingFixtures.list.channels.first { !it.channel.isDm }
+        val list = MessagingFixtures.list.let { it.copy(channels = it.channels + fixture.copy(channel = legacy) + fixture.copy(channel = channel)) }
+        val cached = com.slopus.happy.messaging.MessagingSource.fromJson(com.slopus.happy.messaging.MessagingSource.toJson(list))!!
+        assertEquals(listOf("humans", "aardvark", "design", "general", "random", "releases"), feed(cached).rows.filterIsInstance<AgentFeedRow.Channel>().map { it.name })
+    }
+
+    @Test
     fun anUnreadCountNeverChangesARowsHeight() {
         showHome()
         for (key in listOf("channel-c-general", "channel-c-design", "channel-c-random", "channel-c-releases", "dm-d-grace", "add-channels")) {
