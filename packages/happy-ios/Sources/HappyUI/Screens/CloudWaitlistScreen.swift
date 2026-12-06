@@ -13,11 +13,17 @@ import UIKit
 /// it the address he will write to, in bold, where it is known.
 ///
 /// Reserving is Create your server's own `POST /v1/servers`: while Happy
-/// Cloud's waitlist is on, the server starts waitlisted. The button then
-/// greys out as On the waitlist, the field shows the handle reserved,
-/// read-only, and nothing else moves. The server is asked (`admission`)
-/// every 15 seconds while the screen is up, and at once when the app comes
-/// back; let in, Connecting takes this screen's place and signs in as Join
+/// Cloud's waitlist is on, the server starts waitlisted. The screen stays
+/// and says so: the title that the handle is secured, his note that he
+/// holds it and will write to the address (in bold, in the note now, the
+/// line under the actions gone), the field read-only with a green check
+/// at its end and nothing under it (its line's room kept). In the action's
+/// place, a line over Pair my computer, which opens Start's own (install
+/// desktop): someone waiting for Happy Cloud can pair their computer
+/// meanwhile, and Back from there comes back here, signed in. The server
+/// is asked (`admission`) every 15 seconds while the screen is up (not
+/// while install desktop covers it), and at once when the app comes back;
+/// let in, Connecting takes this screen's place and signs in as Join
 /// does, into onboarding. An account whose one server is waitlisted signs
 /// in to this screen as joined (`reserved`). A reserve that didn't go
 /// through says so over the top, the API's own words where it has them
@@ -44,6 +50,10 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private let discordButton = CloudWaitlistLogo.button(.discord, label: Strings.CloudWaitlist.discordLabel)
     let field = CloudField(prefix: "@", placeholder: Strings.CloudConnect.namePlaceholder)
     private let status = StyledLabel(style: TextStyles.cloudWaitlistStatus, color: Palette.startTextSecondary, lines: 1, alignment: .center)
+    /// At the field's end once joined: the handle secured.
+    private let secured = UIImageView(image: UIImage(systemName: "checkmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22)))
+    /// Over Pair my computer once joined.
+    private let local = StyledLabel(style: TextStyles.cloudWaitlistNote, color: Palette.startTextSecondary, alignment: .center)
     private var check: Check?
     private var checking: Task<Void, Never>?
     private var polling: Task<Void, Never>?
@@ -72,6 +82,10 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private static let logoSide: CGFloat = 40
     private static let signatureHeight: CGFloat = 40
     private static let statusGap: CGFloat = 8
+    /// Between the status line's room and the line over Pair my computer.
+    private static let localGap: CGFloat = 24
+    /// The check's room at the field's end: its 22 and a little either side.
+    private static let securedSide: CGFloat = 26
     private static var statusLine: CGFloat { TextStyles.cloudWaitlistStatus.lineHeight ?? 18 }
 
     override func viewDidLoad() {
@@ -96,20 +110,29 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         field.text.returnKeyType = .done
         field.text.delegate = self
         field.text.addTarget(self, action: #selector(edited), for: .editingChanged)
+        secured.frame = CGRect(x: 0, y: 0, width: Self.securedSide, height: Self.securedSide)
+        secured.contentMode = .center
+        secured.tintColor = UIColor(Palette.cloudWaitlistGood)
+        secured.accessibilityIdentifier = "cloud-waitlist-secured"
+        field.text.rightView = secured
         status.accessibilityIdentifier = "cloud-waitlist-status"
-        for subview in [picture, signature, xButton, discordButton, field, status] as [UIView] { content.addSubview(subview) }
+        local.string = Strings.CloudWaitlist.local
+        local.accessibilityIdentifier = "cloud-waitlist-local"
+        for subview in [picture, signature, xButton, discordButton, field, status, local] as [UIView] { content.addSubview(subview) }
         primary.accessibilityIdentifier = "cloud-waitlist-join"
-        primary.action = { [weak self] in await self?.reserve() }
+        primary.action = { [weak self] in
+            guard let self else { return }
+            if reserved == nil { await reserve() } else { pairComputer() }
+        }
         footnote?.accessibilityIdentifier = "cloud-waitlist-contact"
         NotificationCenter.default.addObserver(self, selector: #selector(foregrounded), name: UIApplication.willEnterForegroundNotification, object: nil)
-        showEmail()
         say()
         if email == nil, availability == nil {
             Task { [weak self, account] in
                 let email = try? await account.me().email
                 guard let self, let email else { return }
                 self.email = email
-                showEmail()
+                showWords()
             }
         }
     }
@@ -175,15 +198,16 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         return false
     }
 
-    /// The status, the button and the field for where things stand.
+    /// The status, the button, the field and the words for where things
+    /// stand.
     private func say() {
         let joined = reserved != nil
         let name = reserved?.name ?? handle
         let at = HappyCloud.handle(name)
         let (text, color): (String, ColorToken) = switch (joined, check) {
-        case (true, _): (Strings.CloudWaitlist.reserved(at), Palette.cloudWaitlistGood)
-        // Nothing yet: its room kept, nothing said.
-        case _ where name.isEmpty, (_, .typing?): ("", Palette.startTextSecondary)
+        // Nothing yet, or joined (the field's check says it): its room
+        // kept, nothing said.
+        case (true, _), _ where name.isEmpty, (_, .typing?): ("", Palette.startTextSecondary)
         case _ where !Self.isValid(name): (Strings.CloudWaitlist.rules, Palette.cloudWaitlistBad)
         case (_, .failed?): (Strings.CloudWaitlist.checkFailed(at), Palette.cloudWaitlistBad)
         case (_, .answered(.available)?): (Strings.CloudWaitlist.available(at), Palette.cloudWaitlistGood)
@@ -196,20 +220,22 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         status.color = color
         if let reserved, field.text.text != reserved.name { field.text.text = reserved.name }
         field.text.isEnabled = !joined && !primary.isLoading
-        primary.title = joined ? Strings.CloudWaitlist.joined : Strings.CloudWaitlist.join
-        primary.isEnabled = !joined && check == .answered(.available) && Self.isValid(name)
-        relayout()
+        field.text.rightViewMode = joined ? .always : .never
+        local.isHidden = !joined
+        primary.title = joined ? Strings.CloudWaitlist.pair : Strings.CloudWaitlist.join
+        primary.isEnabled = joined || check == .answered(.available) && Self.isValid(name)
+        showWords()
     }
 
-    private func showEmail() {
-        guard let footnote else { return }
+    /// The title, his note and the line under the actions: the address in
+    /// bold under the actions until the handle is reserved, then in the
+    /// note, which says the handle is held.
+    private func showWords() {
         // Kept on one line: no break at its @ or dots.
-        guard let email = email?.trimmingCharacters(in: .whitespaces), !email.isEmpty else {
-            footnote.string = ""
-            return relayout()
-        }
-        let address = email.replacingOccurrences(of: ".", with: "\u{2060}.\u{2060}").replacingOccurrences(of: "@", with: "\u{2060}@\u{2060}")
-        footnote.decoration = { text in
+        let address = email.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
+            .map { $0.replacingOccurrences(of: ".", with: "\u{2060}.\u{2060}").replacingOccurrences(of: "@", with: "\u{2060}@\u{2060}") }
+        let bold: (NSMutableAttributedString) -> Void = { text in
+            guard let address else { return }
             let range = (text.string as NSString).range(of: address)
             guard range.location != NSNotFound else { return }
             text.enumerateAttribute(.font, in: range) { value, part, _ in
@@ -217,7 +243,19 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
                 text.addAttribute(.font, value: Fonts.ui(.semiBold, size: font.pointSize), range: part)
             }
         }
-        footnote.string = Strings.CloudWaitlist.contact(address)
+        if let reserved {
+            let at = HappyCloud.handle(reserved.name)
+            titleLabel.string = Strings.CloudWaitlist.joinedTitle(at)
+            bodyLabel.decoration = { text in
+                StartGalleryView.noOrphan(text)
+                bold(text)
+            }
+            bodyLabel.string = address.map { Strings.CloudWaitlist.joinedBody(at, email: $0) } ?? Strings.CloudWaitlist.joinedBodyWithoutEmail(at)
+            footnote?.string = ""
+        } else if let footnote {
+            footnote.decoration = bold
+            footnote.string = address.map(Strings.CloudWaitlist.contact) ?? ""
+        }
         relayout()
     }
 
@@ -246,7 +284,15 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         field.text.resignFirstResponder()
         say()
         startPolling()
-        await askAgain()
+        // Not in the action: Pair my computer is the button now, and
+        // doesn't spin while the server answers.
+        Task { [weak self] in await self?.askAgain() }
+    }
+
+    /// Joined, the primary button's action: Start's Pair my computer,
+    /// over this screen, whose Back comes back here, still signed in.
+    private func pairComputer() {
+        navigationController?.pushViewController(InstallDesktopViewController(context: context), animated: true)
     }
 
     /// Why a reserve didn't go through: the API's own words where it has
@@ -272,7 +318,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
 
     @objc private func foregrounded() {
         guard navigationController?.topViewController === self, viewIfLoaded?.window != nil else { return }
-        Task { await askAgain() }
+        Task { [weak self] in await self?.askAgain() }
     }
 
     /// Asks the reserved server whether the account may use it. Still
@@ -290,7 +336,9 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         } catch {
             return
         }
-        guard access != .waitlisted, CloudScreens.isCurrent(self) else { return }
+        // Covered by install desktop, nothing moves under it: back here,
+        // it is asked again.
+        guard access != .waitlisted, CloudScreens.isCurrent(self), navigationController?.topViewController === self else { return }
         polling?.cancel()
         polling = nil
         if access == .active {
@@ -313,12 +361,17 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
             .init(height: Self.signatureHeight),
             .init(height: CloudField.height, gap: 16),
             .init(height: max(Self.statusLine, status.string.isEmpty ? 0 : status.measurable.height(fitting: width)), gap: Self.statusGap),
+            .init(height: localHeight(width: width), gap: Self.localGap),
         ]
     }
 
+    /// The line over Pair my computer, once joined; nothing before.
+    private func localHeight(width: CGFloat) -> CGFloat { local.isHidden ? 0 : local.measurable.height(fitting: width) }
+
     override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
     override func steadyContentHeight(width: CGFloat) -> CGFloat {
-        CloudColumnLayout.stack([.init(height: Self.signatureHeight), .init(height: CloudField.height, gap: 16), .init(height: Self.statusLine, gap: Self.statusGap)], width: width).height
+        CloudColumnLayout.stack([.init(height: Self.signatureHeight), .init(height: CloudField.height, gap: 16), .init(height: Self.statusLine, gap: Self.statusGap),
+                                 .init(height: localHeight(width: width), gap: Self.localGap)], width: width).height
     }
 
     override func layoutContent() {
@@ -335,6 +388,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         discordButton.setLayoutFrame(CGRect(x: xButton.frame.maxX, y: row.midY - Self.logoSide / 2, width: Self.logoSide, height: Self.logoSide))
         field.setLayoutFrame(frames[1])
         status.setLayoutFrame(frames[2])
+        local.setLayoutFrame(frames[3])
     }
 }
 
