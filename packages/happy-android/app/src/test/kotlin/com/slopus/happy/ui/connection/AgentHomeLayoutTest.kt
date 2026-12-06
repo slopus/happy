@@ -235,8 +235,8 @@ class AgentHomeLayoutTest {
         assertDp("compose at the end", list.right - 16.dp, compose.right)
         assertDp("compose at the bottom", list.bottom - 16.dp, compose.bottom)
         assertDp("compose is a 56 FAB", 56, compose.width)
-        // New work is "New task" (happy-ios 7a605f6ce).
-        rule.onNodeWithContentDescription("New task", useUnmergedTree = true).assertExists()
+        // New work is "New thread" (was "New task", happy-ios 7a605f6ce).
+        rule.onNodeWithContentDescription("New thread", useUnmergedTree = true).assertExists()
         rule.node(AgentHomeTags.COMPOSE).performClick()
         rule.node(AgentHomeTags.SETTINGS).performClick()
         assertEquals(1, composed)
@@ -571,16 +571,16 @@ class AgentHomeLayoutTest {
         rule.node(AgentSearchTags.FIELD).performTextInput("appear")
         rule.waitForIdle()
         rule.node(AgentSearchTags.result("entry-${AgentSettingsTags.APPEARANCE}")).assertExists()
-        // happy-ios 7a605f6ce: "New task", and "New task with a picture" opening new work with "+"'s sheet up.
-        rule.node(AgentSearchTags.FIELD).performTextReplacement("new task")
-        rule.onNodeWithText("New task with a picture").assertExists()
+        // happy-ios 7a605f6ce: "New thread", and "New thread with a picture" opening new work with "+"'s sheet up.
+        rule.node(AgentSearchTags.FIELD).performTextReplacement("new thread")
+        rule.onNodeWithText("New thread with a picture").assertExists()
         rule.node(AgentSearchTags.result("entry-new-work-picture")).performClick()
         assertEquals(1, composedWithPicture)
         // New work takes the screen, so the search gives it back first.
         rule.waitForIdle()
         rule.onAllNodesWithTag(AgentSearchTags.FIELD, useUnmergedTree = true).assertCountEquals(0)
         rule.node(AgentHomeTags.SEARCH).performClick()
-        rule.node(AgentSearchTags.FIELD).performTextInput("new task")
+        rule.node(AgentSearchTags.FIELD).performTextInput("new thread")
         rule.node(AgentSearchTags.result("entry-new-work")).performClick()
         assertEquals(1, composed)
         rule.waitForIdle()

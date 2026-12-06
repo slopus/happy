@@ -48,7 +48,7 @@ import org.robolectric.annotation.GraphicsMode
  * "The sidebar's chrome"): the bar holds the account and its name alone;
  * search is a 36 field 8 under the list's top, 16 in, scrolling with it,
  * that holds still with Cancel beside it while open; settings is a 48
- * circle at the foot's start, compose a 48 "New task" pill at its end,
+ * circle at the foot's start, compose a 48 "New thread" pill at its end,
  * both 16 off the sides and foot; the row the main panel shows is selected.
  */
 @RunWith(AndroidJUnit4::class)
@@ -90,7 +90,7 @@ class SidebarChromeTest {
         assertDp("compose 16 off the foot", 800 - 16, compose.bottom)
         assertDp("a 48 pill", 48, compose.height)
         assertTrue("compose clears settings by 12: $compose", compose.left >= 16.dp + 48.dp + 12.dp)
-        rule.onNode(hasTestTag(SidebarTags.COMPOSE)).assertTextContains("New task").performClick()
+        rule.onNode(hasTestTag(SidebarTags.COMPOSE)).assertTextContains("New thread").performClick()
         rule.node(SidebarTags.SETTINGS).performClick()
         assertEquals(1, composed)
         assertEquals(1, settings)
@@ -157,7 +157,7 @@ class SidebarChromeTest {
         assertEquals(0, rule.onAllNodesWithTagCount(AgentSearchTags.RESULTS))
     }
 
-    /** The foot's "New task" takes the main panel, so an open search gives it back first (iOS `compose`). */
+    /** The foot's "New thread" takes the main panel, so an open search gives it back first (iOS `compose`). */
     @Test
     fun newTaskEndsAnOpenSearch() {
         show()
