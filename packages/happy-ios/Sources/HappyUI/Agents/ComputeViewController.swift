@@ -210,7 +210,7 @@ final class ComputeViewController: SettingsPageViewController {
         typealias Text = Strings.Compute
         let who: String? = node.access == .private ? (node.ownedBy(viewer) ? Text.yours : Text.owner(node.owner.flatMap { owners[$0] })) : nil
         let platform = [Text.platform(node.os), node.arch].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
-        let line = [Text.access(node.access), who, Text.agents(node.agents.count, of: node.concurrency),
+        let line = [Text.access(node.access), who, Text.agents(node.agents.count, of: node),
                     node.boundary.available ? nil : Text.fullAccessOnly, platform.isEmpty ? nil : platform].compactMap { $0 }.joined(separator: " · ")
         var row = SettingsRow(id: "compute-node-\(node.id)", title: node.displayName, icon: Self.icon(node.access),
                               value: Text.status(node.status, full: node.full), accessory: whole ? .none : .chevron)
@@ -258,18 +258,21 @@ final class ComputeViewController: SettingsPageViewController {
             none.dimmed = true
             agents = [none]
         }
-        agents[0].header = Text.agents(node.agents.count, of: node.concurrency)
+        agents[0].header = Text.agents(node.agents.count, of: node)
         cards.append(agents)
-        var concurrency = fact("compute-concurrency", Text.concurrency, "\(node.concurrency)")
-        if saving.contains(node.id) {
-            concurrency.valueView = Self.spinner()
-            concurrency.dimmed = true
-        } else if manageable {
-            concurrency.accessory = .chevron
-            concurrency.action = { [weak self] in self?.editConcurrency(node) }
+        // Without a limit there is nothing to set: Happy Cloud ignores one.
+        if node.limited {
+            var concurrency = fact("compute-concurrency", Text.concurrency, "\(node.concurrency)")
+            if saving.contains(node.id) {
+                concurrency.valueView = Self.spinner()
+                concurrency.dimmed = true
+            } else if manageable {
+                concurrency.accessory = .chevron
+                concurrency.action = { [weak self] in self?.editConcurrency(node) }
+            }
+            concurrency.footer = Text.concurrencyNote(most: node.concurrencyRange.upperBound)
+            cards.append([concurrency])
         }
-        concurrency.footer = Text.concurrencyNote(most: node.concurrencyRange.upperBound)
-        cards.append([concurrency])
         let lastSeen = node.lastSeenAt.map { Date(timeIntervalSince1970: $0 / 1000).formatted(date: .abbreviated, time: .shortened) } ?? Text.unknown
         let system = [Text.platform(node.os), node.osVersion, node.arch].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         cards.append([
@@ -337,7 +340,7 @@ final class ComputeViewController: SettingsPageViewController {
     }
 
     func setConcurrency(_ value: Int, of node: Computer) {
-        guard value != node.concurrency, node.manageable(by: role, userId: viewer), saving.insert(node.id).inserted else { return }
+        guard node.limited, value != node.concurrency, node.manageable(by: role, userId: viewer), saving.insert(node.id).inserted else { return }
         reload()
         let client = session.client
         Task { @MainActor [weak self] in

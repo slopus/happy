@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">最近</string>
+    <string name="pins_pin">ピン留め</string>
+    <string name="pins_unpin">ピン留めを外す</string>
+    <string name="pins_move_to_group">グループに移動…</string>
+    <string name="pins_move_up">上へ移動</string>
+    <string name="pins_move_down">下へ移動</string>
+    <string name="pins_pin_title">グループにピン留め</string>
+    <string name="pins_move_title">グループに移動</string>
+    <string name="pins_new_group">新しいグループ…</string>
+    <string name="pins_new_group_title">新しいグループ</string>
+    <string name="pins_edit_group">グループを編集…</string>
+    <string name="pins_edit_group_title">グループを編集</string>
+    <string name="pins_group_name">名前</string>
+    <string name="pins_icon">アイコン</string>
+    <string name="pins_no_icon">なし</string>
+    <string name="pins_choose_photo">写真を選択</string>
+    <string name="pins_current_image">現在の画像</string>
+    <string name="pins_photo_failed">画像を読み込めませんでした</string>
+    <string name="pins_remove_image">画像を削除</string>
+    <string name="pins_delete_group">グループを削除</string>
+    <string name="pins_delete_group_title">「%1$s」を削除しますか？</string>
+    <string name="pins_delete_group_message">タスクは「最近」に戻ります。</string>
+    <string name="pins_group_actions">グループの操作</string>
+    <string name="pins_collapsed">折りたたみ中</string>
+    <string name="pins_expanded">展開中</string>
+    <string name="pins_draft">下書き</string>
+    <string name="pins_discard_draft">下書きを破棄</string>
+</resources>

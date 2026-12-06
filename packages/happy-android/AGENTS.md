@@ -172,7 +172,7 @@ Preserve credential and push compatibility on upgrades.
    itself under `LocalSidebarHome`, which gives it the sidebar's chrome: the
    bar holds the account and its name alone, agent home's search is a 36
    field at the top of the list with Cancel while open, and the foot has a
-   48 settings circle and a 48 "New task" / "New session" pill
+   48 settings circle and a 48 "New thread" / "New session" pill
    (`SidebarFootBar`; settings alone with nothing to start). The sidebar
    never pushes: home opens through a `MainPanelOpener`, and the sidebar's
    (`MainPanel.opener`) makes what it opens the main panel's new root at
@@ -385,6 +385,19 @@ win:
   bots"); its first send makes that kind under that name (`POST /v0/tasks` or `/v0/bots`, once, the same ids on a
   retry) and only then sends, so a refusal keeps the text and says why.
   Left unsent, the next compose opens it as it was (`AgentSession.unsentWork`).
+  Where health says `capabilities.taskDrafts` (happy-cluster docs/draft-tasks.md;
+  desktop and iOS the same), new work is a **draft task** from the moment
+  compose opens it: `POST /v0/tasks` with `draft: true` under the chat's own
+  ids, at once, again on a resync until made (`Conversation`'s `draftTask`).
+  It is private and its agent unstarted; its composer text is the agent's
+  draft (`PUT /v0/agents/:id/draft`), so it is per task and comes back when
+  the task is reopened. The bar reads its name with "Draft" for status. It
+  sits in Recent with "Draft" after its title, can be pinned and moved like
+  any task, and its held row's Discard draft archives it. Compose opens the
+  empty draft already there (unnamed, nothing sent, unpinned:
+  `AgentCatalog.emptyDraftAgent`) rather than making another. Its first
+  message publishes it (`task.updated` with `draft: false`).
+  `unsentWork` is then only a draft not yet made (offline).
 - **Home cards:** the legacy home's rows sit in the agent home's inset
   cards (`HomeCardRow`: 16 in, radius 26, 24 between cards, hairlines
   inside). Day and section headings become gaps; a computer heads its
@@ -434,7 +447,7 @@ win:
   row on every agent connection, after Data and Storage in the first card,
   a bell on a red tile (`AgentSharingTags.ROW`, which `CloudPushTags.ROW`
   names too). Its page (`AgentNotificationsPage`, `AgentSharing.kt`) has,
-  on a Happy Cloud server, the push settings first ("Notifications from
+  on a server that keeps phones (`servesPush`), the push settings first ("Notifications from
   this server", Device permission, Enable on this device, with their
   footer; `CloudPushGroups`), then on every connection the two "Join other
   people's…" switches with theirs. `AgentSharingRoute` (with `reveal`),
@@ -1323,6 +1336,18 @@ To see the payloads, a debug build sends to a local endpoint only:
 `adb shell setprop debug.happy.analytics_host http://127.0.0.1:8787` and a
 cold start.
 
+## Full-screen steps
+
+Before changing a full-screen step (`StartScreen`, `InstallDesktopScreen`,
+`CloudFrame` and every Happy Cloud and onboarding step drawn with it), read
+[docs/full-screen-steps.md](../../docs/full-screen-steps.md): the four
+templates, anchor lines, spacing, keyboard, chrome and button rules, shared
+with iOS and desktop. iOS's mapping and known gaps are in
+`packages/happy-ios/docs/FULL-SCREEN-STEPS.md`; Android's mapping doc is still
+to write. `CloudFrame`'s `steadyButtons` full-column pills break the shared
+button-width rule; don't add more uses. Attach screenshots of the step and its
+neighbours, keyboard down and up, on a large and a small phone.
+
 ## Onboarding and connect
 
 Entry points other screens call (all in `ui/onboarding` and `ui/connect`):
@@ -1583,23 +1608,52 @@ change its wire behaviour on Android alone.
   email beside it). An account with no server gets, in Create your server
   (first)'s place (`createFirstServer`, `CloudCreateRoute(first = true)`,
   `CloudReserve`), the waitlist page (`CloudWaitlistScreen`, a
-  `CloudFrame`): the ticket stub, Kirill's note, the handle's field with
-  its name check, his sign-off with X and Discord, and the address he will
-  write to. Reserve and join waitlist is Create: `POST /v1/servers` with
-  the handle, then the server sign-in as Create's (`openCloudServer`). The
-  server is kept in `CloudWaitlistReservations`, so that sign-in
-  (`ServerSignInRoute`) goes on drawing the same page, spinning, and when
-  it lands `ServerSignInState.Restricted(..., Waitlisted)` the page's
-  joined state ("On the waitlist", "@name is reserved for you."), asked
-  again every 15 s (`PollWhileShown`, `ServerSignInFlow.recheck`) and
-  straight into onboarding (Create your profile) once the server lets them
-  in. Banned is `CloudAccessScreen`; a failed sign-in, `CloudConnectingScreen`.
+  `CloudFrame` `spread`: the ticket right under the bar, the title close
+  under it, the room left shared between the rest): the ticket stub,
+  Kirill's two-line note (the beta; then reserve and he emails the
+  address, in bold, when it is their turn, or holds the handle till then),
+  his sign-off with X and Discord, and the handle's field with its name
+  check. Reserve and join waitlist is Create: `POST /v1/servers` with
+  the handle, then the server sign-in as Create's, but run on the page
+  itself (`CloudReserveSignIn`, no new screen): it spins, and when it
+  lands `ServerSignInState.Restricted(..., Waitlisted)` the page turns
+  joined in place, as iOS's and desktop's: "You’re on the waitlist!", the
+  same note, the field read-only with a green check at its end and
+  "@name is secured" under it in the secondary text, and in the button's
+  very place Set up Happy on my machine (`InstallDesktopRoute`, the start
+  screen's Pair my computer, over the page; its back returns here, still
+  signed in) with "Cloud is great, but why wait? …" straight over it
+  (`CloudFrame` `lead`). It is asked again
+  every 15 s while shown (`PollWhileShown`, `ServerSignInFlow.recheck`),
+  and at once on coming back; let in, the server opens into onboarding.
+  A name to give, a ban or a failure hands the sign-in to
+  `ServerSignInRoute`, where a server kept in `CloudWaitlistReservations`
+  (tried again, or opened from Your servers) draws the same page. The
+  field is never focused for them. Banned is `CloudAccessScreen`; a failed
+  sign-in, `CloudConnectingScreen`.
   A create refused because the account already has a server while the
   waitlist is on is `409 {"code":"limit","error":...}`
   (`CloudException.Reason.Limit`, `CloudException.error`): the service's
   sentence in the page's toast; any other failure says the join didn't go
   through. A server opened later from Your servers that is still
-  waitlisted is `CloudAccessScreen`. The page's words are
+  waitlisted is the same page, joined (`CloudWaitlistRoute`). **A
+  waitlisted server is kept, signed in** (`ServerSignInFlow.keepWaitlisted`,
+  `AgentConnections.keepServer(admission = Waitlisted)`, no `userId` yet;
+  its `access` is saved with it, so it outlives a restart), so it is ready
+  the moment it lets the member in: the sign-in that follows takes that
+  connection over. It is **never the open account** (`openAgentId`,
+  `computeOpenAccount`, `open`, `usableAccount` skip it; an open one put on
+  the waitlist gives way to the next): with nothing else the app opens on
+  the start screen, whose Happy Cloud tag reads "Beta · Waitlist" and whose
+  Sign up is the joined page (`CloudWaitlistRoute`, Back leaving it signed
+  in). Home's account menu lists it under the accounts, above Add, as
+  `@name` over "Waitlist", never ticked (`AccountMenu.waitlisted`); its row
+  opens the page over home with a ✕ (`LocalCloudWaitlist`,
+  `CloudWaitlistRoute(closes = true)`). The page asks again at once, every
+  15 s while shown and on coming back (`AgentConnections.recheckAccess`);
+  let in, it closes and the server opens, through its onboarding. With a
+  usable connection already on the phone it offers no setup (no "Cloud is
+  great…", no Set up Happy on my machine). The page's words are
   `cloud_account_waitlist_*` (a server's own waitlist screen keeps
   `cloud_waitlist_*`). Let in, Happy Cloud skips the welcome and shows "Your servers"
   (`GET /v1/servers`; Steve's layout, drawn as iOS's `CloudServersViewController`
@@ -1781,10 +1835,9 @@ change its wire behaviour on Android alone.
   `403 {"code":"server_waitlisted"|"server_banned"}` (websocket upgrades
   too): `AgentClient` tells the connection (`AgentConnection.access`) and
   fails the request (`ServerWaitlisted`/`ServerBanned`), **never a
-  sign-out: the tokens stay**. Home is then the same words
-  (`AgentRestrictedHome`, the account menu still there), any page over it
-  closes, and a waitlist asks again the same way
-  (`AgentConnections.recheckAccess`) until home comes back.
+  sign-out: the tokens stay**. Banned, home is then the same words
+  (`AgentRestrictedHome`, the account menu still there) and any page over
+  it closes; waitlisted, the connection stops being the open one (above).
   Every Happy Cloud screen (Connect, welcome, Your servers, and the
   server sign-in, which reads "Connecting to @name…") is full screen on the
   first screen's Grain Gradient (`StartSpec` palettes, onboarding's 28/34
@@ -1923,12 +1976,6 @@ change its wire behaviour on Android alone.
   to say "team" for the whole server, it says "server" (docs/teams.md §10);
   a wire value that says `team` for it (a secret's owner, a provider
   connection's scope) is still sent, and `server` is read as the same.
-  Settings › Zones (`ui/connection/CloudMetadata.kt`, Happy Cloud only, read
-  only) lists Zones v2 (docs/zones.md): Restricted zone where it is, its
-  description, who may join (people by name, teams by `/v0/teams` name;
-  everyone for an open zone) and its internet and compute settings. A
-  server from before Zones v2 reads too: `critical` is restricted, bare
-  member IDs are users, a default zone is just a zone.
   People read a cloud server's address as `@name`, like a username, until
   Happy Cloud has its own domain (`HappyCloud.handle`: the picker, create,
   join, the server sign-in screen, the account menu); the URL is used as
@@ -2134,6 +2181,47 @@ thread from registration (after the first frame) and in
   different Firebase project needs its key uploaded to Expo);
 - the device has Play services (otherwise unsupported, as FCM has no
   token there).
+
+**An agent connection's own pushes** (`CloudPush*`, apart from the Happy
+account's above): the FCM token goes to Happy's relay for a
+`HappyPushToken[…]` (`HappyPushRelay`), which is registered with the server
+(`PUT /v0/cloud/push/registrations/:id`, `CloudPushApi`). `cloudPushAccount`
+says which connections register: a Happy Cloud server always, any other
+server or paired Happy Agent only while its health says
+`capabilities.pushRegistrations` (kept on the connection). A push names an
+installation and a member, and is shown and opened only on a connection
+that is both (`cloudPushConnection`, the same rule as iOS's): a sign-in is
+its member and never `standalone`; a pairing is the member its daemon names
+(`profile.userId`), on a standalone daemon the literal `standalone`, and
+nobody at all until a bootstrap has said which (`memberRead`), so it then
+registers nothing and matches nothing. Where more than one connection
+matches, Happy Cloud's wins, then the open one, then the first.
+
+After unpair the daemon holds no registration for this phone. Forgetting a
+connection unregisters first (`beforeRemoval`), because a daemon keeps a
+phone it was never told to forget. A registration sent is never cancelled
+(the daemon gives every one a new version, and a removal naming an older
+one removes nothing). One whose answer never came all the same (a timeout,
+a dead process) leaves the binding marked `unanswered`, written before the
+request: its farewell then registers once more first, the only way to hear
+the row's version, and removes with that (`putFirst`; a pairing's record
+keeps the relay token for it until it has the version). A farewell the daemon did not answer stays in the
+encrypted ledger: a pairing's with that pairing's own route to its daemon
+(`CloudPushFarewellRoute`, with that relay token the only capabilities the
+ledger ever holds, and only until delivered), asked again at launch, on foreground, when the
+network returns and on a backing-off timer, until the daemon answers or
+the registration would have expired; a sign-in's without any credential,
+until the same member signs in again.
+
+Who is asked for the permission, and when (one ask each, never two):
+a Happy account at every foreground while the system would still show its
+prompt (`PushRegistrationEffect`); a Happy Cloud server from its
+onboarding's mobileApp gate; a paired Happy Agent or a server of one's own
+that registers, once, when its home is on screen and the system was never
+asked (`PushPermissionPromptEffect`, `asksForPushPermission`; iOS asks at
+the same moment), and a yes registers at once. After any answer only
+Settings › Notifications asks. Before Android 13 there is no permission to
+ask for: the phone registers as soon as it is connected.
 
 ## Time zone and language
 
@@ -3247,7 +3335,9 @@ the stack, always in the tree so the stack keeps its place). Its header is
 the open account's picture and name, which opens the account menu
 (`AccountMenuDropdown`: switch, Add, Happy Cloud); then Home, Activity
 (its unread count), Artifacts, Plugins and Pipelines where the connection
-has them (`AgentDrawerItems`), and Settings at the foot. Every item and the
+has them, then Sessions while a project has a conversation (none on Happy Cloud or
+with desktop's Hide projects; `AgentDrawerItems.sessions`), and Settings
+at the foot. Every item and the
 header's switcher is Material's 56 pill, fully round (`AgentDrawerSpec.itemShape`;
 a card's 26 on it left flat sides, Kirill: "squished"), full width, which
 the header lights as one when pressed. The item for the
@@ -3260,8 +3350,18 @@ should also have hamburger menu"), the account's avatar, which is the
 account menu and switches as the drawer's header does
 (`AccountMenuButton`; Steve wants the instance's picture kept), the
 name and search; home lists the shared
-bot, bots and tasks alone (`AgentFeed.withoutPlaces`; projects' chats are
-found by search), as iOS's does. Every home of an agent connection
+bot, bots and tasks alone (`AgentFeed.withoutPlaces`), as iOS's does.
+Projects' chats are the drawer's **Sessions** (Kirill: some still use
+them) and search's: `AgentSessionsRoute` (`ui/connection/AgentSessions.kt`,
+`MainPanelKey.SESSIONS`, "Sessions" is the catalog's `tabs.sessions`) draws
+`AgentFeed.projectSessions()`, live from home's feed: one home card per
+project in its order, every row home's 48 conversation row
+(`ConversationRow(lane =)`), all pressable, no folder rows. The project's
+own conversations come first, the first wearing the project's mark; then
+each worktree's in orderKey order, the first wearing `Octicon.GitBranch`
+(the same static glyph for all); the rest leave the 30 lane empty, so every
+title lines up. No subtasks; a worktree or project with no conversation is
+left out, and the item shows only while one is listed. Every home of an agent connection
 starts so (`AgentHomeLeading`), the signed-out one and a Happy Cloud
 server's waitlist or ban included (Steve: "no hamburger menu ... it should
 be there"); their drawer has Home, the accounts and Settings, no places
@@ -3278,6 +3378,44 @@ drag. `AgentPhoneDrawerTest` swipes it open over a screen pushed on home.
 The
 tablet's sidebar is home as before, its places card in the drawer's
 order. Happy CLI accounts have no drawer.
+
+### Pinned tasks and Recent
+
+A Happy Cloud server's pins (happy-cluster docs/pinned-tasks.md), private to
+the person; desktop and iOS have the same. `agent/TaskPins.kt` is the state and
+the changes, `ui/connection/PinGroups.kt` the titles, menus, picker and editor;
+words are `strings_pins.xml` in every locale.
+
+- **Home:** places, bots, then each pin group as its own card under a title
+  (icon, name, ⋯, chevron) in the server's order, then "Recent" over the
+  joined tasks in no group, then projects. Recent is ordered by
+  `max(agent.lastActivityAt, membership.returnedAt)`, newest first, then task
+  ID, so an unpinned task comes back on top. A bootstrap without `taskPins`
+  (a Happy Agent, an older server) keeps the list's `orderKey` order, no
+  titles, and no Pin. The compose action reads "New thread" either way.
+- **State:** `AgentCatalog.taskPins` is the server's whole state, the highest
+  `revision` seen, from the bootstrap (gaps read it again), each change's
+  answer and `task_pins.updated`; `task.membership.updated` brings a
+  membership's `returnedAt`. A change made here (`AgentSession.changePins`,
+  a `PinChange`) shows at once over that state with the `returnedAt` it
+  gives, goes out in order with its `mutationId`, and is tried again with
+  the same body until answered; a refusal drops it and says why in home's
+  notice. Pending changes live in memory only. New groups' IDs are made
+  here (`newGroup.id` always sent).
+- **Actions:** a held task row's preview has iOS's menu under the card
+  (`ChatPreviewOverlay(menu)`): Pin while in Recent, which opens the group
+  sheet (the groups, then New group…; a pick goes last in the group); in a
+  group Move up, Move down, Move to group… and Unpin. A title's tap folds or
+  unfolds the group (`PATCH collapsed`, so every device follows); its ⋯ or a
+  hold offers Edit group… (name, a glyph, None, or a photo from the photo
+  picker, sent as a square JPEG with `PUT …/image`), Remove image, Move up,
+  Move down and Delete group (confirmed; its tasks go back to Recent). No
+  drag to reorder yet.
+- **Glyphs:** a wire glyph is a bare Ionicons name, `ionicons:` or
+  `octicons:` and a name; it is drawn from the bundled Ionicons and Octicons
+  fonts by name (`ui/components/GlyphNames.kt`, generated from the fonts'
+  own tables), so it is the glyph desktop draws; anything unknown is
+  `folder-outline`.
 
 ### Plugins
 

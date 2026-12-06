@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">Recenti</string>
+    <string name="pins_pin">Fissa</string>
+    <string name="pins_unpin">Sblocca</string>
+    <string name="pins_move_to_group">Sposta nel gruppo…</string>
+    <string name="pins_move_up">Sposta su</string>
+    <string name="pins_move_down">Sposta giù</string>
+    <string name="pins_pin_title">Fissa in un gruppo</string>
+    <string name="pins_move_title">Sposta nel gruppo</string>
+    <string name="pins_new_group">Nuovo gruppo…</string>
+    <string name="pins_new_group_title">Nuovo gruppo</string>
+    <string name="pins_edit_group">Modifica gruppo…</string>
+    <string name="pins_edit_group_title">Modifica gruppo</string>
+    <string name="pins_group_name">Nome</string>
+    <string name="pins_icon">Icona</string>
+    <string name="pins_no_icon">Nessuna</string>
+    <string name="pins_choose_photo">Scegli foto</string>
+    <string name="pins_current_image">Immagine attuale</string>
+    <string name="pins_photo_failed">Impossibile leggere l\'immagine</string>
+    <string name="pins_remove_image">Rimuovi immagine</string>
+    <string name="pins_delete_group">Elimina gruppo</string>
+    <string name="pins_delete_group_title">Eliminare «%1$s»?</string>
+    <string name="pins_delete_group_message">Le sue attività tornano in Recenti.</string>
+    <string name="pins_group_actions">Azioni del gruppo</string>
+    <string name="pins_collapsed">Compresso</string>
+    <string name="pins_expanded">Espanso</string>
+    <string name="pins_draft">Bozza</string>
+    <string name="pins_discard_draft">Elimina bozza</string>
+</resources>

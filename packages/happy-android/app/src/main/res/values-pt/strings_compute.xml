@@ -37,6 +37,11 @@
         <item quantity="many">%1$d de %2$d agentes</item>
         <item quantity="other">%1$d de %2$d agentes</item>
     </plurals>
+    <plurals name="compute_agents_count_unlimited">
+        <item quantity="one">%1$d agente</item>
+        <item quantity="many">%1$d agentes</item>
+        <item quantity="other">%1$d agentes</item>
+    </plurals>
     <string name="compute_no_agents">Nenhum agente está trabalhando aqui.</string>
     <string name="compute_remove">Remover</string>
     <string name="compute_remove_confirm">Remover “%1$s”?</string>
@@ -45,6 +50,8 @@
     <string name="compute_boundary_footer">Neste computador só rodam comandos com acesso total.</string>
     <string name="compute_concurrency_title">Agentes ao mesmo tempo</string>
     <string name="compute_concurrency_footer">Quantos agentes podem trabalhar neste computador ao mesmo tempo, de 1 a %1$d.</string>
+    <string name="compute_concurrency_unlimited">Sem limite</string>
+    <string name="compute_concurrency_unlimited_footer">Este computador aceita qualquer número de agentes ao mesmo tempo.</string>
     <string name="compute_concurrency_fewer">Menos agentes</string>
     <string name="compute_concurrency_more">Mais agentes</string>
     <string name="compute_gone">Este computador não está mais na lista.</string>

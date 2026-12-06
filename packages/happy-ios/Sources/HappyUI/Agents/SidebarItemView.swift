@@ -168,7 +168,9 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
                let image = ClayIconImages.image(slug) { hatch(seed: seed, into: image) }
         }
         tile.backgroundColor = tint.map { UIColor($0.fill) }
-        picture.tintColor = picture.contentMode == .center ? tint.map { UIColor($0.ink) } ?? UIColor(ink(row)) : nil
+        // A heading's icon in the heading's own quiet grey.
+        let quiet = row.kind == .section ? UIColor(Palette.settingsSecondary) : nil
+        picture.tintColor = picture.contentMode == .center ? tint.map { UIColor($0.ink) } ?? quiet ?? UIColor(ink(row)) : nil
         signal.apply(working: row.status == .working)
         signal.accessibilityIdentifier = "corner:\(row.label)"
         action.show(next.owner?.swipeAction?(row))
@@ -246,7 +248,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         case .glyph(let name):
             picture.isHidden = false
             picture.contentMode = .center
-            picture.image = Glyphs.image(name, size: Metrics.glyph)
+            picture.image = Glyphs.image(name, size: row.kind == .section ? GroupedSidebarMetrics.headingMarkGlyph : Metrics.glyph)
         case .placeholder(let seed):
             picture.isHidden = false
             picture.contentMode = .scaleAspectFill
@@ -256,7 +258,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
             // A picture is a rounded square.
             picture.isHidden = false
             picture.contentMode = .scaleAspectFill
-            picture.layer.cornerRadius = radius
+            picture.layer.cornerRadius = row.kind == .section ? GroupedSidebarMetrics.headingMarkRadius : radius
             let pixels = Int(Metrics.mark * 3)
             markPicture.load(path, thumbhash: thumbhash, pixels: pixels, images: item.owner?.images, into: picture)
         }
@@ -465,7 +467,8 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         case .clay(let slug): slug
         default: nil
         }
-        let value = [row.isNew ? Strings.newRow : nil, wears, item.entry.drawing.shimmers ? Strings.workingRow : nil, SidebarLineChanges.accessibility(row.lineChanges), row.count.map(Strings.Feed.unreadCount)].compactMap { $0 }
+        let folded = row.kind == .section ? row.collapsed.map { $0 ? Strings.Pins.collapsed : Strings.Pins.expanded } : nil
+        let value = [folded, row.isNew ? Strings.newRow : nil, row.isDraft ? Strings.TaskDrafts.marker : nil, wears, item.entry.drawing.shimmers ? Strings.workingRow : nil, SidebarLineChanges.accessibility(row.lineChanges), row.count.map(Strings.Feed.unreadCount)].compactMap { $0 }
         accessibilityValue = value.isEmpty ? nil : value.joined(separator: ", ")
     }
 
@@ -480,7 +483,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     }
 
     override func accessibilityActivate() -> Bool {
-        guard row.kind != .section, row.kind != .separator, let owner = item.owner else { return false }
+        guard row.kind != .section || row.collapsed != nil, row.kind != .separator, let owner = item.owner else { return false }
         owner.tap(self, at: CGPoint(x: frames.label.midX, y: box.midY))
         return true
     }

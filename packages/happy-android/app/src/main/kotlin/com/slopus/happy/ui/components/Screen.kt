@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -22,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
@@ -138,6 +140,8 @@ fun HappyTextField(
      * placeholder while the field is empty.
      */
     prefix: String? = null,
+    /** Inside the box at its end, after what is typed: a mark of what the field holds (a handle reserved). */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
     val style = textStyle.copy(color = colors.input.text)
@@ -157,12 +161,20 @@ fun HappyTextField(
         keyboardActions = keyboardActions,
         visualTransformation = visualTransformation,
         decorationBox = { inner ->
-            androidx.compose.foundation.layout.Row(modifier = Modifier.padding(contentPadding)) {
+            // The box's whole height, the line centred in it: the text, the prefix and the placeholder sit mid-box whatever the font's metrics.
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.fillMaxWidth().padding(contentPadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (prefix != null) Text(text = prefix, style = style.copy(color = if (value.isEmpty()) colors.input.placeholder else colors.input.text), maxLines = 1)
-                Box {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     // A one-line field's placeholder stays on its line at any text size, cut short rather than wrapped.
                     if (value.isEmpty()) Text(text = placeholder, style = style.copy(color = colors.input.placeholder), maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                     inner()
+                }
+                if (trailing != null) {
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                    trailing()
                 }
             }
         },

@@ -69,6 +69,11 @@ private actor GroupedHomeTransport: AgentTransport {
     private var made: [[String: Any]] = []
     private var madeBots: [[String: Any]] = []
     private var unnamed: Set<String> = []
+    /// Says `capabilities.taskDrafts` (`-taskDrafts`): a task asked for as a
+    /// draft stays one until its first message, as happy-cluster's does.
+    private var taskDrafts = false
+    /// Each agent's composer draft, as `PUT /v0/agents/:id/draft` left it.
+    private var composerDrafts: [String: Any] = [:]
     private var events: AsyncThrowingStream<Data, Error>.Continuation?
     private var sequence = 1
 
@@ -109,11 +114,23 @@ private actor GroupedHomeTransport: AgentTransport {
         ["id": "calendar", "name": "Team calendar", "type": "calendar", "members": [["userId": NSNull(), "orderKey": "c"]]],
     ] }
 
+    /// `GET /v0/health`'s answer, which the bootstrap carries too.
+    private func health() -> [String: Any] {
+        var health: [String: Any] = ["ready": true, "version": ["protocol": 27], "capabilities": ["sidebarOperations": true, "taskDrafts": taskDrafts]]
+        if shareLinks || linkChips { health["instanceId"] = Self.instanceId }
+        return health
+    }
+
     private func desktop() -> [String: Any] {
-        [
-            "cursor": "c1", "profile": ["userId": NSNull()],
+        var snapshot: [String: Any] = [
+            "cursor": "c1", "health": health(), "profile": ["userId": NSNull()],
+            "userSettings": [],
             "bots": lengthened(bots), "tasks": lengthened(marked(tasks)),
-            "taskMemberships": tasks.map { ["taskId": $0["id"]!] },
+            "taskMemberships": tasks.map { task -> [String: Any] in
+                let id = task["id"] as! String
+                return ["taskId": id, "orderKey": "a", "returnedAt": returnedAt[id] ?? NSNull()]
+            },
+            "taskPins": pins.map(Self.json) ?? NSNull(),
             "surfaces": Self.surfaces,
             "projects": lengthened([
                 ["id": "p1", "name": "happy", "status": "active", "orderKey": "a", "avatar": ["kind": "image", "source": "user", "thumbhash": "1QcSHQRnh493V4dIh4eXh1h4kJUI"], "agents": [Self.agent("root", "Root chat")]],
@@ -123,6 +140,8 @@ private actor GroupedHomeTransport: AgentTransport {
                 ["id": "w1", "projectId": "p1", "parentId": "p1", "name": "ios-grouped-home", "kind": "worktree", "status": "active", "orderKey": "a", "agents": [Self.agent("w1-agent", "Grouped home", ago: 18)]],
             ]),
         ]
+        if listArchiveDevice { snapshot.removeValue(forKey: "userSettings") }
+        return snapshot
     }
 
     private var tasks: [[String: Any]] { arranged(made + base, taskOrder) }
@@ -153,7 +172,7 @@ private actor GroupedHomeTransport: AgentTransport {
         ids.insert(id, at: after.flatMap { ids.firstIndex(of: $0).map { $0 + 1 } } ?? 0)
         return ids
     }
-    private lazy var base: [[String: Any]] = Self.tasks + (churns ? (1...24).map { n in
+    private lazy var base: [[String: Any]] = Self.tasks + (pins != nil ? Self.pinTasks : []) + (churns ? (1...24).map { n in
         ["id": "busy\(n)", "name": "Busy task number \(n) with a long title", "agent": Self.agent("busy\(n)-agent", "Busy task \(n)", status: n % 3 == 0 ? "idle" : "working", ago: Double(n))]
     } : [])
     private var counts: [String: (Int, Int)] = [:]
@@ -257,6 +276,85 @@ private actor GroupedHomeTransport: AgentTransport {
         }
     }
 
+    // MARK: Pins (`-pins`)
+
+    /// The person's pins, as the server keeps them; nil: a server without them.
+    private var pins: TaskPins?
+    private var listArchiveDevice = false
+    private var returnedAt: [String: Double] = [:]
+    private var groupImages: [String: Data] = [:]
+    func setPins(_ on: Bool) { pins = on ? Self.startPins : nil }
+    func setTaskDrafts(_ on: Bool) { taskDrafts = on }
+    func setListArchiveDevice(_ on: Bool) { listArchiveDevice = on }
+
+    static var pinTasks: [[String: Any]] { [
+        ["id": "pricing", "name": "Pricing experiment", "agent": agent("pricing-agent", "Pricing experiment", line: "Two variants live", ago: 90)],
+        ["id": "docs", "name": "Docs cleanup", "agent": agent("docs-agent", "Docs cleanup", ago: 300)],
+    ] }
+
+    static var startPins: TaskPins {
+        TaskPins(revision: 3, groups: [
+            PinGroup(id: "glaunch", name: "Launch", icon: .glyph("sparkles-outline"), createdAt: now, updatedAt: now,
+                     tasks: [PinnedTask(taskId: "crash", pinnedAt: now), PinnedTask(taskId: "landing", pinnedAt: now)]),
+            PinGroup(id: "gsomeday", name: "Someday", icon: nil, collapsed: true, createdAt: now, updatedAt: now,
+                     tasks: [PinnedTask(taskId: "docs", pinnedAt: now)]),
+        ])
+    }
+
+    static func json<T: Encodable>(_ value: T) -> Any {
+        (try? JSONEncoder().encode(value)).flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? NSNull()
+    }
+
+    /// A pin route, as happy-cluster answers it: the whole state, and the
+    /// events the change causes.
+    private func pinRoute(_ change: PinChange, mutationId: String?) throws -> HTTP1Response {
+        guard let held = pins else { return .init(status: 404, body: Data("{}".utf8)) }
+        var returned: [String: Double] = [:]
+        let now = (Date().timeIntervalSince1970 * 1000).rounded()
+        var next = held.applying(change, now: now, returned: &returned)
+        if next != held {
+            next.revision = held.revision + 1
+            pins = next
+            var payload: [String: Any] = ["taskPins": Self.json(next)]
+            if let mutationId { payload["mutationId"] = mutationId }
+            tell("task_pins.updated", payload)
+            for (taskId, at) in returned {
+                returnedAt[taskId] = at
+                tell("task.membership.updated", ["membership": ["taskId": taskId, "orderKey": "a", "returnedAt": at]])
+            }
+        }
+        return .init(status: 200, body: try JSONSerialization.data(withJSONObject: ["taskPins": Self.json(pins!)]))
+    }
+
+    private func groupRoute(method: String, parts: [String], sent: [String: Any], body: Data?) throws -> HTTP1Response {
+        let id = parts[2], rest = parts.count > 3 ? parts[3] : ""
+        let mutationId = sent["mutationId"] as? String
+        switch (method, rest) {
+        case ("PATCH", ""):
+            var icon: PinIcon??
+            if let set = sent["icon"] { icon = .some((set as? [String: Any])?["name"].flatMap { $0 as? String }.map(PinIcon.glyph)) }
+            return try pinRoute(.edit(groupId: id, name: sent["name"] as? String, icon: icon, collapsed: sent["collapsed"] as? Bool), mutationId: mutationId)
+        case ("POST", "reorder"):
+            return try pinRoute(.move(groupId: id, afterGroupId: sent["afterGroupId"] as? String), mutationId: mutationId)
+        case ("DELETE", ""):
+            return try pinRoute(.delete(groupId: id), mutationId: mutationId)
+        case ("PUT", "image"):
+            guard var held = pins, let index = held.groups.firstIndex(where: { $0.id == id }), let body else { return .init(status: 404, body: Data("{}".utf8)) }
+            let digest = "d\(body.count)-\(sequence)"
+            groupImages[id] = body
+            held.groups[index].icon = .image(digest: digest, mime: "image/jpeg", thumbhash: digest)
+            held.revision += 1
+            pins = held
+            tell("task_pins.updated", ["taskPins": Self.json(held)])
+            return .init(status: 200, body: try JSONSerialization.data(withJSONObject: ["taskPins": Self.json(held)]))
+        case ("GET", "image"):
+            guard let image = groupImages[id] else { return .init(status: 404, body: Data("{}".utf8)) }
+            return .init(status: 200, body: image)
+        default:
+            return .init(status: 404, body: Data("{}".utf8))
+        }
+    }
+
     private func tell(_ type: String, _ payload: [String: Any]) {
         sequence += 1
         guard let data = try? JSONSerialization.data(withJSONObject: ["type": type, "payload": payload]) else { return }
@@ -297,7 +395,8 @@ private actor GroupedHomeTransport: AgentTransport {
             if sent["name"] == nil { unnamed.insert(agentId) }
             var agent = Self.agent(agentId, name, ago: 0)
             agent["workspaceId"] = sent["workspaceId"] as? String ?? "w-\(agentId)"
-            let made: [String: Any] = ["id": sent["id"] as? String ?? agentId, "name": name, "status": "active", "agent": agent]
+            var made: [String: Any] = ["id": sent["id"] as? String ?? agentId, "name": name, "status": "active", "agent": agent]
+            if taskDrafts, !bot, sent["draft"] as? Bool == true { made["draft"] = true }
             if bot {
                 madeBots.insert(made, at: 0)
                 tell("bot.created", ["bot": made])
@@ -305,10 +404,23 @@ private actor GroupedHomeTransport: AgentTransport {
             }
             self.made.insert(made, at: 0)
             tell("task.created", ["task": made])
+            if taskDrafts { tell("task.joined", ["membership": ["taskId": made["id"]!, "orderKey": "0"]]) }
             return .init(status: 200, body: try JSONSerialization.data(withJSONObject: ["task": made, "membership": ["taskId": made["id"]!]]))
         }
         // A bot or task read, moved or archived (`/v0/bots/:id`, `/v0/tasks/:id`).
         let parts = route.split(separator: "/").map(String.init)
+        if parts.count >= 3, parts[1] == "task-pin-groups" { return try groupRoute(method: method, parts: parts, sent: sent, body: body) }
+        if method == "POST", parts.count == 4, parts[1] == "tasks", parts[3] == "pin" || parts[3] == "unpin" {
+            let taskId = parts[2], mutationId = sent["mutationId"] as? String
+            if parts[3] == "unpin" { return try pinRoute(.unpin(taskId: taskId), mutationId: mutationId) }
+            if let group = sent["newGroup"] as? [String: Any], let id = group["id"] as? String, let name = group["name"] as? String {
+                let icon = (group["icon"] as? [String: Any])?["name"].flatMap { $0 as? String }.map(PinIcon.glyph)
+                let newGroup = PinChange.NewGroup(id: id, name: name, icon: icon, afterGroupId: group["afterGroupId"] as? String)
+                return try pinRoute(.pin(taskId: taskId, groupId: id, afterTaskId: nil, newGroup: newGroup), mutationId: mutationId)
+            }
+            guard let groupId = sent["groupId"] as? String else { return .init(status: 400, body: Data(#"{"error":"bad","code":"invalid_request"}"#.utf8)) }
+            return try pinRoute(.pin(taskId: taskId, groupId: groupId, afterTaskId: sent["afterTaskId"] as? String, newGroup: nil), mutationId: mutationId)
+        }
         if parts.count >= 3, parts[0] == "v0", parts[1] == "bots" || parts[1] == "tasks", parts[2] != "" {
             let bot = parts[1] == "bots", id = parts[2]
             let entries = bot ? bots : tasks
@@ -343,7 +455,17 @@ private actor GroupedHomeTransport: AgentTransport {
         }
         if route.hasPrefix("/v0/agents/") {
             let agentId = route.split(separator: "/")[2]
+            if route.hasSuffix("/draft") {
+                if method == "PUT" { composerDrafts[String(agentId)] = ["value": sent["draft"] ?? NSNull(), "updatedAt": sent["updatedAt"] ?? NSNull()] }
+                let draft = composerDrafts[String(agentId)] ?? ["value": NSNull(), "updatedAt": NSNull()]
+                return .init(status: 200, body: try JSONSerialization.data(withJSONObject: ["draft": draft]))
+            }
             if method == "POST", route.hasSuffix("/send") {
+                // A draft task's first message publishes it.
+                if let index = made.firstIndex(where: { ($0["agent"] as? [String: Any])?["id"] as? String == String(agentId) && $0["draft"] as? Bool == true }) {
+                    made[index]["draft"] = false
+                    tell("task.updated", ["taskId": made[index]["id"]!, "changes": ["draft": false]])
+                }
                 // The first message names its task or bot, if it has no name.
                 if unnamed.remove(String(agentId)) != nil, let text = sent["text"] as? String {
                     func owns(_ entry: [String: Any]) -> Bool { (entry["agent"] as? [String: Any])?["id"] as? String == String(agentId) }
@@ -368,10 +490,7 @@ private actor GroupedHomeTransport: AgentTransport {
         }
         let object: [String: Any]
         switch route {
-        case "/v0/health":
-            var health: [String: Any] = ["ready": true, "version": ["protocol": 27], "capabilities": ["sidebarOperations": true]]
-            if shareLinks || linkChips { health["instanceId"] = Self.instanceId }
-            object = health
+        case "/v0/health": object = health()
         case "/v0/config": object = ["config": [
             "node": ["name": "Personal MacBook Pro"],
             "defaults": ["providerId": "claude", "modelId": "anthropic/opus-5", "permissionMode": "auto"],
@@ -439,6 +558,8 @@ final class GroupedHomeHarness {
             await open(window: window, churns: churns, shareLinks: shareLinks, linkChips: linkChips)
             if churns { await churn(window: window, jumps: !arguments.contains("-noJumps"), flips: !arguments.contains("-noFlips")) }
             if arguments.contains("-moveAndArchive") { await moveAndArchive() }
+            if arguments.contains("-pinTour") { await pinTour() }
+            if arguments.contains("-composeTour") { await composeTour() }
             // With `-bottom`, the list's end, where the projects are.
             guard bottom else { return }
             try? await Task.sleep(for: .seconds(1.5))
@@ -453,6 +574,135 @@ final class GroupedHomeHarness {
     /// and set down;
     /// Onboarding emails swiped all the way across; Fix login crash swiped
     /// open on Archive, then put back.
+    /// `-pins -pinTour`: pinning as a finger would do it, a step every
+    /// four seconds for screenshots: a Recent task held (its menu), pinned
+    /// into Launch; Someday unfolded; Launch's heading held (its menu);
+    /// Quarterly report carried into Someday; Landing page copy unpinned,
+    /// back on top of Recent; Someday carried above Launch; Someday deleted.
+    private func pinTour() async {
+        func pause(_ seconds: Double = 4) async { try? await Task.sleep(for: .seconds(seconds)) }
+        func homeController() -> HomeViewController? {
+            var queue: [UIViewController] = home.map { [$0] } ?? []
+            while !queue.isEmpty {
+                let next = queue.removeFirst()
+                if let found = next as? HomeViewController { return found }
+                queue += next.children
+            }
+            return nil
+        }
+        func closeHold() {
+            for window in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows) {
+                window.firstSubview(of: HoldOverlay.self)?.close(animated: false)
+            }
+        }
+        await pause(3)
+        guard let list = home?.view.firstSubview(of: SidebarList.self), let controller = homeController() else { return }
+        func carry(_ id: String, to target: String, below: Bool) async {
+            guard let view = list.view(for: id), let goal = list.view(for: target) else { return }
+            let start = view.convert(CGPoint(x: view.box.midX, y: view.box.midY), to: list)
+            let end = goal.convert(CGPoint(x: goal.box.midX, y: below ? goal.box.maxY - 4 : goal.box.minY + 4), to: list)
+            list.openHold(view, at: start)
+            await pause(0.6)
+            for step in 1...40 {
+                let t = CGFloat(step) / 40
+                list.holdMoved(view, to: CGPoint(x: start.x, y: start.y + (end.y - start.y) * t), from: start)
+                await pause(1.0 / 40)
+            }
+            await pause(0.4)
+            list.holdEnded(view, cancelled: false)
+        }
+        // 1 (t≈4.5): a Recent task held: its menu.
+        list.setContentOffsetY(list.contentOffsetY + 300, animated: true)
+        await pause(1)
+        guard let report = list.view(for: "task:report") else { return }
+        list.openHold(report)
+        await pause()
+        // 2 (t≈8.5): pinned into Launch.
+        closeHold()
+        list.menu?(report.row)?.first?.first?.run()
+        await pause()
+        // 3 (t≈12.5): Someday unfolded.
+        if let someday = list.view(for: "pin-group:gsomeday") { list.tap(someday, at: CGPoint(x: someday.box.midX, y: someday.box.midY)) }
+        await pause()
+        // 4 (t≈16.5): Launch's heading held: its menu.
+        if let launch = list.view(for: "pin-group:glaunch") { list.openHold(launch) }
+        await pause()
+        closeHold()
+        // 5 (t≈22): Quarterly report carried into Someday, under Docs cleanup.
+        await carry("task:report", to: "task:docs", below: true)
+        await pause()
+        // 6 (t≈26): Landing page copy unpinned: back on top of Recent.
+        await controller.pinsEngine?.changePins(.unpin(taskId: "landing"))
+        await pause()
+        // 7 (t≈32): Someday carried above Launch.
+        await carry("pin-group:gsomeday", to: "pin-group:glaunch", below: false)
+        await pause()
+        // 8 (t≈36): Someday deleted: its tasks on top of Recent, in its order.
+        await controller.pinsEngine?.changePins(.delete(groupId: "gsomeday"))
+        await pause()
+        // 9 (t≈40): Launch wears a picture; Pricing experiment pinned into a
+        // new group, Bugs, with a glyph, after Launch.
+        try? await controller.pinsEngine?.setPinGroupImage("glaunch", data: Self.repoPicture(), contentType: "image/png")
+        await controller.pinsEngine?.changePins(.pin(taskId: "pricing", groupId: "gbugs", afterTaskId: nil,
+                                                     newGroup: .init(id: "gbugs", name: "Bugs", icon: .glyph("bug-outline"), afterGroupId: "glaunch")))
+        await pause()
+        // 10 (t≈44): the icon picker, as Change icon… opens it.
+        PinIconPickerViewController.present(title: Strings.Pins.chooseIcon, current: "bug-outline", from: controller) { _ in }
+    }
+
+    /// `-composeTour` (with `-taskDrafts`, on a server that keeps task
+    /// drafts): new work as compose's button opens it, a step every four
+    /// seconds for screenshots: compose opened; words typed, back home;
+    /// compose again (a new one where a typed draft is kept), its first
+    /// message sent; home, scrolled to Recent. The task rows are logged
+    /// after each return home.
+    private func composeTour() async {
+        func pause(_ seconds: Double = 4) async { try? await Task.sleep(for: .seconds(seconds)) }
+        func homeController() -> HomeViewController? {
+            var queue: [UIViewController] = home.map { [$0] } ?? []
+            while !queue.isEmpty {
+                let next = queue.removeFirst()
+                if let found = next as? HomeViewController { return found }
+                queue += next.children
+            }
+            return nil
+        }
+        func chat() -> ChatViewController? { home?.navigationController?.topViewController as? ChatViewController }
+        // The task rows as home has them, for a run nobody watches.
+        func dump(_ step: String) {
+            guard let list = home?.view.firstSubview(of: SidebarList.self) else { return }
+            let tasks = list.rows.filter { $0.id.hasPrefix("task:") }.map { "\($0.label)\($0.isDraft ? " [Draft]" : "")" }
+            NSLog("composeTour rows %@: %@", step, tasks.joined(separator: " | "))
+        }
+        await pause(3)
+        guard let controller = homeController(), let navigation = home?.navigationController else { return }
+        // 1 (t≈3): compose opened.
+        controller.compose()
+        await pause()
+        // 2 (t≈7): words typed, then back home.
+        chat()?.card.textView.insertText("Half a thought")
+        await pause(1.5)
+        chat()?.card.textView.resignFirstResponder()
+        navigation.popToRootViewController(animated: true)
+        await pause()
+        dump("typed draft left")
+        // 3 (t≈13): compose again, its first message sent.
+        controller.compose()
+        await pause()
+        if let card = chat()?.card {
+            card.textView.insertText("Audit the billing exports")
+            await pause(0.6)
+            card.delegate?.agentInputCardDidPressPrimary(card)
+        }
+        await pause()
+        // 4 (t≈21): home.
+        chat()?.card.textView.resignFirstResponder()
+        navigation.popToRootViewController(animated: true)
+        await pause()
+        dump("published")
+        if let list = home?.view.firstSubview(of: SidebarList.self) { list.setContentOffsetY(list.contentOffsetY + 700, animated: true) }
+    }
+
     private func moveAndArchive() async {
         func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
         await pause(2.5)
@@ -515,6 +765,9 @@ final class GroupedHomeHarness {
         await transport.setChurns(churns)
         await transport.setShareLinks(shareLinks)
         await transport.setLinkChips(linkChips)
+        await transport.setPins(ProcessInfo.processInfo.arguments.contains("-pins"))
+        await transport.setTaskDrafts(ProcessInfo.processInfo.arguments.contains("-taskDrafts"))
+        await transport.setListArchiveDevice(ProcessInfo.processInfo.arguments.contains("-listArchiveDevice"))
         self.transport = transport
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/grouped-home",

@@ -99,4 +99,8 @@
     </plurals>
     <string name="agent_settings_group_tool_calls">合併工具呼叫</string>
     <string name="agent_settings_group_tool_calls_footer">連續的工具呼叫顯示為一行：執行時顯示目前的呼叫，結束後顯示做了什麼以及花了多久。</string>
+    <string name="agent_settings_highlight_subtasks">醒目顯示未讀子任務</string>
+    <string name="agent_settings_highlight_subtasks_footer">主頁上的子任務列會像任務一樣顯示未讀圓點。關閉後，只有任務和機器人顯示。</string>
+    <string name="agent_settings_show_thinking">顯示思考過程</string>
+    <string name="agent_settings_show_thinking_footer">代理的思考過程以引用形式顯示在「思考中」下方，始終展開。關閉後，聊天中不顯示。</string>
 </resources>

@@ -110,6 +110,8 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         val hidden = session?.projectsHidden?.collectAsStateWithLifecycle()?.value ?: false
         val sound = session?.completionSound?.collectAsStateWithLifecycle()?.value ?: CompletionSound.Always
         val grouped by graph.toolCallsGrouped.enabled.collectAsStateWithLifecycle()
+        val subtasks by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
+        val thinking by graph.thinkingShown.enabled.collectAsStateWithLifecycle()
         ProvideRowReveal(route.reveal) {
             AgentAppearanceScreen(
                 theme = theme,
@@ -122,6 +124,10 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
                 projectsAvailable = session?.client?.cloud == false,
                 toolCallsGrouped = grouped,
                 onToolCallsGrouped = graph.toolCallsGrouped::set,
+                subtasksHighlighted = subtasks,
+                onSubtasksHighlighted = graph.subtasksHighlighted::set,
+                thinkingShown = thinking,
+                onThinkingShown = graph.thinkingShown::set,
             )
         }
     }
@@ -218,6 +224,10 @@ object AgentPagesTags {
     const val HIDE_PROJECTS_ROW = "agentPages.hideProjectsRow"
     const val GROUP_TOOL_CALLS = "agentPages.groupToolCalls"
     const val GROUP_TOOL_CALLS_ROW = "agentPages.groupToolCallsRow"
+    const val SHOW_THINKING = "agentPages.showThinking"
+    const val SHOW_THINKING_ROW = "agentPages.showThinkingRow"
+    const val HIGHLIGHT_SUBTASKS = "agentPages.highlightSubtasks"
+    const val HIGHLIGHT_SUBTASKS_ROW = "agentPages.highlightSubtasksRow"
     fun sound(sound: CompletionSound) = "agentPages.sound.${sound.name}"
     const val PICTURE = "agentPages.picture"
     const val CHANGE_PHOTO = "agentPages.changePhoto"
@@ -248,7 +258,9 @@ internal fun AgentPage(title: String, onBack: () -> Unit, listModifier: Modifier
  * the desktop's own setting, which home follows here and Happy Desktop
  * there. Deliberately no renderer or layout choice. Then desktop's Group
  * tool calls, kept on this phone and on unless turned off, which its chats
- * follow ([com.slopus.happy.conversation.ToolSections]). Then desktop's
+ * follow ([com.slopus.happy.conversation.ToolSections]). Then Show
+ * thinking (iOS's `thinkingShown`), kept on this phone and off unless turned
+ * on: on, chats draw the agent's thinking, always open. Then desktop's
  * Completion sound (Always, When focused, Never), the connection's own
  * setting too, which the chime follows here ([com.slopus.happy.agent.CompletionWatch]).
  */
@@ -264,8 +276,12 @@ fun AgentAppearanceScreen(
     projectsAvailable: Boolean = true,
     toolCallsGrouped: Boolean = true,
     onToolCallsGrouped: (Boolean) -> Unit = {},
+    subtasksHighlighted: Boolean = false,
+    onSubtasksHighlighted: (Boolean) -> Unit = {},
+    thinkingShown: Boolean = false,
+    onThinkingShown: (Boolean) -> Unit = {},
 ) {
-    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped)
+    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped, subtasksHighlighted, onSubtasksHighlighted, thinkingShown, onThinkingShown)
     AgentPage(stringResource(R.string.settings_appearance), onBack) {
         for (section in sections) SettingsCard(section)
     }
@@ -283,6 +299,10 @@ fun agentAppearanceSections(
     projectsAvailable: Boolean = true,
     toolCallsGrouped: Boolean = true,
     onToolCallsGrouped: (Boolean) -> Unit = {},
+    subtasksHighlighted: Boolean = false,
+    onSubtasksHighlighted: (Boolean) -> Unit = {},
+    thinkingShown: Boolean = false,
+    onThinkingShown: (Boolean) -> Unit = {},
 ): List<SettingsSection> = listOfNotNull(
     SettingsSection(
         listOf(
@@ -326,6 +346,34 @@ fun agentAppearanceSections(
             ),
         ),
         footer = stringResource(R.string.agent_settings_group_tool_calls_footer),
+    ),
+    SettingsSection(
+        listOf(
+            SettingsEntry(
+                id = AgentPagesTags.SHOW_THINKING_ROW,
+                title = stringResource(R.string.agent_settings_show_thinking),
+                icon = { SettingsTile(Ionicon.BulbOutline, SettingsTiles.orange) },
+                toggle = thinkingShown,
+                onToggle = onThinkingShown,
+                toggleTag = AgentPagesTags.SHOW_THINKING,
+                chevron = false,
+            ),
+        ),
+        footer = stringResource(R.string.agent_settings_show_thinking_footer),
+    ),
+    SettingsSection(
+        listOf(
+            SettingsEntry(
+                id = AgentPagesTags.HIGHLIGHT_SUBTASKS_ROW,
+                title = stringResource(R.string.agent_settings_highlight_subtasks),
+                icon = { SettingsTile(Ionicon.GitBranchOutline, SettingsTiles.blue) },
+                toggle = subtasksHighlighted,
+                onToggle = onSubtasksHighlighted,
+                toggleTag = AgentPagesTags.HIGHLIGHT_SUBTASKS,
+                chevron = false,
+            ),
+        ),
+        footer = stringResource(R.string.agent_settings_highlight_subtasks_footer),
     ),
     SettingsSection(
         listOf(

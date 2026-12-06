@@ -22,9 +22,12 @@ enum SettingsIndex {
     static var shimmerInLowPower: Entry { Entry(id: "shimmer-in-low-power", title: Strings.LowPowerShimmer.title, glyph: "flash-outline", tile: .orange) }
     /// On Appearance, this phone's own: whether a run of tool calls is one line in a chat.
     static var groupToolCalls: Entry { Entry(id: "group-tool-calls", title: Strings.ToolSections.title, glyph: "layers-outline", tile: .indigo) }
+    /// On Appearance, this phone's own: whether an agent's reasoning shows in a chat.
+    static var showThinking: Entry { Entry(id: "show-thinking", title: Strings.ThinkingShown.title, glyph: "bulb-outline", tile: .purple) }
+    /// On Appearance, this phone's own: whether an unread subtask's row stands out on home.
+    static var highlightSubtasks: Entry { Entry(id: "highlight-subtasks", title: Strings.SubtaskHighlight.title, glyph: "git-branch-outline", tile: .blue) }
     static var connection: Entry { Entry(id: "connection", title: Strings.Connection.title, glyph: "pulse-outline", tile: .teal) }
     static var computes: Entry { Entry(id: "computes", title: Strings.Compute.title, glyph: "server-outline", tile: .blue) }
-    static var zones: Entry { Entry(id: "zones", title: Strings.CloudMetadata.zones, glyph: "shield-checkmark-outline", tile: .purple) }
     static var secrets: Entry { Entry(id: "secrets", title: Strings.CloudMetadata.secrets, glyph: "key-outline", tile: .indigo) }
     /// A Happy Cloud server's people and its teams.
     static var members: Entry { Entry(id: "members", title: Strings.Members.title, glyph: "people-outline", tile: .blue) }
@@ -59,6 +62,9 @@ enum SettingsIndex {
     static var agentVoice: Entry { Entry(id: "agent-voice", title: Strings.AgentVoice.title, glyph: "mic-outline", tile: .orange) }
     static var supportUs: Entry { Entry(id: "support-us", title: Strings.SupportUs.title, glyph: "heart-outline", tile: .red) }
     static var dataStorage: Entry { Entry(id: "data-storage", title: Strings.DataStorage.title, glyph: "server-outline", tile: .green) }
+    /// A server's push settings, where it keeps phones to notify
+    /// (`CloudPushSettingsViewController`): always on Happy Cloud.
+    static var notifications: Entry { Entry(id: "notifications", title: Strings.CloudPush.title, glyph: "notifications-outline", tile: .red) }
     /// Privacy, a page of its own: this phone's Analytics switch.
     static var privacySettings: Entry { Entry(id: "privacy-settings", title: Strings.SettingsAccount.privacy, glyph: "lock-closed-outline", tile: .blue) }
     /// This phone's own Analytics switch, on every kind of account's Privacy page.
@@ -80,14 +86,16 @@ enum SettingsIndex {
     /// is Data and Storage's. Disconnect is left
     /// out: a search doesn't offer to take the computer away.
     static var computer: [Entry] {
-        [appearance, hideProjects, shimmerInLowPower, groupToolCalls, profile, changeAgentName, changeAgentAvatar, agentVoice, dataStorage, connection, supportBoba, agents, usage, systemMonitor, dictationOpensTask, multilingualDictation, privacySettings, analytics, connectAgent, addAccount] + aboutRows
+        [appearance, hideProjects, shimmerInLowPower, groupToolCalls, showThinking, highlightSubtasks, profile, changeAgentName, changeAgentAvatar, agentVoice, dataStorage, connection, supportBoba, agents, usage, systemMonitor, dictationOpensTask, multilingualDictation, privacySettings, analytics, connectAgent, addAccount] + aboutRows
     }
 
     /// Cloud has no project settings; paired and self-hosted agents keep them.
     static func computer(isCloud: Bool, computeAvailable: Bool = false) -> [Entry] {
         guard isCloud else { return computer }
         return computer.filter { $0.id != hideProjects.id }.flatMap { entry in
-            entry.id == usage.id ? (computeAvailable ? [computes] : []) + [zones, secrets, entry] : entry.id == privacySettings.id ? [members, teams, entry] : [entry]
+            entry.id == usage.id ? (computeAvailable ? [computes] : []) + [secrets, entry]
+                : entry.id == privacySettings.id ? [members, teams, entry]
+                : entry.id == dataStorage.id ? [entry, notifications] : [entry]
         }
     }
 

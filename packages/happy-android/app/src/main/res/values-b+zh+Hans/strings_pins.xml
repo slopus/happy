@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">最近</string>
+    <string name="pins_pin">置顶</string>
+    <string name="pins_unpin">取消置顶</string>
+    <string name="pins_move_to_group">移到分组…</string>
+    <string name="pins_move_up">上移</string>
+    <string name="pins_move_down">下移</string>
+    <string name="pins_pin_title">置顶到分组</string>
+    <string name="pins_move_title">移到分组</string>
+    <string name="pins_new_group">新建分组…</string>
+    <string name="pins_new_group_title">新建分组</string>
+    <string name="pins_edit_group">编辑分组…</string>
+    <string name="pins_edit_group_title">编辑分组</string>
+    <string name="pins_group_name">名称</string>
+    <string name="pins_icon">图标</string>
+    <string name="pins_no_icon">无</string>
+    <string name="pins_choose_photo">选择照片</string>
+    <string name="pins_current_image">当前图片</string>
+    <string name="pins_photo_failed">无法读取该图片</string>
+    <string name="pins_remove_image">移除图片</string>
+    <string name="pins_delete_group">删除分组</string>
+    <string name="pins_delete_group_title">删除“%1$s”？</string>
+    <string name="pins_delete_group_message">其中的任务会回到“最近”。</string>
+    <string name="pins_group_actions">分组操作</string>
+    <string name="pins_collapsed">已折叠</string>
+    <string name="pins_expanded">已展开</string>
+    <string name="pins_draft">草稿</string>
+    <string name="pins_discard_draft">丢弃草稿</string>
+</resources>

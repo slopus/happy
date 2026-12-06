@@ -3,7 +3,8 @@ import HappyWire
 
 /// One entry in a V2 conversation as the phone shows it: what a
 /// person wrote, what the agent said, and the steps of its turns.
-/// Reasoning and the daemon's housekeeping are never shown.
+/// The daemon's housekeeping is never shown, and reasoning only with
+/// Settings › Appearance › Show thinking (`Conversation.showThinking`).
 public struct ChatItem: Equatable, Sendable, Identifiable {
     public enum Role: Equatable, Sendable {
         case user, agent
@@ -26,6 +27,9 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// One tool call of the agent's turn (`Turns.swift`); what it showed
         /// the person (pictures, files, an artifact) is its pieces.
         case tool(Tool)
+        /// The agent's reasoning, its one text piece, shown only with Show
+        /// thinking: a "Thinking" line over the text, always open.
+        case thinking
         /// How a finished turn ended: "Completed in 12s".
         case turnEnd(TurnEnd)
         /// A question the agent asked.
@@ -339,6 +343,9 @@ public struct ChatSnapshot: Equatable, Sendable {
     public var subagentTitles: [String: String] = [:]
     /// Why the conversation could not be read.
     public var error: String?
+    /// The server said it has no such conversation (a 404 to its read):
+    /// an agent since gone, or one a push or a link made up.
+    public var notFound = false
     /// The conversation's own title, once the daemon has written one: what
     /// the header reads while its row has no name of its own.
     public var title: String?
@@ -591,6 +598,9 @@ public actor Conversation {
     /// A task its first message makes (`NewTask`): until then nothing of it
     /// is on the computer, and everything that goes there waits for it.
     private var creation: NewTask?
+    /// A draft task (`NewTask.isDraft`) until its first message publishes
+    /// it; it outlives `creation`, which goes as soon as the draft is made.
+    private var unpublished: NewTask?
     /// The mode its first message made it with went to the person's
     /// preferences, once.
     private var startRecorded = false
@@ -611,6 +621,9 @@ public actor Conversation {
     private var madeMessages: [String: MadeMessage] = [:]
     private var madeSends: [String: (key: SendKey, item: ChatItem)] = [:]
     private var itemContext: UInt64 = 0
+    /// Settings › Appearance › Show thinking: the agent's reasoning is a
+    /// row of its own (`ChatItem.Role.thinking`); off, it is never made.
+    private var showsThinking = false { didSet { if showsThinking != oldValue { itemContext += 1 } } }
     /// On screen, the reader at the newest message and at rest.
     private var readsNewest = false
 
@@ -635,6 +648,7 @@ public actor Conversation {
         self.persistence = persistence
         self.agentId = newTask?.agentId ?? agentId
         self.creation = newTask
+        unpublished = newTask?.isDraft == true ? newTask : nil
         (updates, continuation) = AsyncStream.makeStream(of: ChatSnapshot.self, bufferingPolicy: .bufferingNewest(1))
         picked = mode
         self.mode = mode
@@ -699,6 +713,14 @@ public actor Conversation {
         if visible, !transcript.runs.isEmpty { markRead() }
         // Left: desktop's `releaseSession`.
         if !visible { trimHistory() }
+    }
+
+    /// Settings › Appearance › Show thinking, as the screen reads it: the
+    /// rows are made again with or without the agent's reasoning.
+    public func showThinking(_ shows: Bool) {
+        guard shows != showsThinking else { return }
+        showsThinking = shows
+        if snapshot.loaded { publish() }
     }
 
     /// The reader is at the newest message and the scroll at rest: a run's
@@ -891,6 +913,7 @@ public actor Conversation {
         reads += 1
         snapshot.synced = false
         snapshot.error = Store.describe(error)
+        snapshot.notFound = (error as? AgentClientError)?.status == 404
         snapshot.loaded = true
         let held = heldEvents ?? []
         heldEvents = nil
@@ -975,6 +998,7 @@ public actor Conversation {
         snapshot.synced = true
         snapshot.syncedAt = Date().timeIntervalSince1970 * 1000
         snapshot.error = nil
+        snapshot.notFound = false
         let held = heldEvents ?? []
         heldEvents = nil
         for event in held { receive(event, publishes: false) }
@@ -1345,6 +1369,17 @@ public actor Conversation {
             held[id] = nil
             failed(id, "Could not save this message on this device. Retry when storage is available.")
             return false
+        }
+        if let unpublished {
+            // The draft's first message publishes it; what it went with is
+            // what the person's next session starts on, as a made task's is.
+            self.unpublished = nil
+            await unpublished.sent()
+            if creation == nil, !startRecorded, let started = mode {
+                startRecorded = true
+                let persistence = persistence
+                Task { try? await persistence?.sessionStarted(started) }
+            }
         }
         // Drawn now; it goes once the task is made and its pictures are read.
         if creation != nil || held[id] != nil {
@@ -2695,7 +2730,17 @@ public actor Conversation {
                 guard let item else { continue }
                 flush(next: "\(message.id)/\(index + 1)")
                 made.items.append(item)
-            case .reasoning, .compaction, .unknown:
+            case .reasoning(let text):
+                guard agentRole, showsThinking else { continue }
+                // Its own row, between the words before it and after it.
+                var thought = kept ?? MadeBlock(revision: revision, streaming: streaming, context: itemContext, agentRole: agentRole, callId: "\(message.id)/\(index):thinking",
+                                                pieces: [.text(text.trimmingCharacters(in: .whitespacesAndNewlines))])
+                made.blocks[index] = thought
+                guard thought.pieces != [.text("")] else { continue }
+                flush(next: "\(message.id)/\(index + 1)")
+                if let item = row(&thought, showing: thought.pieces, make: { .thinking }) { made.items.append(item) }
+                made.blocks[index] = thought
+            case .compaction, .unknown:
                 continue
             }
         }

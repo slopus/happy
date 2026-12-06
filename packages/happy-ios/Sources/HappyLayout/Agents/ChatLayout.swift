@@ -271,11 +271,16 @@ public struct MessageLayout: Equatable, Sendable {
         /// The status line under a person's message while it is on its way.
         public static let statusGap: CGFloat = 2
         public static let statusHeight: CGFloat = 14
+        /// How far in a quoted run sits: the agent's thinking under its line.
+        public static let quoteIndent: CGFloat = 12
     }
 
     /// One run of an agent's message: Markdown, or pictures and videos.
     public enum Part {
         case markdown([MarkdownLayout.Block])
+        /// Markdown quoted: `Metrics.quoteIndent` in from the column's
+        /// left, with no bar beside it.
+        case quote([MarkdownLayout.Block])
         /// A tool call's pictures and recordings; `columns` 0 is justified rows.
         case media([MediaLayout.Item], columns: Int)
         /// A layout the agent wrote for media it showed.
@@ -355,6 +360,10 @@ public struct MessageLayout: Equatable, Sendable {
             case .markdown(let blocks):
                 let markdown = MarkdownLayout(width: inner, blocks: blocks, gap: M.blockGap)
                 placed.append(.markdown(markdown, origin: CGPoint(x: left, y: y)))
+                y += markdown.size.height
+            case .quote(let blocks):
+                let markdown = MarkdownLayout(width: max(0, inner - M.quoteIndent), blocks: blocks, gap: M.blockGap)
+                placed.append(.markdown(markdown, origin: CGPoint(x: left + M.quoteIndent, y: y)))
                 y += markdown.size.height
             case .media(let items, let columns):
                 let media = MediaLayout(width: inner, items: items, columns: columns)

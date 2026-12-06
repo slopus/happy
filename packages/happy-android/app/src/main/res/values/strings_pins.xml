@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Pinned tasks (ui/connection/PinGroups.kt): home's pin groups, Recent, the held row's Pin menu,
+  the group picker and editor (happy-cluster docs/pinned-tasks.md). Translated in values-*/
+  (AndroidStringsTranslatedTest).
+-->
+<resources>
+    <string name="pins_recent">Recent</string>
+    <string name="pins_pin">Pin</string>
+    <string name="pins_unpin">Unpin</string>
+    <string name="pins_move_to_group">Move to group…</string>
+    <string name="pins_move_up">Move up</string>
+    <string name="pins_move_down">Move down</string>
+    <string name="pins_pin_title">Pin to group</string>
+    <string name="pins_move_title">Move to group</string>
+    <string name="pins_new_group">New group…</string>
+    <string name="pins_new_group_title">New group</string>
+    <string name="pins_edit_group">Edit group…</string>
+    <string name="pins_edit_group_title">Edit group</string>
+    <string name="pins_group_name">Name</string>
+    <string name="pins_icon">Icon</string>
+    <string name="pins_no_icon">None</string>
+    <string name="pins_choose_photo">Choose photo</string>
+    <string name="pins_current_image">Current image</string>
+    <string name="pins_photo_failed">Couldn\'t read that image</string>
+    <string name="pins_remove_image">Remove image</string>
+    <string name="pins_delete_group">Delete group</string>
+    <string name="pins_delete_group_title">Delete “%1$s”?</string>
+    <string name="pins_delete_group_message">Its tasks go back to Recent.</string>
+    <string name="pins_group_actions">Group actions</string>
+    <string name="pins_collapsed">Collapsed</string>
+    <string name="pins_expanded">Expanded</string>
+    <string name="pins_draft">Draft</string>
+    <string name="pins_discard_draft">Discard draft</string>
+</resources>

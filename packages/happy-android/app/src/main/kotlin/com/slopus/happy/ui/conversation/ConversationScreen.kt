@@ -263,6 +263,8 @@ fun ConversationScreen(
     /** The team, in name order, whom an `@` in the composer can mention; [self], the reader, is never offered. */
     people: List<com.slopus.happy.agent.TeamUser> = emptyList(),
     self: String? = null,
+    /** A draft task, the person's alone until its first message: its status line says "Draft". */
+    draft: Boolean = false,
 ) {
     RecomposeProbe.mark(ConversationScreenTags.PROBE_SCREEN)
     val colors = HappyTheme.colors
@@ -445,8 +447,8 @@ fun ConversationScreen(
                             ) {
                                 TitleWithStatus(
                                     status = BarStatus(
-                                        linkWords ?: working ?: stringResource(R.string.status_online),
-                                        dot,
+                                        linkWords ?: working ?: stringResource(if (draft) R.string.pins_draft else R.string.status_online),
+                                        dot.takeUnless { draft && linkWords == null && working == null },
                                         linkWords == null && state.activity != null,
                                         shimmer = linkWords == null && running,
                                         spins = linkWords != null,
@@ -537,7 +539,7 @@ fun ConversationScreen(
                             } else {
                                 Box(Modifier.fillMaxSize())
                             }
-                            TranscriptPhase.Rows -> Transcript(state, listState, bubble, rowActions, actions.onLoadOlder, top, dockHeight, glass, keyboard, flight, folds, place)
+                            TranscriptPhase.Rows -> ConversationTranscript(state.rows, state.hasMore, state.loadingOlder, state.olderFailed, listState, bubble, rowActions, actions.onLoadOlder, top, dockHeight, glass, keyboard, flight, folds, place)
                         }
                     }
                     // New work: Task or Bot and a name under the kind's picture, centred between the bar and the
@@ -585,17 +587,7 @@ fun ConversationScreen(
                         }
                         if (state.canSend && roleCanSend) {
                             // Over the transcript, in the pill's width and 8 above it (the composer's own margin under it).
-                            Box(
-                                Modifier
-                                    .contentMaxWidth(LocalWindowLayout.current)
-                                    .fillMaxWidth()
-                                    .height(0.dp)
-                                    .offset(y = ConversationComposerSpec.margin.calculateTopPadding())
-                                    .padding(horizontal = 12.dp)
-                                    .wrapContentHeight(Alignment.Bottom, unbounded = true),
-                            ) {
-                                com.slopus.happy.ui.autocomplete.ComposerSuggestions(autocomplete, backdrop = glass)
-                            }
+                            ComposerSuggestionDock(autocomplete, backdrop = glass)
                         }
                         if ((state.created && !state.canSend) || !roleCanSend) {
                             Text(
@@ -679,8 +671,11 @@ fun ConversationScreen(
 }
 
 @Composable
-private fun Transcript(
-    state: ConversationState,
+internal fun ConversationTranscript(
+    rows: List<ConversationRow>,
+    hasMore: Boolean,
+    loadingOlder: Boolean,
+    olderFailed: Boolean,
     listState: androidx.compose.foundation.lazy.LazyListState,
     bubble: com.slopus.happy.ui.chat.BubblePalette,
     actions: ConversationRowActions,
@@ -694,6 +689,8 @@ private fun Transcript(
     flight: SendFlight,
     folds: FoldHold,
     place: TranscriptPlace?,
+    modifier: Modifier = Modifier,
+    ridesKeyboard: Boolean = true,
 ) {
     val nearOldest by remember {
         derivedStateOf {
@@ -704,20 +701,22 @@ private fun Transcript(
     }
     RecomposeProbe.mark(ConversationScreenTags.PROBE_TRANSCRIPT)
     val loadOlder by rememberUpdatedState(onLoadOlder)
-    LaunchedEffect(nearOldest, state.hasMore, state.loadingOlder, state.olderFailed) {
-        if (nearOldest && state.hasMore && !state.loadingOlder && !state.olderFailed) loadOlder(false)
+    LaunchedEffect(nearOldest, hasMore, loadingOlder, olderFailed) {
+        if (nearOldest && hasMore && !loadingOlder && !olderFailed) loadOlder(false)
     }
     val reveal = remember(listState) { ListReveal(listState) }
     flight.atNewest = { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }
     // Code blocks offer desktop's quiet copy icon here, not the relay chat's pill.
     CompositionLocalProvider(LocalRevealHost provides reveal, LocalSendFlight provides flight, LocalCodeCopy provides CodeCopy.Icon) {
-        TranscriptList(state, listState, bubble, actions, onLoadOlder, bar, dock, glass, keyboard, reveal, flight, folds, place)
+        TranscriptList(rows, loadingOlder, olderFailed, listState, bubble, actions, onLoadOlder, bar, dock, glass, keyboard, reveal, flight, folds, place, modifier, ridesKeyboard)
     }
 }
 
 @Composable
 private fun TranscriptList(
-    state: ConversationState,
+    rows: List<ConversationRow>,
+    loadingOlder: Boolean,
+    olderFailed: Boolean,
     listState: androidx.compose.foundation.lazy.LazyListState,
     bubble: com.slopus.happy.ui.chat.BubblePalette,
     actions: ConversationRowActions,
@@ -730,22 +729,23 @@ private fun TranscriptList(
     flight: SendFlight,
     folds: FoldHold,
     place: TranscriptPlace?,
+    modifier: Modifier,
+    ridesKeyboard: Boolean,
 ) {
     val density = LocalDensity.current
-    place?.apply(state.rows, listState)
-    folds.apply(state.rows)
+    place?.apply(rows, listState)
+    folds.apply(rows)
     // Rows arriving at the newest end come in as Telegram's do; with Reduce Motion they just appear.
     val motion = remember(listState) { TranscriptMotion(listState) }
-    motion.update(state.rows, still = rememberReduceMotion())
+    motion.update(rows, still = rememberReduceMotion())
     val generation = motion.generation
     LaunchedEffect(motion, generation) { if (generation > 0) motion.run() }
-    LazyColumn(
+    com.slopus.happy.ui.chat.NewestFirstChatList(
         state = listState,
-        reverseLayout = true,
-        contentPadding = remember(bar, dock, keyboard, density) { KeyboardPadding(bar, dock + 8.dp, keyboard, density) },
-        modifier = Modifier.fillMaxSize().aboveKeyboard(keyboard).glassSource(glass).graphicsLayer { translationY = reveal.lag() + motion.lift() }.testTag(ConversationScreenTags.LIST),
+        contentPadding = if (ridesKeyboard) remember(bar, dock, keyboard, density) { KeyboardPadding(bar, dock + 8.dp, keyboard, density) } else PaddingValues(top = bar, bottom = dock + 8.dp),
+        modifier = modifier.fillMaxSize().then(if (ridesKeyboard) Modifier.aboveKeyboard(keyboard) else Modifier).glassSource(glass).graphicsLayer { translationY = reveal.lag() + motion.lift() }.testTag(ConversationScreenTags.LIST),
     ) {
-        items(state.rows, key = ConversationRow::key, contentType = { it::class }) { row ->
+        items(rows, key = ConversationRow::key, contentType = { it::class }) { row ->
             val moves = when {
                 // Its words are on their way from the composer: it shows once they land.
                 flight.claim(row) -> {
@@ -760,8 +760,8 @@ private fun TranscriptList(
         item(key = OLDER_KEY, contentType = OLDER_KEY) {
             Box(Modifier.fillMaxWidth().heightIn(min = 32.dp).testTag(ConversationScreenTags.OLDER), contentAlignment = Alignment.Center) {
                 when {
-                    state.loadingOlder -> CircularProgressIndicator(Modifier.size(16.dp), color = HappyTheme.colors.textSecondary, strokeWidth = 2.dp)
-                    state.olderFailed -> Row(
+                    loadingOlder -> CircularProgressIndicator(Modifier.size(16.dp), color = HappyTheme.colors.textSecondary, strokeWidth = 2.dp)
+                    olderFailed -> Row(
                         Modifier.testTag(ConversationScreenTags.OLDER_FAILED),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,

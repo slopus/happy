@@ -45,6 +45,7 @@ data class AttachAccepts(
     /** The media types a file may have (one ending in a star takes its whole family); null for any. */
     val fileTypes: List<String>? = null,
     val maxItems: Int = MAX_IMAGES_PER_MESSAGE,
+    val normalizePhotos: Boolean = true,
 ) {
     /** Whether a file of [mimeType] may be picked at all. */
     fun allowsType(mimeType: String): Boolean {

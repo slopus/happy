@@ -105,4 +105,8 @@
     </plurals>
     <string name="agent_settings_group_tool_calls">Raggruppa le chiamate agli strumenti</string>
     <string name="agent_settings_group_tool_calls_footer">Una serie di chiamate agli strumenti appare come una riga: la chiamata in corso mentre lavora, poi cosa ha fatto e quanto ci ha messo.</string>
+    <string name="agent_settings_highlight_subtasks">Evidenzia le sottoattività non lette</string>
+    <string name="agent_settings_highlight_subtasks_footer">La riga di una sottoattività nella home mostra il punto dei non letti, come quella di un’attività. Se disattivato, lo mostrano solo attività e bot.</string>
+    <string name="agent_settings_show_thinking">Mostra il ragionamento</string>
+    <string name="agent_settings_show_thinking_footer">Il ragionamento dell’agente appare come una citazione sotto «Pensando», sempre aperto. Se disattivato, le chat non lo mostrano.</string>
 </resources>

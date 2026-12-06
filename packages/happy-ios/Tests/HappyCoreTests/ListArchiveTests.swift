@@ -73,11 +73,15 @@ private actor ListArchiveComputer: AgentTransport {
     var keyReadWaiting: Bool { heldKeyRead != nil }
 
     enum Ancestor: String, Sendable {
-        case project, workspace
+        case project, workspace, task
 
-        var id: String { self == .project ? "proj" : "worktree" }
-        var status: String { self == .project ? "archived" : "archiving" }
-        var agent: String { self == .project ? "agentone" : "workagent" }
+        var id: String {
+            switch self { case .project: "proj"; case .workspace: "worktree"; case .task: "taskone" }
+        }
+        var status: String { self == .workspace ? "archiving" : "archived" }
+        var agent: String {
+            switch self { case .project: "agentone"; case .workspace: "workagent"; case .task: "taskagent" }
+        }
     }
 
     func archive(_ ancestor: Ancestor) {
@@ -832,6 +836,40 @@ final class ListArchiveTests: XCTestCase {
         try await assertFirstWriteWaitsForArchivedAncestor(.workspace)
     }
 
+    func testLiveTaskArchiveReadReopensTheGateAfterHomeAppliesTheEvent() async throws {
+        try await assertFirstWriteWaitsForArchivedAncestor(.task)
+    }
+
+    func testLiveTaskArchiveKeepsTheFastPathUntilAnArchiveWriteNeedsTheCatalog() async throws {
+        let computer = ListArchiveComputer()
+        await computer.configure { $0.useJournal = true }
+        let engine = makeEngine(computer)
+        let settled = Settlements()
+        await settled.follow(engine)
+        try await live(engine)
+        try await until("hello") { await home(engine).live }
+        await computer.configure { $0.holdBootstrap = true }
+        do {
+            await computer.archive(.task)
+            try await until("home applies the event") { !(await home(engine).allRows.contains { $0.agentId == "taskagent" }) }
+            let bootstrapWaiting = await computer.bootstrapWaiting
+            XCTAssertFalse(bootstrapWaiting, "the task event alone doesn't reread home")
+            _ = await engine.archiveFromList(["agentone"])
+            try await until("a first write needs a catalog") { await computer.bootstrapWaiting }
+            let writesBeforeBootstrap = await computer.puts
+            XCTAssertTrue(writesBeforeBootstrap.isEmpty)
+            await computer.releaseBootstrap()
+            try await until("applied") { await settled.count == 1 }
+            let outcomes = await settled.outcomes
+            XCTAssertEqual(outcomes, [.applied])
+            await engine.stop()
+        } catch {
+            await computer.releaseBootstrap()
+            await engine.stop()
+            throw error
+        }
+    }
+
     private func assertFirstWriteWaitsForArchivedAncestor(_ ancestor: ListArchiveComputer.Ancestor) async throws {
         let computer = ListArchiveComputer()
         await computer.configure { $0.useJournal = true; $0.includeWorktree = ancestor == .workspace }
@@ -1221,6 +1259,24 @@ final class ListArchiveTests: XCTestCase {
         XCTAssertFalse(home.prefix { $0.id != ListArchive.sectionId }.contains(where: \.inArchive))
         XCTAssertEqual(ListArchive.home(shown: shown, unfiltered: unfiltered, archived: []), shown)
         XCTAssertEqual(ListArchive.home(shown: shown, unfiltered: unfiltered, archived: ["agentghost"]), shown, "nothing listed archived: no section")
+    }
+
+    func testArchivedPinnedTaskAndProjectConversationCanBeRestoredFromHome() async throws {
+        var desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: await ListArchiveComputer().bootstrap())
+        desktop.taskPins = TaskPins(revision: 1, groups: [
+            PinGroup(id: "pinned", name: "Pinned", createdAt: 1, updatedAt: 1,
+                     tasks: [PinnedTask(taskId: "taskone", pinnedAt: 1)]),
+        ])
+        let rows = SidebarRows.make(desktop, settings: [:])
+        let archived = ListArchive.home(shown: rows, unfiltered: rows, archived: ["taskagent", "agentone"])
+        XCTAssertFalse(archived.contains { $0.id == "pin-group:pinned" })
+        XCTAssertFalse(Drawer.sessions(archived).contains { $0.agentId == "agentone" })
+        let restorable = Drawer.home(Rows.visible(archived)).filter(\.listArchived)
+        XCTAssertEqual(restorable.map(\.agentId), ["taskagent", "agentone"])
+        XCTAssertEqual(restorable.first?.pinGroupId, "pinned")
+        let restored = ListArchive.home(shown: rows, unfiltered: rows, archived: [])
+        XCTAssertTrue(restored.contains { $0.id == "pin-group:pinned" })
+        XCTAssertTrue(Drawer.sessions(restored).contains { $0.agentId == "agentone" })
     }
 
     /// A task archived from the list: out of it, in the Archived section,

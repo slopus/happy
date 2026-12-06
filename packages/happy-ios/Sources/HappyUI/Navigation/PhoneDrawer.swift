@@ -6,8 +6,9 @@ import UIKit
 /// The phone's drawer (Steve, iPhone and Android alike): a panel from the
 /// leading edge over the dimmed screen. At its top the account's switcher
 /// (its picture and name; a tap opens the accounts' menu), then Home, the
-/// places (Activity, Artifacts, a server's Plugins and Pipelines) and the
-/// Surfaces the person is in, and Settings at its foot (`Drawer`).
+/// places (Activity, Artifacts, a server's Plugins and Pipelines, and
+/// Sessions while a project has a conversation) and the Surfaces the
+/// person is in, and Settings at its foot (`Drawer`).
 ///
 /// It opens from ☰ in the bar (home's, beside its account, which switches;
 /// a place's, where back would be), and from a swipe on any screen of the
@@ -157,7 +158,8 @@ final class PhoneDrawer: NSObject {
     private var rightToLeft: Bool { navigation?.view.effectiveUserInterfaceLayoutDirection == .rightToLeft }
 
     private func show(_ rows: [Row]) {
-        list.apply(Drawer.items(rows, home: Drawer.homeRow(label: Strings.Drawer.home)))
+        let sessions = home.sessions.isEmpty ? nil : Drawer.sessionsRow(label: Strings.Drawer.sessions)
+        list.apply(Drawer.items(rows, home: Drawer.homeRow(label: Strings.Drawer.home), sessions: sessions))
     }
 
     /// A place's root wears this where a pushed screen has back.

@@ -128,4 +128,8 @@
     <!-- An agent connection's Appearance: desktop's Group tool calls, a run of tool calls as one line in a chat. -->
     <string name="agent_settings_group_tool_calls">Group tool calls</string>
     <string name="agent_settings_group_tool_calls_footer">A run of tool calls shows as one line: the call under way while it runs, then what it did and how long it took.</string>
+    <string name="agent_settings_highlight_subtasks">Highlight unread subtasks</string>
+    <string name="agent_settings_highlight_subtasks_footer">A subtask’s row on home shows the unread dot, as a task’s does. Off, only tasks and bots show it.</string>
+    <string name="agent_settings_show_thinking">Show thinking</string>
+    <string name="agent_settings_show_thinking_footer">The agent’s thinking shows as a quote under “Thinking”, always open. Off, chats leave it out.</string>
 </resources>

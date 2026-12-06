@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">Recentes</string>
+    <string name="pins_pin">Fixar</string>
+    <string name="pins_unpin">Desafixar</string>
+    <string name="pins_move_to_group">Mover para grupo…</string>
+    <string name="pins_move_up">Mover para cima</string>
+    <string name="pins_move_down">Mover para baixo</string>
+    <string name="pins_pin_title">Fixar em um grupo</string>
+    <string name="pins_move_title">Mover para grupo</string>
+    <string name="pins_new_group">Novo grupo…</string>
+    <string name="pins_new_group_title">Novo grupo</string>
+    <string name="pins_edit_group">Editar grupo…</string>
+    <string name="pins_edit_group_title">Editar grupo</string>
+    <string name="pins_group_name">Nome</string>
+    <string name="pins_icon">Ícone</string>
+    <string name="pins_no_icon">Nenhum</string>
+    <string name="pins_choose_photo">Escolher foto</string>
+    <string name="pins_current_image">Imagem atual</string>
+    <string name="pins_photo_failed">Não foi possível ler essa imagem</string>
+    <string name="pins_remove_image">Remover imagem</string>
+    <string name="pins_delete_group">Excluir grupo</string>
+    <string name="pins_delete_group_title">Excluir “%1$s”?</string>
+    <string name="pins_delete_group_message">As tarefas dele voltam para Recentes.</string>
+    <string name="pins_group_actions">Ações do grupo</string>
+    <string name="pins_collapsed">Recolhido</string>
+    <string name="pins_expanded">Expandido</string>
+    <string name="pins_draft">Rascunho</string>
+    <string name="pins_discard_draft">Descartar rascunho</string>
+</resources>

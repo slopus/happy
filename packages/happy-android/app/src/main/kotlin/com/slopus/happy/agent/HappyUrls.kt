@@ -50,6 +50,9 @@ sealed interface HappyLink {
      * allows (an add flow's `vendor` and `to`), never a credential.
      */
     data class Settings(val page: String, val query: Map<String, String> = emptyMap()) : HappyLink
+
+    /** A Happy Messaging channel or DM: only a push names one, never a URL (the grammar has none). */
+    data class Channel(val channelId: String) : HappyLink
 }
 
 /** A parsed Happy URL: [link], and the installation it is locked to when it came in external form. */
@@ -60,7 +63,7 @@ object HappyUrls {
     val SETTINGS_PAGES = listOf(
         "general", "account", "sharing", "servers", "instructions", "secrets", "providers", "providers/import",
         "providers/add", "providers/add/openai", "providers/add/anthropic", "providers/add/api-key",
-        "usage", "voice", "mobile-access", "members", "roles", "policy", "mcp", "computes", "zones", "permissions",
+        "usage", "voice", "mobile-access", "members", "roles", "policy", "mcp", "computes", "permissions",
     )
 
     /** What a settings link's query may carry, and each key's values: navigation only, never a secret. */
@@ -155,6 +158,7 @@ object HappyUrls {
                 val query = SETTINGS_QUERY.keys.mapNotNull { key -> link.query[key]?.takeIf { it in SETTINGS_QUERY.getValue(key) }?.let { "$key=$it" } }
                 "happy://settings/${link.page}" + if (query.isEmpty()) "" else query.joinToString("&", prefix = "?")
             }
+            is HappyLink.Channel -> throw IllegalArgumentException("A channel has no Happy URL.")
         }
         return if (instanceId == null) internal else "happy://$instanceId/${internal.removePrefix("happy://")}"
     }

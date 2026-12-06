@@ -65,12 +65,13 @@ class CloudWaitlistKeyboardShots {
         com.slopus.happy.ui.components.StateCompositions.get(context, com.slopus.happy.R.raw.state_tickets)
         rule.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }
         var handle by mutableStateOf("")
+        var waitlist by mutableStateOf(CloudWaitlist.Pending)
         rule.setContent {
             HappyTheme(preference = ThemePreference.Light) {
                 Box(Modifier.fillMaxSize()) {
                     CloudWaitlistScreen(
-                        CloudWaitlist.Pending, "alex@example.com", handle, if (handle.isEmpty()) null else CloudName.Available, false, { handle = it },
-                        joining = false, failed = false, {}, {}, {}, {},
+                        waitlist, "alex@example.com", handle, if (handle.isEmpty()) null else CloudName.Available, false, { handle = it },
+                        joining = false, failed = false, {}, {}, {}, {}, {},
                     )
                     FakeKeyboard(Modifier.align(Alignment.BottomCenter))
                 }
@@ -87,7 +88,8 @@ class CloudWaitlistKeyboardShots {
         // Tapped into with the keyboard up: the app's own bring-into-view runs, as on a phone.
         rule.onNode(androidx.compose.ui.test.hasTestTag(CloudWaitlistTags.HANDLE), useUnmergedTree = true).performClick()
         // Tapped into, as a person would: the field takes focus and comes into view.
-        for ((name, state) in listOf("warm" to { }, "4-keyboard-empty" to { }, "5-keyboard-typed" to { handle = "acme" })) {
+        // Then reserved, the keyboard still up: joined in place.
+        for ((name, state) in listOf("warm" to { }, "4-keyboard-empty" to { }, "5-keyboard-typed" to { handle = "acme" }, "6-keyboard-joined" to { waitlist = CloudWaitlist.Joined })) {
             state()
             rule.waitForIdle()
             rule.mainClock.advanceTimeBy(4_000)

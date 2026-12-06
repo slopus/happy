@@ -47,6 +47,7 @@ import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.agent.homePage
+import com.slopus.happy.agent.projectSessions
 import com.slopus.happy.ui.components.Avatar
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
@@ -66,11 +67,13 @@ object AgentDrawerTags {
 /**
  * What an agent connection's drawer lists (Steve, every phone): Home, then
  * home's places in a fixed order (Activity, Artifacts, Plugins,
- * Pipelines, each where the connection has it). Each is keyed as the
- * stack names its root ([MainPanelKey]); Home is [HOME].
+ * Pipelines, each where the connection has it), then Sessions while a
+ * project has a conversation to list ([sessions], [projectSessions]: none
+ * on Happy Cloud or while desktop hides projects). Each is keyed as the stack names its root
+ * ([MainPanelKey]); Home is [HOME].
  */
 @Immutable
-data class AgentDrawerItems(val places: List<AgentFeedRow>) {
+data class AgentDrawerItems(val places: List<AgentFeedRow>, val sessions: Boolean = false) {
     companion object {
         const val HOME = "home"
 
@@ -78,7 +81,7 @@ data class AgentDrawerItems(val places: List<AgentFeedRow>) {
 
         fun of(feed: AgentFeed): AgentDrawerItems {
             val places = feed.places()
-            return AgentDrawerItems(places.filter { it.homePage }.sortedBy { order.indexOf(it.panelKey()) })
+            return AgentDrawerItems(places.filter { it.homePage }.sortedBy { order.indexOf(it.panelKey()) }, sessions = feed.projectSessions().isNotEmpty())
         }
 
         /**
@@ -90,6 +93,7 @@ data class AgentDrawerItems(val places: List<AgentFeedRow>) {
             if (root == null) return HOME
             val items = of(feed)
             if (items.places.any { it.panelKey() == root }) return root
+            if (root == MainPanelKey.SESSIONS && items.sessions) return root
             return if (root == MainPanelKey.SETTINGS) root else HOME
         }
     }
@@ -105,7 +109,8 @@ private fun AgentFeed.places(): List<AgentFeedRow> {
 /**
  * Home on a phone with the drawer (Steve: "home is a list of bots/tasks
  * only", as on iOS): the bots and the tasks. Home's places are the
- * drawer's; the projects' conversations are found by search.
+ * drawer's; the projects' conversations are the drawer's Sessions
+ * ([projectSessions]) and search's.
  */
 fun AgentFeed.withoutPlaces(): AgentFeed {
     val out = ArrayList<AgentFeedRow>(rows.size)
@@ -124,8 +129,8 @@ fun AgentFeed.withoutPlaces(): AgentFeed {
  * An agent connection's navigation drawer on a phone (Steve; iOS has the
  * same): a header with the open account's picture and name, which opens
  * the account menu ([AccountMenuDropdown]: switch, Add, Happy Cloud); Home
- * and the places ([AgentDrawerItems]), the [selected] one lit, Activity
- * with its unread count; then Settings at the foot. Home's bar has no
+ * and the places ([AgentDrawerItems]), then Sessions where there are
+ * any, the [selected] one lit, Activity with its unread count; then Settings at the foot. Home's bar has no
  * account button or Settings then: they are here.
  */
 @Composable
@@ -139,6 +144,7 @@ fun AgentDrawer(
     onHome: () -> Unit,
     onPlace: (AgentFeedRow) -> Unit,
     onSettings: () -> Unit,
+    onSessions: () -> Unit = {},
 ) {
     val colors = HappyTheme.colors
     ModalDrawerSheet(
@@ -153,6 +159,9 @@ fun AgentDrawer(
                 for (row in items.places) {
                     val key = row.panelKey() ?: continue
                     DrawerItem(placeName(row), { PlaceMark(row) }, selected == key, key, { onPlace(row) }, count = (row as? AgentFeedRow.Feed)?.unread?.takeIf { it > 0 })
+                }
+                if (items.sessions) {
+                    DrawerItem(stringResource(R.string.tabs_sessions), { SessionsMark() }, selected == MainPanelKey.SESSIONS, MainPanelKey.SESSIONS, onSessions)
                 }
             }
             HorizontalDivider(color = colors.divider)
@@ -288,5 +297,6 @@ fun AgentDrawerHost(
             panel.drawerOpener.open(row.panelKey()) { route(row)?.let { nav.navigate(it) } }
         },
         onSettings = { close(); panel.drawerOpener.open(MainPanelKey.SETTINGS, onSettings) },
+        onSessions = { close(); panel.drawerOpener.open(MainPanelKey.SESSIONS) { nav.navigate(AgentSessionsRoute(id)) } },
     )
 }

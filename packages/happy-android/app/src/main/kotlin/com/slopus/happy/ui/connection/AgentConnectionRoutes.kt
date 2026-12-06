@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.ui.messaging.messagingRoutes
 import com.slopus.happy.ui.gates.cloudOnboardingRoutes
 import com.slopus.happy.ui.vaults.vaultRoutes
 import com.slopus.happy.ui.page
@@ -33,6 +34,7 @@ import com.slopus.happy.ui.monitor.systemMonitorRoutes
 import com.slopus.happy.ui.pipelines.pipelineRoutes
 import com.slopus.happy.ui.plugins.pluginRoutes
 import com.slopus.happy.ui.surfaces.surfaceRoutes
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 /**
@@ -49,6 +51,17 @@ import kotlinx.serialization.Serializable
 @Serializable data object ServerSignInRoute
 
 /**
+ * The waitlist of Happy Cloud server [connectionId], kept on the phone
+ * while it keeps its member waiting: the joined waitlist page, from the
+ * start screen's Sign up, or ([closes]) the account menu's row, over home,
+ * with a ✕.
+ */
+@Serializable data class CloudWaitlistRoute(val connectionId: String, val closes: Boolean = false)
+
+/** Opens [CloudWaitlistRoute] over home with its ✕ (the account menu's waitlist row); null where nothing provides it (tests). */
+val LocalCloudWaitlist: androidx.compose.runtime.ProvidableCompositionLocal<((String) -> Unit)?> = androidx.compose.runtime.compositionLocalOf { null }
+
+/**
  * Where a scanned team server code goes to be signed in to (the only way
  * a phone adds one), provided at the app's root; null where nothing can.
  */
@@ -58,15 +71,67 @@ val LocalServerSignIn: androidx.compose.runtime.ProvidableCompositionLocal<((Ser
 fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostController) {
     page<PairingRoute> { Pairing(graph, nav) }
     page<ServerSignInRoute> { ServerSignIn(graph, nav) }
+    page<CloudWaitlistRoute> { entry -> CloudWaitlistPage(graph, nav, entry.toRoute<CloudWaitlistRoute>()) }
     cloudRoutes(graph, nav)
     artifactRoutes(graph, nav)
     pluginRoutes(graph, nav)
     pipelineRoutes(graph, nav)
+    messagingRoutes(graph, nav)
     cloudOnboardingRoutes(graph, nav)
     feedRoutes(graph, nav)
+    sessionsRoutes(graph, nav)
     surfaceRoutes(graph, nav)
     vaultRoutes(graph, nav)
     systemMonitorRoutes(graph, nav)
+}
+
+/**
+ * A waitlisted server's page ([CloudWaitlistRoute]): joined, asked again
+ * at once, every 15 s while shown and on coming back
+ * ([AgentConnections.recheckAccess]). Let in, it closes and the server
+ * opens, signed in already, as any connection; gone, it closes.
+ */
+@Composable
+private fun CloudWaitlistPage(graph: AppGraph, nav: NavHostController, route: CloudWaitlistRoute) {
+    val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
+    val connection = agents.firstOrNull { it.id == route.connectionId }
+    // Kept as it leaves, so the page doesn't change look on its way out.
+    val shown = com.slopus.happy.ui.settings.rememberLast(connection)
+    val waiting = connection?.waitlisted == true
+    var left by remember { mutableStateOf(false) }
+    LaunchedEffect(waiting) {
+        if (waiting || left) return@LaunchedEffect
+        left = true
+        nav.popBackStack()
+        // Let in: the server opens, through its onboarding as a join's.
+        if (connection?.access == com.slopus.happy.connection.ServerAccess.Active) {
+            connection.server?.let(com.slopus.happy.ui.gates.CloudOnboardingJoins::add)
+            graph.open(connection.id)
+        }
+    }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(route.connectionId) { graph.agentConnections.recheckAccess(route.connectionId) }
+    PollWhileShown { scope.launch { graph.agentConnections.recheckAccess(route.connectionId) } }
+    val server = shown?.server ?: return
+    val label by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    CloudWaitlistScreen(
+        waitlist = CloudWaitlist.Joined,
+        email = label?.email,
+        handle = HappyCloud.serverName(server).orEmpty(),
+        availability = com.slopus.happy.connection.CloudName.Available,
+        checkFailed = false,
+        onHandle = {},
+        joining = false,
+        failed = false,
+        onJoin = {},
+        onCloseFailure = {},
+        onOpen = { com.slopus.happy.ui.browser.openOutside(context, it) },
+        onBack = { nav.popBackStack() },
+        onPair = { nav.navigate(com.slopus.happy.ui.start.InstallDesktopRoute) },
+        connected = rememberUsableConnection(graph),
+        closes = route.closes,
+    )
 }
 
 /** Starts pairing [code] and shows it, over whatever screen is up. */
@@ -165,7 +230,9 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
     // Kept once known: Done no longer names the server, and the screen must not change look as it leaves.
     state.server?.let { holder.cloud = HappyCloud.handle(it) }
     val cloud = holder.cloud
-    state.server?.takeIf { it in CloudWaitlistReservations }?.let { holder.reserved = it }
+    // Reserved here, or any Happy Cloud server that keeps its member waiting: its waitlist page, joined.
+    val waitlisted = (state as? ServerSignInState.Restricted)?.access == com.slopus.happy.connection.ServerAccess.Waitlisted
+    state.server?.takeIf { it in CloudWaitlistReservations || (waitlisted && HappyCloud.isServer(it)) }?.let { holder.reserved = it }
     if (cloud != null && state is ServerSignInState.NeedsName) {
         val unreadable = androidx.compose.ui.res.stringResource(R.string.settings_could_not_change_photo)
         val choosePhoto = rememberProfilePhotoPicker(
@@ -185,8 +252,9 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
         )
         return
     }
-    // A server just reserved on the waitlist page: that page goes on, spinning, then joined while the server
-    // keeps its creator waiting, asked again as Happy Cloud's waitlist is; in, its onboarding. Banned is its own.
+    // A server reserved on the waitlist page, signed in to here (tried again, or opened from Your servers): that
+    // page, spinning, then joined while the server keeps its creator waiting, asked again as Happy Cloud's
+    // waitlist is, Pair my computer over it meanwhile; in, its onboarding. Banned is its own.
     val reserved = holder.reserved
     val banned = (state as? ServerSignInState.Restricted)?.access == com.slopus.happy.connection.ServerAccess.Banned
     if (reserved != null && !banned && state !is ServerSignInState.Failed) {
@@ -206,6 +274,8 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
             onCloseFailure = {},
             onOpen = { com.slopus.happy.ui.browser.openOutside(context, it) },
             onBack = { nav.popBackStack() },
+            onPair = { nav.navigate(com.slopus.happy.ui.start.InstallDesktopRoute) },
+            connected = rememberUsableConnection(graph),
         )
         return
     }

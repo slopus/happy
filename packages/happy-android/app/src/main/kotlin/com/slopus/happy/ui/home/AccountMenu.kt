@@ -69,7 +69,11 @@ data class AccountMenuEntry(
 
 /** What Home's avatar menu lists: Happy accounts first, then agent connections, each oldest first. */
 @Immutable
-data class AccountMenu(val entries: List<AccountMenuEntry> = emptyList()) {
+data class AccountMenu(
+    val entries: List<AccountMenuEntry> = emptyList(),
+    /** Happy Cloud servers kept while they keep this phone waiting: listed apart, under the accounts, never opened ([LocalCloudWaitlist]). */
+    val waitlisted: List<AccountMenuEntry> = emptyList(),
+) {
     val active: AccountMenuEntry? get() = entries.firstOrNull { it.active }
 
     /** The check on [id], the account a page shows, also in the moment before a switch to it lands. */
@@ -104,7 +108,9 @@ fun rememberAccountMenu(graph: AppGraph): AccountMenu {
         }.toMap()
     }
     val defaultUrl = graph.serverConfig.defaultUrl
-    return remember(registry, unreadable, open, cantUnlock, agents, seeds, members, defaultUrl) {
+    val waitlist = stringResource(R.string.cloud_account_waitlist_row)
+    return remember(registry, unreadable, open, cantUnlock, agents, seeds, members, defaultUrl, waitlist) {
+        val (waiting, usable) = agents.sortedBy { it.addedAt }.partition { it.waitlisted }
         AccountMenu(
             registry.ordered.map { entry ->
                 // Still here, but its item can't be read: picked, its page opens (AppGraph.requestUnlock). The open one read already.
@@ -118,7 +124,7 @@ fun rememberAccountMenu(graph: AppGraph): AccountMenu {
                     active = registry.activeId == entry.id,
                     attention = !entry.serverConfirmed || locked,
                 )
-            } + agents.sortedBy { it.addedAt }.map { agent ->
+            } + usable.map { agent ->
                 AccountMenuEntry(
                     id = agent.id,
                     seed = seeds[agent.id] ?: agent.id,
@@ -129,6 +135,17 @@ fun rememberAccountMenu(graph: AppGraph): AccountMenu {
                     active = registry.activeId == agent.id,
                     attention = agent.revoked || agent.signInRequired,
                     detail = members[agent.id] ?: agent.server?.let { com.slopus.happy.ui.connection.host(it) },
+                )
+            },
+            waiting.map { agent ->
+                AccountMenuEntry(
+                    id = agent.id,
+                    seed = seeds[agent.id] ?: agent.id,
+                    name = com.slopus.happy.connection.HappyCloud.handle(agent.server) ?: agent.name,
+                    imageUrl = agent.avatarFile?.let { "file://$it" },
+                    thumbhash = agent.thumbhash,
+                    agent = true,
+                    detail = waitlist,
                 )
             },
         )
@@ -267,7 +284,24 @@ internal fun AccountMenuDropdown(
                     .testTag(AccountMenuTags.entry(entry.id)),
             )
         }
-        if (menu.entries.isNotEmpty()) HappyMenuDivider()
+        // Waiting servers under the accounts, never ticked: each opens its waitlist page over home, nothing switches.
+        val openWaitlist = com.slopus.happy.ui.connection.LocalCloudWaitlist.current
+        for (entry in menu.waitlisted) {
+            val name = entry.name ?: stringResource(R.string.account_kind_agent)
+            HappyMenuItem(
+                label = name,
+                labelMaxLines = 2,
+                supporting = entry.detail,
+                leading = { Avatar(entry.seed, AccountMenuSpec.rowAvatar, imageUri = entry.imageUrl, thumbhash = entry.thumbhash, animated = false) },
+                selected = false,
+                onClick = {
+                    onDismiss()
+                    openWaitlist?.invoke(entry.id)
+                },
+                modifier = Modifier.semantics { contentDescription = listOfNotNull(name, entry.detail).joinToString(", ") }.testTag(AccountMenuTags.entry(entry.id)),
+            )
+        }
+        if (menu.entries.isNotEmpty() || menu.waitlisted.isNotEmpty()) HappyMenuDivider()
         // One way to add, as iOS's account switcher (Steve: "+ Add", nothing of Happy Cloud's here): Self Hosted or Happy Cloud, then Scan QR code.
         HappyMenuItem(
             label = stringResource(R.string.account_menu_add),

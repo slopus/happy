@@ -46,7 +46,9 @@ class AgentSearchTest {
             AgentFeedRow.Plugins -> "Plugins"
             AgentFeedRow.Pipelines -> "Pipelines"
             is AgentFeedRow.Feed -> "Activity"
-            is AgentFeedRow.Section -> null
+            is AgentFeedRow.Channel -> "#${row.name}"
+            is AgentFeedRow.DirectMessage -> row.people.joinToString(", ") { it.name }.ifBlank { null }
+            is AgentFeedRow.MessagingAdd, is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader, AgentFeedRow.RecentHeading -> null
         }
     }
 

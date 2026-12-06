@@ -1,0 +1,87 @@
+# Full-screen steps on iOS
+
+The rules for every platform are in [docs/full-screen-steps.md](../../../docs/full-screen-steps.md). This page maps them to the iOS code, lists where iOS doesn't follow them yet, and gives the order to fix that in.
+
+## Which code draws which screen
+
+| Screens | View controller | Layout (`Sources/HappyLayout`) | Template it should be |
+|---|---|---|---|
+| First screen (Happy Cloud / Self Hosted) | `StartViewController` | `StartLayout` | Hero |
+| Install desktop | `InstallDesktopViewController` | `InstallDesktopLayout` (on `StartLayout`) | Hero |
+| Happy Cloud welcome | `CloudWelcomeViewController` | `StartLayout`, measured off a hidden first screen, + `CloudProviderButtonLayout` | Hero |
+| Desktop migration | `DesktopMigrationViewController` | `MigrationScreenLayout` | Hero |
+| Sign in with email, Check your email | `CloudEmailViewController`, `CloudEmailCodeViewController` | `CloudStageLayout` (centered) | Form |
+| Sign in (test account) | `CloudTestSignInViewController` | `CloudStageLayout` (centered, `keepsActionRoom = false`) | Form |
+| Reserve server handle | `CloudWaitlistViewController` | `CloudStageLayout` (`letter`, `keepsArt`, `headnote` once joined) | Form, Letter variant |
+| Create your server, Create your profile | `CloudCreateViewController`, `CloudProfileViewController` | `CloudStageLayout` (centered) | Form |
+| Connecting, Invite, Server access | `CloudConnectingViewController`, `CloudInviteViewController`, `CloudServerAccessViewController` | `CloudStageLayout` (centered) | Status |
+| Your servers | `CloudServersViewController` | `CloudStageLayout` (`pinsActions`, compact header) | List |
+| Onboarding: AI, Plugins, Teammates | `Onboarding*ViewController` | `CloudStageLayout` (raised, `pinsActions`) | List (Teammates: Form) |
+| Onboarding: notifications, notices | `OnboardingNotificationsViewController`, `OnboardingNoticeViewController` | `CloudStageLayout` (raised) | Status |
+| Agent pairing (connecting, emoji, pairing, paired, ended) | `AgentPairingScreens` | `AgentPairingLayout` | Status |
+
+`CloudStageViewController` (in `Sources/HappyUI/Screens/CloudServersScreen.swift`) is the base class of every Cloud and onboarding step. It owns the scroll view, the art, title, body, actions and footnote, keyboard following (`keyboardWillChange`, interactive dismissal through the keyboard layout guide), the scroll fade (`placeFade`), toasts (`warn`), the shared pill width (`pill`) and the default ⋯ with Get help (only when the step has no right bar item of its own).
+
+What changes placement in `CloudStageLayout`:
+
+- `header`: `.centered` (the block is placed by a reference step, `Metrics.referenceContent`), `.raised` (8 under the bar) or `.compact`.
+- `pinsActions`: the actions stay put and only the content scrolls.
+- `keepsActionRoom`: hidden actions keep their place.
+- `steadyBody` / `steadyContentHeight`: what the block is centred by.
+- `keepsArt`: the art stays with the keyboard up instead of giving way.
+- `typingField` non-nil: `Metrics.keyboardAccessoryRoom` (48) is kept over the keyboard.
+
+Shared pieces: `GrainGradientView` with `StartViewController.Colors.grain`, `TextStyles.startSlideTitle` / `startSlideBody` (`cloudStageBody`), `RoundButton`, `CloudField`, `StateSceneView`, `StartMenu.helpButton`, `WarningToastView`.
+
+## Where iOS doesn't follow the rules yet
+
+Measured in the simulator, light mode, on an iPhone 17 Pro and an iPhone SE (3rd generation), December 2026.
+
+| # | Problem | Cause | Rule |
+|---|---|---|---|
+| 1 | A Form's primary floats far below its field (~135 pt on email) | `.centered` places the title by a reference step and bottom-anchors the actions above keyboard − 48 − 16 | §4.1 |
+| 2 | The field→primary gap differs between adjacent steps (email ~135 pt, code ~37 pt) | Code has three actions in a bottom-anchored stack | §4.1, mistake 3 |
+| 3 | The title jumps ~30 pt between email and code on an SE | A block that doesn't fit rises only as far as it must, per step | §2 |
+| 4 | Scrolled text and art run under the status bar, back and ⋯ (waitlist with the keyboard up) | `placeFade` masks only `pinsActions` and raised steps; `keepsArt` scrolls the ticket up too | §4.5 |
+| 5 | Titles sit between ~140 and ~420 pt from the top across the flow | Five layouts, three header modes | §2 |
+| 6 | The last action's bottom ranges ~751–802 pt | `StartLayout` keeps 48 over the safe area, `CloudStageLayout` 16 over max(safe area, 16) | §2 bottom line |
+| 7 | Pair my computer → install desktop: the button drops ~70 pt and the art ~50 pt | `InstallDesktopLayout` re-centres its words when they need more room than the slides | §2 hero line |
+| 8 | ⋯ is a bare glyph on the first screen, a glass circle everywhere else | `StartLayout.controls` vs `StartMenu.helpButton` | §5 |
+| 9 | On an SE the waitlist's button and footnote start below the fold | Ticket + 5 lines + sign-off + field + status + pill + footnote exceed 667 pt | §4.4 |
+| 10 | The invalid-invite toast covers the art on an SE | Toasts sit over the content by design | §10 (acceptable for art only) |
+| 11 | Status line room: 2 lines on Create, 1 on the waitlist, none on email and code | Each step picks its own | §3 |
+| 12 | Title→body is 8 on the first screen, 12 on steps; art sizes 96/128/56 vs 128 in 136 | `StartLayout.Metrics` vs `CloudStageLayout.Metrics` | §3, §9 |
+| 13 | Profile copy: "on **Acme**" (Cloud) vs "on **acme**" (onboarding) | Title vs handle | §8 |
+| 14 | `StartLayout` and `InstallDesktopLayout` doc comments say a min width of 200; the code is 280 | Doc drift | — |
+
+## Fix order
+
+1. Scrolled content tucks under the bar on every step, as chat detail's messages do under its glass bar; never fade or mask the text (Kirill, 2026-12-06; fixes 4). Small.
+2. A Form header mode in `CloudStageLayout`: a fixed form top line and the actions directly under the content. The keyboard lifts the block only as far as needed (fixes 1–3, and 9 together with art giving way). Medium.
+3. One bottom-line constant shared by `StartLayout`, `InstallDesktopLayout`, `MigrationScreenLayout` and `CloudStageLayout` (fixes 6). Small.
+4. Install desktop keeps the first screen's hero line, and extra words scroll (fixes 7). Small to medium.
+5. The first screen's ⋯ becomes the glass control (fixes 8). Small.
+6. Replace the flags with the templates (`.hero`, `.form`, `.list`, `.status`, plus the letter alignment); move the pairing screen to Status and retire `OnboardingLayout` (fixes 5, 11, 12). Medium to large.
+7. Copy and doc fixes (13, 14). Trivial.
+
+Each step comes with exact-frame tests in `Tests/HappyLayoutTests`. For each pair of adjacent steps, the tests check that the title top, back, ⋯ and primary frames are equal, with the keyboard down and up.
+
+## Screenshots and recordings
+
+The debug harness (`HappyChatHarness`) opens every step without a server:
+
+```sh
+# one step
+xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScreen <name>
+#   start | startComputer | startInstall | welcome | email | code | test
+#   waitlist | waitlistTyped | waitlistKeyboard | waitlistReserve | waitlistJoined
+#   create | servers | serversMany | connecting | profile | invite
+# onboarding's steps over a stand-in server
+xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cluster -gates <gate>
+#   profile:required | inference | teammates | mobileApp (shows notifications)
+# Connect Agent's pairing screen, with nothing started
+xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen pairing -pairingStage <stage>
+#   connecting | asking | pairing | paired | failed | expired | rejected | used
+```
+
+Build it with `xcodebuild -project Happy.xcodeproj -target HappyChatHarness -sdk iphonesimulator` after `xcodegen`. Turn the hardware keyboard off for the simulator (`DevicePreferences:<udid>:ConnectHardwareKeyboard` false in `com.apple.iphonesimulator.plist`) so the software keyboard shows. Capture with `xcrun simctl io <udid> screenshot` or `recordVideo`. A pass over every step on an iPhone 17 Pro and an iPhone SE takes about four minutes.

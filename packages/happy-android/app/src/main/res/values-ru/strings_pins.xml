@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">Недавние</string>
+    <string name="pins_pin">Закрепить</string>
+    <string name="pins_unpin">Открепить</string>
+    <string name="pins_move_to_group">Переместить в группу…</string>
+    <string name="pins_move_up">Выше</string>
+    <string name="pins_move_down">Ниже</string>
+    <string name="pins_pin_title">Закрепить в группе</string>
+    <string name="pins_move_title">Переместить в группу</string>
+    <string name="pins_new_group">Новая группа…</string>
+    <string name="pins_new_group_title">Новая группа</string>
+    <string name="pins_edit_group">Изменить группу…</string>
+    <string name="pins_edit_group_title">Изменить группу</string>
+    <string name="pins_group_name">Название</string>
+    <string name="pins_icon">Значок</string>
+    <string name="pins_no_icon">Нет</string>
+    <string name="pins_choose_photo">Выбрать фото</string>
+    <string name="pins_current_image">Текущее изображение</string>
+    <string name="pins_photo_failed">Не удалось прочитать изображение</string>
+    <string name="pins_remove_image">Убрать изображение</string>
+    <string name="pins_delete_group">Удалить группу</string>
+    <string name="pins_delete_group_title">Удалить «%1$s»?</string>
+    <string name="pins_delete_group_message">Её задачи вернутся в Недавние.</string>
+    <string name="pins_group_actions">Действия с группой</string>
+    <string name="pins_collapsed">Свёрнута</string>
+    <string name="pins_expanded">Развёрнута</string>
+    <string name="pins_draft">Черновик</string>
+    <string name="pins_discard_draft">Удалить черновик</string>
+</resources>

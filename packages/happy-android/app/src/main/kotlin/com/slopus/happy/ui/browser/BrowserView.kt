@@ -581,10 +581,12 @@ private class BrowserClient(
      * the theme's colour, never WebView's white. A page that paints its own
      * background, or takes a dark one from `color-scheme`, covers it either
      * way; one with neither was made on white, so it gets white, as in any
-     * browser.
+     * browser. Only a page done loading is judged ([BARE_PAGE] says null
+     * before): one still waiting for its styles reads as bare, and the
+     * ground swapped white and dark under it with each answer.
      */
     private fun ground(view: WebView) {
-        view.evaluateJavascript(BARE_PAGE) { bare -> if (state.web === view) state.bare = bare == "true" }
+        view.evaluateJavascript(BARE_PAGE) { bare -> if (state.web === view && bare != "null") state.bare = bare == "true" }
     }
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -674,9 +676,11 @@ private class BrowserChromeClient(private val state: BrowserState, private val d
 /**
  * True when the page paints no background of its own (the root and body
  * transparent) and asks for no dark one (`color-scheme`, as CSS or meta):
- * a page made on white.
+ * a page made on white. Null while it is still loading, its stylesheets and
+ * scripts maybe not in yet.
  */
 internal const val BARE_PAGE = """(function() {
+  if (document.readyState !== 'complete') return null;
   var root = document.documentElement, body = document.body;
   function clear(e) { var c = e ? getComputedStyle(e).backgroundColor : ''; return !c || c === 'transparent' || c === 'rgba(0, 0, 0, 0)'; }
   var meta = document.querySelector('meta[name="color-scheme"]');

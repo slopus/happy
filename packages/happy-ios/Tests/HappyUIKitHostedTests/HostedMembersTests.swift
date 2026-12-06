@@ -45,7 +45,7 @@ private actor MembersTransport: AgentTransport {
             return ok(#"""
             {"teams":[{"id":"owners","kind":"owners","name":"Owners","people":["acc-me"],"teams":[],"memberCount":1,"version":"1"},
                       {"id":"members","kind":"members","name":"Members","people":null,"teams":[],"memberCount":3,"version":"1"},
-                      {"id":"design","kind":"custom","name":"Design","permissions":["zones.manage"],"people":["acc-ada"],"teams":[],"memberCount":1,"version":"4"},
+                      {"id":"design","kind":"custom","name":"Design","permissions":["secrets.manage"],"people":["acc-ada"],"teams":[],"memberCount":1,"version":"4"},
                       {"id":"research","kind":"custom","name":"Research","permissions":[],"people":[],"teams":[],"memberCount":0,"version":"2"}]}
             """#)
         case ("GET", "/v0/invites"):
@@ -182,7 +182,7 @@ final class HostedMembersTests: XCTestCase {
     }
 
     /// Someone who manages teams but isn't an owner gives only what they
-    /// hold: Design, giving `zones.manage`, is locked, Research isn't; they
+    /// hold: Design, giving `secrets.manage`, is locked, Research isn't; they
     /// may still rename Design, as renaming gives nothing.
     func testADelegatedManagerGivesOnlyWhatTheyHold() async throws {
         let (session, _) = try await rig(manager: true, owner: false)

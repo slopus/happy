@@ -120,6 +120,8 @@ extension AgentClient {
     /// message names them (`deliverAttached`). A computer without
     /// attachments gets the pictures inline and the files written to its
     /// workspace, named in the text; so does a message that began that way.
+    /// A workspaceless server always takes attachments: there they are the
+    /// only way, never given up for the workspace.
     /// Sequential uploads keep only one file's encoded request in memory.
     /// Progress is durable before moving to the next file or sending the text.
     /// Each picture's and file's bytes as they go out are on `board`, by
@@ -133,7 +135,7 @@ extension AgentClient {
         for (key, file) in zip(fileKeys, message.files ?? []) { board.set(key, file.uploaded ? .done : .preparing) }
         for key in pictureKeys { board.set(key, .preparing) }
         do {
-            if !(message.pictures.isEmpty && (message.files ?? []).isEmpty), !(message.files ?? []).contains(where: \.uploaded), attachmentSupport.worthTrying {
+            if !(message.pictures.isEmpty && (message.files ?? []).isEmpty), !(message.files ?? []).contains(where: \.uploaded), workspaceless || attachmentSupport.worthTrying {
                 do {
                     try await deliverAttached(message, pictureKeys: pictureKeys, fileKeys: fileKeys, board: board, media: media, retryDelay: retryDelay)
                     return
@@ -142,6 +144,8 @@ extension AgentClient {
                 }
             }
             if !(message.files ?? []).isEmpty {
+                // A file goes into a workspace's folder, which a workspaceless server hasn't.
+                if workspaceless { throw AgentClientError.noWorkspaces }
                 if message.workspaceID == nil {
                     message.workspaceID = try await agent(message.agentID).workspaceId
                     try await persist(message)
@@ -195,6 +199,7 @@ extension AgentClient {
         let body = try encoder.encode(JSONValue.object([
             "path": .string(file.path), "content": .string(content), "expectedHash": .null,
         ]))
+        guard !workspaceless else { throw AgentClientError.noWorkspaces }
         let path = "/v0/workspaces/\(Self.escape(workspaceID))/file"
         let response: HTTP1Response
         if let progress {

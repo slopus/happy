@@ -78,6 +78,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var agentFeed: AgentFeedHarness?
     private var cluster: ClusterHarness?
     private var cloud: CloudHarness?
+    private var waitlist: WaitlistHarness?
     private var people: PeopleHarness?
     private var members: MembersHarness?
     private var viewers: ViewersHarness?
@@ -188,6 +189,21 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "usage" {
             let history = arguments.firstIndex(of: "-usageHistory").flatMap { arguments.indices.contains($0 + 1) ? UsagePreview.History(rawValue: arguments[$0 + 1]) : nil }
             window.rootViewController = UsagePreview.make(history: history ?? .year, tapsDay: arguments.contains("-usageTapsDay"))
+            return
+        }
+        // Connect Agent's pairing screen in one state (`-pairingStage connecting|asking|pairing|paired|failed|expired|rejected|used`).
+        if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "pairing" {
+            let stage = arguments.firstIndex(of: "-pairingStage").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+            let account = AccountController(
+                serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/pairing-harness",
+                credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
+                rnServerImport: { .confirmed(ServerConfig.defaultServerURL) })
+            let context = AppContext(account: account, variant: .development, version: "pairing-harness")
+            window.rootViewController = AgentPairingPreview.make(context: context, stage: stage ?? "connecting")
+            return
+        }
+        if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "waitlistKeep" {
+            waitlist = WaitlistHarness(window: window, arguments: arguments)
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "cloud" {

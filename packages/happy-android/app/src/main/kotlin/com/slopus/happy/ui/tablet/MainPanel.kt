@@ -222,12 +222,15 @@ object MainPanelKey {
     const val PLUGINS = "plugins"
     const val PIPELINES = "pipelines"
     const val FEED = "feed"
+    /** The phone drawer's Sessions: projects, their worktrees and their conversations. */
+    const val SESSIONS = "sessions"
     const val NEW_SESSION = "newSession"
     const val CHANGELOG = "changelog"
     const val TROUBLESHOOT = "troubleshoot"
     fun session(id: String) = "session:$id"
     fun conversation(agentId: String) = "conversation:$agentId"
     fun surface(id: String) = "surface:$id"
+    fun channel(id: String) = "channel:$id"
     fun machine(id: String) = "machine:$id"
     fun info(id: String) = "info:$id"
 
@@ -247,6 +250,8 @@ object MainPanelKey {
             destination.hasRoute<com.slopus.happy.ui.plugins.PluginsRoute>() -> PLUGINS
             destination.hasRoute<com.slopus.happy.ui.pipelines.PipelinesRoute>() -> PIPELINES
             destination.hasRoute<AgentFeedRoute>() -> FEED
+            destination.hasRoute<com.slopus.happy.ui.connection.AgentSessionsRoute>() -> SESSIONS
+            destination.hasRoute<com.slopus.happy.ui.messaging.ChannelRoute>() -> channel(entry.toRoute<com.slopus.happy.ui.messaging.ChannelRoute>().channelId)
             destination.hasRoute<SettingsRoute>() -> SETTINGS
             destination.hasRoute<MachineRoute>() -> machine(entry.toRoute<MachineRoute>().id)
             destination.hasRoute<SessionInfoRoute>() -> info(entry.toRoute<SessionInfoRoute>().id)

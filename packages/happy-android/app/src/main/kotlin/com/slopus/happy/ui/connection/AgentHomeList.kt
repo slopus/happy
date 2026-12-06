@@ -44,6 +44,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -71,6 +72,11 @@ import com.slopus.happy.R
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentFeedSection
+import com.slopus.happy.ui.messaging.ChannelHomeRow
+import com.slopus.happy.ui.messaging.DirectMessageHomeRow
+import com.slopus.happy.ui.messaging.MessagingAddHomeRow
+import com.slopus.happy.ui.messaging.MessagingRowActions
+import com.slopus.happy.ui.messaging.MessagingSectionTitle
 import com.slopus.happy.agent.AgentPictures
 import com.slopus.happy.agent.ConversationKind
 import com.slopus.happy.agent.FolderMark
@@ -118,6 +124,8 @@ object AgentHomeTags {
     fun row(key: String) = "agentHome.row.$key"
     const val ROW_TITLE = "agentHome.rowTitle"
     const val ROW_MARK = "agentHome.rowMark"
+    /** A draft task's "Draft" after its title. */
+    const val ROW_DRAFT = "agentHome.rowDraft"
     /** The Feed row's unread count. */
     const val ROW_COUNT = "agentHome.rowCount"
     const val ROW_DIVIDER = HomeCardTags.DIVIDER
@@ -267,6 +275,9 @@ private fun TileBox(tile: RowTile, size: Dp, glyph: @Composable (Dp, Color) -> U
 /** Reads bots' and repos' pictures for the rows; null where nothing serves them (tests, fixtures). */
 val LocalAgentPictures = staticCompositionLocalOf<AgentPictures?> { null }
 
+/** Appearance's Highlight unread subtasks: whether a subtask's row wears the unread dot ([ConversationRow]); off unless turned on. */
+val LocalSubtasksHighlighted = compositionLocalOf { false }
+
 /**
  * A conversation's mark at [size], as happy-ios's grouped home has it
  * (SidebarRows.swift, RowView.swift): a bot its picture over its ThumbHash;
@@ -338,9 +349,14 @@ internal fun AgentPicture(path: String, thumbhash: String?, size: Dp, radius: Dp
 sealed interface AgentHomeItem {
     val key: String
 
-    /** The room before a card: [first] the list's top, else the gap after the card before. */
-    data class Gap(val section: AgentFeedSection, val first: Boolean) : AgentHomeItem {
-        override val key get() = "section-${section.key}"
+    /** The room before a card: [first] the list's top, else the gap after the card before; [id] a pin group's. */
+    data class Gap(val section: AgentFeedSection, val first: Boolean, val id: String? = null) : AgentHomeItem {
+        override val key get() = "section-${section.key}" + (id?.let { "-$it" } ?: "")
+    }
+
+    /** A title over a card, on the page: a pin group's ([AgentFeedRow.PinGroupHeader]) or Recent's. */
+    data class Header(val row: AgentFeedRow) : AgentHomeItem {
+        override val key get() = row.key
     }
 
     data class Row(
@@ -362,7 +378,8 @@ fun agentHomeItems(feed: AgentFeed): List<AgentHomeItem> {
     val out = ArrayList<AgentHomeItem>(feed.rows.size)
     for (row in feed.rows) {
         out += when (row) {
-            is AgentFeedRow.Section -> AgentHomeItem.Gap(row.section, first = out.isEmpty())
+            is AgentFeedRow.Section -> AgentHomeItem.Gap(row.section, first = out.isEmpty(), id = row.id)
+            is AgentFeedRow.PinGroupHeader, AgentFeedRow.RecentHeading -> AgentHomeItem.Header(row)
             else -> AgentHomeItem.Row(row, first = out.lastOrNull() !is AgentHomeItem.Row, last = false)
         }
     }
@@ -387,24 +404,40 @@ fun LazyListScope.agentHomeRows(
     onOpenFeed: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenPipelines: () -> Unit = {},
+    /** The pin groups' controls; null where the server keeps no pins, and the titles only fold nothing. */
+    pins: PinControls? = null,
+    /** What the Channels and Direct messages rows do; null where there are none. */
+    messaging: MessagingRowActions? = null,
 ) {
-    items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: it::class }) { item ->
+    items(items, key = { it.key }, contentType = { (it as? AgentHomeItem.Row)?.row?.let { row -> row::class } ?: (it as? AgentHomeItem.Header)?.row?.let { row -> row::class } ?: it::class }) { item ->
         val motion = if (reduceMotion) Modifier else Modifier.animateItem(
             fadeInSpec = tween(180),
             placementSpec = tween(220),
             fadeOutSpec = tween(140),
         )
         when (item) {
-            is AgentHomeItem.Gap -> Spacer(
-                motion
-                    .contentMaxWidth(LocalWindowLayout.current)
-                    .height(if (item.first) AgentHomeSpec.contentTop else AgentHomeSpec.cardGap)
-                    .testTag(AgentHomeTags.row(item.key)),
-            )
+            is AgentHomeItem.Gap -> if (item.section.titled) {
+                // Happy Messaging's sections are titled, as desktop's sidebar has them.
+                Column(motion.testTag(AgentHomeTags.row(item.key))) {
+                    Spacer(Modifier.contentMaxWidth(LocalWindowLayout.current).height(if (item.first) AgentHomeSpec.contentTop else AgentHomeSpec.cardGap))
+                    MessagingSectionTitle(item.section)
+                }
+            } else {
+                Spacer(
+                    motion
+                        .contentMaxWidth(LocalWindowLayout.current)
+                        .height(if (item.first) AgentHomeSpec.contentTop else AgentHomeSpec.cardGap)
+                        .testTag(AgentHomeTags.row(item.key)),
+                )
+            }
+            is AgentHomeItem.Header -> when (val row = item.row) {
+                is AgentFeedRow.PinGroupHeader -> PinGroupHeaderRow(row, motion, pins)
+                else -> RecentHeadingRow(motion)
+            }
             // Drawn from what its line shows: a change to nothing on it composes nothing.
             is AgentHomeItem.Row -> AgentHomeCardRow(
                 item.drawn(), motion, selected != null && selected == item.row.panelKey(), AgentHomeTags.row(item.key),
-                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines,
+                onOpen, onOpenArtifacts, onOpenSurface, onHold, onOpenFeed, onOpenPlugins, onOpenPipelines, messaging,
             )
         }
     }
@@ -428,6 +461,7 @@ internal fun AgentHomeCardRow(
     onOpenFeed: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenPipelines: () -> Unit = {},
+    messaging: MessagingRowActions? = null,
 ) {
     HomeCardRow(
         place = HomeCardPlace(item.first, item.last),
@@ -445,7 +479,10 @@ internal fun AgentHomeCardRow(
             AgentFeedRow.Pipelines -> PlaceRow(stringResource(R.string.pipelines_title), { PlaceMark(row) }, onOpenPipelines)
             is AgentFeedRow.Feed -> FeedPlaceRow(row.unread, onOpenFeed)
             is AgentFeedRow.Surface -> SurfaceRow(row) { onOpenSurface(row) }
-            is AgentFeedRow.Section -> Unit
+            is AgentFeedRow.Channel -> ChannelHomeRow(row, messaging)
+            is AgentFeedRow.DirectMessage -> DirectMessageHomeRow(row, messaging)
+            is AgentFeedRow.MessagingAdd -> MessagingAddHomeRow(row, messaging)
+            is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader, AgentFeedRow.RecentHeading -> Unit
         }
     }
 }
@@ -513,6 +550,8 @@ internal fun AgentFeedRow.panelKey(): String? = when (val row = this) {
     AgentFeedRow.Plugins -> MainPanelKey.PLUGINS
     AgentFeedRow.Pipelines -> MainPanelKey.PIPELINES
     is AgentFeedRow.Feed -> MainPanelKey.FEED
+    is AgentFeedRow.Channel -> MainPanelKey.channel(row.channelId)
+    is AgentFeedRow.DirectMessage -> MainPanelKey.channel(row.channelId)
     else -> null
 }
 
@@ -521,8 +560,9 @@ private fun titleStart(row: AgentFeedRow): Dp {
     val (depth, marked) = when (row) {
         is AgentFeedRow.Conversation -> row.depth to AgentHomeSpec.hasMark(row.kind)
         is AgentFeedRow.Folder -> row.depth to (row.mark != null)
-        AgentFeedRow.Artifacts, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, is AgentFeedRow.Feed, is AgentFeedRow.Surface -> 0 to true
-        is AgentFeedRow.Section -> return 0.dp
+        AgentFeedRow.Artifacts, AgentFeedRow.Plugins, AgentFeedRow.Pipelines, is AgentFeedRow.Feed, is AgentFeedRow.Surface,
+        is AgentFeedRow.Channel, is AgentFeedRow.DirectMessage, is AgentFeedRow.MessagingAdd -> 0 to true
+        is AgentFeedRow.Section, is AgentFeedRow.PinGroupHeader, AgentFeedRow.RecentHeading -> return 0.dp
     }
     return AgentHomeSpec.markInset + AgentHomeSpec.indent * depth + if (marked) AgentHomeSpec.mark + AgentHomeSpec.markGap else 0.dp
 }
@@ -535,13 +575,19 @@ private fun titleStart(row: AgentFeedRow): Dp {
  * row opens it.
  */
 @Composable
-private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> Unit, onHold: ((AgentFeedRow.Conversation, Rect) -> Unit)? = null) {
+internal fun ConversationRow(
+    row: AgentFeedRow.Conversation,
+    onOpen: (String) -> Unit,
+    onHold: ((AgentFeedRow.Conversation, Rect) -> Unit)? = null,
+    /** What stands in the mark's lane in place of the kind's own (the drawer's Sessions); it may draw nothing. */
+    lane: (@Composable () -> Unit)? = null,
+) {
     LocalHomeRowObserver.current?.let { observe -> SideEffect { observe(row.agentId) } }
     val colors = HappyTheme.colors
     val haptics = LocalHapticFeedback.current
     // Where the row is, for the preview to grow out of; read only when held.
     val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val marked = AgentHomeSpec.hasMark(row.kind)
+    val marked = lane != null || AgentHomeSpec.hasMark(row.kind)
     val title = row.title ?: stringResource(R.string.session_new_chat)
     val working = stringResource(R.string.agent_home_working)
     // The call's press of this row ([VoiceTouch]): its light in the card's shape, which clips it, and the ripple.
@@ -568,7 +614,9 @@ private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (marked) {
-            Box(modifier = Modifier.size(AgentHomeSpec.mark).testTag(AgentHomeTags.ROW_MARK)) { ConversationMark(row, AgentHomeSpec.mark) }
+            Box(modifier = Modifier.size(AgentHomeSpec.mark).testTag(AgentHomeTags.ROW_MARK), contentAlignment = Alignment.Center) {
+                if (lane != null) lane() else ConversationMark(row, AgentHomeSpec.mark)
+            }
         }
         Box(
             modifier = Modifier
@@ -586,8 +634,19 @@ private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> 
                 modifier = Modifier.wrapContentHeight(unbounded = true).agentTitleBaseline(),
             )
         }
+        // A draft task says so, quietly, until its first message publishes it.
+        if (row.draft) {
+            Text(
+                stringResource(R.string.pins_draft),
+                style = AgentHomeSpec.title,
+                color = colors.textSecondary,
+                maxLines = 1,
+                modifier = Modifier.padding(start = AgentHomeSpec.markGap).testTag(AgentHomeTags.ROW_DRAFT),
+            )
+        }
         WorkspaceCounts(row.lineChanges)
-        Corner(row.blocked, row.unread)
+        // A subtask's unread stands out only where the person asked for it: a task's and a bot's always.
+        Corner(row.blocked, row.unread && (row.kind != ConversationKind.Subtask || LocalSubtasksHighlighted.current))
     }
 }
 
@@ -752,6 +811,8 @@ fun AgentHomeList(
     onOpenFeed: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     onOpenPipelines: () -> Unit = {},
+    pins: PinControls? = null,
+    messaging: MessagingRowActions? = null,
 ) {
     val reduceMotion = rememberReduceMotion()
     // The call brings a conversation's row on screen here before it presses it ([VoiceTouch.rows]).
@@ -771,7 +832,7 @@ fun AgentHomeList(
         contentPadding = contentPadding,
     ) {
         header?.invoke(this)
-        agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines)
+        agentHomeRows(items, reduceMotion, onOpen, onOpenArtifacts, onOpenSurface, onHold, selected, onOpenFeed, onOpenPlugins, onOpenPipelines, pins = pins, messaging = messaging)
         item(key = "bottom", contentType = "bottom") { bottom() }
     }
 }

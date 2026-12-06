@@ -24,7 +24,10 @@ data class WireWait(val startedAt: Long? = null, val dueAt: Long? = null)
 @Serializable
 data class WireAgent(
     val id: String,
-    val workspaceId: String,
+    /** Absent on Happy Cloud, which has no workspaces: [AgentCatalog.conversationOf] stands in. */
+    val workspaceId: String? = null,
+    /** The top of its subtask tree, the bot's or task's own agent; Happy Cloud sends it. */
+    val rootAgentId: String? = null,
     val parentAgentId: String? = null,
     val subtask: Boolean = false,
     /** The direct active subtasks, in sibling order, each with its own. */
@@ -162,6 +165,8 @@ data class WireDesktopBootstrap(
     val cursor: String? = null,
     /** The person's open Feed entries; null from a daemon, or for a person, without a Feed. */
     val feedUnread: Int? = null,
+    /** The person's pinned tasks (happy-cluster docs/pinned-tasks.md); null from a server without them. */
+    val taskPins: JsonObject? = null,
 )
 
 /** `x` of [o] when it is a JSON string. */

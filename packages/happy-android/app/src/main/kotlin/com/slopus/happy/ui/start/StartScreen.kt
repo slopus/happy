@@ -166,6 +166,8 @@ fun StartScreen(
     onEnterLink: (() -> Unit)? = null,
     onRestore: (() -> Unit)? = null,
     onServer: (() -> Unit)? = null,
+    /** A Happy Cloud server keeps this phone on its waitlist: its toggle's tag says so. */
+    waitlist: Boolean = false,
 ) {
     val dark = HappyTheme.colors.dark
     val tint = if (dark) StartSpec.darkText else StartSpec.lightText
@@ -206,7 +208,7 @@ fun StartScreen(
                 )
                 Spacer(Modifier.weight(1f))
                 Spacer(Modifier.height(StartGallerySpec.margin))
-                StartActions(way, { way = it }, connecting, { onStart(way) }, onScan, tint)
+                StartActions(way, { way = it }, connecting, { onStart(way) }, onScan, tint, waitlist = waitlist)
             }
             Row(modifier = Modifier.fillMaxWidth().padding(StartSpec.controlsPadding)) {
                 if (onClose != null) {
@@ -243,13 +245,14 @@ internal fun StartActions(
     onScan: () -> Unit,
     tint: Color,
     tagged: Boolean = true,
+    waitlist: Boolean = false,
 ) {
     fun Modifier.tag(tag: String) = if (tagged) testTag(tag) else this
     Column(Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max).padding(bottom = StartSpec.cloudBottomPadding)) {
         ConnectToggle(
             labels = listOf(stringResource(R.string.start_toggle_self_hosted), stringResource(R.string.cloud_title)),
             tags = if (tagged) listOf(StartTags.TOGGLE_SELF_HOSTED, StartTags.TOGGLE_CLOUD) else listOf("", ""),
-            badges = listOf(null, stringResource(R.string.start_toggle_beta)),
+            badges = listOf(null, stringResource(if (waitlist) R.string.start_toggle_beta_waitlist else R.string.start_toggle_beta)),
             selected = way.ordinal,
             onSelect = { onWay(StartWay.entries[it]) },
             modifier = Modifier.tag(StartTags.TOGGLE),

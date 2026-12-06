@@ -42,6 +42,8 @@ data class AgentConnection(
      * The team server's member signed in here ([OAuthCredential.userId]). A
      * connection is one person's on one server: another person signing in
      * gets one of their own, never this one's sessions, caches or cursor.
+     * On a pairing, the member its daemon says it acts for (`profile.userId`
+     * when last read): none on a standalone daemon.
      */
     val userId: String? = null,
     /** Last health response's daemon version, shown separately from this phone's build. */
@@ -49,6 +51,14 @@ data class AgentConnection(
     val protocol: Int? = null,
     /** A Happy Cloud server's state for its members, as its last refusal or `GET /v0/server/access` said: waitlisted or banned, home is that screen. */
     val access: ServerAccess = ServerAccess.Active,
+    /** Health's `capabilities.pushRegistrations` when last read: the server keeps phones to notify (`/v0/cloud/push`). */
+    val pushRegistrations: Boolean = false,
+    /**
+     * A pairing's daemon has said whom it acts for: a bootstrap was read
+     * whose `profile.userId` was there, a member or null ([userId]). Until
+     * then a pairing has no member at all, and takes no part in push.
+     */
+    val memberRead: Boolean = false,
 ) {
     /**
      * A team server's session ended (not just a name owed): the phone shows
@@ -56,6 +66,13 @@ data class AgentConnection(
      * catalog, conversations, outbox, media) until the person signs in again.
      */
     val sessionEnded: Boolean get() = server != null && signInRequired && !profileRequired
+
+    /**
+     * A Happy Cloud server that keeps its member on its waitlist: kept
+     * signed in, so it is ready the moment it lets them in, but never the
+     * open account, and listed apart in the account menu.
+     */
+    val waitlisted: Boolean get() = access == ServerAccess.Waitlisted
 }
 
 /** A server's connection as [AgentConnections.keepServer] kept it: [added] when this phone had no connection of this member there. */
@@ -191,8 +208,11 @@ class AgentConnections(
                     avatarETag = previous?.avatarETag,
                     addedAt = previous?.addedAt ?: now(),
                     instanceId = agent?.instanceId ?: previous?.instanceId,
+                    userId = previous?.userId,
                     daemonVersion = agent?.daemonVersion ?: previous?.daemonVersion,
                     protocol = agent?.protocol ?: previous?.protocol,
+                    pushRegistrations = agent?.pushRegistrations ?: previous?.pushRegistrations ?: false,
+                    memberRead = previous?.memberRead ?: false,
                 ),
                 agent?.avatar ?: NodeAvatar.Unchanged,
             )
@@ -228,8 +248,22 @@ class AgentConnections(
     suspend fun addServer(origin: AgentOrigin, credential: OAuthCredential, access: AccessToken, fallbackName: String, replacing: String? = null): AgentConnection =
         keepServer(origin, credential, access, fallbackName, replacing).account
 
-    /** [addServer], saying whether the connection is new to this phone ([KeptServer.added]) or one it had, kept again. */
-    suspend fun keepServer(origin: AgentOrigin, credential: OAuthCredential, access: AccessToken, fallbackName: String, replacing: String? = null): KeptServer {
+    /**
+     * [addServer], saying whether the connection is new to this phone
+     * ([KeptServer.added]) or one it had, kept again. [admission] is what
+     * the server said of the member: a Happy Cloud server's waitlist is kept
+     * too, signed in, before the server knows who they are (no
+     * [OAuthCredential.userId] yet); the sign-in that follows its let-in
+     * takes that connection over.
+     */
+    suspend fun keepServer(
+        origin: AgentOrigin,
+        credential: OAuthCredential,
+        access: AccessToken,
+        fallbackName: String,
+        replacing: String? = null,
+        admission: ServerAccess = ServerAccess.Active,
+    ): KeptServer {
         val credentials = AgentConnectionCredentials(
             address = origin.host,
             port = origin.port,
@@ -257,7 +291,9 @@ class AgentConnections(
                 val userId = credential.userId
                 fun sameMember(account: AgentConnection) = userId != null && account.server == origin.value && account.userId == userId
                 val replaced = state.value.firstOrNull { it.id == replacing }
-                val existing = replaced?.takeIf(::sameMember) ?: state.value.firstOrNull(::sameMember)
+                // Kept while waitlisted, before the server knew who: this sign-in's to take over.
+                fun waiting(account: AgentConnection) = account.server == origin.value && account.userId == null
+                val existing = replaced?.takeIf(::sameMember) ?: state.value.firstOrNull(::sameMember) ?: state.value.firstOrNull(::waiting)
                 // Another member's: nothing of theirs stays for this one to see.
                 val dropped = replaced?.takeIf { it.id != existing?.id }
                 val id = existing?.id ?: "agent-connection-${UUID.randomUUID()}"
@@ -277,6 +313,8 @@ class AgentConnections(
                             userId = userId,
                             daemonVersion = agent?.daemonVersion ?: existing?.daemonVersion,
                             protocol = agent?.protocol ?: existing?.protocol,
+                            access = admission,
+                            pushRegistrations = agent?.pushRegistrations ?: existing?.pushRegistrations ?: false,
                         ),
                         agent?.avatar ?: NodeAvatar.Unchanged,
                     )

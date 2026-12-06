@@ -175,6 +175,8 @@ fun NavHostController.openCloudServer(graph: AppGraph, server: CloudServer, crea
             graph.startServerSignIn(origin, replacing = existing.id, cloudId = server.id, cloudTitle = server.title)
             openServerSignIn()
         }
+        // Kept on the phone while it keeps its member waiting: its waitlist page.
+        existing.waitlisted -> navigate(CloudWaitlistRoute(existing.id)) { launchSingleTop = true }
         // Already open: opening it changes nothing, so back to its home.
         graph.openAgentId.value == existing.id -> popBackStack(HomeRoute, inclusive = false)
         else -> graph.switchTo(existing.id)
@@ -430,11 +432,14 @@ private fun CloudCreate(graph: AppGraph, account: CloudAccount, nav: NavHostCont
     val choose = rememberProfilePhotoPicker(onPicked = { picked = it }, onFailed = {})
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // The name last judged: until typing pauses on it, neither its rules nor the check are said.
+    var judged by remember { mutableStateOf("") }
     LaunchedEffect(name) {
         availability = null
+        // Judged once the person pauses typing, not per keystroke.
+        delay(CloudNames.CHECK_DELAY_MS)
+        judged = name
         if (!CloudNames.valid(name)) return@LaunchedEffect
-        // Asked once the person pauses typing, not per keystroke.
-        delay(300)
         availability = try {
             account.availability(name)
         } catch (e: CloudException) {
@@ -445,6 +450,7 @@ private fun CloudCreate(graph: AppGraph, account: CloudAccount, nav: NavHostCont
     CloudCreateScreen(
         name = name,
         availability = availability,
+        typing = name != judged,
         busy = busy,
         failure = failure,
         onName = { typed -> name = CloudNames.typed(typed); failure = null },
@@ -483,10 +489,16 @@ private fun CloudCreate(graph: AppGraph, account: CloudAccount, nav: NavHostCont
 /**
  * The waitlist in the first server's Create's place: Reserve and join
  * creates the server with the handle (`POST /v1/servers`), as Create does,
- * and signs in to it ([openCloudServer]); that sign-in goes on showing
- * this page ([CloudWaitlistReservations]), joined once the server answers
- * with its waitlist. A create refused because the account already has a
- * server says the service's own sentence over the top.
+ * and signs in to it as [openCloudServer] would, but here, on this page
+ * ([CloudReserveSignIn]): it spins, then turns joined in place once the
+ * server answers with its waitlist, asked again while shown
+ * ([PollWhileShown]). Joined, Pair my computer opens the start screen's
+ * ([InstallDesktopRoute]) over it, whose back comes back here, still
+ * signed in and still asking. Let in, the server opens; a name to give,
+ * a ban or a failure goes on in the sign-in screen
+ * ([openServerSignIn]), which takes the sign-in over. A create refused
+ * because the account already has a server says the service's own
+ * sentence over the top.
  */
 @Composable
 private fun CloudReserve(graph: AppGraph, account: CloudAccount, nav: NavHostController) {
@@ -500,12 +512,35 @@ private fun CloudReserve(graph: AppGraph, account: CloudAccount, nav: NavHostCon
     val seed = rememberSaveable { java.util.UUID.randomUUID().toString() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val signIn = viewModel { CloudReserveSignIn(graph) }
+    val flow = signIn.flow
+    val state = key(flow) { flow?.state?.collectAsStateWithLifecycle()?.value }
+    // On the waitlist: joined, and kept so through the let-in that follows, until the server opens.
+    if ((state as? ServerSignInState.Restricted)?.access == com.slopus.happy.connection.ServerAccess.Waitlisted) signIn.joined = true
+    val joined = signIn.joined
+    LaunchedEffect(state) {
+        when (state) {
+            null, is ServerSignInState.Checking, is ServerSignInState.Finishing -> Unit
+            is ServerSignInState.Restricted -> if (state.access != com.slopus.happy.connection.ServerAccess.Waitlisted) signIn.handOff(nav)
+            // Let in, already a member: its home, where its onboarding takes over.
+            is ServerSignInState.Done -> {
+                state.account.server?.let(com.slopus.happy.ui.gates.CloudOnboardingJoins::add)
+                graph.open(state.account.id)
+            }
+            // A name to give, a ban or a failure: the sign-in screen's.
+            else -> signIn.handOff(nav)
+        }
+    }
+    if (state is ServerSignInState.Restricted) PollWhileShown { flow?.recheck() }
+    // The name last judged: until typing pauses on it, neither its rules nor the check are said.
+    var judged by remember { mutableStateOf("") }
     LaunchedEffect(handle) {
         availability = null
         checkFailed = false
+        // Judged once the person pauses typing, not per keystroke.
+        delay(CloudNames.CHECK_DELAY_MS)
+        judged = handle
         if (!CloudNames.valid(handle)) return@LaunchedEffect
-        // Asked once the person pauses typing, not per keystroke.
-        delay(300)
         availability = try {
             account.availability(handle)
         } catch (e: CloudException) {
@@ -513,17 +548,21 @@ private fun CloudReserve(graph: AppGraph, account: CloudAccount, nav: NavHostCon
             null
         }
     }
+    // Reserved: the handle is the server's now, whoever runs its sign-in.
+    val reserving = signIn.started
     CloudWaitlistScreen(
-        waitlist = CloudWaitlist.Pending,
+        waitlist = if (joined) CloudWaitlist.Joined else CloudWaitlist.Pending,
         email = label?.email,
         handle = handle,
-        availability = availability,
-        checkFailed = checkFailed,
-        onHandle = { typed -> handle = CloudNames.typed(typed); failed = false },
-        joining = busy,
+        // Reserved, the handle is no longer asked about.
+        availability = if (reserving) CloudName.Available else availability,
+        typing = !reserving && handle != judged,
+        checkFailed = !reserving && checkFailed,
+        onHandle = { typed -> if (!reserving) handle = CloudNames.typed(typed); failed = false },
+        joining = busy || (reserving && !joined),
         failed = failed,
         onJoin = join@{
-            if (busy) return@join
+            if (busy || reserving) return@join
             busy = true
             failed = false
             scope.launch {
@@ -533,8 +572,8 @@ private fun CloudReserve(graph: AppGraph, account: CloudAccount, nav: NavHostCon
                         graph.cloudOnboardingMarks.create(origin, placeholderJpeg(context, seed))
                         com.slopus.happy.ui.gates.CloudOnboardingJoins.add(origin)
                         CloudWaitlistReservations.add(origin)
+                        signIn.start(origin, server)
                     }
-                    nav.openCloudServer(graph, server)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: CloudException) {
@@ -555,8 +594,54 @@ private fun CloudReserve(graph: AppGraph, account: CloudAccount, nav: NavHostCon
         onCloseFailure = { failed = false },
         onOpen = { openOutside(context, it) },
         onBack = { nav.popBackStack() },
+        // The start screen's Pair my computer, over this page: its back comes back here.
+        onPair = { nav.navigate(com.slopus.happy.ui.start.InstallDesktopRoute) },
         message = message,
+        connected = rememberUsableConnection(graph),
     )
+}
+
+/** Whether the phone has a usable connection: a Happy CLI account, or an agent connection its server lets in. */
+@Composable
+internal fun rememberUsableConnection(graph: AppGraph): Boolean {
+    val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
+    val registry by graph.accountStore.registry.collectAsStateWithLifecycle()
+    return registry.entries.isNotEmpty() || agents.any { it.access == com.slopus.happy.connection.ServerAccess.Active }
+}
+
+/**
+ * The sign-in to the server just reserved, run on the waitlist page itself
+ * and kept by its back stack entry: popping the page ends it, unless the
+ * sign-in screen took it over first ([handOff]).
+ */
+private class CloudReserveSignIn(private val graph: AppGraph) : ViewModel() {
+    var flow by mutableStateOf<ServerSignInFlow?>(null)
+        private set
+
+    /** The server is reserved and its sign-in begun. */
+    var started by mutableStateOf(false)
+        private set
+
+    /** The server answered with its waitlist: joined, through the let-in that follows. */
+    var joined by mutableStateOf(false)
+
+    /** Signs in to [server], just created at [origin], as [openCloudServer] does a server new to the phone. */
+    fun start(origin: String, server: CloudServer) {
+        graph.startServerSignIn(origin, cloudId = server.id, cloudTitle = server.title)
+        flow = graph.serverSignIn.value
+        started = true
+    }
+
+    /** The sign-in goes on in its own screen, which ends it from there. */
+    fun handOff(nav: NavHostController) {
+        if (flow == null) return
+        flow = null
+        nav.openServerSignIn()
+    }
+
+    override fun onCleared() {
+        flow?.let(graph::endServerSignIn)
+    }
 }
 
 /**
@@ -906,6 +991,9 @@ internal object CloudNames {
 
     /** 3 to 32 of them, not starting or ending with a dash: the accounts service's rule. */
     fun valid(name: String): Boolean = rule.matches(name)
+
+    /** How long typing pauses before a name is judged: its rules and whether it is free, as desktop's. */
+    const val CHECK_DELAY_MS = 800L
 }
 
 /**

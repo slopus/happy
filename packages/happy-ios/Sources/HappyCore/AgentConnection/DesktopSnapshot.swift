@@ -78,9 +78,12 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         /// may change its name, picture and instructions; nil elsewhere.
         public var kind: String?
         public var editable: Bool?
+        /// A task's: a draft, private to the person until its first message
+        /// publishes it; nil from a server without drafts.
+        public var draft: Bool?
 
         public init(id: String, name: String? = nil, status: String? = nil, systemKey: String? = nil, agent: AgentWire.Agent? = nil, avatar: AgentWire.Avatar? = nil,
-                    canArchive: Bool? = nil, ownerUserId: String? = nil, kind: String? = nil, editable: Bool? = nil) {
+                    canArchive: Bool? = nil, ownerUserId: String? = nil, kind: String? = nil, editable: Bool? = nil, draft: Bool? = nil) {
             self.id = id
             self.name = name
             self.status = status
@@ -91,9 +94,10 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             self.ownerUserId = ownerUserId
             self.kind = kind
             self.editable = editable
+            self.draft = draft
         }
 
-        enum CodingKeys: String, CodingKey { case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable }
+        enum CodingKeys: String, CodingKey { case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -108,12 +112,31 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             // Ones it can't read are none, never a lost bootstrap.
             kind = (try? container.decodeIfPresent(String.self, forKey: .kind)) ?? nil
             editable = (try? container.decodeIfPresent(Bool.self, forKey: .editable)) ?? nil
+            draft = (try? container.decodeIfPresent(Bool.self, forKey: .draft)) ?? nil
         }
     }
     public struct Membership: Codable, Equatable, Sendable {
         public var taskId: String
         /// Where it stands in the person's own list (`HomeEvent`).
         public var orderKey: String?
+        /// When the person last unpinned it or deleted the group it was in
+        /// (ms): Recent's order counts it as activity (`Recent`).
+        public var returnedAt: Double?
+
+        public init(taskId: String, orderKey: String? = nil, returnedAt: Double? = nil) {
+            self.taskId = taskId
+            self.orderKey = orderKey
+            self.returnedAt = returnedAt
+        }
+
+        enum CodingKeys: String, CodingKey { case taskId, orderKey, returnedAt }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            taskId = try container.decode(String.self, forKey: .taskId)
+            orderKey = try container.decodeIfPresent(String.self, forKey: .orderKey)
+            returnedAt = (try? container.decodeIfPresent(Double.self, forKey: .returnedAt)) ?? nil
+        }
     }
     /// The person signed in: their team user (nil outside a team) and
     /// their picture's ThumbHash.
@@ -191,6 +214,9 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     public var bots: [Owner]?
     public var tasks: [Owner]?
     public var taskMemberships: [Membership]?
+    /// The person's pinned tasks (`TaskPins`); nil from a server without
+    /// them, whose tasks keep the person's own order.
+    public var taskPins: TaskPins?
     public var surfaces: [Surface]?
     public var profile: Profile?
     public var userSettings: [UserSetting]?
@@ -203,16 +229,19 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
     public var cursor: String
 
     enum CodingKeys: String, CodingKey {
-        case projects, workspaces, bots, tasks, taskMemberships, surfaces, profile, userSettings, feedUnread, archivedAgents, cursor
+        case projects, workspaces, bots, tasks, taskMemberships, taskPins, surfaces, profile, userSettings, feedUnread, archivedAgents, cursor
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         projects = try container.decode([Project].self, forKey: .projects)
-        workspaces = try container.decode([Workspace].self, forKey: .workspaces)
+        // A Happy Cloud server has no workspaces and leaves them out.
+        workspaces = try container.decodeIfPresent([Workspace].self, forKey: .workspaces) ?? []
         bots = try container.decodeIfPresent([Owner].self, forKey: .bots)
         tasks = try container.decodeIfPresent([Owner].self, forKey: .tasks)
         taskMemberships = try container.decodeIfPresent([Membership].self, forKey: .taskMemberships)
+        // Pins it can't read are none, never a lost bootstrap.
+        taskPins = (try? container.decodeIfPresent(TaskPins.self, forKey: .taskPins)) ?? nil
         surfaces = try container.decodeIfPresent([Surface].self, forKey: .surfaces)
         profile = try container.decodeIfPresent(Profile.self, forKey: .profile)
         userSettings = try container.decodeIfPresent([UserSetting].self, forKey: .userSettings)

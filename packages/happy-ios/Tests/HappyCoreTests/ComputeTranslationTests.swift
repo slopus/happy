@@ -21,7 +21,7 @@ final class ComputeTranslationTests: XCTestCase {
     func testEveryLanguageHasTheWords() {
         let english = TranslationCatalog.computeSources["en"] ?? [:]
         XCTAssertEqual(Set(TranslationCatalog.computeSources.keys), Set(AppLanguage.supported.map(\.code)))
-        XCTAssertEqual(english.count, 77)
+        XCTAssertEqual(english.count, 81)
         for language in AppLanguage.supported.map(\.code) {
             let words = TranslationCatalog.computeSources[language] ?? [:]
             let catalog = TranslationCatalog.catalog(for: language)

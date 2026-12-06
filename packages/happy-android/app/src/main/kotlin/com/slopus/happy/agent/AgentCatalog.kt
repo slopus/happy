@@ -45,7 +45,31 @@ data class AgentCatalog(
     val loaded: Boolean = false,
     /** Whether this daemon's bootstrap provides the person's user settings. */
     val userSettingsSupported: Boolean = false,
+    /**
+     * The person's pinned tasks as the server last said (happy-cluster
+     * docs/pinned-tasks.md), the highest `revision` seen; null where the
+     * bootstrap carries none (a server without pins, a Happy Agent).
+     */
+    val taskPins: JsonObject? = null,
 ) {
+    /** [taskPins] read; null where the server has no pins. */
+    fun pins(): TaskPins? = TaskPins.of(taskPins)
+
+    /** The server's whole pin state, kept when its `revision` is above the one here. */
+    fun withTaskPins(value: JsonElement?): AgentCatalog {
+        val pins = value as? JsonObject ?: return this
+        if (TaskPins.of(pins) == null || TaskPins.revisionOf(pins) <= TaskPins.revisionOf(taskPins)) return this
+        return copy(taskPins = pins)
+    }
+
+    /** Tasks an unpin or a group's deletion made here put back in Recent: their memberships' `returnedAt`, until the server's own comes. */
+    fun withReturned(returned: Map<String, Long>): AgentCatalog {
+        if (returned.isEmpty()) return this
+        val next = memberships.toMutableMap()
+        for ((taskId, at) in returned) next[taskId]?.let { next[taskId] = JsonObject(it + ("returnedAt" to JsonPrimitive(at))) }
+        return copy(memberships = next)
+    }
+
     /** A change to one setting made here: what it sets, its `mutationId`, and when the person made it. */
     @Serializable
     data class PendingSetting(val value: JsonElement, val mutationId: String, val updatedAt: Long)
@@ -89,7 +113,34 @@ data class AgentCatalog(
     /** The result of applying one event: the new catalog and what must be refetched. */
     data class Applied(val catalog: AgentCatalog, val stale: List<Stale> = emptyList())
 
-    fun agent(id: String): WireAgent? = agents[id]?.let(::decodeAgent)
+    /** [id]'s agent; on Happy Cloud with its conversation ([conversationOf]) as its `workspaceId`. */
+    fun agent(id: String): WireAgent? = agents[id]?.let(::decodeAgent)?.let { it.copy(workspaceId = conversationOf(it)) }
+
+    /** The bot or task each root agent belongs to, by root agent id. */
+    fun rootOwners(): Map<String, String> = buildMap {
+        for ((id, owner) in bots + tasks) (owner["agent"] as? JsonObject)?.string("id")?.let { put(it, id) }
+    }
+
+    /**
+     * What [agent] belongs to: its workspace on a computer; on Happy Cloud,
+     * which has none (desktop's `workspaceless`), the bot or task its root
+     * agent belongs to, a subtask's too, or the root agent's id until that
+     * bot or task is here.
+     */
+    fun conversationOf(agent: WireAgent, owners: Map<String, String> = rootOwners()): String? =
+        agent.workspaceId ?: (agent.rootAgentId ?: agent.id).let { owners[it] ?: it }
+
+    /**
+     * Where a Happy Cloud conversation's files are read: its root agent's, on
+     * the computer that agent is on ([id] the bot's or task's, or any agent
+     * of its tree). Null where the agent isn't here or has no computer attached.
+     */
+    fun cloudFilesAt(id: String): WorkspaceFiles.At.Agent? = rootAgent(id)?.let(::cloudFilesOf)
+
+    /** The agent at the top of [conversationId]'s tree: a Happy Cloud bot's or task's own agent, or the agent itself. */
+    fun rootAgent(conversationId: String): JsonObject? =
+        ((bots[conversationId] ?: tasks[conversationId])?.get("agent") as? JsonObject)?.string("id")?.let { agents[it] }
+            ?: agents[conversationId]?.let { agent -> agents[agent.string("rootAgentId") ?: conversationId] ?: agent }
 
     /** The person's profile as read again: its photo. */
     fun withProfile(profile: JsonObject): AgentCatalog = photoOf(profile).let { if (it == profilePhoto) this else copy(profilePhoto = it) }
@@ -122,6 +173,8 @@ data class AgentCatalog(
             cursor = bootstrap.cursor?.takeIf { it.isNotEmpty() } ?: cursor,
             loaded = true,
             userSettingsSupported = bootstrap.userSettings != null,
+            // Only a higher revision replaces what an answer or event already brought.
+            taskPins = bootstrap.taskPins?.let { read -> if (TaskPins.revisionOf(taskPins) > TaskPins.revisionOf(read)) taskPins else read },
         )
     }
 
@@ -148,6 +201,24 @@ data class AgentCatalog(
         val joined = membership ?: memberships[id]
             ?: JsonObject(mapOf("taskId" to JsonPrimitive(id), "orderKey" to JsonPrimitive(topOrderKey())))
         return copy(tasks = tasks + (id to kept), memberships = memberships + (id to joined), agents = index)
+    }
+
+    /**
+     * The agent of a draft task still as it was made (happy-cluster's rule for
+     * the one `POST /v0/tasks` reuses): unnamed, nothing sent, in no pin group.
+     * Compose opens it rather than making another.
+     */
+    fun emptyDraftAgent(): String? = tasks.values.filter { task ->
+        val agent = (task["agent"] as? JsonObject)?.string("id")?.let(agents::get) ?: task["agent"] as? JsonObject
+        (task["draft"] as? JsonPrimitive)?.content == "true" && task["archivedAt"].let { it == null || it is kotlinx.serialization.json.JsonNull } &&
+            task.string("name").let { it == null || it == DRAFT_NAME } &&
+            task.string("id") !in pins()?.pinned.orEmpty() &&
+            (agent?.get("lastActivityAt") as? JsonPrimitive)?.content.let { it == null || it == (task["createdAt"] as? JsonPrimitive)?.content }
+    }.maxByOrNull { (it["createdAt"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0 }?.let { (it["agent"] as? JsonObject)?.string("id") }
+
+    /** Whether [agentId] is a draft task's (happy-cluster's `draft: true`): the person's alone, until its first message publishes it. */
+    fun isDraft(agentId: String): Boolean = tasks.values.any { task ->
+        (task["draft"] as? JsonPrimitive)?.content == "true" && (task["agent"] as? JsonObject)?.string("id") == agentId
     }
 
     /** One conversation as read on its own (bootstrap, `GET /v0/agents/:id`); the newer copy wins. */
@@ -242,7 +313,7 @@ data class AgentCatalog(
             "bot.updated" -> moved.updated("bot", data.string("botId"), data)
             "task.updated" -> moved.updated("task", data.string("taskId"), data)
             "agent.updated" -> moved.updated("agent", data.string("agentId"), data)
-            "task.joined", "task.reordered" -> {
+            "task.joined", "task.reordered", "task.membership.updated" -> {
                 val membership = data["membership"] as? JsonObject
                 val taskId = membership?.string("taskId")
                 if (membership == null || taskId == null) {
@@ -255,6 +326,8 @@ data class AgentCatalog(
                 val taskId = (data["membership"] as? JsonObject)?.string("taskId")
                 Applied(if (taskId == null) moved else moved.copy(memberships = memberships - taskId))
             }
+            // The whole state each time; the highest revision wins (pinned-tasks.md, "Events").
+            "task_pins.updated" -> Applied(moved.withTaskPins(data["taskPins"]))
             // Standalone, the whole profile comes; a team's is only who changed ([withProfile] when read).
             "profile.updated" -> Applied((data["profile"] as? JsonObject)?.let(moved::withProfile) ?: moved)
             // A whole setting, not a version-chained diff: the greater version wins.
@@ -351,6 +424,9 @@ data class AgentCatalog(
     }
 
     companion object {
+        /** The name a draft task is made with, until it is named (happy-cluster's untouched naming state). */
+        const val DRAFT_NAME = "New Task"
+
         /** Stores [owner]'s embedded agents (`agents`, `agent`) in [index]; the owner keeps them as sent. */
         internal fun indexOwner(owner: JsonObject, index: MutableMap<String, JsonObject>): JsonObject {
             (owner["agents"] as? JsonArray)?.forEach { (it as? JsonObject)?.let { agent -> putAgent(agent, index) } }
@@ -383,6 +459,13 @@ data class AgentCatalog(
                 merged = merged + (key to setting)
             }
             return merged
+        }
+
+        /** [root]'s files on the computer its `compute` names; null with none attached (a sandbox, nothing yet). */
+        fun cloudFilesOf(root: JsonObject): WorkspaceFiles.At.Agent? {
+            val compute = root["compute"] as? JsonObject ?: return null
+            if (compute.string("type") != "computer") return null
+            return WorkspaceFiles.At.Agent(root.string("id") ?: return null, compute.string("computerId") ?: return null)
         }
 
         fun decodeAgent(agent: JsonObject): WireAgent? = try {

@@ -35,6 +35,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// What the push's first frame had: the transcript, or nothing yet.
     private var firstFrame: Bool?
     private let spaceId: String?
+    /// Opened with no name, as a link or a tapped notification opens it
+    /// (they name only the agent): home's row names it, wherever it is.
+    private let unnamed: Bool
     private let opensFocused: Bool
     /// New work brings the keyboard up as it opens, unless it opens on the "+" sheet.
     var focusesOnOpen = true
@@ -241,6 +244,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         self.session = session
         self.saying = previewing ? nil : saying
         self.spaceId = spaceId
+        unnamed = title.isEmpty
         self.intro = intro
         self.previewing = previewing
         self.prefill = previewing ? nil : prefill
@@ -505,7 +509,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         // Back from a screen over this one, or a swipe back let go of.
         updateBar(animated: animated)
         let conversation = conversation
-        Task { await conversation.setVisible(true) }
+        // Show thinking as Settings has it now, turned on or off on a screen
+        // over this one included: the rows are made again only on a flip.
+        let thinking = session.localSettings.showsThinking
+        Task {
+            await conversation.showThinking(thinking)
+            await conversation.setVisible(true)
+        }
         // The model chip warns as its account runs low, so the readings are
         // followed while the composer shows.
         if usageWatch == nil { usageWatch = session.models.followUsage() }
@@ -972,7 +982,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let session = session
         Task { @MainActor in
             defer { composing = false }
-            let task = await store.newTask()
+            let task = await store.newTask(drafts: session.drafts)
             guard self.navigationController?.topViewController === self else { return }
             Haptics.play(.newWork)
             if task === newTask {
@@ -1026,6 +1036,9 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The name home gives this conversation's row, as it changes: a bot
     /// or task the agent renames is renamed here too, on a computer whose
     /// sidebar is the account's bootstrap rather than the spaces document.
+    /// A conversation opened with no name takes its row's, a project's
+    /// session too, whenever home has it: from a closed app that is after
+    /// this screen is up.
     private func follow(_ home: HomeSnapshot) {
         let offers = !moreActions(in: home.allRows).isEmpty
         if offers != offersMore {
@@ -1041,7 +1054,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let agentId = media.agentId
         let spaceId = spaceId
         let matches = { (row: Row) in spaceId.map { row.spaceId == $0 } ?? (row.agentId == agentId && row.depth == 0) }
-        guard let row = home.allRows.first(where: matches),
+        guard let row = home.allRows.first(where: matches)
+                ?? (unnamed && spaceId == nil ? home.allRows.first { $0.agentId == agentId } : nil),
               rowName.map({ $0.label != row.label || $0.titled != row.titled }) ?? true else { return }
         rowName = (row.label, row.titled)
         applyTitle()
@@ -1065,8 +1079,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
     /// The row's name, or, while it has none ("New"), the conversation's
     /// own title once the daemon has written one, as desktop's header reads it.
     private func applyTitle() {
-        guard let rowName else { return }
-        let label = rowName.titled ? rowName.label : chat.title.flatMap { $0.isEmpty ? nil : $0 } ?? rowName.label
+        let own = chat.title.flatMap { $0.isEmpty ? nil : $0 }
+        // Opened with no name and on no row (an agent newer than the home
+        // this phone has read, from a push or a link): its own title.
+        guard let label = rowName.map({ $0.titled ? $0.label : own ?? $0.label }) ?? (unnamed ? own : nil) else { return }
         if title != label { title = label }
         if titleView.text != label { titleView.text = label; header.resize() }
         if previewing, previewTitle.text != label {
@@ -1074,6 +1090,33 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             previewPill.accessibilityLabel = label
             view.setNeedsLayout()
         }
+    }
+
+    /// In place of a conversation its server doesn't have
+    /// (`ChatSnapshot.notFound`: an agent since gone, or one a push or a
+    /// link made up): that it could not be loaded, over the server's own
+    /// words. Made the first time there is one to say it of.
+    private var missing: ChatPlaceholderView?
+
+    private func showMissing() {
+        guard chat.notFound, chat.items.isEmpty, !previewing else {
+            missing?.isHidden = true
+            return
+        }
+        let said = chat.error.flatMap { $0.isEmpty ? nil : $0 }
+        let placeholder = missing ?? {
+            let view = ChatPlaceholderView()
+            view.isUserInteractionEnabled = false
+            view.isAccessibilityElement = true
+            view.accessibilityIdentifier = "chat-not-found"
+            self.view.insertSubview(view, aboveSubview: ultra)
+            missing = view
+            return view
+        }()
+        placeholder.show(.notFound(said))
+        placeholder.accessibilityLabel = [Strings.Chat.loadFailed, said].compactMap { $0 }.joined(separator: ". ")
+        placeholder.isHidden = false
+        view.setNeedsLayout()
     }
 
     private func applyIntro() {
@@ -1144,6 +1187,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         updateHeaderStatus()
         if wasSettled != settled(snapshot), let intro { introView.configure(intro, settled: settled(snapshot)) }
         showIntro()
+        showMissing()
         if !snapshot.items.isEmpty { dismissNewWorkPanel() }
         updatePrimary()
         updateChips()
@@ -1672,6 +1716,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         ultra.followBudget = ChatFollow.budget(body: ChatTextStyles.text, scale: traitCollection.textEnvironment?.scale ?? .standard)
         ultra.setViewport(frame: screen.list, insets: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: screen.listBottom, right: 0),
                           keyboard: insetMotion)
+        // Centred in what the transcript shows of itself.
+        missing?.frame = screen.list.inset(by: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: screen.listBottom, right: 0))
         layoutTranscript()
         updateHeaderEdge()
         ultraKeyboard?.refresh()
@@ -2222,6 +2268,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
                 navigationController?.pushViewController(viewer, animated: true)
             case .forbidden:
                 Alerts.show(Strings.FileLinks.noAccessTitle, Strings.FileLinks.noAccess, on: self)
+            case .noCompute:
+                Alerts.show(Strings.FileLinks.noComputeTitle, Strings.FileLinks.noCompute, on: self)
             case .unavailable:
                 closedFiles.insert(url)
                 replan()

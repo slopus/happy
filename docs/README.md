@@ -9,6 +9,7 @@ app and expo-tailcat have been removed. Older plans and porting notes that
 mention their paths describe historical implementations available in Git.
 
 ## Index
+- full-screen-steps.md: Layout rules for full-screen steps on every platform (templates, anchor lines, spacing, keyboard, chrome), with a review checklist.
 - protocol.md: Wire protocol (WebSocket), payload formats, sequencing, and concurrency rules.
 - realtime-sync-and-rpc.md: High-level overview of realtime socket management and RPC control flow.
 - api.md: HTTP endpoints and authentication flows.

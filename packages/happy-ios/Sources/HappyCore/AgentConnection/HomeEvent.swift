@@ -17,15 +17,24 @@ enum HomeEvent {
     }
 
     /// The events `apply` takes; others go on marking home stale.
-    static let types: Set<String> = ["task.created", "task.updated", "task.removed", "task.joined", "task.reordered", "task.left", "task.membership.updated", "agent.created"]
+    static let types: Set<String> = ["task.created", "task.updated", "task.removed", "task.joined", "task.reordered", "task.left", "task.membership.updated", "agent.created", "task_pins.updated"]
 
     /// What of a task `task.updated` may change for it to be applied here.
-    static let ownFields: Set<String> = ["name", "shortName", "status", "archivedAt", "updatedAt", "version"]
+    static let ownFields: Set<String> = ["name", "shortName", "status", "archivedAt", "updatedAt", "version", "draft"]
 
     static func apply(_ event: JSONValue, to desktop: inout DesktopSnapshot) -> Outcome {
         guard let type = event["type"]?.stringValue else { return .reread }
         let payload = event["payload"] ?? .null
         if type == "agent.created" { return created(payload["agent"] ?? .null, in: desktop) }
+        if type == "task_pins.updated" {
+            // Whole each time: the highest revision heard is kept.
+            guard let pins = decode(TaskPins.self, payload["taskPins"]) else { return .reread }
+            guard let held = desktop.taskPins, held.revision >= pins.revision else {
+                desktop.taskPins = pins
+                return .applied
+            }
+            return .unchanged
+        }
         // A daemon without tasks sends none of these.
         guard var tasks = desktop.tasks else { return .reread }
         var memberships = desktop.taskMemberships ?? []
@@ -52,6 +61,11 @@ enum HomeEvent {
                 guard let status = status.stringValue else { return .reread }
                 tasks[index].status = status
             }
+            // A draft's first message published it.
+            if let draft = changes["draft"] {
+                guard let draft = draft.boolValue else { return .reread }
+                tasks[index].draft = draft
+            }
         case "task.removed":
             guard let id = payload["taskId"]?.stringValue else { return .reread }
             tasks.removeAll { $0.id == id }
@@ -76,12 +90,15 @@ enum HomeEvent {
     /// A task's or bot's agent comes whole in its owner's event, and one in
     /// a workspace home doesn't list draws nothing; one in a project or a
     /// listed workspace, or under another agent, takes a place in an order
-    /// the event doesn't carry, so home is read again.
+    /// the event doesn't carry, so home is read again. A workspaceless
+    /// server's root agent (no `workspaceId`) is its bot's or task's, whose
+    /// own event places it.
     private static func created(_ agent: JSONValue, in desktop: DesktopSnapshot) -> Outcome {
-        guard let id = agent["id"]?.stringValue, let workspaceId = agent["workspaceId"]?.stringValue else { return .reread }
+        guard let id = agent["id"]?.stringValue else { return .reread }
         let owners = (desktop.bots ?? []) + (desktop.tasks ?? [])
         if owners.contains(where: { $0.agent?.id == id }) { return .unchanged }
         if agent["parentAgentId"]?.stringValue != nil { return .reread }
+        guard let workspaceId = agent["workspaceId"]?.stringValue else { return agent["rootAgentId"]?.stringValue != nil ? .unchanged : .reread }
         let listed = desktop.projects.contains { $0.id == workspaceId } || desktop.workspaces.contains { $0.id == workspaceId }
         return listed ? .reread : .unchanged
     }

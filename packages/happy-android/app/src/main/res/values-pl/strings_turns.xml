@@ -108,4 +108,8 @@
     </plurals>
     <string name="agent_settings_group_tool_calls">Grupuj wywołania narzędzi</string>
     <string name="agent_settings_group_tool_calls_footer">Seria wywołań narzędzi to jeden wiersz: w trakcie bieżące wywołanie, potem co zostało zrobione i ile to trwało.</string>
+    <string name="agent_settings_highlight_subtasks">Wyróżniaj nieprzeczytane podzadania</string>
+    <string name="agent_settings_highlight_subtasks_footer">Wiersz podzadania na ekranie głównym pokazuje kropkę nieprzeczytanych, tak jak wiersz zadania. Gdy wyłączone, tylko zadania i boty.</string>
+    <string name="agent_settings_show_thinking">Pokazuj myślenie</string>
+    <string name="agent_settings_show_thinking_footer">Myślenie agenta jest widoczne jako cytat pod „Myśli”, zawsze rozwinięte. Gdy wyłączone, czaty go nie pokazują.</string>
 </resources>

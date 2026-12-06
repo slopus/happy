@@ -73,6 +73,7 @@ import com.slopus.happy.ui.tablet.TabletShell
 import com.slopus.happy.ui.tablet.MainPanel
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.ui.tablet.MainPanelKey
+import com.slopus.happy.ui.messaging.openChannel
 import com.slopus.happy.ui.tablet.MainPanelOpener
 import com.slopus.happy.ui.tablet.MainPanelPlaceholder
 import com.slopus.happy.ui.home.LocalHomeInSidebar
@@ -129,9 +130,10 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
     val language by graph.language.language.collectAsStateWithLifecycle()
     val settings by graph.settings.settings.collectAsStateWithLifecycle()
     val animatedAvatars by graph.liveAvatars.enabled.collectAsStateWithLifecycle()
+    val subtasksHighlighted by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
 
     // Avatar.tsx reads the avatar settings everywhere: the chat header and Settings as well as Home.
-    LocalizedContent(language.locale) { HappyTheme(preference = theme) { ProvideAvatarSettings(settings) { CompositionLocalProvider(LocalAnimatedAvatars provides animatedAvatars) {
+    LocalizedContent(language.locale) { HappyTheme(preference = theme) { ProvideAvatarSettings(settings) { CompositionLocalProvider(LocalAnimatedAvatars provides animatedAvatars, com.slopus.happy.ui.connection.LocalSubtasksHighlighted provides subtasksHighlighted) {
         val dark = HappyTheme.colors.dark
         // In the frame that composes it, before that frame is drawn: the window's colour is the theme's from the first frame.
         SideEffect { onDarkThemeChange(dark) }
@@ -176,7 +178,9 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
               )
               // Connect (the account menu's, Settings' Add): the first screen, Happy Cloud or Self Hosted.
               val connect = com.slopus.happy.ui.connection.rememberConnect(nav)
-              CompositionLocalProvider(LocalAddFlow provides add, LocalCloudConnect provides cloud, com.slopus.happy.ui.connection.LocalConnect provides connect) {
+              // The account menu's waitlist row: that server's waitlist page over home, with its ✕.
+              val openWaitlist: (String) -> Unit = remember(nav) { { id -> nav.navigate(com.slopus.happy.ui.connection.CloudWaitlistRoute(id, closes = true)) { launchSingleTop = true } } }
+              CompositionLocalProvider(LocalAddFlow provides add, LocalCloudConnect provides cloud, com.slopus.happy.ui.connection.LocalConnect provides connect, com.slopus.happy.ui.connection.LocalCloudWaitlist provides openWaitlist) {
                 // Links: through the open agent connection in its browser, or as ever on a Happy account.
                 ProvideLinks(rememberLinks(graph, nav, agent)) {
                 // The account's home, sending what it opens through [go]: the stack's own pushes on its page, the
@@ -210,6 +214,12 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                                 },
                                 onSignIn = { server -> go.open(null) { nav.signInToServerAgain(graph, server, replacing = account.id) } },
                                 onOpenPerson = { userId -> go.open(null) { nav.navigate(com.slopus.happy.ui.connection.MemberProfileRoute(account.id, userId)) } },
+                                messaging = com.slopus.happy.ui.messaging.MessagingHomeNavigation(
+                                    onOpen = { channelId -> go.open(MainPanelKey.channel(channelId)) { nav.openChannel(account.id, channelId) } },
+                                    onCreate = { go.open(null) { nav.navigate(com.slopus.happy.ui.messaging.CreateChannelRoute(account.id)) } },
+                                    onBrowse = { go.open(null) { nav.navigate(com.slopus.happy.ui.messaging.BrowseChannelsRoute(account.id)) } },
+                                    onNewDm = { go.open(null) { nav.navigate(com.slopus.happy.ui.messaging.NewDirectMessageRoute(account.id)) } },
+                                ),
                             )
                             is OpenAccount.Happy -> LegacyHome(graph, nav, onOpenSession = openSession, onTroubleshoot = troubleshoot, go = go)
                             OpenAccount.None -> Unit
@@ -217,7 +227,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                     }
                 }
                 // The tablet shell (home in a sidebar beside the stack) or, on a phone, just the stack.
-                // An agent connection's drawer on a phone: Home, its places and Settings, each the stack's new root.
+                // An agent connection's drawer on a phone: Home, its places, Sessions and Settings, each the stack's new root.
                 val drawer: (@Composable (MainPanel, () -> Unit) -> Unit)? = agent?.let { id ->
                     { panel, close ->
                         com.slopus.happy.ui.connection.AgentDrawerHost(graph, id, nav, panel, close, route = { row -> agentPlaceRoute(id, row) }, onSettings = { nav.navigate(SettingsRoute()) })
@@ -230,6 +240,8 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                     // An account picked that can't be unlocked: its page, not a switch.
                     LaunchedEffect(graph, nav) { graph.unlockRequests.collect { nav.navigate(UnlockAccountRoute(it)) } }
                     com.slopus.happy.ui.gates.CloudOnboardingEffect(graph, nav, agent, onboardingCover)
+                    // Happy Cloud asks for notifications in that onboarding; a paired agent or a server of one's own, here.
+                    com.slopus.happy.push.PushPermissionPromptEffect(graph, nav, agent)
                     SessionEndedEffect(graph, nav, agent)
                     com.slopus.happy.ui.pipelines.PipelinesOffEffect(graph, nav, agent)
                     val start: Any = if (open == OpenAccount.None) StartRoute else HomeRoute

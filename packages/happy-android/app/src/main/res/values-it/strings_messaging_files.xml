@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messaging_attachment_limit">Puoi allegare fino a 10 file.</string>
+    <string name="messaging_attachment_camera_denied">Consenti l’accesso alla fotocamera per scattare una foto.</string>
+    <string name="messaging_attachment_too_large">Questo file supera il limite di %1$d MB.</string>
+    <string name="messaging_attachment_opening">Apertura…</string>
+    <string name="messaging_attachment_open">Apri</string>
+    <string name="messaging_attachment_share">Condividi</string>
+    <plurals name="messaging_attachment_pages">
+        <item quantity="one">%1$d pagina</item>
+        <item quantity="many">%1$d pagine</item>
+        <item quantity="other">%1$d pagine</item>
+    </plurals>
+</resources>

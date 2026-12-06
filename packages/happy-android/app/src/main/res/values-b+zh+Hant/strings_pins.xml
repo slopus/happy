@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">最近</string>
+    <string name="pins_pin">釘選</string>
+    <string name="pins_unpin">取消釘選</string>
+    <string name="pins_move_to_group">移到群組…</string>
+    <string name="pins_move_up">上移</string>
+    <string name="pins_move_down">下移</string>
+    <string name="pins_pin_title">釘選到群組</string>
+    <string name="pins_move_title">移到群組</string>
+    <string name="pins_new_group">新增群組…</string>
+    <string name="pins_new_group_title">新增群組</string>
+    <string name="pins_edit_group">編輯群組…</string>
+    <string name="pins_edit_group_title">編輯群組</string>
+    <string name="pins_group_name">名稱</string>
+    <string name="pins_icon">圖示</string>
+    <string name="pins_no_icon">無</string>
+    <string name="pins_choose_photo">選擇照片</string>
+    <string name="pins_current_image">目前的圖片</string>
+    <string name="pins_photo_failed">無法讀取該圖片</string>
+    <string name="pins_remove_image">移除圖片</string>
+    <string name="pins_delete_group">刪除群組</string>
+    <string name="pins_delete_group_title">刪除「%1$s」？</string>
+    <string name="pins_delete_group_message">其中的任務會回到「最近」。</string>
+    <string name="pins_group_actions">群組操作</string>
+    <string name="pins_collapsed">已收合</string>
+    <string name="pins_expanded">已展開</string>
+    <string name="pins_draft">草稿</string>
+    <string name="pins_discard_draft">捨棄草稿</string>
+</resources>

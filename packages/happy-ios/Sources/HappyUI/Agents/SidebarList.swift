@@ -71,6 +71,8 @@ final class SidebarList: UIView {
         }
     }
     var onPicked: ((Set<String>) -> Void)?
+    /// A heading that folds was tapped (a pin group's); nil: home folds nothing.
+    var onFold: ((Row) -> Void)?
     var images: Images?
 
     /// What a swipe uncovers: home says which.
@@ -694,8 +696,10 @@ final class SidebarList: UIView {
             return
         }
         switch row.kind {
-        case .section, .separator:
-            // Home folds nothing.
+        case .section:
+            // Only a pin group's heading folds, and the server keeps it.
+            if row.collapsed != nil { onFold?(row) }
+        case .separator:
             break
         default:
             onSelect?(row)
@@ -712,7 +716,9 @@ final class SidebarList: UIView {
         closeSwipe()
         guard hold == nil, carry == nil, picking == nil, let window else { return }
         let row = view.row
-        if Self.holdCarries, carries(row) {
+        // A pinned task or a group shows its menu first: moving the held
+        // finger lifts it then.
+        if Self.holdCarries, carries(row), !Self.menuFirst(row) {
             lift(view, at: point ?? view.convert(CGPoint(x: view.box.midX, y: view.box.midY), to: self))
             return
         }
@@ -840,8 +846,15 @@ final class SidebarList: UIView {
     /// lifts once the held finger moves (`SidebarCarryLayout.liftDistance`).
     static let holdCarries = true
 
-    /// Whether `row` is carried: a bot or task, on a list that moves them;
-    /// never one in the Archived section, whose hold offers Restore.
+    /// Whether a hold on `row` shows its menu before it lifts: a pinned
+    /// task's or a group's, which have one.
+    static func menuFirst(_ row: Row) -> Bool {
+        let kind = SidebarReorder.moveKind(row)
+        return kind == "pin" || kind == "pinGroup"
+    }
+
+    /// Whether `row` is carried: never in the Archived section, whose hold
+    /// offers Restore.
     private func carries(_ row: Row) -> Bool {
         onReorder != nil && SidebarReorder.movable(row) && !row.inArchive && landing == nil
     }

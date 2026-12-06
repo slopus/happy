@@ -1,0 +1,323 @@
+package com.slopus.happy.messaging
+
+import androidx.compose.runtime.Immutable
+import com.slopus.happy.agent.AgentClient
+import com.slopus.happy.agent.AgentEvent
+import com.slopus.happy.chat.arr
+import com.slopus.happy.chat.str
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.channels.Channel as Asks
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * The reader's channels and DMs as home lists them. [available] is null
+ * until the server has said whether it has messaging at all, and [loaded]
+ * false until something was read, from disk or the server.
+ */
+@Immutable
+data class MessagingList(
+    val available: Boolean? = null,
+    val channels: List<JoinedChannel> = emptyList(),
+    val loaded: Boolean = false,
+) {
+    operator fun get(channelId: String): JoinedChannel? = channels.firstOrNull { it.id == channelId }
+
+    /** Default channel first, then channels by name. */
+    val named: List<JoinedChannel> get() = channels.filter { !it.channel.isDm }.sortedWith(
+        compareByDescending<JoinedChannel> { it.channel.isDefault }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.channel.name.orEmpty() },
+    )
+
+    /** DMs, the newest conversation first. */
+    val dms: List<JoinedChannel> get() = channels.filter { it.channel.isDm }.sortedByDescending { it.channel.lastMessageAt ?: it.channel.createdAt }
+}
+
+/**
+ * One connection's Happy Messaging (happy-cluster `/v0/messaging`): the
+ * joined list, kept beside the catalog and read again on every connect
+ * (its `hello`), and kept current by `messaging.*` events between, which are
+ * only hints: what an event can't be laid over is read again. Every write
+ * here goes through it so home shows its result at once. [me] is the
+ * reader's user ID; open channels follow the same events in [ChannelFeed].
+ */
+class MessagingSource(
+    internal val backend: MessagingBackend,
+    internal val events: SharedFlow<AgentEvent>,
+    internal val scope: CoroutineScope,
+    internal val me: () -> String?,
+    kept: suspend () -> JsonObject? = { null },
+    private val keep: suspend (JsonObject) -> Unit = {},
+    fileClient: AgentClient? = null,
+    keptDrafts: suspend () -> JsonObject? = { null },
+    keepDrafts: suspend (JsonObject) -> Unit = {},
+) {
+    internal val drafts = MessagingTextDrafts(scope, keptDrafts, keepDrafts)
+    internal val files = fileClient?.let(::MessagingFiles)
+    private val attachmentDrafts = HashMap<String, MessagingAttachmentDraft>()
+    private val uploadPermits = Semaphore(2)
+
+    @Synchronized
+    internal fun attachmentDraft(channelId: String): MessagingAttachmentDraft? = files?.let { service ->
+        attachmentDrafts.getOrPut(channelId) { MessagingAttachmentDraft(channelId, service.uploads, scope, uploadPermits) }
+    }
+
+    @Synchronized
+    internal fun clearAttachmentDrafts() {
+        attachmentDrafts.values.forEach { it.clear() }
+        attachmentDrafts.clear()
+    }
+    private val state = MutableStateFlow(MessagingList())
+    val list: StateFlow<MessagingList> = state.asStateFlow()
+
+    private val asks = Asks<Unit>(Asks.CONFLATED)
+    @Volatile private var generation = 0L
+    @Volatile private var heard = false
+    @Volatile private var watermark: String? = null
+
+    init {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            events.collect(::receive)
+        }
+        scope.launch {
+            val last = kept()?.let(::fromJson)
+            if (!heard && last != null) state.update { if (it.loaded) it else last }
+        }
+        scope.launch { for (ask in asks) read() }
+    }
+
+    fun refresh() {
+        asks.trySend(Unit)
+    }
+
+    private suspend fun read() {
+        val started = generation
+        val answer = try {
+            backend.channels()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Offline or refused: what showed stays.
+            return
+        }
+        heard = true
+        // A change that came while this was read is newer than it: read again rather than undo it.
+        if (started != generation) return refresh()
+        watermark = answer?.cursor
+        val next = if (answer == null) MessagingList(available = false, loaded = true) else MessagingList(available = true, channels = answer.channels, loaded = true)
+        state.value = next
+        persist(next)
+    }
+
+    private fun persist(next: MessagingList) {
+        if (next.available != true) return
+        scope.launch { runCatching { keep(toJson(next)) } }
+    }
+
+    private fun change(transform: (List<JoinedChannel>) -> List<JoinedChannel>) {
+        generation++
+        state.update { current -> current.copy(channels = transform(current.channels)) }
+        persist(state.value)
+    }
+
+    /** [joined] replacing the reader's entry for its channel, or added. */
+    internal fun put(joined: JoinedChannel) = change { list ->
+        if (joined.channel.archivedAt != null) list.filter { it.id != joined.id }
+        else if (list.any { it.id == joined.id }) list.map { if (it.id == joined.id) joined else it } else list + joined
+    }
+
+    internal fun putChannel(channel: Channel) = change { list ->
+        if (channel.archivedAt != null) list.filter { it.id != channel.id }
+        else list.map { if (it.id == channel.id && channel.updatedAt >= it.channel.updatedAt) it.copy(channel = channel) else it }
+    }
+
+    internal fun putRead(channelId: String, read: ReadState) = change { list ->
+        list.map { if (it.id == channelId && read.updatedAt >= it.read.updatedAt) it.copy(read = read) else it }
+    }
+
+    internal fun putMembership(channelId: String, membership: Membership) = change { list ->
+        list.map { if (it.id == channelId) it.copy(membership = membership) else it }
+    }
+
+    internal fun drop(channelId: String) = change { list -> list.filter { it.id != channelId } }
+
+    private fun receive(event: AgentEvent) {
+        if (event.type == AgentEvent.HELLO) {
+            // AgentSession already follows this journal, before the snapshot is asked for.
+            // A fresh stream can reset its cursor, so do not carry the watermark across hellos.
+            watermark = null
+            generation++
+            refresh()
+            return
+        }
+        if (!event.type.startsWith("messaging.")) return
+        val covered = watermark
+        if (covered != null && event.cursor?.let { it <= covered } == true) return
+        val data = event.data
+        when (event.type) {
+            CHANNEL_UPDATED -> Channel.parse(data["channel"])?.let(::putChannel)
+            MEMBER_UPDATED -> {
+                val channelId = data["channelId"].str ?: return
+                if (data["userId"].str != me()) return
+                if (data["member"] == null || data["member"] is kotlinx.serialization.json.JsonNull) drop(channelId)
+                else refresh()
+            }
+            MESSAGE_CREATED -> ChannelMessage.parse(data["message"])?.let(::arrived)
+            MESSAGE_UPDATED -> {
+                val message = ChannelMessage.parse(data["message"]) ?: return
+                // Edits can change mentions; deletions can change both unread counts.
+                if (state.value[message.channelId]?.read?.readSeq?.let { message.seq > it } == true) refresh()
+            }
+            READ_UPDATED -> {
+                val channelId = data["channelId"].str ?: return
+                ReadState.parse(data["read"])?.let { putRead(channelId, it) }
+            }
+        }
+    }
+
+    /** A message as home counts it: the channel moves on, and one by someone else is unread until the read says otherwise. */
+    private fun arrived(message: ChannelMessage) {
+        val joined = state.value[message.channelId]
+        if (joined == null) {
+            // Joined somewhere else (a DM someone started): read it in.
+            scope.launch { fetch(message.channelId) }
+            return
+        }
+        if (message.seq <= joined.channel.lastSeq && message.seq <= joined.read.readSeq) return
+        val channel = joined.channel.copy(lastSeq = maxOf(joined.channel.lastSeq, message.seq), lastMessageAt = maxOf(joined.channel.lastMessageAt ?: 0, message.createdAt))
+        val read = when {
+            message.authorUserId == me() -> joined.read.copy(readSeq = maxOf(joined.read.readSeq, message.seq), lastSeq = channel.lastSeq, unread = 0, mentions = 0, markedUnread = false)
+            message.seq > joined.read.readSeq && message.seq > joined.read.lastSeq -> joined.read.copy(
+                lastSeq = channel.lastSeq,
+                unread = (joined.read.unread + 1).coerceAtMost(ReadState.CAP),
+                mentions = (joined.read.mentions + if (me() in message.mentions) 1 else 0).coerceAtMost(ReadState.CAP),
+            )
+            else -> joined.read
+        }
+        change { list -> list.map { if (it.id == joined.id) JoinedChannel(channel, joined.membership, read) else it } }
+    }
+
+    private suspend fun fetch(channelId: String) {
+        val joined = try { backend.channel(channelId) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: return
+        put(joined)
+    }
+
+    // What the person does from home and the channel pages; each throws a [MessagingException].
+
+    suspend fun markRead(channelId: String, seq: Long): ReadState = backend.read(channelId, seq).also { putRead(channelId, it) }
+
+    /** Marks [channelId] unread from [seq] on, or the whole channel without one. */
+    suspend fun markUnread(channelId: String, seq: Long? = null): ReadState = backend.unread(channelId, seq).also { putRead(channelId, it) }
+
+    suspend fun setNotify(channelId: String, level: NotifyLevel) {
+        val joined = state.value[channelId]
+        joined?.let { putMembership(channelId, it.membership.copy(notify = level)) }
+        try {
+            putMembership(channelId, backend.notify(channelId, level).let { (joined?.membership ?: it).copy(notify = it.notify) })
+        } catch (e: MessagingException) {
+            joined?.let { putMembership(channelId, it.membership) }
+            throw e
+        }
+    }
+
+    suspend fun leave(channelId: String) {
+        backend.leave(channelId)
+        drop(channelId)
+    }
+
+    suspend fun join(channelId: String): JoinedChannel = backend.join(channelId).also(::put)
+
+    suspend fun create(name: String, topic: String, visibility: ChannelVisibility, userIds: List<String>, mutationId: String = AgentClient.newId()): JoinedChannel =
+        backend.create(name, topic, visibility, userIds, mutationId).also(::put)
+
+    suspend fun openDm(userIds: List<String>): JoinedChannel = backend.openDm(userIds).also(::put)
+
+    suspend fun browse(): List<Channel> = backend.browse().filter { state.value[it.id] == null && it.archivedAt == null }
+
+    /** [change] to [channel] against the version shown; a stale one is read again and tried once more. */
+    suspend fun update(channel: Channel, change: ChannelChange, mutationId: String = AgentClient.newId()): Channel {
+        val updated = try {
+            backend.update(channel.id, change, channel.version, mutationId)
+        } catch (e: MessagingException) {
+            if (e.refusal !is MessagingRefusal.Conflict || channel.isDm) throw e
+            val current = backend.channel(channel.id)?.channel ?: throw e
+            backend.update(channel.id, change, current.version, mutationId)
+        }
+        putChannel(updated)
+        return updated
+    }
+
+    suspend fun addMembers(channelId: String, userIds: List<String>, mutationId: String = AgentClient.newId()): List<ChannelMember> =
+        backend.addMembers(channelId, userIds, mutationId)
+
+    suspend fun removeMember(channelId: String, userId: String) {
+        backend.removeMember(channelId, userId)
+        if (userId == me()) drop(channelId)
+    }
+
+    /** The open channel's own feed, for as long as its [scope] lives. */
+    fun feed(channelId: String, scope: CoroutineScope): ChannelFeed = ChannelFeed(this, channelId, scope)
+
+    companion object {
+        const val RESOURCE = "messaging"
+        const val CHANNEL_UPDATED = "messaging.channel.updated"
+        const val MEMBER_UPDATED = "messaging.member.updated"
+        const val MESSAGE_CREATED = "messaging.message.created"
+        const val MESSAGE_UPDATED = "messaging.message.updated"
+        const val READ_UPDATED = "messaging.read.updated"
+
+        fun toJson(list: MessagingList): JsonObject = buildJsonObject {
+            put("channels", JsonArray(list.channels.map(::joinedJson)))
+        }
+
+        fun fromJson(json: JsonObject): MessagingList? {
+            val channels = json["channels"].arr ?: return null
+            return MessagingList(available = true, channels = channels.mapNotNull(JoinedChannel::parse), loaded = true)
+        }
+
+        private fun joinedJson(joined: JoinedChannel): JsonObject = buildJsonObject {
+            val c = joined.channel
+            put("channel", buildJsonObject {
+                put("id", c.id)
+                put("kind", if (c.isDm) "dm" else "channel")
+                c.name?.let { put("name", it) }
+                put("topic", c.topic)
+                put("visibility", c.visibility.wire)
+                c.dmUserIds?.let { ids -> put("dmUserIds", JsonArray(ids.map(::JsonPrimitive))) }
+                c.createdBy?.let { put("createdBy", it) }
+                put("createdAt", c.createdAt)
+                put("updatedAt", c.updatedAt)
+                put("lastSeq", c.lastSeq)
+                c.lastMessageAt?.let { put("lastMessageAt", it) }
+                put("memberCount", c.memberCount)
+                put("isDefault", c.isDefault)
+                c.version?.let { put("version", it) }
+            })
+            put("membership", buildJsonObject {
+                put("role", joined.membership.role.wire)
+                put("joinedAt", joined.membership.joinedAt)
+                put("notify", joined.membership.notify.wire)
+            })
+            put("read", buildJsonObject {
+                put("readSeq", joined.read.readSeq)
+                put("lastSeq", joined.read.lastSeq)
+                put("unread", joined.read.unread)
+                put("mentions", joined.read.mentions)
+                put("markedUnread", joined.read.markedUnread)
+                put("updatedAt", joined.read.updatedAt)
+            })
+        }
+    }
+}

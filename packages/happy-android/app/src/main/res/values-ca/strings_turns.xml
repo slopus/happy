@@ -105,4 +105,8 @@
     </plurals>
     <string name="agent_settings_group_tool_calls">Agrupa les crides a eines</string>
     <string name="agent_settings_group_tool_calls_footer">Una sèrie de crides a eines es mostra en una línia: la crida en curs mentre s\'executa i, després, què ha fet i quant ha trigat.</string>
+    <string name="agent_settings_highlight_subtasks">Destaca les subtasques no llegides</string>
+    <string name="agent_settings_highlight_subtasks_footer">La fila d’una subtasca a l’inici mostra el punt de no llegit, com la d’una tasca. Desactivat, només el mostren les tasques i els bots.</string>
+    <string name="agent_settings_show_thinking">Mostra el raonament</string>
+    <string name="agent_settings_show_thinking_footer">El raonament de l’agent es mostra com una cita sota «Pensant», sempre obert. Desactivat, els xats no el mostren.</string>
 </resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">Recents</string>
+    <string name="pins_pin">Fixa</string>
+    <string name="pins_unpin">Deixa de fixar</string>
+    <string name="pins_move_to_group">Mou a un grup…</string>
+    <string name="pins_move_up">Mou amunt</string>
+    <string name="pins_move_down">Mou avall</string>
+    <string name="pins_pin_title">Fixa en un grup</string>
+    <string name="pins_move_title">Mou a un grup</string>
+    <string name="pins_new_group">Grup nou…</string>
+    <string name="pins_new_group_title">Grup nou</string>
+    <string name="pins_edit_group">Edita el grup…</string>
+    <string name="pins_edit_group_title">Edita el grup</string>
+    <string name="pins_group_name">Nom</string>
+    <string name="pins_icon">Icona</string>
+    <string name="pins_no_icon">Cap</string>
+    <string name="pins_choose_photo">Tria una foto</string>
+    <string name="pins_current_image">Imatge actual</string>
+    <string name="pins_photo_failed">No s\'ha pogut llegir la imatge</string>
+    <string name="pins_remove_image">Treu la imatge</string>
+    <string name="pins_delete_group">Suprimeix el grup</string>
+    <string name="pins_delete_group_title">Vols suprimir «%1$s»?</string>
+    <string name="pins_delete_group_message">Les seves tasques tornen a Recents.</string>
+    <string name="pins_group_actions">Accions del grup</string>
+    <string name="pins_collapsed">Plegat</string>
+    <string name="pins_expanded">Desplegat</string>
+    <string name="pins_draft">Esborrany</string>
+    <string name="pins_discard_draft">Descarta l\'esborrany</string>
+</resources>

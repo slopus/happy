@@ -20,7 +20,7 @@
     <string name="cloud_team_rename_title">Переименовать команду</string>
     <string name="cloud_team_delete">Удалить команду</string>
     <string name="cloud_team_delete_title">Удалить %1$s?</string>
-    <string name="cloud_team_delete_message">Её участники потеряют то, что она давала. Она исчезнет из всех команд, зон безопасности, хранилищ и секретов, где указана.</string>
+    <string name="cloud_team_delete_message">Её участники потеряют то, что она давала. Она исчезнет из всех команд, хранилищ и секретов, где указана.</string>
     <string name="cloud_team_built_in_note">Владельцы и Участники следуют за людьми сервера: в них никого не добавляют и не убирают, и их названия не меняются.</string>
     <string name="cloud_team_people">Люди</string>
     <string name="cloud_team_directly">Напрямую</string>

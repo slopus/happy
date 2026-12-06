@@ -17,7 +17,7 @@
     <string name="cloud_team_rename_title">重新命名團隊</string>
     <string name="cloud_team_delete">刪除團隊</string>
     <string name="cloud_team_delete_title">刪除 %1$s？</string>
-    <string name="cloud_team_delete_message">其成員將失去它所授予的權限。它會從列出它的每個團隊、安全區、保管庫和密鑰中移除。</string>
+    <string name="cloud_team_delete_message">其成員將失去它所授予的權限。它會從列出它的每個團隊、保管庫和密鑰中移除。</string>
     <string name="cloud_team_built_in_note">擁有者和成員跟隨伺服器上的人：無法在其中新增或移除任何人，名稱也維持不變。</string>
     <string name="cloud_team_people">人員</string>
     <string name="cloud_team_directly">直接</string>

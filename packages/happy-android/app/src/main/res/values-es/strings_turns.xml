@@ -105,4 +105,8 @@
     </plurals>
     <string name="agent_settings_group_tool_calls">Agrupar llamadas a herramientas</string>
     <string name="agent_settings_group_tool_calls_footer">Una serie de llamadas a herramientas se muestra en una línea: la llamada en curso mientras se ejecuta y, después, qué hizo y cuánto tardó.</string>
+    <string name="agent_settings_highlight_subtasks">Resaltar subtareas no leídas</string>
+    <string name="agent_settings_highlight_subtasks_footer">La fila de una subtarea en el inicio muestra el punto de no leído, como la de una tarea. Desactivado, solo lo muestran las tareas y los bots.</string>
+    <string name="agent_settings_show_thinking">Mostrar razonamiento</string>
+    <string name="agent_settings_show_thinking_footer">El razonamiento del agente se muestra como una cita bajo «Pensando», siempre abierto. Desactivado, los chats no lo muestran.</string>
 </resources>

@@ -377,6 +377,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     /// Home's rows, for the drawer's places, and their changes.
     var rows: [Row] { v2.rows }
+    var sessions: [Row] { v2.sessions }
     var onRows: (([Row]) -> Void)? {
         get { v2.onRows }
         set { v2.onRows = newValue }

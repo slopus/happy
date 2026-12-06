@@ -204,11 +204,22 @@ public enum ListArchive {
                 section.append(top)
             }
         }
-        let listed = withoutEmptiedFolders(split(shown, archived: archived).listed, before: shown)
+        let listed = withoutEmptiedSections(withoutEmptiedFolders(split(shown, archived: archived).listed, before: shown))
         guard !section.isEmpty else { return listed }
         var heading = Row(id: sectionId, nodeId: sectionId, kind: .section, label: "Archived")
         heading.count = section.filter(\.listArchived).count
         return listed + [heading] + section
+    }
+
+    /// A pin group or Recent only has a heading while it has rows. Moving
+    /// its last task to Archived does not change the pins themselves.
+    private static func withoutEmptiedSections(_ rows: [Row]) -> [Row] {
+        rows.enumerated().compactMap { index, row in
+            guard row.targetKind == "pinGroup" || row.targetKind == "recent" else { return row }
+            let next = index + 1
+            guard rows.indices.contains(next), rows[next].kind != .section, rows[next].kind != .separator else { return nil }
+            return row
+        }
     }
 
     /// `rows` without the project and worktree folders that held something

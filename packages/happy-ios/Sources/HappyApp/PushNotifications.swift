@@ -11,6 +11,9 @@ import UserNotifications
 /// and lists, and a tap opens its session. Switching accounts never
 /// unregisters, so every signed-in account keeps notifying; sign-out
 /// unregisters that account (`AccountController.signOut(accountID:)`).
+/// A Happy Cloud server's or a Happy Agent daemon's push opens its
+/// agent's chat instead, on the connection it was sent for
+/// (`CloudPushNotification`).
 @MainActor
 final class PushNotifications: NSObject {
     static let shared = PushNotifications()
@@ -27,7 +30,7 @@ final class PushNotifications: NSObject {
     private var active: (session: AccountSession, registration: TokenPushRegistration)?
     private var filter = NotificationResponseFilter()
     /// A tap delivered before the scene's coordinator exists.
-    private var pendingSessionID: String?
+    private var pendingTap: NotificationTap?
 
     /// This installation's id: the push exchange's `deviceId`, and the
     /// device this phone's environment reports name (`AgentConnections.environment`).
@@ -60,8 +63,8 @@ final class PushNotifications: NSObject {
         SettingsHooks.cloudPush = cloudPush
     }
 
-    /// Happy Cloud servers' push (`CloudPush`): the relay's token for this
-    /// install's APNs token, registered on each server.
+    /// Servers' own push (`CloudPush`): the relay's token for this
+    /// install's APNs token, registered on each server that takes it.
     private lazy var cloudPush: CloudPush = {
         let profile = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision").flatMap { try? Data(contentsOf: $0) }
         let apns = self.apns
@@ -72,7 +75,8 @@ final class PushNotifications: NSObject {
             transport: URLSessionTransport(),
             permission: { await Self.permission() },
             requestPermission: { await Self.requestPermission() },
-            apnsToken: { try await apns.token() }
+            apnsToken: { try await apns.token() },
+            leaving: KeychainCloudPushUnregisterStore(backend: SecurityKeychainBackend())
         ))
     }()
 
@@ -80,15 +84,25 @@ final class PushNotifications: NSObject {
     func attach(context: AppContext, coordinator: AppCoordinator) {
         self.context = context
         self.coordinator = coordinator
-        // Signed out of a cloud server: its notifications stop now.
+        // Signed out of a server, or its computer unpaired: its notifications stop now.
         let cloudPush = self.cloudPush
-        context.account.agentConnections.cloudFarewell = { id, client in try? await cloudPush.unregister(connection: id, client: client) }
+        context.account.agentConnections.cloudFarewell = { id, credentials, client in
+            // The app left right after the tap still gets to tell the computer.
+            let hold = await FarewellHold()
+            try? await cloudPush.unregister(connection: id, client: client, credentials: credentials)
+            Task {
+                await cloudPush.waitUntilSettled(limit: .seconds(20))
+                await hold.end()
+            }
+        }
+        // Computers an earlier launch could not tell are asked again.
+        Task { await cloudPush.resume() }
         accountsObservation = context.account.observeAccounts { [weak self] _ in
             self?.accountsChanged()
         }
-        if let sessionId = pendingSessionID {
-            pendingSessionID = nil
-            coordinator.openSession(fromNotification: sessionId)
+        if let tap = pendingTap {
+            pendingTap = nil
+            open(tap, on: coordinator)
         }
     }
 
@@ -109,19 +123,27 @@ final class PushNotifications: NSObject {
     }
 
     /// A response from the delegate or from the scene's launch options;
-    /// the filter drops the second delivery of the same request.
+    /// the filter drops the second delivery of the same notification.
     func handle(_ response: UNNotificationResponse) {
         let tap = Self.tap(response)
         route(tap)
     }
 
     private func route(_ tap: Tap) {
-        guard filter.shouldRoute(requestIdentifier: tap.identifier, isDefaultAction: tap.isDefaultAction),
-              let sessionId = tap.sessionId else { return }
+        guard filter.shouldRoute(requestIdentifier: tap.identifier, delivered: tap.delivered, isDefaultAction: tap.isDefaultAction),
+              tap.opens != .nothing else { return }
         if let coordinator {
-            coordinator.openSession(fromNotification: sessionId)
+            open(tap.opens, on: coordinator)
         } else {
-            pendingSessionID = sessionId
+            pendingTap = tap.opens
+        }
+    }
+
+    private func open(_ tap: NotificationTap, on coordinator: AppCoordinator) {
+        switch tap {
+        case .session(let sessionId): coordinator.openSession(fromNotification: sessionId)
+        case .agent(let push): coordinator.openAgent(fromNotification: push)
+        case .nothing: break
         }
     }
 
@@ -174,8 +196,10 @@ final class PushNotifications: NSObject {
     /// What routing needs from a response, read where it arrives.
     struct Tap: Sendable {
         var identifier: String
+        /// When the system delivered the notification.
+        var delivered: Date
         var isDefaultAction: Bool
-        var sessionId: String?
+        var opens: NotificationTap
     }
 
     nonisolated static func tap(_ response: UNNotificationResponse) -> Tap {
@@ -183,8 +207,9 @@ final class PushNotifications: NSObject {
         let data = NotificationRouting.data(userInfo: request.content.userInfo, isRemote: request.trigger is UNPushNotificationTrigger)
         return Tap(
             identifier: request.identifier,
+            delivered: response.notification.date,
             isDefaultAction: response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-            sessionId: NotificationRouting.sessionId(fromData: data)
+            opens: NotificationRouting.tap(fromData: data)
         )
     }
 
@@ -209,13 +234,20 @@ extension PushNotifications: UNUserNotificationCenterDelegate {
     }
 
     /// `addNotificationResponseReceivedListener`, and on a cold launch the
-    /// response `getLastNotificationResponseAsync` returns.
+    /// response `getLastNotificationResponseAsync` returns. The completion
+    /// handler is called on the main thread: UIKit updates the app's
+    /// snapshot inside it and stops the app when it is called anywhere
+    /// else, which is where this method's `async` form returns.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+    ) {
         let tap = Self.tap(response)
-        await MainActor.run { self.route(tap) }
+        Task { @MainActor in
+            self.route(tap)
+            completionHandler()
+        }
     }
 }
 
@@ -231,6 +263,23 @@ private struct StandardDefaults: KeyValueStore {
         } else {
             UserDefaults.standard.removeObject(forKey: key)
         }
+    }
+}
+
+/// Background time for telling a computer it is unpaired, when the app is
+/// left as that starts. iOS ending the time first ends it here.
+@MainActor
+private final class FarewellHold {
+    private var task: UIBackgroundTaskIdentifier = .invalid
+
+    init() {
+        task = UIApplication.shared.beginBackgroundTask(withName: "happy.farewell") { [weak self] in self?.end() }
+    }
+
+    func end() {
+        guard task != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
     }
 }
 #endif

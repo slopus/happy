@@ -185,6 +185,8 @@ enum CloudScreens {
         // Left meanwhile (Close, a link's flow), or signed out: nothing moves.
         guard isShown(controller), self.account === account else { return }
         if let waiting {
+            // Signed in to and kept, waitlisted, as reserving it here would.
+            Task { await keepWaitlisted(waiting, account: account, context: context) }
             let waitlist = CloudWaitlistViewController(context: context, account: account, email: me?.email, reserved: waiting)
             waitlist.signsOutOnBack = true
             return replace(from: controller, with: waitlist)
@@ -300,15 +302,83 @@ enum CloudScreens {
     /// Joined. It doesn't say whose it is, so nothing that has just been
     /// given to one account (an invite taken) opens by it: that goes
     /// through `join`, which adds the server as the member the account's
-    /// token names.
+    /// token names. A waitlisted one isn't (`AgentConnections.usable`):
+    /// it goes through `join` too, which asks the server again.
     static func connection(to server: CloudServer, context: AppContext) -> String? {
-        guard let origin = server.origin, let existing = HappyCloud.connection(to: origin, in: context.account.agentConnections.accounts),
+        guard let origin = server.origin, let existing = HappyCloud.connection(to: origin, in: context.account.agentConnections.usable),
               !existing.revoked else { return nil }
         return existing.id
     }
 
     /// The server isn't kept without the member's name.
     struct NameNeeded: Error {}
+
+    /// Signs this phone in to `server`, whose account is on the waitlist,
+    /// with a token from the accounts API as `join` does, and keeps it
+    /// waitlisted (`AccountController.addServer`'s `waitlisted`): never
+    /// opened, listed as Waitlist, kept through a restart, and ready the
+    /// moment it is let in. Its connection's ID; nil when the server
+    /// wasn't waitlisted, or couldn't be signed in to now, which leaves
+    /// the sign-in to when it lets the account in, as before.
+    @discardableResult
+    static func keepWaitlisted(_ server: CloudServer, account: CloudAccount, context: AppContext,
+                               makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }) async -> String? {
+        guard let origin = server.origin, let flow = try? makeFlow(origin) else { return nil }
+        do {
+            let admission = try await account.admission(to: server)
+            guard admission.access == .waitlisted else { return nil }
+            let (access, grant) = admission.token
+            let signedIn = try await flow.signedInWaitlisted(access: access, grant: grant)
+            OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
+            // The account controller may be busy for a moment (another switch).
+            for attempt in 0..<20 {
+                do { return try await context.account.addServer(signedIn, open: false, waitlisted: true).id }
+                catch AccountSwitchError.operationInProgress where attempt < 19 { try await Task.sleep(for: .milliseconds(250)) }
+            }
+        } catch {
+            Logger(subsystem: "engineering.happy", category: "cloud-sign-in").error("keeping waitlisted \(server.name, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+        }
+        return nil
+    }
+
+    /// The joined waitlist for the kept, waitlisted server `id`, asking
+    /// the server itself (`AgentConnections.access`); nil when `id` isn't
+    /// one. `answered` hears it once it isn't waitlisted.
+    static func waitlist(for id: String, context: AppContext, answered: @escaping (CloudWaitlistViewController, CloudServer.Access) -> Void) -> CloudWaitlistViewController? {
+        let connections = context.account.agentConnections
+        guard connections.isWaitlisted(id), let name = HappyCloud.serverName(connections.server(for: id)) else { return nil }
+        let server = CloudServer(id: id, name: name, url: "", role: .owner)
+        let live = account.flatMap { $0.isLive() ? $0 : nil }
+        let screen = CloudWaitlistViewController(context: context, account: live, email: CloudLastSignIn.load()?.email, reserved: server, connection: id)
+        screen.admission = { _ in try await connections.access(id) }
+        screen.answered = { [weak screen] access in
+            guard let screen else { return }
+            answered(screen, access)
+        }
+        return screen
+    }
+
+    /// The kept waitlisted server `id`'s screen, full screen over
+    /// `controller` with Close (the switcher's row). Let in, it goes and
+    /// the server opens as any connection; banned, it goes.
+    static func presentWaitlist(for id: String, context: AppContext, over controller: UIViewController) {
+        guard let screen = waitlist(for: id, context: context, answered: { screen, access in
+            screen.dismiss(animated: true) {
+                guard access == .active else { return }
+                Task { try? await context.account.switchAccount(to: id) }
+            }
+        }) else { return }
+        screen.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak screen] _ in
+            screen?.dismiss(animated: true)
+        })
+        screen.navigationItem.leftBarButtonItem?.accessibilityIdentifier = "cloud-waitlist-close"
+        let navigation = CloudAccessNavigationController(rootViewController: screen)
+        navigation.modalPresentationStyle = .fullScreen
+        AppCoordinator.applyAppearance(to: navigation.navigationBar)
+        var host = controller
+        while let next = host.presentedViewController, !next.isBeingDismissed { host = next }
+        host.present(navigation, animated: true)
+    }
 
     /// A picture picked on Create your profile that didn't upload, said
     /// once the person has landed (`takePhotoNote`).
@@ -420,6 +490,10 @@ enum CloudScreens {
     private final class Saved: @unchecked Sendable {
         var signedIn: ServerSignInFlow.SignedIn?
     }
+
+    /// How long typing pauses before a server name is judged: its rules and
+    /// whether it is free are said only once the person stops, as desktop's.
+    nonisolated static let nameCheckDelay: Duration = .milliseconds(800)
 
     /// Why a join failed, in words.
     /// How long a server's sign-in may go on before it is said to have
@@ -640,6 +714,56 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     /// pop rather than after it.
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
 
+    /// The welcome's layout: Apple's, Google's, GitHub's and email's
+    /// buttons (`buttons`, in that order) each as wide as its mark and
+    /// words, all as wide as the widest, so their marks stand in one column.
+    static func layout(size: CGSize, safeArea: LayoutInsets, buttons: [CloudProviderButton], slides: [StartLayout.Slide], dots: CGSize,
+                       reference: StartViewController.Reference) -> CloudWelcomeLayout {
+        CloudWelcomeLayout(
+            size: size,
+            safeArea: safeArea,
+            button: buttons[0].sizeThatFits(.zero),
+            google: buttons[1].sizeThatFits(.zero),
+            secondary: buttons[2].sizeThatFits(.zero),
+            tertiary: buttons[3].sizeThatFits(.zero),
+            slides: slides,
+            dots: dots,
+            startGallery: reference.layout(size: size, safeArea: safeArea).gallery.minY
+        )
+    }
+
+    /// The welcome, measured and never shown, for a step after it to put
+    /// its art and title where the welcome's are (the waitlist).
+    @MainActor final class Reference {
+        private let start = StartViewController.Reference()
+        private let slides = StartGalleryView.Measure(slides: CloudWelcomeViewController.slides)
+        private let buttons = [CloudProviderButton(.apple, title: Strings.CloudConnect.apple, identifier: ""),
+                               CloudProviderButton(.google, title: Strings.CloudConnect.google, identifier: ""),
+                               CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: ""),
+                               CloudProviderButton(.email, title: Strings.CloudEmail.action, identifier: "")]
+
+        func install(in view: UIView) {
+            start.install(in: view)
+            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) + buttons as [UIView] {
+                piece.isHidden = true
+                piece.isAccessibilityElement = false
+                piece.accessibilityElementsHidden = true
+                view.addSubview(piece)
+            }
+        }
+
+        /// The welcome's art (its square) and title top in `view`, under
+        /// the same bar.
+        func anchors(in view: UIView, bar: UINavigationBar?) -> (art: CGRect, title: CGFloat) {
+            var insets = view.safeAreaInsets
+            if let bar, !bar.isHidden { insets.top = max(0, insets.top - bar.frame.height) }
+            let layout = CloudWelcomeViewController.layout(size: view.bounds.size, safeArea: LayoutInsets(insets), buttons: buttons,
+                                                           slides: slides.slides, dots: slides.dotsSize, reference: start)
+            let gallery = layout.start.gallery
+            return (layout.start.art.offsetBy(dx: gallery.minX, dy: gallery.minY), gallery.minY + (layout.start.titles.first?.minY ?? 0))
+        }
+    }
+
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         turnsUprightOnPhone()
@@ -674,19 +798,8 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         if let bar = navigationController?.navigationBar, !bar.isHidden {
             insets.top = max(0, insets.top - bar.frame.height)
         }
-        // Each as wide as its mark and words, all as wide as the widest, so
-        // their marks stand in one column.
-        let layout = CloudWelcomeLayout(
-            size: view.bounds.size,
-            safeArea: LayoutInsets(insets),
-            button: appleButton.sizeThatFits(.zero),
-            google: google.sizeThatFits(.zero),
-            secondary: github.sizeThatFits(.zero),
-            tertiary: email.sizeThatFits(.zero),
-            slides: gallery.slides,
-            dots: gallery.dotsSize,
-            startGallery: reference.layout(size: view.bounds.size, safeArea: LayoutInsets(insets)).gallery.minY
-        )
+        let layout = Self.layout(size: view.bounds.size, safeArea: LayoutInsets(insets), buttons: [appleButton, google, github, email],
+                                 slides: gallery.slides, dots: gallery.dotsSize, reference: reference)
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: view.bounds.width, height: insets.top + layout.start.contentHeight + insets.bottom)
         gallery.setLayoutFrame(layout.start.gallery)
@@ -790,10 +903,14 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
 ///   so a long one never pushes them out of sight;
 /// - the keyboard is followed as the chat's composer follows it: from its
 ///   will-change notification, on its own duration and curve, in one
-///   animation (`keyboardWillChange`); while a finger drags it down
-///   (interactive dismissal) from the layout guide, frame by frame. A step
-///   coming in reads where the keyboard already is (`viewIsAppearing`), so
-///   a push with the keyboard up moves nothing.
+///   animation (`keyboardWillChange`). A finger drags it down as the
+///   chat's (`CloudStageKeyboard`): the step follows it frame by frame,
+///   from where it rests (`keyboardDrop`), so catching it moves nothing,
+///   and goes with its release. Where UltraView can't drive the keyboard,
+///   the system's interactive dismissal moves it and the step follows the
+///   layout guide the same way. A step coming in reads where the keyboard
+///   already is (`viewIsAppearing`), so a push with the keyboard up moves
+///   nothing.
 class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, CloudTyping, KeyboardPushed, UIScrollViewDelegate {
     let context: AppContext
     /// The flow it was made in (`CloudScreens.flow`).
@@ -827,8 +944,17 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// A typing step keeps the same form geometry as QuickType/AutoFill
     /// comes and goes. Insets still follow the actual keyboard frame.
     private var keyboardAnchor: CGFloat?
-    /// A finger is dragging the keyboard down: the layout follows the guide.
+    /// A finger is dragging the keyboard down in the system's interactive
+    /// dismissal: the layout follows the guide.
     private var followsGuide = false
+    /// Puts the keyboard away under a finger, as the chat's.
+    private lazy var keyboard = CloudStageKeyboard(view: view, scroll: scroll) { [weak self] change in self?.keyboardDriven(change) }
+    /// Where a finger has the keyboard (`keyboard`) while it drags it; nil
+    /// otherwise.
+    private var draggedTop: CGFloat?
+    /// Whether the art showed where the keyboard last rested: held while a
+    /// finger drags it, so it never comes or goes under the finger.
+    private var restingArtShown: Bool?
     /// The keyboard's resting geometry the screen last scrolled for.
     private var scrolledForKeyboard: CGFloat?
     /// Pushed while the keyboard comes (`KeyboardPush`): laid out with it
@@ -882,9 +1008,17 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// The art stays with the keyboard up, scrolling up with the words,
     /// where it would otherwise go (the waitlist's ticket).
     var keepsArt = false
-    /// A centred line under the actions, the last thing on the step (the
-    /// waitlist's who-will-write). Set before the view loads.
+    /// A centred line under the actions, the last thing on the step. Set
+    /// before the view loads.
     var footnote: StyledLabel?
+    /// A letter's art and title top, where the screen before had its own
+    /// (`CloudStageLayout`'s `letter`); nil: under the bar.
+    var letterAnchors: (art: CGRect, title: CGFloat)? { nil }
+    /// A centred line right over the primary (the waitlist's over Pair my
+    /// computer), outside the actions' stack so it moves nothing
+    /// (`CloudStageLayout.headnote`): the step's content keeps room for it.
+    /// Set before the view loads.
+    var headnote: StyledLabel?
 
     init(context: AppContext, scene: StateScene?, title: String, body: String, primary: String, secondary: String? = nil, secondaryDisplay: RoundButtonDisplay = .inverted,
          tertiary: String? = nil) {
@@ -928,17 +1062,21 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // Every step's ⋯ with Get help, as the welcome's; a step with its own replaces it.
-        navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-step-more")
+        // Every step's ⋯ with Get help, as the welcome's, where the step has
+        // nothing there already (onboarding's Exit); a step with its own replaces it.
+        if navigationItem.rightBarButtonItem == nil {
+            navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-step-more")
+        }
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.alwaysBounceVertical = true
+        // Its keyboard mode is the step's keyboard's (`CloudStageKeyboard`).
         scroll.keyboardDismissMode = .interactive
         scroll.delegate = self
         view.addSubview(scroll)
         // A list scrolls alone, under its art, title and line (`pinsActions`).
         for subview in [art, titleLabel, bodyLabel].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
         scroll.addSubview(content)
-        for subview in [primary, secondary, tertiary, footnote].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
+        for subview in [headnote, primary, secondary, tertiary, footnote].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
         // A drag begun on a row's button scrolls the list, as a table's does.
         (scroll as? CloudStageScroll)?.scrollsFromControls = pinsActions
         // The guide, read only while a finger drags the keyboard; a
@@ -972,6 +1110,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         super.viewIsAppearing(animated)
         turnsUprightOnPhone()
         followsGuide = false
+        draggedTop = nil
+        keyboard.activate()
         view.layoutIfNeeded()
         keyboardTop = startsDown ? nil : guideTop
         keyboardAnchor = keyboardTop
@@ -992,6 +1132,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         super.viewDidAppear(animated)
         // Back after an edge swipe let go of halfway, too.
         showing = true
+        keyboard.activate()
         if let stack = navigationController?.viewControllers, let index = stack.firstIndex(of: self) { under = index > 0 ? stack[index - 1] : nil }
         if let field = typingField, !field.isFirstResponder { field.becomeFirstResponder() }
     }
@@ -1007,6 +1148,9 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         showing = false
+        // A finger or a release holding the keyboard lets it go at once,
+        // the step staying as it is.
+        if keyboard.isDriving { keyboard.dismissImmediately() }
         // Back leaves the screen under this one on top; a step replacing
         // this one, or the coordinator's new home, doesn't.
         guard signsOutOnBack, isMovingFromParent, let under, navigationController?.topViewController === under else { return }
@@ -1018,6 +1162,13 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         } else {
             CloudScreens.account = nil
         }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        // Covered or gone: the keyboard isn't this step's to follow.
+        keyboard.deactivate()
+        draggedTop = nil
     }
 
     // MARK: The keyboard
@@ -1034,6 +1185,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// The step goes with the keyboard: to where it ends, in its time, on
     /// its curve, in one animation.
     @objc private func keyboardWillChange(_ note: Notification) {
+        // A finger's release or return already carries the step.
+        if isViewLoaded, keyboard.handle(note) { return }
         guard isViewLoaded, showing, let window = view.window,
               let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
         let local = view.convert(end, from: window.screen.coordinateSpace)
@@ -1056,10 +1209,45 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         }
     }
 
-    /// A finger on the step while the keyboard is up may drag it down: the
-    /// step follows the guide until the keyboard says where it went.
+    /// A finger has the keyboard (`keyboard`): the step follows it at
+    /// once. Let go of, it goes down or back up, and the step with it, in
+    /// its time and on its curve.
+    private func keyboardDriven(_ change: CloudStageKeyboard.Change) {
+        guard isViewLoaded, showing, view.window != nil else { return }
+        followsGuide = false
+        if change.dragging {
+            draggedTop = change.top
+            UIView.performWithoutAnimation {
+                view.setNeedsLayout()
+                view.layoutIfNeeded()
+            }
+            return
+        }
+        draggedTop = nil
+        let top: CGFloat? = change.top >= view.bounds.maxY - view.safeAreaInsets.bottom - 0.5 ? nil : change.top
+        keyboardTop = top
+        keyboardAnchor = CloudStageLayout.keyboardAnchor(current: keyboardAnchor, reported: top)
+        guard let motion = change.motion else { return view.setNeedsLayout() }
+        motion.addAnimations {
+            self.view.setNeedsLayout()
+            self.view.layoutIfNeeded()
+        }
+        motion.startAnimation()
+    }
+
+    /// How far under where it rests a finger has the keyboard: the step
+    /// moves down from its resting place by as much, so catching the
+    /// keyboard moves nothing, whatever room it keeps over it.
+    private var keyboardDrop: CGFloat? {
+        guard let keyboardTop, let top = draggedTop ?? (followsGuide ? guideTop ?? view.bounds.maxY : nil) else { return nil }
+        return max(0, top - keyboardTop)
+    }
+
+    /// A finger on the step while the keyboard is up may drag it down in
+    /// the system's interactive dismissal: the step follows the guide until
+    /// the keyboard says where it went.
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-        if keyboardTop != nil { followsGuide = true }
+        if keyboardTop != nil, scroll.keyboardDismissMode == .interactive { followsGuide = true }
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -1108,10 +1296,11 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         if let footnote, footnoteShown {
             actions.append(.init(height: footnote.measurable.height(fitting: column), gap: CloudStageLayout.Metrics.actionGap))
         }
-        let keyboard = followsGuide ? guideTop : keyboardAnchor
+        // Dragged down, the step goes down from where it rests by as much.
+        let keyboardLine = keyboardAnchor.map { $0 + (keyboardDrop ?? 0) }
         let accessoryRoom = typingField == nil ? 0 : CloudStageLayout.Metrics.keyboardAccessoryRoom
         let layout = CloudStageLayout(
-            size: size, safeArea: safeArea, keyboardTop: keyboard.map { $0 - accessoryRoom }, keyboardViewportTop: followsGuide ? guideTop : keyboardTop,
+            size: size, safeArea: safeArea, keyboardTop: keyboardLine.map { $0 - accessoryRoom }, keyboardViewportTop: followsGuide ? guideTop : keyboardTop,
             art: artSide, caption: captionSize,
             title: titleLabel.measurable,
             body: bodyLabel.string.isEmpty ? .fixed(.zero) : bodyLabel.measurable,
@@ -1122,15 +1311,19 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             pinsActions: pinsActions,
             header: header,
             keepsArt: keepsArt,
+            artHeld: keyboardDrop == nil ? nil : restingArtShown,
+            letterArt: letterAnchors?.art,
+            letterTitle: letterAnchors?.title,
             actions: actions
         )
+        if keyboardDrop == nil { restingArtShown = layout.artShown }
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: size.width, height: layout.contentHeight)
         scroll.contentInset.bottom = layout.keyboardInset
         scroll.verticalScrollIndicatorInsets.bottom = layout.keyboardInset + layout.pinnedInset
         // Once each time the keyboard settles somewhere new: the action
         // stays in sight, and a finger's scroll after that is left alone.
-        if !pinsActions, !followsGuide, scrolledForKeyboard != keyboardAnchor {
+        if !pinsActions, !followsGuide, draggedTop == nil, scrolledForKeyboard != keyboardAnchor {
             scrolledForKeyboard = keyboardAnchor
             if !scroll.isDragging { scroll.contentOffset.y = layout.keyboardOffset }
         }
@@ -1149,6 +1342,9 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         if primaryPlaced, let frame = frames.popFirst() {
             primary.setLayoutFrame(Self.pill(frame, primary))
             primaryReplacement?.setLayoutFrame(frame)
+            if let headnote, !headnote.isHidden {
+                headnote.setLayoutFrame(CloudStageLayout.headnote(over: frame, height: headnote.measurable.height(fitting: frame.width)))
+            }
         }
         if let secondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(Self.pill(frame, secondary)) }
         if let tertiary, !tertiary.isHidden || keepsActionRoom, let frame = frames.popFirst() { tertiary.setLayoutFrame(frame) }
@@ -1157,6 +1353,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         // A raised step's whole scroll fades out under the bar.
         listTop = pinsActions ? layout.listTop : view.safeAreaInsets.top
         placeFade()
+        keyboard.refresh()
     }
 
     /// A filled pill as wide as the first screen's and the welcome's:
@@ -1177,7 +1374,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// The stops never cross, so a short room is clear rather than drawn
     /// under the line.
     private func placeFade() {
-        let actionsTop = actionsTop ?? (raisesHeader ? scroll.bounds.height + 44 : nil)
+        // A letter tucks under the bar unfaded.
+        let actionsTop = actionsTop ?? (raisesHeader && header != .letter ? scroll.bounds.height + 44 : nil)
         guard let actionsTop, scroll.bounds.height > 0 else {
             if scroll.layer.mask != nil { scroll.layer.mask = nil }
             return
@@ -2047,11 +2245,15 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
         say("")
         let name = name
         guard !name.isEmpty else { return }
-        guard HappyCloud.isValidName(name) else { return say(Strings.CloudConnect.invalidName, problem: true) }
-        say(Strings.CloudConnect.checking)
+        let valid = HappyCloud.isValidName(name)
+        if valid { say(Strings.CloudConnect.checking) }
         checking = Task { [weak self, account] in
-            try? await Task.sleep(for: .milliseconds(300))
+            try? await Task.sleep(for: CloudScreens.nameCheckDelay)
             guard !Task.isCancelled else { return }
+            guard valid else {
+                self?.say(Strings.CloudConnect.invalidName, problem: true)
+                return
+            }
             let answer: Result<CloudAccount.Availability, any Error>
             do { answer = .success(try await account.availability(name)) } catch { answer = .failure(error) }
             guard !Task.isCancelled, let self, self.name == name else { return }
@@ -2272,9 +2474,12 @@ enum CloudBrowser {
 /// own (Set Up, Connected).
 final class CloudServerRow: UIView {
     /// `opens`: a chevron in the button's place, the whole row its action
-    /// (Your servers, onboarding's AI rows); `opening`: a spinner in the
-    /// chevron's place while that action runs.
+    /// (Your servers, onboarding's AI rows); `opening`: that action
+    /// running, the chevron kept and a spinner in its place only once it
+    /// has run `spinnerDelay`, so a quick open shows nothing.
     enum State { case join, joining, joined, opens, opening }
+
+    static let spinnerDelay: Duration = .milliseconds(350)
 
     private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     let picture = UIImageView()
@@ -2283,8 +2488,10 @@ final class CloudServerRow: UIView {
     let subtitle = StyledLabel(style: TextStyle(.regular, size: 15, lineHeight: 20, maxScale: CloudStageLayout.Metrics.pillTextMaxScale), color: Palette.startTextSecondary, lines: 1)
     let join: RoundButton
     private let joined = UIButton(type: .system)
-    private let chevron = UIImageView(image: UIImage(systemName: "chevron.forward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)))
-    private let spinner = UIActivityIndicatorView(style: .medium)
+    let chevron = UIImageView(image: UIImage(systemName: "chevron.forward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)))
+    let spinner = UIActivityIndicatorView(style: .medium)
+    /// `opening`'s wait before the spinner shows.
+    private var spinning: Task<Void, Never>?
     private var tap: UITapGestureRecognizer?
     /// The whole row's action: a tap anywhere on it, and VoiceOver's
     /// activate (it is one button then).
@@ -2373,12 +2580,24 @@ final class CloudServerRow: UIView {
     }
 
     private func apply() {
-        join.isHidden = state == .joined || state == .opens
+        join.isHidden = state != .join && state != .joining
         join.isLoading = state == .joining
         if let joinLabel { join.accessibilityLabel = joinLabel }
         joined.isHidden = state != .joined
-        chevron.isHidden = state != .opens
-        if state == .opening { spinner.startAnimating() } else { spinner.stopAnimating() }
+        if state != .opening {
+            spinning?.cancel()
+            spinning = nil
+            spinner.stopAnimating()
+        } else if spinning == nil, !spinner.isAnimating {
+            spinning = Task { [weak self] in
+                try? await Task.sleep(for: Self.spinnerDelay)
+                guard let self, !Task.isCancelled else { return }
+                spinning = nil
+                spinner.startAnimating()
+                chevron.isHidden = true
+            }
+        }
+        chevron.isHidden = !(state == .opens || state == .opening && !spinner.isAnimating)
         setNeedsLayout()
     }
 
@@ -2555,10 +2774,14 @@ public enum CloudScreensPreview {
             navigation.setViewControllers([StartViewController(context: context), welcome], animated: false)
         // An account with no server: the waitlist, to reserve a handle.
         // Typed: a handle typed and free; Keyboard: the same, being typed;
-        // Joined: reserved, on the waitlist. The API is stood in for.
-        case "waitlist", "waitlistTyped", "waitlistKeyboard", "waitlistJoined":
+        // Reserve: typed, then Reserve tapped with the keyboard up;
+        // Joined: reserved, on the waitlist; JoinedConnected: the same on a
+        // phone with a connection already, so nothing to set up. The API
+        // is stood in for.
+        case "waitlist", "waitlistTyped", "waitlistKeyboard", "waitlistReserve", "waitlistJoined", "waitlistJoinedConnected":
             let waitlist = CloudWaitlistViewController(context: context, account: account, email: "alex@example.com",
-                                                       reserved: screen == "waitlistJoined" ? server : nil)
+                                                       reserved: screen.hasPrefix("waitlistJoined") ? server : nil)
+            waitlist.connected = { screen == "waitlistJoinedConnected" }
             waitlist.availability = { _ in .available }
             waitlist.create = { name in
                 try await Task.sleep(for: .milliseconds(600))
@@ -2568,11 +2791,13 @@ public enum CloudScreensPreview {
             waitlist.signsOutOnBack = true
             // Over the first screen, as signing in leaves it: Back signs out.
             navigation.setViewControllers([StartViewController(context: context), waitlist], animated: false)
-            if screen == "waitlistTyped" || screen == "waitlistKeyboard" {
+            if screen == "waitlistTyped" || screen == "waitlistKeyboard" || screen == "waitlistReserve" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                    if screen == "waitlistKeyboard" { waitlist.field.text.becomeFirstResponder() }
+                    if screen != "waitlistTyped" { waitlist.field.text.becomeFirstResponder() }
                     waitlist.field.text.text = name ?? "acme"
                     waitlist.edited()
+                    guard screen == "waitlistReserve" else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { waitlist.primary.tapped() }
                 }
             }
         case "startInstall":

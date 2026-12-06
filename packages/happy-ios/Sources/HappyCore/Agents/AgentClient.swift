@@ -14,6 +14,10 @@ public enum AgentClientError: Error, Equatable, Sendable {
         if case .status(let status, _, _) = self { return status }
         return nil
     }
+
+    /// What a workspaceless server would answer a project or workspace
+    /// route, said without asking it (`AgentClient.workspaceless`).
+    public static let noWorkspaces = AgentClientError.status(404, code: "no_workspaces", message: nil)
 }
 
 /// The Happy Agent API over one paired device's private tunnel. Every route is
@@ -24,6 +28,11 @@ public final class AgentClient: Sendable {
     /// A team server signed in to: refused, it wants signing in again,
     /// not pairing.
     public let signsIn: Bool
+    /// A server signed in to (Happy Cloud, a team server) has no projects
+    /// or workspaces (happy-cluster 879dff0ad): nothing under `/v0/projects`
+    /// or `/v0/workspaces` is asked of it. A conversation there is a bot or
+    /// a task, and its files and network are its agent's.
+    public var workspaceless: Bool { signsIn }
     /// How the artifact pages read through it ask to be shown.
     public let pageModes = ArtifactPageModes()
     /// Whether the computer takes this device's environment, and what it was last told.
@@ -191,8 +200,15 @@ public final class AgentClient: Sendable {
     /// this phone; the same `id` again answers the same task. Unnamed, it is
     /// "New Task" until its first message names it, as desktop's blank
     /// name does. Its conversation's ID, as the computer gives it.
-    public func createTask(_ identity: Identity, mutationId: String, name: String? = nil) async throws -> String {
-        let answer = try await decode(JSONValue.self, "POST", "/v0/tasks", json: Self.creation(identity, mutationId: mutationId, name: name))
+    /// `draft` makes it private to the person and leaves its agent unstarted
+    /// until its first message (`capabilities.taskDrafts`).
+    public func createTask(_ identity: Identity, mutationId: String, name: String? = nil, draft: Bool = false) async throws -> String {
+        var body = creation(identity, mutationId: mutationId, name: name)
+        if draft, case .object(var fields) = body {
+            fields["draft"] = .bool(true)
+            body = .object(fields)
+        }
+        let answer = try await decode(JSONValue.self, "POST", "/v0/tasks", json: body)
         guard let agentId = answer["task"]?["agent"]?["id"]?.stringValue else { throw AgentClientError.invalidResponse }
         return agentId
     }
@@ -202,18 +218,20 @@ public final class AgentClient: Sendable {
     /// the same bot. Unnamed, the computer names it from its first message
     /// ("New Bot" until then). Its conversation's ID, as the computer gives it.
     public func createBot(_ identity: Identity, mutationId: String, name: String? = nil) async throws -> String {
-        let answer = try await decode(JSONValue.self, "POST", "/v0/bots", json: Self.creation(identity, mutationId: mutationId, name: name))
+        let answer = try await decode(JSONValue.self, "POST", "/v0/bots", json: creation(identity, mutationId: mutationId, name: name))
         guard let agentId = answer["bot"]?["agent"]?["id"]?.stringValue else { throw AgentClientError.invalidResponse }
         return agentId
     }
 
     /// A task's or bot's names; a blank name is left out rather than sent,
     /// which the computer would refuse.
-    private static func creation(_ identity: Identity, mutationId: String, name: String?) -> JSONValue {
+    /// A workspaceless server takes no `workspaceId`.
+    private func creation(_ identity: Identity, mutationId: String, name: String?) -> JSONValue {
         var fields: [String: JSONValue] = [
             "id": .string(identity.taskId), "mutationId": .string(mutationId),
-            "agentId": .string(identity.agentId), "workspaceId": .string(identity.workspaceId),
+            "agentId": .string(identity.agentId),
         ]
+        if !workspaceless { fields["workspaceId"] = .string(identity.workspaceId) }
         if let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { fields["name"] = .string(name) }
         return .object(fields)
     }
@@ -415,6 +433,12 @@ public final class AgentClient: Sendable {
     /// rolling token windows Settings › Usage reads (`UsageOverview`).
     public func usageResponse() async throws -> JSONValue {
         try await decode(JSONValue.self, "GET", "/v0/usage")
+    }
+
+    /// Whether the server makes draft tasks (`capabilities.taskDrafts`):
+    /// new work is then a draft task from the moment it opens.
+    public func servesTaskDrafts() async -> Bool {
+        (try? await served())?["capabilities"]?["taskDrafts"]?.boolValue == true
     }
 
     /// Whether the server keeps a daily history (`capabilities.dailyUsage`).

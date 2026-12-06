@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pins_recent">Ostatnie</string>
+    <string name="pins_pin">Przypnij</string>
+    <string name="pins_unpin">Odepnij</string>
+    <string name="pins_move_to_group">Przenieś do grupy…</string>
+    <string name="pins_move_up">Przesuń w górę</string>
+    <string name="pins_move_down">Przesuń w dół</string>
+    <string name="pins_pin_title">Przypnij do grupy</string>
+    <string name="pins_move_title">Przenieś do grupy</string>
+    <string name="pins_new_group">Nowa grupa…</string>
+    <string name="pins_new_group_title">Nowa grupa</string>
+    <string name="pins_edit_group">Edytuj grupę…</string>
+    <string name="pins_edit_group_title">Edytuj grupę</string>
+    <string name="pins_group_name">Nazwa</string>
+    <string name="pins_icon">Ikona</string>
+    <string name="pins_no_icon">Brak</string>
+    <string name="pins_choose_photo">Wybierz zdjęcie</string>
+    <string name="pins_current_image">Obecny obraz</string>
+    <string name="pins_photo_failed">Nie udało się odczytać obrazu</string>
+    <string name="pins_remove_image">Usuń obraz</string>
+    <string name="pins_delete_group">Usuń grupę</string>
+    <string name="pins_delete_group_title">Usunąć „%1$s”?</string>
+    <string name="pins_delete_group_message">Jej zadania wrócą do Ostatnich.</string>
+    <string name="pins_group_actions">Działania grupy</string>
+    <string name="pins_collapsed">Zwinięta</string>
+    <string name="pins_expanded">Rozwinięta</string>
+    <string name="pins_draft">Szkic</string>
+    <string name="pins_discard_draft">Odrzuć szkic</string>
+</resources>

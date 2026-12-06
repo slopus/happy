@@ -94,6 +94,25 @@ public struct ServerSignInFlow: Sendable {
         return signedIn
     }
 
+    /// Signed in to a Happy Cloud server whose account is on the waitlist,
+    /// with a token the accounts API issued for it. Such a server refuses
+    /// every member route, discovery's identity included (`403
+    /// server_waitlisted`, happy-cluster's API.md "Server wait list"), so
+    /// who the member is (`userId`) is read when it answers and left
+    /// unknown otherwise; a token it calls no good (`401`) still fails.
+    public func signedInWaitlisted(access: OAuthAccess, grant: OAuthGrant) async throws -> SignedIn {
+        guard let audience = grant.audience.flatMap(OAuthAudience.init), audience == OAuthAudience(origin: origin), audience.accepts(access.token) else { throw OAuthError.wrongAudience }
+        var userId: String?
+        do {
+            let who = try await discovery.discover(origin, token: access.token)
+            guard who.authenticated else { throw ServerSignInError.rejected }
+            userId = who.userId
+        } catch ServerSignInError.rejected {
+            throw ServerSignInError.rejected
+        } catch {}
+        return SignedIn(origin: origin, record: ServerSignInRecord(method: method, grant: grant, userId: userId), access: access)
+    }
+
     /// The `instanceId` health reports (open to a member still being
     /// onboarded, API.md).
     private func health(token: String) async throws -> String? {

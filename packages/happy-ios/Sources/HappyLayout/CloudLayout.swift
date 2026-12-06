@@ -117,6 +117,13 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
 public struct CloudStageLayout: Equatable, Sendable {
     public enum Header: Equatable, Sendable {
         case centered, raised, compact
+        /// The Letter variant (the waitlist): the art and title where the
+        /// screen before put its own (`letterArt`, `letterTitle`: Happy
+        /// Cloud's welcome's), else the art right under the bar, its title
+        /// close under it; what the step holds fills the room down to the
+        /// actions, which stay at the bottom, and the step spreads its own
+        /// parts in it (`CloudColumnLayout.spread`).
+        case letter
     }
 
     public enum Metrics {
@@ -144,6 +151,8 @@ public struct CloudStageLayout: Equatable, Sendable {
         /// frame snapped to the screen's pixels never cuts off a last line.
         public static let bodyMaxScale: CGFloat = 1.25
         public static let artGap: CGFloat = 24
+        /// A letter's art to its title.
+        public static let letterArtGap: CGFloat = 12
         /// The art's room, whatever is in it: a scene, or a picture with its
         /// caption, so every step's title is in the same place.
         public static let artSlot: CGFloat = 136
@@ -214,6 +223,24 @@ public struct CloudStageLayout: Equatable, Sendable {
         min(Metrics.columnMaxWidth, max(0, size.width - safeArea.horizontal - Metrics.sidePadding * 2))
     }
 
+    /// Where a step scrolls to so `frame` (in the scrolled content) rests
+    /// over the bottom edge with the step's bottom room under it, the
+    /// least scroll that shows it: zero when it already shows, never past
+    /// the content's end.
+    public static func reveal(_ frame: CGRect, viewport: CGFloat, safeBottom: CGFloat, contentHeight: CGFloat, offset: CGFloat) -> CGFloat {
+        let bottom = frame.maxY + Metrics.bottomPadding + max(safeBottom, Metrics.bottomPadding)
+        let end = max(0, contentHeight - viewport)
+        return min(end, max(offset, bottom - viewport, 0))
+    }
+
+    /// A line right over the primary (the waitlist's over Pair my
+    /// computer), `height` tall, `actionGap` over it: outside the actions'
+    /// stack, so showing it moves nothing. The step keeps the room for it
+    /// over its actions.
+    public static func headnote(over primary: CGRect, height: CGFloat) -> CGRect {
+        CGRect(x: primary.minX, y: primary.minY - Metrics.actionGap - height, width: primary.width, height: height)
+    }
+
     /// Keep the form still for an accessory-height change; a new keyboard
     /// or a larger change (e.g. orientation) establishes a new anchor.
     public static func keyboardAnchor(current: CGFloat?, reported: CGFloat?) -> CGFloat? {
@@ -230,9 +257,13 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// for the line. An empty `body` or `content` measures zero tall and
     /// takes no gap. `pinsActions` keeps the actions in place while the
     /// rest scrolls; `raised` puts the header right under the bar.
+    /// `artHeld` keeps the art shown or gone whatever room the keyboard
+    /// leaves: as it is where the keyboard rests, while a finger drags it,
+    /// so the art never comes or goes under the finger.
     public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat? = nil, keyboardViewportTop: CGFloat? = nil, art side: CGFloat = 0, caption captionSize: CGSize = .zero,
                 title: Measurable, body: Measurable, content: Measurable, steadyBody: Measurable? = nil, steadyContent: Measurable? = nil,
-                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, keepsArt: Bool = false, actions: [Action]) {
+                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, keepsArt: Bool = false, artHeld: Bool? = nil,
+                letterArt: CGRect? = nil, letterTitle: CGFloat? = nil, actions: [Action]) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         let column = Self.column(size: size, safeArea: safeArea)
@@ -243,7 +274,9 @@ public struct CloudStageLayout: Equatable, Sendable {
         let steadyBodyHeight = steadyBody?.height(fitting: column) ?? bodyHeight
         let steadyContentHeight = steadyContent?.height(fitting: column) ?? contentHeight
         let captioned = side > 0 && captionSize.height > 0
-        let artSlot = side > 0 ? max(M.artSlot, side + (captioned ? M.captionGap + captionSize.height : 0)) : 0
+        let letter = header == .letter
+        let artSlot = side > 0 ? letter ? side : max(M.artSlot, side + (captioned ? M.captionGap + captionSize.height : 0)) : 0
+        let artGap = letter ? M.letterArtGap : M.artGap
         let raised = header != .centered
         let titleGap = header == .compact ? M.compactTitleGap : M.titleGap
         let bodyRoom = header == .compact ? 0 : 2 * bodyLine
@@ -268,21 +301,26 @@ public struct CloudStageLayout: Equatable, Sendable {
         let room = bottom - actionsHeight - M.actionsGap - minTop
         // With the keyboard up, art the rest doesn't leave room for goes;
         // art that is kept (`keepsArt`) scrolls up with the words instead.
-        artShown = artSlot > 0 && (keepsArt || keyboardTop == nil || pinsActions && !raised || room - block - artSlot - M.artGap >= 0)
+        artShown = artSlot > 0 && (artHeld ?? (keepsArt || keyboardTop == nil || pinsActions && !raised || room - block - artSlot - artGap >= 0))
         let slot = artShown ? artSlot : 0
-        if slot > 0 { block += slot + M.artGap }
+        if slot > 0 { block += slot + artGap }
         // The reference centred over one action, wherever the keyboard has
         // put it; a taller block rises only as far as it must to fit.
         let referenceAction = actions.first?.height ?? RoundButtonMetrics.of(.large).height
         let place = raised ? safeArea.top + M.raisedTop : minTop + max(0, (bottom - referenceAction - M.actionsGap - minTop - reference) / 2)
         var y = pinsActions || raised ? place : min(place, minTop + max(0, room - block))
 
+        // A letter's art centred where the screen before had its own, and
+        // its title where that one's was.
+        if letter, let letterTitle { y = letterTitle - (slot > 0 ? slot + artGap : 0) }
         // Art that goes leaves over the title, fading.
-        let artY = artShown ? y : y - artSlot - M.artGap
+        var artY = artShown ? y : y - artSlot - artGap
+        if letter, let letterArt { artY = letterArt.midY - side / 2 }
         art = side > 0 ? CGRect(x: safeArea.left + (width - side) / 2, y: artY, width: side, height: side) : .zero
         let captionWidth = min(column, captionSize.width)
         caption = captioned ? CGRect(x: safeArea.left + (width - captionWidth) / 2, y: artY + side + M.captionGap, width: captionWidth, height: captionSize.height) : .zero
-        if slot > 0 { y += slot + M.artGap }
+        if slot > 0 { y += slot + artGap }
+        if letter, let letterTitle { y = letterTitle }
         self.title = CGRect(x: x, y: y, width: column, height: titleHeight)
         y += titleHeight
         if bodyHeight > 0 || keptBodyRoom > 0 { y += titleGap }
@@ -302,6 +340,10 @@ public struct CloudStageLayout: Equatable, Sendable {
             top += action.height
         }
         self.actions = frames
+        // A letter's parts take the room down to the actions.
+        if letter, !pinsActions, let first = frames.first {
+            self.content.size.height = max(contentHeight, first.minY - M.actionsGap - self.content.minY)
+        }
         if raised, pinsActions, (frames.first?.minY ?? bottom) - M.actionsGap - self.content.minY < M.raisedListRoom {
             headerScrolls = true
             listTop = safeArea.top
@@ -339,6 +381,21 @@ public enum CloudColumnLayout {
             self.size = size
             self.gap = gap
             self.centred = centred
+        }
+    }
+
+    /// `stack` in `height`: the room past the items' own goes evenly into
+    /// the gaps, the one over the first item included, at most `most` more
+    /// each; an item zero tall still takes none.
+    public static func spread(_ items: [Item], width: CGFloat, height: CGFloat, most: CGFloat = 16) -> [CGRect] {
+        let natural = stack(items, width: width)
+        let gaps = CGFloat(items.filter { $0.size.height > 0 }.count)
+        guard gaps > 0, height > natural.height else { return natural.frames }
+        let extra = min(most, ((height - natural.height) / gaps).rounded(.down))
+        var shift: CGFloat = 0
+        return zip(items, natural.frames).map { item, frame in
+            if item.size.height > 0 { shift += extra }
+            return frame.offsetBy(dx: 0, dy: shift)
         }
     }
 

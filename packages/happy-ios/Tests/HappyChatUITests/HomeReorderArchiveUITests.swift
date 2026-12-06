@@ -38,7 +38,7 @@ final class HomeReorderArchiveUITests: XCTestCase {
         continueAfterFailure = false
         _ = skipsQuiescence
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "groupedHome", "-openChat", "onboardingagent", "-shimmerPhase", "0.5", "-AppleLanguages", "(en)"]
+        app.launchArguments = ["-screen", "groupedHome", "-listArchiveDevice", "-openChat", "onboardingagent", "-shimmerPhase", "0.5", "-AppleLanguages", "(en)"]
         app.launch()
 
         let list = app.descendants(matching: .any)["home-list"]
@@ -73,7 +73,7 @@ final class HomeReorderArchiveUITests: XCTestCase {
     func testBatchArchiveMovesBothSelectedTasks() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "groupedHome", "-AppleLanguages", "(en)"]
+        app.launchArguments = ["-screen", "groupedHome", "-listArchiveDevice", "-AppleLanguages", "(en)"]
         app.launch()
 
         let list = app.descendants(matching: .any)["home-list"]
@@ -110,7 +110,7 @@ final class HomeReorderArchiveUITests: XCTestCase {
 
     func testAHeldTaskMovesAndASwipedTaskLeavesTheListAndComesBack() {
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "groupedHome"]
+        app.launchArguments = ["-screen", "groupedHome", "-listArchiveDevice"]
         if let seconds = ProcessInfo.processInfo.environment["HAPPY_RECORD_SECONDS"] { app.launchArguments += ["-recordFrames", seconds] }
         app.launch()
         let landing = app.descendants(matching: .any)["row:space:Landing page copy"]

@@ -32,6 +32,10 @@ data class AgentInfo(
     val systemMonitorSurfaces: Boolean = false,
     /** Health's `capabilities.hostSystemMonitor`: `GET /v0/system-monitor` reads the machine with no Surface. */
     val hostSystemMonitor: Boolean = false,
+    /** Health's `capabilities.taskDrafts`: `POST /v0/tasks` takes `draft: true`, a private task made before its first message. */
+    val taskDrafts: Boolean = false,
+    /** Health's `capabilities.pushRegistrations`; null when health wasn't read, and what is known stays. */
+    val pushRegistrations: Boolean? = null,
 )
 
 /** What `/v0/node/avatar` answered. The ETag, not the ThumbHash, says which bytes these are. */
@@ -57,7 +61,7 @@ object AgentIdentity {
     private const val MAX_AVATAR_BYTES = 8 * 1024 * 1024
 
     @Serializable private class Version(val protocol: Int, val daemon: String? = null)
-    @Serializable private class Capabilities(val webSocketTunnels: Boolean = false, val search: Boolean = false, val plugins: Boolean = false, val pipelines: Boolean = false, val features: Boolean = false, val providerSignIn: Boolean = false, val artifactImages: Boolean = false, val systemMonitorSurfaces: Boolean = false, val hostSystemMonitor: Boolean = false)
+    @Serializable private class Capabilities(val webSocketTunnels: Boolean = false, val search: Boolean = false, val plugins: Boolean = false, val pipelines: Boolean = false, val features: Boolean = false, val providerSignIn: Boolean = false, val artifactImages: Boolean = false, val systemMonitorSurfaces: Boolean = false, val hostSystemMonitor: Boolean = false, val pushRegistrations: Boolean = false, val taskDrafts: Boolean = false)
     @Serializable private class Health(val ready: Boolean, val version: Version, val capabilities: Capabilities? = null, val instanceId: String? = null)
     @Serializable private class Avatar(val thumbhash: String? = null)
     @Serializable private class Node(val name: String, val avatar: Avatar? = null)
@@ -111,6 +115,8 @@ object AgentIdentity {
             artifactImages = health.capabilities?.artifactImages == true,
             systemMonitorSurfaces = health.capabilities?.systemMonitorSurfaces == true,
             hostSystemMonitor = health.capabilities?.hostSystemMonitor == true,
+            taskDrafts = health.capabilities?.taskDrafts == true,
+            pushRegistrations = health.capabilities?.pushRegistrations == true,
         )
     }
 
@@ -166,6 +172,8 @@ object AgentIdentity {
             artifactImages = state?.capabilities?.artifactImages == true,
             systemMonitorSurfaces = state?.capabilities?.systemMonitorSurfaces == true,
             hostSystemMonitor = state?.capabilities?.hostSystemMonitor == true,
+            taskDrafts = state?.capabilities?.taskDrafts == true,
+            pushRegistrations = state?.let { it.capabilities?.pushRegistrations == true },
         )
     }
 

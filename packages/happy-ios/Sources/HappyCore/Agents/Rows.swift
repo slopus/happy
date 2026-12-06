@@ -143,6 +143,9 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A count at the row's end, as iOS's lists show one (the Feed's unread
     /// entries); nil for none.
     public var count: Int?
+    /// A subtask's row, under its task or bot: its unread stands out only
+    /// where the person asked for it (`HomeSnapshot.quietingSubtasks`).
+    public var isSubtask = false
     /// A line under the title: what a search found in the content.
     public var detail: String?
     /// In the list archive's section (`ListArchive.home`), and whether it is
@@ -150,6 +153,15 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// under one that is.
     public var inArchive = false
     public var listArchived = false
+    /// The pin group a task's row stands in, or a group's heading heads;
+    /// nil for anything else.
+    public var pinGroupId: String?
+    /// A task's own row on a server with pins: the person may pin it, and
+    /// Recent's order is the server's, not one a finger sets.
+    public var pinnable = false
+    /// A draft task, nobody else's to see until its first message: the row
+    /// says "Draft" where a count would stand.
+    public var isDraft = false
 
     public init(id: String, nodeId: String, kind: Kind, depth: Int = 0, label: String, mark: Mark = .none, status: Status = .none, unread: Bool = false, collapsed: Bool? = nil, isHappy: Bool = false, agentId: String? = nil, workspaceId: String? = nil, spaceId: String? = nil, targetKind: String? = nil, isUntouchedSeedling: Bool = false) {
         self.id = id
@@ -334,6 +346,7 @@ public enum Rows {
                 collapsed: children.isEmpty ? nil : !node.expanded,
                 agentId: agent.id, workspaceId: agent.workspaceId
             )
+            row.isSubtask = true
             row.activityTime = agent.activityAt.map(minute)
             // A subtask's own subtasks show and hide under it as a row's do.
             row.sessions = sessionTree(agent.subtasks ?? [])

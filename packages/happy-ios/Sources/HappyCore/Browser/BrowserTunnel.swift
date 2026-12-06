@@ -102,6 +102,8 @@ extension AgentClient {
     /// `BrowserError.liveUnavailable`; nothing falls back to another network.
     public func browserTunnel(_ network: BrowserNetwork, target: BrowserPolicy.Authority) async throws -> any BrowserStream {
         guard let path = network.path else { throw BrowserError.forbidden }
+        // A workspaceless server has no workspace proxy.
+        if workspaceless, case .workspace = network { throw BrowserError.unavailable }
         let start = ConnectionMetrics.uptime()
         let stream: any BrowserStream
         do { stream = try await transport.proxyTunnel(path, credential: token) } catch {

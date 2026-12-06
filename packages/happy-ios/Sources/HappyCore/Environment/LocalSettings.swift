@@ -126,6 +126,22 @@ public final class LocalSettings: Sendable {
         set { storage.set(newValue ? nil : "true", forKey: Keys.toolCallsUngrouped) }
     }
 
+    /// Settings › Appearance › Highlight unread subtasks: a subtask's row
+    /// on home stands out while it is unread, as a task's does; off (the
+    /// default), only top-level rows do.
+    public var highlightsSubtasks: Bool {
+        get { storage.string(forKey: Keys.subtasksHighlighted) == "true" }
+        set { storage.set(newValue ? "true" : nil, forKey: Keys.subtasksHighlighted) }
+    }
+
+    /// Settings › Appearance › Show thinking: in an agent's chat its
+    /// reasoning shows under a "Thinking" line, always open; off (the
+    /// default), it is never shown.
+    public var showsThinking: Bool {
+        get { storage.string(forKey: Keys.thinkingShown) == "true" }
+        set { storage.set(newValue ? "true" : nil, forKey: Keys.thinkingShown) }
+    }
+
     /// The projects showing every worktree on the grouped home list
     /// (localSettings.ts `expandedProjects`, keyed by project id).
     public var expandedProjects: Set<String> {
@@ -171,7 +187,7 @@ public final class LocalSettings: Sendable {
     }
 
     public func clear() {
-        for key in [Keys.linkComputerChecklist, Keys.themePreference, Keys.devModeEnabled, Keys.markdownCopyV2, Keys.expandedProjects, Keys.acknowledgedCliVersions, Keys.registeredPushToken, Keys.zenMode, Keys.dictationStaysHome, Keys.toolCallsUngrouped, NewSessionDraft.storageKey] {
+        for key in [Keys.linkComputerChecklist, Keys.themePreference, Keys.devModeEnabled, Keys.markdownCopyV2, Keys.expandedProjects, Keys.acknowledgedCliVersions, Keys.registeredPushToken, Keys.zenMode, Keys.dictationStaysHome, Keys.toolCallsUngrouped, Keys.subtasksHighlighted, Keys.thinkingShown, NewSessionDraft.storageKey] {
             storage.set(nil, forKey: key)
         }
     }
@@ -200,5 +216,7 @@ public final class LocalSettings: Sendable {
         static let dictationStaysHome = "dictationStaysHome"
         static let dictationOneLanguage = "dictationOneLanguage"
         static let toolCallsUngrouped = "toolCallsUngrouped"
+        static let subtasksHighlighted = "subtasksHighlighted"
+        static let thinkingShown = "thinkingShown"
     }
 }

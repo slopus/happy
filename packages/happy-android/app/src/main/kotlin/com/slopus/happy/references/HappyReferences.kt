@@ -130,6 +130,8 @@ object HappyReferences {
             when (val target = url.link) {
                 is HappyLink.Settings -> if (match.button) null else link(SETTINGS)
                 is HappyLink.File -> if (match.button) null else link(label(target.path))
+                // No URL names a channel; parsing never makes one.
+                is HappyLink.Channel -> null
                 is HappyLink.Reference -> {
                     val reference = target.tagReference()
                     val placeholder = label(references.placeholder(reference))

@@ -36,7 +36,7 @@ class AgentMembersTest {
     private val teams = """{"teams":[
         {"id":"owners","kind":"owners","name":"Owners","description":"","color":"gray","image":null,"permissions":[],"people":["a1"],"teams":[],"memberCount":1,"version":"1","createdAt":0,"updatedAt":0},
         {"id":"members","kind":"members","name":"Members","description":"","color":"gray","image":null,"permissions":["content.write"],"people":null,"teams":[],"memberCount":3,"version":"1","createdAt":0,"updatedAt":0},
-        {"id":"design","kind":"custom","name":"Design","description":"","color":"pink","image":null,"permissions":["zones.manage"],"people":["a2","a3"],"teams":[],"memberCount":2,"version":"1","createdAt":0,"updatedAt":0}]}"""
+        {"id":"design","kind":"custom","name":"Design","description":"","color":"pink","image":null,"permissions":["secrets.manage"],"people":["a2","a3"],"teams":[],"memberCount":2,"version":"1","createdAt":0,"updatedAt":0}]}"""
 
     @Test
     fun theServerReadsItsMembersTheirTeamsAndWhatItCallsThem() = runBlocking {

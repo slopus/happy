@@ -121,6 +121,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -191,6 +192,12 @@ class AppGraph(
 
     /** Group tool calls in Happy Agent chats, kept on this phone for every connection (not cleared with local settings). */
     val toolCallsGrouped = com.slopus.happy.config.ToolCallsGroupedSetting(context.getSharedPreferences(com.slopus.happy.config.ToolCallsGroupedSetting.PREFS_NAME, Context.MODE_PRIVATE))
+
+    /** Show thinking in Happy Agent chats, kept on this phone for every connection (not cleared with local settings). */
+    val thinkingShown = com.slopus.happy.config.ThinkingShownSetting(context.getSharedPreferences(com.slopus.happy.config.ThinkingShownSetting.PREFS_NAME, Context.MODE_PRIVATE))
+
+    /** Whether a subtask's row on home wears the unread dot, kept on this phone for every connection. */
+    val subtasksHighlighted = com.slopus.happy.config.SubtasksHighlightedSetting(context.getSharedPreferences(com.slopus.happy.config.SubtasksHighlightedSetting.PREFS_NAME, Context.MODE_PRIVATE))
 
     /** Where Happy account [publicId] keeps its attachments for good, a folder of its own (no backup: the server has them); gone with its sign-out. */
     fun legacyMediaDirectory(publicId: String?): File? =
@@ -415,7 +422,7 @@ class AppGraph(
      * connection that isn't revoked or signed out; null for none.
      */
     fun usableAccount(excluding: String? = accountStore.registry.value.activeId): String? = accountStore.readableOther(excluding)
-        ?: agentConnections.accounts.value.filter { it.id != excluding && !it.revoked && !it.signInRequired }.minByOrNull { it.addedAt }?.id
+        ?: agentConnections.accounts.value.filter { it.id != excluding && !it.revoked && !it.signInRequired && !it.waitlisted }.minByOrNull { it.addedAt }?.id
 
     /**
      * Remove from this phone, for [id] (null: the React Native item no
@@ -527,8 +534,8 @@ class AppGraph(
      * nothing) is open. Only one account of either kind is open at a time.
      */
     val openAgentId: StateFlow<String?> = combine(accountStore.registry, agentConnections.accounts) { registry, agents ->
-        registry.activeId?.takeIf { id -> agents.any { it.id == id } }
-    }.stateIn(scope, SharingStarted.Eagerly, accountStore.registry.value.activeId?.takeIf { id -> agentConnections.accounts.value.any { it.id == id } })
+        registry.activeId?.takeIf { id -> agents.any { it.id == id && !it.waitlisted } }
+    }.stateIn(scope, SharingStarted.Eagerly, accountStore.registry.value.activeId?.takeIf { id -> agentConnections.accounts.value.any { it.id == id && !it.waitlisted } })
 
     /** Guards [switching] and [openState]: a switch's start and the state it hides change together. */
     private val openLock = Any()
@@ -549,7 +556,8 @@ class AppGraph(
 
     private fun computeOpenAccount(): OpenAccount {
         val active = accountStore.registry.value.activeId
-        if (active != null && agentConnections.accounts.value.any { it.id == active }) return OpenAccount.Agent(active)
+        // A waitlisted server is never the open account: only its waitlist page shows it.
+        if (active != null && agentConnections.accounts.value.any { it.id == active && !it.waitlisted }) return OpenAccount.Agent(active)
         return openAccountId()?.let { OpenAccount.Happy(it) } ?: OpenAccount.None
     }
 
@@ -567,6 +575,12 @@ class AppGraph(
             combine(openAccount, locked, agentConnections.accounts) { open, locked, _ -> open == OpenAccount.None && locked != null }.collect { stuck ->
                 if (stuck) usableAccount()?.let { open(it).join() }
             }
+        }
+        // The open server put on its waitlist: another account opens in its place, if there is one.
+        scope.launch {
+            combine(accountStore.registry, agentConnections.accounts) { registry, agents -> registry.activeId?.takeIf { id -> agents.any { it.id == id && it.waitlisted } } }
+                .distinctUntilChanged()
+                .collect { waiting -> if (waiting != null) usableAccount(excluding = waiting)?.let { open(it).join() } }
         }
     }
 
@@ -588,6 +602,8 @@ class AppGraph(
     fun open(id: String): Job = scope.launch {
         // One that can't be read opens its page, not in place of the open one.
         if (requestUnlock(id)) return@launch
+        // Never opened while its server keeps the member waiting.
+        if (agentConnections.accounts.value.any { it.id == id && it.waitlisted }) return@launch
         if (accountStore.registry.value.activeId == id && (openAgentId.value == id || openAccountId() == id)) return@launch
         whileSwitching {
             accountSelectionLock.withLock {
@@ -815,6 +831,7 @@ class AppGraph(
         chime = CompletionChime(appContext)::play,
         makeTransport = { startup?.take(it) ?: agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
         toolCallsGrouped = toolCallsGrouped.enabled,
+        thinkingShown = thinkingShown.enabled,
         onboardingCache = cloudOnboardingMarks,
     ).also { startup?.follow(openAgentId, agentConnections.accounts) }
 

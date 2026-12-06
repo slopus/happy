@@ -36,6 +36,10 @@
         <item quantity="one">%1$d of %2$d agent</item>
         <item quantity="other">%1$d of %2$d agents</item>
     </plurals>
+    <plurals name="compute_agents_count_unlimited">
+        <item quantity="one">%1$d agent</item>
+        <item quantity="other">%1$d agents</item>
+    </plurals>
     <string name="compute_no_agents">No agents are working here.</string>
     <string name="compute_remove">Remove</string>
     <string name="compute_remove_confirm">Remove %1$s?</string>
@@ -44,6 +48,8 @@
     <string name="compute_boundary_footer">Only full-access commands run on this computer.</string>
     <string name="compute_concurrency_title">Agents at once</string>
     <string name="compute_concurrency_footer">How many agents can work on this computer at the same time, from 1 to %1$d.</string>
+    <string name="compute_concurrency_unlimited">Unlimited</string>
+    <string name="compute_concurrency_unlimited_footer">This computer takes any number of agents at the same time.</string>
     <string name="compute_concurrency_fewer">Fewer agents</string>
     <string name="compute_concurrency_more">More agents</string>
     <string name="compute_gone">This computer is no longer listed.</string>

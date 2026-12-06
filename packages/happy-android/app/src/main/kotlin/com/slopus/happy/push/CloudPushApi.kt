@@ -1,6 +1,7 @@
 package com.slopus.happy.push
 
 import com.slopus.happy.agent.AgentApiException
+import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.connection.TransportResponse
 import kotlinx.coroutines.CancellationException
@@ -21,10 +22,12 @@ data class CloudPushSettings(val enabled: Boolean)
 
 class CloudPushException(val status: Int? = null) : IOException("Cloud push request failed")
 
-/** Per-server API; authority comes only from the client's bearer, never a supplied member/tenant. */
+/**
+ * Per-server API, Happy Cloud's and the one a Happy Agent serves at the same
+ * paths; authority comes only from the client's bearer, never a supplied
+ * member/tenant. [cloudPushAccount] says which connections are asked.
+ */
 class CloudPushApi(private val client: AgentClient) {
-    init { require(client.cloud) }
-
     suspend fun register(id: String, token: HappyPushToken, appId: String, locale: String?): CloudPushRegistration {
         require(appId in APP_IDS)
         val body = buildJsonObject {
@@ -64,17 +67,22 @@ class CloudPushApi(private val client: AgentClient) {
     } catch (e: AgentApiException) {
         // Preserve only the status needed for stale-version handling, never an echoed capability.
         throw CloudPushException(e.status)
+    } catch (e: AgentConnectionException) {
+        // A pairing whose daemon no longer knows this phone answered too: that is not "could not be reached".
+        throw CloudPushException(401.takeIf { e.reason == AgentConnectionException.Reason.Revoked })
     } catch (_: Exception) {
         throw CloudPushException()
     }
 
     private fun <T> decode(read: () -> T): T = try { read() } catch (_: Exception) { throw CloudPushException() }
-    private fun path(id: String) = "$ROOT/registrations/${uuid(id)}"
+    private fun path(id: String) = registrationPath(id)
     private fun version(registration: CloudPushRegistration) = mapOf("If-Match" to uuid(registration.version))
 
     companion object {
         private const val ROOT = "/v0/cloud/push"
         val APP_IDS = setOf("com.slopus.happy.dev", "com.slopus.happy.preview", "com.ex3ndr.happy")
         private fun uuid(value: String): String = UUID.fromString(value).toString().also { require(it == value) }
+        /** One registration's path, for the farewell a forgotten pairing sends without a client of its own. */
+        internal fun registrationPath(id: String) = "$ROOT/registrations/${uuid(id)}"
     }
 }

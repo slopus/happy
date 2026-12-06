@@ -19,15 +19,19 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ComputersTest {
-    /** What `GET /v0/computers` sends a manager: shared and private computers, one revoked, one with an access from the future, one missing its view. */
+    /**
+     * What `GET /v0/computers` sends a manager: shared and private computers, one revoked, one with an access from the future, one missing its view.
+     * The cluster sends `"concurrency":0` (unlimited) and `"maxConcurrency":null` unless a limit was set.
+     */
     private val computers = """{"computers":[
-        {"id":"n-shared","name":null,"hostname":"build-01","status":"online","os":"linux","arch":"x86_64","since":1730000000000,"description":"GPU box, CUDA 12.4","access":"shared","owner":null,"concurrency":8,"maxConcurrency":16,"agents":[{"id":"agent-7","title":"Ship the release"},{"id":"agent-9","title":null}],"boundary":{"available":true,"reason":null}},
+        {"id":"n-shared","pool":"pool-1","name":null,"hostname":"build-01","status":"online","os":"linux","arch":"x86_64","version":"0.9.3","osVersion":"24.04","shell":"bash","since":1730000000000,"description":"GPU box, CUDA 12.4","access":"shared","owner":null,"concurrency":0,"maxConcurrency":null,"agents":[{"id":"agent-7","title":"Ship the release","lastCommandAt":1730000100000},{"id":"agent-9","title":null,"lastCommandAt":null}],"boundary":{"available":true,"reason":null}},
         {"id":"n-full","name":"Mac mini","hostname":"mini.local","status":"online","os":"macos","arch":"aarch64","since":1730000200000,"description":"","access":"shared","owner":null,"concurrency":1,"maxConcurrency":null,"agents":[{"id":"agent-3","title":"Profile"}],"boundary":{"available":false,"reason":"bwrap: no user namespaces"}},
         {"id":"n-mine","name":"Laptop","hostname":"laptop","status":"enrolling","os":"windows","arch":"x86_64","since":1730000300000,"description":"My own","access":"private","owner":"user-me","concurrency":1,"maxConcurrency":4,"agents":[],"boundary":{"available":true,"reason":null}},
-        {"id":"n-theirs","name":"Ana's desk","hostname":"desk","status":"draining","os":"linux","arch":"x86_64","access":"private","owner":"user-ana","concurrency":2,"agents":[],"boundary":{"available":true}},
+        {"id":"n-theirs","pool":"pool-1","name":"Ana's desk","hostname":"desk","status":"draining","os":"linux","arch":"x86_64","access":"private","owner":"user-ana","concurrency":0,"maxConcurrency":null,"agents":[],"boundary":{"available":true}},
         {"id":"n-ownerless","hostname":null,"name":null,"status":"offline","access":"private","owner":null,"concurrency":1,"agents":[],"boundary":{"available":true,"reason":null}},
         {"id":"n-revoked","name":"Old","status":"revoked","access":"shared","concurrency":8,"agents":[],"boundary":{"available":true}},
         {"id":"n-future","name":"Next","status":"online","access":"team","concurrency":8,"agents":[],"boundary":{"available":true}},
+        {"id":"n-negative","name":"Broken","status":"online","access":"shared","concurrency":-1,"agents":[],"boundary":{"available":true}},
         {"id":"n-old","name":"Before","status":"online","mode":"sandbox","sandboxCapacity":{"used":1,"total":4}}
     ]}"""
     private val approvals = """{"approvals":[
@@ -61,11 +65,11 @@ class ComputersTest {
         val snapshot = Computers.read(client(server), readerId = "user-me")
         assertEquals(
             listOf(
-                Computer("n-shared", "build-01", ComputeStatus.Online, "build-01", "linux", "x86_64", ComputeAccess.Shared, null, 8, 16,
+                Computer("n-shared", "build-01", ComputeStatus.Online, "build-01", "linux", "x86_64", ComputeAccess.Shared, null, null, null,
                     listOf(ComputeAgent("agent-7", "Ship the release"), ComputeAgent("agent-9", null)), available, "GPU box, CUDA 12.4", 1730000000000),
                 Computer("n-full", "Mac mini", ComputeStatus.Online, "mini.local", "macos", "aarch64", ComputeAccess.Shared, null, 1, null,
                     listOf(ComputeAgent("agent-3", "Profile")), ComputeBoundary(false, "bwrap: no user namespaces"), null, 1730000200000),
-                Computer("n-theirs", "Ana's desk", ComputeStatus.Draining, "desk", "linux", "x86_64", ComputeAccess.Private, ComputeOwner.Member("user-ana", null), 2, null, emptyList(), available, null, null),
+                Computer("n-theirs", "Ana's desk", ComputeStatus.Draining, "desk", "linux", "x86_64", ComputeAccess.Private, ComputeOwner.Member("user-ana", null), null, null, emptyList(), available, null, null),
                 Computer("n-mine", "Laptop", ComputeStatus.Enrolling, "laptop", "windows", "x86_64", ComputeAccess.Private, ComputeOwner.Reader, 1, 4, emptyList(), available, "My own", 1730000300000),
                 Computer("n-ownerless", "n-ownerl", ComputeStatus.Offline, null, null, null, ComputeAccess.Private, null, 1, null, emptyList(), available, null, null),
             ),
@@ -92,6 +96,21 @@ class ComputersTest {
         val computers = Computers.read(client(Server(::answer)), readerId = "user-me").computers.associateBy { it.id }
         assertEquals(listOf("n-full"), computers.values.filter { it.full }.map { it.id })
         assertTrue(computers.getValue("n-shared").copy(concurrency = 2).full)
+        // Unlimited: never full, however many agents it holds.
+        assertFalse(computers.getValue("n-shared").copy(agents = List(100) { ComputeAgent("a$it", null) }).full)
+    }
+
+    @Test
+    fun everyUnlimitedComputerIsListed() = runTest {
+        val unlimited = """{"computers":[
+            {"id":"cmp_1","pool":"default","name":"joy","hostname":"joy","status":"online","os":"linux","arch":"x86_64","version":"0.9.3","osVersion":"24.04","shell":"bash","access":"shared","owner":null,"concurrency":0,"maxConcurrency":null,"agents":[{"id":"agent-1","title":"Fix it","lastCommandAt":1730000100000}],"boundary":{"available":true,"reason":null},"since":1730000000000,"description":null},
+            {"id":"cmp_2","pool":"default","name":"Kirills-Mini","hostname":"mini","status":"offline","os":"macos","arch":"aarch64","access":"private","owner":"user-me","concurrency":0,"maxConcurrency":null,"agents":[],"boundary":{"available":false,"reason":"no sandbox"},"since":1730000000000,"description":""}
+        ]}"""
+        val server = Server { path -> if (path == "GET /v0/computers") 200 to unlimited else answer(path) }
+        val listed = Computers.read(client(server), readerId = "user-me").computers
+        assertEquals(listOf("cmp_1", "cmp_2"), listed.map { it.id })
+        assertTrue(listed.all { it.concurrency == null && !it.full })
+        assertEquals(ComputeOwner.Reader, listed[1].owner)
     }
 
     @Test
@@ -105,7 +124,7 @@ class ComputersTest {
     @Test
     fun concurrencyIsHeldToTheComputersLimitAndTheClusters() = runTest {
         val computers = Computers.read(client(Server(::answer)), readerId = "user-me").computers.associateBy { it.id }
-        assertEquals(16, computers.getValue("n-shared").concurrencyLimit)
+        assertEquals(16, computers.getValue("n-shared").copy(concurrency = 8, maxConcurrency = 16).concurrencyLimit)
         assertEquals(64, computers.getValue("n-full").concurrencyLimit)
         assertEquals(4, computers.getValue("n-mine").concurrencyLimit)
         assertEquals(64, computers.getValue("n-shared").copy(maxConcurrency = 128).concurrencyLimit)

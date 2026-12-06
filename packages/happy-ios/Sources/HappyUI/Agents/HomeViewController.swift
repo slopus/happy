@@ -25,6 +25,11 @@ final class HomeViewController: UIViewController {
     private var accountsObservation: AccountsObservation?
     private var snapshot = Snapshot()
     private var agentHome = HomeSnapshot()
+    /// The computer's last snapshot as it came, before this phone's
+    /// subtask highlighting (`LocalSettings.highlightsSubtasks`) is laid on.
+    private var connectionHome = HomeSnapshot()
+    /// Whether `agentHome` has subtasks quieted.
+    private var agentHomeQuiets = true
     private var connectionWatch: Task<Void, Never>?
     private var headerWatch: Watch?
     private var accessWatch: Watch?
@@ -126,6 +131,10 @@ final class HomeViewController: UIViewController {
     /// Home's rows as last derived, for the drawer opening before the next change.
     var rows: [Row] { snapshot.rows }
 
+    /// The projects' conversations (`HomeSnapshot.sessions`): the drawer
+    /// lists Sessions while there are any.
+    var sessions: [Row] { agentHome.sessions }
+
     /// The scroll edge the bar shades: it follows home's list.
     var list: UIScrollView { sidebar.edge }
 
@@ -182,6 +191,7 @@ final class HomeViewController: UIViewController {
         sidebar.onSwipeAction = { [weak self] row in self?.swiped(row) }
         sidebar.menu = { [weak self] row in self?.menu(for: row) }
         sidebar.onPicked = { [weak self] picked in self?.onPicking?(picked.count) }
+        sidebar.onFold = { [weak self] row in self?.fold(row) }
         sidebar.onWillBeginDragging = { [weak self] in self?.listWillBeginDragging() }
         sidebar.onScroll = { [weak self] in self?.listDidScroll() }
         sidebar.onMove = { [weak self] in self?.onListScroll?() }
@@ -198,6 +208,8 @@ final class HomeViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         attach()
+        // Back from Settings, where subtask highlighting may have changed.
+        if let session, session.localSettings.highlightsSubtasks == agentHomeQuiets { applyConnection(connectionHome) }
         if let store = session?.store { Task { await store.attentionVisibleUpdate(true) } }
     }
 
@@ -256,6 +268,7 @@ final class HomeViewController: UIViewController {
         sidebar.opensAt = keptPlace()
         snapshot = Snapshot()
         agentHome = HomeSnapshot()
+        connectionHome = HomeSnapshot()
         if let session {
             accessWatch = session.watchAccess { [weak self] in self?.showResults() }
             connectionWatch = Task { [weak self, engine = session.engine] in
@@ -267,7 +280,7 @@ final class HomeViewController: UIViewController {
             headerWatch = session.watchHeader { [weak self] state in
                 guard let self, waitingForNetwork != (state == .waitingForNetwork) else { return }
                 waitingForNetwork = state == .waitingForNetwork
-                applyConnection(agentHome)
+                applyConnection(connectionHome)
             }
             // New work opens on the computer's models: read ahead of compose.
             session.models.load()
@@ -279,7 +292,9 @@ final class HomeViewController: UIViewController {
     /// which comes and goes as a row does (`SidebarList.notice`): the rows'
     /// inset stays, and rows on screen move only at the list's top.
     func applyConnection(_ home: HomeSnapshot) {
-        agentHome = home
+        connectionHome = home
+        agentHomeQuiets = session?.localSettings.highlightsSubtasks != true
+        agentHome = home.quietingSubtasks(agentHomeQuiets)
         let previous = snapshot.rows
         snapshot = Snapshot()
         snapshot.availability = agentHome.loaded ? .available : .loading
@@ -314,6 +329,12 @@ final class HomeViewController: UIViewController {
         sidebar.notice = notice
         view.setNeedsLayout()
     }
+
+    /// The engine pins go through, while home shows a server with pins.
+    var pinsEngine: SyncEngine? { agentHome.taskPins != nil ? session?.engine : nil }
+
+    /// The person's pins as home shows them now.
+    var taskPins: TaskPins? { agentHome.taskPins }
 
     // MARK: Moving and archiving
 
@@ -375,7 +396,8 @@ final class HomeViewController: UIViewController {
     /// from the list, or bringing it back, and picking it among others. A
     /// bot's or task's hold carries it instead.
     private func menu(for row: Row) -> [[MenuItem]]? {
-        guard let swipe = swipe(for: row) else { return nil }
+        let pinActions = row.inArchive ? nil : pinMenu(for: row)
+        guard let swipe = swipe(for: row) else { return pinActions }
         switch swipe {
         case .restore:
             return [[MenuItem(title: Strings.ListArchive.restore, icon: "return-up-back-outline") { [weak self] in self?.swiped(row) }]]
@@ -384,9 +406,9 @@ final class HomeViewController: UIViewController {
             if picksRows {
                 groups.append([MenuItem(title: Strings.MessageSelection.select, icon: "checkmark-circle-outline") { [weak self] in self?.beginPicking(row) }])
             }
-            return groups
+            return groups + (pinActions ?? [])
         case .ownArchive:
-            return nil
+            return pinActions
         }
     }
 
@@ -919,6 +941,7 @@ final class HomeViewController: UIViewController {
         case "plugins": return PluginsViewController(session: session)
         case "pipelines": return PipelinesViewController(session: session)
         case "feed": return FeedViewController(session: session)
+        case "sessions": return SessionsViewController(session: session)
         default: return nil
         }
     }
@@ -976,7 +999,7 @@ final class HomeViewController: UIViewController {
         let store = session.store
         Task { @MainActor in
             defer { opening = false }
-            let task = await store.newTask()
+            let task = await store.newTask(drafts: session.drafts)
             // Gone from the screen meanwhile: nothing is pushed over another.
             guard navigationController?.topViewController === parent || navigationController?.topViewController === self else { return }
             Haptics.play(.newWork)

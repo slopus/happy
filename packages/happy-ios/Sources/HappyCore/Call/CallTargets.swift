@@ -410,11 +410,11 @@ extension CallTargetState {
         return state
     }
 
-    /// What the agent itself does in a run: its words, a tool call, the
-    /// run's end or failure.
+    /// What the agent itself does in a run: its words, its thinking, a
+    /// tool call, the run's end or failure.
     static func isStep(_ item: ChatItem) -> Bool {
         switch item.role {
-        case .agent, .tool, .turnEnd, .failure: true
+        case .agent, .thinking, .tool, .turnEnd, .failure: true
         default: false
         }
     }
