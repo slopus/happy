@@ -74,6 +74,12 @@ extension Strings {
             return word("agents.\(form)", ["count": .number(count), "total": .number(concurrency)],
                         concurrency == 1 ? "\(count) of 1 agent" : "\(count) of \(concurrency) agents")
         }
+        /// "2 of 8 agents", or "2 agents · No limit" for a computer without one.
+        static func agents(_ count: Int, of node: Computer) -> String {
+            guard !node.limited else { return agents(count, of: node.concurrency) }
+            let form = TranslationCatalog.pluralCategory(language: AppLocalization.language, count: count)
+            return word("agentsUnlimited.\(form)", ["count": .number(count)], count == 1 ? "1 agent · No limit" : "\(count) agents · No limit")
+        }
         static var fullAccessOnly: String { word("fullAccessOnly", "Full access only") }
 
         static func status(_ status: Computer.Status, full: Bool) -> String {
