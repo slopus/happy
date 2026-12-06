@@ -371,9 +371,16 @@ Conversation history is preserved on the server, but in-flight tool calls are in
       // HAPPY_ACP_HIDE_TOOL_CALLS=1 makes hiding the default; --show-tool-calls overrides it.
       let hideToolCalls = process.env.HAPPY_ACP_HIDE_TOOL_CALLS === '1';
       let interruptOnMessage = process.env.HAPPY_ACP_INTERRUPT_ON_MESSAGE === '1';
+      // Steering sends a mid-turn message as a new prompt at once; off by default
+      // for a generic ACP agent, which may not accept a second prompt mid-turn.
+      let steerOnMessage = process.env.HAPPY_ACP_STEER_ON_MESSAGE === '1';
       for (let i = 1; i < args.length; i++) {
         if (!customCommandMode && (args[i] === '--interrupt-on-message' || args[i] === '--no-interrupt-on-message')) {
           interruptOnMessage = args[i] === '--interrupt-on-message';
+          continue;
+        }
+        if (!customCommandMode && (args[i] === '--steer-on-message' || args[i] === '--no-steer-on-message')) {
+          steerOnMessage = args[i] === '--steer-on-message';
           continue;
         }
         if (!customCommandMode && args[i] === '--started-by') {
@@ -419,6 +426,7 @@ Conversation history is preserved on the server, but in-flight tool calls are in
         resumeSessionId,
         hideToolCalls,
         interruptOnMessage,
+        steerOnMessage,
       });
     } catch (error) {
       console.error(chalk.red('Error:'), error instanceof Error ? error.message : 'Unknown error')
@@ -483,6 +491,10 @@ Conversation history is preserved on the server, but in-flight tool calls are in
       // Defaults from the environment (the daemon passes its own to the sessions it starts).
       let hideToolCalls = process.env.HAPPY_ACP_HIDE_TOOL_CALLS === '1';
       let interruptOnMessage = process.env.HAPPY_ACP_INTERRUPT_ON_MESSAGE === '1';
+      // agy takes a prompt sent mid-turn as steering (the running work goes on),
+      // so a message is sent at once by default. HAPPY_ACP_STEER_ON_MESSAGE=0 or
+      // --no-steer-on-message queues it until the turn ends instead.
+      let steerOnMessage = process.env.HAPPY_ACP_STEER_ON_MESSAGE !== '0';
       for (let i = 1; i < args.length; i++) {
         if (args[i] === '--started-by' && i + 1 < args.length) {
           startedBy = args[++i] as 'daemon' | 'terminal';
@@ -513,6 +525,10 @@ Conversation history is preserved on the server, but in-flight tool calls are in
           interruptOnMessage = true;
         } else if (args[i] === '--no-interrupt-on-message') {
           interruptOnMessage = false;
+        } else if (args[i] === '--steer-on-message') {
+          steerOnMessage = true;
+        } else if (args[i] === '--no-steer-on-message') {
+          steerOnMessage = false;
         }
       }
 
@@ -548,6 +564,7 @@ Conversation history is preserved on the server, but in-flight tool calls are in
           resumeSessionId,
           hideToolCalls,
           interruptOnMessage,
+          steerOnMessage,
         });
       }
     } catch (error) {

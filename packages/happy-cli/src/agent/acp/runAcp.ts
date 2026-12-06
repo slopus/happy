@@ -522,6 +522,14 @@ export async function runAcp(opts: {
    * goes next, instead of waiting for the turn to end. The session stays up.
    */
   interruptOnMessage?: boolean;
+  /**
+   * Send a message that arrives mid-turn as a new prompt at once, without
+   * cancelling. agy takes it as steering: the running prompt resolves and the
+   * new one carries on with the work in progress (tool calls and subagents keep
+   * running). The turn ends when the latest prompt resolves. Wins over
+   * interruptOnMessage.
+   */
+  steerOnMessage?: boolean;
 }): Promise<void> {
   const verbose = opts.verbose === true;
   const sessionTag = randomUUID();
@@ -616,6 +624,9 @@ export async function runAcp(opts: {
   let thoughtLevelSelector: AcpConfigSelector | null = null;
   /** True from sending a prompt until the agent answers it: the ACP turn. */
   let promptInFlight = false;
+  // Each prompt sent gets a number; only the latest one's resolution ends the
+  // turn (an earlier one resolves early when a steering prompt replaces it).
+  let promptGeneration = 0;
   let legacyModes: SessionModeState | null = null;
   let legacyModels: SessionModelState | null = null;
   let sawSlashCommands = false;
@@ -669,6 +680,29 @@ export async function runAcp(opts: {
   const waitForTurnEnd = () => new Promise<void>((resolve, reject) => {
     pendingTurn = { resolve, reject };
   });
+
+  // Send a prompt; when it resolves, end the turn unless a later prompt
+  // (steering) has been sent since.
+  const startPrompt = (sessionId: string, text: string) => {
+    const generation = ++promptGeneration;
+    backend.sendPrompt(sessionId, text).then(
+      () => {
+        if (generation === promptGeneration) {
+          clearPendingTurn();
+        } else {
+          logger.debug(`[${opts.agentName}] Prompt ${generation} resolved; prompt ${promptGeneration} carries the turn on`);
+        }
+      },
+      (error) => {
+        const failure = error instanceof Error ? error : new Error(String(error));
+        if (generation === promptGeneration) {
+          clearPendingTurn(failure);
+        } else {
+          logger.debug(`[${opts.agentName}] Superseded prompt ${generation} failed:`, failure);
+        }
+      },
+    );
+  };
 
   const setThinking = (next: boolean) => {
     if (thinking !== next) {
@@ -1012,6 +1046,13 @@ export async function runAcp(opts: {
       logger.debug(`[${opts.agentName}] Requested ACP thought level: ${currentEffort ?? 'null'}`);
     }
 
+    if (opts.steerOnMessage && promptInFlight && acpSessionId) {
+      logger.debug(`[${opts.agentName}] Message arrived mid-turn; sending it now as steering`);
+      logAcp('incoming', `Incoming steering prompt: ${formatUnknownForConsole(message.content.text, ACP_EVENT_PREVIEW_CHARS)}`);
+      startPrompt(acpSessionId, message.content.text);
+      return;
+    }
+
     messageQueue.push(message.content.text, {
       permissionMode: currentPermissionMode,
       model: currentModel,
@@ -1106,10 +1147,7 @@ export async function runAcp(opts: {
         }
         promptInFlight = true;
         setThinking(true);
-        backend.sendPrompt(acpSessionId, batch.message).then(
-          () => clearPendingTurn(),
-          (error) => clearPendingTurn(error instanceof Error ? error : new Error(String(error))),
-        );
+        startPrompt(acpSessionId, batch.message);
         try {
           await turnEnded;
         } finally {

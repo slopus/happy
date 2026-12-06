@@ -34,6 +34,9 @@ const mocks = vi.hoisted(() => {
     setModelCalls: [] as string[],
     startSessionMessages: [] as any[],
     sendPromptError: null as Error | null,
+    // When set, sendPrompt stays open until its resolver (by prompt order) is called.
+    holdPrompts: false,
+    promptResolvers: [] as Array<() => void>,
     startSessionCalls: 0,
     cancelCalls: [] as string[],
     disposeCalls: 0,
@@ -148,6 +151,10 @@ vi.mock('./AcpBackend', () => ({
       if (mocks.backendState.sendPromptError) {
         throw mocks.backendState.sendPromptError;
       }
+      if (mocks.backendState.holdPrompts) {
+        await new Promise<void>((resolve) => mocks.backendState.promptResolvers.push(resolve));
+        return;
+      }
       for (const listener of mocks.backendState.listeners) {
         listener({ type: 'status', status: 'running' });
         listener({ type: 'model-output', textDelta: 'hello' });
@@ -206,6 +213,8 @@ describe('runAcp', () => {
     mocks.backendState.setModelCalls = [];
     mocks.backendState.startSessionMessages = [];
     mocks.backendState.sendPromptError = null;
+    mocks.backendState.holdPrompts = false;
+    mocks.backendState.promptResolvers = [];
     mocks.backendState.startSessionCalls = 0;
     mocks.backendState.cancelCalls = [];
     mocks.backendState.disposeCalls = 0;
@@ -822,5 +831,44 @@ describe('runAcp', () => {
     expect(mocks.backendState.setConfigOptionCalls).toEqual([]);
     expect(mocks.backendState.setModeCalls).toEqual([]);
     expect(mocks.backendState.setModelCalls).toEqual([]);
+  });
+  it('steers: a mid-turn message is sent at once and the turn ends with the latest prompt', async () => {
+    mocks.backendState.holdPrompts = true;
+    const runPromise = runAcp({
+      credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+      agentName: 'agy',
+      command: 'agy',
+      args: ['acp'],
+      flavor: 'agy',
+      steerOnMessage: true,
+    });
+    await vi.waitFor(() => {
+      expect(mocks.getUserMessageHandler()).toBeTypeOf('function');
+    });
+    const envelopeTypes = () => mocks.mockSession.sendSessionProtocolMessage.mock.calls.map(([envelope]) => envelope.ev.t);
+
+    mocks.getUserMessageHandler()!({ role: 'user', content: { type: 'text', text: 'start the lanes' } });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.prompts).toHaveLength(1);
+    });
+    mocks.getUserMessageHandler()!({ role: 'user', content: { type: 'text', text: 'also push rust' } });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.prompts.map((p) => p.prompt)).toEqual(['start the lanes', 'also push rust']);
+    });
+    expect(mocks.backendState.cancelCalls).toEqual([]);
+
+    // The first prompt resolves (agy ends it when the steering prompt arrives): the turn goes on.
+    mocks.backendState.promptResolvers[0]();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(envelopeTypes()).toEqual(['turn-start']);
+
+    // The latest prompt resolves: the turn ends.
+    mocks.backendState.promptResolvers[1]();
+    await vi.waitFor(() => {
+      expect(envelopeTypes()).toEqual(['turn-start', 'turn-end']);
+    });
+
+    await mocks.getKillHandler()!();
+    await runPromise;
   });
 });
