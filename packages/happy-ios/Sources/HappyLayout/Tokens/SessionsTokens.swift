@@ -9,7 +9,10 @@ import CoreGraphics
 // what is under it and not as something to tap.
 extension GroupedSidebarMetrics {
     /// A heading row's height: less than a row's 48.
-    public static let folderHeadingHeight: CGFloat = 36
+    public static let folderHeadingHeight: CGFloat = 40
+    /// Its corners where it ends a card: half its height, since the cards'
+    /// 26 on so short a row is squashed by iOS and leaves a step.
+    public static let folderHeadingCorner: CGFloat = folderHeadingHeight / 2
     /// Its mark, centred where a row's 30 would be.
     public static let folderHeadingMark: CGFloat = 20
     /// Its title's size, in the secondary ink.
