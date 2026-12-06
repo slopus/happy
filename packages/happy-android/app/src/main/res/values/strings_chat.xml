@@ -39,4 +39,9 @@
     <string name="link_status_waiting_for_network">waiting for network…</string>
     <string name="link_status_restarting">agent restarting…</string>
     <string name="message_select">Select</string>
+    <!-- A run of consecutive tool calls folded into one row (ToolRunHeader). -->
+    <plurals name="chat_tool_run_count">
+        <item quantity="one">%1$d tool call</item>
+        <item quantity="other">%1$d tool calls</item>
+    </plurals>
 </resources>
