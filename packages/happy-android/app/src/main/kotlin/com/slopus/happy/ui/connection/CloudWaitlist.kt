@@ -134,6 +134,8 @@ internal fun CloudWaitlistScreen(
     onPair: () -> Unit,
     /** What the service said of a join it refused, shown in [failed]'s place of words. */
     message: String? = null,
+    /** The phone already has a usable connection: joined, it offers no setup meanwhile. */
+    connected: Boolean = false,
     /** [handle] is still being typed: nothing is said of it until the person pauses. */
     typing: Boolean = false,
 ) {
@@ -165,12 +167,13 @@ internal fun CloudWaitlistScreen(
         // One scroll, the field and the button in it: its end over the keyboard as it comes up.
         endWithKeyboard = true,
         // Joined, the same button in the same place: set up Happy on the computer, the line over it growing upward.
+        // Joined with a connection already on the phone: nothing to set up meanwhile, so no line and no button.
         primary = if (joined) {
-            CloudAction(stringResource(R.string.cloud_account_waitlist_pair), onPair)
+            if (connected) null else CloudAction(stringResource(R.string.cloud_account_waitlist_pair), onPair)
         } else {
             CloudAction(stringResource(R.string.cloud_account_waitlist_join), onJoin, enabled = ready, loading = joining)
         },
-        lead = if (joined) stringResource(R.string.cloud_account_waitlist_local) else null,
+        lead = if (joined && !connected) stringResource(R.string.cloud_account_waitlist_local) else null,
         notice = if (failed) CloudNotice(message ?: stringResource(R.string.cloud_account_waitlist_join_failed, at), onCloseFailure) else null,
         columnMaxWidth = CloudProfileSpec.columnMaxWidth,
         bodyMinLines = 2,

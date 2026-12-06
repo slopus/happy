@@ -209,6 +209,7 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
             onOpen = { com.slopus.happy.ui.browser.openOutside(context, it) },
             onBack = { nav.popBackStack() },
             onPair = { nav.navigate(com.slopus.happy.ui.start.InstallDesktopRoute) },
+            connected = rememberUsableConnection(graph),
         )
         return
     }

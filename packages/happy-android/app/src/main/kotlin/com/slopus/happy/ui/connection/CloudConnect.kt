@@ -595,7 +595,16 @@ private fun CloudReserve(graph: AppGraph, account: CloudAccount, nav: NavHostCon
         // The start screen's Pair my computer, over this page: its back comes back here.
         onPair = { nav.navigate(com.slopus.happy.ui.start.InstallDesktopRoute) },
         message = message,
+        connected = rememberUsableConnection(graph),
     )
+}
+
+/** Whether the phone has a usable connection: a Happy CLI account, or an agent connection its server lets in. */
+@Composable
+internal fun rememberUsableConnection(graph: AppGraph): Boolean {
+    val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
+    val registry by graph.accountStore.registry.collectAsStateWithLifecycle()
+    return registry.entries.isNotEmpty() || agents.any { it.access == com.slopus.happy.connection.ServerAccess.Active }
 }
 
 /**
