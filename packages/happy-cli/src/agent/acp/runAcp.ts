@@ -525,7 +525,7 @@ export async function runAcp(opts: {
   // process that died while a tool prompt was open — see the matching
   // call in claudeRemoteLauncher for the full rationale.
   permissionHandler.reset('Previous CLI process exited before responding');
-  const sessionManager = new AcpSessionManager();
+  const sessionManager = new AcpSessionManager({ toolCallsHidden: opts.hideToolCalls === true });
   const messageQueue = new MessageQueue2<AcpSwitchMode>((mode) => hashObject(mode));
   let currentPermissionMode: string | undefined;
   let currentModel: string | null | undefined;
@@ -876,6 +876,11 @@ export async function runAcp(opts: {
   });
   session.keepAlive(thinking, 'remote');
 
+  // Hidden tool calls don't end a message: text goes out when the stream is quiet.
+  const idleFlushInterval = opts.hideToolCalls
+    ? setInterval(() => sendEnvelopes(sessionManager.flushIdle()), 500)
+    : null;
+
   const keepAliveInterval = setInterval(() => {
     session.keepAlive(thinking, 'remote');
   }, 2000);
@@ -974,6 +979,9 @@ export async function runAcp(opts: {
     }
   } finally {
     clearInterval(keepAliveInterval);
+    if (idleFlushInterval) {
+      clearInterval(idleFlushInterval);
+    }
     reconnectionHandle?.cancel();
     clearPendingTurn(new Error('ACP runner shutting down'));
 
