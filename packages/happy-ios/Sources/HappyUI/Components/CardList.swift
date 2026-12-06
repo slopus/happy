@@ -192,6 +192,8 @@ final class CardListRowView: ListRowView, UIContextMenuInteractionDelegate, UIGe
     private let tap = UITapGestureRecognizer()
     private var menuInteraction: UIContextMenuInteraction?
     private var pressed = false
+    /// Where the press began; a finger that travels from it is scrolling.
+    private var pressOrigin: CGPoint?
     var identity: String { row.identity }
     override var isDisplayReady: Bool { drawingView.isDisplayReady }
 
@@ -224,6 +226,8 @@ final class CardListRowView: ListRowView, UIContextMenuInteractionDelegate, UIGe
 
     func apply(_ next: CardListRow, transition: ListTransition) {
         let previous = shown
+        // A view the list hands to another row leaves its press behind.
+        if next.identity != row.identity { pressOrigin = nil; setPressed(false, animated: false) }
         row = next
         next.node.apply(to: drawingView, transition: transition)
         show(next.item, replacing: previous)
@@ -334,22 +338,28 @@ final class CardListRowView: ListRowView, UIContextMenuInteractionDelegate, UIGe
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesBegan(touches, with: event)
-        if shown.opens { setPressed(true, animated: true) }
+        guard shown.opens else { return }
+        pressOrigin = touches.first?.location(in: self)
+        setPressed(true, animated: true)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesMoved(touches, with: event)
-        if pressed, let touch = touches.first, !bounds.insetBy(dx: -10, dy: -10).contains(touch.location(in: self)) { setPressed(false, animated: true) }
+        // As a table cell's: the press lifts once the finger starts a scroll.
+        guard pressed, let origin = pressOrigin, let point = touches.first?.location(in: self) else { return }
+        if !bounds.insetBy(dx: -10, dy: -10).contains(point) || hypot(point.x - origin.x, point.y - origin.y) > 10 {
+            pressOrigin = nil; setPressed(false, animated: true)
+        }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesEnded(touches, with: event)
-        setPressed(false, animated: true)
+        pressOrigin = nil; setPressed(false, animated: true)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesCancelled(touches, with: event)
-        setPressed(false, animated: true)
+        pressOrigin = nil; setPressed(false, animated: true)
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {

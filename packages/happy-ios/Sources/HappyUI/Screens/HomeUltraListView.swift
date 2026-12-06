@@ -111,6 +111,8 @@ private final class HomeUltraRowView: ListRowView, UIGestureRecognizerDelegate {
     /// still ends in a tap.
     private let long = UILongPressGestureRecognizer()
     private var pressed = false
+    /// Where the press began; a finger that travels from it is scrolling.
+    private var pressOrigin: CGPoint?
     private var archiveTouch: (touch: UITouch, identity: String, origin: CGPoint)?
     override var isDisplayReady: Bool { drawingView.isDisplayReady }
     var identity: String { row.identity }
@@ -166,6 +168,8 @@ private final class HomeUltraRowView: ListRowView, UIGestureRecognizerDelegate {
 
     func apply(_ next: HomeUltraRow, transition: ListTransition) {
         let changesDrawingKind = row.usesArchiveBitmap != next.usesArchiveBitmap
+        // A view the list hands to another row leaves its press behind.
+        if next.identity != row.identity { pressed = false; pressOrigin = nil; archiveTouch = nil }
         row = next
         plan = next.plan
         if changesDrawingKind {
@@ -263,10 +267,16 @@ private final class HomeUltraRowView: ListRowView, UIGestureRecognizerDelegate {
             }
             archiveTouch = (touch, row.identity, touch.location(in: self))
         }
+        pressOrigin = touches.first?.location(in: self)
         setPressed(true, animated: true)
     }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         super.touchesMoved(touches, with: event)
+        // As a table cell's: the press lifts once the finger starts a scroll.
+        if let origin = pressOrigin, let point = (archiveTouch?.touch ?? touches.first)?.location(in: self),
+           !bounds.contains(point) || hypot(point.x - origin.x, point.y - origin.y) > 10 {
+            pressOrigin = nil; setPressed(false, animated: true)
+        }
         guard let tracked = archiveTouch, touches.contains(tracked.touch) else { return }
         let point = tracked.touch.location(in: self)
         if !bounds.contains(point) || hypot(point.x - tracked.origin.x, point.y - tracked.origin.y) > 10 {
@@ -280,12 +290,12 @@ private final class HomeUltraRowView: ListRowView, UIGestureRecognizerDelegate {
            hypot(tracked.touch.location(in: self).x - tracked.origin.x, tracked.touch.location(in: self).y - tracked.origin.y) <= 10 {
             select = row.select
         } else { select = nil }
-        archiveTouch = nil
+        archiveTouch = nil; pressOrigin = nil
         super.touchesEnded(touches, with: event); setPressed(false, animated: true)
         select?()
     }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        archiveTouch = nil
+        archiveTouch = nil; pressOrigin = nil
         super.touchesCancelled(touches, with: event); setPressed(false, animated: false)
     }
     override func layoutSubviews() {
