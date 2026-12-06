@@ -256,7 +256,7 @@ internal fun TeamMark(team: ServerTeam, size: Dp) {
     }
 }
 
-/** A team's colour, as a zone's (the same names, [zoneColor]'s values). */
+/** A team's colour by its name (`gray` and anything unknown read as gray). */
 internal fun teamColor(color: String): Color = when (color) {
     "red" -> Color(0xFFDC2626)
     "orange" -> Color(0xFFEA580C)

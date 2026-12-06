@@ -77,9 +77,9 @@ extension Strings {
         static let teamsInsideNote = "Everyone in these teams is in this team too, as their people change."
         static let directly = "Directly"
         static let delete = "Delete Team"
-        static let deleteNote = "Its people lose what it gave them, and it leaves every team, security zone, vault and secret that lists it."
+        static let deleteNote = "Its people lose what it gave them, and it leaves every team, vault and secret that lists it."
         static func deleteTitle(_ name: String) -> String { "Delete \(name)?" }
-        static let deleteMessage = "Its people lose what it gave them. It leaves every team, security zone, vault and secret that lists it."
+        static let deleteMessage = "Its people lose what it gave them. It leaves every team, vault and secret that lists it."
         static let notSaved = "Not saved"
         static let notDeleted = "Not deleted"
         static let notAdded = "Not added"

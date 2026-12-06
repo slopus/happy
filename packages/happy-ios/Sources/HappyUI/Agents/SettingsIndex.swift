@@ -24,7 +24,6 @@ enum SettingsIndex {
     static var groupToolCalls: Entry { Entry(id: "group-tool-calls", title: Strings.ToolSections.title, glyph: "layers-outline", tile: .indigo) }
     static var connection: Entry { Entry(id: "connection", title: Strings.Connection.title, glyph: "pulse-outline", tile: .teal) }
     static var computes: Entry { Entry(id: "computes", title: Strings.Compute.title, glyph: "server-outline", tile: .blue) }
-    static var zones: Entry { Entry(id: "zones", title: Strings.CloudMetadata.zones, glyph: "shield-checkmark-outline", tile: .purple) }
     static var secrets: Entry { Entry(id: "secrets", title: Strings.CloudMetadata.secrets, glyph: "key-outline", tile: .indigo) }
     /// A Happy Cloud server's people and its teams.
     static var members: Entry { Entry(id: "members", title: Strings.Members.title, glyph: "people-outline", tile: .blue) }
@@ -87,7 +86,7 @@ enum SettingsIndex {
     static func computer(isCloud: Bool, computeAvailable: Bool = false) -> [Entry] {
         guard isCloud else { return computer }
         return computer.filter { $0.id != hideProjects.id }.flatMap { entry in
-            entry.id == usage.id ? (computeAvailable ? [computes] : []) + [zones, secrets, entry] : entry.id == privacySettings.id ? [members, teams, entry] : [entry]
+            entry.id == usage.id ? (computeAvailable ? [computes] : []) + [secrets, entry] : entry.id == privacySettings.id ? [members, teams, entry] : [entry]
         }
     }
 
