@@ -261,6 +261,8 @@ object CloudSpec {
     val edgeFade = 32.dp
     val fieldRadius = 16.dp
     val fieldMinHeight = 56.dp
+    /** A field locked for good (a handle reserved): greyed, where it was, as it was. */
+    const val LOCKED_ALPHA = 0.5f
     val spinner = 28.dp
     /** Over the welcome's button, its note. */
     val noteGap = 12.dp
@@ -665,9 +667,9 @@ val CloudSlides = listOf(
  * signing in: the welcome, with Sign in with GitHub in it ([CloudWelcome]),
  * and the last sign-in's label ([remembered]) on it.
  *
- * Signed in: Your servers ([YourServers]). An account with no server
- * never sees it empty: Create your server comes in its place
- * ([createFirstServer]).
+ * Signed in: Your servers ([YourServers]), once they are read; until
+ * then the welcome goes on finishing. An account with no server never
+ * sees it empty: the waitlist comes in Happy Cloud's place ([CloudReserve]).
  */
 @Composable
 fun CloudScreen(
@@ -702,12 +704,17 @@ fun CloudScreen(
     onScan: () -> Unit = {},
     /** Who is signed in (`GET /v1/me`), over the ⋮'s items; none until it is read. */
     email: String? = null,
+    /** Signed in, the servers not read yet the first time. */
+    reading: Boolean = false,
 ) {
-    when (state) {
+    // Signed in, the servers still being read: the welcome goes on finishing, the one pressed spinning, so the
+    // sign-in goes straight to the screen that applies (the list, or the waitlist), never through an empty list.
+    val finishing = reading && state == CloudAccountState.SignedIn
+    if (state != CloudAccountState.SignedIn || finishing) {
         // Signed out, waiting for the Auth Tab, finishing, or why it failed: all the welcome, the one pressed spinning while it's out.
-        is CloudAccountState.SignedOut, CloudAccountState.InBrowser, CloudAccountState.Finishing, is CloudAccountState.Failed ->
-            CloudWelcome(state, onOpenBrowser, onSignInWithGoogle, onEmail, signInWithPassword, onBack, remembered)
-        CloudAccountState.SignedIn -> YourServers(
+        CloudWelcome(if (finishing) CloudAccountState.Finishing else state, onOpenBrowser, onSignInWithGoogle, onEmail, signInWithPassword, onBack, remembered)
+    } else {
+        YourServers(
             servers, failure, here, joins, image, email,
             onOpenServer, onJoinServer, onSignOut, onCreate, onReload, onScan,
         )
@@ -2104,8 +2111,17 @@ internal fun CloudField(
     modifier: Modifier = Modifier,
     /** Fixed before what is typed ([HappyTextField]'s prefix): a server name's `@`. */
     prefix: String? = null,
+    /**
+     * Done with for good (a handle reserved): greyed ([CloudSpec.LOCKED_ALPHA]), and neither tappable
+     * nor focusable, as [enabled] false is; its size and place unchanged.
+     */
+    locked: Boolean = false,
 ) {
-    Box(Modifier.fillMaxWidth().clearOfFades(statusBelow).clip(RoundedCornerShape(CloudSpec.fieldRadius)).background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))) {
+    Box(
+        Modifier.fillMaxWidth().clearOfFades(statusBelow)
+            .alpha(if (locked) CloudSpec.LOCKED_ALPHA else 1f)
+            .clip(RoundedCornerShape(CloudSpec.fieldRadius)).background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA)),
+    ) {
         HappyTextField(
             value = value,
             onValueChange = onChange,
@@ -2115,7 +2131,7 @@ internal fun CloudField(
             minHeight = CloudSpec.fieldMinHeight,
             cornerRadius = CloudSpec.fieldRadius,
             singleLine = true,
-            enabled = enabled,
+            enabled = enabled && !locked,
             keyboardOptions = KeyboardOptions(capitalization = capitalization, autoCorrectEnabled = false, keyboardType = keyboard, imeAction = ime),
             visualTransformation = transformation,
             prefix = prefix,

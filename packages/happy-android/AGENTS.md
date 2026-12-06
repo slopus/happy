@@ -1579,27 +1579,37 @@ change its wire behaviour on Android alone.
   marks that way's pill "Last used" and the email step starts with the
   email; the next sign-in replaces both (no Forget: Steve).
   **The waitlist is per server, with no API of its own** (Kirill): signed
-  in, Happy Cloud shows Your servers at once (`GET /v1/me` only names the
-  email beside it). An account with no server gets, in Create your server
-  (first)'s place (`createFirstServer`, `CloudCreateRoute(first = true)`,
-  `CloudReserve`), the waitlist page (`CloudWaitlistScreen`, a
+  in, Happy Cloud goes straight to the screen that applies, never through
+  another (Kirill: no flashes): the welcome stays, the pressed way in
+  spinning, until the servers have been read once (`cloudPage`), then
+  Your servers (`GET /v1/me` only names the email beside it), or, for an
+  account with no server, the waitlist page in Happy Cloud's own place,
+  no push (`CloudReserve` in `CloudRoute`; `CloudWaitlistScreen`, a
   `CloudFrame`): the ticket stub, Kirill's note, the handle's field with
   its name check, his sign-off with X and Discord, and the address he will
   write to. Reserve and join waitlist is Create: `POST /v1/servers` with
-  the handle, then the server sign-in as Create's (`openCloudServer`). The
-  server is kept in `CloudWaitlistReservations`, so that sign-in
-  (`ServerSignInRoute`) goes on drawing the same page, spinning, and when
-  it lands `ServerSignInState.Restricted(..., Waitlisted)` the page's
-  joined state ("On the waitlist", "@name is reserved for you."), asked
-  again every 15 s (`PollWhileShown`, `ServerSignInFlow.recheck`) and
-  straight into onboarding (Create your profile) once the server lets them
-  in. Banned is `CloudAccessScreen`; a failed sign-in, `CloudConnectingScreen`.
+  the handle, then the server's sign-in started right there
+  (`CloudServers.reserve`, `startServerSignIn`), the page spinning until it
+  lands `ServerSignInState.Restricted(..., Waitlisted)`: the page's
+  joined state ("On the waitlist", "@name is reserved for you.", the
+  handle's field greyed, `CloudField`'s `locked`, neither tappable nor
+  focusable, nothing else moving), asked again every 15 s
+  (`PollWhileShown`, `ServerSignInFlow.recheck`) and into onboarding
+  (Create your profile, `ServerSignInRoute`) once the server lets them in.
+  **Back is never a dead end** (Kirill): Back on the waitlist page,
+  reserving or joined, and on any step its sign-in goes on to
+  (`CloudWaitlistReservations`: Create your profile, a failure, banned),
+  signs the account out and lands on the welcome with its ways in; and
+  every open of Happy Cloud from Start or Connect (`rememberCloudConnect`)
+  starts there, signed out, never on a sign-in kept from before. Banned is
+  `CloudAccessScreen`; a failed sign-in, `CloudConnectingScreen`.
   A create refused because the account already has a server while the
   waitlist is on is `409 {"code":"limit","error":...}`
   (`CloudException.Reason.Limit`, `CloudException.error`): the service's
   sentence in the page's toast; any other failure says the join didn't go
-  through. A server opened later from Your servers that is still
-  waitlisted is `CloudAccessScreen`. The page's words are
+  through. The reserved server stays in Your servers, and opening it while
+  it is still waitlisted is the same full-screen waitlist page, joined and
+  locked (its Back to the list). The page's words are
   `cloud_account_waitlist_*` (a server's own waitlist screen keeps
   `cloud_waitlist_*`). Let in, Happy Cloud skips the welcome and shows "Your servers"
   (`GET /v1/servers`; Steve's layout, drawn as iOS's `CloudServersViewController`
@@ -1629,9 +1639,8 @@ change its wire behaviour on Android alone.
   one scanner, the Add flow's (`ScanRoute`), so an invite opens over the
   list and a computer's or a server's code goes to its own flow; its ⋮'s
   Enter link manually takes a pasted link. An account with no
-  servers never sees the list empty (Steve): Create your server (first)
-  comes in its place (`createFirstServer`), so its back goes where the
-  sign-in began, and creating opens the sign-in over that.
+  servers never sees the list empty (Steve): the waitlist page comes in
+  its place (above), and its Back is the list's, the welcome, signed out.
   There is no join with a code: an invite is a private link, in exactly two
   forms: `https://WEB/join#<token>` (`HAPPY_CLOUD_WEB`, happybases.com: the
   link people are sent) and `happy://cloud/join#<token>` (the web join

@@ -167,6 +167,14 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
     state.server?.let { holder.cloud = HappyCloud.handle(it) }
     val cloud = holder.cloud
     state.server?.takeIf { it in CloudWaitlistReservations }?.let { holder.reserved = it }
+    val reserved = holder.reserved
+    // Back from the reserve's own sign-in is the page's Back: signed out, to the welcome and its ways in. From the list, to the list.
+    val back = {
+        if (reserved != null) graph.cloudAccount?.signOut()
+        nav.popBackStack()
+        Unit
+    }
+    androidx.activity.compose.BackHandler(enabled = reserved != null) { back() }
     if (cloud != null && state is ServerSignInState.NeedsName) {
         val unreadable = androidx.compose.ui.res.stringResource(R.string.settings_could_not_change_photo)
         val choosePhoto = rememberProfilePhotoPicker(
@@ -182,22 +190,24 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
             failed = state.failed,
             onChoosePhoto = choosePhoto,
             onSubmit = { flow?.submitName(it) },
-            onBack = { nav.popBackStack() },
+            onBack = back,
         )
         return
     }
-    // A server just reserved on the waitlist page: that page goes on, spinning, then joined while the server
-    // keeps its creator waiting, asked again as Happy Cloud's waitlist is; in, its onboarding. Banned is its own.
-    val reserved = holder.reserved
-    val banned = (state as? ServerSignInState.Restricted)?.access == com.slopus.happy.connection.ServerAccess.Banned
-    if (reserved != null && !banned && state !is ServerSignInState.Failed) {
-        val joined = state is ServerSignInState.Restricted
+    // A Happy Cloud server on its waitlist, just reserved or opened from Your servers: the waitlist page, full
+    // screen, its handle locked, asked again as Happy Cloud's waitlist is; in, its onboarding. Banned is its own.
+    // One just reserved that is still signing in goes on drawing that page, spinning.
+    val restricted = state as? ServerSignInState.Restricted
+    val waitlisted = cloud != null && restricted?.access == com.slopus.happy.connection.ServerAccess.Waitlisted
+    val banned = restricted?.access == com.slopus.happy.connection.ServerAccess.Banned
+    if (waitlisted || (reserved != null && !banned && state !is ServerSignInState.Failed)) {
+        val joined = restricted != null
         if (joined) PollWhileShown { flow?.recheck() }
         val label by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
         CloudWaitlistScreen(
             waitlist = if (joined) CloudWaitlist.Joined else CloudWaitlist.Pending,
             email = label?.email,
-            handle = HappyCloud.serverName(reserved).orEmpty(),
+            handle = HappyCloud.serverName(reserved ?: restricted?.server ?: "").orEmpty(),
             availability = com.slopus.happy.connection.CloudName.Available,
             checkFailed = false,
             onHandle = {},
@@ -206,12 +216,12 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
             onJoin = {},
             onCloseFailure = {},
             onOpen = { com.slopus.happy.ui.browser.openOutside(context, it) },
-            onBack = { nav.popBackStack() },
+            onBack = back,
         )
         return
     }
-    if (state is ServerSignInState.Restricted) {
-        CloudAccessScreen(state.access, onCheck = { flow?.recheck() }, onBack = { nav.popBackStack() })
+    if (restricted != null) {
+        CloudAccessScreen(restricted.access, onCheck = { flow?.recheck() }, onBack = back)
         return
     }
     if (cloud != null) {
@@ -229,7 +239,7 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
                     flow?.retry()
                 }
             },
-            onBack = { nav.popBackStack() },
+            onBack = back,
         )
         return
     }

@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -91,8 +92,9 @@ object CloudWaitlistSpec {
  * one line: "[picture] Kirill, Happy co-founder" with X and Discord
  * ([onOpen]). Reserve and join ([onJoin]) is held at the bottom over the
  * keyboard, enabled once the handle is free, spins while it joins, then
- * greys out done; the field then shows the handle reserved, read-only, and
- * nothing else changes. Under it, the address he will write to, in bold,
+ * greys out done; the field then shows the handle reserved, greyed and
+ * neither tappable nor focusable ([CloudField]'s locked), and nothing else
+ * moves. Under it, the address he will write to, in bold,
  * where it is known. A join that didn't go through says so over the top
  * ([failed]): the service's own sentence where it gave one ([message]).
  */
@@ -130,6 +132,12 @@ internal fun CloudWaitlistScreen(
     var help by remember { mutableStateOf(false) }
     if (help) GetHelpAlert(onDismiss = { help = false })
     val ready = !joined && !joining && availability == CloudName.Available && CloudNames.valid(handle)
+    // The field lets go of the keyboard before it is disabled for the join, so nothing holds focus once it is locked.
+    val focus = LocalFocusManager.current
+    val join = {
+        focus.clearFocus()
+        onJoin()
+    }
     CloudFrame(
         title = stringResource(R.string.cloud_account_waitlist_title),
         body = stringResource(R.string.cloud_account_waitlist_body),
@@ -144,7 +152,7 @@ internal fun CloudWaitlistScreen(
         endWithKeyboard = true,
         primary = CloudAction(
             stringResource(if (joined) R.string.cloud_account_waitlist_joined else R.string.cloud_account_waitlist_join),
-            onJoin,
+            join,
             enabled = ready,
             loading = joining,
         ),
@@ -164,11 +172,13 @@ internal fun CloudWaitlistScreen(
             stringResource(R.string.cloud_name_placeholder),
             CloudWaitlistTags.HANDLE,
             enabled = !joined && !joining,
+            // Reserved: greyed and out of reach for good, where it was.
+            locked = joined,
             keyboard = KeyboardType.Uri,
             ime = ImeAction.Done,
             // Desktop's: a fixed @, the cursor after it.
             prefix = "@",
-            onIme = { if (ready) onJoin() },
+            onIme = { if (ready) join() },
             // With the keyboard up the field comes into view with its status under it, clear of the edge's fade.
             statusBelow = CloudWaitlistSpec.statusRoom,
         )

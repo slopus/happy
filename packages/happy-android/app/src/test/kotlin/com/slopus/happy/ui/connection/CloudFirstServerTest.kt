@@ -14,9 +14,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * An account with no server (Steve): Create your server in Your servers'
- * place, never an empty list, so back from it goes where the sign-in
- * began, and what it opens next stands over that.
+ * An account with no server reserves its first on the waitlist page, drawn
+ * in Happy Cloud's own place (no push between the sign-in and it), so its
+ * Back is Happy Cloud's: signed out, to the welcome. What it opens next
+ * stands over Happy Cloud.
  */
 @RunWith(AndroidJUnit4::class)
 class CloudFirstServerTest {
@@ -43,43 +44,31 @@ class CloudFirstServerTest {
     private fun stack() = nav.currentBackStack.value.mapNotNull { it.destination.route?.substringAfterLast('.')?.substringBefore('?') }
 
     @Test
-    fun backFromTheFirstServersCreateGoesWhereTheSignInBegan() {
+    fun theFirstServersSignInStandsOverHappyCloud() {
         app()
-        rule.runOnIdle { nav.createFirstServer() }
-        rule.waitForIdle()
-        assertEquals(listOf("HomeRoute", "CloudCreateRoute"), stack())
-        // The list's page, drawn on as it leaves, asks again: nothing more opens.
-        rule.runOnIdle { nav.createFirstServer() }
-        rule.waitForIdle()
-        assertEquals(listOf("HomeRoute", "CloudCreateRoute"), stack())
-        rule.runOnIdle { nav.popBackStack() }
-        rule.waitForIdle()
-        assertEquals(listOf("HomeRoute"), stack())
-    }
-
-    @Test
-    fun theFirstServerSignsInOverWhereTheSignInBegan() {
-        app()
-        rule.runOnIdle { nav.createFirstServer() }
         rule.runOnIdle { nav.openServerSignIn() }
         rule.waitForIdle()
-        assertEquals(listOf("HomeRoute", "ServerSignInRoute"), stack())
+        assertEquals(listOf("HomeRoute", "CloudRoute", "ServerSignInRoute"), stack())
+        // Back from it is Happy Cloud's own screen, the welcome once signed out: never past it.
+        rule.runOnIdle { nav.popBackStack() }
+        rule.waitForIdle()
+        assertEquals(listOf("HomeRoute", "CloudRoute"), stack())
     }
 
     @Test
     fun overTheListItsSignInStaysOverTheList() {
         app()
-        rule.runOnIdle { nav.navigate(CloudCreateRoute()) }
+        rule.runOnIdle { nav.navigate(CloudCreateRoute) }
         rule.runOnIdle { nav.openServerSignIn() }
         rule.waitForIdle()
         assertEquals(listOf("HomeRoute", "CloudRoute", "ServerSignInRoute"), stack())
     }
 
-    /** The session over while creating the first server: Happy Cloud's welcome in Create's place. */
+    /** The session over while creating: back to Happy Cloud, whose welcome signs in again. */
     @Test
-    fun aSessionOverWhileCreatingTheFirstGoesBackToHappyCloud() {
+    fun aSessionOverWhileCreatingGoesBackToHappyCloud() {
         app()
-        rule.runOnIdle { nav.createFirstServer() }
+        rule.runOnIdle { nav.navigate(CloudCreateRoute) }
         rule.runOnIdle { nav.backToCloud() }
         rule.waitForIdle()
         assertEquals(listOf("HomeRoute", "CloudRoute"), stack())
