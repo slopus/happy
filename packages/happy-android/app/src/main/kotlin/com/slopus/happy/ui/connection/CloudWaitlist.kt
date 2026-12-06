@@ -113,6 +113,8 @@ internal fun CloudWaitlistScreen(
     onBack: () -> Unit,
     /** What the service said of a join it refused, shown in [failed]'s place of words. */
     message: String? = null,
+    /** [handle] is still being typed: nothing is said of it until the person pauses. */
+    typing: Boolean = false,
 ) {
     // Kept on one line: no break at its @ or dots.
     val address = email?.takeIf { it.isNotBlank() }?.replace(".", "\u2060.\u2060")?.replace("@", "\u2060@\u2060")
@@ -172,7 +174,7 @@ internal fun CloudWaitlistScreen(
             // With the keyboard up the field comes into view with its status under it, clear of the edge's fade.
             statusBelow = CloudWaitlistSpec.statusRoom,
         )
-        HandleStatus(handle, availability, checkFailed, joined)
+        HandleStatus(handle, availability, checkFailed, joined, typing)
     }
 }
 
@@ -185,7 +187,7 @@ private fun Ticket() {
 
 /** What the name check says of [handle], in its kept room: a hint while empty; reserved once joined. */
 @Composable
-private fun HandleStatus(handle: String, availability: CloudName?, checkFailed: Boolean, joined: Boolean) {
+private fun HandleStatus(handle: String, availability: CloudName?, checkFailed: Boolean, joined: Boolean, typing: Boolean) {
     val colors = HappyTheme.colors
     val dark = colors.dark
     // Quiet, on the gradient's own palette: no bright green or red (Kirill).
@@ -196,6 +198,7 @@ private fun HandleStatus(handle: String, availability: CloudName?, checkFailed: 
         joined -> stringResource(R.string.cloud_account_waitlist_handle_reserved, at) to good
         // Nothing yet: its room kept, nothing said.
         handle.isEmpty() -> "" to null
+        typing && !CloudNames.valid(handle) -> "" to null
         !CloudNames.valid(handle) -> stringResource(R.string.cloud_account_waitlist_handle_rules) to bad
         checkFailed -> stringResource(R.string.cloud_account_waitlist_handle_check_failed, at) to bad
         availability == null -> stringResource(R.string.cloud_account_waitlist_handle_checking, at) to null

@@ -1492,6 +1492,8 @@ fun CloudCreateScreen(
     onChoosePicture: () -> Unit = {},
     /** The service's own sentence for [failure], said in its place (a second server while Happy Cloud has a waitlist). */
     failureMessage: String? = null,
+    /** [name] is still being typed: nothing is said of it until the person pauses. */
+    typing: Boolean = false,
 ) {
     val colors = HappyTheme.colors
     CloudFrame(
@@ -1515,6 +1517,7 @@ fun CloudCreateScreen(
         val (note, color) = when {
             failure != null && failure != CloudException.Reason.Taken -> (failureMessage ?: stringResource(cloudFailureText(failure))) to colors.textDestructive
             name.isEmpty() -> null to null
+            typing && !CloudNames.valid(name) -> null to null
             !CloudNames.valid(name) -> stringResource(R.string.cloud_name_rules) to colors.textDestructive
             availability == null -> stringResource(R.string.cloud_name_checking) to null
             availability == CloudName.Available -> stringResource(R.string.cloud_name_available, handle) to colors.success

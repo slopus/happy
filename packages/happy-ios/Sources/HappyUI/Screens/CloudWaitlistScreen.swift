@@ -25,6 +25,8 @@ import UIKit
 /// with the keyboard up it scrolls up with the words. Back signs out.
 final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDelegate {
     private enum Check: Equatable {
+        /// Still being typed: nothing is said until the person pauses.
+        case typing
         case checking
         case answered(CloudAccount.Availability)
         /// The check couldn't be asked (offline).
@@ -138,15 +140,21 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         checking?.cancel()
         warn(nil)
         let name = handle
-        guard !name.isEmpty, Self.isValid(name) else {
+        guard !name.isEmpty else {
             check = nil
             return say()
         }
-        check = .checking
+        let valid = Self.isValid(name)
+        check = valid ? .checking : .typing
         say()
         checking = Task { [weak self, account, availability] in
-            try? await Task.sleep(for: .milliseconds(300))
+            try? await Task.sleep(for: CloudScreens.nameCheckDelay)
             guard !Task.isCancelled else { return }
+            guard valid else {
+                self?.check = nil
+                self?.say()
+                return
+            }
             let answer: Result<CloudAccount.Availability, any Error>
             do {
                 if let availability { answer = .success(try await availability(name)) } else { answer = .success(try await account.availability(name)) }
@@ -175,7 +183,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         let (text, color): (String, ColorToken) = switch (joined, check) {
         case (true, _): (Strings.CloudWaitlist.reserved(at), Palette.cloudWaitlistGood)
         // Nothing yet: its room kept, nothing said.
-        case _ where name.isEmpty: ("", Palette.startTextSecondary)
+        case _ where name.isEmpty, (_, .typing?): ("", Palette.startTextSecondary)
         case _ where !Self.isValid(name): (Strings.CloudWaitlist.rules, Palette.cloudWaitlistBad)
         case (_, .failed?): (Strings.CloudWaitlist.checkFailed(at), Palette.cloudWaitlistBad)
         case (_, .answered(.available)?): (Strings.CloudWaitlist.available(at), Palette.cloudWaitlistGood)

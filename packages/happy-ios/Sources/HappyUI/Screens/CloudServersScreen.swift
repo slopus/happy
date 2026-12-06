@@ -421,6 +421,10 @@ enum CloudScreens {
         var signedIn: ServerSignInFlow.SignedIn?
     }
 
+    /// How long typing pauses before a server name is judged: its rules and
+    /// whether it is free are said only once the person stops, as desktop's.
+    nonisolated static let nameCheckDelay: Duration = .milliseconds(800)
+
     /// Why a join failed, in words.
     /// How long a server's sign-in may go on before it is said to have
     /// failed: desktop's invite accept's. Never a wait without end.
@@ -2050,11 +2054,15 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
         say("")
         let name = name
         guard !name.isEmpty else { return }
-        guard HappyCloud.isValidName(name) else { return say(Strings.CloudConnect.invalidName, problem: true) }
-        say(Strings.CloudConnect.checking)
+        let valid = HappyCloud.isValidName(name)
+        if valid { say(Strings.CloudConnect.checking) }
         checking = Task { [weak self, account] in
-            try? await Task.sleep(for: .milliseconds(300))
+            try? await Task.sleep(for: CloudScreens.nameCheckDelay)
             guard !Task.isCancelled else { return }
+            guard valid else {
+                self?.say(Strings.CloudConnect.invalidName, problem: true)
+                return
+            }
             let answer: Result<CloudAccount.Availability, any Error>
             do { answer = .success(try await account.availability(name)) } catch { answer = .failure(error) }
             guard !Task.isCancelled, let self, self.name == name else { return }

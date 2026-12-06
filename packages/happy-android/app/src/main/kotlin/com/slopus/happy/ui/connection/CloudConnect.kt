@@ -430,11 +430,14 @@ private fun CloudCreate(graph: AppGraph, account: CloudAccount, nav: NavHostCont
     val choose = rememberProfilePhotoPicker(onPicked = { picked = it }, onFailed = {})
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // The name last judged: until typing pauses on it, neither its rules nor the check are said.
+    var judged by remember { mutableStateOf("") }
     LaunchedEffect(name) {
         availability = null
+        // Judged once the person pauses typing, not per keystroke.
+        delay(CloudNames.CHECK_DELAY_MS)
+        judged = name
         if (!CloudNames.valid(name)) return@LaunchedEffect
-        // Asked once the person pauses typing, not per keystroke.
-        delay(300)
         availability = try {
             account.availability(name)
         } catch (e: CloudException) {
@@ -445,6 +448,7 @@ private fun CloudCreate(graph: AppGraph, account: CloudAccount, nav: NavHostCont
     CloudCreateScreen(
         name = name,
         availability = availability,
+        typing = name != judged,
         busy = busy,
         failure = failure,
         onName = { typed -> name = CloudNames.typed(typed); failure = null },
@@ -500,12 +504,15 @@ private fun CloudReserve(graph: AppGraph, account: CloudAccount, nav: NavHostCon
     val seed = rememberSaveable { java.util.UUID.randomUUID().toString() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // The name last judged: until typing pauses on it, neither its rules nor the check are said.
+    var judged by remember { mutableStateOf("") }
     LaunchedEffect(handle) {
         availability = null
         checkFailed = false
+        // Judged once the person pauses typing, not per keystroke.
+        delay(CloudNames.CHECK_DELAY_MS)
+        judged = handle
         if (!CloudNames.valid(handle)) return@LaunchedEffect
-        // Asked once the person pauses typing, not per keystroke.
-        delay(300)
         availability = try {
             account.availability(handle)
         } catch (e: CloudException) {
@@ -518,6 +525,7 @@ private fun CloudReserve(graph: AppGraph, account: CloudAccount, nav: NavHostCon
         email = label?.email,
         handle = handle,
         availability = availability,
+        typing = handle != judged,
         checkFailed = checkFailed,
         onHandle = { typed -> handle = CloudNames.typed(typed); failed = false },
         joining = busy,
@@ -906,6 +914,9 @@ internal object CloudNames {
 
     /** 3 to 32 of them, not starting or ending with a dash: the accounts service's rule. */
     fun valid(name: String): Boolean = rule.matches(name)
+
+    /** How long typing pauses before a name is judged: its rules and whether it is free, as desktop's. */
+    const val CHECK_DELAY_MS = 800L
 }
 
 /**
