@@ -1680,6 +1680,13 @@ final class CloudServersViewController: CloudStageViewController {
     /// here (a preview's).
     private var joining: Set<String> = []
     fileprivate var joined: [String: String] = [:]
+    /// The servers on their waitlist, by id, as each answered
+    /// (`CloudAccount.admission`): "On the waitlist" under the name, and a
+    /// tap opens the waitlist page, not the server (Kirill).
+    private(set) var waitlisted: Set<String> = []
+    /// How a server is asked whether it lets the account in: the account's;
+    /// a preview's or a test's own.
+    var admission: ((CloudServer) async throws -> CloudServer.Access)?
     /// The cloud sign-in flow, intercepted only in tests.
     var makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }
     private var failedToLoad = false
@@ -1739,6 +1746,7 @@ final class CloudServersViewController: CloudStageViewController {
         guard joining.isEmpty else { return }
         if preloaded {
             preloaded = false
+            askAccess()
             return rebuild()
         }
         Task { await reload() }
@@ -1791,6 +1799,7 @@ final class CloudServersViewController: CloudStageViewController {
                 return CloudScreens.replace(from: self, with: CloudScreens.servers(context: context, account: account, listed: list))
             }
             servers = list
+            askAccess()
             if let arriving { warn(arriving); self.arriving = nil }
         } catch CloudAccountError.signInRequired {
             CloudScreens.signedOut(context: context, from: self)
@@ -1822,11 +1831,14 @@ final class CloudServersViewController: CloudStageViewController {
             let here = connection(for: server) != nil
             let row = rows[server.id] ?? CloudServerRow()
             row.title.string = server.title
-            row.subtitle.string = HappyCloud.handle(server.name)
+            // On its waitlist: said quietly, and smaller, in the handle's place (Kirill).
+            let waiting = waitlisted.contains(server.id)
+            row.subtitle.style = waiting ? Self.waitlistedStyle : Self.handleStyle
+            row.subtitle.string = waiting ? Strings.CloudWaitlist.joined : HappyCloud.handle(server.name)
             row.picture.image = picture(server)
             // Its id says whether it is here already; a tap opens it either way.
             row.accessibilityIdentifier = here ? "cloud-open-\(server.name)" : "cloud-server-\(server.name)"
-            row.accessibilityLabel = "\(server.title), \(HappyCloud.handle(server.name))"
+            row.accessibilityLabel = "\(server.title), \(waiting ? Strings.CloudWaitlist.joined : HappyCloud.handle(server.name))"
             row.onTap = { [weak self] in self?.open(server) }
             if row.superview == nil { content.addSubview(row) }
             rows[server.id] = row
@@ -1834,6 +1846,28 @@ final class CloudServersViewController: CloudStageViewController {
         }
         order = inApp + joinable
         update()
+    }
+
+    static let handleStyle = TextStyle(.regular, size: 15, lineHeight: 20, maxScale: CloudStageLayout.Metrics.pillTextMaxScale)
+    static let waitlistedStyle = TextStyle(.regular, size: 13, lineHeight: 20, maxScale: CloudStageLayout.Metrics.pillTextMaxScale)
+
+    /// Asks each listed server whether it lets the account in, all at
+    /// once; one on its waitlist says so in its row. One not answered says
+    /// nothing new.
+    private func askAccess() {
+        for server in servers ?? [] where server.origin != nil {
+            Task { [weak self, account, admission] in
+                let access: CloudServer.Access
+                do {
+                    if let admission { access = try await admission(server) } else { access = try await account.admission(to: server).access }
+                } catch { return }
+                guard let self else { return }
+                let waiting = access == .waitlisted
+                guard waiting != waitlisted.contains(server.id) else { return }
+                if waiting { waitlisted.insert(server.id) } else { waitlisted.remove(server.id) }
+                rebuild()
+            }
+        }
     }
 
     /// Each row, the one opening spinning and the others off; Back held
@@ -1860,8 +1894,15 @@ final class CloudServersViewController: CloudStageViewController {
     /// A row's tap: one joined here opens as it was joined; any other, joined if
     /// it must be, a new sign-in to the server as this account, its
     /// access asked, then into it (`CloudScreens.join`).
+    /// One on its waitlist opens the waitlist page instead, full screen and
+    /// locked, closing back to this list (Kirill).
     private func open(_ server: CloudServer) {
         guard joining.isEmpty else { return }
+        if waitlisted.contains(server.id) {
+            warn(nil)
+            return CloudServerAccessViewController.replace(self, context: context, account: account,
+                                                           unavailable: .init(access: .waitlisted, server: server))
+        }
         guard let id = joinedHere(server) else { return run(server) }
         joining.insert(server.id)
         warn(nil)
@@ -2623,10 +2664,65 @@ public enum CloudScreensPreview {
             }
         case "startInstall":
             navigation.setViewControllers([StartViewController(context: context, way: .computer), InstallDesktopViewController(context: context)], animated: false)
+        // Kirill's flow, played by itself for a recording, each step held 4 s:
+        // the welcome; signed in with no server, the waitlist; Back, the
+        // welcome; signed in again and a handle reserved, locked; Your
+        // servers with it "On the waitlist"; tapped, its page; ✕, the list.
+        case "waitlistFlow":
+            navigation.setViewControllers([StartViewController(context: context), welcome], animated: false)
+            Task { await waitlistFlow(context: context, navigation: navigation, welcome: welcome) }
         default: break
         }
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
         return navigation
+    }
+
+    /// The API as the flow needs it: no server yet, and who is signed in.
+    private struct NoServers: HTTPTransport {
+        func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+            let body = switch request.url.path {
+            case "/v1/servers": #"{"servers":[]}"#
+            case "/v1/me": #"{"email":"alex@example.com"}"#
+            default: "{}"
+            }
+            return HTTPResponse(status: 200, body: Data(body.utf8))
+        }
+    }
+
+    @MainActor
+    private static func waitlistFlow(context: AppContext, navigation: UINavigationController, welcome: CloudWelcomeViewController) async {
+        let hold = { try? await Task.sleep(for: .seconds(4)) }
+        let acme = CloudServer(id: "preview", name: "acme", url: "https://acme.happy-clusters.com/", role: .owner, displayName: "Acme")
+        func signIn(from welcome: CloudWelcomeViewController) async -> CloudWaitlistViewController? {
+            await welcome.signIn(with: .github) { CloudAccount.preview(token: "account", http: NoServers()) }
+            for _ in 0..<40 where !(navigation.topViewController is CloudWaitlistViewController) { try? await Task.sleep(for: .milliseconds(100)) }
+            return navigation.topViewController as? CloudWaitlistViewController
+        }
+        await hold()
+        _ = await signIn(from: welcome)
+        await hold()
+        navigation.popViewController(animated: true)
+        await hold()
+        guard let page = await signIn(from: welcome) else { return }
+        page.availability = { _ in .available }
+        page.create = { _ in try await Task.sleep(for: .milliseconds(600)); return acme }
+        page.admission = { _ in .waitlisted }
+        page.field.text.text = "acme"
+        page.edited()
+        await hold()
+        page.primary.tapped()
+        await hold()
+        let account = CloudAccount.preview(token: "account", http: NoServers())
+        CloudScreens.account = account
+        let list = CloudServersViewController(context: context, account: account, load: { [acme] })
+        list.admission = { _ in .waitlisted }
+        navigation.setViewControllers([StartViewController(context: context), CloudWelcomeViewController(context: context), list], animated: true)
+        await hold()
+        CloudServerAccessViewController.replace(list, context: context, account: account, unavailable: .init(access: .waitlisted, server: acme))
+        for _ in 0..<40 where !(navigation.topViewController is CloudWaitlistViewController) { try? await Task.sleep(for: .milliseconds(100)) }
+        (navigation.topViewController as? CloudWaitlistViewController)?.admission = { _ in .waitlisted }
+        await hold()
+        navigation.popViewController(animated: true)
     }
 }
 #endif

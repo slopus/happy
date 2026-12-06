@@ -50,6 +50,10 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private var polling: Task<Void, Never>?
     private var asking = false
 
+    /// Opened from Your servers, reserved already: a ✕ in Back's place that
+    /// closes it back to the list (Kirill). Set before the view loads.
+    var closesToList = false
+
     /// The harness's stand-ins for the API: the name check, the reserve,
     /// and the server's answer once reserved.
     var availability: ((String) async throws -> CloudAccount.Availability)?
@@ -79,6 +83,15 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         super.viewDidLoad()
         view.accessibilityIdentifier = "cloud-waitlist"
         navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-waitlist-more")
+        if closesToList {
+            let close = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { [weak self] _ in
+                self?.navigationController?.popViewController(animated: true)
+            })
+            close.accessibilityLabel = Strings.Camera.close
+            close.accessibilityIdentifier = "cloud-waitlist-close"
+            navigationItem.hidesBackButton = true
+            navigationItem.leftBarButtonItem = close
+        }
         // A note from him, read as prose: left-aligned.
         titleLabel.alignment = .natural
         bodyLabel.alignment = .natural

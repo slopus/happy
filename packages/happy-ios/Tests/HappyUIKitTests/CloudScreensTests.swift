@@ -785,6 +785,8 @@ final class CloudScreensTests: XCTestCase {
         let target = CloudServer(id: "acme", name: "acme", url: "", role: .member)
         let screen = CloudServersViewController(context: context(), account: account, load: { Array(servers.prefix(5)) + [target] + Array(servers.dropFirst(5)) })
         screen.makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in daemon }) }
+        // The list asks each row its access on its own; only the tap's requests are counted here.
+        screen.admission = { _ in .active }
         let navigation = UINavigationController(rootViewController: screen)
         show(navigation)
         await settle { Self.find("cloud-server-acme", in: screen.view) != nil }
@@ -826,6 +828,47 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(calls, 1, "a repeated tap while pending sent a second request")
         let others = await http.requests.filter { $0.url.path == "/v1/servers/s1/token" }.count
         XCTAssertEqual(others, 0, "another row opened while one was opening")
+    }
+
+    /// A server on its waitlist says "On the waitlist" in its handle's
+    /// place, smaller; tapped, it opens the full-screen waitlist page,
+    /// locked, with a ✕ in Back's place that closes back to the list
+    /// (Kirill). One let in later shows its handle again.
+    func testAWaitlistedServerSaysSoInTheListAndClosesBackToIt() async throws {
+        let acme = CloudServer(id: "acme", name: "acme", url: HappyCloud.server(named: "acme") + "/", role: .owner)
+        let other = CloudServer(id: "s1", name: "other", url: HappyCloud.server(named: "other") + "/", role: .member)
+        var access: [String: CloudServer.Access] = ["acme": .waitlisted, "s1": .active]
+        let list = CloudServersViewController(context: context(), account: CloudAccount.preview(token: "account", http: CloudHTTP()), load: { [acme, other] })
+        list.admission = { access[$0.id] ?? .active }
+        let navigation = UINavigationController(rootViewController: UIViewController())
+        navigation.pushViewController(list, animated: false)
+        show(navigation)
+        await settle { list.waitlisted == ["acme"] }
+        XCTAssertEqual(list.waitlisted, ["acme"])
+        let row = try XCTUnwrap(Self.find("cloud-server-acme", in: list.view) as? CloudServerRow)
+        XCTAssertEqual(row.subtitle.string, Strings.CloudWaitlist.joined)
+        XCTAssertEqual(row.subtitle.style, CloudServersViewController.waitlistedStyle)
+        let open = try XCTUnwrap(Self.find("cloud-server-other", in: list.view) as? CloudServerRow)
+        XCTAssertEqual(open.subtitle.string, HappyCloud.handle("other"))
+
+        row.tapped()
+        await settle { navigation.topViewController is CloudWaitlistViewController && navigation.transitionCoordinator == nil }
+        let page = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController, "\(navigation.viewControllers)")
+        page.admission = { _ in .waitlisted }
+        XCTAssertEqual(page.reserved?.name, "acme")
+        XCTAssertTrue(page.field.isLocked)
+        XCTAssertTrue(page.navigationItem.hidesBackButton)
+        let close = try XCTUnwrap(page.navigationItem.leftBarButtonItem)
+        XCTAssertEqual(close.accessibilityIdentifier, "cloud-waitlist-close")
+        XCTAssertEqual(navigation.viewControllers.count, 3, "\(navigation.viewControllers)")
+        XCTAssertTrue(navigation.viewControllers.contains(list), "the ✕ has no list to close to")
+
+        // Let in meanwhile: back on the list, its handle again.
+        access["acme"] = .active
+        navigation.popViewController(animated: false)
+        XCTAssertTrue(navigation.topViewController === list)
+        await settle { list.waitlisted.isEmpty }
+        XCTAssertEqual(row.subtitle.string, HappyCloud.handle("acme"), "let in, yet still on the waitlist")
     }
 
     /// A tap on a server that wants a profile asks it, then opens the

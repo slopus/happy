@@ -61,6 +61,7 @@ final class CloudServerAccessViewController: CloudStageViewController {
             let list = step.navigationController?.viewControllers.last { $0 is CloudServersViewController }
             let waitlist = CloudWaitlistViewController(context: context, account: account, email: nil, reserved: server)
             waitlist.signsOutOnBack = list == nil
+            waitlist.closesToList = list != nil
             return CloudScreens.replace(from: step, with: waitlist, keeping: list)
         }
         let screen = CloudServerAccessViewController(context: context, access: unavailable.access, check: {
