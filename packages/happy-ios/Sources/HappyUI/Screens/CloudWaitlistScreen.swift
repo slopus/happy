@@ -51,7 +51,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private let discordButton = CloudWaitlistLogo.button(.discord, label: Strings.CloudWaitlist.discordLabel)
     let field = CloudField(prefix: "@", placeholder: Strings.CloudConnect.namePlaceholder)
     private let status = StyledLabel(style: TextStyles.cloudWaitlistStatus, color: Palette.startTextSecondary, lines: 1, alignment: .center)
-    /// At the field's end once joined: the handle secured.
+    /// At the field’s end once joined: the handle secured, in green.
     private let secured = UIImageView(image: UIImage(systemName: "checkmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22)))
     private var check: Check?
     private var checking: Task<Void, Never>?
@@ -110,7 +110,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         field.text.addTarget(self, action: #selector(edited), for: .editingChanged)
         secured.frame = CGRect(x: 0, y: 0, width: Self.securedSide, height: Self.securedSide)
         secured.contentMode = .center
-        secured.tintColor = UIColor(Palette.cloudWaitlistGood)
+        secured.tintColor = UIColor(Palette.success)
         secured.accessibilityIdentifier = "cloud-waitlist-secured"
         field.text.rightView = secured
         status.accessibilityIdentifier = "cloud-waitlist-status"
