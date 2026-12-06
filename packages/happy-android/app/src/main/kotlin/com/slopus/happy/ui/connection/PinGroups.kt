@@ -287,6 +287,8 @@ class PinControls internal constructor(
     pins: TaskPins,
     private val change: (PinChange) -> Unit,
     private val words: PinWords,
+    /** Archives a draft task; null offers no Discard draft. */
+    private val discard: ((taskId: String) -> Unit)? = null,
 ) {
     /** The feed's, set as home composes; read by the menus when they open and by [Dialogs] after it. */
     var pins: TaskPins = pins
@@ -304,7 +306,10 @@ class PinControls internal constructor(
     fun taskActions(row: AgentFeedRow.Conversation): List<HoldAction> {
         val taskId = row.taskId ?: return emptyList()
         if (row.kind != ConversationKind.Task || row.depth != 0) return emptyList()
-        val group = row.pinGroupId?.let(pins::group) ?: return listOf(HoldAction(words.pin, Ionicon.PinOutline) { dialog = PinDialog.Pick(taskId, null) })
+        // A draft's last action throws it away (archives it), as any other task's archive would.
+        val discarding = discard?.takeIf { row.draft }?.let { HoldAction(words.discardDraft, Ionicon.TrashOutline, destructive = true) { it(taskId) } }
+        val group = row.pinGroupId?.let(pins::group)
+            ?: return listOfNotNull(HoldAction(words.pin, Ionicon.PinOutline) { dialog = PinDialog.Pick(taskId, null) }, discarding)
         val tasks = group.tasks.map { it.taskId }
         val at = tasks.indexOf(taskId)
         return buildList {
@@ -312,6 +317,7 @@ class PinControls internal constructor(
             if (at in 0 until tasks.lastIndex) add(HoldAction(words.moveDown, Ionicon.ArrowDown) { pinAt(taskId, group.id, tasks[at + 1]) })
             add(HoldAction(words.moveToGroup, Ionicon.MoveOutline) { dialog = PinDialog.Pick(taskId, group.id) })
             add(HoldAction(words.unpin, Ionicon.Pin) { change(PinChange.Unpin(taskId, PinChange.newGroupId())) })
+            discarding?.let(::add)
         }
     }
 
@@ -423,6 +429,7 @@ internal data class PinWords(
     val edit: String,
     val removeImage: String,
     val delete: String,
+    val discardDraft: String,
 )
 
 /**
@@ -431,7 +438,7 @@ internal data class PinWords(
  * no Pin.
  */
 @Composable
-fun rememberPinControls(feed: AgentFeed, change: ((PinChange) -> Unit)?): PinControls? {
+fun rememberPinControls(feed: AgentFeed, change: ((PinChange) -> Unit)?, discard: ((taskId: String) -> Unit)? = null): PinControls? {
     val pins = feed.pins ?: return null
     change ?: return null
     val words = PinWords(
@@ -443,9 +450,11 @@ fun rememberPinControls(feed: AgentFeed, change: ((PinChange) -> Unit)?): PinCon
         edit = stringResource(R.string.pins_edit_group),
         removeImage = stringResource(R.string.pins_remove_image),
         delete = stringResource(R.string.pins_delete_group),
+        discardDraft = stringResource(R.string.pins_discard_draft),
     )
     val changed by rememberUpdatedState(change)
-    val controls = remember(words) { PinControls(pins, { changed(it) }, words) }
+    val discarded by rememberUpdatedState(discard)
+    val controls = remember(words, discard != null) { PinControls(pins, { changed(it) }, words, discard?.let { { taskId: String -> discarded?.invoke(taskId) } }) }
     controls.pins = pins
     return controls
 }

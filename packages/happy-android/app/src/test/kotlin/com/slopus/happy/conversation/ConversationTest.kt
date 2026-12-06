@@ -195,6 +195,7 @@ class ConversationTest {
         makesBots: Boolean = true,
         partials: Boolean = false,
         clock: (() -> Long)? = null,
+        draftTask: Boolean = false,
         created: (JsonObject) -> Unit = {},
     ) = Conversation(
         api = ConversationApi(null, agent.request, fileRequest = agent.fileRequest),
@@ -205,6 +206,7 @@ class ConversationTest {
         newTask = newTask,
         initialChoice = choice,
         makesBots = makesBots,
+        draftTask = draftTask,
         onTaskCreated = created,
         lane = StandardTestDispatcher(testScheduler),
         io = StandardTestDispatcher(testScheduler),
@@ -848,6 +850,45 @@ class ConversationTest {
         assertTrue(chat.state.value.created)
         assertEquals("t1", made!!["task"]!!.jsonObject["id"].toString().trim('"'))
         assertEquals(listOf("Second", "First"), chat.state.value.rows.map { (it as ConversationRow.User).text })
+    }
+
+    @Test fun `a draft task is made as the chat opens, keeps its composer text with its agent and is sent to in place`() = runTest {
+        val agent = FakeAgent()
+        agent.bootstrap = """{"agent":{"id":"a9","workspaceId":"w1","status":"idle"},"draft":{"value":null,"updatedAt":null},"pending":[]}"""
+        var made: JsonObject? = null
+        val chat = conversation(agent, NewTask("t1", "w1", "a9", "m1"), draftTask = true, created = { made = it })
+        advanceUntilIdle()
+        // Made at once, private and unstarted, under this chat's own ids: nothing waits for a send.
+        assertEquals(1, agent.requests.count { it.second == "/v0/tasks" })
+        val body = agent.requests.first { it.second == "/v0/tasks" }.third!!
+        assertEquals("true", body["draft"].toString())
+        assertEquals("\"t1\"", body["id"].toString())
+        assertEquals("\"a9\"", body["agentId"].toString())
+        assertTrue(chat.state.value.created)
+        assertNull(chat.state.value.newWork)
+        assertEquals("t1", made!!["task"]!!.jsonObject["id"].toString().trim('"'))
+        // Its composer text is the agent's draft.
+        chat.setDraft("typed")
+        advanceUntilIdle()
+        assertTrue("/v0/agents/a9/draft" in agent.paths("PUT"))
+        // The first message goes to the same agent; the task is not asked for again.
+        assertTrue(chat.send("First"))
+        advanceUntilIdle()
+        assertEquals(1, agent.requests.count { it.second == "/v0/tasks" })
+        assertEquals(listOf("/v0/agents/a9/send"), agent.paths("POST").filter { it.endsWith("/send") })
+    }
+
+    @Test fun `a draft not made offline is asked for again on resync under the same ids`() = runTest {
+        val agent = FakeAgent()
+        agent.refuseCreate = 503
+        val chat = conversation(agent, NewTask("t1", "w1", "a9", "m1"), draftTask = true)
+        advanceUntilIdle()
+        assertFalse(chat.state.value.created)
+        agent.refuseCreate = null
+        signals.emit(ConversationSignal.Resync)
+        advanceUntilIdle()
+        assertTrue(chat.state.value.created)
+        assertEquals(setOf("t1"), agent.requests.filter { it.second == "/v0/tasks" }.map { it.third!!["id"].toString().trim('"') }.toSet())
     }
 
     @Test fun `a new chat opens on the person's last start and records its own once its first message is in`() = runTest {
