@@ -103,8 +103,9 @@ export async function claudeLocal(opts: {
 
     // 1. Check for --session-id <uuid> (explicit new session with specific ID)
     const sessionIdFlag = extractFlag(['--session-id'], true);
-    if (sessionIdFlag.found && sessionIdFlag.value) {
-        startFrom = null; // Force new session mode, will use this ID below
+    // The flag only names a new session: a respawn after a mode switch or a failed exit keeps the
+    // original claudeArgs, so a session that is already known must still be resumed
+    if (sessionIdFlag.found && sessionIdFlag.value && !startFrom) {
         logger.debug(`[ClaudeLocal] Using explicit --session-id: ${sessionIdFlag.value}`);
     }
 

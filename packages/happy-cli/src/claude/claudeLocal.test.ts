@@ -366,20 +366,23 @@ describe('claudeLocal --continue handling', () => {
         expect(spawnArgs[spawnArgs.indexOf('--session-id') + 1]).toBe(sessionId);
     });
 
-    it('should resume instead of reusing --session-id when a session is already known', async () => {
-        const resumeId = 'aaaaaaaa-2222-4333-8444-555555555555';
+    it.each([
+        ['hook mode', '/tmp/hook-settings.json'],
+        ['offline mode', undefined],
+    ])('should resume a known session instead of reusing --session-id on respawn (%s)', async (_mode, hookSettingsPath) => {
+        const sessionId = '11111111-2222-4333-8444-555555555555';
 
         await claudeLocal({
             abort: new AbortController().signal,
-            sessionId: resumeId,
+            sessionId,
             path: '/tmp',
             onSessionFound,
-            claudeArgs: ['--resume', resumeId],
-            hookSettingsPath: '/tmp/hook-settings.json',
+            claudeArgs: ['--session-id', sessionId],
+            hookSettingsPath,
         });
 
         const spawnArgs: string[] = mockSpawn.mock.calls[0][1];
-        expect(spawnArgs).toContain('--resume');
+        expect(spawnArgs.slice(spawnArgs.indexOf('--resume'), spawnArgs.indexOf('--resume') + 2)).toEqual(['--resume', sessionId]);
         expect(spawnArgs).not.toContain('--session-id');
     });
 });
