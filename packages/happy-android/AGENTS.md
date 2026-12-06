@@ -1631,9 +1631,9 @@ change its wire behaviour on Android alone.
   connection over. It is **never the open account** (`openAgentId`,
   `computeOpenAccount`, `open`, `usableAccount` skip it; an open one put on
   the waitlist gives way to the next): with nothing else the app opens on
-  the start screen, whose Happy Cloud tag reads "Beta · Waitlist" and whose
-  Sign up is the joined page (`CloudWaitlistRoute`, Back leaving it signed
-  in). Home's account menu lists it under the accounts, above Add, as
+  the start screen, whose Happy Cloud tag reads "Beta · Waitlist"; its
+  Sign up is still Happy Cloud's sign-in, never the waitlist page, so the
+  account can join a server it was let in to. Home's account menu lists it under the accounts, above Add, as
   `@name` over "Waitlist", never ticked (`AccountMenu.waitlisted`); its row
   opens the page over home with a ✕ (`LocalCloudWaitlist`,
   `CloudWaitlistRoute(closes = true)`). The page asks again at once, every

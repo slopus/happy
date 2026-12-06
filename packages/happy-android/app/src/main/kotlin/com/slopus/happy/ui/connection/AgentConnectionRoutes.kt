@@ -51,9 +51,10 @@ import kotlinx.serialization.Serializable
 
 /**
  * The waitlist of Happy Cloud server [connectionId], kept on the phone
- * while it keeps its member waiting: the joined waitlist page, from the
- * start screen's Sign up, or ([closes]) the account menu's row, over home,
- * with a ✕.
+ * while it keeps its member waiting: the joined waitlist page, from its
+ * row in Your servers, or ([closes]) the account menu's row, over home,
+ * with a ✕. Never the start screen's Sign up, which is Happy Cloud's
+ * sign-in whatever is kept.
  */
 @Serializable data class CloudWaitlistRoute(val connectionId: String, val closes: Boolean = false)
 
