@@ -304,6 +304,54 @@ describe('runAcp', () => {
     await runPromise;
   });
 
+  it('agy: publishes model display names as codes', async () => {
+    mocks.backendState.startSessionMessages = [
+      {
+        type: 'event',
+        name: 'config_options_update',
+        payload: {
+          configOptions: [
+            {
+              type: 'select',
+              id: 'model',
+              name: 'Model',
+              category: 'model',
+              currentValue: 'gemini-4-carbon',
+              options: [
+                { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+                { value: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
+              ],
+            },
+          ],
+        },
+      },
+    ];
+
+    const runPromise = runAcp({
+      credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+      agentName: 'agy',
+      command: 'agy',
+      args: ['acp'],
+      flavor: 'agy',
+    });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.startSessionCalls).toBe(1);
+    });
+
+    let metadata: any = {};
+    for (const [handler] of mocks.mockSession.updateMetadata.mock.calls) {
+      metadata = (handler as (m: any) => any)(metadata);
+    }
+    expect(metadata.models).toEqual([
+      { code: 'Gemini 4 Neon', value: 'Gemini 4 Neon' },
+      { code: 'Gemini 4 Carbon', value: 'Gemini 4 Carbon' },
+    ]);
+    expect(metadata.currentModelCode).toBe('Gemini 4 Carbon');
+
+    await mocks.getKillHandler()!();
+    await runPromise;
+  });
+
   it('emits thinking messages in default mode', async () => {
     const runPromise = runAcp({
       credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
@@ -632,6 +680,82 @@ describe('runAcp', () => {
     ]);
     expect(mocks.backendState.setModeCalls).toEqual([]);
     expect(mocks.backendState.setModelCalls).toEqual([]);
+  });
+
+  it('agy: applies the spawn model and effort through the model and thought level options', async () => {
+    mocks.backendState.startSessionMessages = [
+      {
+        type: 'event',
+        name: 'config_options_update',
+        payload: {
+          configOptions: [
+            {
+              type: 'select',
+              id: 'model',
+              name: 'Model',
+              category: 'model',
+              currentValue: 'gemini-4-neon',
+              options: [
+                { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+                { value: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
+              ],
+            },
+            {
+              type: 'select',
+              id: 'thought_level',
+              name: 'Thinking Level',
+              category: 'thought_level',
+              currentValue: 'high',
+              options: [
+                { value: 'medium', name: 'Medium' },
+                { value: 'high', name: 'High' },
+                { value: 'xhigh', name: 'Extra' },
+              ],
+            },
+          ],
+        },
+      },
+    ];
+
+    const runPromise = runAcp({
+      credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+      agentName: 'agy',
+      command: 'agy',
+      args: ['acp'],
+      flavor: 'agy',
+      initialModel: 'Gemini 4 Carbon',
+      initialEffort: 'xhigh',
+    });
+
+    await vi.waitFor(() => {
+      expect(mocks.getUserMessageHandler()).toBeTypeOf('function');
+    });
+
+    mocks.getUserMessageHandler()!({
+      role: 'user',
+      content: { type: 'text', text: 'first turn' },
+    });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.prompts).toHaveLength(1);
+    });
+
+    mocks.getUserMessageHandler()!({
+      role: 'user',
+      content: { type: 'text', text: 'second turn' },
+      meta: { effort: 'medium' },
+    });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.prompts).toHaveLength(2);
+    });
+
+    await mocks.getKillHandler()!();
+    await runPromise;
+
+    expect(mocks.backendState.setConfigOptionCalls).toEqual([
+      { configId: 'model', value: 'gemini-4-carbon' },
+      { configId: 'thought_level', value: 'xhigh' },
+      { configId: 'thought_level', value: 'medium' },
+    ]);
   });
 
   it('ignores ACP model and permission mode requests when values do not match advertised options', async () => {
