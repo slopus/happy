@@ -69,6 +69,7 @@ public enum SidebarRows {
             row.muted = muted
             row.isSubtask = subtask
             if kind == "bot", let owner { row.editable = owner.editable == true }
+            if kind == "task" { row.isDraft = owner?.draft == true }
             rows.append(row)
             for child in children { agentRow(child, depth: depth + 1, muted: muted, subtask: true) }
         }

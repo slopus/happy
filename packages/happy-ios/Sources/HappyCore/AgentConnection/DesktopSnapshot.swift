@@ -78,9 +78,12 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         /// may change its name, picture and instructions; nil elsewhere.
         public var kind: String?
         public var editable: Bool?
+        /// A task's: a draft, private to the person until its first message
+        /// publishes it; nil from a server without drafts.
+        public var draft: Bool?
 
         public init(id: String, name: String? = nil, status: String? = nil, systemKey: String? = nil, agent: AgentWire.Agent? = nil, avatar: AgentWire.Avatar? = nil,
-                    canArchive: Bool? = nil, ownerUserId: String? = nil, kind: String? = nil, editable: Bool? = nil) {
+                    canArchive: Bool? = nil, ownerUserId: String? = nil, kind: String? = nil, editable: Bool? = nil, draft: Bool? = nil) {
             self.id = id
             self.name = name
             self.status = status
@@ -91,9 +94,10 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             self.ownerUserId = ownerUserId
             self.kind = kind
             self.editable = editable
+            self.draft = draft
         }
 
-        enum CodingKeys: String, CodingKey { case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable }
+        enum CodingKeys: String, CodingKey { case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -108,6 +112,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             // Ones it can't read are none, never a lost bootstrap.
             kind = (try? container.decodeIfPresent(String.self, forKey: .kind)) ?? nil
             editable = (try? container.decodeIfPresent(Bool.self, forKey: .editable)) ?? nil
+            draft = (try? container.decodeIfPresent(Bool.self, forKey: .draft)) ?? nil
         }
     }
     public struct Membership: Codable, Equatable, Sendable {

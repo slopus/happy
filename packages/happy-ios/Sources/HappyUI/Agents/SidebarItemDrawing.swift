@@ -35,6 +35,7 @@ struct SidebarItemDrawing: Drawing, Equatable {
             && a.row.isNew == b.row.isNew && a.row.status == b.row.status && a.row.collapsed == b.row.collapsed
             && a.row.hasHiddenSessions == b.row.hasHiddenSessions && a.row.lineChanges == b.row.lineChanges
             && a.row.targetKind == b.row.targetKind && a.row.count == b.row.count && a.row.detail == b.row.detail
+            && a.row.isDraft == b.row.isDraft
     }
 
     #if DEBUG
@@ -87,7 +88,8 @@ struct SidebarItemDrawing: Drawing, Equatable {
             Self.drawLine(line, in: box, scale: displayScale)
         }
         if let box = frame.lineChanges {
-            if let count = row.count { SidebarLineChanges.draw(count: count, in: box, scale: displayScale) }
+            if row.isDraft { SidebarLineChanges.drawDraft(in: box, scale: displayScale) }
+            else if let count = row.count { SidebarLineChanges.draw(count: count, in: box, scale: displayScale) }
             else { SidebarLineChanges.draw(row.lineChanges, in: box, scale: displayScale) }
         }
         if (row.kind == .space || row.kind == .session) && row.collapsed != nil, let glyph = frame.chevronGlyph {

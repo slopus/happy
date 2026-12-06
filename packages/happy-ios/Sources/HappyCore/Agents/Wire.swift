@@ -150,6 +150,8 @@ extension AgentWire {
             public var messagePartials: Bool?
             /// The push registration routes (`/v0/cloud/push`); missing is none.
             public var pushRegistrations: Bool?
+            /// Draft tasks (`POST /v0/tasks` with `draft: true`); missing is none.
+            public var taskDrafts: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?
