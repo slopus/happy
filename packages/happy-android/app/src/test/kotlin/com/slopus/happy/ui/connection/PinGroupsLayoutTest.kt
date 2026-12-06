@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -133,6 +134,33 @@ class PinGroupsLayoutTest {
         rule.waitForIdle()
         assertTrue(changes.single() is PinChange.Unpin)
         assertEquals("t3", (changes.single() as PinChange.Unpin).taskId)
+    }
+
+    @Test
+    fun archiveFollowsAHeldTasksPinItems() {
+        val archived = mutableListOf<String>()
+        rule.setHappyContent {
+            AgentHomeScreen(
+                "Studio",
+                AgentFeed.derive(AgentHomeLayoutTest.catalog(pinned)),
+                AgentLinkStatus.Connected,
+                AccountMenu(),
+                AgentHomeActions(
+                    onOpenConversation = {}, onCompose = {}, onSettings = {}, onSettingsRow = {}, onSwitchAccount = {}, onAdd = {},
+                    onPinChange = { changes += it },
+                    onArchive = { row -> archived += row.agentId },
+                ),
+                preview = { Box(Modifier.fillMaxSize()) },
+            )
+        }
+        // In Recent: Pin, then Archive.
+        hold("at2")
+        rule.onNode(hasText("Pin") and hasAnyAncestor(hasTestTag(ChatPreviewTags.menuItem(0))), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("Archive") and hasAnyAncestor(hasTestTag(ChatPreviewTags.menuItem(1))), useUnmergedTree = true).assertExists()
+        rule.onNode(hasTestTag(ChatPreviewTags.menuItem(1)), useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("at2"), archived)
+        assertTrue(changes.isEmpty())
     }
 
     @Test
