@@ -117,6 +117,7 @@
     <string name="cloud_account_waitlist_joined_title">Sei in lista d’attesa!</string>
     <string name="cloud_account_waitlist_local">Il cloud è fantastico, ma perché aspettare? Inizia a usare Happy sul tuo computer o in self-hosting oggi stesso!</string>
     <string name="cloud_account_waitlist_pair">Configura Happy sul mio computer</string>
+    <string name="cloud_account_waitlist_row">Lista d’attesa</string>
     <string name="cloud_account_waitlist_handle_checking">Verifico %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s è disponibile</string>
     <string name="cloud_account_waitlist_handle_taken">%1$s è già preso. Provane un altro.</string>

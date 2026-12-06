@@ -36,6 +36,9 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
     ReportDrawn()
 
     val cloud = LocalCloudConnect.current
+    // A Happy Cloud server keeping this phone waiting: Sign up is its waitlist, already joined.
+    val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
+    val waiting = agents.firstOrNull { it.waitlisted }
     StartScreen(
         connecting = add.isLoading,
         onStart = { way ->
@@ -46,7 +49,11 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
                     if (onClose != null) StartSurface.AddAccount else StartSurface.FirstLaunch,
                 ),
             )
-            if (way == StartWay.Cloud && cloud != null) cloud() else nav.navigate(InstallDesktopRoute)
+            when {
+                way == StartWay.Cloud && waiting != null -> nav.navigate(com.slopus.happy.ui.connection.CloudWaitlistRoute(waiting.id))
+                way == StartWay.Cloud && cloud != null -> cloud()
+                else -> nav.navigate(InstallDesktopRoute)
+            }
         },
         onScan = add::scan,
         onClose = onClose,
@@ -54,6 +61,7 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
         onEnterLink = { add.enteringLink = true },
         onRestore = { nav.navigate(RestoreRoute) },
         onServer = { nav.navigate(ServerRoute) },
+        waitlist = waiting != null,
     )
 }
 

@@ -22,6 +22,7 @@
     <string name="start_cloud">Использовать Happy Cloud</string>
     <string name="start_toggle_self_hosted">Свой сервер</string>
     <string name="start_toggle_beta">Бета</string>
+    <string name="start_toggle_beta_waitlist">Бета · Лист ожидания</string>
     <string name="start_cloud_action">Зарегистрироваться</string>
     <string name="start_computer_action">Подключить компьютер</string>
     <string name="start_close">Закрыть</string>

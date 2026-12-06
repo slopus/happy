@@ -117,6 +117,7 @@
     <string name="cloud_account_waitlist_joined_title">你已加入候補名單！</string>
     <string name="cloud_account_waitlist_local">雲端很棒，但何必等待？今天就在你的電腦上使用 Happy，或自行託管！</string>
     <string name="cloud_account_waitlist_pair">在我的電腦上設定 Happy</string>
+    <string name="cloud_account_waitlist_row">候補名單</string>
     <string name="cloud_account_waitlist_handle_checking">正在檢查 %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s 可用</string>
     <string name="cloud_account_waitlist_handle_taken">%1$s 已被使用，請換一個。</string>

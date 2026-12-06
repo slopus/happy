@@ -175,6 +175,8 @@ fun NavHostController.openCloudServer(graph: AppGraph, server: CloudServer, crea
             graph.startServerSignIn(origin, replacing = existing.id, cloudId = server.id, cloudTitle = server.title)
             openServerSignIn()
         }
+        // Kept on the phone while it keeps its member waiting: its waitlist page.
+        existing.waitlisted -> navigate(CloudWaitlistRoute(existing.id)) { launchSingleTop = true }
         // Already open: opening it changes nothing, so back to its home.
         graph.openAgentId.value == existing.id -> popBackStack(HomeRoute, inclusive = false)
         else -> graph.switchTo(existing.id)

@@ -63,6 +63,7 @@ object CloudWaitlistTags {
     const val DISCORD = "cloudWaitlist.discord"
     /** The check in the field once the handle is reserved. */
     const val RESERVED = "cloudWaitlist.reserved"
+    const val CLOSE = "cloudWaitlist.close"
 }
 
 object CloudWaitlistSpec {
@@ -136,6 +137,8 @@ internal fun CloudWaitlistScreen(
     message: String? = null,
     /** The phone already has a usable connection: joined, it offers no setup meanwhile. */
     connected: Boolean = false,
+    /** Opened over home (the account menu's row): a ✕ at the top instead of back. */
+    closes: Boolean = false,
     /** [handle] is still being typed: nothing is said of it until the person pauses. */
     typing: Boolean = false,
 ) {
@@ -154,8 +157,9 @@ internal fun CloudWaitlistScreen(
         title = stringResource(if (joined) R.string.cloud_account_waitlist_joined_title else R.string.cloud_account_waitlist_title),
         body = body,
         richBody = richBody,
-        onBack = onBack,
-        // The bar its neighbours have: back, and the ⋮ with Get help.
+        onBack = onBack.takeUnless { closes },
+        closeAction = if (closes) CloudAction(stringResource(R.string.start_close), onBack, tag = CloudWaitlistTags.CLOSE) else null,
+        // The bar its neighbours have: back (or ✕), and the ⋮ with Get help.
         menu = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline)),
         // The ticket stub over the words, staying with the keyboard up where it fits.
         top = { Ticket() },

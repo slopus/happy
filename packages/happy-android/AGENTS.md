@@ -1623,7 +1623,24 @@ change its wire behaviour on Android alone.
   (`CloudException.Reason.Limit`, `CloudException.error`): the service's
   sentence in the page's toast; any other failure says the join didn't go
   through. A server opened later from Your servers that is still
-  waitlisted is `CloudAccessScreen`. The page's words are
+  waitlisted is the same page, joined (`CloudWaitlistRoute`). **A
+  waitlisted server is kept, signed in** (`ServerSignInFlow.keepWaitlisted`,
+  `AgentConnections.keepServer(admission = Waitlisted)`, no `userId` yet;
+  its `access` is saved with it, so it outlives a restart), so it is ready
+  the moment it lets the member in: the sign-in that follows takes that
+  connection over. It is **never the open account** (`openAgentId`,
+  `computeOpenAccount`, `open`, `usableAccount` skip it; an open one put on
+  the waitlist gives way to the next): with nothing else the app opens on
+  the start screen, whose Happy Cloud tag reads "Beta · Waitlist" and whose
+  Sign up is the joined page (`CloudWaitlistRoute`, Back leaving it signed
+  in). Home's account menu lists it under the accounts, above Add, as
+  `@name` over "Waitlist", never ticked (`AccountMenu.waitlisted`); its row
+  opens the page over home with a ✕ (`LocalCloudWaitlist`,
+  `CloudWaitlistRoute(closes = true)`). The page asks again at once, every
+  15 s while shown and on coming back (`AgentConnections.recheckAccess`);
+  let in, it closes and the server opens, through its onboarding. With a
+  usable connection already on the phone it offers no setup (no "Cloud is
+  great…", no Set up Happy on my machine). The page's words are
   `cloud_account_waitlist_*` (a server's own waitlist screen keeps
   `cloud_waitlist_*`). Let in, Happy Cloud skips the welcome and shows "Your servers"
   (`GET /v1/servers`; Steve's layout, drawn as iOS's `CloudServersViewController`
@@ -1805,10 +1822,9 @@ change its wire behaviour on Android alone.
   `403 {"code":"server_waitlisted"|"server_banned"}` (websocket upgrades
   too): `AgentClient` tells the connection (`AgentConnection.access`) and
   fails the request (`ServerWaitlisted`/`ServerBanned`), **never a
-  sign-out: the tokens stay**. Home is then the same words
-  (`AgentRestrictedHome`, the account menu still there), any page over it
-  closes, and a waitlist asks again the same way
-  (`AgentConnections.recheckAccess`) until home comes back.
+  sign-out: the tokens stay**. Banned, home is then the same words
+  (`AgentRestrictedHome`, the account menu still there) and any page over
+  it closes; waitlisted, the connection stops being the open one (above).
   Every Happy Cloud screen (Connect, welcome, Your servers, and the
   server sign-in, which reads "Connecting to @name…") is full screen on the
   first screen's Grain Gradient (`StartSpec` palettes, onboarding's 28/34

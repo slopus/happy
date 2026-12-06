@@ -117,6 +117,7 @@
     <string name="cloud_account_waitlist_joined_title">ウェイトリストに登録されました！</string>
     <string name="cloud_account_waitlist_local">クラウドもいいけど、待つ必要はありません。今日からコンピュータで Happy を使うか、セルフホストしましょう！</string>
     <string name="cloud_account_waitlist_pair">このマシンに Happy をセットアップ</string>
+    <string name="cloud_account_waitlist_row">ウェイトリスト</string>
     <string name="cloud_account_waitlist_handle_checking">%1$s を確認中…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s は利用できます</string>
     <string name="cloud_account_waitlist_handle_taken">%1$s は使われています。別の名前をお試しください。</string>

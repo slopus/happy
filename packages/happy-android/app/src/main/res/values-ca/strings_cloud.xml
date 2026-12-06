@@ -117,6 +117,7 @@
     <string name="cloud_account_waitlist_joined_title">Ets a la llista d’espera!</string>
     <string name="cloud_account_waitlist_local">El núvol és genial, però per què esperar? Comença a fer servir Happy al teu ordinador o allotja’l tu mateix avui!</string>
     <string name="cloud_account_waitlist_pair">Configura Happy al meu ordinador</string>
+    <string name="cloud_account_waitlist_row">Llista d’espera</string>
     <string name="cloud_account_waitlist_handle_checking">Comprovant %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s està disponible</string>
     <string name="cloud_account_waitlist_handle_taken">%1$s ja està agafat. Prova’n un altre.</string>

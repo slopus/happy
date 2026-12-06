@@ -791,8 +791,8 @@ fun AgentHome(
         )
         return
     }
-    // A Happy Cloud server that won't let its member in (waitlisted, banned): that, still signed in, until it does.
-    if (connection.access != com.slopus.happy.connection.ServerAccess.Active) {
+    // A Happy Cloud server that bans its member: that, still signed in. A waitlisted one is never open (its waitlist page shows it).
+    if (connection.access == com.slopus.happy.connection.ServerAccess.Banned) {
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         AgentRestrictedHome(
             name = connection.name.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
