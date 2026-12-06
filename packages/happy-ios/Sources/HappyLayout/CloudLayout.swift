@@ -214,6 +214,16 @@ public struct CloudStageLayout: Equatable, Sendable {
         min(Metrics.columnMaxWidth, max(0, size.width - safeArea.horizontal - Metrics.sidePadding * 2))
     }
 
+    /// Where a step scrolls to so `frame` (in the scrolled content) rests
+    /// over the bottom edge with the step's bottom room under it, the
+    /// least scroll that shows it: zero when it already shows, never past
+    /// the content's end.
+    public static func reveal(_ frame: CGRect, viewport: CGFloat, safeBottom: CGFloat, contentHeight: CGFloat, offset: CGFloat) -> CGFloat {
+        let bottom = frame.maxY + Metrics.bottomPadding + max(safeBottom, Metrics.bottomPadding)
+        let end = max(0, contentHeight - viewport)
+        return min(end, max(offset, bottom - viewport, 0))
+    }
+
     /// A line right over the primary (the waitlist's over Pair my
     /// computer), `height` tall, `actionGap` over it: outside the actions'
     /// stack, so showing it moves nothing. The step keeps the room for it

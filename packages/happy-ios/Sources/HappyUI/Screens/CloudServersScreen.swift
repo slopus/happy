@@ -899,9 +899,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// The art stays with the keyboard up, scrolling up with the words,
     /// where it would otherwise go (the waitlist's ticket).
     var keepsArt = false
-    /// A centred line under the actions, the last thing on the step (the
-    /// waitlist's who-will-write). Set before the view loads. Hidden, its
-    /// room is kept (`keepsActionRoom`), so the primary stays put.
+    /// A centred line under the actions, the last thing on the step. Set
+    /// before the view loads.
     var footnote: StyledLabel?
     /// A centred line right over the primary (the waitlist's over Pair my
     /// computer), outside the actions' stack so it moves nothing
@@ -1181,7 +1180,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         if let tertiary, !tertiary.isHidden || keepsActionRoom {
             actions.append(.init(height: tertiary.layout(width: column).size.height, gap: CloudStageLayout.Metrics.textActionGap))
         }
-        let footnoteShown = footnote.map { (!$0.isHidden || keepsActionRoom) && !$0.string.isEmpty } ?? false
+        let footnoteShown = footnote.map { !$0.isHidden && !$0.string.isEmpty } ?? false
         if let footnote, footnoteShown {
             actions.append(.init(height: footnote.measurable.height(fitting: column), gap: CloudStageLayout.Metrics.actionGap))
         }
@@ -2660,8 +2659,9 @@ public enum CloudScreensPreview {
             navigation.setViewControllers([StartViewController(context: context), welcome], animated: false)
         // An account with no server: the waitlist, to reserve a handle.
         // Typed: a handle typed and free; Keyboard: the same, being typed;
+        // Reserve: typed, then Reserve tapped with the keyboard up;
         // Joined: reserved, on the waitlist. The API is stood in for.
-        case "waitlist", "waitlistTyped", "waitlistKeyboard", "waitlistJoined":
+        case "waitlist", "waitlistTyped", "waitlistKeyboard", "waitlistReserve", "waitlistJoined":
             let waitlist = CloudWaitlistViewController(context: context, account: account, email: "alex@example.com",
                                                        reserved: screen == "waitlistJoined" ? server : nil)
             waitlist.availability = { _ in .available }
@@ -2673,11 +2673,13 @@ public enum CloudScreensPreview {
             waitlist.signsOutOnBack = true
             // Over the first screen, as signing in leaves it: Back signs out.
             navigation.setViewControllers([StartViewController(context: context), waitlist], animated: false)
-            if screen == "waitlistTyped" || screen == "waitlistKeyboard" {
+            if screen == "waitlistTyped" || screen == "waitlistKeyboard" || screen == "waitlistReserve" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                    if screen == "waitlistKeyboard" { waitlist.field.text.becomeFirstResponder() }
+                    if screen != "waitlistTyped" { waitlist.field.text.becomeFirstResponder() }
                     waitlist.field.text.text = name ?? "acme"
                     waitlist.edited()
+                    guard screen == "waitlistReserve" else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { waitlist.primary.tapped() }
                 }
             }
         case "startInstall":

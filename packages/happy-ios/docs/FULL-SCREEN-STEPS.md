@@ -12,7 +12,7 @@ The rules for every platform are in [docs/full-screen-steps.md](../../../docs/fu
 | Desktop migration | `DesktopMigrationViewController` | `MigrationScreenLayout` | Hero |
 | Sign in with email, Check your email | `CloudEmailViewController`, `CloudEmailCodeViewController` | `CloudStageLayout` (centered) | Form |
 | Sign in (test account) | `CloudTestSignInViewController` | `CloudStageLayout` (centered, `keepsActionRoom = false`) | Form |
-| Reserve server handle | `CloudWaitlistViewController` | `CloudStageLayout` (centered, `keepsArt`, `footnote`, `headnote` once joined) | Form, Letter variant |
+| Reserve server handle | `CloudWaitlistViewController` | `CloudStageLayout` (centered, `keepsArt`, `headnote` once joined) | Form, Letter variant |
 | Create your server, Create your profile | `CloudCreateViewController`, `CloudProfileViewController` | `CloudStageLayout` (centered) | Form |
 | Connecting, Invite, Server access | `CloudConnectingViewController`, `CloudInviteViewController`, `CloudServerAccessViewController` | `CloudStageLayout` (centered) | Status |
 | Your servers | `CloudServersViewController` | `CloudStageLayout` (`pinsActions`, compact header) | List |
@@ -74,7 +74,7 @@ The debug harness (`HappyChatHarness`) opens every step without a server:
 # one step
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScreen <name>
 #   start | startComputer | startInstall | welcome | email | code | test
-#   waitlist | waitlistTyped | waitlistKeyboard | waitlistJoined
+#   waitlist | waitlistTyped | waitlistKeyboard | waitlistReserve | waitlistJoined
 #   create | servers | serversMany | connecting | profile | invite
 # onboarding's steps over a stand-in server
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cluster -gates <gate>
