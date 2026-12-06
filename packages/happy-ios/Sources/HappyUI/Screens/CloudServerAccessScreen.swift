@@ -22,8 +22,9 @@ final class CloudAccessNavigationController: UINavigationController {
 /// button asks. Banned: "This server is unavailable". Both have Back to
 /// servers. ⋯ in the bar has Get help. Nothing here signs the
 /// account or the server out; `answered` hears an answer that isn't the
-/// one shown (let in, or banned meanwhile). Joining one (`replace`) and a
-/// signed-in server's home (`AppCoordinator`) show the same screen.
+/// one shown (let in, or banned meanwhile). A signed-in server's home
+/// (`AppCoordinator`) shows it; joining one (`replace`) shows it banned,
+/// and waitlisted the waitlist page, joined (`CloudWaitlistViewController`).
 /// Android has the same screens and words.
 final class CloudServerAccessViewController: CloudStageViewController {
     let access: CloudServer.Access
@@ -54,6 +55,14 @@ final class CloudServerAccessViewController: CloudStageViewController {
     /// does. Banned meanwhile: the banned screen does.
     static func replace(_ step: UIViewController, context: AppContext, account: CloudAccount, unavailable: CloudScreens.Unavailable) {
         let server = unavailable.server
+        // On its waitlist: the waitlist page, full screen, joined and locked, as
+        // right after reserving it (Kirill), asked again there; Back to the list.
+        if unavailable.access == .waitlisted {
+            let list = step.navigationController?.viewControllers.last { $0 is CloudServersViewController }
+            let waitlist = CloudWaitlistViewController(context: context, account: account, email: nil, reserved: server)
+            waitlist.signsOutOnBack = list == nil
+            return CloudScreens.replace(from: step, with: waitlist, keeping: list)
+        }
         let screen = CloudServerAccessViewController(context: context, access: unavailable.access, check: {
             try await account.admission(to: server).access
         }, answered: { screen, access in

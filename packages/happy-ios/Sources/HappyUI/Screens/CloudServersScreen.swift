@@ -103,8 +103,10 @@ enum CloudScreens {
     private(set) static var flow = 0
 
     /// The first screen of the flow: an invite link's invite, whether or
-    /// not the account is signed in; else the servers while the account's
-    /// pass lasts, or the welcome.
+    /// not the account is signed in; else the welcome. Each open starts
+    /// clean (Kirill): an account kept from an earlier visit is let go, so
+    /// nothing of it (its servers, a waitlist it left) shows before the
+    /// person signs in.
     static func first(context: AppContext, invite: CloudInviteLink? = nil) -> UIViewController {
         CloudAccount.forgetKeptGrant(backend: SecurityKeychainBackend())
         flow += 1
@@ -113,7 +115,7 @@ enum CloudScreens {
         Analytics.shared.cloudSignInOffered(again: account.map { !$0.isLive() } ?? false)
         if let account, !account.isLive() { self.account = nil }
         if let invite { return CloudInviteViewController(context: context, link: invite) }
-        if let account { return CloudServersViewController(context: context, account: account) }
+        account = nil
         return CloudWelcomeViewController(context: context)
     }
 
@@ -141,11 +143,12 @@ enum CloudScreens {
 
     /// Signed in, on `controller`: the invite whose Sign in to join opened
     /// this sign-in, taken now, else the servers, read first while the
-    /// sign-in still spins, or, for an account with none, Create your
-    /// server (`servers`). It takes the place of the welcome and every
-    /// sign-in step (and of the invite under them), so Back leaves Happy
-    /// Cloud, to wherever it was opened from, rather than going back to a
-    /// sign-in that is over.
+    /// sign-in still spins, or, for an account with none, the waitlist
+    /// (`servers`), straight from the welcome with nothing between. It
+    /// takes the place of every sign-in step after the welcome (and of the
+    /// invite under them) and stands over the welcome, so Back signs out
+    /// and lands on the welcome with its ways in (Kirill), never on a
+    /// sign-in step that is over, nor past Happy Cloud.
     ///
     /// A sign-in that finishes after its step has left the screen (the
     /// flow closed, or a link took its place while a code was being
@@ -235,7 +238,15 @@ enum CloudScreens {
             var stack: [UIViewController]
             if let kept, let index = old.firstIndex(where: { $0 === kept }) { stack = Array(old[...index]) }
             else { stack = Array(old.prefix { !isStep($0) }) }
-            if stack.isEmpty, let close = old.first?.navigationItem.leftBarButtonItem { screen.navigationItem.leftBarButtonItem = close }
+            // A step whose Back signs out goes back to the welcome and its
+            // ways in, never past Happy Cloud (Kirill): the one it came from,
+            // else a new one.
+            var under: UIViewController?
+            if kept == nil, let stage = screen as? CloudStageViewController, stage.signsOutOnBack {
+                under = old.last { $0 is CloudWelcomeViewController } ?? CloudWelcomeViewController(context: stage.context)
+            }
+            if stack.isEmpty, let close = old.first?.navigationItem.leftBarButtonItem { (under ?? screen).navigationItem.leftBarButtonItem = close }
+            if let under { stack.append(under) }
             stack.append(screen)
             navigation.setViewControllers(stack, animated: true)
         }
@@ -2465,6 +2476,21 @@ final class CloudField: UIView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    /// Greyed by this much once locked.
+    static let lockedAlpha: CGFloat = 0.5
+
+    /// Done with for good (a handle reserved): greyed, and neither tappable
+    /// nor focusable; its size and place unchanged.
+    var isLocked = false {
+        didSet {
+            guard isLocked != oldValue else { return }
+            if isLocked { text.resignFirstResponder() }
+            isUserInteractionEnabled = !isLocked
+            alpha = isLocked ? Self.lockedAlpha : 1
+            if isLocked { text.accessibilityTraits.insert(.notEnabled) } else { text.accessibilityTraits.remove(.notEnabled) }
+        }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()

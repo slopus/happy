@@ -15,14 +15,17 @@ import UIKit
 /// Reserving is Create your server's own `POST /v1/servers`: while Happy
 /// Cloud's waitlist is on, the server starts waitlisted. The button then
 /// greys out as On the waitlist, the field shows the handle reserved,
-/// read-only, and nothing else moves. The server is asked (`admission`)
+/// greyed and neither tappable nor focusable (`CloudField.isLocked`), and
+/// nothing else moves. The server is asked (`admission`)
 /// every 15 seconds while the screen is up, and at once when the app comes
 /// back; let in, Connecting takes this screen's place and signs in as Join
 /// does, into onboarding. An account whose one server is waitlisted signs
 /// in to this screen as joined (`reserved`). A reserve that didn't go
 /// through says so over the top, the API's own words where it has them
 /// (one server per account while waitlisted). The ticket is never hidden:
-/// with the keyboard up it scrolls up with the words. Back signs out.
+/// with the keyboard up it scrolls up with the words. Back signs out, to
+/// the welcome and its ways in (`CloudScreens.replace`); opened joined from
+/// Your servers, Back is the list.
 final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDelegate {
     private enum Check: Equatable {
         case checking
@@ -188,6 +191,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         status.color = color
         if let reserved, field.text.text != reserved.name { field.text.text = reserved.name }
         field.text.isEnabled = !joined && !primary.isLoading
+        // Reserved: greyed and out of reach for good, where it was.
+        field.isLocked = joined
         primary.title = joined ? Strings.CloudWaitlist.joined : Strings.CloudWaitlist.join
         primary.isEnabled = !joined && check == .answered(.available) && Self.isValid(name)
         relayout()
