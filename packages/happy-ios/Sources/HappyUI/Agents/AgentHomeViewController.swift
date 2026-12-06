@@ -19,7 +19,7 @@ import UIKit
 /// alone (`Drawer.home`).
 ///
 /// As the iPad's sidebar (`SidebarColumnTrait`) the header keeps the
-/// switcher alone: search is a field at the top of the list
+/// switcher and the call: search is a field at the top of the list
 /// (`SidebarSearchField`), and settings and compose are the sidebar's own
 /// bar at its foot (`SidebarBottomBar`).
 final class AgentHomeViewController: UIViewController, ComposeHosting {
@@ -314,16 +314,18 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         switcher?.link = headerState
     }
 
-    /// Account and settings stay in the header while search lives below:
-    /// the header never changes for it. As the sidebar, settings is at the
-    /// foot and the switcher is alone; with the drawer, settings is the
-    /// drawer's, ☰ is at the left and the switcher is the title, centred.
+    /// Account, the call and settings stay in the header while search lives
+    /// below: the header never changes for it. As the sidebar, settings is
+    /// at the foot, so the call is alone beside the switcher; with the
+    /// drawer, settings is the drawer's, ☰ is at the left and the switcher
+    /// is the title, centred.
     private func updateBar() {
         guard let switcher else { return }
+        let sidebar = traitCollection.isSidebarColumn
         navigationItem.leftBarButtonItems = usesDrawer ? [menuItem] : [switcher.barItem]
-        navigationItem.rightBarButtonItems = traitCollection.isSidebarColumn ? [] : HeaderBar.trailing([
+        navigationItem.rightBarButtonItems = HeaderBar.trailing([
             .call: mayWrite ? callItem : nil,
-            .settings: usesDrawer ? nil : settingsItem,
+            .settings: usesDrawer || sidebar ? nil : settingsItem,
         ].compactMapValues { $0 })
         switcher.isTitle = usesDrawer
         navigationItem.titleView = usesDrawer ? switcher.view : nil

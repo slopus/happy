@@ -124,6 +124,20 @@ final class HostedHeaderBarTests: XCTestCase {
         Self.assertClear(bar)
     }
 
+    /// As the sidebar, the call stays beside the switcher, as on the phone;
+    /// only settings leaves, for the sidebar's foot.
+    func testAsTheSidebarTheCallStaysInTheHeader() async throws {
+        let (window, navigation, home, _) = try await agentHome(style: .light)
+        defer { window.isHidden = true }
+        navigation.traitOverrides.isSidebarColumn = true
+        navigation.updateTraitsIfNeeded()
+        home.updateTraitsIfNeeded()
+        XCTAssertTrue(home.traitCollection.isSidebarColumn)
+        let right = home.navigationItem.rightBarButtonItems?.map(\.accessibilityIdentifier) ?? []
+        XCTAssertEqual(right, ["voice-call"])
+        XCTAssertEqual(home.navigationItem.accountSwitcher?.accessibilityIdentifier, "account-switcher")
+    }
+
     func testSearchOpensFindsAndClosesWithoutMovingHome() async throws {
         for (style, name) in [(UIUserInterfaceStyle.light, "light"), (.dark, "dark")] {
             let (window, navigation, home, sidebar) = try await agentHome(style: style)
