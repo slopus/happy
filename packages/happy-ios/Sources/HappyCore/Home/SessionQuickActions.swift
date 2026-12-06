@@ -55,7 +55,7 @@ public struct SessionQuickActions: Equatable, Sendable {
                 self.init(canResume: false, canShowResume: true, blocker: .missingMachine)
                 return
             }
-            let backendId = [metadata?["claudeSessionId"]?.stringValue, metadata?["codexThreadId"]?.stringValue]
+            let backendId = [metadata?["claudeSessionId"]?.stringValue, metadata?["codexThreadId"]?.stringValue, metadata?["acpSessionId"]?.stringValue]
                 .contains { !($0 ?? "").isEmpty }
             guard backendId else {
                 self.init(canResume: false, canShowResume: true, blocker: .missingBackendId)

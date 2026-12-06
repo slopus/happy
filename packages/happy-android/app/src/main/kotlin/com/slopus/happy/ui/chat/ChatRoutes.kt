@@ -247,6 +247,37 @@ private fun ChatRoute(
         failure = e.message?.takeIf { it.isNotBlank() } ?: notSent
     }
 
+    /** The Resume button's resume; the outcome, or null when it can't start (no session or machine, or one already running). */
+    suspend fun resumeSession(): ResumeOutcome? {
+        val session = latestState.session ?: return null
+        val machine = session.metadata?.machineId ?: return null
+        if (resuming) return null
+        resuming = true
+        try {
+            val ops = ChatResumeOps(actions, { latestMirror }, { latestSettings.agentDefaultOverrides })
+            val outcome = resumer.resume(ops, sessionId, machine, session.metadata, resumeTexts)
+            if (outcome is ResumeOutcome.Failed) failure = outcome.message
+            return outcome
+        } finally {
+            resuming = false
+        }
+    }
+
+    /**
+     * Where a message goes. A disconnected Happy CLI session that can resume
+     * is resumed first (the CLI skips what was already in the log when it
+     * reattaches, so sending first would lose the message); null when that
+     * resume did not happen, leaving the draft in place.
+     */
+    suspend fun sendTarget(): String? {
+        val session = latestState.session ?: return sessionId
+        if (latestState.sessionState != SessionState.Disconnected || session.isRig) return sessionId
+        if (!resumeAvailability(session.session, machine).canResume) return sessionId
+        val resumed = resumeSession() as? ResumeOutcome.Resumed ?: return null
+        if (resumed.sessionId != sessionId) onOpenSession(sessionId, resumed.sessionId)
+        return resumed.sessionId
+    }
+
     val latestCompose by rememberUpdatedState(onCompose)
     val screenActions = remember(sessionId, actions, feed, draft, resources, route, compose) {
         ChatScreenActions(
@@ -270,10 +301,11 @@ private fun ChatRoute(
                 sending = true
                 scope.launch {
                     try {
-                        val plan = prepareComposerAttachments(graph, sessionId, latestState.session?.metadata, text, latestImages)
+                        val target = sendTarget() ?: return@launch
+                        val plan = prepareComposerAttachments(graph, target, latestState.session?.metadata, text, latestImages)
                         plan.notices.forEach { notices += attachmentNoticeAlert(it, resources) }
                         if (!plan.send || (text.isBlank() && plan.records.isEmpty())) return@launch
-                        actions.send(sessionId, text, attachments = plan.records, awaitDelivery = questions.isNotEmpty())
+                        actions.send(target, text, attachments = plan.records, awaitDelivery = questions.isNotEmpty())
                         picked.forEach { latestImages?.remove(it.id) }
                         // The composer empties once the text is accepted, unless it was edited meanwhile.
                         if (draft.text == text) draft.set("")
@@ -309,22 +341,10 @@ private fun ChatRoute(
                     graph.localSettings.change { it.copy(acknowledgedCliVersions = it.acknowledgedCliVersions + (machine to version)) }
                 }
             },
-            onResume = onResume@{
-                val session = latestState.session ?: return@onResume
-                val machine = session.metadata?.machineId ?: return@onResume
-                if (resuming) return@onResume
-                resuming = true
+            onResume = {
                 scope.launch {
-                    try {
-                        val ops = ChatResumeOps(actions, { latestMirror }, { latestSettings.agentDefaultOverrides })
-                        when (val outcome = resumer.resume(ops, sessionId, machine, session.metadata, resumeTexts)) {
-                            is ResumeOutcome.Resumed -> onOpenSession(sessionId, outcome.sessionId)
-                            is ResumeOutcome.Failed -> failure = outcome.message
-                            ResumeOutcome.InFlight -> Unit
-                        }
-                    } finally {
-                        resuming = false
-                    }
+                    val outcome = resumeSession()
+                    if (outcome is ResumeOutcome.Resumed) onOpenSession(sessionId, outcome.sessionId)
                 }
             },
             onModeChange = onModeChange@{ field, option ->

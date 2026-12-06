@@ -127,6 +127,25 @@ describe('parseResumeCommandArgs', () => {
 });
 
 describe('buildResumeLaunch', () => {
+    it('builds an Antigravity (agy) resume command from the ACP session ID', () => {
+        const metadata = {
+            path: '/tmp/repo',
+            flavor: 'agy',
+            acpSessionId: 'bff0083a-d2d2-4930-a7a5-7766ee68e84b',
+            host: 'localhost',
+            homeDir: '/tmp',
+            happyHomeDir: '/tmp/.happy',
+            happyLibDir: '/tmp/happy',
+            happyToolsDir: '/tmp/happy/tools',
+        };
+        expect(buildResumeLaunch({ id: 'session-3', active: false, metadata }, { startedBy: 'daemon' })).toEqual({
+            cwd: '/tmp/repo',
+            args: ['agy', '--resume', 'bff0083a-d2d2-4930-a7a5-7766ee68e84b', '--started-by', 'daemon'],
+        });
+        expect(() => buildResumeLaunch({ id: 'session-4', active: false, metadata: { ...metadata, acpSessionId: undefined } }))
+            .toThrow('missing its Antigravity session ID');
+    });
+
     it('builds a Codex resume command', () => {
         expect(buildResumeLaunch({
             id: 'session-1',
