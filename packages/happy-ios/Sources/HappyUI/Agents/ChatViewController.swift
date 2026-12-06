@@ -942,7 +942,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         let session = session
         Task { @MainActor in
             defer { composing = false }
-            let task = await store.newTask()
+            let task = await store.newTask(drafts: session.drafts)
             guard self.navigationController?.topViewController === self else { return }
             Haptics.play(.newWork)
             if task === newTask {
