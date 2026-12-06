@@ -30,6 +30,8 @@ final class WarmChats {
         fileprivate var intent: Int?
         /// The agents its items link, and what that was read from.
         fileprivate var linked: (items: [ChatItem], agents: [String: References.Entity], linked: Set<String>)?
+        /// Show thinking as its conversation was last told it.
+        fileprivate var thinking = false
 
         fileprivate init(agentId: String, conversation: Conversation, planner: ChatPlanner) {
             self.agentId = agentId
@@ -68,6 +70,8 @@ final class WarmChats {
     private var layout: (width: CGFloat, environment: TextEnvironment?)?
     /// Settings › Appearance › Group tool calls, as a screen opening now reads it.
     var groupsToolCalls: @Sendable () -> Bool = { true }
+    /// Settings › Appearance › Show thinking, as a conversation kept or begun now reads it.
+    var showsThinking: @Sendable () -> Bool = { false }
     private var references = References()
     /// The server and installation the conversations are on, which their
     /// screens plan with too (`ChatPlanner.Key`), so what is planned here is taken.
@@ -319,7 +323,11 @@ final class WarmChats {
                 if chat.watchers.isEmpty { self.replan(chat) }
             }
         }
-        Task { await conversation.start() }
+        chat.thinking = showsThinking()
+        Task { [thinking = chat.thinking] in
+            await conversation.showThinking(thinking)
+            await conversation.start()
+        }
         return chat
     }
 
@@ -355,6 +363,13 @@ final class WarmChats {
             return
         }
         guard let layout, chat.snapshot.loaded, chat.watchers.isEmpty else { return }
+        // Show thinking flipped since: its rows come again, planned again then.
+        let thinking = showsThinking()
+        if chat.thinking != thinking {
+            chat.thinking = thinking
+            let conversation = chat.conversation
+            Task { await conversation.showThinking(thinking) }
+        }
         var references = references
         references.subagents = chat.snapshot.subagentTitles
         references.instanceId = instanceId

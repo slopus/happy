@@ -3,7 +3,8 @@ import HappyWire
 
 /// One entry in a V2 conversation as the phone shows it: what a
 /// person wrote, what the agent said, and the steps of its turns.
-/// Reasoning and the daemon's housekeeping are never shown.
+/// The daemon's housekeeping is never shown, and reasoning only with
+/// Settings › Appearance › Show thinking (`Conversation.showThinking`).
 public struct ChatItem: Equatable, Sendable, Identifiable {
     public enum Role: Equatable, Sendable {
         case user, agent
@@ -26,6 +27,9 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// One tool call of the agent's turn (`Turns.swift`); what it showed
         /// the person (pictures, files, an artifact) is its pieces.
         case tool(Tool)
+        /// The agent's reasoning, its one text piece, shown only with Show
+        /// thinking: a "Thinking" line over the text, always open.
+        case thinking
         /// How a finished turn ended: "Completed in 12s".
         case turnEnd(TurnEnd)
         /// A question the agent asked.
@@ -609,6 +613,9 @@ public actor Conversation {
     private var madeMessages: [String: MadeMessage] = [:]
     private var madeSends: [String: (key: SendKey, item: ChatItem)] = [:]
     private var itemContext: UInt64 = 0
+    /// Settings › Appearance › Show thinking: the agent's reasoning is a
+    /// row of its own (`ChatItem.Role.thinking`); off, it is never made.
+    private var showsThinking = false { didSet { if showsThinking != oldValue { itemContext += 1 } } }
     /// On screen, the reader at the newest message and at rest.
     private var readsNewest = false
 
@@ -697,6 +704,14 @@ public actor Conversation {
         if visible, !transcript.runs.isEmpty { markRead() }
         // Left: desktop's `releaseSession`.
         if !visible { trimHistory() }
+    }
+
+    /// Settings › Appearance › Show thinking, as the screen reads it: the
+    /// rows are made again with or without the agent's reasoning.
+    public func showThinking(_ shows: Bool) {
+        guard shows != showsThinking else { return }
+        showsThinking = shows
+        if snapshot.loaded { publish() }
     }
 
     /// The reader is at the newest message and the scroll at rest: a run's
@@ -2683,7 +2698,17 @@ public actor Conversation {
                 guard let item else { continue }
                 flush(next: "\(message.id)/\(index + 1)")
                 made.items.append(item)
-            case .reasoning, .compaction, .unknown:
+            case .reasoning(let text):
+                guard agentRole, showsThinking else { continue }
+                // Its own row, between the words before it and after it.
+                var thought = kept ?? MadeBlock(revision: revision, streaming: streaming, context: itemContext, agentRole: agentRole, callId: "\(message.id)/\(index):thinking",
+                                                pieces: [.text(text.trimmingCharacters(in: .whitespacesAndNewlines))])
+                made.blocks[index] = thought
+                guard thought.pieces != [.text("")] else { continue }
+                flush(next: "\(message.id)/\(index + 1)")
+                if let item = row(&thought, showing: thought.pieces, make: { .thinking }) { made.items.append(item) }
+                made.blocks[index] = thought
+            case .compaction, .unknown:
                 continue
             }
         }
