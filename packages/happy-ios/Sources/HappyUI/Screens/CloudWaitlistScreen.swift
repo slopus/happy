@@ -4,19 +4,22 @@ import HappyLayout
 import UIKit
 
 /// Happy Cloud's waitlist, in Create your server's place for an account
-/// with no server (`CloudScreens.servers`), as Android's: the ticket stub,
-/// small, over a note from Kirill, left-aligned; the sign-off on one line
-/// ("[picture] Kirill, Happy co-founder" with X and Discord); the handle's
+/// with no server (`CloudScreens.servers`), as Android's, a letter
+/// (`CloudStageLayout`'s `letter`): the ticket stub, small, right under the
+/// bar, the title close under it, then a note from Kirill, left-aligned, in
+/// two thoughts on lines of their own; the sign-off on one line
+/// ("[picture] Kirill, Happy co-founder :D" with X and Discord); the handle's
 /// field, desktop's fixed `@` before it and not focused for them, with
 /// what the name check says centred under it in one line's kept room; then
-/// Reserve and join waitlist, enabled once the handle is free. His note
-/// ends with the address he will write to, in bold, where it is known.
+/// Reserve and join waitlist at the bottom, enabled once the handle is
+/// free; the room between them is spread between the parts. His note ends
+/// with the address he will write to, in bold, where it is known.
 ///
 /// Reserving is Create your server's own `POST /v1/servers`: while Happy
 /// Cloud's waitlist is on, the server starts waitlisted. The screen stays
 /// and says so: You're on the waitlist, the field read-only with a green
 /// check at its end and "@name is secured" quietly under it. The primary,
-/// in the same place, is Pair my computer now, with a line right over it
+/// in the same place, is Set up Happy on my machine now, with a line right over it
 /// whose room both states keep, so nothing moves; it opens Start's own
 /// (install desktop): someone waiting for Happy Cloud can pair their computer
 /// meanwhile, and Back from there comes back here, signed in. The server
@@ -28,6 +31,20 @@ import UIKit
 /// through says so over the top, the API's own words where it has them
 /// (one server per account while waitlisted). The ticket is never hidden:
 /// with the keyboard up it scrolls up with the words. Back signs out.
+///
+/// Joined, the phone signs in to the server and keeps it waitlisted
+/// (`CloudScreens.keepWaitlisted`): never opened, listed as Waitlist in
+/// the switcher, kept through a restart, and ready the moment it is let
+/// in. Such a kept server opens this screen joined on its own
+/// (`CloudScreens.waitlist(for:)`: from Start's Sign up, or full screen
+/// from the switcher's row with Close), asking the server itself; then
+/// `answered` hears what it says.
+///
+/// Joined on a phone that already has a connection it can use
+/// (`hasUsableConnection`: a Happy account, or an agent connection no
+/// server has turned away), there is nothing to set up: no line and no
+/// Set up Happy, their room kept empty so nothing moves. Android and
+/// desktop do the same.
 final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDelegate {
     private enum Check: Equatable {
         /// Still being typed: nothing is said until the person pauses.
@@ -38,7 +55,14 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         case failed
     }
 
-    private let account: CloudAccount
+    /// The Happy Cloud account, while signed in; nil for a kept server
+    /// opened on its own, which only waits (`connection`).
+    private let account: CloudAccount?
+    /// The kept connection to the reserved server, once signed in to.
+    private(set) var connection: String?
+    /// What a kept server's screen hears instead of going on in the flow:
+    /// the server's answer once it isn't waitlisted.
+    var answered: ((CloudServer.Access) -> Void)?
     private var email: String?
     /// The server reserved, once it is: the waitlist joined.
     private(set) var reserved: CloudServer?
@@ -55,8 +79,11 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private var checking: Task<Void, Never>?
     private var polling: Task<Void, Never>?
     private var asking = false
+    /// Happy Cloud's welcome, measured and never shown: the ticket and
+    /// title go where its art and title are, so nothing jumps between them.
+    private let welcome = CloudWelcomeViewController.Reference()
     /// Just reserved: once the keyboard is down, the screen scrolls only as
-    /// far as Pair my computer needs to show (an SE's room).
+    /// far as the joined action needs to show (an SE's room).
     private var revealsPair = false
 
     /// The harness's stand-ins for the API: the name check, the reserve,
@@ -64,14 +91,28 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     var availability: ((String) async throws -> CloudAccount.Availability)?
     var create: ((String) async throws -> CloudServer)?
     var admission: ((CloudServer) async throws -> CloudServer.Access)?
+    /// Whether the phone has a connection it can use (`hasUsableConnection`).
+    var connected: (() -> Bool)?
+    /// The sign-in to the reserved server (`CloudScreens.keepWaitlisted`).
+    var makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }
 
-    init(context: AppContext, account: CloudAccount, email: String?, reserved: CloudServer? = nil) {
+    /// Whether the phone has a connection it can use: a Happy account, or
+    /// an agent connection that no server has turned away (waitlisted or
+    /// banned, `AgentConnections.refusals`).
+    static func hasUsableConnection(_ context: AppContext) -> Bool {
+        let connections = context.account.agentConnections
+        return context.account.accounts.contains { !$0.isAgentConnection || connections.refusals[$0.id] == nil }
+    }
+
+    init(context: AppContext, account: CloudAccount?, email: String?, reserved: CloudServer? = nil, connection: String? = nil) {
         self.account = account
+        self.connection = connection
         self.email = email
         self.reserved = reserved
         ticket = StateSceneView(scene: .tickets, size: Self.ticketSide, replayLabel: Strings.CloudWaitlist.title)
         super.init(context: context, scene: nil, title: Strings.CloudWaitlist.title, body: Strings.CloudWaitlist.body, primary: Strings.CloudWaitlist.join)
         keepsArt = true
+        header = .letter
         headnote = StyledLabel(style: TextStyles.cloudWaitlistNote, color: Palette.startTextSecondary, alignment: .center)
     }
 
@@ -82,6 +123,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private static let logoSide: CGFloat = 40
     private static let signatureHeight: CGFloat = 40
     private static let statusGap: CGFloat = 8
+    /// Between his note's two thoughts.
+    private static let paragraphGap: CGFloat = 8
     /// The check's room at the field's end: its 22 and a little either side.
     private static let securedSide: CGFloat = 26
     private static var statusLine: CGFloat { TextStyles.cloudWaitlistStatus.lineHeight ?? 18 }
@@ -94,6 +137,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         // prose, left-aligned (desktop's).
         bodyLabel.alignment = .natural
         scroll.addSubview(ticket)
+        welcome.install(in: view)
         picture.contentMode = .scaleAspectFill
         picture.clipsToBounds = true
         picture.layer.cornerRadius = Self.pictureSide / 2
@@ -114,6 +158,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         secured.accessibilityIdentifier = "cloud-waitlist-secured"
         field.text.rightView = secured
         status.accessibilityIdentifier = "cloud-waitlist-status"
+        headnote?.decoration = StartGalleryView.noOrphan
         headnote?.string = Strings.CloudWaitlist.local
         headnote?.accessibilityIdentifier = "cloud-waitlist-local"
         for subview in [picture, signature, xButton, discordButton, field, status] as [UIView] { content.addSubview(subview) }
@@ -124,7 +169,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         }
         NotificationCenter.default.addObserver(self, selector: #selector(foregrounded), name: UIApplication.willEnterForegroundNotification, object: nil)
         say()
-        if email == nil, availability == nil {
+        if email == nil, availability == nil, let account {
             Task { [weak self, account] in
                 let email = try? await account.me().email
                 guard let self, let email else { return }
@@ -167,6 +212,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         let valid = Self.isValid(name)
         check = valid ? .checking : .typing
         say()
+        guard let account else { return }
         checking = Task { [weak self, account, availability] in
             try? await Task.sleep(for: CloudScreens.nameCheckDelay)
             guard !Task.isCancelled else { return }
@@ -219,7 +265,11 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         if let reserved, field.text.text != reserved.name { field.text.text = reserved.name }
         field.text.isEnabled = !joined && !primary.isLoading
         field.text.rightViewMode = joined ? .always : .never
-        headnote?.isHidden = !joined
+        // Joined with a connection the phone can already use: nothing to
+        // set up, the line's and the button's room kept empty.
+        let offersSetup = !joined || !(connected?() ?? Self.hasUsableConnection(context))
+        headnote?.isHidden = !joined || !offersSetup
+        primary.isHidden = !offersSetup
         primary.title = joined ? Strings.CloudWaitlist.pair : Strings.CloudWaitlist.join
         primary.isEnabled = joined || check == .answered(.available) && Self.isValid(name)
         showWords()
@@ -234,6 +284,12 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         titleLabel.string = reserved == nil ? Strings.CloudWaitlist.title : Strings.CloudWaitlist.joinedTitle
         bodyLabel.decoration = { text in
             StartGalleryView.noOrphan(text)
+            // The two thoughts a little apart.
+            text.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+                guard let style = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
+                style.paragraphSpacing = Self.paragraphGap
+                text.addAttribute(.paragraphStyle, value: style, range: range)
+            }
             guard let address else { return }
             let range = (text.string as NSString).range(of: address)
             guard range.location != NSNotFound else { return }
@@ -242,7 +298,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
                 text.addAttribute(.font, value: Fonts.ui(.semiBold, size: font.pointSize), range: part)
             }
         }
-        bodyLabel.string = Strings.CloudWaitlist.body + (address.map(Strings.CloudWaitlist.contact) ?? "")
+        bodyLabel.string = Strings.CloudWaitlist.body + "\n" + (address.map(Strings.CloudWaitlist.contact) ?? Strings.CloudWaitlist.hold)
         relayout()
     }
 
@@ -257,7 +313,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         field.text.isEnabled = false
         let server: CloudServer
         do {
-            if let create { server = try await create(name) } else { server = try await account.create(name) }
+            if let create { server = try await create(name) } else if let account { server = try await account.create(name) } else { return }
         } catch CloudAccountError.signInRequired {
             return CloudScreens.signedOut(context: context, from: self)
         } catch {
@@ -268,11 +324,18 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         if let origin = server.origin { OnboardingFlow.created.insert(origin) }
         guard CloudScreens.isCurrent(self) else { return }
         reserved = server
+        // Signed in to and kept, waitlisted, so it is ready when let in.
+        if let account, create == nil {
+            Task { [weak self, context, makeFlow] in
+                let id = await CloudScreens.keepWaitlisted(server, account: account, context: context, makeFlow: makeFlow)
+                self?.connection = self?.connection ?? id
+            }
+        }
         revealsPair = true
         field.text.resignFirstResponder()
         say()
         startPolling()
-        // Not in the action: Pair my computer is the button now, and
+        // Not in the action: Set up Happy is the button now, and
         // doesn't spin while the server answers.
         Task { [weak self] in await self?.askAgain() }
     }
@@ -318,7 +381,9 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         defer { asking = false }
         let access: CloudServer.Access
         do {
-            if let admission { access = try await admission(server) } else { access = try await account.admission(to: server).access }
+            if let admission { access = try await admission(server) }
+            else if let account { access = try await account.admission(to: server).access }
+            else { return }
         } catch CloudAccountError.signInRequired {
             return CloudScreens.signedOut(context: context, from: self)
         } catch {
@@ -329,6 +394,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         guard access != .waitlisted, CloudScreens.isCurrent(self), navigationController?.topViewController === self else { return }
         polling?.cancel()
         polling = nil
+        if let answered { return answered(access) }
+        guard let account else { return }
         if access == .active {
             CloudConnectingViewController.replace(self, context: context, account: account, server: server)
         } else {
@@ -348,6 +415,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     }
 
     override var artSide: CGFloat { Self.ticketSide }
+    override var letterAnchors: (art: CGRect, title: CGFloat)? { welcome.anchors(in: view, bar: navigationController?.navigationBar) }
     override func layoutArt(_ art: CGRect, caption: CGRect, shown: Bool) {
         ticket.alpha = shown ? 1 : 0
         ticket.setLayoutFrame(art)
@@ -362,7 +430,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         ]
     }
 
-    /// The room under the status line for the line over Pair my computer
+    /// The room under the status line for the line over the joined action
     /// (`headnote`, placed over the primary), kept in both states so the
     /// primary is where Reserve was: the line, `statusGap` over it, less
     /// the actions' gap it already sits in.
@@ -379,7 +447,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
 
     override func layoutContent() {
         let width = content.bounds.width
-        let frames = CloudColumnLayout.stack(items(width: width), width: width).frames
+        // The room the letter leaves them, spread between them.
+        let frames = CloudColumnLayout.spread(items(width: width), width: width, height: content.bounds.height)
         // The sign-off: picture, who he is, then X and Discord right after.
         let row = frames[0]
         picture.setLayoutFrame(CGRect(x: row.minX, y: row.midY - Self.pictureSide / 2, width: Self.pictureSide, height: Self.pictureSide))

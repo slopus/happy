@@ -78,6 +78,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var agentFeed: AgentFeedHarness?
     private var cluster: ClusterHarness?
     private var cloud: CloudHarness?
+    private var waitlist: WaitlistHarness?
     private var people: PeopleHarness?
     private var members: MembersHarness?
     private var viewers: ViewersHarness?
@@ -199,6 +200,10 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
                 rnServerImport: { .confirmed(ServerConfig.defaultServerURL) })
             let context = AppContext(account: account, variant: .development, version: "pairing-harness")
             window.rootViewController = AgentPairingPreview.make(context: context, stage: stage ?? "connecting")
+            return
+        }
+        if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "waitlistKeep" {
+            waitlist = WaitlistHarness(window: window, arguments: arguments)
             return
         }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "cloud" {

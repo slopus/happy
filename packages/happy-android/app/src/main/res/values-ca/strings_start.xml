@@ -22,6 +22,7 @@
     <string name="start_cloud">Utilitza Happy Cloud</string>
     <string name="start_toggle_self_hosted">Autoallotjat</string>
     <string name="start_toggle_beta">Beta</string>
+    <string name="start_toggle_beta_waitlist">Beta · Llista d’espera</string>
     <string name="start_cloud_action">Registra’t</string>
     <string name="start_computer_action">Vincula el meu ordinador</string>
     <string name="start_close">Tanca</string>

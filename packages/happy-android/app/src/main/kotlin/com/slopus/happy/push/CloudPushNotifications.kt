@@ -55,13 +55,17 @@ data class CloudPushNotification(val instanceId: String, val userId: String, val
     }
 }
 
-/** A push never chooses another login merely because it shares the server or is currently open. */
+/**
+ * A push never chooses another login merely because it shares the server or
+ * is currently open: the installation and the member both have to be the
+ * connection's. A server says its own installation id, so another can claim
+ * a Happy Cloud server's: among connections that match, Happy Cloud's win
+ * over any that is not, then the open one, then the first (iOS's rule too).
+ */
 fun cloudPushConnection(accounts: List<AgentConnection>, instanceId: String, userId: String, open: String? = null): AgentConnection? {
-    val matching = accounts.filter {
-        HappyCloud.isServer(it.server) && !it.revoked && !it.signInRequired && !it.profileRequired &&
-            it.instanceId == instanceId && it.userId == userId
-    }
-    return matching.firstOrNull { it.id == open } ?: matching.firstOrNull()
+    val matching = accounts.filter { it.takesPushes && it.instanceId == instanceId && it.pushMember == userId }
+    val candidates = matching.filter { HappyCloud.isServer(it.server) }.ifEmpty { matching }
+    return candidates.firstOrNull { it.id == open } ?: candidates.firstOrNull()
 }
 
 const val EXTRA_PUSH_CLOUD = "com.slopus.happy.push.cloud"
@@ -85,17 +89,18 @@ class CloudPushSeen(private val prefs: SharedPreferences) {
     }
 }
 
-/** Data-only FCM lets Android discard a Cloud alert whose exact account is no longer signed in. No network calls. */
+/** Data-only FCM lets Android discard an alert whose exact account is no longer signed in or paired. No network calls. */
 suspend fun presentCloudPush(context: Context, push: RemotePush, connections: AgentConnections) {
     if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
     val notice = CloudPushNotification.parse(push.body) ?: return
     val account = cloudPushConnection(connections.accounts.value, notice.instanceId, notice.userId) ?: return
-    val credential = try {
-        connections.credentials(account.id)?.oauth ?: return
+    val credentials = try {
+        connections.credentials(account.id) ?: return
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (_: Exception) { return }
-    if (credential.userId != notice.userId) return
+    // A sign-in's kept credential says who signed in; a pairing has its device token and nothing to compare.
+    if (account.server != null && credentials.oauth?.userId != notice.userId) return
     // Credentials can disappear while read from Keystore; check the registry again before showing anything.
     if (cloudPushConnection(connections.accounts.value, notice.instanceId, notice.userId)?.id != account.id) return
     val seen = CloudPushSeen(context.getSharedPreferences("cloud-push-notifications", Context.MODE_PRIVATE))

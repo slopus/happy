@@ -122,6 +122,7 @@ fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable
         row(AgentSettingsTags.APPEARANCE, stringResource(R.string.settings_appearance), Ionicon.ColorPaletteOutline),
         row(AgentPagesTags.HIDE_PROJECTS_ROW, stringResource(R.string.settings_hide_projects), Ionicon.FolderOutline, AgentSettingsPlace.Appearance).takeIf { projectsAvailable },
         row(AgentPagesTags.GROUP_TOOL_CALLS_ROW, stringResource(R.string.agent_settings_group_tool_calls), Ionicon.LayersOutline, AgentSettingsPlace.Appearance),
+        row(AgentPagesTags.HIGHLIGHT_SUBTASKS_ROW, stringResource(R.string.agent_settings_highlight_subtasks), Ionicon.GitBranchOutline, AgentSettingsPlace.Appearance),
         row(AgentSettingsTags.PROFILE, stringResource(R.string.settings_account_profile), Ionicon.PersonCircleOutline),
         row(AgentSettingsTags.ASK_NAME, stringResource(R.string.agent_settings_edit_name), Ionicon.CreateOutline, AgentSettingsPlace.Ask, stringResource(R.string.agent_settings_edit_name_prefix)),
         row(AgentSettingsTags.ASK_AVATAR, stringResource(R.string.agent_settings_edit_avatar), Ionicon.ImageOutline, AgentSettingsPlace.Ask, stringResource(R.string.agent_settings_edit_avatar_prefix)),
@@ -533,8 +534,9 @@ internal fun statusText(status: AgentLinkStatus): String = stringResource(
 internal suspend fun removeAgentConnection(graph: AppGraph, id: String) = graph.whileSwitching {
     val open = graph.openAgentId.value == id
     val next = graph.usableAccount(excluding = id)
+    // While the connection can still ask: a daemon keeps a phone it was never told to forget, and would go on notifying it.
+    graph.cloudPush.beforeRemoval(id)
     if (HappyCloud.isServer(graph.agentConnections.accounts.value.firstOrNull { it.id == id }?.server)) {
-        graph.cloudPush.beforeRemoval(id)
         graph.agentConnections.credentials(id)?.oauth?.let { graph.cloudAccount?.revoke(it) }
     }
     graph.agentConnections.remove(id)
@@ -593,12 +595,14 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     val sound = session?.completionSound?.collectAsStateWithLifecycle()?.value ?: CompletionSound.Always
     val projectsHidden = session?.projectsHidden?.collectAsStateWithLifecycle()?.value ?: false
     val toolCallsGrouped by graph.toolCallsGrouped.enabled.collectAsStateWithLifecycle()
+    val subtasksHighlighted by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
     // Read every time the page shows, as iOS's Profile row is.
     LaunchedEffect(session) { session?.profile?.refresh() }
     val scope = rememberCoroutineScope()
     val accounts = rememberAccountMenu(graph).shownAs(connectionId)
     val switcher = LocalAccountSwitcher.current
     val cloud = graph.cloudAccount != null && HappyCloud.isServer(agent.server)
+    val push = servesPush(graph, connectionId)
     // The Chief of Staff is an admin bot: asking it needs a role that manages bots.
     val permissions = session?.permissions?.collectAsStateWithLifecycle()?.value
     val askChief = permissions?.allows(Permission.BOTS_MANAGE) ?: true
@@ -608,7 +612,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     val providerAccounts = !cloud && session?.providerSignInAvailable?.collectAsStateWithLifecycle()?.value == true
     val plugins = session?.pluginsAvailable?.collectAsStateWithLifecycle()?.value == true
     val monitor = session?.systemMonitorAvailable?.collectAsStateWithLifecycle()?.value == true
-    val actions = remember(graph, nav, connectionId, switcher, cloud, askChief, compute, policy, providerAccounts, plugins, monitor) {
+    val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor) {
         AgentSettingsActions(
             onBack = { nav.popBackStack() },
             onProfile = { nav.navigate(AgentProfileRoute(connectionId)) },
@@ -627,7 +631,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             onUsage = { nav.navigate(AgentUsageRoute(connectionId)) },
             onPlugins = if (plugins) ({ nav.navigate(PluginsRoute(connectionId)) }) else null,
             onSystemMonitor = if (monitor) ({ nav.navigate(SystemMonitorRoute(connectionId)) }) else null,
-            onNotifications = if (cloud) ({ nav.navigate(CloudPushSettingsRoute(connectionId)) }) else null,
+            onNotifications = if (push) ({ nav.navigate(CloudPushSettingsRoute(connectionId)) }) else null,
             onNotificationsRow = { reveal -> nav.navigate(AgentSharingRoute(connectionId, reveal = reveal)) },
             onPrivacy = { nav.navigate(PrivacyRoute) },
             onAskChief = if (askChief) ({ prefix -> nav.openChiefOfStaff(connectionId, prefix) }) else null,
@@ -655,6 +659,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
         appearance = agentAppearanceSections(
             theme, graph.localSettings::setThemePreference, projectsHidden, { session?.setProjectsHidden(it) }, sound, { session?.setCompletionSound(it) },
             projectsAvailable = !cloud, toolCallsGrouped = toolCallsGrouped, onToolCallsGrouped = graph.toolCallsGrouped::set,
+            subtasksHighlighted = subtasksHighlighted, onSubtasksHighlighted = graph.subtasksHighlighted::set,
         ).flatMap { it.rows },
         scroll = scroll,
         voice = rememberAgentVoiceSummary(graph.offers, graph.subscription),

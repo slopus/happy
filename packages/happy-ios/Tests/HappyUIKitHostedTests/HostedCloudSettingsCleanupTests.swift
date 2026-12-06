@@ -159,7 +159,7 @@ final class HostedCloudSettingsCleanupTests: XCTestCase {
                 add(shot)
             }
             let first = try XCTUnwrap(cards.firstIndex { $0.contains(SettingsIndex.appearance.id) }, "\(server ?? "paired"): \(cards)")
-            XCTAssertEqual(cards[first], [SettingsIndex.appearance.id, SettingsIndex.profile.id, SettingsIndex.agentVoice.id, SettingsIndex.dataStorage.id])
+            XCTAssertEqual(cards[first], [SettingsIndex.appearance.id, SettingsIndex.profile.id, SettingsIndex.agentVoice.id, SettingsIndex.dataStorage.id] + (agentsGroup ? [SettingsIndex.notifications.id] : []))
             XCTAssertEqual(cards[first + 1], [SettingsIndex.supportBoba.id])
             XCTAssertEqual(cards[first + 2].first, SettingsIndex.agents.id)
             XCTAssertEqual(cards[first + 2].contains(SettingsIndex.providers.id), agentsGroup, "\(cards)")

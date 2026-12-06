@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
 /**
  * Happy Cloud's waitlist after signing in: reserve a handle and join. The
  * field is not focused; Join is held until the name check says it is free;
- * joined, the page changes in place, Pair my computer where Join was; the
+ * joined, the page changes in place, Set up Happy on my machine where Join was; the
  * address written to ends his note, in bold.
  */
 @RunWith(AndroidJUnit4::class)
@@ -90,7 +90,7 @@ class CloudWaitlistScreenTest {
         assertEquals(1, joins.size)
     }
 
-    /** Joined in place: the handle secured and checked, Pair my computer where Join was, the line over it. */
+    /** Joined in place: the handle secured and checked, Set up Happy on my machine where Join was, the line over it. */
     @Test
     fun joiningTurnsThePageJoinedInPlace() {
         handle = "acme"
@@ -105,7 +105,7 @@ class CloudWaitlistScreenTest {
         rule.waitForIdle()
         rule.onNodeWithText("You’re on the waitlist!").assertIsDisplayed()
         rule.onNodeWithText("@acme is secured").assertIsDisplayed()
-        rule.onNodeWithText("Cloud is great, but local Happy ain’t bad either!").assertIsDisplayed()
+        rule.onNodeWithText("Cloud is great, but why wait? Start using Happy on your computer or self-host today!").assertIsDisplayed()
         rule.node(CloudWaitlistTags.RESERVED).assertIsDisplayed()
         rule.node(CloudWaitlistTags.HANDLE).assertIsNotEnabled()
         assertEquals(primary, rule.node(CloudTags.PRIMARY).bounds)
@@ -116,8 +116,8 @@ class CloudWaitlistScreenTest {
     @Test
     fun theAddressItWritesToEndsTheNoteInBold() {
         screen()
-        val said = "%s When it’s your turn, I’ll email you at $address."
-        val text = rule.onNodeWithText(said.format(BODY)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)!!.single()
+        val said = "$BODY\nReserve your handle and I’ll email you at $address when it’s your turn."
+        val text = rule.onNodeWithText(said).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)!!.single()
         val bold = text.spanStyles.single { it.item.fontWeight == FontWeight.SemiBold }
         assertEquals(address, text.text.substring(bold.start, bold.end))
     }
@@ -141,6 +141,6 @@ class CloudWaitlistScreenTest {
     }
 
     private companion object {
-        const val BODY = "Happy Cloud is in beta, and I’m personally onboarding teams one at a time. Reserve your server’s handle now: it becomes your team’s address, and I’ll hold it for you until your turn."
+        const val BODY = "Happy Cloud is in beta, and I’m onboarding teams one at a time."
     }
 }

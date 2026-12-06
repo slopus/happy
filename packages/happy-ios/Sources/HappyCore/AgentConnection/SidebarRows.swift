@@ -53,7 +53,7 @@ public enum SidebarRows {
             rows.append(Row(id: id, nodeId: id, kind: .space, depth: depth, label: title, mark: mark, workspaceId: workspaceId, targetKind: kind))
         }
         func status(_ agent: AgentWire.Agent) -> Row.Status { Rows.activity(agent) }
-        func agentRow(_ agent: AgentWire.Agent, depth: Int, label: String? = nil, owner: DesktopSnapshot.Owner? = nil, kind: String? = nil, muted: Bool = false) {
+        func agentRow(_ agent: AgentWire.Agent, depth: Int, label: String? = nil, owner: DesktopSnapshot.Owner? = nil, kind: String? = nil, muted: Bool = false, subtask: Bool = false) {
             guard agent.archivedAt == nil else { return }
             let id = owner.map { "\(kind ?? "agent"):\($0.id)" } ?? "session:\(agent.id)"
             let children = (agent.subtasks ?? []).filter { $0.archivedAt == nil }
@@ -67,9 +67,10 @@ public enum SidebarRows {
             row.canArchive = owner?.systemKey != "chief_of_staff" && owner?.canArchive == true
             row.activityTime = agent.activityAt.map(Rows.minute)
             row.muted = muted
+            row.isSubtask = subtask
             if kind == "bot", let owner { row.editable = owner.editable == true }
             rows.append(row)
-            for child in children { agentRow(child, depth: depth + 1, muted: muted) }
+            for child in children { agentRow(child, depth: depth + 1, muted: muted, subtask: true) }
         }
         func botRow(_ bot: DesktopSnapshot.Owner) {
             guard let agent = bot.agent else { return }

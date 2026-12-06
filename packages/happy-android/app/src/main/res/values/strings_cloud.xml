@@ -113,11 +113,14 @@
     <!-- Happy Cloud's waitlist, in Kirill's own voice (CloudWaitlistScreen). -->
     <string name="cloud_account_waitlist_signature">Kirill, Happy co-founder</string>
     <string name="cloud_account_waitlist_title">Reserve server handle</string>
-    <string name="cloud_account_waitlist_body">Happy Cloud is in beta, and I’m personally onboarding teams one at a time. Reserve your server’s handle now: it becomes your team’s address, and I’ll hold it for you until your turn.</string>
-    <string name="cloud_account_waitlist_body_email">%1$s When it’s your turn, I’ll email you at %2$s.</string>
+    <string name="cloud_account_waitlist_body">Happy Cloud is in beta, and I’m onboarding teams one at a time.</string>
+    <string name="cloud_account_waitlist_body_email">Reserve your handle and I’ll email you at %1$s when it’s your turn.</string>
+    <string name="cloud_account_waitlist_body_no_email">Reserve your handle and I’ll hold it until it’s your turn.</string>
     <string name="cloud_account_waitlist_join">Reserve and join waitlist</string>
     <string name="cloud_account_waitlist_joined_title">You’re on the waitlist!</string>
-    <string name="cloud_account_waitlist_local">Cloud is great, but local Happy ain’t bad either!</string>
+    <string name="cloud_account_waitlist_local">Cloud is great, but why wait? Start using Happy on your computer or self-host today!</string>
+    <string name="cloud_account_waitlist_pair">Set up Happy on my machine</string>
+    <string name="cloud_account_waitlist_row">Waitlist</string>
     <string name="cloud_account_waitlist_handle_checking">Checking %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s is available</string>
     <string name="cloud_account_waitlist_handle_taken">%1$s is taken. Try another.</string>

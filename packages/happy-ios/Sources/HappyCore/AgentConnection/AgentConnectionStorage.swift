@@ -30,6 +30,22 @@ public struct AgentConnection: Codable, Equatable, Sendable, Identifiable {
     /// link (`happy://<instanceId>/…`) must name to open here. Older
     /// daemons have none.
     public var instanceId: String? = nil
+    /// A Happy Cloud server signed in to while its account waits on the
+    /// waitlist: kept, so it is ready the moment it is let in, but never
+    /// opened, and listed apart (`AgentConnections.waitlisted`). Kept
+    /// through a restart; nil (not false) when it isn't, so what earlier
+    /// builds saved reads as it was.
+    public var waitlisted: Bool? = nil
+    /// The team user this connection is on its server, as the server's
+    /// bootstrap says (`SyncEngine.Computer.owner`), once read; nil on a
+    /// computer of the person's own. It is who a pairing's pushes name
+    /// (`AgentConnections.pushMember`); a sign-in's member is in its
+    /// credentials.
+    public var member: String? = nil
+    /// A pairing's computer has said whose it is (its bootstrap carried
+    /// `profile.userId`, a team user or null). Until then the pairing has
+    /// no member: nothing is registered for it and no push opens on it.
+    public var memberKnown: Bool? = nil
 
     public init(id: String, name: String, addedAt: Date = Date()) {
         self.id = id; self.name = name; self.addedAt = addedAt

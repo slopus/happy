@@ -185,6 +185,8 @@ enum CloudScreens {
         // Left meanwhile (Close, a link's flow), or signed out: nothing moves.
         guard isShown(controller), self.account === account else { return }
         if let waiting {
+            // Signed in to and kept, waitlisted, as reserving it here would.
+            Task { await keepWaitlisted(waiting, account: account, context: context) }
             let waitlist = CloudWaitlistViewController(context: context, account: account, email: me?.email, reserved: waiting)
             waitlist.signsOutOnBack = true
             return replace(from: controller, with: waitlist)
@@ -300,15 +302,83 @@ enum CloudScreens {
     /// Joined. It doesn't say whose it is, so nothing that has just been
     /// given to one account (an invite taken) opens by it: that goes
     /// through `join`, which adds the server as the member the account's
-    /// token names.
+    /// token names. A waitlisted one isn't (`AgentConnections.usable`):
+    /// it goes through `join` too, which asks the server again.
     static func connection(to server: CloudServer, context: AppContext) -> String? {
-        guard let origin = server.origin, let existing = HappyCloud.connection(to: origin, in: context.account.agentConnections.accounts),
+        guard let origin = server.origin, let existing = HappyCloud.connection(to: origin, in: context.account.agentConnections.usable),
               !existing.revoked else { return nil }
         return existing.id
     }
 
     /// The server isn't kept without the member's name.
     struct NameNeeded: Error {}
+
+    /// Signs this phone in to `server`, whose account is on the waitlist,
+    /// with a token from the accounts API as `join` does, and keeps it
+    /// waitlisted (`AccountController.addServer`'s `waitlisted`): never
+    /// opened, listed as Waitlist, kept through a restart, and ready the
+    /// moment it is let in. Its connection's ID; nil when the server
+    /// wasn't waitlisted, or couldn't be signed in to now, which leaves
+    /// the sign-in to when it lets the account in, as before.
+    @discardableResult
+    static func keepWaitlisted(_ server: CloudServer, account: CloudAccount, context: AppContext,
+                               makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }) async -> String? {
+        guard let origin = server.origin, let flow = try? makeFlow(origin) else { return nil }
+        do {
+            let admission = try await account.admission(to: server)
+            guard admission.access == .waitlisted else { return nil }
+            let (access, grant) = admission.token
+            let signedIn = try await flow.signedInWaitlisted(access: access, grant: grant)
+            OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
+            // The account controller may be busy for a moment (another switch).
+            for attempt in 0..<20 {
+                do { return try await context.account.addServer(signedIn, open: false, waitlisted: true).id }
+                catch AccountSwitchError.operationInProgress where attempt < 19 { try await Task.sleep(for: .milliseconds(250)) }
+            }
+        } catch {
+            Logger(subsystem: "engineering.happy", category: "cloud-sign-in").error("keeping waitlisted \(server.name, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+        }
+        return nil
+    }
+
+    /// The joined waitlist for the kept, waitlisted server `id`, asking
+    /// the server itself (`AgentConnections.access`); nil when `id` isn't
+    /// one. `answered` hears it once it isn't waitlisted.
+    static func waitlist(for id: String, context: AppContext, answered: @escaping (CloudWaitlistViewController, CloudServer.Access) -> Void) -> CloudWaitlistViewController? {
+        let connections = context.account.agentConnections
+        guard connections.isWaitlisted(id), let name = HappyCloud.serverName(connections.server(for: id)) else { return nil }
+        let server = CloudServer(id: id, name: name, url: "", role: .owner)
+        let live = account.flatMap { $0.isLive() ? $0 : nil }
+        let screen = CloudWaitlistViewController(context: context, account: live, email: CloudLastSignIn.load()?.email, reserved: server, connection: id)
+        screen.admission = { _ in try await connections.access(id) }
+        screen.answered = { [weak screen] access in
+            guard let screen else { return }
+            answered(screen, access)
+        }
+        return screen
+    }
+
+    /// The kept waitlisted server `id`'s screen, full screen over
+    /// `controller` with Close (the switcher's row). Let in, it goes and
+    /// the server opens as any connection; banned, it goes.
+    static func presentWaitlist(for id: String, context: AppContext, over controller: UIViewController) {
+        guard let screen = waitlist(for: id, context: context, answered: { screen, access in
+            screen.dismiss(animated: true) {
+                guard access == .active else { return }
+                Task { try? await context.account.switchAccount(to: id) }
+            }
+        }) else { return }
+        screen.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak screen] _ in
+            screen?.dismiss(animated: true)
+        })
+        screen.navigationItem.leftBarButtonItem?.accessibilityIdentifier = "cloud-waitlist-close"
+        let navigation = CloudAccessNavigationController(rootViewController: screen)
+        navigation.modalPresentationStyle = .fullScreen
+        AppCoordinator.applyAppearance(to: navigation.navigationBar)
+        var host = controller
+        while let next = host.presentedViewController, !next.isBeingDismissed { host = next }
+        host.present(navigation, animated: true)
+    }
 
     /// A picture picked on Create your profile that didn't upload, said
     /// once the person has landed (`takePhotoNote`).
@@ -644,6 +714,56 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     /// pop rather than after it.
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
 
+    /// The welcome's layout: Apple's, Google's, GitHub's and email's
+    /// buttons (`buttons`, in that order) each as wide as its mark and
+    /// words, all as wide as the widest, so their marks stand in one column.
+    static func layout(size: CGSize, safeArea: LayoutInsets, buttons: [CloudProviderButton], slides: [StartLayout.Slide], dots: CGSize,
+                       reference: StartViewController.Reference) -> CloudWelcomeLayout {
+        CloudWelcomeLayout(
+            size: size,
+            safeArea: safeArea,
+            button: buttons[0].sizeThatFits(.zero),
+            google: buttons[1].sizeThatFits(.zero),
+            secondary: buttons[2].sizeThatFits(.zero),
+            tertiary: buttons[3].sizeThatFits(.zero),
+            slides: slides,
+            dots: dots,
+            startGallery: reference.layout(size: size, safeArea: safeArea).gallery.minY
+        )
+    }
+
+    /// The welcome, measured and never shown, for a step after it to put
+    /// its art and title where the welcome's are (the waitlist).
+    @MainActor final class Reference {
+        private let start = StartViewController.Reference()
+        private let slides = StartGalleryView.Measure(slides: CloudWelcomeViewController.slides)
+        private let buttons = [CloudProviderButton(.apple, title: Strings.CloudConnect.apple, identifier: ""),
+                               CloudProviderButton(.google, title: Strings.CloudConnect.google, identifier: ""),
+                               CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: ""),
+                               CloudProviderButton(.email, title: Strings.CloudEmail.action, identifier: "")]
+
+        func install(in view: UIView) {
+            start.install(in: view)
+            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) + buttons as [UIView] {
+                piece.isHidden = true
+                piece.isAccessibilityElement = false
+                piece.accessibilityElementsHidden = true
+                view.addSubview(piece)
+            }
+        }
+
+        /// The welcome's art (its square) and title top in `view`, under
+        /// the same bar.
+        func anchors(in view: UIView, bar: UINavigationBar?) -> (art: CGRect, title: CGFloat) {
+            var insets = view.safeAreaInsets
+            if let bar, !bar.isHidden { insets.top = max(0, insets.top - bar.frame.height) }
+            let layout = CloudWelcomeViewController.layout(size: view.bounds.size, safeArea: LayoutInsets(insets), buttons: buttons,
+                                                           slides: slides.slides, dots: slides.dotsSize, reference: start)
+            let gallery = layout.start.gallery
+            return (layout.start.art.offsetBy(dx: gallery.minX, dy: gallery.minY), gallery.minY + (layout.start.titles.first?.minY ?? 0))
+        }
+    }
+
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         turnsUprightOnPhone()
@@ -678,19 +798,8 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         if let bar = navigationController?.navigationBar, !bar.isHidden {
             insets.top = max(0, insets.top - bar.frame.height)
         }
-        // Each as wide as its mark and words, all as wide as the widest, so
-        // their marks stand in one column.
-        let layout = CloudWelcomeLayout(
-            size: view.bounds.size,
-            safeArea: LayoutInsets(insets),
-            button: appleButton.sizeThatFits(.zero),
-            google: google.sizeThatFits(.zero),
-            secondary: github.sizeThatFits(.zero),
-            tertiary: email.sizeThatFits(.zero),
-            slides: gallery.slides,
-            dots: gallery.dotsSize,
-            startGallery: reference.layout(size: view.bounds.size, safeArea: LayoutInsets(insets)).gallery.minY
-        )
+        let layout = Self.layout(size: view.bounds.size, safeArea: LayoutInsets(insets), buttons: [appleButton, google, github, email],
+                                 slides: gallery.slides, dots: gallery.dotsSize, reference: reference)
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: view.bounds.width, height: insets.top + layout.start.contentHeight + insets.bottom)
         gallery.setLayoutFrame(layout.start.gallery)
@@ -902,6 +1011,9 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// A centred line under the actions, the last thing on the step. Set
     /// before the view loads.
     var footnote: StyledLabel?
+    /// A letter's art and title top, where the screen before had its own
+    /// (`CloudStageLayout`'s `letter`); nil: under the bar.
+    var letterAnchors: (art: CGRect, title: CGFloat)? { nil }
     /// A centred line right over the primary (the waitlist's over Pair my
     /// computer), outside the actions' stack so it moves nothing
     /// (`CloudStageLayout.headnote`): the step's content keeps room for it.
@@ -1200,6 +1312,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             header: header,
             keepsArt: keepsArt,
             artHeld: keyboardDrop == nil ? nil : restingArtShown,
+            letterArt: letterAnchors?.art,
+            letterTitle: letterAnchors?.title,
             actions: actions
         )
         if keyboardDrop == nil { restingArtShown = layout.artShown }
@@ -1260,7 +1374,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// The stops never cross, so a short room is clear rather than drawn
     /// under the line.
     private func placeFade() {
-        let actionsTop = actionsTop ?? (raisesHeader ? scroll.bounds.height + 44 : nil)
+        // A letter tucks under the bar unfaded.
+        let actionsTop = actionsTop ?? (raisesHeader && header != .letter ? scroll.bounds.height + 44 : nil)
         guard let actionsTop, scroll.bounds.height > 0 else {
             if scroll.layer.mask != nil { scroll.layer.mask = nil }
             return
@@ -2660,10 +2775,13 @@ public enum CloudScreensPreview {
         // An account with no server: the waitlist, to reserve a handle.
         // Typed: a handle typed and free; Keyboard: the same, being typed;
         // Reserve: typed, then Reserve tapped with the keyboard up;
-        // Joined: reserved, on the waitlist. The API is stood in for.
-        case "waitlist", "waitlistTyped", "waitlistKeyboard", "waitlistReserve", "waitlistJoined":
+        // Joined: reserved, on the waitlist; JoinedConnected: the same on a
+        // phone with a connection already, so nothing to set up. The API
+        // is stood in for.
+        case "waitlist", "waitlistTyped", "waitlistKeyboard", "waitlistReserve", "waitlistJoined", "waitlistJoinedConnected":
             let waitlist = CloudWaitlistViewController(context: context, account: account, email: "alex@example.com",
-                                                       reserved: screen == "waitlistJoined" ? server : nil)
+                                                       reserved: screen.hasPrefix("waitlistJoined") ? server : nil)
+            waitlist.connected = { screen == "waitlistJoinedConnected" }
             waitlist.availability = { _ in .available }
             waitlist.create = { name in
                 try await Task.sleep(for: .milliseconds(600))

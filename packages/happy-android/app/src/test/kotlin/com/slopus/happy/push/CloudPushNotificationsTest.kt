@@ -80,7 +80,7 @@ class CloudPushNotificationsTest {
         assertEquals(account, cloudPushConnection(accounts, notice.instanceId, notice.userId, open = other.id))
         assertNull(cloudPushConnection(accounts, notice.instanceId, "unknown", open = other.id))
         assertNull(cloudPushConnection(accounts, "iother89pp9j4f4edhsw7rpz98", notice.userId, open = account.id))
-        for (invalid in listOf(account.copy(signInRequired = true), account.copy(profileRequired = true), account.copy(revoked = true), account.copy(server = "https://local.example"))) {
+        for (invalid in listOf(account.copy(signInRequired = true), account.copy(profileRequired = true), account.copy(revoked = true), account.copy(userId = null))) {
             assertNull(cloudPushConnection(listOf(invalid), notice.instanceId, notice.userId))
         }
     }

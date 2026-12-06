@@ -129,6 +129,9 @@ class ServerSignInFlow(
     /** The sign-in added a connection this phone didn't have: a Happy Cloud server's is its join. */
     private var added = false
 
+    /** The server, waitlisted, is kept on the phone already ([keepWaitlisted]). */
+    private var waitlistKept = false
+
     /** Where [startWith] gets its token, kept for [retry]. */
     private var tokenSource: (suspend (AgentOrigin) -> Pair<OAuthGrant, OAuthCredential>)? = null
 
@@ -263,8 +266,33 @@ class ServerSignInFlow(
             auth.access(origin, token)
         }
         if (access == ServerAccess.Active) return true
+        if (access == ServerAccess.Waitlisted && HappyCloud.isServer(origin.value)) keepWaitlisted(origin)
         mutableState.value = ServerSignInState.Restricted(origin.value, access)
         return false
+    }
+
+    /**
+     * Keeps the Happy Cloud server at [origin], waitlisted, signed in with
+     * the grant held: across a restart it is still there, and ready the
+     * moment the server lets its member in. Once kept, not again; one that
+     * can't be kept leaves the waitlist on screen as it was.
+     */
+    private suspend fun keepWaitlisted(origin: AgentOrigin) {
+        if (waitlistKept) return
+        val (granted, credential) = grant ?: return
+        try {
+            val kept = connections.keepServer(
+                origin, credential, granted.access,
+                fallbackName = HappyCloud.handle(origin.value) ?: origin.host,
+                replacing = replacing,
+                admission = ServerAccess.Waitlisted,
+            )
+            waitlistKept = true
+            if (kept.added) added = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
     }
 
     /**
@@ -418,7 +446,8 @@ class ServerSignInFlow(
         if (HappyCloud.isServer(origin.value)) withTimeoutOrNull(ONBOARDING_READ_MILLIS) { auth.onboarding(origin, granted.access.value) }?.let { keepOnboarding(origin.value, it) }
         val kept = connections.keepServer(origin, credential.copy(userId = userId), granted.access, fallbackName = HappyCloud.handle(origin.value) ?: origin.host, replacing = replacing)
         val account = kept.account
-        added = kept.added
+        // Kept while waitlisted, it was added then.
+        added = kept.added || added
         grant = null
         mutableState.value = ServerSignInState.Done(account, photoFailed)
         if (replacing != null && account.id != replacing) onReplaced(account.id)

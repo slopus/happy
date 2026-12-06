@@ -110,11 +110,14 @@
     <string name="cloud_create_server">Crea server</string>
     <string name="cloud_account_waitlist_signature">Kirill, co-fondatore di Happy</string>
     <string name="cloud_account_waitlist_title">Prenota il nome del server</string>
-    <string name="cloud_account_waitlist_body">Happy Cloud è in beta e sto accompagnando di persona i team uno alla volta. Prenota ora il nome del tuo server: diventerà l’indirizzo del tuo team e te lo terrò fino al tuo turno.</string>
-    <string name="cloud_account_waitlist_body_email">%1$s Quando sarà il tuo turno, ti scriverò a %2$s.</string>
+    <string name="cloud_account_waitlist_body">Happy Cloud è in beta e sto accogliendo i team uno alla volta.</string>
+    <string name="cloud_account_waitlist_body_email">Prenota il tuo nome e ti scriverò a %1$s quando sarà il tuo turno.</string>
+    <string name="cloud_account_waitlist_body_no_email">Prenota il tuo nome e te lo terrò fino al tuo turno.</string>
     <string name="cloud_account_waitlist_join">Prenota e unisciti alla lista</string>
     <string name="cloud_account_waitlist_joined_title">Sei in lista d’attesa!</string>
-    <string name="cloud_account_waitlist_local">Il cloud è fantastico, ma anche Happy in locale non è niente male!</string>
+    <string name="cloud_account_waitlist_local">Il cloud è fantastico, ma perché aspettare? Inizia a usare Happy sul tuo computer o in self-hosting oggi stesso!</string>
+    <string name="cloud_account_waitlist_pair">Configura Happy sul mio computer</string>
+    <string name="cloud_account_waitlist_row">Lista d’attesa</string>
     <string name="cloud_account_waitlist_handle_checking">Verifico %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s è disponibile</string>
     <string name="cloud_account_waitlist_handle_taken">%1$s è già preso. Provane un altro.</string>

@@ -22,6 +22,7 @@
     <string name="start_cloud">Użyj Happy Cloud</string>
     <string name="start_toggle_self_hosted">Własny serwer</string>
     <string name="start_toggle_beta">Beta</string>
+    <string name="start_toggle_beta_waitlist">Beta · Lista oczekujących</string>
     <string name="start_cloud_action">Zarejestruj się</string>
     <string name="start_computer_action">Sparuj mój komputer</string>
     <string name="start_close">Zamknij</string>

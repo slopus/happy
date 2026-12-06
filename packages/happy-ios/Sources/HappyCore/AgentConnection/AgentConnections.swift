@@ -11,19 +11,21 @@ public final class AgentConnections {
     /// with nowhere else to go): launch opens none, until one is chosen.
     public private(set) var left = false
     public var onChange: (() -> Void)?
-    /// Said to a Happy Cloud server as the phone signs out of it, while
-    /// its session still works: the app takes this phone's push
-    /// registration off (`CloudPush.unregister`). The session's revocation
-    /// and the connection's teardown wait for it, `farewellLimit` at most.
-    public var cloudFarewell: (@Sendable (_ id: String, _ client: AgentClient) async -> Void)?
+    /// Said to a server as the phone leaves it (signs out, or unpairs its
+    /// computer), while its session still works: the app takes this
+    /// phone's push registration off, where it made one
+    /// (`CloudPush.unregister`). The session's revocation and the
+    /// connection's teardown wait for it, `farewellLimit` at most.
+    public var cloudFarewell: (@Sendable (_ id: String, _ credentials: AgentConnectionCredentials, _ client: AgentClient) async -> Void)?
     static let farewellLimit: Duration = .seconds(5)
     private let storage: AgentConnectionStorage
     private var credentials: [String: AgentConnectionCredentials] = [:]
     private var endpoints: [String: AgentEndpoint] = [:]
     /// Each signed-in server's bearer, shared by every transport to it.
     private var authorizations: [String: ServerAuthorization] = [:]
-    /// What the token endpoint is reached through; tests replace it.
-    var tokens = OAuthTokenClient()
+    /// What the token endpoint, and a Happy Cloud server's access, is
+    /// reached through; tests and the harness replace it.
+    public var tokens = OAuthTokenClient()
     private var jobs: [String: Task<Void, Never>] = [:]
     private var generation: UInt64 = 0
     private var foreground = true
@@ -62,6 +64,21 @@ public final class AgentConnections {
 
     public var active: AgentConnection? { accounts.first { $0.id == activeID } }
 
+    /// The connections that may be opened: all but the waitlisted ones.
+    public var usable: [AgentConnection] { accounts.filter { $0.waitlisted != true } }
+    /// Happy Cloud servers signed in to whose account is on the waitlist
+    /// (`AgentConnection.waitlisted`): never opened until let in.
+    public var waitlisted: [AgentConnection] { accounts.filter { $0.waitlisted == true } }
+    public func isWaitlisted(_ id: String) -> Bool { accounts.contains { $0.id == id && $0.waitlisted == true } }
+
+    /// Marks `id` waitlisted or let in, and keeps that.
+    private func markWaitlisted(_ id: String, _ waitlisted: Bool) {
+        guard let index = accounts.firstIndex(where: { $0.id == id }), (accounts[index].waitlisted == true) != waitlisted else { return }
+        accounts[index].waitlisted = waitlisted ? true : nil
+        let account = accounts[index]
+        Task { try? await storage.update(account) }
+    }
+
     /// Each computer's traffic recorder, in memory while it is paired.
     private var meters: [String: ConnectionMetrics] = [:]
 
@@ -99,13 +116,15 @@ public final class AgentConnections {
 
     /// Happy Cloud servers that turned their account away, waitlisted or
     /// banned, by ID: said by any of their routes' `403`s, until asking
-    /// (`access`) finds one active. Signed in all the while; the app shows
-    /// the server's screen over its home.
+    /// (`access`) finds one active. Signed in all the while. A banned one
+    /// shows the server's screen over its home; a waitlisted one is marked
+    /// so (`waitlisted`) and is never the one open.
     public private(set) var refusals: [String: CloudServer.Access] = [:]
 
     func refused(_ id: String, _ access: CloudServer.Access) {
         guard credentials[id]?.signIn != nil, !hidden.contains(id), refusals[id] != access else { return }
         refusals[id] = access
+        if access == .waitlisted { markWaitlisted(id, true) }
         onChange?()
     }
 
@@ -128,7 +147,9 @@ public final class AgentConnections {
         }
         guard let access = answer else { throw ServerSignInError.rejected }
         if access == .active {
-            guard refusals.removeValue(forKey: id) != nil else { return access }
+            let wasWaitlisted = isWaitlisted(id)
+            markWaitlisted(id, false)
+            guard refusals.removeValue(forKey: id) != nil || wasWaitlisted else { return access }
             onChange?()
             if let engine = engines[id] { await engine.reconnect() }
         } else {
@@ -205,6 +226,31 @@ public final class AgentConnections {
     /// The team user the server `id` was signed in as; nil for a pairing.
     public func userId(for id: String) -> String? { credentials[id]?.signIn?.userId }
 
+    /// Who a push for the connection `id` names
+    /// (`CloudPushNotification.userId`). A sign-in's is the member it was
+    /// signed in as, nil while it waits for its profile, and never
+    /// `standalone`, whatever its server calls its user. A pairing's is
+    /// the team user its daemon says it belongs to
+    /// (`AgentConnection.member`), and `standalone` when it says none: a
+    /// computer of the person's own, whose daemon has no members. Until
+    /// its daemon has said (`AgentConnection.memberKnown`) it has none: a
+    /// team's daemon is never taken for a computer of the person's own.
+    public func pushMember(for id: String) -> String? {
+        guard let credential = credentials[id] else { return nil }
+        if let signIn = credential.signIn { return signIn.userId == CloudPushNotification.standalone ? nil : signIn.userId }
+        guard let account = accounts.first(where: { $0.id == id }), account.memberKnown == true else { return nil }
+        return account.member ?? CloudPushNotification.standalone
+    }
+
+    /// Whether the connection `id` registers for push now. A sign-in
+    /// does: its server knows who asks. A pairing does once its computer
+    /// has said whose it is, so that nothing is registered as the one
+    /// person of a computer that turns out to be a team's.
+    public func registersForPush(_ id: String) -> Bool {
+        guard let credential = credentials[id] else { return false }
+        return credential.signIn != nil || accounts.first { $0.id == id }?.memberKnown == true
+    }
+
     /// The origin of the signed-in server `id`.
     public func server(for id: String) -> String? { credentials[id]?.signIn != nil ? credentials[id]?.publicUrl : nil }
 
@@ -245,7 +291,7 @@ public final class AgentConnections {
     /// engine hears them: no identity check of its own while it runs
     /// (`identifiedByEngine`). The picture's bytes are read only when its
     /// ThumbHash changed, on a file client over the engine's tunnels.
-    private func heard(_ news: SyncEngine.Heard, from id: String) async {
+    func heard(_ news: SyncEngine.Heard, from id: String) async {
         guard let account = accounts.first(where: { $0.id == id }), !account.revoked else { return }
         let generation = generation
         switch news {
@@ -257,12 +303,12 @@ public final class AgentConnections {
         case .verified(let computer):
             do {
                 var (updated, readsAvatar) = try AgentIdentity.take(computer, into: account)
-                await apply(updated, generation: generation)
+                await apply(updated, generation: generation, saysWhose: true)
                 if readsAvatar, let credential = credentials[id], let engine = engines[id], let transport = await runningTransport(id) {
                     // The picture's bytes wait for the chat on screen's read.
                     await engine.client.chatReads.landed()
                     updated = try await AgentIdentity.avatar(updated, transport: transport, token: credential.deviceToken)
-                    await apply(updated, generation: generation)
+                    await apply(updated, generation: generation, saysWhose: true)
                 }
             } catch {
                 var failed = account
@@ -294,6 +340,9 @@ public final class AgentConnections {
         guard !loaded else { return }
         let saved = try await storage.load(hiding: hidden)
         accounts = saved.accounts; activeID = saved.activeID; left = saved.left; credentials = saved.credentials; loaded = true
+        // Waitlisted when last heard: so until the server says otherwise.
+        for account in accounts where account.waitlisted == true { refusals[account.id] = .waitlisted }
+        if let id = activeID, isWaitlisted(id) { activeID = nil }
         // A session an earlier build saw end kept its tokens and data.
         for account in accounts where account.revoked && credentials[account.id]?.signIn?.grant.refreshToken != nil {
             await sessionEnded(account.id)
@@ -350,8 +399,12 @@ public final class AgentConnections {
     /// grant replaced and its revocation lifted. `access` is the token the
     /// sign-in just got, so nothing is refreshed straight away. `select`
     /// false keeps the open connection open: Happy Cloud's list joins
-    /// several servers before opening one.
-    public func addServer(_ origin: AgentOrigin, signIn: ServerSignInRecord, access: OAuthAccess, name: String, instanceId: String? = nil, select: Bool = true) async throws -> AgentConnection {
+    /// several servers before opening one. `waitlisted` keeps one whose
+    /// account is on the waitlist, never opened; signed in again without
+    /// it, it is let in.
+    public func addServer(_ origin: AgentOrigin, signIn: ServerSignInRecord, access: OAuthAccess, name: String, instanceId: String? = nil, select: Bool = true,
+                          waitlisted: Bool = false) async throws -> AgentConnection {
+        let select = select && !waitlisted
         if !loaded { try await restore() }
         let value = AgentConnectionCredentials.server(origin, signIn: signIn)
         let id = credentials.first { $0.value.signIn != nil && $0.value.publicUrl == origin.value && $0.value.signIn?.userId == signIn.userId }?.key ?? "server-\(UUID().uuidString.lowercased())"
@@ -360,11 +413,12 @@ public final class AgentConnections {
         if let instanceId { account.instanceId = instanceId }
         account.revoked = false
         account.status = .connecting
+        account.waitlisted = waitlisted ? true : nil
         await stop(id)
         try await storage.add(account, credentials: value, select: select)
         credentials[id] = value
         // Signed in again: a refusal comes back with the server's next 403.
-        refusals[id] = nil
+        refusals[id] = waitlisted ? .waitlisted : nil
         if let existing = authorizations[id] { await existing.replace(access: access, grant: signIn.grant) }
         else { _ = authorization(value, for: id, access: access) }
         accounts.removeAll { $0.id == id }; accounts.append(account)
@@ -381,7 +435,7 @@ public final class AgentConnections {
     /// `leaving`, with none: the person left them all (`left`).
     public func select(_ id: String?, leaving: Bool = false) async throws {
         if !loaded { try await restore() }
-        if let id, !accounts.contains(where: { $0.id == id }) { throw AccountSwitchError.unknownAccount }
+        if let id, !usable.contains(where: { $0.id == id }) { throw AccountSwitchError.unknownAccount }
         try await storage.select(id, leaving: leaving)
         activeID = id; left = id == nil && (leaving || left); keepStartup(); onChange?()
         for (accountID, engine) in engines {
@@ -448,11 +502,11 @@ public final class AgentConnections {
         }
     }
 
-    /// `cloudFarewell` to a cloud server about to be removed, on a client
-    /// of its own while everything it needs is still in place.
+    /// `cloudFarewell` to a server about to be removed, on a client of its
+    /// own while everything it needs is still in place.
     private func farewell(_ id: String) -> Task<Void, Never>? {
-        guard let say = cloudFarewell, HappyCloud.isCloud(server(for: id)), !signedOut(id), let client = agentClient(for: id) else { return nil }
-        return Task { await waitAtMost(Self.farewellLimit) { await say(id, client) } }
+        guard let say = cloudFarewell, !signedOut(id), let credential = credential(for: id), let client = agentClient(for: id) else { return nil }
+        return Task { await waitAtMost(Self.farewellLimit) { await say(id, credential, client) } }
     }
 
     /// What `forget` took away, for its owner to stop off screen.
@@ -505,7 +559,7 @@ public final class AgentConnections {
     /// Opens `id` at once; the choice is saved and the engines started or
     /// paused after.
     func open(_ id: String?) {
-        guard id.map({ id in accounts.contains { $0.id == id } }) ?? true else { return }
+        guard id.map({ id in usable.contains { $0.id == id } }) ?? true else { return }
         activeID = id
         if id != nil { left = false }
         keepStartup()
@@ -668,19 +722,30 @@ public final class AgentConnections {
 
     nonisolated static func retryDelay(_ attempt: Int) -> Int { min(30, 1 << max(0, min(5, attempt))) }
 
-    private func apply(_ account: AgentConnection, generation: UInt64, issue: (any Error)? = nil) async {
+    /// Whose a pairing is comes from its computer's bootstrap alone
+    /// (`saysWhose`, from `heard`). Every other caller holds a copy made
+    /// before its own read, and what was heard meanwhile stays.
+    private func apply(_ account: AgentConnection, generation: UInt64, issue: (any Error)? = nil, saysWhose: Bool = false) async {
         guard !Task.isCancelled, self.generation == generation,
               let index = accounts.firstIndex(where: { $0.id == account.id }) else { return }
+        var account = account
+        if !saysWhose { account.member = accounts[index].member; account.memberKnown = accounts[index].memberKnown }
         Happenings.post(.agentConnectionChanged(id: account.id, direct: account.server == nil,
                                                  down: account.status == .retrying || account.status == .revoked,
                                                  problem: issue.flatMap(Problem.init)))
         let previous = accounts[index]
+        // Whether it waits on the waitlist is this list's own, never a
+        // check's that began before it changed.
+        account.waitlisted = previous.waitlisted
         guard previous != account else { return }
         accounts[index] = account
         if account.revoked { keepStartup() }
         onChange?()
         // Status is transient. Persist identity and permanent revocation only.
-        if previous.name != account.name || previous.avatar != account.avatar || previous.avatarETag != account.avatarETag || previous.thumbhash != account.thumbhash || previous.revoked != account.revoked {
+        // The installation and the member are what a tapped push that
+        // launches the app is matched against, before anything is read.
+        if previous.name != account.name || previous.avatar != account.avatar || previous.avatarETag != account.avatarETag || previous.thumbhash != account.thumbhash || previous.revoked != account.revoked
+            || previous.instanceId != account.instanceId || previous.member != account.member || previous.memberKnown != account.memberKnown {
             try? await storage.update(account)
         }
     }

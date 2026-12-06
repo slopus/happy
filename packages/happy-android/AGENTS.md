@@ -434,7 +434,7 @@ win:
   row on every agent connection, after Data and Storage in the first card,
   a bell on a red tile (`AgentSharingTags.ROW`, which `CloudPushTags.ROW`
   names too). Its page (`AgentNotificationsPage`, `AgentSharing.kt`) has,
-  on a Happy Cloud server, the push settings first ("Notifications from
+  on a server that keeps phones (`servesPush`), the push settings first ("Notifications from
   this server", Device permission, Enable on this device, with their
   footer; `CloudPushGroups`), then on every connection the two "Join other
   people's…" switches with theirs. `AgentSharingRoute` (with `reveal`),
@@ -1595,19 +1595,22 @@ change its wire behaviour on Android alone.
   email beside it). An account with no server gets, in Create your server
   (first)'s place (`createFirstServer`, `CloudCreateRoute(first = true)`,
   `CloudReserve`), the waitlist page (`CloudWaitlistScreen`, a
-  `CloudFrame`): the ticket stub, Kirill's note, the handle's field with
-  its name check, and his sign-off with X and Discord; his note ends with
-  the address he will write to, in bold, when it is known. Reserve and join waitlist is Create: `POST /v1/servers` with
+  `CloudFrame` `spread`: the ticket right under the bar, the title close
+  under it, the room left shared between the rest): the ticket stub,
+  Kirill's two-line note (the beta; then reserve and he emails the
+  address, in bold, when it is their turn, or holds the handle till then),
+  his sign-off with X and Discord, and the handle's field with its name
+  check. Reserve and join waitlist is Create: `POST /v1/servers` with
   the handle, then the server sign-in as Create's, but run on the page
   itself (`CloudReserveSignIn`, no new screen): it spins, and when it
   lands `ServerSignInState.Restricted(..., Waitlisted)` the page turns
   joined in place, as iOS's and desktop's: "You’re on the waitlist!", the
   same note, the field read-only with a green check at its end and
   "@name is secured" under it in the secondary text, and in the button's
-  very place Pair my computer (`InstallDesktopRoute`, the start screen's,
-  over the page; its back returns here, still signed in) with "Cloud is
-  great, but local Happy ain’t bad either!" straight over it (`CloudFrame`
-  `lead`). It is asked again
+  very place Set up Happy on my machine (`InstallDesktopRoute`, the start
+  screen's Pair my computer, over the page; its back returns here, still
+  signed in) with "Cloud is great, but why wait? …" straight over it
+  (`CloudFrame` `lead`). It is asked again
   every 15 s while shown (`PollWhileShown`, `ServerSignInFlow.recheck`),
   and at once on coming back; let in, the server opens into onboarding.
   A name to give, a ban or a failure hands the sign-in to
@@ -1620,7 +1623,24 @@ change its wire behaviour on Android alone.
   (`CloudException.Reason.Limit`, `CloudException.error`): the service's
   sentence in the page's toast; any other failure says the join didn't go
   through. A server opened later from Your servers that is still
-  waitlisted is `CloudAccessScreen`. The page's words are
+  waitlisted is the same page, joined (`CloudWaitlistRoute`). **A
+  waitlisted server is kept, signed in** (`ServerSignInFlow.keepWaitlisted`,
+  `AgentConnections.keepServer(admission = Waitlisted)`, no `userId` yet;
+  its `access` is saved with it, so it outlives a restart), so it is ready
+  the moment it lets the member in: the sign-in that follows takes that
+  connection over. It is **never the open account** (`openAgentId`,
+  `computeOpenAccount`, `open`, `usableAccount` skip it; an open one put on
+  the waitlist gives way to the next): with nothing else the app opens on
+  the start screen, whose Happy Cloud tag reads "Beta · Waitlist" and whose
+  Sign up is the joined page (`CloudWaitlistRoute`, Back leaving it signed
+  in). Home's account menu lists it under the accounts, above Add, as
+  `@name` over "Waitlist", never ticked (`AccountMenu.waitlisted`); its row
+  opens the page over home with a ✕ (`LocalCloudWaitlist`,
+  `CloudWaitlistRoute(closes = true)`). The page asks again at once, every
+  15 s while shown and on coming back (`AgentConnections.recheckAccess`);
+  let in, it closes and the server opens, through its onboarding. With a
+  usable connection already on the phone it offers no setup (no "Cloud is
+  great…", no Set up Happy on my machine). The page's words are
   `cloud_account_waitlist_*` (a server's own waitlist screen keeps
   `cloud_waitlist_*`). Let in, Happy Cloud skips the welcome and shows "Your servers"
   (`GET /v1/servers`; Steve's layout, drawn as iOS's `CloudServersViewController`
@@ -1802,10 +1822,9 @@ change its wire behaviour on Android alone.
   `403 {"code":"server_waitlisted"|"server_banned"}` (websocket upgrades
   too): `AgentClient` tells the connection (`AgentConnection.access`) and
   fails the request (`ServerWaitlisted`/`ServerBanned`), **never a
-  sign-out: the tokens stay**. Home is then the same words
-  (`AgentRestrictedHome`, the account menu still there), any page over it
-  closes, and a waitlist asks again the same way
-  (`AgentConnections.recheckAccess`) until home comes back.
+  sign-out: the tokens stay**. Banned, home is then the same words
+  (`AgentRestrictedHome`, the account menu still there) and any page over
+  it closes; waitlisted, the connection stops being the open one (above).
   Every Happy Cloud screen (Connect, welcome, Your servers, and the
   server sign-in, which reads "Connecting to @name…") is full screen on the
   first screen's Grain Gradient (`StartSpec` palettes, onboarding's 28/34
@@ -2149,6 +2168,47 @@ thread from registration (after the first frame) and in
   different Firebase project needs its key uploaded to Expo);
 - the device has Play services (otherwise unsupported, as FCM has no
   token there).
+
+**An agent connection's own pushes** (`CloudPush*`, apart from the Happy
+account's above): the FCM token goes to Happy's relay for a
+`HappyPushToken[…]` (`HappyPushRelay`), which is registered with the server
+(`PUT /v0/cloud/push/registrations/:id`, `CloudPushApi`). `cloudPushAccount`
+says which connections register: a Happy Cloud server always, any other
+server or paired Happy Agent only while its health says
+`capabilities.pushRegistrations` (kept on the connection). A push names an
+installation and a member, and is shown and opened only on a connection
+that is both (`cloudPushConnection`, the same rule as iOS's): a sign-in is
+its member and never `standalone`; a pairing is the member its daemon names
+(`profile.userId`), on a standalone daemon the literal `standalone`, and
+nobody at all until a bootstrap has said which (`memberRead`), so it then
+registers nothing and matches nothing. Where more than one connection
+matches, Happy Cloud's wins, then the open one, then the first.
+
+After unpair the daemon holds no registration for this phone. Forgetting a
+connection unregisters first (`beforeRemoval`), because a daemon keeps a
+phone it was never told to forget. A registration sent is never cancelled
+(the daemon gives every one a new version, and a removal naming an older
+one removes nothing). One whose answer never came all the same (a timeout,
+a dead process) leaves the binding marked `unanswered`, written before the
+request: its farewell then registers once more first, the only way to hear
+the row's version, and removes with that (`putFirst`; a pairing's record
+keeps the relay token for it until it has the version). A farewell the daemon did not answer stays in the
+encrypted ledger: a pairing's with that pairing's own route to its daemon
+(`CloudPushFarewellRoute`, with that relay token the only capabilities the
+ledger ever holds, and only until delivered), asked again at launch, on foreground, when the
+network returns and on a backing-off timer, until the daemon answers or
+the registration would have expired; a sign-in's without any credential,
+until the same member signs in again.
+
+Who is asked for the permission, and when (one ask each, never two):
+a Happy account at every foreground while the system would still show its
+prompt (`PushRegistrationEffect`); a Happy Cloud server from its
+onboarding's mobileApp gate; a paired Happy Agent or a server of one's own
+that registers, once, when its home is on screen and the system was never
+asked (`PushPermissionPromptEffect`, `asksForPushPermission`; iOS asks at
+the same moment), and a yes registers at once. After any answer only
+Settings › Notifications asks. Before Android 13 there is no permission to
+ask for: the phone registers as soon as it is connected.
 
 ## Time zone and language
 

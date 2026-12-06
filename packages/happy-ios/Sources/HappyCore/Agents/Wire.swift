@@ -148,6 +148,8 @@ extension AgentWire {
             /// `message.partial` while text streams, at most every 5 s;
             /// missing is none, and a missed delta is read for at once.
             public var messagePartials: Bool?
+            /// The push registration routes (`/v0/cloud/push`); missing is none.
+            public var pushRegistrations: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?

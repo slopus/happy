@@ -111,6 +111,10 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     private var providerSignIn = false
     /// Whether the shown computer serves plugins: its home has their row.
     private var pluginsServed = false
+    /// The shown server keeps phones to notify: Happy Cloud always, any
+    /// other where its health says `capabilities.pushRegistrations`.
+    private var pushServed = false
+    private var pushServedRead: Task<Void, Never>?
     private var providerSignInRead: Task<Void, Never>?
     /// What the shown computer's new sessions start on, and its models
     /// followed while its page shows, for New Sessions.
@@ -390,6 +394,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         projectsHidden = false
         ruflo = RufloSettings()
         pluginsServed = false
+        pushServed = false
+        pushServedRead?.cancel(); pushServedRead = nil
         providerSignIn = false
         providerSignInRead?.cancel(); providerSignInRead = nil
         modelPreferences = ModelPreferences()
@@ -432,7 +438,14 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         }
         modelsWatch = session.models.watch { [weak self] in self?.rebuild() }
         session.models.load()
-        if !session.isCloud {
+        if session.isCloud {
+            pushServed = true
+        } else {
+            pushServedRead = Task { [weak self, client = session.client] in
+                guard (try? await client.health().capabilities?.pushRegistrations) == true, !Task.isCancelled, let self else { return }
+                pushServed = true
+                rebuild()
+            }
             providerSignInRead = Task { [weak self, client = session.client] in
                 guard (try? await client.servesProviderSignIn()) == true, !Task.isCancelled, let self else { return }
                 providerSignIn = true
@@ -579,7 +592,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                     Row(Index.profile, image: profilePhoto, value: profileName.isEmpty ? nil : profileName, action: { [weak self] in self?.openProfile() }),
                     Row(Index.agentVoice, value: voiceValue(), action: { [weak self] in self?.open(.agentVoice) }),
                     Row(Index.dataStorage, action: { [weak self] in self?.open(.dataStorage) }),
-                ],
+                ] + notificationsRows(session),
                 [supportRow()],
                 ([Row(Index.agents, action: { [weak self] in self?.open(.agents) }),
                   Row(Index.ruflo, value: ruflo.enabled ? Strings.Ruflo.on : Strings.Ruflo.off, action: { [weak self] in self?.open(.ruflo) })] + providersRows(id) + providerAccountRows(id) + computeRows + metadataRows + usageRows + monitorRows + pluginRows).withHeader(Strings.SettingsGroups.agents),
@@ -744,6 +757,10 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             [Row(SettingsIndex.groupToolCalls, accessory: .toggle, isOn: context.account.localSettings.groupsToolCalls, toggled: { [weak self] on in
                 self?.context.account.localSettings.groupsToolCalls = on
             })].withFooter(Strings.ToolSections.description),
+            // This phone's: home lays it on as it comes back.
+            [Row(SettingsIndex.highlightSubtasks, accessory: .toggle, isOn: context.account.localSettings.highlightsSubtasks, toggled: { [weak self] on in
+                self?.context.account.localSettings.highlightsSubtasks = on
+            })].withFooter(Strings.SubtaskHighlight.description),
         ]
     }
 
@@ -940,6 +957,14 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             })
         }
         return [providers] + documents
+    }
+
+    /// The server's push settings, where it keeps phones to notify.
+    private func notificationsRows(_ session: Session?) -> [SettingsRow] {
+        guard pushServed, let session else { return [] }
+        return [SettingsRow(SettingsIndex.notifications, action: { [weak self] in
+            self?.navigationController?.pushViewController(CloudPushSettingsViewController(session: session), animated: true)
+        })]
     }
 
     /// A computer's own Codex, Claude and Grok accounts, where its health

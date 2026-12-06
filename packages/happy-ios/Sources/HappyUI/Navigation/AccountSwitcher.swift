@@ -120,9 +120,18 @@ final class AccountSwitcher: NSObject {
         accounts.first(where: \.isActive)
     }
 
+    /// A waitlisted server as a row's picture is picked for it.
+    private static func waitlistSummary(_ connection: AgentConnection) -> AccountSummary {
+        var summary = AccountSummary(id: connection.id, serverURL: URL(string: "http://server.tailcat")!, name: connection.name,
+                                     avatarThumbhash: connection.thumbhash, isActive: false, usesSharedItem: false)
+        summary.isAgentConnection = true
+        return summary
+    }
+
     private func show() {
         let accounts = context.account.accounts
         accounts.forEach(loadImage)
+        if context.account.showsAgentConnections { context.account.agentConnections.waitlisted.map(Self.waitlistSummary).forEach(loadImage) }
         loadMembers()
         guard let active = current(in: accounts) else { return }
         button.title = name(active)
@@ -269,8 +278,22 @@ final class AccountSwitcher: NSObject {
             AccountAdding.connect(context: context, from: controller)
         }
         add.accessibilityIdentifier = "account-add"
+        // Servers on Happy Cloud's waitlist: under the rest, never ticked;
+        // a tap shows their waitlist rather than switching.
+        let waiting: [UIMenuElement] = context.account.showsAgentConnections ? context.account.agentConnections.waitlisted.map { connection in
+            let handle = HappyCloud.handle(server: context.account.agentConnections.server(for: connection.id)) ?? connection.name
+            let summary = Self.waitlistSummary(connection)
+            let action = UIAction(title: Self.menuTitle(handle), image: images[connection.id] ?? Self.fallback(summary)) { [weak self] _ in
+                guard let self, let controller else { return }
+                CloudScreens.presentWaitlist(for: connection.id, context: context, over: controller)
+            }
+            action.subtitle = Strings.AccountSwitcher.waitlist
+            action.accessibilityLabel = "\(handle), \(Strings.AccountSwitcher.waitlist)"
+            action.accessibilityIdentifier = "account-waitlist-\(connection.id)"
+            return action
+        } : []
         return [
-            UIMenu(options: .displayInline, children: choices),
+            UIMenu(options: .displayInline, children: choices + waiting),
             UIMenu(options: .displayInline, children: [add]),
         ]
     }

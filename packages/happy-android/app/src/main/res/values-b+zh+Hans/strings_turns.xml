@@ -99,4 +99,6 @@
     </plurals>
     <string name="agent_settings_group_tool_calls">合并工具调用</string>
     <string name="agent_settings_group_tool_calls_footer">连续的工具调用显示为一行：运行时显示当前调用，结束后显示做了什么以及用了多久。</string>
+    <string name="agent_settings_highlight_subtasks">突出显示未读子任务</string>
+    <string name="agent_settings_highlight_subtasks_footer">主页上的子任务行会像任务一样显示未读圆点。关闭后，只有任务和机器人显示。</string>
 </resources>

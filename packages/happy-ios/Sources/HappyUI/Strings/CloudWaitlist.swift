@@ -7,21 +7,24 @@ import Foundation
 extension Strings {
     enum CloudWaitlist {
         static let title = "Reserve server handle"
-        static let body = "Happy Cloud is in beta, and I’m personally onboarding teams one at a time. Reserve your server’s handle now: it becomes your team’s address, and I’ll hold it for you until your turn."
+        /// His note's first thought; the second (`contact`) follows on a
+        /// line of its own.
+        static let body = "Happy Cloud is in beta, and I’m onboarding teams one at a time."
         /// Beside the picture: who is speaking.
-        static let signature = "Kirill, Happy co-founder"
+        static let signature = "Kirill, Happy co-founder :D"
         static let join = "Reserve and join waitlist"
-        /// After `body` where the address is known, the address in bold;
-        /// never the person's name.
-        static func contact(_ email: String) -> String { " When it’s your turn, I’ll email you at \(email)." }
+        /// Under `body`, the address in bold; never the person's name.
+        static func contact(_ email: String) -> String { "Reserve your handle and I’ll email you at \(email) when it’s your turn." }
+        /// Under `body` where the address isn't known.
+        static let hold = "Reserve your handle and I’ll hold it until it’s your turn."
 
         /// Joined: the handle held.
         static let joinedTitle = "You’re on the waitlist!"
         /// Under the field once joined, `handle` with its `@`.
         static func secured(_ handle: String) -> String { "\(handle) is secured" }
-        /// Over Pair my computer, in the action's place once joined.
-        static let local = "Cloud is great, but local Happy ain’t bad either!"
-        static let pair = Strings.Start.computerAction
+        /// Over the joined action, which opens Start's Pair my computer.
+        static let local = "Cloud is great, but why wait? Start using Happy on your computer or self-host today!"
+        static let pair = "Set up Happy on my machine"
 
         // What the name check says under the field, `handle` with its `@`.
         static func checking(_ handle: String) -> String { "Checking \(handle)…" }
@@ -38,4 +41,10 @@ extension Strings {
         static let x = URL(string: "https://x.com/bra1n_dump")!
         static let discord = URL(string: "https://discord.gg/fX9WBAhyfD")!
     }
+}
+
+extension Strings.AccountSwitcher {
+    /// A waitlisted Happy Cloud server's row, under its `@handle`. Android's
+    /// word too.
+    static let waitlist = "Waitlist"
 }

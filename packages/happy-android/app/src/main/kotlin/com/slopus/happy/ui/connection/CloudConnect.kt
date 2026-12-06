@@ -175,6 +175,8 @@ fun NavHostController.openCloudServer(graph: AppGraph, server: CloudServer, crea
             graph.startServerSignIn(origin, replacing = existing.id, cloudId = server.id, cloudTitle = server.title)
             openServerSignIn()
         }
+        // Kept on the phone while it keeps its member waiting: its waitlist page.
+        existing.waitlisted -> navigate(CloudWaitlistRoute(existing.id)) { launchSingleTop = true }
         // Already open: opening it changes nothing, so back to its home.
         graph.openAgentId.value == existing.id -> popBackStack(HomeRoute, inclusive = false)
         else -> graph.switchTo(existing.id)
@@ -595,7 +597,16 @@ private fun CloudReserve(graph: AppGraph, account: CloudAccount, nav: NavHostCon
         // The start screen's Pair my computer, over this page: its back comes back here.
         onPair = { nav.navigate(com.slopus.happy.ui.start.InstallDesktopRoute) },
         message = message,
+        connected = rememberUsableConnection(graph),
     )
+}
+
+/** Whether the phone has a usable connection: a Happy CLI account, or an agent connection its server lets in. */
+@Composable
+internal fun rememberUsableConnection(graph: AppGraph): Boolean {
+    val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
+    val registry by graph.accountStore.registry.collectAsStateWithLifecycle()
+    return registry.entries.isNotEmpty() || agents.any { it.access == com.slopus.happy.connection.ServerAccess.Active }
 }
 
 /**

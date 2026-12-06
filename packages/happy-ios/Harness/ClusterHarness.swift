@@ -468,7 +468,10 @@ actor ClusterServer: AgentTransport {
 /// (asked while unset), from a build the relay refuses (`-otherbuild`).
 /// `-accounts`: a second server, Globex, beside Acme, in the app's own
 /// window (`AppCoordinator`), so the switcher's menu switches between them;
-/// `-offline` with it says "Waiting for network…" in the switcher.
+/// `-offline` with it says "Waiting for network…" in the switcher;
+/// `-waitlisted` with it adds @hello on Happy Cloud's waitlist (the
+/// switcher's Waitlist row), and `-waitlistOnly` that one alone, which
+/// opens on the first screen.
 @MainActor
 final class ClusterHarness {
     private var account: AccountController?
@@ -500,6 +503,23 @@ final class ClusterHarness {
             apnsToken: { Data([0xab, 0xcd, 0xef]) }
         ))
         do {
+            // `-waitlisted`: a Happy Cloud server on the waitlist besides
+            // (the switcher's Waitlist row); `-waitlistOnly`: that one alone,
+            // which opens on the first screen.
+            func addWaitlisted() async throws {
+                let hello = HappyCloud.server(named: "hello")
+                _ = try await account.agentConnections.addServer(AgentOrigin(hello),
+                    signIn: ServerSignInRecord(method: HappyCloud.method(server: hello), grant: OAuthGrant(clientId: "harness"), userId: "steve"),
+                    access: OAuthAccess(token: "harness", expiresAt: nil), name: "hello", waitlisted: true)
+            }
+            if arguments.contains("-waitlistOnly") {
+                try await addWaitlisted()
+                let coordinator = AppCoordinator(window: window, context: AppContext(account: account, variant: .development, version: "cluster"))
+                self.coordinator = coordinator
+                coordinator.start()
+                if arguments.contains("-tour") { await waitlistTour(window: window, context: AppContext(account: account, variant: .development, version: "cluster"), alone: true) }
+                return
+            }
             let origin = HappyCloud.server(named: "acme")
             let connection = try await account.agentConnections.addServer(AgentOrigin(origin),
                 signIn: ServerSignInRecord(method: HappyCloud.method(server: origin), grant: OAuthGrant(clientId: "harness"), userId: "steve"),
@@ -510,6 +530,7 @@ final class ClusterHarness {
                 _ = try await account.agentConnections.addServer(AgentOrigin(globex),
                     signIn: ServerSignInRecord(method: HappyCloud.method(server: globex), grant: OAuthGrant(clientId: "harness"), userId: "steve"),
                     access: OAuthAccess(token: "harness", expiresAt: nil), name: "Globex")
+                if arguments.contains("-waitlisted") { try await addWaitlisted() }
                 try await account.switchAccount(to: connection.id)
                 let coordinator = AppCoordinator(window: window, context: context)
                 self.coordinator = coordinator
@@ -517,7 +538,10 @@ final class ClusterHarness {
                 if arguments.contains("-dark") { window.overrideUserInterfaceStyle = .dark }
                 // `-offline`: the header's longest status, "Waiting for network…".
                 if arguments.contains("-offline") { NetworkPath.shared.force(false) }
-                if arguments.contains("-tour") { await tour(window: window, context: context) }
+                if arguments.contains("-tour") {
+                    if arguments.contains("-waitlisted") { await waitlistTour(window: window, context: context, alone: false) }
+                    else { await tour(window: window, context: context) }
+                }
                 return
             }
             guard let session = Session.session(for: connection.id, context: context) else { return }
@@ -676,6 +700,73 @@ final class ClusterHarness {
         } catch {
             print("CLUSTER_HARNESS error: \(error)")
         }
+    }
+
+    /// `-waitlisted -tour` / `-waitlistOnly -tour`, saying each step on
+    /// stdout (`TOUR <step>`) for screenshots between them. Beside a
+    /// connection: the switcher's menu with @hello's Waitlist row, the row
+    /// tapped (its waitlist full screen, Close, no Set up), Close. Alone:
+    /// the first screen (Beta · Waitlist), Happy Cloud's Sign up (the
+    /// joined waitlist, with Set up), Back to the first screen.
+    private func waitlistTour(window: UIWindow, context: AppContext, alone: Bool) async {
+        func pause(_ seconds: Double = 3) async { try? await Task.sleep(for: .seconds(seconds)) }
+        func say(_ step: String) { print("TOUR \(step)"); fflush(stdout) }
+        func find(_ identifier: String, in view: UIView?) -> UIView? {
+            guard let view else { return nil }
+            if view.accessibilityIdentifier == identifier { return view }
+            return view.subviews.lazy.compactMap { find(identifier, in: $0) }.first
+        }
+        func top() -> UIViewController? {
+            var top = window.rootViewController
+            while let next = top?.presentedViewController { top = next }
+            return top
+        }
+        await pause(4)
+        if alone {
+            say("start")
+            await pause()
+            (find("start-toggle-cloud", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
+            await pause(1)
+            say("sign up")
+            (find("start-button", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
+            await pause(4)
+            say("waitlist")
+            await pause()
+            let phone = (window.rootViewController as? ShellViewController)?.phone
+            phone?.popViewController(animated: true)
+            await pause(2)
+            say("back")
+            await pause()
+            say("done")
+            return
+        }
+        say("menu")
+        let phone = (window.rootViewController as? ShellViewController)?.phone
+        func face(in view: UIView?) -> AccountSwitcherButton? {
+            guard let view else { return nil }
+            if let face = view as? AccountSwitcherButton { return face }
+            return view.subviews.lazy.compactMap { face(in: $0) }.first
+        }
+        let face = face(in: phone?.view)
+        if #available(iOS 17.4, *) { face?.performPrimaryAction() }
+        await pause(4)
+        face?.contextMenuInteraction?.dismissMenu()
+        await pause(1)
+        guard let controller = phone else { return }
+        let switcher = AccountSwitcher(context: context, controller: controller)
+        tourSwitcher = switcher
+        let rows = switcher.menuElements().compactMap { ($0 as? UIMenu)?.children }.flatMap { $0 }.compactMap { $0 as? UIAction }
+        say("rows \(rows.map { "\($0.title)|\($0.subtitle ?? "")|\($0.state == .on)" })")
+        rows.first { $0.title == "@hello" }?.performWithSender(nil, target: nil)
+        await pause(4)
+        say("waitlist \(String(describing: top()))")
+        await pause()
+        let close = ((top() as? UINavigationController)?.topViewController)?.navigationItem.leftBarButtonItem
+        close?.primaryAction?.performWithSender(nil, target: nil)
+        await pause(2)
+        say("closed")
+        await pause()
+        say("done")
     }
 
     /// `-accounts -tour`, for a device no UI test can drive (screenshots

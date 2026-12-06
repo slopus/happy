@@ -159,6 +159,8 @@ import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.components.RoundButtonDisplay
 import com.slopus.happy.ui.components.RoundButtonSize
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Density
+import com.slopus.happy.ui.start.SlideWordsRoom
 import androidx.compose.ui.unit.Constraints
 import com.slopus.happy.ui.start.StartActions
 import com.slopus.happy.ui.start.StartWay
@@ -283,6 +285,8 @@ object CloudSpec {
     /** A status line's room under a field, kept whether or not it says anything: a two-line [NotePill]. */
     val statusRoom = 52.dp
 
+    /** A [CloudFrame] `spread` step's [top] under the bar's room. */
+    val spreadLead = 8.dp
     /** Under an [CloudFrame] `endWithKeyboard` step's end, over the keyboard. */
     val overKeyboard = 16.dp
 
@@ -342,6 +346,13 @@ internal fun CloudFrame(
     top: (@Composable () -> Unit)? = null,
     /** [top] kept with the keyboard up even where it doesn't fit: it scrolls up with the words instead. */
     keepsTop: Boolean = false,
+    /**
+     * [top] and the title where the Happy Cloud welcome has its art and
+     * title ([WelcomeSlidesLead]), whatever the step says under them, and
+     * the words under them rather than centred, the actions where they
+     * always are. With the keyboard up, just under the bar. Not with [pinActions].
+     */
+    spread: Boolean = false,
     /**
      * The step scrolled to its end as the keyboard comes up, as iOS's
      * steps: the last action, and what is under it, rest over the
@@ -449,7 +460,8 @@ internal fun CloudFrame(
         val showsTop = top != null && (keepsTop || !ime || withoutTop + topHeight <= wordsRoom)
         SideEffect { topShown = showsTop }
         val column = Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = columnMaxWidth).fillMaxWidth()
-        val header: @Composable ColumnScope.() -> Unit = {
+        // [deck]: placed as the welcome's slides are ([WelcomeSlidesLead]), [top] in its art's square.
+        val header: @Composable ColumnScope.(WelcomeDeck?) -> Unit = { deck ->
             // The keyboard up: the scene gives its room to the field and the action, which must stay in view.
             if (art != null && !ime) {
                 var plays by rememberSaveable { mutableIntStateOf(1) }
@@ -470,8 +482,13 @@ internal fun CloudFrame(
             // The keyboard up with no room for the picture whole: it gives its room to the field, as the scene does.
             if (top != null && showsTop) {
                 val gaps = with(LocalDensity.current) { CloudSpec.artGap.roundToPx() }
-                Box(Modifier.heightIn(min = CloudSpec.artSlot).onSizeChanged { topHeight = it.height + gaps }, contentAlignment = Alignment.TopCenter) { top() }
-                Spacer(Modifier.height(CloudSpec.artGap - CloudSpec.gap))
+                if (deck != null) {
+                    // The welcome's art square, the gap under it the welcome's: its title where the welcome's is.
+                    Box(Modifier.padding(bottom = deck.artGap - CloudSpec.gap).size(deck.art).onSizeChanged { topHeight = it.height + gaps }, contentAlignment = Alignment.Center) { top() }
+                } else {
+                    Box(Modifier.heightIn(min = if (spread) 0.dp else CloudSpec.artSlot).onSizeChanged { topHeight = it.height + gaps }, contentAlignment = Alignment.TopCenter) { top() }
+                    if (!spread) Spacer(Modifier.height(CloudSpec.artGap - CloudSpec.gap))
+                }
             }
             Text(
                 title,
@@ -492,22 +509,28 @@ internal fun CloudFrame(
                 )
             }
         }
-        val words: @Composable ColumnScope.() -> Unit = {
-            // Pinned, the bar's room is kept outside the scroll ([pinActions]).
-            Spacer(Modifier.height(if (pinActions) StartGallerySpec.margin else StartSpec.controlsPadding + StartSpec.control + StartGallerySpec.margin))
-            Spacer(Modifier.weight(1f))
+        val words: @Composable ColumnScope.(WelcomeDeck?) -> Unit = { deck ->
+            // Pinned, the bar's room is kept outside the scroll ([pinActions]); spread, the welcome's room over its slides.
+            if (deck != null) {
+                WelcomeSlidesLead(deck, text)
+            } else {
+                Spacer(Modifier.height(if (pinActions) StartGallerySpec.margin else StartSpec.controlsPadding + StartSpec.control + if (spread) CloudSpec.spreadLead else StartGallerySpec.margin))
+            }
+            if (!spread) Spacer(Modifier.weight(1f))
             Column(
                 column.onSizeChanged { wordsHeight = it.height },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(CloudSpec.gap),
             ) {
-                header()
+                header(deck)
                 content()
             }
             Spacer(Modifier.weight(1f))
         }
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
             val viewport = maxHeight
+            val window = maxWidth
+            val viewportPx = constraints.maxHeight
             if (pinActions && raised) {
                 val scroll = rememberScrollState()
                 var headerHeight by remember { mutableIntStateOf(0) }
@@ -518,8 +541,7 @@ internal fun CloudFrame(
                         column.then(modifier).onSizeChanged { headerHeight = it.height },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(CloudSpec.gap),
-                        content = header,
-                    )
+                    ) { header(null) }
                 }
                 Column(
                     Modifier.fillMaxSize().padding(top = CloudSpec.barHeight, bottom = StartSpec.bottomPadding),
@@ -557,8 +579,7 @@ internal fun CloudFrame(
                         Column(
                             Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = room),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            content = words,
-                        )
+                        ) { words(null) }
                     }
                     Spacer(Modifier.height(StartGallerySpec.margin))
                     actions()
@@ -586,9 +607,20 @@ internal fun CloudFrame(
                         .padding(bottom = if (endWithKeyboard && ime) CloudSpec.overKeyboard else StartSpec.bottomPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    words()
+                    // Spread, the words' room under the bar's and over the actions, for a [top] that shows only where it fits whole.
+                    var actionsHeight by remember { mutableIntStateOf(0) }
+                    val end = if (endWithKeyboard && ime) CloudSpec.overKeyboard else StartSpec.bottomPadding
+                    val roomPx = with(LocalDensity.current) {
+                        (viewport - StartSpec.controlsPadding - StartSpec.control - CloudSpec.spreadLead - StartGallerySpec.margin - end).roundToPx() - actionsHeight
+                    }
+                    if (spread) SideEffect { wordsRoom = roomPx }
+                    // Spread with the keyboard down: the art and title where the welcome has its own, whatever the state.
+                    val deck = if (spread && !ime) {
+                        WelcomeDeck(StartGallerySpec.artFor(window, viewport), viewport < StartGallerySpec.compactHeight, viewportPx)
+                    } else null
+                    words(deck)
                     Spacer(Modifier.height(StartGallerySpec.margin))
-                    actions()
+                    Column(Modifier.onSizeChanged { actionsHeight = it.height }, horizontalAlignment = Alignment.CenterHorizontally, content = actions)
                 }
             }
         }
@@ -1192,6 +1224,46 @@ private const val UNLOCK_MILLIS = 4_000L
  * rise from it only as far as the taller group needs, 16 kept between, and
  * the whole scrolls once even 16 under the bar's row is too low.
  */
+/** The welcome's slides' top under the bars: the first screen's, centred between the ⋮'s row and its group, 16 kept from each. */
+private fun Density.welcomeSlidesTop(viewport: Int, slides: Int, reference: Int): Int {
+    val top = (StartSpec.controlsPadding + StartSpec.control + StartGallerySpec.margin).roundToPx()
+    return top + maxOf(0, viewport - top - slides - StartGallerySpec.margin.roundToPx() - reference) / 2
+}
+
+/** A window's welcome ([CloudDeck]): its art's square, the gap under it, and its height under the bars. */
+internal class WelcomeDeck(val art: Dp, val compact: Boolean, val viewport: Int) {
+    val artGap: Dp get() = if (compact) StartGallerySpec.artGapCompact else StartGallerySpec.artGap
+}
+
+/**
+ * Room as tall as the welcome's slides sit under the bars ([CloudDeck]),
+ * from its own measures: its slides' (art, gap, every Cloud slide's words,
+ * dots) and the first screen's group, measured and never placed. What
+ * follows it starts where the welcome's art does, so nothing jumps from
+ * one screen to the next.
+ */
+@Composable
+private fun WelcomeSlidesLead(deck: WelcomeDeck, text: Color) {
+    Layout(
+        contents = listOf(
+            {
+                Column(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
+                    Spacer(Modifier.height(deck.art))
+                    Spacer(Modifier.height(deck.artGap))
+                    SlideWordsRoom(CloudSlides, own = null, textColor = text, secondaryColor = text)
+                    Spacer(Modifier.height(if (deck.compact) StartGallerySpec.dotsGapCompact else StartGallerySpec.dotsGap))
+                    Spacer(Modifier.height(StartGallerySpec.dotTarget))
+                }
+            },
+            { Box(Modifier.clearAndSetSemantics {}) { StartActions(StartWay.SelfHosted, {}, false, {}, {}, text, tagged = false) } },
+        ),
+    ) { (slides, start), constraints ->
+        val loose = Constraints(maxWidth = constraints.maxWidth)
+        val top = welcomeSlidesTop(deck.viewport, slides.single().measure(loose).height, start.single().measure(loose).height)
+        layout(constraints.maxWidth, top) {}
+    }
+}
+
 @Composable
 private fun CloudDeck(
     note: Pair<String, Color?>?,
@@ -1244,8 +1316,7 @@ private fun CloudDeck(
                 val actions = group.single().measure(loose)
                 val top = (StartSpec.controlsPadding + StartSpec.control + StartGallerySpec.margin).roundToPx()
                 val margin = StartGallerySpec.margin.roundToPx()
-                // The first screen's: centred between the ⋮'s row and its group, 16 kept from each.
-                val first = top + maxOf(0, viewport - top - slides.height - margin - reference.height) / 2
+                val first = welcomeSlidesTop(viewport, slides.height, reference.height)
                 val height = maxOf(viewport, top + slides.height + margin + actions.height)
                 val y = first.coerceIn(top, height - actions.height - margin - slides.height)
                 layout(width, height) {

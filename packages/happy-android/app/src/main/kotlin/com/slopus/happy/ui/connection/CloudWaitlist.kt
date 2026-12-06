@@ -2,9 +2,13 @@ package com.slopus.happy.ui.connection
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,6 +63,7 @@ object CloudWaitlistTags {
     const val DISCORD = "cloudWaitlist.discord"
     /** The check in the field once the handle is reserved. */
     const val RESERVED = "cloudWaitlist.reserved"
+    const val CLOSE = "cloudWaitlist.close"
 }
 
 object CloudWaitlistSpec {
@@ -77,6 +82,8 @@ object CloudWaitlistSpec {
     /** One that isn't: a muted rose, not an alarm. */
     val lightBad = androidx.compose.ui.graphics.Color(0xFF9F3A5C)
     val darkBad = androidx.compose.ui.graphics.Color(0xFFF0A3BC)
+    /** Over and under the sign-off, besides the column's gaps. */
+    val breath = 8.dp
     /** The check at the field's end once the handle is reserved. */
     val reserved = 22.dp
     /** Kirill on X: the handle the Help menu's DM is to. */
@@ -89,13 +96,13 @@ object CloudWaitlistSpec {
  * Happy Cloud's waitlist, in the first server's Create's place while
  * Happy Cloud keeps new servers on it: reserve the server's handle, which
  * creates the server (`POST /v1/servers`) and signs in to it, whose
- * answer is its waitlist. The ticket stub, small, stays over the words
- * with the keyboard up where it fits; then a short note from Kirill,
+ * answer is its waitlist. The ticket stub and the title where the
+ * Happy Cloud welcome has its art and title (`spread`), in every state; then a short note from Kirill in two lines,
  * left-aligned, the handle's field ([handle], not focused for them, desktop's fixed `@` before it) with
  * what the name check says under it ([availability]), and the sign-off on
  * one line: "[picture] Kirill, Happy co-founder" with X and Discord
- * ([onOpen]). His note ends with the address he will write to when it
- * is their turn, in bold, where it is known. Reserve and join ([onJoin])
+ * ([onOpen]). His note's second line says he will email the address, in
+ * bold, when it is their turn, or else hold the handle till then. Reserve and join ([onJoin])
  * follows them in the same scroll, enabled once the handle is free, and
  * spins while it joins. With the keyboard up the page scrolls to its end,
  * as iOS's: the button over the keyboard, the field above it. A join that
@@ -104,10 +111,11 @@ object CloudWaitlistSpec {
  *
  * Joined, the page changes in place: "You're on the waitlist!", the same
  * note, the field read-only with a green check at its end and "@name is
- * secured" quietly under it, and the button, in the same place, is Pair
- * my computer ([onPair]), with "Cloud is great, but local Happy ain't bad
- * either!" straight over it.
+ * secured" quietly under it, and the button, in the same place, is Set up
+ * Happy on my machine ([onPair], the start screen's Pair my computer
+ * screen), with "Cloud is great, but why wait? …" straight over it.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CloudWaitlistScreen(
     waitlist: CloudWaitlist,
@@ -123,19 +131,23 @@ internal fun CloudWaitlistScreen(
     onCloseFailure: () -> Unit,
     onOpen: (String) -> Unit,
     onBack: () -> Unit,
-    /** Joined: the start screen's Pair my computer, while the server keeps them waiting. */
+    /** Joined: the start screen's Pair my computer screen, while the server keeps them waiting. */
     onPair: () -> Unit,
     /** What the service said of a join it refused, shown in [failed]'s place of words. */
     message: String? = null,
+    /** The phone already has a usable connection: joined, it offers no setup meanwhile. */
+    connected: Boolean = false,
+    /** Opened over home (the account menu's row): a ✕ at the top instead of back. */
+    closes: Boolean = false,
     /** [handle] is still being typed: nothing is said of it until the person pauses. */
     typing: Boolean = false,
 ) {
     // Kept on one line: no break at its @ or dots.
     val address = email?.takeIf { it.isNotBlank() }?.replace(".", "\u2060.\u2060")?.replace("@", "\u2060@\u2060")
-    val body = stringResource(R.string.cloud_account_waitlist_body)
-    // His note, then where he will write when it is their turn, the address in bold; nothing more where it isn't known.
-    val withAddress = address?.let { stringResource(R.string.cloud_account_waitlist_body_email, body, it) }
-    val richBody = remember(withAddress, address) { withAddress?.let { bold(it, address!!) } }
+    // His note in two thoughts, a line each: the beta, then reserving and where he will write, the address in bold.
+    val then = if (address != null) stringResource(R.string.cloud_account_waitlist_body_email, address) else stringResource(R.string.cloud_account_waitlist_body_no_email)
+    val body = stringResource(R.string.cloud_account_waitlist_body) + "\n" + then
+    val richBody = remember(body, address) { address?.let { bold(body, it) } }
     val joined = waitlist == CloudWaitlist.Joined
     val at = "@$handle"
     var help by remember { mutableStateOf(false) }
@@ -145,29 +157,38 @@ internal fun CloudWaitlistScreen(
         title = stringResource(if (joined) R.string.cloud_account_waitlist_joined_title else R.string.cloud_account_waitlist_title),
         body = body,
         richBody = richBody,
-        onBack = onBack,
-        // The bar its neighbours have: back, and the ⋮ with Get help.
+        onBack = onBack.takeUnless { closes },
+        closeAction = if (closes) CloudAction(stringResource(R.string.start_close), onBack, tag = CloudWaitlistTags.CLOSE) else null,
+        // The bar its neighbours have: back (or ✕), and the ⋮ with Get help.
         menu = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline)),
         // The ticket stub over the words, staying with the keyboard up where it fits.
         top = { Ticket() },
-        // Never hidden: with the keyboard up it scrolls up with the words.
-        keepsTop = true,
+        // While asking, never hidden: with the keyboard up it scrolls up with the words. Joined with the keyboard
+        // still up, only where it fits whole, so it is never cut off under the bar.
+        keepsTop = !joined,
+        // The ticket under the bar, the title under it, the room left between the rest.
+        spread = true,
         // One scroll, the field and the button in it: its end over the keyboard as it comes up.
         endWithKeyboard = true,
-        // Joined, the same button in the same place: Pair my computer, the line over it growing upward.
+        // Joined, the same button in the same place: set up Happy on the computer, the line over it growing upward.
+        // Joined with a connection already on the phone: nothing to set up meanwhile, so no line and no button.
         primary = if (joined) {
-            CloudAction(stringResource(R.string.start_computer_action), onPair)
+            if (connected) null else CloudAction(stringResource(R.string.cloud_account_waitlist_pair), onPair)
         } else {
             CloudAction(stringResource(R.string.cloud_account_waitlist_join), onJoin, enabled = ready, loading = joining)
         },
-        lead = if (joined) stringResource(R.string.cloud_account_waitlist_local) else null,
+        lead = if (joined && !connected) stringResource(R.string.cloud_account_waitlist_local) else null,
         notice = if (failed) CloudNotice(message ?: stringResource(R.string.cloud_account_waitlist_join_failed, at), onCloseFailure) else null,
         columnMaxWidth = CloudProfileSpec.columnMaxWidth,
         bodyMinLines = 2,
         // A note from him, read as prose: left-aligned.
         textAlign = TextAlign.Start,
     ) {
+        // A little more air between the note, the sign-off and the field; none with the keyboard up.
+        val breathe = !WindowInsets.isImeVisible
+        if (breathe) Spacer(Modifier.height(CloudWaitlistSpec.breath))
         Signed(onOpen)
+        if (breathe) Spacer(Modifier.height(CloudWaitlistSpec.breath))
         CloudField(
             handle,
             onHandle,
