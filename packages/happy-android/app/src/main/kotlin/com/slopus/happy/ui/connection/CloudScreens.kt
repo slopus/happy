@@ -283,6 +283,8 @@ object CloudSpec {
     /** A status line's room under a field, kept whether or not it says anything: a two-line [NotePill]. */
     val statusRoom = 52.dp
 
+    /** A [CloudFrame] `spread` step's [top] under the bar's room. */
+    val spreadLead = 8.dp
     /** Under an [CloudFrame] `endWithKeyboard` step's end, over the keyboard. */
     val overKeyboard = 16.dp
 
@@ -342,6 +344,13 @@ internal fun CloudFrame(
     top: (@Composable () -> Unit)? = null,
     /** [top] kept with the keyboard up even where it doesn't fit: it scrolls up with the words instead. */
     keepsTop: Boolean = false,
+    /**
+     * [top] right under the bar and the title close under it, the words
+     * reaching down to the actions rather than centred: the room left is
+     * [content]'s to share out (its weighted spacers), the actions where
+     * they always are. Not with [pinActions].
+     */
+    spread: Boolean = false,
     /**
      * The step scrolled to its end as the keyboard comes up, as iOS's
      * steps: the last action, and what is under it, rest over the
@@ -470,8 +479,8 @@ internal fun CloudFrame(
             // The keyboard up with no room for the picture whole: it gives its room to the field, as the scene does.
             if (top != null && showsTop) {
                 val gaps = with(LocalDensity.current) { CloudSpec.artGap.roundToPx() }
-                Box(Modifier.heightIn(min = CloudSpec.artSlot).onSizeChanged { topHeight = it.height + gaps }, contentAlignment = Alignment.TopCenter) { top() }
-                Spacer(Modifier.height(CloudSpec.artGap - CloudSpec.gap))
+                Box(Modifier.heightIn(min = if (spread) 0.dp else CloudSpec.artSlot).onSizeChanged { topHeight = it.height + gaps }, contentAlignment = Alignment.TopCenter) { top() }
+                if (!spread) Spacer(Modifier.height(CloudSpec.artGap - CloudSpec.gap))
             }
             Text(
                 title,
@@ -492,12 +501,13 @@ internal fun CloudFrame(
                 )
             }
         }
-        val words: @Composable ColumnScope.() -> Unit = {
+        // [spread]'s words: at least this tall, down to the actions.
+        val words: @Composable ColumnScope.(Dp) -> Unit = { atLeast ->
             // Pinned, the bar's room is kept outside the scroll ([pinActions]).
-            Spacer(Modifier.height(if (pinActions) StartGallerySpec.margin else StartSpec.controlsPadding + StartSpec.control + StartGallerySpec.margin))
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(if (pinActions) StartGallerySpec.margin else StartSpec.controlsPadding + StartSpec.control + if (spread) CloudSpec.spreadLead else StartGallerySpec.margin))
+            if (!spread) Spacer(Modifier.weight(1f))
             Column(
-                column.onSizeChanged { wordsHeight = it.height },
+                column.heightIn(min = atLeast).onSizeChanged { wordsHeight = it.height },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(CloudSpec.gap),
             ) {
@@ -557,8 +567,7 @@ internal fun CloudFrame(
                         Column(
                             Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = room),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            content = words,
-                        )
+                        ) { words(0.dp) }
                     }
                     Spacer(Modifier.height(StartGallerySpec.margin))
                     actions()
@@ -586,9 +595,19 @@ internal fun CloudFrame(
                         .padding(bottom = if (endWithKeyboard && ime) CloudSpec.overKeyboard else StartSpec.bottomPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    words()
+                    // Spread, the words reach the actions: the window less the bar's room, the margin, the actions and the end's.
+                    var actionsHeight by remember { mutableIntStateOf(0) }
+                    val end = if (endWithKeyboard && ime) CloudSpec.overKeyboard else StartSpec.bottomPadding
+                    val atLeast = if (!spread) 0.dp else {
+                        viewport - StartSpec.controlsPadding - StartSpec.control - CloudSpec.spreadLead - StartGallerySpec.margin - end -
+                            with(LocalDensity.current) { actionsHeight.toDp() }
+                    }
+                    // The words' room, for a [top] that shows only where it fits whole.
+                    val roomPx = with(LocalDensity.current) { atLeast.roundToPx() }
+                    if (spread) SideEffect { wordsRoom = roomPx }
+                    words(atLeast.coerceAtLeast(0.dp))
                     Spacer(Modifier.height(StartGallerySpec.margin))
-                    actions()
+                    Column(Modifier.onSizeChanged { actionsHeight = it.height }, horizontalAlignment = Alignment.CenterHorizontally, content = actions)
                 }
             }
         }

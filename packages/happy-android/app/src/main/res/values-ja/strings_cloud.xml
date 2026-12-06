@@ -110,11 +110,13 @@
     <string name="cloud_create_server">サーバーを作成</string>
     <string name="cloud_account_waitlist_signature">Kirill（Happy 共同創業者）</string>
     <string name="cloud_account_waitlist_title">サーバーのハンドルを予約</string>
-    <string name="cloud_account_waitlist_body">Happy Cloud はベータ版で、チームは私が一つずつ直接オンボーディングしています。今のうちにサーバーのハンドルを予約してください。チームのアドレスになり、順番が来るまで確保しておきます。</string>
-    <string name="cloud_account_waitlist_body_email">%1$s順番が来たら %2$s にメールします。</string>
+    <string name="cloud_account_waitlist_body">Happy Cloud はベータ版で、チームを一つずつオンボーディングしています。</string>
+    <string name="cloud_account_waitlist_body_email">ハンドルを予約すると、順番が来たら %1$s にメールします。</string>
+    <string name="cloud_account_waitlist_body_no_email">ハンドルを予約すると、順番が来るまで確保しておきます。</string>
     <string name="cloud_account_waitlist_join">予約してウェイトリストに登録</string>
     <string name="cloud_account_waitlist_joined_title">ウェイトリストに登録されました！</string>
-    <string name="cloud_account_waitlist_local">クラウドもいいけど、ローカルの Happy も悪くないですよ！</string>
+    <string name="cloud_account_waitlist_local">クラウドもいいけど、待つ必要はありません。今日からコンピュータで Happy を使うか、セルフホストしましょう！</string>
+    <string name="cloud_account_waitlist_pair">このマシンに Happy をセットアップ</string>
     <string name="cloud_account_waitlist_handle_checking">%1$s を確認中…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s は利用できます</string>
     <string name="cloud_account_waitlist_handle_taken">%1$s は使われています。別の名前をお試しください。</string>

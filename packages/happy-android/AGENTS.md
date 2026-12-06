@@ -1595,19 +1595,22 @@ change its wire behaviour on Android alone.
   email beside it). An account with no server gets, in Create your server
   (first)'s place (`createFirstServer`, `CloudCreateRoute(first = true)`,
   `CloudReserve`), the waitlist page (`CloudWaitlistScreen`, a
-  `CloudFrame`): the ticket stub, Kirill's note, the handle's field with
-  its name check, and his sign-off with X and Discord; his note ends with
-  the address he will write to, in bold, when it is known. Reserve and join waitlist is Create: `POST /v1/servers` with
+  `CloudFrame` `spread`: the ticket right under the bar, the title close
+  under it, the room left shared between the rest): the ticket stub,
+  Kirill's two-line note (the beta; then reserve and he emails the
+  address, in bold, when it is their turn, or holds the handle till then),
+  his sign-off with X and Discord, and the handle's field with its name
+  check. Reserve and join waitlist is Create: `POST /v1/servers` with
   the handle, then the server sign-in as Create's, but run on the page
   itself (`CloudReserveSignIn`, no new screen): it spins, and when it
   lands `ServerSignInState.Restricted(..., Waitlisted)` the page turns
   joined in place, as iOS's and desktop's: "You’re on the waitlist!", the
   same note, the field read-only with a green check at its end and
   "@name is secured" under it in the secondary text, and in the button's
-  very place Pair my computer (`InstallDesktopRoute`, the start screen's,
-  over the page; its back returns here, still signed in) with "Cloud is
-  great, but local Happy ain’t bad either!" straight over it (`CloudFrame`
-  `lead`). It is asked again
+  very place Set up Happy on my machine (`InstallDesktopRoute`, the start
+  screen's Pair my computer, over the page; its back returns here, still
+  signed in) with "Cloud is great, but why wait? …" straight over it
+  (`CloudFrame` `lead`). It is asked again
   every 15 s while shown (`PollWhileShown`, `ServerSignInFlow.recheck`),
   and at once on coming back; let in, the server opens into onboarding.
   A name to give, a ban or a failure hands the sign-in to
