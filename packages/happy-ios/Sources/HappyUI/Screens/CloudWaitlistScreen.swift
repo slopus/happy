@@ -31,6 +31,12 @@ import UIKit
 /// through says so over the top, the API's own words where it has them
 /// (one server per account while waitlisted). The ticket is never hidden:
 /// with the keyboard up it scrolls up with the words. Back signs out.
+///
+/// Joined on a phone that already has a connection it can use
+/// (`hasUsableConnection`: a Happy account, or an agent connection no
+/// server has turned away), there is nothing to set up: no line and no
+/// Set up Happy, their room kept empty so nothing moves. Android and
+/// desktop do the same.
 final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDelegate {
     private enum Check: Equatable {
         /// Still being typed: nothing is said until the person pauses.
@@ -70,6 +76,16 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     var availability: ((String) async throws -> CloudAccount.Availability)?
     var create: ((String) async throws -> CloudServer)?
     var admission: ((CloudServer) async throws -> CloudServer.Access)?
+    /// Whether the phone has a connection it can use (`hasUsableConnection`).
+    var connected: (() -> Bool)?
+
+    /// Whether the phone has a connection it can use: a Happy account, or
+    /// an agent connection that no server has turned away (waitlisted or
+    /// banned, `AgentConnections.refusals`).
+    static func hasUsableConnection(_ context: AppContext) -> Bool {
+        let connections = context.account.agentConnections
+        return context.account.accounts.contains { !$0.isAgentConnection || connections.refusals[$0.id] == nil }
+    }
 
     init(context: AppContext, account: CloudAccount, email: String?, reserved: CloudServer? = nil) {
         self.account = account
@@ -230,7 +246,11 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         if let reserved, field.text.text != reserved.name { field.text.text = reserved.name }
         field.text.isEnabled = !joined && !primary.isLoading
         field.text.rightViewMode = joined ? .always : .never
-        headnote?.isHidden = !joined
+        // Joined with a connection the phone can already use: nothing to
+        // set up, the line's and the button's room kept empty.
+        let offersSetup = !joined || !(connected?() ?? Self.hasUsableConnection(context))
+        headnote?.isHidden = !joined || !offersSetup
+        primary.isHidden = !offersSetup
         primary.title = joined ? Strings.CloudWaitlist.pair : Strings.CloudWaitlist.join
         primary.isEnabled = joined || check == .answered(.available) && Self.isValid(name)
         showWords()

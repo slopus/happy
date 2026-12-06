@@ -2705,10 +2705,13 @@ public enum CloudScreensPreview {
         // An account with no server: the waitlist, to reserve a handle.
         // Typed: a handle typed and free; Keyboard: the same, being typed;
         // Reserve: typed, then Reserve tapped with the keyboard up;
-        // Joined: reserved, on the waitlist. The API is stood in for.
-        case "waitlist", "waitlistTyped", "waitlistKeyboard", "waitlistReserve", "waitlistJoined":
+        // Joined: reserved, on the waitlist; JoinedConnected: the same on a
+        // phone with a connection already, so nothing to set up. The API
+        // is stood in for.
+        case "waitlist", "waitlistTyped", "waitlistKeyboard", "waitlistReserve", "waitlistJoined", "waitlistJoinedConnected":
             let waitlist = CloudWaitlistViewController(context: context, account: account, email: "alex@example.com",
-                                                       reserved: screen == "waitlistJoined" ? server : nil)
+                                                       reserved: screen.hasPrefix("waitlistJoined") ? server : nil)
+            waitlist.connected = { screen == "waitlistJoinedConnected" }
             waitlist.availability = { _ in .available }
             waitlist.create = { name in
                 try await Task.sleep(for: .milliseconds(600))
