@@ -706,8 +706,8 @@ final class ClusterHarness {
     /// stdout (`TOUR <step>`) for screenshots between them. Beside a
     /// connection: the switcher's menu with @hello's Waitlist row, the row
     /// tapped (its waitlist full screen, Close, no Set up), Close. Alone:
-    /// the first screen (Beta · Waitlist), Happy Cloud's Sign up (the
-    /// joined waitlist, with Set up), Back to the first screen.
+    /// the first screen (Beta · Waitlist), Happy Cloud's Sign up (its
+    /// sign-in, never the waitlist), Back to the first screen.
     private func waitlistTour(window: UIWindow, context: AppContext, alone: Bool) async {
         func pause(_ seconds: Double = 3) async { try? await Task.sleep(for: .seconds(seconds)) }
         func say(_ step: String) { print("TOUR \(step)"); fflush(stdout) }
@@ -730,7 +730,7 @@ final class ClusterHarness {
             say("sign up")
             (find("start-button", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
             await pause(4)
-            say("waitlist")
+            say("sign in")
             await pause()
             let phone = (window.rootViewController as? ShellViewController)?.phone
             phone?.popViewController(animated: true)

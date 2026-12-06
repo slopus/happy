@@ -175,21 +175,15 @@ enum CloudScreens {
         // A list that can't be read now is the servers' to say so, with Try Again.
         let listed = try? await account.servers()
         Analytics.shared.cloudSignedIn(listed: listed?.count)
-        // Its one server on Happy Cloud's waitlist: the waitlist, joined,
-        // in the servers' place, until the server lets it in.
-        var waiting: CloudServer?
-        if let listed, listed.count == 1, let only = listed.first, only.origin != nil,
-           (try? await account.admission(to: only).access) == .waitlisted {
-            waiting = only
-        }
         // Left meanwhile (Close, a link's flow), or signed out: nothing moves.
         guard isShown(controller), self.account === account else { return }
-        if let waiting {
-            // Signed in to and kept, waitlisted, as reserving it here would.
-            Task { await keepWaitlisted(waiting, account: account, context: context) }
-            let waitlist = CloudWaitlistViewController(context: context, account: account, email: me?.email, reserved: waiting)
-            waitlist.signsOutOnBack = true
-            return replace(from: controller, with: waitlist)
+        // Your servers even when the account's one server is on Happy Cloud's
+        // waitlist: never the waitlist in their place, so the person can still
+        // join a server they were let in to (an invite, a scanned code). The
+        // waitlisted one says so when its row is tapped; it is kept here,
+        // waitlisted, as reserving it would, for the switcher's Waitlist row.
+        if let listed, listed.count == 1, let only = listed.first, only.origin != nil {
+            Task { await keepWaitlisted(only, account: account, context: context) }
         }
         replace(from: controller, with: servers(context: context, account: account, listed: listed, email: me?.email))
     }
@@ -1825,8 +1819,9 @@ final class CloudProviderMarkView: UIView {
 /// already in this app first, each row with a chevron. One tap on a row does it all: it signs in to the server as
 /// this account (never with a sign-in kept from before), asks it whether
 /// the account may use it, and opens it, asking a profile first if the
-/// server wants one; a waitlisted or banned server shows its screen
-/// instead (`CloudServerAccessViewController`). One joined here opens the
+/// server wants one; a waitlisted server opens its reservation, joined
+/// (`CloudWaitlistViewController`), over the list, and a banned one its
+/// screen (`CloudServerAccessViewController`). One joined here opens the
 /// connection it was given. While it runs the row spins in its chevron's
 /// place, the other rows are off and Back is held.
 ///
@@ -2079,12 +2074,26 @@ final class CloudServersViewController: CloudStageViewController {
                 if added { Analytics.shared.cloudServerJoined(connection: id, invite: false) } else { switched() }
             } catch CloudAccountError.signInRequired {
                 CloudScreens.signedOut(context: context, from: self)
+            } catch let unavailable as CloudScreens.Unavailable where unavailable.access == .waitlisted {
+                showReservation(unavailable.server)
             } catch let unavailable as CloudScreens.Unavailable {
                 CloudServerAccessViewController.replace(self, context: context, account: account, unavailable: unavailable)
             } catch {
                 warn(CloudScreens.problem(error))
             }
         }
+    }
+
+    /// A waitlisted server's row: its reservation, joined (the ticket,
+    /// "@name is secured", Set up Happy), pushed over the list so Back
+    /// comes back to it. The server is kept on the phone, waitlisted, as
+    /// reserving it does; let in, Connecting takes the page's place.
+    private func showReservation(_ server: CloudServer) {
+        guard CloudScreens.isCurrent(self) else { return }
+        Task { [account, context, makeFlow] in await CloudScreens.keepWaitlisted(server, account: account, context: context, makeFlow: makeFlow) }
+        let reservation = CloudWaitlistViewController(context: context, account: account, email: CloudLastSignIn.load()?.email, reserved: server)
+        reservation.makeFlow = makeFlow
+        navigationController?.pushViewController(reservation, animated: true)
     }
 
     /// The bar's +: the account's first server says so.
