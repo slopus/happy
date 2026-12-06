@@ -416,8 +416,9 @@ fun BoxScope.MessageLiftOverlay(lift: MessageLift) {
             val layout = layoutFrom(here)
             placed[0] = layout
             scrim.place(0, 0)
-            // From where it rested to where it fits, on the spring; the menu rides with it.
-            val shift = lerp(lifted.source.top - here.y - layout.viewport.top, 0f, place.value)
+            // From where it rested to where it fits, on the spring; the menu rides with it. A message cut to the
+            // room starts where the words it shows rested, [MessageLiftLayout.offset] into it, not from its top.
+            val shift = lerp(lifted.source.top + layout.offset - here.y - layout.viewport.top, 0f, place.value)
             message.place(layout.viewport.left.toInt(), (layout.viewport.top + shift).toInt())
             menu?.place(layout.menu.left.toInt(), (layout.menu.top + shift).toInt())
         }

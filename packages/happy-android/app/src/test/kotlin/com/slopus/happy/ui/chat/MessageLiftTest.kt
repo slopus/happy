@@ -246,6 +246,41 @@ class MessageLiftTest {
         assertEquals("Looking at the callback first.", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
     }
 
+    private val longAnswer = (1..60).joinToString("\n\n") { "Paragraph $it says something long enough to wrap onto a second line on a phone." }
+
+    /** Holds the middle of the screen and follows the lifted message frame by frame: its top each frame, then where it settled. */
+    private fun liftTops(): Pair<List<Float>, Float> {
+        val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
+        rule.mainClock.autoAdvance = false
+        rule.onRoot().performTouchInput { longClick(androidx.compose.ui.geometry.Offset(200f * density, 400f * density)) }
+        val tops = (0 until 30).map {
+            rule.mainClock.advanceTimeBy(16)
+            rule.node(MessageLiftTags.MESSAGE).bounds.top.value
+        }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        return tops to rule.node(MessageLiftTags.MESSAGE).bounds.top.value
+    }
+
+    @Test
+    fun aLongAnswerHeldMidwayLiftsWithoutSweepingIn() {
+        // Its top thousands of dp above the screen: cut to the room, the card shows the words that were there, from there.
+        val answer = ChatReduction.buildRow(ChatMessage.AgentText("a", 2, longAnswer), true)!!
+        showRelay(listOf(answer, user("Why?")))
+        assertTrue("the answer runs far above the screen", rule.node(MessageTags.AGENT).bounds.top < (-1000).dp)
+        val (tops, settled) = liftTops()
+        assertTrue("the held words stay put as they lift: $tops, settled at $settled", tops.all { kotlin.math.abs(it - settled) < 1f })
+    }
+
+    @Test
+    fun aLongAgentAnswerHeldMidwayLiftsWithoutSweepingIn() {
+        val rows = listOf(ConversationRow.Text("m:0", longAnswer, parseMarkdown(longAnswer)))
+        rule.setHappyContent { ConversationScreen(ConversationState(created = true, loaded = true, rows = rows, agent = agent), ConversationScreenActions()) }
+        rule.waitForIdle()
+        val (tops, settled) = liftTops()
+        assertTrue("the held words stay put as they lift: $tops, settled at $settled", tops.all { kotlin.math.abs(it - settled) < 1f })
+    }
+
     /** [bitmap]'s mean red, green and blue over [x] by [y] at its centre, 0 to 255. */
     private fun tone(bitmap: Bitmap, x: Int, y: Int): Int {
         var sum = 0L
