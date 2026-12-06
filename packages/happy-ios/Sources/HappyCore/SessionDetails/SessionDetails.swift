@@ -92,6 +92,9 @@ public enum SessionDetails {
         if flavor == "codex" || flavor == "openai" || flavor == "gpt", let thread = truthy(metadata?["codexThreadId"]) {
             return "happy codex --resume \(thread)"
         }
+        if flavor == "agy", let acp = truthy(metadata?["acpSessionId"]) {
+            return "happy agy --resume \(acp)"
+        }
         if let claude = truthy(metadata?["claudeSessionId"]) {
             return "happy claude --resume \(claude)"
         }
