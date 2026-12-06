@@ -83,11 +83,13 @@ public enum MessagingRules {
 
     // MARK: Order
 
-    /// Channels by name; DMs with the newest message first.
+    /// Channels by name, the server's default channel first; DMs with the
+    /// newest message first.
     public static func sorted(_ list: [MessagingWire.JoinedChannel]) -> [MessagingWire.JoinedChannel] {
         list.sorted { a, b in
             if a.channel.kind != b.channel.kind { return a.channel.kind == .channel }
             if a.channel.kind == .channel {
+                if a.channel.isDefault != b.channel.isDefault { return a.channel.isDefault }
                 let (x, y) = (a.channel.name ?? "", b.channel.name ?? "")
                 return x != y ? x < y : a.id < b.id
             }

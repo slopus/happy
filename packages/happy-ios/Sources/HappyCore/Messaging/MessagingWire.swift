@@ -26,10 +26,13 @@ public enum MessagingWire {
         public var lastMessageAt: Double?
         public var memberCount: Int
         public var version: String
+        /// The server's own public channel (`#humans`), which everyone
+        /// joins; it leads the Channels section.
+        public var isDefault: Bool
 
         public init(id: String, kind: Kind, name: String?, topic: String = "", visibility: Visibility, dmUserIds: [String]? = nil, createdBy: String,
                     createdAt: Double = 0, updatedAt: Double = 0, archivedAt: Double? = nil, lastSeq: Int = 0, lastMessageAt: Double? = nil,
-                    memberCount: Int = 0, version: String = "") {
+                    memberCount: Int = 0, version: String = "", isDefault: Bool = false) {
             self.id = id
             self.kind = kind
             self.name = name
@@ -44,10 +47,11 @@ public enum MessagingWire {
             self.lastMessageAt = lastMessageAt
             self.memberCount = memberCount
             self.version = version
+            self.isDefault = isDefault
         }
 
         enum CodingKeys: String, CodingKey {
-            case id, kind, name, topic, visibility, dmUserIds, createdBy, createdAt, updatedAt, archivedAt, lastSeq, lastMessageAt, memberCount, version
+            case id, kind, name, topic, visibility, dmUserIds, createdBy, createdAt, updatedAt, archivedAt, lastSeq, lastMessageAt, memberCount, version, isDefault
         }
 
         public init(from decoder: Decoder) throws {
@@ -66,6 +70,7 @@ public enum MessagingWire {
             lastMessageAt = try? c.decodeIfPresent(Double.self, forKey: .lastMessageAt)
             memberCount = (try? c.decodeIfPresent(Int.self, forKey: .memberCount)) ?? 0
             version = MessagingWire.version(c, .version)
+            isDefault = (try? c.decodeIfPresent(Bool.self, forKey: .isDefault)) ?? false
         }
     }
 
