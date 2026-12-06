@@ -53,6 +53,11 @@ public final class RoundButton: UIControl {
         didSet { if glass != oldValue { applyGlass() } }
     }
 
+    /// Only an outline, no fill or glass: an answer already given.
+    public var isOutlined = false {
+        didSet { if isOutlined != oldValue { applyGlass() } }
+    }
+
     let background = UIView()
     private var glassView: UIVisualEffectView?
     let label: StyledLabel
@@ -82,6 +87,7 @@ public final class RoundButton: UIControl {
         isAccessibilityElement = true
         accessibilityTraits = .button
         addTarget(self, action: #selector(tapped), for: .touchUpInside)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateBackground() }
     }
 
     @available(*, unavailable)
@@ -136,10 +142,10 @@ public final class RoundButton: UIControl {
     private func applyGlass() {
         glassView?.removeFromSuperview()
         glassView = nil
-        let prominent = glass == .prominent || (glass == nil && display == .filled)
-        label.color = prominent ? Palette.roundButtonText : glass == .regular ? Palette.text : Palette.textSecondary
+        let prominent = !isOutlined && (glass == .prominent || (glass == nil && display == .filled))
+        label.color = prominent ? Palette.roundButtonText : glass == .regular || isOutlined ? Palette.text : Palette.textSecondary
         spinner.color = UIColor(label.color)
-        if let glass {
+        if let glass, !isOutlined {
             let effect = UIGlassEffect(style: .regular)
             if glass == .prominent { effect.tintColor = UIColor(Palette.roundButtonFill) }
             let view = UIVisualEffectView(effect: effect)
@@ -152,6 +158,12 @@ public final class RoundButton: UIControl {
     }
 
     private func updateBackground() {
+        background.layer.borderWidth = isOutlined ? 1.5 : 0
+        if isOutlined {
+            background.layer.borderColor = UIColor(Palette.text).resolvedColor(with: traitCollection).cgColor
+            background.backgroundColor = isHighlighted ? UIColor(Palette.surfacePressedOverlay) : .clear
+            return
+        }
         if let glassView {
             background.backgroundColor = .clear
             glassView.alpha = isHighlighted ? 0.7 : 1
