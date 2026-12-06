@@ -219,6 +219,7 @@ actor ChatPlanner {
         case .trace(let trace): return Self.trace(trace, id: item.id, key: key)
         case .question(let ask): return Self.question(ask, id: item.id, key: key)
         case .section(let section): return Self.section(section, id: item.id, key: key)
+        case .thinking: return Self.thinking(item, key: key, syntax: syntax)
         default: break
         }
         guard !item.pieces.isEmpty else { return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: []) }
@@ -352,7 +353,7 @@ actor ChatPlanner {
                 selectable.isEmpty ? nil : ChatSelectable(texts: selectable, whole: item.text, frame: bubble, card: false)
             }
             return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, selection: selection)
-        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult:
+        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .thinking:
             // Planned above.
             return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: [])
         }
@@ -501,6 +502,40 @@ actor ChatPlanner {
         return ChatRowPlan(
             id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: spoken.joined(separator: "\n\n"), proposals: proposals,
             revealable: revealable, selection: .covering(items, texts: selectable, whole: item.text)
+        )
+    }
+
+    /// The agent's reasoning, with Show thinking: "Thinking" in the quiet
+    /// colour, then what it thought quoted under it, in from the column's
+    /// left and quiet too, always open. No bar beside it and no sweep while
+    /// it streams: it grows as its words come, as the agent's words do.
+    static func thinking(_ item: ChatItem, key: Key, syntax: CodeSyntaxService) -> ChatRowPlan {
+        let environment = key.environment
+        let text = item.text
+        guard !text.isEmpty else { return ChatRowPlan(id: item.id, size: CGSize(width: key.width, height: 0), items: []) }
+        let label = MarkdownPiece(
+            Strings.ThinkingShown.label, color: Palette.textSecondary, selectable: false, diagrams: ChatMermaidHeights(row: item.id), syntax: syntax, in: environment,
+            body: ChatTextStyles.activityBody, header: ChatTextStyles.activityHeader
+        )
+        let body = MarkdownPiece(
+            HappyReferences.markdown(text, instanceId: key.references.instanceId, view: key.references.view), color: Palette.textSecondary,
+            diagrams: ChatMermaidHeights(row: item.id), syntax: syntax, in: environment,
+            body: ChatTextStyles.activityBody, header: ChatTextStyles.activityHeader, links: key.references, server: key.server, copied: text
+        )
+        let layout = MessageLayout.agent(width: key.width, maxContentWidth: key.maxContentWidth, parts: [.markdown(label.blocks), .quote(body.blocks)])
+        var items: [ChatDrawItem] = []
+        var hits: [ChatHit] = []
+        var selectable: [ChatSelectable.Text] = []
+        for (placed, piece) in zip(layout.parts, [label, body]) {
+            guard case .markdown(let markdown, let origin) = placed else { continue }
+            let drawn = piece.draw(markdown, origin: origin)
+            items += drawn.items
+            hits += drawn.hits
+            selectable += drawn.texts
+        }
+        return ChatRowPlan(
+            id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: "\(Strings.ThinkingShown.label)\n\n\(text)",
+            selection: .covering(items, texts: selectable, whole: text)
         )
     }
 

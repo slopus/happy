@@ -200,6 +200,7 @@ final class Session {
         images = Images(client: client, offline: offline)
         warm = WarmChats(client: client, store: store, syntax: syntax, persistence: engine)
         warm.groupsToolCalls = { [localSettings] in localSettings.groupsToolCalls }
+        warm.showsThinking = { [localSettings] in localSettings.showsThinking }
         warm.server = server
         warm.instanceId = instanceId
         models = ModelState(client: client, offline: offline, store: store, cloud: isCloud)

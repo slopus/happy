@@ -246,7 +246,7 @@ public enum TurnFold {
             case .tool(let tool): return tool.isResult
             // Answered, a question stays as it was filled in: it never folds away.
             case .question: return true
-            case .agent, .section: return false
+            case .agent, .section, .thinking: return false
             }
         }
         guard kept.count < group.count else { return group }
