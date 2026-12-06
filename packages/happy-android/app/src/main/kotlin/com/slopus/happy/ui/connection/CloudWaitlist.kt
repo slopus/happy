@@ -89,11 +89,13 @@ object CloudWaitlistSpec {
  * left-aligned, the handle's field ([handle], not focused for them, desktop's fixed `@` before it) with
  * what the name check says under it ([availability]), and the sign-off on
  * one line: "[picture] Kirill, Happy co-founder" with X and Discord
- * ([onOpen]). Reserve and join ([onJoin]) is held at the bottom over the
- * keyboard, enabled once the handle is free, spins while it joins, then
- * greys out done; the field then shows the handle reserved, read-only, and
- * nothing else changes. Under it, the address he will write to, in bold,
- * where it is known. A join that didn't go through says so over the top
+ * ([onOpen]). Reserve and join ([onJoin]) follows them in the same scroll,
+ * enabled once the handle is free, spins while it joins, then greys out
+ * done; the field then shows the handle reserved, read-only, and nothing
+ * else changes. Under it, the address he will write to, in bold, where it
+ * is known. With the keyboard up the page scrolls to its end, as iOS's:
+ * the address over the keyboard, the button and the field above it. A
+ * join that didn't go through says so over the top
  * ([failed]): the service's own sentence where it gave one ([message]).
  */
 @Composable
@@ -142,7 +144,7 @@ internal fun CloudWaitlistScreen(
         top = { Ticket() },
         // Never hidden: with the keyboard up it scrolls up with the words.
         keepsTop = true,
-        // The field and its status last: in view over the button with the keyboard up.
+        // One scroll, the field and the button in it: its end over the keyboard as it comes up.
         endWithKeyboard = true,
         primary = CloudAction(
             stringResource(if (joined) R.string.cloud_account_waitlist_joined else R.string.cloud_account_waitlist_join),
@@ -156,8 +158,6 @@ internal fun CloudWaitlistScreen(
         bodyMinLines = 2,
         // A note from him, read as prose: left-aligned.
         textAlign = TextAlign.Start,
-        // Join held over the keyboard, as Create your server's Create.
-        pinActions = true,
     ) {
         Signed(onOpen)
         CloudField(

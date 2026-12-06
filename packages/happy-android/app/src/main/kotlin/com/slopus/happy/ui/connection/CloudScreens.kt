@@ -5,6 +5,7 @@ import androidx.annotation.RawRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.clickable
@@ -45,6 +46,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
@@ -95,7 +97,9 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.platform.LocalConfiguration
@@ -332,9 +336,11 @@ internal fun CloudFrame(
     /** [top] kept with the keyboard up even where it doesn't fit: it scrolls up with the words instead. */
     keepsTop: Boolean = false,
     /**
-     * With [pinActions], the words scrolled to their end while the keyboard
-     * is up: a step whose field is last, so it and what is said under it
-     * are in view over the actions, never under the edge's fade.
+     * The step scrolled to its end as the keyboard comes up, as iOS's
+     * steps: the last action, and what is under it, rest over the
+     * keyboard, the field above them, all in the one scroll. It follows
+     * the keyboard up and the step as it changes, until a finger scrolls;
+     * the next keyboard starts over. Not with [pinActions].
      */
     endWithKeyboard: Boolean = false,
     columnMaxWidth: Dp = CloudSpec.columnMaxWidth,
@@ -525,7 +531,6 @@ internal fun CloudFrame(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val scroll = rememberScrollState()
-                    if (endWithKeyboard) LaunchedEffect(ime, scroll.maxValue) { if (ime) scroll.animateScrollTo(scroll.maxValue) }
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().fadedEdges(scroll)) {
                         val room = maxHeight
                         // The words' room: the scroll's, less its top margin.
@@ -541,10 +546,23 @@ internal fun CloudFrame(
                     actions()
                 }
             } else {
+                val scroll = rememberScrollState()
+                if (endWithKeyboard) {
+                    LaunchedEffect(ime) {
+                        if (!ime) return@LaunchedEffect
+                        coroutineScope {
+                            // The room shrinks as the keyboard comes up: the end goes up with it.
+                            val follow = launch { snapshotFlow { scroll.maxValue }.collect { scroll.scrollTo(it) } }
+                            // A finger's scroll is left alone.
+                            scroll.interactionSource.interactions.first { it is DragInteraction.Start }
+                            follow.cancel()
+                        }
+                    }
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scroll)
                         .heightIn(min = viewport)
                         .padding(bottom = StartSpec.bottomPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
