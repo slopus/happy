@@ -164,7 +164,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         }
         v2.onListScroll = { [weak self] in self?.placeSearchField() }
         switcher = AccountSwitcher(context: context, controller: self)
-        if usesDrawer { v2.botsAndTasksOnly = true }
+        if usesDrawer { v2.usesDrawerLayout = true }
         headerWatch = Session.session(for: id, context: context)?.watchHeader { [weak self] in self?.headerState = $0 }
         accessWatch = Session.session(for: id, context: context)?.watchAccess { [weak self] in
             guard let self, shownMayWrite != mayWrite else { return }

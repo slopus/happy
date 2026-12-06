@@ -104,7 +104,7 @@ final class HostedHomeListPerfTests: XCTestCase {
     }
 
     /// `everything`: every row as the iPad's home lists it, the projects
-    /// too, where an iPhone's lists the bots and tasks alone.
+    /// too, where an iPhone lists work rows and puts places in the drawer.
     private func home(style: UIUserInterfaceStyle = .light, rows: [Row], everything: Bool = false, transport: any AgentTransport = PerfUnreachable()) async throws -> (UIWindow, AgentHomeViewController, HomeViewController) {
         let controller = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()),
@@ -136,7 +136,7 @@ final class HostedHomeListPerfTests: XCTestCase {
         // The engine's own first snapshot (nothing, unreachable) lands first.
         try await Task.sleep(for: .milliseconds(800))
         let v2 = try XCTUnwrap(home.children.compactMap { $0 as? HomeViewController }.first)
-        if everything { v2.botsAndTasksOnly = false }
+        if everything { v2.usesDrawerLayout = false }
         var snapshot = HomeSnapshot()
         snapshot.loaded = true
         snapshot.live = true

@@ -4,13 +4,12 @@ import XCTest
 @testable import HappyCore
 
 /// The phone's drawer and the home it leaves: the drawer lists Home, the
-/// places and the other Surfaces; home keeps only the shared bot, the bots
-/// and the tasks.
+/// places and the other Surfaces; home keeps bots, tasks and visible projects.
 final class DrawerTests: XCTestCase {
     static let fixture = #"""
     {"cursor":"c1","profile":{"userId":"me"},"userSettings":[],
      "projects":[{"id":"p1","name":"App","path":"/app","orderKey":"a","status":"active","agents":[{"id":"root","workspaceId":"p1","title":"Root chat","status":"idle"}]}],
-     "workspaces":[],
+     "workspaces":[{"id":"w1","projectId":"p1","parentId":"p1","name":"Feature","kind":"worktree","status":"active","orderKey":"a","agents":[{"id":"feature","workspaceId":"w1","title":"Feature chat","status":"idle"}]}],
      "bots":[
        {"id":"cos","name":"Happy","systemKey":"chief_of_staff","kind":"shared","status":"active","agent":{"id":"cos-a","workspaceId":"w","status":"idle","subtasks":[{"id":"cos-sub","workspaceId":"w2","title":"Sub","status":"idle"}]}},
        {"id":"helper","name":"Helper","kind":"personal","status":"active","agent":{"id":"helper-a","workspaceId":"w3","status":"idle"}}],
@@ -22,9 +21,10 @@ final class DrawerTests: XCTestCase {
        {"id":"vault","name":"Files","type":"vault","members":[{"userId":"me","orderKey":"c"}]}]}
     """#
 
-    private func rows(pipelines: Bool = false) throws -> [Row] {
+    private func rows(pipelines: Bool = false, projectsHidden: Bool = false) throws -> [Row] {
         let desktop = try JSONDecoder().decode(DesktopSnapshot.self, from: Data(Self.fixture.utf8))
-        return Rows.visible(SidebarRows.make(desktop, settings: [:], feed: SidebarRows.FeedRow(unread: 3), plugins: true, pipelines: pipelines))
+        let settings: [String: JSONValue] = [DesktopSettingKeys.projectsVisibility: .object(["projectsHidden": .bool(projectsHidden)])]
+        return Rows.visible(SidebarRows.make(desktop, settings: settings, feed: SidebarRows.FeedRow(unread: 3), plugins: true, pipelines: pipelines))
     }
 
     func testTheDrawerListsHomeThePlacesThenTheOtherSurfaces() throws {
@@ -45,8 +45,17 @@ final class DrawerTests: XCTestCase {
         XCTAssertEqual(Drawer.items(rows, home: Drawer.homeRow(label: "Home")).map(\.id), ["drawer:home", "direct:artifacts"])
     }
 
-    func testHomeIsTheBotsAndTasksOnly() throws {
-        let home = Drawer.home(try rows())
+    func testHomeKeepsProjectsAndTheirConversationsWhenVisible() throws {
+        let home = Drawer.home(try rows(projectsHidden: false))
+        XCTAssertEqual(home.map(\.id), [
+            "bot:cos", "session:cos-sub", "direct:bots", "bot:helper", "direct:tasks", "task:t1",
+            "direct:projects", "project:p1", "session:root", "workspace:w1", "session:feature",
+        ])
+        XCTAssertEqual(home.suffix(4).map(\.depth), [0, 1, 1, 2])
+    }
+
+    func testHideProjectsKeepsBotsAndTasks() throws {
+        let home = Drawer.home(try rows(projectsHidden: true))
         XCTAssertEqual(home.map(\.id), ["bot:cos", "session:cos-sub", "direct:bots", "bot:helper", "direct:tasks", "task:t1"])
     }
 
@@ -59,13 +68,11 @@ final class DrawerTests: XCTestCase {
             separator("direct:tasks"),
             Row(id: "task:t1", nodeId: "task:t1", kind: .space, label: "Ship", targetKind: "task"),
             separator("direct:projects"),
-            Row(id: "project:p", nodeId: "project:p", kind: .space, label: "App", targetKind: "project"),
-            Row(id: "session:s", nodeId: "session:s", kind: .session, depth: 1, label: "Chat"),
         ]
         XCTAssertEqual(Drawer.home(rows).map(\.id), ["task:t1"])
     }
 
-    /// Only what the drawer lists, and projects, leave home: a row of a
+    /// Only what the drawer lists leaves home: a row of a
     /// kind it doesn't know stays where it was.
     func testWhatTheDrawerDoesntListStays() {
         let rows = [
@@ -73,7 +80,6 @@ final class DrawerTests: XCTestCase {
             Row(id: "surface:cal", nodeId: "surface:cal", kind: .space, label: "Family", targetKind: "surface"),
             Row(id: "space:0", nodeId: "space:0", kind: .space, label: "Space"),
             Row(id: "s:0", nodeId: "s:0", kind: .session, depth: 1, label: "Chat"),
-            Row(id: "workspace:w", nodeId: "workspace:w", kind: .space, label: "Tree", targetKind: "workspace"),
         ]
         XCTAssertEqual(Drawer.home(rows).map(\.id), ["space:0", "s:0"])
     }

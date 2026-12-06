@@ -14,9 +14,29 @@ import XCTest
 /// can't see.
 private final class DrawerCloud: AgentTransport, @unchecked Sendable {
     static let health = #"{"ready":true,"capabilities":{"pipelines":true,"plugins":true,"features":true}}"#
-    static let bootstrap = #"""
-    {"cursor":"cursor-1","profile":{"userId":"me","name":"Robin"},"userSettings":[],
-     "projects":[{"id":"p1","name":"happy","status":"active","orderKey":"a","agents":[{"id":"root","workspaceId":"p1","title":"Root chat","status":"idle"}]}],
+    private let lock = NSLock()
+    private var projectsHidden: Bool
+    private var settingVersion = 1
+    private var settingUpdatedAt = 1.0
+    private var creationAttempts = 0
+    private var streams: [AsyncThrowingStream<Data, Error>.Continuation] = []
+
+    var creationRequestCount: Int { lock.withLock { creationAttempts } }
+
+    init(projectsHidden: Bool) {
+        self.projectsHidden = projectsHidden
+    }
+
+    private var settingJSON: String {
+        #"{"key":"happy-desktop.projectsVisibility","value":{"projectsHidden":\#(projectsHidden)},"version":"\#(String(format: "%08d", settingVersion))","updatedAt":\#(settingUpdatedAt)}"#
+    }
+
+    private var bootstrap: String { #"""
+    {"cursor":"cursor-1","profile":{"userId":"me","name":"Robin"},
+     "userSettings":[\#(settingJSON)],
+     "projects":[
+       {"id":"p1","name":"Test Flight Plan","status":"active","orderKey":"a","agents":[{"id":"root","workspaceId":"p1","title":"Root chat","status":"idle"}]},
+       {"id":"p2","name":"Test Ground Plan","status":"active","orderKey":"b","agents":[{"id":"other","workspaceId":"p2","title":"Other chat","status":"idle"}]}],
      "workspaces":[],
      "bots":[
        {"id":"happy","name":"Happy","systemKey":"chief_of_staff","kind":"shared","status":"active","agent":{"id":"bot-agent","workspaceId":"bot-work","status":"idle"}},
@@ -32,22 +52,41 @@ private final class DrawerCloud: AgentTransport, @unchecked Sendable {
        {"id":"pluggable","name":"Pluggable compute, Boat sandbox","type":"artifact","chatAgentId":"pluggable-chat","members":[{"userId":"me","orderKey":"d"}],
         "target":{"type":"artifact","state":"available","artifactId":"doc1","name":"Pluggable compute, Boat sandbox","hasImage":false,"version":"01"}},
        {"id":"hidden","name":"Hidden","type":"artifact","members":[{"userId":"me","orderKey":"e"}],"target":{"type":"artifact","state":"unavailable"}}],
-     "health":\#(health)}
-    """#
+     "health":\#(Self.health)}
+    """# }
     static let surfaces = #"""
     {"surfaces":[{"id":"plan","type":"document","name":"Launch plan"},{"id":"spec","type":"document","name":"API spec"},
      {"id":"groceries","type":"todo","name":"Groceries"},{"id":"family","type":"calendar","name":"Family"}]}
     """#
-
-    private let lock = NSLock()
-    private var streams: [AsyncThrowingStream<Data, Error>.Continuation] = []
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         func answer(_ text: String, _ status: Int = 200) -> HTTP1Response {
             HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(text.utf8))
         }
         switch (method, path.split(separator: "?").first.map(String.init) ?? path) {
-        case ("GET", "/v0/bootstrap/desktop"): return answer(Self.bootstrap)
+        case ("GET", "/v0/bootstrap/desktop"): return answer(lock.withLock { bootstrap })
+        case ("POST", "/v0/agents"), ("POST", "/v0/tasks"), ("POST", "/v0/projects"), ("POST", "/v0/workspaces"):
+            lock.withLock { creationAttempts += 1 }
+            return answer("{}", 405)
+        case ("PUT", "/v0/user-settings/happy-desktop.projectsVisibility"):
+            let change = try JSONDecoder().decode(JSONValue.self, from: body ?? Data())
+            guard case .bool(let hidden)? = change["value"]?["projectsHidden"],
+                  let updatedAt = change["updatedAt"]?.numberValue else { return answer("{}", 400) }
+            return lock.withLock {
+                projectsHidden = hidden
+                settingVersion += 1
+                settingUpdatedAt = updatedAt
+                return answer(#"{"setting":\#(settingJSON)}"#)
+            }
+        case ("GET", "/v0/agents/root/bootstrap"), ("GET", "/v0/agents/other/bootstrap"):
+            let root = path.contains("/root/")
+            return answer(#"{"agent":{"id":"\#(root ? "root" : "other")","workspaceId":"\#(root ? "p1" : "p2")","status":"idle"},"cursor":"history-1","pending":[]}"#)
+        case ("GET", "/v0/agents/root/messages"), ("GET", "/v0/agents/other/messages"):
+            let root = path.contains("/root/")
+            return answer(#"""
+            {"hasMore":false,"cursor":"history-1","runs":[{"id":"run-1","status":"completed","reason":"completed","startedAt":1762007400000,"endedAt":1762007430000,"usage":{},"messages":[
+               {"id":"\#(root ? "flight-history" : "ground-history")","role":"agent","createdAt":1762007402000,"metadata":{},"content":[{"type":"text","text":"\#(root ? "Stored flight plan checkpoint" : "Stored ground plan checkpoint")"}]}]}]}
+            """#)
         case ("GET", "/v0/health"): return answer(Self.health)
         case ("GET", "/v0/features"): return answer(#"{"features":[{"id":"pipelines","available":true}]}"#)
         case ("GET", "/v0/surfaces"): return answer(Self.surfaces)
@@ -73,7 +112,7 @@ private final class DrawerCloud: AgentTransport, @unchecked Sendable {
     }
 }
 
-/// The iPhone's drawer (Steve): home lists the bots and tasks alone, ☰
+/// The iPhone's drawer: Home lists bots, tasks and visible projects. ☰
 /// before its face in the bar opens the drawer, and the drawer lists Home,
 /// the places and the other Surfaces, Settings at its foot. A place becomes the root
 /// with ☰ where back would be, Settings as well, with Plugins last in its
@@ -82,6 +121,7 @@ private final class DrawerCloud: AgentTransport, @unchecked Sendable {
 @MainActor
 final class HostedPhoneDrawerTests: HostedTodoCase {
     private struct Rig {
+        let transport: DrawerCloud
         let context: AppContext
         let session: Session
         let id: String
@@ -91,20 +131,26 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         let window: UIWindow
     }
 
-    private func rig() async throws -> Rig {
-        let cloud = DrawerCloud()
+    private func rig(projectsHidden: Bool = false, paired: Bool = false) async throws -> Rig {
+        let cloud = DrawerCloud(projectsHidden: projectsHidden)
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "phone-drawer",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
             agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in cloud })
         await account.agentConnections.setForeground(false)
         let server = HappyCloud.server(named: "drawer-\(UUID().uuidString.prefix(8).lowercased())")
-        let connection = try await account.agentConnections.addServer(AgentOrigin(server),
-            signIn: ServerSignInRecord(method: HappyCloud.method(server: server), grant: OAuthGrant(clientId: "test"), userId: "me"),
-            access: OAuthAccess(token: "test", expiresAt: nil), name: "Studio")
+        let id: String
+        if paired {
+            let credentials = try JSONDecoder().decode(AgentConnectionCredentials.self, from: Data(#"{"address":"drawer-test","port":1,"deviceID":"\#(UUID().uuidString)","deviceToken":"test"}"#.utf8))
+            id = try await account.agentConnections.add(credentials, name: "Studio").id
+        } else {
+            id = try await account.agentConnections.addServer(AgentOrigin(server),
+                signIn: ServerSignInRecord(method: HappyCloud.method(server: server), grant: OAuthGrant(clientId: "test"), userId: "me"),
+                access: OAuthAccess(token: "test", expiresAt: nil), name: "Studio").id
+        }
         NetworkPath.shared.force(true)
         let context = AppContext(account: account, variant: .preview, version: "test")
-        let session = try XCTUnwrap(Session.session(for: connection.id, context: context))
-        let home = AgentHomeViewController(context: context, id: connection.id)
+        let session = try XCTUnwrap(Session.session(for: id, context: context))
+        let home = AgentHomeViewController(context: context, id: id)
         let navigation = UINavigationController(rootViewController: home)
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
         let shell = ShellViewController(context: context, phone: navigation, splits: false)
@@ -118,14 +164,14 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
             window.isHidden = true
             previous?.makeKey()
             await session.engine.stop()
-            Session.forget(connection.id)
-            try? await account.agentConnections.remove(connection.id)
+            Session.forget(id)
+            try? await account.agentConnections.remove(id)
         }
         await session.engine.start()
         try await wait("home live, its places listed") {
-            session.home.live && session.home.rows.contains { $0.targetKind == "pipelines" } && session.home.rows.contains { $0.id == "task:notes" }
+            session.home.live && (paired || session.home.rows.contains { $0.targetKind == "pipelines" }) && session.home.rows.contains { $0.id == "task:notes" }
         }
-        return Rig(context: context, session: session, id: connection.id, home: home, shell: shell, navigation: navigation, window: window)
+        return Rig(transport: cloud, context: context, session: session, id: id, home: home, shell: shell, navigation: navigation, window: window)
     }
 
     private func settled(_ navigation: UINavigationController) async throws {
@@ -133,25 +179,91 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         try await Task.sleep(for: .milliseconds(450))
     }
 
-    private static func subview<T: UIView>(_ type: T.Type, in view: UIView) -> T? {
-        if let match = view as? T { return match }
+    private static func subview<T: UIView>(_ type: T.Type, in view: UIView, where matches: (T) -> Bool = { _ in true }) -> T? {
+        if let match = view as? T, matches(match) { return match }
         for child in view.subviews {
-            if let match = subview(type, in: child) { return match }
+            if let match = subview(type, in: child, where: matches) { return match }
         }
         return nil
     }
 
     private func drawn(_ list: SidebarList) -> [String] { list.rows.map(\.id) }
 
+    private let botAndTaskIDs = ["bot:happy", "direct:bots", "bot:research", "direct:tasks", "task:ship", "task:notes"]
+    private let projectIDs = ["direct:projects", "project:p1", "session:root", "project:p2", "session:other"]
+
+    func testHomeOpensTheProjectAndItsStoredConversation() async throws {
+        let rig = try await rig()
+        let homeList = try XCTUnwrap(Self.subview(SidebarList.self, in: rig.home.view))
+        try await wait("project row mounted on Home") { homeList.mountedViews.contains { $0.row.id == "project:p1" } }
+        XCTAssertEqual(drawn(homeList), botAndTaskIDs + projectIDs)
+        capture(rig.window, "projects-visible")
+        let project = try XCTUnwrap(homeList.mountedViews.first { $0.row.id == "project:p1" })
+        XCTAssertTrue(project.accessibilityActivate())
+        try await settled(rig.navigation)
+        let shownProject = try XCTUnwrap(rig.navigation.topViewController)
+        XCTAssertEqual(shownProject.navigationItem.title, "Test Flight Plan")
+        let projectList = try XCTUnwrap(Self.subview(SidebarList.self, in: shownProject.view))
+        try await wait("the project's conversation row is mounted") { projectList.mountedViews.contains { $0.row.id == "session:root" } }
+        XCTAssertEqual(drawn(projectList), ["session:root"])
+        capture(rig.window, "project-flight-plan")
+        let conversation = try XCTUnwrap(projectList.mountedViews.first { $0.row.id == "session:root" })
+        XCTAssertTrue(conversation.accessibilityActivate())
+        try await settled(rig.navigation)
+        let chat = try XCTUnwrap(rig.navigation.topViewController as? ChatViewController)
+        try await wait("stored history text appears") {
+            chat.plans.contains { $0.id == "flight-history" && $0.accessibilityLabel?.contains("Stored flight plan checkpoint") == true }
+        }
+        XCTAssertFalse(chat.plans.contains { $0.id == "ground-history" || $0.accessibilityLabel?.contains("Stored ground plan checkpoint") == true })
+        try await Task.sleep(for: .milliseconds(350))
+        capture(rig.window, "project-stored-history")
+        XCTAssertEqual(rig.transport.creationRequestCount, 0)
+    }
+
+    func testHomeHonorsHideProjectsAndKeepsBotsAndTasks() async throws {
+        let rig = try await rig(paired: true)
+        let homeList = try XCTUnwrap(Self.subview(SidebarList.self, in: rig.home.view))
+        let sharedRows = botAndTaskIDs
+        let visibleRows = sharedRows + projectIDs
+        try await wait("visible projects on paired Home") { self.drawn(homeList) == visibleRows }
+        let drawer = try XCTUnwrap(PhoneDrawer.of(rig.navigation))
+
+        for hidden in [true, false] {
+            drawer.open(animated: false)
+            drawer.select(try XCTUnwrap(drawer.foot.rows.first))
+            try await settled(rig.navigation)
+            let settings = try XCTUnwrap(rig.navigation.topViewController as? SettingsViewController)
+            try await wait("Appearance settings") { settings.shownRow(SettingsIndex.appearance.id) != nil }
+            settings.tapRow(SettingsIndex.appearance.id)
+            try await settled(rig.navigation)
+            let appearance = try XCTUnwrap(rig.navigation.topViewController as? SettingsPageViewController)
+            let toggle = try XCTUnwrap(Self.subview(UISwitch.self, in: appearance.view) {
+                $0.accessibilityIdentifier == "settings-toggle:\(SettingsIndex.hideProjects.id)"
+            })
+            XCTAssertEqual(toggle.isOn, !hidden)
+            toggle.setOn(hidden, animated: false)
+            toggle.sendActions(for: .valueChanged)
+            try await wait("changed project preference") { DesktopSettingKeys.projectsHidden(rig.session.home.settings) == hidden }
+            rig.navigation.popViewController(animated: false)
+            drawer.open(animated: false)
+            drawer.select(try XCTUnwrap(drawer.list.rows.first { $0.id == Drawer.homeId }))
+            try await settled(rig.navigation)
+            let expected = hidden ? sharedRows : visibleRows
+            try await wait("updated Home row order") { self.drawn(homeList) == expected }
+            capture(rig.window, hidden ? "projects-hidden" : "projects-restored")
+        }
+    }
+
     func testHomeTheDrawerAPlaceAndSettings() async throws {
         let rig = try await rig()
         try await settled(rig.navigation)
         let drawer = try XCTUnwrap(PhoneDrawer.of(rig.navigation), "no drawer on the phone's home")
 
-        // Home: the shared bot, the bots, the tasks; no place, project or Surface.
+        // Home shows work rows. Places and Surfaces are in the drawer.
         let homeList = try XCTUnwrap(Self.subview(SidebarList.self, in: rig.home.view))
-        try await wait("home's bots and tasks") { self.drawn(homeList).contains("task:notes") }
-        XCTAssertEqual(drawn(homeList), ["bot:happy", "direct:bots", "bot:research", "direct:tasks", "task:ship", "task:notes"])
+        let homeIDs = botAndTaskIDs + projectIDs
+        try await wait("home's project conversation") { self.drawn(homeList).contains("session:root") }
+        XCTAssertEqual(drawn(homeList), homeIDs)
         // ☰ opens the drawer and the face after it the accounts' menu, which
         // switches; the call is the bar's one other button, no settings.
         let left = rig.home.navigationItem.leftBarButtonItems ?? []
@@ -215,7 +327,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         try await settled(rig.navigation)
         XCTAssertEqual(rig.navigation.viewControllers.count, 1)
         XCTAssertTrue(rig.navigation.viewControllers.first === rig.home)
-        XCTAssertEqual(drawn(homeList), ["bot:happy", "direct:bots", "bot:research", "direct:tasks", "task:ship", "task:notes"])
+        XCTAssertEqual(drawn(homeList), homeIDs)
 
         // Settings at the foot is a place too: the root, with ☰, and the drawer opens over it.
         drawer.open(animated: false)

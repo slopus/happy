@@ -24,6 +24,7 @@ final class HomeViewController: UIViewController {
     private var session: Session?
     private var accountsObservation: AccountsObservation?
     private var snapshot = Snapshot()
+    private weak var projectConversations: ProjectConversationsViewController?
     private var agentHome = HomeSnapshot()
     private var connectionWatch: Task<Void, Never>?
     private var headerWatch: Watch?
@@ -84,14 +85,13 @@ final class HomeViewController: UIViewController {
     /// Home's rows changed (`HomeSnapshot.rows`): the phone's drawer lists
     /// its places from them.
     var onRows: (([Row]) -> Void)?
-    /// The phone's home, with the drawer beside it: the bots and tasks
-    /// alone (`Drawer.home`). Its places are the drawer's.
-    var botsAndTasksOnly = false {
-        didSet { if botsAndTasksOnly != oldValue { sidebar.apply(listed(snapshot.rows)) } }
+    /// The phone's Home keeps work rows, with places shown in the drawer.
+    var usesDrawerLayout = false {
+        didSet { if usesDrawerLayout != oldValue { sidebar.apply(listed(snapshot.rows)) } }
     }
 
     /// The rows home's list draws.
-    private func listed(_ rows: [Row]) -> [Row] { botsAndTasksOnly ? Drawer.home(rows) : rows }
+    private func listed(_ rows: [Row]) -> [Row] { usesDrawerLayout ? Drawer.home(rows) : rows }
 
     /// Home's rows as last derived, for the drawer opening before the next change.
     var rows: [Row] { snapshot.rows }
@@ -219,6 +219,8 @@ final class HomeViewController: UIViewController {
         sidebar.apply([])
         sidebar.opensAt = keptPlace()
         snapshot = Snapshot()
+        projectConversations?.apply([])
+        projectConversations = nil
         agentHome = HomeSnapshot()
         if let session {
             accessWatch = session.watchAccess { [weak self] in self?.showResults() }
@@ -255,6 +257,7 @@ final class HomeViewController: UIViewController {
         onSnapshot?(snapshot)
         if previous != snapshot.rows {
             sidebar.apply(listed(snapshot.rows))
+            projectConversations?.apply(snapshot.rows)
             if shownBeside != nil { updateSelection() }
             onRows?(snapshot.rows)
         }
@@ -758,8 +761,15 @@ final class HomeViewController: UIViewController {
             return
         }
         switch row.kind {
+        case .space where row.targetKind == "project" && usesDrawerLayout:
+            let project = ProjectConversationsViewController(project: row) { [weak self] conversation in
+                guard let self, self.session === session else { return }
+                open(conversation)
+            }
+            projectConversations = project
+            project.apply(snapshot.rows)
+            show(project, for: row, animated: animated)
         case .space where row.targetKind == "project" || row.targetKind == "workspace":
-            // A folder opens nothing: its sessions are listed under it.
             break
         case .space where row.targetKind == "surface" && SurfaceKinds.opensScreen(row):
             sidebar.selectedRowId = row.id
@@ -948,6 +958,53 @@ extension HomeViewController {
         guard let session, !snapshot.allRows.isEmpty else { return }
         let shown = sidebar.shownRows
         session.warm.update(rows: shown.isEmpty ? snapshot.rows : shown, visible: shown.isEmpty ? nil : sidebar.visibleRange, references: snapshot.references, verified: agentHome.live && !agentHome.syncing)
+    }
+}
+
+/// A phone's project screen reuses Home's existing conversation and workspace rows.
+private final class ProjectConversationsViewController: UIViewController {
+    private let project: Row
+    private let sidebar = SidebarList()
+    private let openConversation: (Row) -> Void
+
+    init(project: Row, openConversation: @escaping (Row) -> Void) {
+        self.project = project
+        self.openConversation = openConversation
+        super.init(nibName: nil, bundle: nil)
+        navigationItem.title = project.label
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(Palette.groupedGround)
+        view.addSubview(sidebar)
+        sidebar.translatesAutoresizingMaskIntoConstraints = false
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            sidebar.topAnchor.constraint(equalTo: safe.topAnchor),
+            sidebar.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+            sidebar.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            sidebar.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+        ])
+        sidebar.onSelect = { [weak self] row in
+            guard row.kind == .session else { return }
+            self?.openConversation(row)
+        }
+    }
+
+    func apply(_ rows: [Row]) {
+        guard let index = rows.firstIndex(where: { $0.id == project.id }) else {
+            sidebar.apply([])
+            return
+        }
+        navigationItem.title = rows[index].label
+        sidebar.apply(rows.suffix(from: index + 1).prefix { $0.depth > rows[index].depth }.map { row in
+            var row = row
+            row.depth -= 1
+            return row
+        })
     }
 }
 

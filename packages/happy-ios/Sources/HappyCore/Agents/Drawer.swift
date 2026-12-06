@@ -3,7 +3,7 @@ import Foundation
 /// The phone's drawer (Steve, iPhone and Android alike): Home, then home's
 /// places, the chats and vaults the person is in under a divider, where
 /// they are shown (`SurfaceKinds`), and Settings at
-/// its foot. Home on a phone is then only the bots and tasks. Both are cut
+/// its foot. Home on a phone keeps bots, tasks and projects. Both are cut
 /// from the rows `SidebarRows.make` draws, so they keep its order.
 public enum Drawer {
     /// The places' kinds, in the drawer's order (Android's too): a Happy
@@ -33,12 +33,10 @@ public enum Drawer {
         return [home] + places + divider + surfaces
     }
 
-    /// Home on a phone: what is left once the drawer's places, the other
-    /// Surfaces and the projects (each with what nests under it) are taken
-    /// out: the shared bot, the bots and the tasks, each group parted from
-    /// the one before. Search still finds what went.
+    /// Keep work on Home and leave navigation and Surfaces in the drawer.
+    /// SidebarRows already applies the shared project visibility setting.
     public static func home(_ rows: [Row]) -> [Row] {
-        let drawn = Set(placeKinds + ["surface", "project", "workspace"])
+        let drawn = Set(placeKinds + ["surface"])
         var kept: [Row] = []
         var keeping = true
         for row in rows {
