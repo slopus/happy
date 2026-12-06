@@ -18,7 +18,7 @@ The rules for every platform are in [docs/full-screen-steps.md](../../../docs/fu
 | Your servers | `CloudServersViewController` | `CloudStageLayout` (`pinsActions`, compact header) | List |
 | Onboarding: AI, Plugins, Teammates | `Onboarding*ViewController` | `CloudStageLayout` (raised, `pinsActions`) | List (Teammates: Form) |
 | Onboarding: notifications, notices | `OnboardingNotificationsViewController`, `OnboardingNoticeViewController` | `CloudStageLayout` (raised) | Status |
-| Agent pairing "Connecting…" | `AgentPairingScreens` | `OnboardingLayout` (RN-era template) | Status |
+| Agent pairing (connecting, emoji, pairing, paired, ended) | `AgentPairingScreens` | `AgentPairingLayout` | Status |
 
 `CloudStageViewController` (in `Sources/HappyUI/Screens/CloudServersScreen.swift`) is the base class of every Cloud and onboarding step. It owns the scroll view, the art, title, body, actions and footnote, keyboard following (`keyboardWillChange`, interactive dismissal through the keyboard layout guide), the scroll fade (`placeFade`), toasts (`warn`), the shared pill width (`pill`) and the default ⋯ with Get help (only when the step has no right bar item of its own).
 
@@ -79,6 +79,9 @@ xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cloud -cloudScr
 # onboarding's steps over a stand-in server
 xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen cluster -gates <gate>
 #   profile:required | inference | teammates | mobileApp (shows notifications)
+# Connect Agent's pairing screen, with nothing started
+xcrun simctl launch <udid> com.slopus.happy.chat-harness -screen pairing -pairingStage <stage>
+#   connecting | asking | pairing | paired | failed | expired | rejected | used
 ```
 
 Build it with `xcodebuild -project Happy.xcodeproj -target HappyChatHarness -sdk iphonesimulator` after `xcodegen`. Turn the hardware keyboard off for the simulator (`DevicePreferences:<udid>:ConnectHardwareKeyboard` false in `com.apple.iphonesimulator.plist`) so the software keyboard shows. Capture with `xcrun simctl io <udid> screenshot` or `recordVideo`. A pass over every step on an iPhone 17 Pro and an iPhone SE takes about four minutes.

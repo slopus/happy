@@ -1,0 +1,185 @@
+import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+/// Connect Agent's pairing screen: the logo and the computer's name, the
+/// question over the four emoji, the two answers as equal pills (Don't match
+/// on the left, Emoji match on the right, stacked when they don't fit), and
+/// a status line under them. The block is centred in the safe area
+/// and scrolls when it doesn't fit.
+///
+/// Room is kept for the question, the emoji, the answers and the status
+/// whether they show or not, so moving from one state to the next moves
+/// nothing.
+public struct AgentPairingLayout: Equatable, Sendable {
+    public enum Metrics {
+        public static let maxWidth: CGFloat = 440
+        public static let sidePadding: CGFloat = 24
+        /// Above and below the block when it is taller than the screen.
+        public static let edgePadding: CGFloat = 24
+        public static let logo: CGFloat = 88
+        public static let logoToTitle: CGFloat = 20
+        public static let titleToQuestion: CGFloat = 12
+        public static let questionToEmoji: CGFloat = 16
+        public static let emojiToAnswers: CGFloat = 32
+        public static let answerGap: CGFloat = 12
+        public static let answersToStatus: CGFloat = 24
+        public static let statusLineGap: CGFloat = 8
+        /// A checkmark or a spinner, in a square this wide.
+        public static let mark: CGFloat = 20
+        public static let markGap: CGFloat = 8
+        /// Status lines kept: one, a hint, Pairing… or Paired.
+        public static let keptStatusLines = 1
+    }
+
+    public struct Input {
+        public var size: CGSize
+        /// Includes the navigation bar at the top and the home indicator at
+        /// the bottom.
+        public var safeArea: LayoutInsets
+        public var title: Measurable
+        public var question: Measurable
+        /// The longest question any state shows, for its kept room.
+        public var questionRoom: Measurable
+        public var emoji: Measurable
+        /// One line of emoji, for its kept room.
+        public var emojiRoom: Measurable
+        /// The answers' labels on one line each.
+        public var decline: Measurable
+        public var accept: Measurable
+        /// The status lines' labels, top to bottom.
+        public var status: [Measurable]
+        /// One status line, for the kept room.
+        public var statusRoom: Measurable
+        /// The lines have a checkmark or spinner before them; false: a plain
+        /// hint, centred alone.
+        public var statusMarked: Bool
+        /// Nothing is asked yet (connecting): the status takes the
+        /// question's place, under the name.
+        public var asks: Bool
+
+        public init(size: CGSize, safeArea: LayoutInsets, title: Measurable, question: Measurable, questionRoom: Measurable,
+                    emoji: Measurable, emojiRoom: Measurable, decline: Measurable, accept: Measurable,
+                    status: [Measurable], statusRoom: Measurable, statusMarked: Bool = true, asks: Bool = true) {
+            self.size = size
+            self.safeArea = safeArea
+            self.title = title
+            self.question = question
+            self.questionRoom = questionRoom
+            self.emoji = emoji
+            self.emojiRoom = emojiRoom
+            self.decline = decline
+            self.accept = accept
+            self.status = status
+            self.statusRoom = statusRoom
+            self.statusMarked = statusMarked
+            self.asks = asks
+        }
+    }
+
+    public struct StatusLine: Equatable, Sendable {
+        public var mark: CGRect
+        public var label: CGRect
+    }
+
+    /// In the scroll view, which covers the screen.
+    public var contentSize: CGSize
+    public var logo: CGRect
+    public var title: CGRect
+    public var question: CGRect
+    public var emoji: CGRect
+    public var decline: CGRect
+    public var accept: CGRect
+    /// The answers sit side by side; false: stacked, Emoji match first.
+    public var sideBySide: Bool
+    /// One action across the answers' row in their place (Back, once
+    /// pairing has ended).
+    public var single: CGRect
+    /// The block of lines is centred; its lines start at one x, so their
+    /// marks line up.
+    public var status: [StatusLine]
+
+    public init(_ input: Input) {
+        typealias M = Metrics
+        let size = input.size
+        let insets = input.safeArea
+        let bodyWidth = max(0, size.width - insets.horizontal)
+        let width = max(0, min(M.maxWidth, bodyWidth - M.sidePadding * 2))
+        let x = insets.left + (bodyWidth - width) / 2
+
+        // Everything at y = 0 first, then moved down by the centring offset.
+        let logoSize = min(M.logo, width)
+        var logo = CGRect(x: x + (width - logoSize) / 2, y: 0, width: logoSize, height: logoSize)
+        var title = CGRect(x: x, y: logo.maxY + M.logoToTitle, width: width, height: input.title.height(fitting: width))
+        var question = CGRect(x: x, y: title.maxY + M.titleToQuestion, width: width, height: input.question.height(fitting: width))
+        let questionRoom = max(question.height, input.questionRoom.height(fitting: width))
+        var emoji = CGRect(x: x, y: question.minY + questionRoom + M.questionToEmoji, width: width, height: input.emoji.height(fitting: width))
+        let emojiRoom = max(emoji.height, input.emojiRoom.height(fitting: width))
+
+        let pill = RoundButtonMetrics.of(.large)
+        let declineLabel = input.decline.size(fitting: .greatestFiniteMagnitude)
+        let acceptLabel = input.accept.size(fitting: .greatestFiniteMagnitude)
+        let half = max(0, (width - M.answerGap) / 2)
+        let pillHeight = max(pill.height, declineLabel.height, acceptLabel.height)
+        sideBySide = max(declineLabel.width, acceptLabel.width) + pill.paddingHorizontal * 2 <= half
+        let answersTop = emoji.minY + emojiRoom + M.emojiToAnswers
+        var decline: CGRect
+        var accept: CGRect
+        if sideBySide {
+            decline = CGRect(x: x, y: answersTop, width: half, height: pillHeight)
+            accept = CGRect(x: x + width - half, y: answersTop, width: half, height: pillHeight)
+        } else {
+            accept = CGRect(x: x, y: answersTop, width: width, height: pillHeight)
+            decline = CGRect(x: x, y: accept.maxY + M.answerGap, width: width, height: pillHeight)
+        }
+        var single = CGRect(x: x, y: answersTop, width: width, height: pillHeight)
+
+        let askedStatusTop = max(accept.maxY, decline.maxY) + M.answersToStatus
+        let statusTop = input.asks ? askedStatusTop : question.minY
+        let markRoom = input.statusMarked ? M.mark + M.markGap : 0
+        let labelWidth = max(0, width - markRoom)
+        let labels = input.status.map { $0.size(fitting: labelWidth) }
+        let blockWidth = markRoom + (labels.map(\.width).max() ?? 0)
+        let statusX = x + (width - blockWidth) / 2
+        // A mark is centred on its label's first line.
+        let oneLine = input.statusRoom.height(fitting: labelWidth)
+        let roomLine = max(M.mark, oneLine)
+        var status: [StatusLine] = []
+        var y = statusTop
+        for label in labels {
+            status.append(StatusLine(
+                mark: CGRect(x: statusX, y: y + max(0, (oneLine - M.mark) / 2), width: M.mark, height: M.mark),
+                label: CGRect(x: statusX + markRoom, y: y + max(0, (M.mark - oneLine) / 2), width: label.width, height: label.height)
+            ))
+            y += max(roomLine, label.height + max(0, (M.mark - oneLine) / 2)) + M.statusLineGap
+        }
+        let keptStatus = CGFloat(M.keptStatusLines) * roomLine + CGFloat(M.keptStatusLines - 1) * M.statusLineGap
+        let statusHeight = max(keptStatus, y - statusTop - (labels.isEmpty ? 0 : M.statusLineGap))
+        // Placed as if asking, so nothing moves when the emoji come.
+        let blockHeight = askedStatusTop + statusHeight
+
+        let room = max(0, size.height - insets.top - insets.bottom)
+        let offset = insets.top + max(M.edgePadding, (room - blockHeight) / 2)
+        logo.origin.y += offset
+        title.origin.y += offset
+        question.origin.y += offset
+        emoji.origin.y += offset
+        decline.origin.y += offset
+        accept.origin.y += offset
+        single.origin.y += offset
+        for index in status.indices {
+            status[index].mark.origin.y += offset
+            status[index].label.origin.y += offset
+        }
+        self.logo = logo
+        self.title = title
+        self.question = question
+        self.emoji = emoji
+        self.decline = decline
+        self.accept = accept
+        self.single = single
+        self.status = status
+        contentSize = CGSize(width: size.width, height: max(size.height, offset + blockHeight + M.edgePadding + insets.bottom))
+    }
+}
