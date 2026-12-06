@@ -215,6 +215,8 @@ final class ArtifactCatalogFeedTests: XCTestCase {
         try await eventually { last.state.items.map(\.id) == ["z", "a"] }
         input.yield(.event(json(#"{"type":"artifact.deleted","payload":{"artifactId":"a"}}"#)))
         try await eventually { last.state.items.first { $0.id == "a" }?.deleted == true }
+        // Written down after it shows.
+        try await eventually { await box.kept?.arrayValue?.last?["deleted"] == .bool(true) }
         let kept = await box.kept
         XCTAssertEqual(kept?.arrayValue?.compactMap { $0["id"]?.stringValue }, ["z", "a"])
         XCTAssertEqual(kept?.arrayValue?.last?["deleted"], .bool(true), "kept as a tombstone")
