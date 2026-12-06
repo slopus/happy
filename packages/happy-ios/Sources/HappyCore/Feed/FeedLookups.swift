@@ -128,6 +128,8 @@ public actor FeedLookups {
     private var again = Wanted()
     /// Answered as not there, on this connection.
     private var missing = Wanted()
+    /// Being read now: a `want` meanwhile doesn't ask for it again.
+    private var asking = Wanted()
     private var live = false
     private var started = false
     private var reading: Task<Void, Never>?
@@ -207,6 +209,7 @@ public actor FeedLookups {
         var next = wanted
         next.subtract(found.held)
         next.subtract(missing)
+        next.subtract(asking)
         queue = next
         read()
     }
@@ -285,12 +288,13 @@ public actor FeedLookups {
     }
 
     private func drain() async {
-        defer { reading = nil }
+        defer { reading = nil; asking = Wanted() }
         while live, !Task.isCancelled, !(queue.isEmpty && again.isEmpty) {
             var batch = queue
             batch.formUnion(again)
             queue = Wanted()
             again = Wanted()
+            asking = batch
             // What this pass read, laid over what is held once it is done,
             // so an event taken in meanwhile stands.
             var next = Found()
@@ -349,6 +353,7 @@ public actor FeedLookups {
                 again.formUnion(batch)
                 return
             }
+            asking = Wanted()
             missing.formUnion(gone)
             // Away: asked again when the stream comes back.
             missing.formUnion(failed)

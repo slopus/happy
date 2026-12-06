@@ -517,6 +517,26 @@ final class FeedLibraryTests: XCTestCase {
         try await eventually { await routes.artifacts == ["a1"] }
     }
 
+    /// Named again while it is being read (the engine asks on every
+    /// change of what the Feed names): still read once.
+    func testALookupNamedAgainWhileReadIsReadOnce() async throws {
+        let routes = LookupRoutes()
+        await routes.hold()
+        let lookups = FeedLookups(routes: routes, keep: MemoryFeedKeep())
+        var wanted = FeedLookups.Wanted()
+        wanted.artifacts = ["a1"]
+        await lookups.opened()
+        await lookups.want(wanted)
+        try await eventually { await routes.held }
+        await lookups.want(wanted)
+        await lookups.want(wanted)
+        await routes.release()
+        try await eventually { var held = await lookups.states().makeAsyncIterator(); return await held.next()?.artifacts["a1"] != nil }
+        try await Task.sleep(for: .milliseconds(100))
+        let asked = await routes.artifacts
+        XCTAssertEqual(asked, ["a1"])
+    }
+
     // MARK: Highlights
 
     /// Highlights holds what the computer picked: a live entry goes by its
@@ -670,10 +690,17 @@ final class FeedLibraryTests: XCTestCase {
 /// Lookups' routes that hear which artifacts were asked for.
 private actor LookupRoutes: FeedLookupRoutes {
     private(set) var artifacts: [String] = []
+    /// While holding, each artifact read waits for `release`.
+    private var holding = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    var held: Bool { !waiting.isEmpty }
+    func hold() { holding = true }
+    func release() { holding = false; waiting.forEach { $0.resume() }; waiting = [] }
     func agent(_ agentId: String) async throws -> AgentWire.Agent { throw URLError(.badServerResponse) }
     func teamUsers(_ ids: [String]) async throws -> [TeamUser] { [] }
     func artifact(_ artifactId: String) async throws -> JSONValue {
         artifacts.append(artifactId)
+        if holding { await withCheckedContinuation { waiting.append($0) } }
         return ["id": .string(artifactId), "title": "A"]
     }
     func todo(_ surfaceId: String, _ todoId: String) async throws -> TodoItem { throw URLError(.badServerResponse) }
