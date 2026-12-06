@@ -82,6 +82,7 @@ class CloudWaitlistFlowTest {
     /** Each frame's page, in order: what a person saw. */
     private val seen = mutableListOf<String>()
     /** Every frame, written as it comes: none are held. */
+    private var shots = 0
     private val gif = dir?.let { GifFrames(File(it, "android-cloud-waitlist-flow.gif")) }
 
     private fun signOut() {
@@ -108,6 +109,7 @@ class CloudWaitlistFlowTest {
                             CloudWaitlistScreen(
                                 CloudWaitlist.Joined, "alex@example.com", "acme", CloudName.Available, false, {},
                                 joining = false, failed = false, onJoin = {}, onCloseFailure = {}, onOpen = {}, onBack = { nav.popBackStack() },
+                                onClose = { nav.popBackStack() },
                             )
                         }
                     }
@@ -147,6 +149,8 @@ class CloudWaitlistFlowTest {
             onReload = {}, onJoinServer = { nav.navigate(ServerSignInRoute) }, onOpenServer = { nav.navigate(ServerSignInRoute) },
             onSignOut = ::signOut, onCreate = {}, onBack = { nav.popBackStack() },
             reading = page == CloudPage.Welcome,
+            // As the servers answer: the one reserved here is on its waitlist.
+            waitlisted = setOf(acme.id),
         )
     }
 
@@ -173,7 +177,8 @@ class CloudWaitlistFlowTest {
         if (dir != null) {
             val shot = rule.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
             // A third of the phone's pixels: one per dp.
-            gif?.add(Bitmap.createScaledBitmap(shot, shot.width / 3, shot.height / 3, true), 32)
+            // Every other frame at half a dp a pixel: small enough to share, still each step of every motion.
+            if (++shots % 2 == 0) gif?.add(Bitmap.createScaledBitmap(shot, shot.width / 6, shot.height / 6, true), 64)
         }
     }
 
@@ -184,7 +189,7 @@ class CloudWaitlistFlowTest {
         val small = Bitmap.createScaledBitmap(shot, shot.width / 3, shot.height / 3, true)
         File(dir, "android-$name.png").outputStream().use { small.compress(Bitmap.CompressFormat.PNG, 100, it) }
         // Held a moment in the recording.
-        gif?.add(small, ms)
+        gif?.add(Bitmap.createScaledBitmap(small, small.width / 2, small.height / 2, true), ms)
     }
 
     private fun back() {
@@ -262,11 +267,18 @@ class CloudWaitlistFlowTest {
         hold("7-closed-to-welcome")
         signIn(listOf(acme))
         hold("8-servers-with-reserved")
-        rule.onAllNodes(androidx.compose.ui.test.hasText("@acme") and isOnActivePage, useUnmergedTree = true)[0].performClick()
+        // Its row says so, quietly, under its name.
+        rule.node(CloudTags.waitlisted("acme")).assertExists()
+        rule.node(CloudTags.server("acme")).performClick()
         frames(20)
         hold("9-reserved-page-from-list", 1500)
         rule.node(CloudWaitlistTags.HANDLE).assertIsNotEnabled()
-                assertEquals(listOf("start", "welcome", "waitlist", "welcome", "start", "welcome", "waitlist", "welcome", "servers", "reserved"), seen)
+        // A ✕ in Back's place, closing back to the list.
+        assertEquals(0, rule.onAllNodes(hasTestTag(HeaderTags.LEFT) and isOnActivePage, useUnmergedTree = true).fetchSemanticsNodes().size)
+        rule.node(CloudTags.CLOSE).performClick()
+        frames(20)
+        hold("10-closed-to-list")
+        assertEquals(listOf("start", "welcome", "waitlist", "welcome", "start", "welcome", "waitlist", "welcome", "servers", "reserved", "servers"), seen)
         gif?.close()
     }
 }

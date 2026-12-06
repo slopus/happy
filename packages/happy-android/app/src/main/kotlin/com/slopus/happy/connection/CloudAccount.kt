@@ -685,6 +685,17 @@ class CloudAccount(
     }
 
     /**
+     * Whether [server] lets this account in (`GET /v0/server/access` with a
+     * server token of its own, as a sign-in asks): its waitlist said in
+     * Your servers before it is opened. Throws as [serverToken] does.
+     */
+    suspend fun access(server: CloudServer): ServerAccess {
+        val origin = AgentOrigin.parse(server.origin ?: throw ServerAuthException(ServerAuthException.Reason.InvalidAddress))
+        val (grant, _) = serverToken(origin, server.id)
+        return auth.access(origin, grant.access.value)
+    }
+
+    /**
      * Whether [credential] is a session [api] issued, refreshed at its
      * `/token`. A cloud server's credential from an earlier build (refreshed
      * at the accounts service, which no longer does) isn't: the launch ends

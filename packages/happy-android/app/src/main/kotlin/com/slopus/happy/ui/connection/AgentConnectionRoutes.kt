@@ -217,6 +217,8 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
             onCloseFailure = {},
             onOpen = { com.slopus.happy.ui.browser.openOutside(context, it) },
             onBack = back,
+            // Opened from Your servers: closed back to the list with ✕, not a Back.
+            onClose = if (reserved == null) back else null,
         )
         return
     }

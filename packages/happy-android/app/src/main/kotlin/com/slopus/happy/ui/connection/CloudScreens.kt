@@ -227,6 +227,8 @@ object CloudTags {
     const val EMAIL_SIGN_IN = "cloud.email.signIn"
     fun server(name: String) = "cloud.server.$name"
     fun join(name: String) = "cloud.join.$name"
+    /** A server's "On the waitlist" in Your servers. */
+    fun waitlisted(name: String) = "cloud.waitlisted.$name"
     fun member(accountId: String) = "cloud.member.$accountId"
     fun team(teamId: String) = "cloud.team.$teamId"
     fun teamPerson(accountId: String) = "cloud.team.person.$accountId"
@@ -706,6 +708,8 @@ fun CloudScreen(
     email: String? = null,
     /** Signed in, the servers not read yet the first time. */
     reading: Boolean = false,
+    /** Servers on their waitlist, by id: "On the waitlist" under their names. */
+    waitlisted: Set<String> = emptySet(),
 ) {
     // Signed in, the servers still being read: the welcome goes on finishing, the one pressed spinning, so the
     // sign-in goes straight to the screen that applies (the list, or the waitlist), never through an empty list.
@@ -716,7 +720,7 @@ fun CloudScreen(
     } else {
         YourServers(
             servers, failure, here, joins, image, email,
-            onOpenServer, onJoinServer, onSignOut, onCreate, onReload, onScan,
+            onOpenServer, onJoinServer, onSignOut, onCreate, onReload, onScan, waitlisted,
         )
     }
 }
@@ -770,6 +774,8 @@ object CloudServersSpec {
     val body = happyTextStyle(fontSize = 17, lineHeight = 24)
     val name = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold)
     val handle = happyTextStyle(fontSize = 15, lineHeight = 20)
+    /** A server on its waitlist says so under its name: smaller than the handle, as quiet. */
+    val waitlisted = happyTextStyle(fontSize = 13, lineHeight = 20)
 }
 
 /**
@@ -801,6 +807,7 @@ private fun YourServers(
     onCreate: () -> Unit,
     onReload: () -> Unit,
     onScan: () -> Unit,
+    waitlisted: Set<String> = emptySet(),
 ) {
     PortraitOnPhone()
     val dark = HappyTheme.colors.dark
@@ -846,8 +853,8 @@ private fun YourServers(
                         // One list, those in the app already first; one sign-in at a time on the phone, the others waiting for it.
                         else -> Column(column, verticalArrangement = Arrangement.spacedBy(CloudServersSpec.rowGap)) {
                             val (inApp, joinable) = servers.partition { it.origin in here }
-                            inApp.forEach { server -> ServerRow(server, joins[server.id] == CloudJoin.Joining, !opening, image, ink) { onOpenServer(server) } }
-                            joinable.forEach { server -> ServerRow(server, joins[server.id] == CloudJoin.Joining, !opening, image, ink) { onJoinServer(server) } }
+                            inApp.forEach { server -> ServerRow(server, joins[server.id] == CloudJoin.Joining, !opening, image, ink, server.id in waitlisted) { onOpenServer(server) } }
+                            joinable.forEach { server -> ServerRow(server, joins[server.id] == CloudJoin.Joining, !opening, image, ink, server.id in waitlisted) { onJoinServer(server) } }
                         }
                     }
                 }
@@ -1414,6 +1421,8 @@ private fun ServerRow(
     enabled: Boolean,
     image: suspend (String) -> ByteArray?,
     ink: Color,
+    /** On its waitlist: "On the waitlist", quiet and smaller, in the handle's place (Kirill). */
+    waitlisted: Boolean,
     onOpen: () -> Unit,
 ) {
     val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
@@ -1440,7 +1449,11 @@ private fun ServerRow(
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
         Column(Modifier.weight(1f)) {
             Text(server.title, style = CloudServersSpec.name, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("@${server.name}", style = CloudServersSpec.handle, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (waitlisted) {
+                Text(stringResource(R.string.cloud_account_waitlist_joined), style = CloudServersSpec.waitlisted, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(CloudTags.waitlisted(server.name)))
+            } else {
+                Text("@${server.name}", style = CloudServersSpec.handle, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
         Box(Modifier.width(CloudServersSpec.rowTrailing).testTag(CloudTags.join(server.name)), contentAlignment = Alignment.Center) {

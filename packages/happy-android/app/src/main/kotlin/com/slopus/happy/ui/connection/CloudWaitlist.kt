@@ -115,6 +115,11 @@ internal fun CloudWaitlistScreen(
     onBack: () -> Unit,
     /** What the service said of a join it refused, shown in [failed]'s place of words. */
     message: String? = null,
+    /**
+     * Opened from Your servers, reserved already: a ✕ that closes it back to
+     * the list, in Back's place (Kirill). System back does the same.
+     */
+    onClose: (() -> Unit)? = null,
 ) {
     // Kept on one line: no break at its @ or dots.
     val address = email?.takeIf { it.isNotBlank() }?.replace(".", "\u2060.\u2060")?.replace("@", "\u2060@\u2060")
@@ -141,8 +146,9 @@ internal fun CloudWaitlistScreen(
     CloudFrame(
         title = stringResource(R.string.cloud_account_waitlist_title),
         body = stringResource(R.string.cloud_account_waitlist_body),
-        onBack = onBack,
-        // The bar its neighbours have: back, and the ⋮ with Get help.
+        onBack = onBack.takeIf { onClose == null },
+        closeAction = onClose?.let { CloudAction(stringResource(R.string.scan_close), it) },
+        // The bar its neighbours have: back (or ✕), and the ⋮ with Get help.
         menu = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline)),
         // The ticket stub over the words, staying with the keyboard up where it fits.
         top = { Ticket() },

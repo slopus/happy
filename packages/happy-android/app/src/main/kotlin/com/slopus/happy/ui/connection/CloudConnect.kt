@@ -303,6 +303,7 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
         onScan = { add?.scan() },
         email = picker.email,
         reading = page == CloudPage.Welcome,
+        waitlisted = picker.waitlisted.keys,
         remembered = remembered,
         onOpenServer = { server ->
             val origin = server.origin
@@ -412,7 +413,7 @@ private class CloudServers(private val account: CloudAccount) : ViewModel() {
         servers = null
         viewModelScope.launch {
             try {
-                servers = account.servers()
+                servers = account.servers().also(::askAccess)
             } catch (e: CloudException) {
                 failure = e.reason
             }
@@ -424,6 +425,30 @@ private class CloudServers(private val account: CloudAccount) : ViewModel() {
     fun show(servers: List<CloudServer>) {
         failure = null
         this.servers = servers
+        askAccess(servers)
+    }
+
+    /**
+     * The servers on their waitlist, by id: "On the waitlist" under their
+     * names, each asked of its server once the list is read (one just
+     * reserved here at once). One not answered says nothing.
+     */
+    val waitlisted = mutableStateMapOf<String, Boolean>()
+
+    private fun askAccess(servers: List<CloudServer>) {
+        for (server in servers) {
+            if (server.origin in CloudWaitlistReservations) waitlisted[server.id] = true
+            viewModelScope.launch {
+                val access = try {
+                    account.access(server)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    return@launch
+                }
+                if (access == com.slopus.happy.connection.ServerAccess.Waitlisted) waitlisted[server.id] = true else waitlisted.remove(server.id)
+            }
+        }
     }
 
     fun clear() {
@@ -462,6 +487,7 @@ private class CloudServers(private val account: CloudAccount) : ViewModel() {
         servers = null
         failure = null
         read = false
+        waitlisted.clear()
     }
 }
 
