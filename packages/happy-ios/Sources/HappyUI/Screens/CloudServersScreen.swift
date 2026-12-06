@@ -2275,9 +2275,12 @@ enum CloudBrowser {
 /// own (Set Up, Connected).
 final class CloudServerRow: UIView {
     /// `opens`: a chevron in the button's place, the whole row its action
-    /// (Your servers, onboarding's AI rows); `opening`: a spinner in the
-    /// chevron's place while that action runs.
+    /// (Your servers, onboarding's AI rows); `opening`: that action
+    /// running, the chevron kept and a spinner in its place only once it
+    /// has run `spinnerDelay`, so a quick open shows nothing.
     enum State { case join, joining, joined, opens, opening }
+
+    static let spinnerDelay: Duration = .milliseconds(350)
 
     private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     let picture = UIImageView()
@@ -2286,8 +2289,10 @@ final class CloudServerRow: UIView {
     let subtitle = StyledLabel(style: TextStyle(.regular, size: 15, lineHeight: 20, maxScale: CloudStageLayout.Metrics.pillTextMaxScale), color: Palette.startTextSecondary, lines: 1)
     let join: RoundButton
     private let joined = UIButton(type: .system)
-    private let chevron = UIImageView(image: UIImage(systemName: "chevron.forward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)))
-    private let spinner = UIActivityIndicatorView(style: .medium)
+    let chevron = UIImageView(image: UIImage(systemName: "chevron.forward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)))
+    let spinner = UIActivityIndicatorView(style: .medium)
+    /// `opening`'s wait before the spinner shows.
+    private var spinning: Task<Void, Never>?
     private var tap: UITapGestureRecognizer?
     /// The whole row's action: a tap anywhere on it, and VoiceOver's
     /// activate (it is one button then).
@@ -2376,12 +2381,24 @@ final class CloudServerRow: UIView {
     }
 
     private func apply() {
-        join.isHidden = state == .joined || state == .opens
+        join.isHidden = state != .join && state != .joining
         join.isLoading = state == .joining
         if let joinLabel { join.accessibilityLabel = joinLabel }
         joined.isHidden = state != .joined
-        chevron.isHidden = state != .opens
-        if state == .opening { spinner.startAnimating() } else { spinner.stopAnimating() }
+        if state != .opening {
+            spinning?.cancel()
+            spinning = nil
+            spinner.stopAnimating()
+        } else if spinning == nil, !spinner.isAnimating {
+            spinning = Task { [weak self] in
+                try? await Task.sleep(for: Self.spinnerDelay)
+                guard let self, !Task.isCancelled else { return }
+                spinning = nil
+                spinner.startAnimating()
+                chevron.isHidden = true
+            }
+        }
+        chevron.isHidden = !(state == .opens || state == .opening && !spinner.isAnimating)
         setNeedsLayout()
     }
 

@@ -762,7 +762,9 @@ final class CloudScreensTests: XCTestCase {
     /// single tap on it signs in as this account, asks the server whether
     /// the account may use it (`GET /v0/server/access`; a server from before
     /// the waitlist answers 404, active) and opens it. While it runs the row
-    /// spins and the others are off; a second tap sends nothing more.
+    /// keeps its chevron, no Join, until a spinner takes the chevron's
+    /// place after `spinnerDelay`, and the others are off; a second tap
+    /// sends nothing more.
     func testOneOpenJoinsAsksAndOpens() async throws {
         let origin = HappyCloud.server(named: "acme")
         let path = "POST /v1/servers/acme/token"
@@ -791,9 +793,16 @@ final class CloudScreensTests: XCTestCase {
         row.tapped()
         row.tapped()
         other.tapped()
+        XCTAssertEqual(row.state, .opening, "the tapped row isn't opening")
+        XCTAssertTrue(row.join.isHidden, "an opening row shows Join")
+        XCTAssertFalse(row.chevron.isHidden, "the chevron left before the spinner's delay")
+        XCTAssertFalse(row.spinner.isAnimating, "a quick open spins")
         await settle { await http.requests.contains { $0.url.path == "/v1/servers/acme/token" } }
         XCTAssertNil(connections.activeID)
-        XCTAssertEqual(row.state, .opening, "the tapped row doesn't spin")
+        await settle { row.spinner.isAnimating }
+        XCTAssertTrue(row.spinner.isAnimating, "a slow open doesn't spin")
+        XCTAssertTrue(row.chevron.isHidden, "the spinner shows over the chevron")
+        XCTAssertTrue(row.join.isHidden)
         XCTAssertTrue(row.isEnabled)
         XCTAssertFalse(other.isEnabled, "another row stays on while one opens")
         XCTAssertFalse(screen.scan.isEnabled)
@@ -801,6 +810,9 @@ final class CloudScreensTests: XCTestCase {
         await http.release(path)
         await settle { connections.activeID != nil }
         XCTAssertNotNil(connections.activeID, "one Open didn't open the server")
+        await settle { row.state == .opens }
+        XCTAssertFalse(row.spinner.isAnimating, "still spinning once open")
+        XCTAssertFalse(row.chevron.isHidden)
         let asked = await http.requests.filter { $0.url.path == "/v0/server/access" }.count
         XCTAssertEqual(asked, 1, "the server wasn't asked whether the account may use it")
         let calls = await http.requests.filter { $0.url.path == "/v1/servers/acme/token" }.count
