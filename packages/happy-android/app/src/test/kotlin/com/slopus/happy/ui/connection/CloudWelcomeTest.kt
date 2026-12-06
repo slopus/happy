@@ -1,6 +1,8 @@
 package com.slopus.happy.ui.connection
 
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
@@ -299,6 +301,38 @@ class CloudWelcomeTest {
         rule.node(CloudTags.server("beta")).assertIsNotEnabled()
         rule.node(CloudTags.server("acme")).assertIsNotEnabled().performClick()
         assertEquals(emptyList<String>(), taps)
+    }
+
+    /**
+     * The tapped row keeps its chevron, never a Join, until a spinner takes
+     * the chevron's place once it has been opening
+     * [CloudServersSpec.SPINNER_DELAY] (iOS's CloudServerRow); the chevron
+     * is back once it ends. A second tap meanwhile sends nothing.
+     */
+    @Test
+    fun aSlowOpenSpinsInTheChevronsPlace() {
+        val joins = mutableStateMapOf<String, CloudJoin>()
+        rule.mainClock.autoAdvance = false
+        screen(CloudAccountState.SignedIn, servers = listOf(acme, beta), joins = joins)
+        fun end(tag: String) = rule.onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag(CloudTags.server("acme"))), useUnmergedTree = true)
+        end(CloudTags.CHEVRON).assertExists()
+        rule.node(CloudTags.server("acme")).performClick()
+        joins["s1"] = CloudJoin.Joining
+        rule.mainClock.advanceTimeByFrame()
+        rule.node(CloudTags.server("acme")).performClick()
+        rule.mainClock.advanceTimeBy(CloudServersSpec.SPINNER_DELAY - 50)
+        end(CloudTags.CHEVRON).assertExists()
+        end(CloudTags.BUSY).assertDoesNotExist()
+        rule.onNodeWithText("Join", useUnmergedTree = true).assertDoesNotExist()
+        rule.mainClock.advanceTimeBy(100)
+        end(CloudTags.BUSY).assertExists()
+        end(CloudTags.CHEVRON).assertDoesNotExist()
+        rule.onNodeWithText("Join", useUnmergedTree = true).assertDoesNotExist()
+        joins.remove("s1")
+        rule.mainClock.advanceTimeByFrame()
+        end(CloudTags.CHEVRON).assertExists()
+        end(CloudTags.BUSY).assertDoesNotExist()
+        assertEquals(listOf("join acme"), taps)
     }
 
     /** While one opens, nothing else goes: the other rows, +, ⋮ and Scan QR code wait, and Back is gone. */

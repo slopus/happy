@@ -9,6 +9,8 @@ import androidx.test.uiautomator.UiDevice
 import com.slopus.happy.connection.CloudAccountState
 import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.ui.connection.CloudCreateScreen
+import com.slopus.happy.ui.connection.CloudJoin
+import com.slopus.happy.ui.connection.CloudServersSpec
 import com.slopus.happy.ui.connection.CloudScreen
 import com.slopus.happy.ui.theme.HappyTheme
 import org.junit.Rule
@@ -17,9 +19,11 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * Happy Cloud's Your servers (Create shown off: new servers are set up on
- * desktop) and the first Create your server on a device, with no way to
- * join with an invite code: an invite is a link, accepted on the web. Captured to the app's files under `device-evidence/cloud-servers/`.
+ * Happy Cloud's Your servers, idle and with a row opening past its
+ * spinner's delay (a chevron or a spinner at its end, never a Join), and
+ * the first Create your server on a device, with no way to join with an
+ * invite code: an invite is a link, accepted on the web. Captured to the
+ * app's files under `device-evidence/cloud-servers/`.
  */
 @RunWith(AndroidJUnit4::class)
 class CloudServersDeviceShots {
@@ -35,8 +39,7 @@ class CloudServersDeviceShots {
         device.takeScreenshot(File(evidence, "$name.png"))
     }
 
-    @Test
-    fun joinAServer() {
+    private fun yourServers(joins: Map<String, CloudJoin>) {
         val servers = listOf(
             CloudServer(id = "s1", name = "acme", url = "https://acme.happy-clusters.com", displayName = "Acme"),
             CloudServer(id = "s2", name = "beta", url = "https://beta.happy-clusters.com"),
@@ -44,14 +47,27 @@ class CloudServersDeviceShots {
         rule.setContent {
             HappyTheme {
                 CloudScreen(
-                    state = CloudAccountState.SignedIn, servers = servers, failure = null, here = emptySet(), joins = emptyMap(), image = { null },
+                    state = CloudAccountState.SignedIn, servers = servers, failure = null, here = emptySet(), joins = joins, image = { null },
                     onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") },
                     onReload = {}, onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {},
                 )
             }
         }
-        rule.onNodeWithText("You can join").assertExists()
-        shot("join-a-server")
+        rule.onNodeWithText("Open any server your account is on.").assertExists()
+    }
+
+    @Test
+    fun yourServersIdle() {
+        yourServers(emptyMap())
+        shot("your-servers-idle")
+    }
+
+    /** Acme opening longer than the spinner's delay, on the test's clock. */
+    @Test
+    fun yourServersSlowOpen() {
+        yourServers(mapOf("s1" to CloudJoin.Joining))
+        rule.mainClock.advanceTimeBy(CloudServersSpec.SPINNER_DELAY + 100)
+        shot("your-servers-slow-open")
     }
 
     @Test

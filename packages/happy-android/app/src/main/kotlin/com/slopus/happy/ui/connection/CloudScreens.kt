@@ -220,6 +220,8 @@ object CloudTags {
     const val MARK = "cloud.mark"
     /** The spinner in a welcome button's mark's place, while its attempt is out. */
     const val BUSY = "cloud.busy"
+    /** A Your servers row's chevron, at its end until a spinner takes its place. */
+    const val CHEVRON = "cloud.chevron"
     const val EMAIL = "cloud.email"
     const val EMAIL_CODE = "cloud.email.code"
     const val EMAIL_SIGN_IN = "cloud.email.signIn"
@@ -742,10 +744,12 @@ object CloudServersSpec {
     val rowPadding = 14.dp
     val rowPicture = 48.dp
     val rowTextGap = 12.dp
-    /** A row's end: the chevron's slot, the larger spinner centred on it while the row opens. */
+    /** A row's end: the chevron's slot, the larger spinner centred on it once the row has been opening [SPINNER_DELAY]. */
     val rowTrailing = 16.dp
     val rowChevron = 14.dp
     val rowSpinner = 20.dp
+    /** iOS's (CloudServerRow.spinnerDelay): a quicker open keeps its chevron throughout. */
+    const val SPINNER_DELAY = 350L
     const val CHEVRON_ALPHA = 0.6f
     /** The other rows while one opens. */
     const val DISABLED_ROW_ALPHA = 0.5f
@@ -769,9 +773,9 @@ object CloudServersSpec {
  * and one line, then one list of the account's servers, those already in
  * this app first, no group names; each whole row is one tap all the way in
  * (a new sign-in to it as this account, joining it when it isn't on the
- * phone), its chevron a spinner while it runs. Meanwhile the other rows
- * dim, back goes, and +, ⋮ and Scan QR code wait. Scan QR code is held at
- * the bottom, the start screen's pill, the app's one scanner ([onScan]);
+ * phone), its chevron a spinner once it has run a moment. Meanwhile the
+ * other rows dim, back goes, and +, ⋮ and Scan QR code wait. Scan QR code
+ * is held at the bottom, the start screen's pill, the app's one scanner ([onScan]);
  * the list scrolls alone between the line and it, fading at both. A list
  * that didn't load says why over the top, with Try again over Scan QR code.
  * Back signs the account out, so the welcome can use another.
@@ -1391,7 +1395,8 @@ private fun CloudLink(action: CloudAction, tag: String) {
 /**
  * A server on the gradient, iOS's row (CloudServerRow), the whole of it
  * one tap all the way in (Steve): its picture, display name over `@name`,
- * then a chevron, a spinner centred on it while the row opens. Not
+ * then a chevron, a spinner centred on it once the row has been opening
+ * [CloudServersSpec.SPINNER_DELAY], so a quick open shows nothing. Not
  * [enabled] while another opens: dimmed, and a tap does nothing. TalkBack
  * reads it as its name and handle, a button.
  */
@@ -1405,6 +1410,13 @@ private fun ServerRow(
     onOpen: () -> Unit,
 ) {
     val quiet = ink.copy(alpha = StartSpec.SECONDARY_ALPHA)
+    val spinning by produceState(false, opening) {
+        value = false
+        if (opening) {
+            delay(CloudServersSpec.SPINNER_DELAY)
+            value = true
+        }
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -1425,10 +1437,10 @@ private fun ServerRow(
         }
         Spacer(Modifier.width(CloudServersSpec.rowTextGap))
         Box(Modifier.width(CloudServersSpec.rowTrailing).testTag(CloudTags.join(server.name)), contentAlignment = Alignment.Center) {
-            if (opening) {
-                CircularProgressIndicator(color = quiet, strokeWidth = 2.dp, modifier = Modifier.requiredSize(CloudServersSpec.rowSpinner))
+            if (opening && spinning) {
+                CircularProgressIndicator(color = quiet, strokeWidth = 2.dp, modifier = Modifier.requiredSize(CloudServersSpec.rowSpinner).testTag(CloudTags.BUSY))
             } else {
-                Icon(Ionicon.ChevronForward, CloudServersSpec.rowChevron, quiet.copy(alpha = quiet.alpha * CloudServersSpec.CHEVRON_ALPHA))
+                Icon(Ionicon.ChevronForward, CloudServersSpec.rowChevron, quiet.copy(alpha = quiet.alpha * CloudServersSpec.CHEVRON_ALPHA), Modifier.testTag(CloudTags.CHEVRON))
             }
         }
     }
