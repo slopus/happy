@@ -325,6 +325,56 @@ public struct ModelMenus: Equatable, Sendable {
         speeds.first { $0.id == selection.serviceTier } ?? speeds.first { $0.id == nil }
     }
 
+    /// A speed by the name the pickers give it: the default route is
+    /// Standard and `priority` is Fast, whatever the computer calls them;
+    /// any other keeps the computer's name.
+    public static func speedName(_ speed: ModelCatalog.Speed) -> String {
+        switch speed.id {
+        case nil: "Standard"
+        case "priority": "Fast"
+        default: speed.label
+        }
+    }
+
+    /// One way to reach the selected service (desktop's harness): an
+    /// account, the speeds it offers the model it would switch to, and
+    /// whether it is the selected one.
+    public struct Route: Equatable, Sendable {
+        public var id: String
+        public var label: String
+        /// The speeds' names, Standard first; Standard alone where there
+        /// is no choice.
+        public var speeds: [String]
+        public var checked: Bool
+        /// It offers no model that can be picked.
+        public var disabled: Bool
+    }
+
+    /// The selected service's routes when there is more than one to take,
+    /// in the order the computer lists them; else none.
+    public var routes: [Route] {
+        guard let service = selectedService, service.accounts.count > 1 else { return [] }
+        return service.accounts.map { account in
+            let model = model(on: account)
+            let offered = model?.speeds ?? []
+            let speeds = offered.count > 1 ? offered.map(Self.speedName) : [Self.speedName(.init(id: nil, label: ""))]
+            return Route(id: account.id, label: account.label, speeds: speeds, checked: account.id == selection.providerId, disabled: model == nil)
+        }
+    }
+
+    /// Some usable route offers a choice of speed, so a model without one
+    /// says Fast isn't offered on its route; on a computer with no Fast
+    /// anywhere nothing is said.
+    public var speedElsewhere: Bool {
+        services.flatMap(\.accounts).flatMap(\.models).contains { !$0.disabled && $0.speeds.count > 1 }
+    }
+
+    /// The selected model offers one speed only (Standard) while Fast is
+    /// offered elsewhere: the effort list says so, dimmed.
+    public var speedUnavailable: Bool {
+        current != nil && speeds.isEmpty && speedElsewhere
+    }
+
     /// `composerModelAccountModel`: the model an account is switched onto,
     /// the same one when it offers it, otherwise its first. Nil when it
     /// offers neither.

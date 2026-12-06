@@ -217,6 +217,7 @@ final class AgentInputCardLayoutTests: XCTestCase {
         model: CGSize? = nil,
         modelIsMenu: Bool = true,
         effort: CGSize? = nil,
+        ruflo: CGSize? = nil,
         minHeight: CGFloat? = nil,
         zenMode: Bool = false,
         offersExpand: Bool = false,
@@ -235,6 +236,7 @@ final class AgentInputCardLayoutTests: XCTestCase {
             modelIsMenu: modelIsMenu,
             effort: effort.map(AgentInputCardLayout.Chip.init),
             separator: effort == nil ? .zero : CGSize(width: 5, height: 17),
+            ruflo: ruflo.map(AgentInputCardLayout.Chip.init),
             zenMode: zenMode,
             offersExpand: offersExpand,
             recording: recording
@@ -416,6 +418,46 @@ final class AgentInputCardLayoutTests: XCTestCase {
         XCTAssertEqual(221 - (116 + 96) - 5, 4)
         let alone = card(model: CGSize(width: 80, height: 17))
         XCTAssertEqual(alone.primary.minX - (alone.middle.minX + (alone.middleContent.model?.frame.maxX ?? 0)), 10)
+    }
+
+    /// [+] 2 [ ·spacer· ruflo model · effort ] 2 8 [send]: Ruflo's capsule
+    /// stands just before the model, which keeps its place and is still
+    /// the only thing that gives way.
+    func testRufloStandsBeforeTheModel() {
+        let layout = card(
+            showsAdd: true,
+            model: CGSize(width: 80, height: 17),
+            effort: CGSize(width: 40, height: 17),
+            ruflo: CGSize(width: 70, height: 17)
+        )
+        let content = layout.middleContent
+        // 261 less 4 gaps, the 5 dot, effort's 40, Ruflo's 8 + 70 + 8 and
+        // the model's 96 leaves the spacer 26.
+        assertFrame(content.ruflo?.frame, rect(28, 1, 86, 40))
+        assertFrame(content.ruflo?.label, rect(8, 11.5, 70, 17))
+        // The capsule: 24 tall, centred in the chip's 40.
+        assertFrame(content.rufloCapsule, rect(0, 8, 86, 24))
+        // Model, dot and effort where they stand without it.
+        let without = card(showsAdd: true, model: CGSize(width: 80, height: 17), effort: CGSize(width: 40, height: 17)).middleContent
+        XCTAssertEqual(content.model, without.model)
+        XCTAssertEqual(content.separator, without.separator)
+        XCTAssertEqual(content.effort, without.effort)
+        XCTAssertEqual(content.model?.frame.minX, 116)
+        XCTAssertNil(without.ruflo)
+        XCTAssertNil(without.rufloCapsule)
+
+        // A long model name gives way; Ruflo and effort keep their widths.
+        let long = card(
+            showsAdd: true,
+            model: CGSize(width: 300, height: 17),
+            effort: CGSize(width: 40, height: 17),
+            ruflo: CGSize(width: 70, height: 17)
+        ).middleContent
+        assertFrame(long.ruflo?.frame, rect(2, 1, 86, 40))
+        assertFrame(long.model?.frame, rect(90, 1, 122, 40))
+        assertFrame(long.effort?.frame, rect(221, 1, 40, 40))
+        // Zen mode drops it with the rest.
+        XCTAssertEqual(card(model: CGSize(width: 80, height: 17), ruflo: CGSize(width: 70, height: 17), zenMode: true).middleContent, .init())
     }
 
     /// AgentInput.tsx in zen mode: `!zenMode &&` drops add, permission,
