@@ -183,7 +183,8 @@ final class CloudScreensTests: XCTestCase {
         OnboardingFlow.created = []
         OnboardingFlow.serverPictures = [:]
 
-        try? await Task.sleep(for: .milliseconds(150))
+        // Asked again on the waitlist page's own clock: each ask is a token and then the access.
+        await settle { await http.requests.filter { $0.url.path == "/v0/server/access" }.count > 2 }
         XCTAssertTrue(navigation.topViewController === screen, "still waitlisted, yet the screen went")
         let polled = await http.requests.filter { $0.url.path == "/v0/server/access" }.count
         XCTAssertGreaterThan(polled, 2, "not asked again while it was up")
@@ -573,7 +574,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertFalse(welcome.email.isEnabled)
         await settle { navigation.topViewController is CloudServersViewController && navigation.transitionCoordinator == nil }
         let servers = try XCTUnwrap(navigation.topViewController as? CloudServersViewController)
-        XCTAssertFalse(navigation.viewControllers.contains(welcome))
+        XCTAssertTrue(navigation.viewControllers.first === welcome, "the welcome under the servers, for Back to sign out to")
         CloudScreens.signedOut(context: context(), from: servers)
         await settle { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
         let again = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
@@ -1858,6 +1859,155 @@ final class CloudScreensTests: XCTestCase {
         if view.accessibilityIdentifier == id { return view }
         for child in view.subviews { if let found = find(id, in: child) { return found } }
         return nil
+    }
+}
+#endif
+
+#if canImport(ImageIO)
+import ImageIO
+import UniformTypeIdentifiers
+
+/// Happy Cloud's way to the waitlist, as a person goes (Kirill), each frame
+/// looked at: signed in, the welcome gives way to the waitlist with nothing
+/// between; Back lands on the welcome, signed out; Happy Cloud opened again
+/// starts there; reserved, the handle is locked where it was; the reserved
+/// server opened from Your servers is the same page, locked. With
+/// HAPPY_SHOTS_DIR set (TEST_RUNNER_HAPPY_SHOTS_DIR to xcodebuild), the
+/// frames go to `ios-cloud-waitlist-flow.gif` and the steps to PNGs.
+extension CloudScreensTests {
+    @MainActor
+    private final class Frames {
+        let dir = ProcessInfo.processInfo.environment["HAPPY_SHOTS_DIR"].map { URL(fileURLWithPath: $0) }
+        var seen: [String] = []
+        var images: [(CGImage, Double)] = []
+
+        func page(_ navigation: UINavigationController) -> String {
+            switch navigation.topViewController {
+            case is CloudWelcomeViewController: "welcome"
+            case let waitlist as CloudWaitlistViewController: waitlist.reserved == nil ? "waitlist" : "waitlist-joined"
+            case is CloudServersViewController: "servers"
+            case nil: "none"
+            case let other: other is CloudFlowScreen ? "other" : "start"
+            }
+        }
+
+        func shot(_ window: UIWindow) -> UIImage {
+            // The layer tree as it stands, mid-animation included (the presentation layers): the test host draws no screen.
+            window.layoutIfNeeded()
+            return UIGraphicsImageRenderer(bounds: window.bounds).image { context in
+                UIColor.systemBackground.setFill()
+                context.fill(window.bounds)
+                (window.layer.presentation() ?? window.layer).render(in: context.cgContext)
+            }
+        }
+
+        /// What is on screen each 33 ms for `ms`, every page seen in order.
+        func run(_ window: UIWindow, _ navigation: UINavigationController, ms: Int) async {
+            for _ in 0..<(ms / 33) {
+                try? await Task.sleep(for: .milliseconds(33))
+                // The top of the stack once it has settled; mid-push, the one coming in.
+                let now = page(navigation)
+                if seen.last != now { seen.append(now) }
+                if dir != nil, let image = shot(window).cgImage { images.append((image, 0.033)) }
+            }
+        }
+
+        func hold(_ window: UIWindow, _ name: String, seconds: Double = 0.9) {
+            guard let dir else { return }
+            let image = shot(window)
+            try? image.pngData()?.write(to: dir.appendingPathComponent("ios-\(name).png"))
+            if let cg = image.cgImage { images.append((cg, seconds)) }
+        }
+
+        func write() {
+            guard let dir, !images.isEmpty,
+                  let gif = CGImageDestinationCreateWithURL(dir.appendingPathComponent("ios-cloud-waitlist-flow.gif") as CFURL, UTType.gif.identifier as CFString, images.count, nil) else { return }
+            CGImageDestinationSetProperties(gif, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+            for (image, seconds) in images {
+                CGImageDestinationAddImage(gif, image, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: seconds]] as CFDictionary)
+            }
+            CGImageDestinationFinalize(gif)
+        }
+    }
+
+    func testTheWaitlistFlowHasNoDeadEndsNorFlashes() async throws {
+        defer { CloudScreens.account = nil }
+        let frames = Frames()
+        if let dir = frames.dir { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        let empty = CloudHTTP()
+        await empty.answer("GET /v1/servers", 200, #"{"servers":[]}"#)
+        await empty.answer("GET /v1/me", 200, #"{"email":"alex@example.com"}"#)
+        let start = UIViewController()
+        start.view.backgroundColor = .systemBackground
+        let navigation = UINavigationController(rootViewController: start)
+        show(navigation)
+        let window = try XCTUnwrap(navigation.view.window)
+        frames.hold(window, "0-start", seconds: 0.5)
+
+        // Opened: the welcome. Signed in with no server: straight to the waitlist.
+        navigation.pushViewController(CloudScreens.first(context: context()), animated: true)
+        await frames.run(window, navigation, ms: 700)
+        frames.hold(window, "1-welcome")
+        let welcome = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+        await CloudScreens.signedIn(CloudAccount.preview(token: "account", http: empty), method: nil, context: context(), from: welcome)
+        await frames.run(window, navigation, ms: 900)
+        frames.hold(window, "2-waitlist")
+        XCTAssertEqual(frames.seen, ["welcome", "waitlist"], "a screen flashed on the way to the waitlist")
+
+        // Back: the welcome and its ways in, signed out. Back again leaves; opened again, the welcome, clean.
+        navigation.popViewController(animated: true)
+        await frames.run(window, navigation, ms: 800)
+        frames.hold(window, "3-back-to-welcome")
+        XCTAssertNil(CloudScreens.account, "Back kept the account")
+        XCTAssertTrue(navigation.topViewController === welcome)
+        XCTAssertTrue(welcome.appleButton.isEnabled)
+        navigation.popViewController(animated: true)
+        await frames.run(window, navigation, ms: 700)
+        navigation.pushViewController(CloudScreens.first(context: context()), animated: true)
+        await frames.run(window, navigation, ms: 700)
+        frames.hold(window, "4-reopened-clean")
+        XCTAssertEqual(frames.seen, ["welcome", "waitlist", "welcome", "start", "welcome"])
+
+        // Reserved: the handle locked where it was.
+        let again = try XCTUnwrap(navigation.topViewController as? CloudWelcomeViewController)
+        await CloudScreens.signedIn(CloudAccount.preview(token: "account", http: empty), method: nil, context: context(), from: again)
+        await frames.run(window, navigation, ms: 900)
+        let waitlist = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController)
+        let acme = CloudServer(id: "s1", name: "acme", url: "https://acme.happy-clusters.com/", role: .owner, displayName: "Acme")
+        waitlist.availability = { _ in .available }
+        waitlist.create = { _ in acme }
+        waitlist.admission = { _ in .waitlisted }
+        waitlist.field.text.becomeFirstResponder()
+        waitlist.field.text.text = "acme"
+        waitlist.edited()
+        await settle { waitlist.primary.isEnabled }
+        await frames.run(window, navigation, ms: 400)
+        frames.hold(window, "5-typed")
+        let field = waitlist.field.frame
+        waitlist.primary.tapped()
+        await settle { waitlist.reserved != nil && !waitlist.primary.isLoading }
+        await frames.run(window, navigation, ms: 900)
+        frames.hold(window, "6-reserved-locked", seconds: 1.5)
+        XCTAssertTrue(waitlist.field.isLocked)
+        XCTAssertFalse(waitlist.field.text.isFirstResponder)
+        XCTAssertEqual(waitlist.field.frame, field, "the field moved")
+
+        // Closed, then the reserved server from Your servers: the same page, joined and locked.
+        let list = CloudServersViewController(context: context(), account: CloudAccount.preview(token: "account", http: empty), load: { [acme] })
+        navigation.setViewControllers([start, CloudWelcomeViewController(context: context()), list], animated: false)
+        await settle { Self.find("cloud-server-acme", in: list.view) != nil }
+        await frames.run(window, navigation, ms: 600)
+        frames.hold(window, "7-servers-with-reserved")
+        CloudServerAccessViewController.replace(list, context: context(), account: CloudAccount.preview(token: "account", http: empty),
+                                                unavailable: .init(access: .waitlisted, server: acme))
+        await frames.run(window, navigation, ms: 900)
+        frames.hold(window, "8-reserved-page-from-list", seconds: 1.5)
+        let reopened = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController)
+        XCTAssertTrue(reopened.field.isLocked)
+        XCTAssertTrue(navigation.viewControllers.contains(list), "its Back is the list")
+        XCTAssertEqual(Array(frames.seen.suffix(3)), ["waitlist-joined", "servers", "waitlist-joined"])
+        XCTAssertFalse(frames.seen.contains("other"), "\(frames.seen)")
+        frames.write()
     }
 }
 #endif
