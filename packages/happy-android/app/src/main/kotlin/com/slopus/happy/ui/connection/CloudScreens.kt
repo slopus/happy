@@ -283,6 +283,9 @@ object CloudSpec {
     /** A status line's room under a field, kept whether or not it says anything: a two-line [NotePill]. */
     val statusRoom = 52.dp
 
+    /** Under an [CloudFrame] `endWithKeyboard` step's end, over the keyboard. */
+    val overKeyboard = 16.dp
+
     /** [CloudFrame]'s footnote, under the actions. */
     val footnoteGap = 12.dp
     val footnote = happyTextStyle(fontSize = 15, lineHeight = 20)
@@ -323,8 +326,6 @@ internal fun CloudFrame(
     tertiary: CloudAction? = null,
     /** Under the actions, a quiet line that is no target: what the action means (the address written to). */
     footnote: AnnotatedString? = null,
-    /** [footnote]'s room kept with nothing shown: a state that no longer says it, the actions staying where they were. */
-    footnoteHidden: Boolean = false,
     /** Straight over [primary], as quiet as [footnote]: a line that leads into the action. */
     lead: String? = null,
     /** Said over the top of the screen, until it is closed or the person acts again. */
@@ -432,8 +433,7 @@ internal fun CloudFrame(
                     style = CloudSpec.footnote,
                     color = text.copy(alpha = StartSpec.SECONDARY_ALPHA),
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = columnMaxWidth).fillMaxWidth()
-                        .then(if (footnoteHidden) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier.testTag(CloudTags.FOOTNOTE)),
+                    modifier = Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = columnMaxWidth).fillMaxWidth().testTag(CloudTags.FOOTNOTE),
                 )
             }
         }
@@ -582,7 +582,8 @@ internal fun CloudFrame(
                         .fillMaxWidth()
                         .verticalScroll(scroll)
                         .heightIn(min = viewport)
-                        .padding(bottom = StartSpec.bottomPadding),
+                        // Ending over the keyboard, a step needs only a little air there: its title stays clear of the bar.
+                        .padding(bottom = if (endWithKeyboard && ime) CloudSpec.overKeyboard else StartSpec.bottomPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     words()

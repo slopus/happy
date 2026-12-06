@@ -1596,19 +1596,18 @@ change its wire behaviour on Android alone.
   (first)'s place (`createFirstServer`, `CloudCreateRoute(first = true)`,
   `CloudReserve`), the waitlist page (`CloudWaitlistScreen`, a
   `CloudFrame`): the ticket stub, Kirill's note, the handle's field with
-  its name check, his sign-off with X and Discord, and the address he will
-  write to. Reserve and join waitlist is Create: `POST /v1/servers` with
+  its name check, and his sign-off with X and Discord; his note ends with
+  the address he will write to, in bold, when it is known. Reserve and join waitlist is Create: `POST /v1/servers` with
   the handle, then the server sign-in as Create's, but run on the page
   itself (`CloudReserveSignIn`, no new screen): it spins, and when it
   lands `ServerSignInState.Restricted(..., Waitlisted)` the page turns
-  joined in place, as iOS's and desktop's: "You’re on the waitlist and
-  @name is secured!", the note holding the handle with the address in
-  bold in it (no line under the button), the field read-only with a green
-  check at its end and its status room kept empty, and in the button's
+  joined in place, as iOS's and desktop's: "You’re on the waitlist!", the
+  same note, the field read-only with a green check at its end and
+  "@name is secured" under it in the secondary text, and in the button's
   very place Pair my computer (`InstallDesktopRoute`, the start screen's,
   over the page; its back returns here, still signed in) with "Cloud is
   great, but local Happy ain’t bad either!" straight over it (`CloudFrame`
-  `lead`; the footnote's room kept, `footnoteHidden`). It is asked again
+  `lead`). It is asked again
   every 15 s while shown (`PollWhileShown`, `ServerSignInFlow.recheck`),
   and at once on coming back; let in, the server opens into onboarding.
   A name to give, a ban or a failure hands the sign-in to
