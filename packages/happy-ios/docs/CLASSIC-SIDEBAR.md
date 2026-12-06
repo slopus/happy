@@ -34,6 +34,15 @@ every nested row is shown, and no row has a chevron.
    sessions. A worktree a subtask works in is listed once, under that
    subtask.
 
+On an iPhone home is only the bots and tasks; the drawer (`Drawer`) has
+the first group's places, and the fourth group as a place of its own,
+**Sessions**, after the others, while there is a project and Hide projects
+is off (`Drawer.sessions`): each project a heading over its worktrees, its
+own conversations first under "main" (or its own workspace's name), each
+worktree a heading over its conversations. Headings are smaller, quieter
+rows that open nothing (`Row.heading`, `GroupedSidebarMetrics.folderHeading*`).
+The iPad's sidebar keeps the projects in home's list.
+
 Every project wears a face, as desktop's sidebar does: its picture (the
 person's or the one the daemon made, read at `/v0/projects/<id>/avatar`
 with its thumbhash first), the house for the home project, and while it has
@@ -117,6 +126,10 @@ reorders all arrive this way.
 
 - `ClassicSidebarTests` (HappyCoreTests): the rows and their order, no
   titles and no folds.
+- `DrawerTests` and `DrawerSessionsTests` (HappyCoreTests): what the
+  phone's drawer lists and home keeps; Sessions' rows, their nesting,
+  order and "main", and its row showing only while there is a project.
+  `SessionsHeadingLayoutTests` (HappyLayoutTests): the headings' frames.
 - `SidebarReorderTests` (HappyCoreTests): what moves and with what, the
   move as the route's `afterId`, waiting moves replayed in order, and the
   routes. `SidebarSwipeLayoutTests` and `SidebarCarryLayoutTests`

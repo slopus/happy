@@ -630,14 +630,14 @@ final class SidebarList: UIView {
 
     /// A press began on `view`'s row.
     func pressed(_ view: SidebarItemView) {
-        guard onSelect != nil, hold == nil, swiped == nil, carry == nil else { return }
+        guard onSelect != nil, !view.row.heading, hold == nil, swiped == nil, carry == nil else { return }
         onIntent?(view.row)
     }
 
     /// Whether a press lights `row`: it opens something.
     func lightsOnPress(_ row: Row) -> Bool {
         guard hold == nil, swiped == nil, carry == nil else { return false }
-        return row.kind == .section ? false : onSelect != nil
+        return row.kind == .section || row.heading ? false : onSelect != nil
     }
 
     /// A tap on `view` at `point`, in the view.
@@ -656,7 +656,8 @@ final class SidebarList: UIView {
             // Home folds nothing.
             break
         default:
-            onSelect?(row)
+            // A folder's heading opens nothing.
+            if !row.heading { onSelect?(row) }
         }
     }
 
@@ -670,6 +671,8 @@ final class SidebarList: UIView {
         closeSwipe()
         guard hold == nil, carry == nil, let window else { return }
         let row = view.row
+        // A folder's heading has nothing to show.
+        guard !row.heading else { return }
         if Self.holdCarries, carries(row) {
             lift(view, at: point ?? view.convert(CGPoint(x: view.box.midX, y: view.box.midY), to: self))
             return

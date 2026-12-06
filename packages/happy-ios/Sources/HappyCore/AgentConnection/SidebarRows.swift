@@ -110,6 +110,21 @@ public enum SidebarRows {
         return rows
     }
 
+    /// The names the projects' own worktrees (a workspace whose ID is its
+    /// project's) have of their own, by project ID: Sessions' heading over
+    /// a project's own conversations (`Drawer.sessions`). One that only
+    /// repeats the project's name, or is blank, isn't one.
+    public static func mainNames(_ desktop: DesktopSnapshot) -> [String: String] {
+        let projects = Dictionary(desktop.projects.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        var names: [String: String] = [:]
+        for workspace in desktop.workspaces where workspace.id == workspace.projectId {
+            let name = workspace.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, let project = projects[workspace.id], name != project else { continue }
+            names[workspace.id] = name
+        }
+        return names
+    }
+
     /// The Surfaces the person is in, in their own order.
     private static func joinedSurfaces(_ desktop: DesktopSnapshot) -> [Row] {
         let joined = (desktop.surfaces ?? []).compactMap { surface -> (DesktopSnapshot.Surface, String)? in

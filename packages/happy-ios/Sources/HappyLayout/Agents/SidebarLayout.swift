@@ -31,8 +31,12 @@ public enum SidebarLayout {
         /// A line under the title, as a search result's snippet: in a
         /// grouped list, the row is `detailRowHeight` tall.
         public var hasDetail: Bool
+        /// A folder's heading (Sessions' projects and worktrees): in a
+        /// grouped list, `folderHeadingHeight` tall with the smaller mark
+        /// centred in the marks' column and its title where titles start.
+        public var heading: Bool
 
-        public init(kind: Kind, depth: Int = 0, hasMark: Bool = true, hasTrailing: Bool = false, hasWorkingSignal: Bool = false, hasFold: Bool = false, foldClosed: Bool = false, lineChangesWidth: CGFloat = 0, trailingInk: CGRect? = nil, hasDetail: Bool = false) {
+        public init(kind: Kind, depth: Int = 0, hasMark: Bool = true, hasTrailing: Bool = false, hasWorkingSignal: Bool = false, hasFold: Bool = false, foldClosed: Bool = false, lineChangesWidth: CGFloat = 0, trailingInk: CGRect? = nil, hasDetail: Bool = false, heading: Bool = false) {
             self.kind = kind
             self.depth = depth
             self.hasMark = hasMark
@@ -43,6 +47,7 @@ public enum SidebarLayout {
             self.lineChangesWidth = lineChangesWidth
             self.trailingInk = trailingInk
             self.hasDetail = hasDetail
+            self.heading = heading
         }
     }
 

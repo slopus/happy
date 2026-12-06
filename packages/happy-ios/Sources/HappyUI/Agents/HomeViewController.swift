@@ -96,6 +96,10 @@ final class HomeViewController: UIViewController {
     /// Home's rows as last derived, for the drawer opening before the next change.
     var rows: [Row] { snapshot.rows }
 
+    /// The projects' rows (`HomeSnapshot.sessions`): the drawer lists
+    /// Sessions while there are any.
+    var sessions: [Row] { agentHome.sessions }
+
     /// The scroll edge the bar shades: it follows home's list.
     var list: UIScrollView { sidebar.edge }
 
@@ -796,6 +800,7 @@ final class HomeViewController: UIViewController {
         case "plugins": return PluginsViewController(session: session)
         case "pipelines": return PipelinesViewController(session: session)
         case "feed": return FeedViewController(session: session)
+        case "sessions": return SessionsViewController(session: session)
         default: return nil
         }
     }
