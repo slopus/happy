@@ -34,6 +34,50 @@ function formatLocalTime(timestamp?: number) {
     return `${hours}:${mins}:${secs}.${ms}`;
 }
 
+export function isPrettyLoggingEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+    const flag = env.HAPPY_LOG_PRETTY?.trim().toLowerCase();
+    if (flag === '0' || flag === 'false' || flag === 'no' || flag === 'off') {
+        return false;
+    }
+    if (flag === '1' || flag === 'true' || flag === 'yes' || flag === 'on') {
+        return true;
+    }
+    return env.NODE_ENV !== 'production';
+}
+
+export function createLoggerBaseOptions(usePrettyLogs: boolean): pino.LoggerOptions {
+    return {
+        level: 'debug',
+        ...(usePrettyLogs ? {} : { base: undefined }),
+        redact: {
+            paths: [
+                'authorization',
+                'cookie',
+                'headers.authorization',
+                'headers.cookie',
+                'req.headers.authorization',
+                'req.headers.cookie',
+                'request.headers.authorization',
+                'request.headers.cookie',
+            ],
+            censor: '[REDACTED]',
+        },
+        formatters: {
+            log: (object: any) => {
+                if (!usePrettyLogs) {
+                    return object;
+                }
+                // Add localTime to every log entry for pretty output
+                return {
+                    ...object,
+                    localTime: formatLocalTime(typeof object.time === 'number' ? object.time : undefined),
+                };
+            },
+        },
+        timestamp: () => `,"time":${Date.now()},"localTime":"${formatLocalTime()}"`,
+    };
+}
+
 // IMPORTANT: do NOT use pino's `transport` option here.
 //
 // pino transports run the target (pino-pretty, pino/file) in a worker_thread,
@@ -45,15 +89,27 @@ function formatLocalTime(timestamp?: number) {
 // Synchronous in-process streams (pino-pretty as a stream + pino.destination,
 // composed with pino.multistream) need no worker and no on-disk resolution, so
 // they work identically whether bundled or run from source.
-const prettyStream = pretty({
-    colorize: true,
-    translateTime: 'HH:MM:ss.l',
-    ignore: 'pid,hostname',
-    messageFormat: '{levelLabel} {msg} | [{time}]',
-    errorLikeObjectKeys: ['err', 'error'],
-});
+export function createPrimaryLogStream(
+    usePrettyLogs: boolean,
+    destination?: pino.DestinationStream,
+): pino.DestinationStream {
+    if (usePrettyLogs) {
+        return pretty({
+            colorize: true,
+            translateTime: 'HH:MM:ss.l',
+            ignore: 'pid,hostname',
+            messageFormat: '{levelLabel} {msg} | [{time}]',
+            errorLikeObjectKeys: ['err', 'error'],
+            ...(destination ? { destination } : {}),
+        });
+    }
+    return destination ?? pino.destination(1);
+}
 
-const loggerStreams: pino.StreamEntry[] = [{ level: 'debug', stream: prettyStream }];
+const usePrettyLogs = isPrettyLoggingEnabled();
+const primaryStream = createPrimaryLogStream(usePrettyLogs);
+
+const loggerStreams: pino.StreamEntry[] = [{ level: 'debug', stream: primaryStream }];
 
 if (process.env.DANGEROUSLY_LOG_TO_SERVER_FOR_AI_AUTO_DEBUGGING && consolidatedLogFile) {
     loggerStreams.push({
@@ -64,32 +120,7 @@ if (process.env.DANGEROUSLY_LOG_TO_SERVER_FOR_AI_AUTO_DEBUGGING && consolidatedL
 
 // Shared core options: both loggers add localTime to every entry and emit the
 // same timestamp shape. Stream selection (pretty/file) is layered on top.
-const baseOptions = {
-    level: 'debug',
-    redact: {
-        paths: [
-            'authorization',
-            'cookie',
-            'headers.authorization',
-            'headers.cookie',
-            'req.headers.authorization',
-            'req.headers.cookie',
-            'request.headers.authorization',
-            'request.headers.cookie',
-        ],
-        censor: '[REDACTED]',
-    },
-    formatters: {
-        log: (object: any) => {
-            // Add localTime to every log entry
-            return {
-                ...object,
-                localTime: formatLocalTime(typeof object.time === 'number' ? object.time : undefined),
-            };
-        },
-    },
-    timestamp: () => `,"time":${Date.now()},"localTime":"${formatLocalTime()}"`,
-} satisfies pino.LoggerOptions;
+const baseOptions = createLoggerBaseOptions(usePrettyLogs);
 
 // Main server logger with local time formatting
 export const logger = pino(baseOptions, pino.multistream(loggerStreams));
