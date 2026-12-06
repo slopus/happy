@@ -560,26 +560,19 @@ private fun DrawScope.drawGlyph(glyph: TextLayoutResult, box: Int, color: Color,
 }
 
 /**
- * The thinking row, drawn: its "Thinking" line and chevron (13/18 semibold
- * and a 16 glyph, 4 apart, secondary, centred on each other) as one
- * button, and opened, the thought (14/20 secondary, 4 under), laid out on
- * the lane first, so opening it measures nothing here.
+ * The thinking row, drawn (Appearance's Show thinking): its "Thinking" line
+ * (13/18 semibold, secondary) and under it, always open, the thought as a
+ * quote (14/20 secondary, 4 under and [ReasoningSpec.quoteIndent] in, no
+ * bar), growing as it streams. Nothing on it opens or closes.
  */
 @Composable
 internal fun ReasoningProse(row: ConversationRow.Reasoning, modifier: Modifier) {
     val colors = HappyTheme.colors
     val typesetter = Typesetter.of(LocalContext.current)
     val geometry = rememberProseGeometry(typesetter)
-    var open by rememberSaveable(row.key) { mutableStateOf(false) }
     val label = stringResource(R.string.session_info_thinking)
     val line = typesetter.line(label, ConversationRowSpec.label, geometry)
-    val chevron = typesetter.glyph(if (open) Ionicon.ChevronUp else Ionicon.ChevronDown, ConversationRowSpec.icon, geometry)
-    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val icon = with(density) { ConversationRowSpec.icon.roundToPx() }
-    val gap = with(density) { ReasoningSpec.gap.roundToPx() }
-    val width = line.size.width + gap + icon
-    val height = maxOf(line.size.height, icon)
     Column(
         modifier
             .fillMaxWidth()
@@ -588,37 +581,16 @@ internal fun ReasoningProse(row: ConversationRow.Reasoning, modifier: Modifier) 
     ) {
         Box(
             Modifier
-                .size(with(density) { width.toDp() }, with(density) { height.toDp() })
-                .clickable(role = Role.Button) {
-                    if (open) {
-                        open = false
-                    } else {
-                        val source = ProseSource(row.key, ProseKind.Reasoning, row.current, emptyList())
-                        if (typesetter.peek(source) != null) {
-                            open = true
-                        } else {
-                            // Laid out on the lane, then shown: the frame it opens in only draws it.
-                            scope.launch {
-                                withContext(typesetter.lane) { typesetter.build(source, typesetter.geometry) }
-                                open = true
-                            }
-                        }
-                    }
-                }
+                .fillMaxWidth()
+                .height(with(density) { line.size.height.toDp() })
                 .semantics { this[SemanticsProperties.Text] = listOf(AnnotatedString(label)) }
                 .drawBehind {
-                    val rtl = layoutDirection == LayoutDirection.Rtl
-                    val lineY = ((size.height - line.size.height) / 2f).roundToInt().toFloat()
-                    val lineX = if (rtl) size.width - line.size.width else 0f
-                    drawText(line, colors.textSecondary, Offset(lineX, lineY))
-                    val chevronX = if (rtl) 0f else (line.size.width + gap).toFloat()
-                    drawGlyph(chevron, icon, colors.textSecondary, left = chevronX)
+                    val lineX = if (layoutDirection == LayoutDirection.Rtl) size.width - line.size.width else 0f
+                    drawText(line, colors.textSecondary, Offset(lineX, 0f))
                 },
         )
-        if (open) {
-            val words = row.live?.let { framed(it).text } ?: row.text
-            ProseColumn(rememberProse(ProseSource(row.key, ProseKind.Reasoning, words, emptyList())), fill = false) {}
-        }
+        val words = row.live?.let { framed(it).text } ?: row.text
+        ProseColumn(rememberProse(ProseSource(row.key, ProseKind.Reasoning, words, emptyList())), fill = false) {}
     }
 }
 

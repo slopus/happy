@@ -309,6 +309,7 @@ internal fun AgentSession.makeConversation(
     // The conversation's account, whichever is on screen when it sends.
     record = { event -> Analytics.record(event, com.slopus.happy.analytics.AnalyticsAccounts.of(this)) },
     grouped = toolCallsGrouped,
+    thinking = thinkingShown,
     partials = { client.messagePartials },
 )
 

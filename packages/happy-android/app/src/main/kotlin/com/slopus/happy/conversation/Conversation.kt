@@ -216,6 +216,8 @@ class Conversation(
     private val initialRead: suspend () -> Pair<Bootstrap, MessagesPage>? = { null },
     /** Group tool calls ([ToolSections]), as the phone's Appearance says; null keeps every call a row of its own. */
     private val grouped: StateFlow<Boolean>? = null,
+    /** Show thinking, as the phone's Appearance says: off, the agent's thinking makes no rows; null shows it. */
+    private val thinking: StateFlow<Boolean>? = null,
     /**
      * Whether the computer sends `message.partial` (health's `capabilities.messagePartials`): a
      * message that missed a delta then waits [MessageStream.PARTIAL_GRACE_MS] for one before
@@ -377,6 +379,8 @@ class Conversation(
             preferences?.let { flow -> launch { flow.collect { if (adoptStartMode()) publish() } } }
             // Group tool calls turned on or off: the rows follow at once.
             grouped?.let { flow -> launch { flow.drop(1).collect { publish() } } }
+            // Show thinking turned on or off: the same.
+            thinking?.let { flow -> launch { flow.drop(1).collect { publish() } } }
             if (created) reload() else readSkills()
             signals.collect { signal ->
                 // The computer's models changed, or may have while away: the pickers read them again.
@@ -1909,6 +1913,7 @@ class Conversation(
         val lastRun = lastTurn()
         val waiting = base.question
         val grouped = grouped?.value == true
+        val thinks = thinking?.value != false
         // Under Group tool calls, the calls of a turn opened on its traces are each a row.
         val apart = HashSet<String>()
         for ((runId, ids) in runs) {
@@ -1917,7 +1922,8 @@ class Conversation(
             var tools = 0
             for (id in ids) messages[id]?.let { message ->
                 if (message.role == "agent") tools += message.content.count { it is Block.ToolCall }
-                turn += settled(sentAt(builder.rows(message, agentId, parentAgentId, streaming && message.role == "agent")), waiting)
+                val built = builder.rows(message, agentId, parentAgentId, streaming && message.role == "agent")
+                turn += settled(sentAt(if (thinks) built else built.filter { it !is ConversationRow.Reasoning }), waiting)
             }
             val info = runInfo[runId]
             // A standalone run is no turn: what the server wrote in it stands as it is, with no end and no fold.

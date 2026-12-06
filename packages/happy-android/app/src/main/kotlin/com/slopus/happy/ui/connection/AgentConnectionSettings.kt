@@ -122,6 +122,7 @@ fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable
         row(AgentSettingsTags.APPEARANCE, stringResource(R.string.settings_appearance), Ionicon.ColorPaletteOutline),
         row(AgentPagesTags.HIDE_PROJECTS_ROW, stringResource(R.string.settings_hide_projects), Ionicon.FolderOutline, AgentSettingsPlace.Appearance).takeIf { projectsAvailable },
         row(AgentPagesTags.GROUP_TOOL_CALLS_ROW, stringResource(R.string.agent_settings_group_tool_calls), Ionicon.LayersOutline, AgentSettingsPlace.Appearance),
+        row(AgentPagesTags.SHOW_THINKING_ROW, stringResource(R.string.agent_settings_show_thinking), Ionicon.BulbOutline, AgentSettingsPlace.Appearance),
         row(AgentPagesTags.HIGHLIGHT_SUBTASKS_ROW, stringResource(R.string.agent_settings_highlight_subtasks), Ionicon.GitBranchOutline, AgentSettingsPlace.Appearance),
         row(AgentSettingsTags.PROFILE, stringResource(R.string.settings_account_profile), Ionicon.PersonCircleOutline),
         row(AgentSettingsTags.ASK_NAME, stringResource(R.string.agent_settings_edit_name), Ionicon.CreateOutline, AgentSettingsPlace.Ask, stringResource(R.string.agent_settings_edit_name_prefix)),
@@ -596,6 +597,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     val projectsHidden = session?.projectsHidden?.collectAsStateWithLifecycle()?.value ?: false
     val toolCallsGrouped by graph.toolCallsGrouped.enabled.collectAsStateWithLifecycle()
     val subtasksHighlighted by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
+    val thinkingShown by graph.thinkingShown.enabled.collectAsStateWithLifecycle()
     // Read every time the page shows, as iOS's Profile row is.
     LaunchedEffect(session) { session?.profile?.refresh() }
     val scope = rememberCoroutineScope()
@@ -660,6 +662,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             theme, graph.localSettings::setThemePreference, projectsHidden, { session?.setProjectsHidden(it) }, sound, { session?.setCompletionSound(it) },
             projectsAvailable = !cloud, toolCallsGrouped = toolCallsGrouped, onToolCallsGrouped = graph.toolCallsGrouped::set,
             subtasksHighlighted = subtasksHighlighted, onSubtasksHighlighted = graph.subtasksHighlighted::set,
+            thinkingShown = thinkingShown, onThinkingShown = graph.thinkingShown::set,
         ).flatMap { it.rows },
         scroll = scroll,
         voice = rememberAgentVoiceSummary(graph.offers, graph.subscription),

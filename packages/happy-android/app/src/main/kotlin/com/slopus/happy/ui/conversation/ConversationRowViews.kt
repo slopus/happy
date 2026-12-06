@@ -194,9 +194,9 @@ private fun ToolResult(tool: ToolUse?, actions: ConversationRowActions, modifier
  * own components (MessageView); a tool call is its one line in plain words
  * and a turn's end and fold control are desktop's ([TurnRowSpec]); the rest
  * are drawn here. Spec: every row here
- * is 16 in from the sides and 6 above and below. Reasoning: an 13/18
- * semibold "Thinking" line with a 16 chevron in textSecondary, opening to
- * the 14/20 text in textSecondary. Pictures are laid out as iOS lays them
+ * is 16 in from the sides and 6 above and below. Reasoning (only with
+ * Show thinking on): a 13/18 semibold "Thinking" line in textSecondary over
+ * the 14/20 text in textSecondary, always open, quoted 12 in. Pictures are laid out as iOS lays them
  * ([MediaFlow], [MediaFlowLayout]), each whole in a tile of its own shape
  * ([MediaTile]: radius 8, a divider hairline), 8 apart, planned from their
  * sizes before the bytes come. A person's photos go 8 under their bubble

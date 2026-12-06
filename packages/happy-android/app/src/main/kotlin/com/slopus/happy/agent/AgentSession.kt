@@ -111,6 +111,8 @@ class AgentSession internal constructor(
     initiallyActive: Boolean = false,
     /** Appearance's Group tool calls, which this connection's chats follow ([com.slopus.happy.conversation.ToolSections]). */
     val toolCallsGrouped: StateFlow<Boolean> = MutableStateFlow(false),
+    /** Appearance's Show thinking, which this connection's chats follow: off, they hold no thinking rows. */
+    val thinkingShown: StateFlow<Boolean> = MutableStateFlow(false),
     /** Each Happy Cloud server's last onboarding: [onboarding] starts from it, and keeps what it reads. */
     private val onboardingCache: com.slopus.happy.onboarding.CloudOnboardingMarks? = null,
 ) {
