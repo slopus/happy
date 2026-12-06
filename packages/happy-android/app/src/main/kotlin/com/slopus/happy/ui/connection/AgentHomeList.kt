@@ -44,6 +44,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -266,6 +267,9 @@ private fun TileBox(tile: RowTile, size: Dp, glyph: @Composable (Dp, Color) -> U
 
 /** Reads bots' and repos' pictures for the rows; null where nothing serves them (tests, fixtures). */
 val LocalAgentPictures = staticCompositionLocalOf<AgentPictures?> { null }
+
+/** Appearance's Highlight unread subtasks: whether a subtask's row wears the unread dot ([ConversationRow]); off unless turned on. */
+val LocalSubtasksHighlighted = compositionLocalOf { false }
 
 /**
  * A conversation's mark at [size], as happy-ios's grouped home has it
@@ -607,7 +611,8 @@ internal fun ConversationRow(
             )
         }
         WorkspaceCounts(row.lineChanges)
-        Corner(row.blocked, row.unread)
+        // A subtask's unread stands out only where the person asked for it: a task's and a bot's always.
+        Corner(row.blocked, row.unread && (row.kind != ConversationKind.Subtask || LocalSubtasksHighlighted.current))
     }
 }
 

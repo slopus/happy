@@ -110,6 +110,7 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         val hidden = session?.projectsHidden?.collectAsStateWithLifecycle()?.value ?: false
         val sound = session?.completionSound?.collectAsStateWithLifecycle()?.value ?: CompletionSound.Always
         val grouped by graph.toolCallsGrouped.enabled.collectAsStateWithLifecycle()
+        val subtasks by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
         ProvideRowReveal(route.reveal) {
             AgentAppearanceScreen(
                 theme = theme,
@@ -122,6 +123,8 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
                 projectsAvailable = session?.client?.cloud == false,
                 toolCallsGrouped = grouped,
                 onToolCallsGrouped = graph.toolCallsGrouped::set,
+                subtasksHighlighted = subtasks,
+                onSubtasksHighlighted = graph.subtasksHighlighted::set,
             )
         }
     }
@@ -218,6 +221,8 @@ object AgentPagesTags {
     const val HIDE_PROJECTS_ROW = "agentPages.hideProjectsRow"
     const val GROUP_TOOL_CALLS = "agentPages.groupToolCalls"
     const val GROUP_TOOL_CALLS_ROW = "agentPages.groupToolCallsRow"
+    const val HIGHLIGHT_SUBTASKS = "agentPages.highlightSubtasks"
+    const val HIGHLIGHT_SUBTASKS_ROW = "agentPages.highlightSubtasksRow"
     fun sound(sound: CompletionSound) = "agentPages.sound.${sound.name}"
     const val PICTURE = "agentPages.picture"
     const val CHANGE_PHOTO = "agentPages.changePhoto"
@@ -264,8 +269,10 @@ fun AgentAppearanceScreen(
     projectsAvailable: Boolean = true,
     toolCallsGrouped: Boolean = true,
     onToolCallsGrouped: (Boolean) -> Unit = {},
+    subtasksHighlighted: Boolean = false,
+    onSubtasksHighlighted: (Boolean) -> Unit = {},
 ) {
-    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped)
+    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped, subtasksHighlighted, onSubtasksHighlighted)
     AgentPage(stringResource(R.string.settings_appearance), onBack) {
         for (section in sections) SettingsCard(section)
     }
@@ -283,6 +290,8 @@ fun agentAppearanceSections(
     projectsAvailable: Boolean = true,
     toolCallsGrouped: Boolean = true,
     onToolCallsGrouped: (Boolean) -> Unit = {},
+    subtasksHighlighted: Boolean = false,
+    onSubtasksHighlighted: (Boolean) -> Unit = {},
 ): List<SettingsSection> = listOfNotNull(
     SettingsSection(
         listOf(
@@ -326,6 +335,20 @@ fun agentAppearanceSections(
             ),
         ),
         footer = stringResource(R.string.agent_settings_group_tool_calls_footer),
+    ),
+    SettingsSection(
+        listOf(
+            SettingsEntry(
+                id = AgentPagesTags.HIGHLIGHT_SUBTASKS_ROW,
+                title = stringResource(R.string.agent_settings_highlight_subtasks),
+                icon = { SettingsTile(Ionicon.GitBranchOutline, SettingsTiles.blue) },
+                toggle = subtasksHighlighted,
+                onToggle = onSubtasksHighlighted,
+                toggleTag = AgentPagesTags.HIGHLIGHT_SUBTASKS,
+                chevron = false,
+            ),
+        ),
+        footer = stringResource(R.string.agent_settings_highlight_subtasks_footer),
     ),
     SettingsSection(
         listOf(

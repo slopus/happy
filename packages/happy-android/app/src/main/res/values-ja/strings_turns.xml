@@ -99,4 +99,6 @@
     </plurals>
     <string name="agent_settings_group_tool_calls">ツール呼び出しをまとめる</string>
     <string name="agent_settings_group_tool_calls_footer">連続したツール呼び出しを1行で表示します。実行中は現在の呼び出しを、終了後は内容とかかった時間を表示します。</string>
+    <string name="agent_settings_highlight_subtasks">未読のサブタスクを強調</string>
+    <string name="agent_settings_highlight_subtasks_footer">ホームのサブタスクの行にも、タスクと同じく未読の点を表示します。オフにすると、タスクとボットだけに表示します。</string>
 </resources>
