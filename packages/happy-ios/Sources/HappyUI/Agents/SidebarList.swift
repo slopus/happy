@@ -50,6 +50,8 @@ final class SidebarList: UIView {
     var onReorder: ((SidebarReorder.Move) -> Void)?
     /// A bot's or task's swipe let go on Archive; nil: nothing swipes.
     var onArchive: ((Row) -> Void)?
+    /// A heading that folds was tapped (a pin group's); nil: home folds nothing.
+    var onFold: ((Row) -> Void)?
     var images: Images?
 
     /// The list moved: a finger, a glide or a jump.
@@ -652,8 +654,10 @@ final class SidebarList: UIView {
         }
         let row = view.row
         switch row.kind {
-        case .section, .separator:
-            // Home folds nothing.
+        case .section:
+            // Only a pin group's heading folds, and the server keeps it.
+            if row.collapsed != nil { onFold?(row) }
+        case .separator:
             break
         default:
             onSelect?(row)
@@ -670,7 +674,9 @@ final class SidebarList: UIView {
         closeSwipe()
         guard hold == nil, carry == nil, let window else { return }
         let row = view.row
-        if Self.holdCarries, carries(row) {
+        // A pinned task or a group shows its menu first: moving the held
+        // finger lifts it then.
+        if Self.holdCarries, carries(row), !Self.menuFirst(row) {
             lift(view, at: point ?? view.convert(CGPoint(x: view.box.midX, y: view.box.midY), to: self))
             return
         }
@@ -721,7 +727,7 @@ final class SidebarList: UIView {
     /// Whether `row` swipes to Archive: a bot or task the person may archive,
     /// on a list that archives.
     func swipes(_ row: Row) -> Bool {
-        onArchive != nil && row.canArchive && SidebarReorder.movable(row) && hold == nil && carry == nil
+        onArchive != nil && row.canArchive && SidebarReorder.archivable(row) && hold == nil && carry == nil
     }
 
     /// A swipe began on `view`: any other row standing open closes.
@@ -796,6 +802,13 @@ final class SidebarList: UIView {
     /// for now it does. false: the hold shows the preview, and the row
     /// lifts once the held finger moves (`SidebarCarryLayout.liftDistance`).
     static let holdCarries = true
+
+    /// Whether a hold on `row` shows its menu before it lifts: a pinned
+    /// task's or a group's, which have one.
+    static func menuFirst(_ row: Row) -> Bool {
+        let kind = SidebarReorder.moveKind(row)
+        return kind == "pin" || kind == "pinGroup"
+    }
 
     /// Whether `row` is carried: a bot or task, on a list that moves them.
     private func carries(_ row: Row) -> Bool {

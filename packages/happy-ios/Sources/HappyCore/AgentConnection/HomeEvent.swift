@@ -17,7 +17,7 @@ enum HomeEvent {
     }
 
     /// The events `apply` takes; others go on marking home stale.
-    static let types: Set<String> = ["task.created", "task.updated", "task.removed", "task.joined", "task.reordered", "task.left", "task.membership.updated", "agent.created"]
+    static let types: Set<String> = ["task.created", "task.updated", "task.removed", "task.joined", "task.reordered", "task.left", "task.membership.updated", "agent.created", "task_pins.updated"]
 
     /// What of a task `task.updated` may change for it to be applied here.
     static let ownFields: Set<String> = ["name", "shortName", "status", "archivedAt", "updatedAt", "version"]
@@ -26,6 +26,15 @@ enum HomeEvent {
         guard let type = event["type"]?.stringValue else { return .reread }
         let payload = event["payload"] ?? .null
         if type == "agent.created" { return created(payload["agent"] ?? .null, in: desktop) }
+        if type == "task_pins.updated" {
+            // Whole each time: the highest revision heard is kept.
+            guard let pins = decode(TaskPins.self, payload["taskPins"]) else { return .reread }
+            guard let held = desktop.taskPins, held.revision >= pins.revision else {
+                desktop.taskPins = pins
+                return .applied
+            }
+            return .unchanged
+        }
         // A daemon without tasks sends none of these.
         guard var tasks = desktop.tasks else { return .reread }
         var memberships = desktop.taskMemberships ?? []

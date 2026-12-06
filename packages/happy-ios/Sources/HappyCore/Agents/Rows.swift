@@ -145,6 +145,12 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var count: Int?
     /// A line under the title: what a search found in the content.
     public var detail: String?
+    /// The pin group a task's row stands in, or a group's heading heads;
+    /// nil for anything else.
+    public var pinGroupId: String?
+    /// A task's own row on a server with pins: the person may pin it, and
+    /// Recent's order is the server's, not one a finger sets.
+    public var pinnable = false
 
     public init(id: String, nodeId: String, kind: Kind, depth: Int = 0, label: String, mark: Mark = .none, status: Status = .none, unread: Bool = false, collapsed: Bool? = nil, isHappy: Bool = false, agentId: String? = nil, workspaceId: String? = nil, spaceId: String? = nil, targetKind: String? = nil, isUntouchedSeedling: Bool = false) {
         self.id = id
