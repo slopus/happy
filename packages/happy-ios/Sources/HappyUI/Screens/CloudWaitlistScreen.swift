@@ -8,7 +8,7 @@ import UIKit
 /// (`CloudStageLayout`'s `letter`): the ticket stub, small, right under the
 /// bar, the title close under it, then a note from Kirill, left-aligned, in
 /// two thoughts on lines of their own; the sign-off on one line
-/// ("[picture] Kirill, Happy co-founder" with X and Discord); the handle's
+/// ("[picture] Kirill, Happy co-founder :D" with X and Discord); the handle's
 /// field, desktop's fixed `@` before it and not focused for them, with
 /// what the name check says centred under it in one line's kept room; then
 /// Reserve and join waitlist at the bottom, enabled once the handle is

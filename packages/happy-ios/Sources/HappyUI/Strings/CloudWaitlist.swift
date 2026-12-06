@@ -11,7 +11,7 @@ extension Strings {
         /// line of its own.
         static let body = "Happy Cloud is in beta, and I’m onboarding teams one at a time."
         /// Beside the picture: who is speaking.
-        static let signature = "Kirill, Happy co-founder"
+        static let signature = "Kirill, Happy co-founder :D"
         static let join = "Reserve and join waitlist"
         /// Under `body`, the address in bold; never the person's name.
         static func contact(_ email: String) -> String { "Reserve your handle and I’ll email you at \(email) when it’s your turn." }
