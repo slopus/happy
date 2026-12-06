@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -80,6 +81,8 @@ object CloudWaitlistSpec {
     /** One that isn't: a muted rose, not an alarm. */
     val lightBad = androidx.compose.ui.graphics.Color(0xFF9F3A5C)
     val darkBad = androidx.compose.ui.graphics.Color(0xFFF0A3BC)
+    /** Over and under the sign-off, besides the column's gaps. */
+    val breath = 8.dp
     /** The check at the field's end once the handle is reserved. */
     val reserved = 22.dp
     /** Kirill on X: the handle the Help menu's DM is to. */
@@ -92,9 +95,8 @@ object CloudWaitlistSpec {
  * Happy Cloud's waitlist, in the first server's Create's place while
  * Happy Cloud keeps new servers on it: reserve the server's handle, which
  * creates the server (`POST /v1/servers`) and signs in to it, whose
- * answer is its waitlist. The ticket stub, small, right under the bar,
- * the title close under it (`spread`), the room left shared out between
- * the rest; then a short note from Kirill in two lines,
+ * answer is its waitlist. The ticket stub and the title where the
+ * Happy Cloud welcome has its art and title (`spread`), in every state; then a short note from Kirill in two lines,
  * left-aligned, the handle's field ([handle], not focused for them, desktop's fixed `@` before it) with
  * what the name check says under it ([availability]), and the sign-off on
  * one line: "[picture] Kirill, Happy co-founder" with X and Discord
@@ -175,11 +177,11 @@ internal fun CloudWaitlistScreen(
         // A note from him, read as prose: left-aligned.
         textAlign = TextAlign.Start,
     ) {
-        // The room left, shared between the note, the sign-off, the field and the button; none with the keyboard up.
+        // A little more air between the note, the sign-off and the field; none with the keyboard up.
         val breathe = !WindowInsets.isImeVisible
-        if (breathe) Spacer(Modifier.weight(1f))
+        if (breathe) Spacer(Modifier.height(CloudWaitlistSpec.breath))
         Signed(onOpen)
-        if (breathe) Spacer(Modifier.weight(1f))
+        if (breathe) Spacer(Modifier.height(CloudWaitlistSpec.breath))
         CloudField(
             handle,
             onHandle,
@@ -198,7 +200,6 @@ internal fun CloudWaitlistScreen(
             } else null,
         )
         HandleStatus(handle, availability, checkFailed, joined, typing)
-        if (breathe) Spacer(Modifier.weight(1f))
     }
 }
 
