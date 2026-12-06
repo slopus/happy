@@ -4,19 +4,22 @@ import HappyLayout
 import UIKit
 
 /// Happy Cloud's waitlist, in Create your server's place for an account
-/// with no server (`CloudScreens.servers`), as Android's: the ticket stub,
-/// small, over a note from Kirill, left-aligned; the sign-off on one line
+/// with no server (`CloudScreens.servers`), as Android's, a letter
+/// (`CloudStageLayout`'s `letter`): the ticket stub, small, right under the
+/// bar, the title close under it, then a note from Kirill, left-aligned, in
+/// two thoughts on lines of their own; the sign-off on one line
 /// ("[picture] Kirill, Happy co-founder" with X and Discord); the handle's
 /// field, desktop's fixed `@` before it and not focused for them, with
 /// what the name check says centred under it in one line's kept room; then
-/// Reserve and join waitlist, enabled once the handle is free. His note
-/// ends with the address he will write to, in bold, where it is known.
+/// Reserve and join waitlist at the bottom, enabled once the handle is
+/// free; the room between them is spread between the parts. His note ends
+/// with the address he will write to, in bold, where it is known.
 ///
 /// Reserving is Create your server's own `POST /v1/servers`: while Happy
 /// Cloud's waitlist is on, the server starts waitlisted. The screen stays
 /// and says so: You're on the waitlist, the field read-only with a green
 /// check at its end and "@name is secured" quietly under it. The primary,
-/// in the same place, is Pair my computer now, with a line right over it
+/// in the same place, is Set up Happy on my machine now, with a line right over it
 /// whose room both states keep, so nothing moves; it opens Start's own
 /// (install desktop): someone waiting for Happy Cloud can pair their computer
 /// meanwhile, and Back from there comes back here, signed in. The server
@@ -56,7 +59,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private var polling: Task<Void, Never>?
     private var asking = false
     /// Just reserved: once the keyboard is down, the screen scrolls only as
-    /// far as Pair my computer needs to show (an SE's room).
+    /// far as the joined action needs to show (an SE's room).
     private var revealsPair = false
 
     /// The harness's stand-ins for the API: the name check, the reserve,
@@ -72,6 +75,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         ticket = StateSceneView(scene: .tickets, size: Self.ticketSide, replayLabel: Strings.CloudWaitlist.title)
         super.init(context: context, scene: nil, title: Strings.CloudWaitlist.title, body: Strings.CloudWaitlist.body, primary: Strings.CloudWaitlist.join)
         keepsArt = true
+        header = .letter
         headnote = StyledLabel(style: TextStyles.cloudWaitlistNote, color: Palette.startTextSecondary, alignment: .center)
     }
 
@@ -82,6 +86,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private static let logoSide: CGFloat = 40
     private static let signatureHeight: CGFloat = 40
     private static let statusGap: CGFloat = 8
+    /// Between his note's two thoughts.
+    private static let paragraphGap: CGFloat = 8
     /// The check's room at the field's end: its 22 and a little either side.
     private static let securedSide: CGFloat = 26
     private static var statusLine: CGFloat { TextStyles.cloudWaitlistStatus.lineHeight ?? 18 }
@@ -114,6 +120,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         secured.accessibilityIdentifier = "cloud-waitlist-secured"
         field.text.rightView = secured
         status.accessibilityIdentifier = "cloud-waitlist-status"
+        headnote?.decoration = StartGalleryView.noOrphan
         headnote?.string = Strings.CloudWaitlist.local
         headnote?.accessibilityIdentifier = "cloud-waitlist-local"
         for subview in [picture, signature, xButton, discordButton, field, status] as [UIView] { content.addSubview(subview) }
@@ -234,6 +241,12 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         titleLabel.string = reserved == nil ? Strings.CloudWaitlist.title : Strings.CloudWaitlist.joinedTitle
         bodyLabel.decoration = { text in
             StartGalleryView.noOrphan(text)
+            // The two thoughts a little apart.
+            text.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+                guard let style = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
+                style.paragraphSpacing = Self.paragraphGap
+                text.addAttribute(.paragraphStyle, value: style, range: range)
+            }
             guard let address else { return }
             let range = (text.string as NSString).range(of: address)
             guard range.location != NSNotFound else { return }
@@ -242,7 +255,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
                 text.addAttribute(.font, value: Fonts.ui(.semiBold, size: font.pointSize), range: part)
             }
         }
-        bodyLabel.string = Strings.CloudWaitlist.body + (address.map(Strings.CloudWaitlist.contact) ?? "")
+        bodyLabel.string = Strings.CloudWaitlist.body + "\n" + (address.map(Strings.CloudWaitlist.contact) ?? Strings.CloudWaitlist.hold)
         relayout()
     }
 
@@ -272,7 +285,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         field.text.resignFirstResponder()
         say()
         startPolling()
-        // Not in the action: Pair my computer is the button now, and
+        // Not in the action: Set up Happy is the button now, and
         // doesn't spin while the server answers.
         Task { [weak self] in await self?.askAgain() }
     }
@@ -362,7 +375,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         ]
     }
 
-    /// The room under the status line for the line over Pair my computer
+    /// The room under the status line for the line over the joined action
     /// (`headnote`, placed over the primary), kept in both states so the
     /// primary is where Reserve was: the line, `statusGap` over it, less
     /// the actions' gap it already sits in.
@@ -379,7 +392,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
 
     override func layoutContent() {
         let width = content.bounds.width
-        let frames = CloudColumnLayout.stack(items(width: width), width: width).frames
+        // The room the letter leaves them, spread between them.
+        let frames = CloudColumnLayout.spread(items(width: width), width: width, height: content.bounds.height)
         // The sign-off: picture, who he is, then X and Discord right after.
         let row = frames[0]
         picture.setLayoutFrame(CGRect(x: row.minX, y: row.midY - Self.pictureSide / 2, width: Self.pictureSide, height: Self.pictureSide))

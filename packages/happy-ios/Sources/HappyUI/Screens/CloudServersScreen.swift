@@ -1260,7 +1260,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// The stops never cross, so a short room is clear rather than drawn
     /// under the line.
     private func placeFade() {
-        let actionsTop = actionsTop ?? (raisesHeader ? scroll.bounds.height + 44 : nil)
+        // A letter tucks under the bar unfaded.
+        let actionsTop = actionsTop ?? (raisesHeader && header != .letter ? scroll.bounds.height + 44 : nil)
         guard let actionsTop, scroll.bounds.height > 0 else {
             if scroll.layer.mask != nil { scroll.layer.mask = nil }
             return
