@@ -37,6 +37,9 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// The bots carry a `kind`: a Happy Cloud server's, whose
     /// bots its admin bot makes, so none is made here.
     public var botKinds = false
+    /// The person's pinned tasks as home shows them, the changes made here
+    /// laid over; nil from a server without pins.
+    public var taskPins: TaskPins?
     public init() {}
 }
 
@@ -212,6 +215,12 @@ public actor SyncEngine {
     private var deriving: Task<Void, Never>?
     private var gitInterest: Set<String> = []
     private var gitSnapshots: [String: WorkspaceLineChanges] = [:]
+    /// Tasks this phone sent back to Recent (unpinned, or their group
+    /// deleted), with when: on top until the server's memberships say it.
+    private var returned: [String: Double] = [:]
+    /// Each Recent task's agent and the time the task above it is ordered
+    /// by, as last drawn (`SidebarRows.recentAgents`).
+    private var recentAgents: [String: Double?] = [:]
 
     /// What the newest bootstrap says of the computer itself: its
     /// `health` and `config.node`, nil where it carries none.
@@ -248,11 +257,13 @@ public actor SyncEngine {
             .appendingPathComponent("outbox-files", isDirectory: true)
         media = directory.map { MediaStore(directory: $0.appendingPathComponent("media", isDirectory: true)) }
         let forward = EngineIntentStorage()
+        let pinDelivery = PinDelivery()
         let todoDelivery = TodoDelivery()
         let feedDelivery = FeedDelivery()
         let intents = IntentOutbox(storage: forward, deliver: { intent in
             if intent.kind.isTodo { try await todoDelivery.deliver(intent) }
             else if intent.kind.isFeed { try await feedDelivery.deliver(intent) }
+            else if intent.kind.isPin { try await pinDelivery.deliver(intent) }
             else { try await SyncEngine.deliver(intent, client: client) }
         })
         self.intents = intents
@@ -275,6 +286,7 @@ public actor SyncEngine {
         )
         lookups = FeedLookups(routes: client, keep: keep)
         forward.engine = self
+        pinDelivery.engine = self
         keep.engine = self
         client.featureRefusals.listen { [weak self] feature in Task { await self?.refused(feature) } }
     }
@@ -960,9 +972,12 @@ public actor SyncEngine {
         guard current(generation), read > adopted else { return }
         adopted = read
         covered = max(covered, asOf)
+        let heldPins = self.desktop?.taskPins
         self.desktop = self.desktop.map { AgentUpdate.keepingNewer(desktop, than: $0) } ?? desktop
         appliedNews.removeAll { $0.id <= desktop.cursor }
         for news in appliedNews { _ = HomeEvent.apply(news.event, to: &self.desktop!) }
+        // A change's own answer may be newer than the read: the highest revision stays.
+        if desktop.taskPins != nil { self.desktop?.taskPins = TaskPins.newest(desktop.taskPins, heldPins) }
         agentIndex = nil
         cursor = desktop.cursor
         await feed.bootstrap(unread: desktop.feedUnread, cursor: desktop.cursor, capabilities: FeedCapabilities(health: value["health"] ?? .object([:])))
@@ -1168,8 +1183,13 @@ public actor SyncEngine {
     private func derive(publishing: Bool = true) {
         snapshot.loaded = desktop != nil
         snapshot.features = features
-        if let desktop {
-            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines)))
+        if var desktop {
+            // What the person changed here, over what the server last said.
+            var returned = self.returned
+            desktop.taskPins = overlay.pins(desktop.taskPins, returned: &returned)
+            snapshot.taskPins = desktop.taskPins
+            snapshot.allRows = overlay.apply(SidebarRows.make(desktop, settings: snapshot.settings, users: users, feed: feedRow, plugins: plugins, pipelines: pipelines && features.available(AccountFeatures.pipelines), returned: returned))
+            recentAgents = SidebarRows.recentAgents(desktop, returned: returned)
             agentRows = [:]
             for index in snapshot.allRows.indices {
                 snapshot.allRows[index].lineChanges = snapshot.allRows[index].workspaceId.flatMap { gitSnapshots[$0]?.visible }
@@ -1219,6 +1239,9 @@ public actor SyncEngine {
                 let was = SidebarRows.Drawn(before), now = SidebarRows.Drawn(after)
                 guard was != now else { continue }
                 if was.archived != now.archived { return deriveSoon() }
+                // Recent goes by activity: one that did something after the
+                // task above it moves up.
+                if let above = recentAgents[after.id], let at = above, (after.lastActivityAt ?? 0) > at, before.lastActivityAt != after.lastActivityAt { deriveSoon() }
                 if was.title != now.title { titled = true }
                 moved.append(after)
             }
@@ -1427,7 +1450,78 @@ public actor SyncEngine {
     @discardableResult
     public func reorder(_ move: SidebarReorder.Move) async -> Intent? {
         guard !stopped else { return nil }
+        // A pinned task or a group moves as the person's pins change.
+        switch move.kind {
+        case "pin":
+            guard let groupId = move.groupId else { return nil }
+            return await changePins(.pin(taskId: move.id, groupId: groupId, afterTaskId: move.afterId, newGroup: nil))
+        case "pinGroup":
+            return await changePins(.move(groupId: move.id, afterGroupId: move.afterId))
+        default: break
+        }
         return try? await intents.enqueue(.reorder, target: move.id, value: .object(["kind": .string(move.kind), "afterId": move.afterId.map(JSONValue.string) ?? .null]))
+    }
+
+    // MARK: Pinned tasks
+
+    /// Changes the person's pins (`PinChange`): home shows it at once, and
+    /// the server's answer, the whole state, replaces what was held.
+    @discardableResult
+    public func changePins(_ change: PinChange) async -> Intent? {
+        guard !stopped, desktop?.taskPins != nil else { return nil }
+        let (kind, target, value) = change.intent
+        return try? await intents.enqueue(kind, target: target, value: value)
+    }
+
+    /// The person's pins as home shows them now; nil on a server without them.
+    public func taskPins() -> TaskPins? { snapshot.taskPins }
+
+    /// A group's picture: the bytes (PNG, JPEG, WebP or GIF, at most 8 MB)
+    /// become its icon. Sent at once, not kept: the person waits on it.
+    public func setPinGroupImage(_ groupId: String, data: Data, contentType: String) async throws {
+        let response = try await client.send("PUT", "/v0/task-pin-groups/\(AgentClient.escape(groupId))/image", raw: data,
+                                             headers: ["Content-Type": contentType], category: .file)
+        adoptPins(try Self.pinsAnswer(response.body))
+    }
+
+    /// One pin change to its route; its answer, the whole state, is kept.
+    /// Gone already counts as done; any other 4xx but 408 and 429 is a refusal.
+    func deliverPin(_ intent: Intent) async throws {
+        guard let change = PinChange(intent) else { return }
+        let (method, path, body) = change.request(mutationId: intent.id)
+        do {
+            let response = try await client.send(method, path, json: body)
+            // What it sent back to Recent stays on top until the server's
+            // memberships say so themselves.
+            switch change {
+            case .unpin(let taskId): returned[taskId] = Double(intent.createdAt)
+            case .delete(let groupId):
+                for (offset, task) in (desktop?.taskPins?.group(groupId)?.tasks ?? []).enumerated() {
+                    returned[task.taskId] = Double(intent.createdAt) - Double(offset)
+                }
+            default: break
+            }
+            if let pins = try? Self.pinsAnswer(response.body) { adoptPins(pins) }
+        } catch AgentClientError.status(404, _, _) {
+            // The task or group is gone: nothing left to do.
+        } catch let error as AgentClientError {
+            if let status = error.status, (400..<500).contains(status), status != 408, status != 429 {
+                throw IntentRefusal(Store.describe(error))
+            }
+            throw error
+        }
+    }
+
+    nonisolated static func pinsAnswer(_ body: Data) throws -> TaskPins {
+        struct Answer: Decodable { var taskPins: TaskPins }
+        do { return try JSONDecoder().decode(Answer.self, from: body).taskPins } catch { throw AgentClientError.invalidResponse }
+    }
+
+    /// Pins the server answered with, kept when newer than those held.
+    private func adoptPins(_ pins: TaskPins) {
+        guard desktop != nil, let next = TaskPins.newest(desktop?.taskPins, pins), next != desktop?.taskPins else { return }
+        desktop?.taskPins = next
+        derive()
     }
 
     /// Leaves a task or Surface (`kind`): out of this person's list at once.
@@ -1491,7 +1585,8 @@ public actor SyncEngine {
     private func intentsChanged(_ list: [Intent]) async {
         let ids = Set(list.map(\.id)), slots = Set(list.map(\.slot))
         var taken = false
-        for intent in waiting where !intent.kind.isTodo && !intent.kind.isFeed && !ids.contains(intent.id) && !slots.contains(intent.slot) {
+        // A pin change's answer, the whole state, is kept as it lands: nothing settles.
+        for intent in waiting where !intent.kind.isTodo && !intent.kind.isFeed && !intent.kind.isPin && !ids.contains(intent.id) && !slots.contains(intent.slot) {
             if refusedIds.remove(intent.id) != nil { continue }
             settling.append((intent, reads))
             taken = true
@@ -1575,7 +1670,7 @@ public actor SyncEngine {
                 _ = try await client.answerQuestion(agentId, questionId: intent.target, answers: answers, mutationId: intent.id)
             case .unarchive, .delete:
                 throw IntentRefusal("")
-            case .todoCreate, .todoText, .todoStatus, .todoMove, .feedSeen, .feedReadAll:
+            case .todoCreate, .todoText, .todoStatus, .todoMove, .feedSeen, .feedReadAll, .pin, .unpin, .pinGroupEdit, .pinGroupMove, .pinGroupDelete:
                 // `TodoLibrary.deliver` and `FeedLibrary.deliver` send these.
                 throw IntentRefusal("")
             }
@@ -1722,6 +1817,16 @@ public actor SyncEngine {
 
 /// The engine's database as the intent outbox's storage: the outbox is
 /// made with the engine, before its database opens off the main thread.
+/// Pin changes to the engine, which keeps each answer.
+final class PinDelivery: @unchecked Sendable {
+    weak var engine: SyncEngine?
+
+    func deliver(_ intent: Intent) async throws {
+        guard let engine else { throw CancellationError() }
+        try await engine.deliverPin(intent)
+    }
+}
+
 final class EngineIntentStorage: IntentStorage, @unchecked Sendable {
     /// Set once, as the engine finishes its init.
     weak var engine: SyncEngine?

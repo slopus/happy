@@ -117,6 +117,8 @@ enum Glyphs {
         if name == "cloud-outline", let cloud = UIImage(systemName: "cloud", withConfiguration: UIImage.SymbolConfiguration(pointSize: size * 0.75)) {
             return cloud.withRenderingMode(.alwaysTemplate)
         }
+        // A pin group's, by the name the server keeps.
+        if name.hasPrefix(SidebarRows.pinGlyphPrefix) { return PinGlyphs.image(String(name.dropFirst(SidebarRows.pinGlyphPrefix.count)), size: size) }
         let icon = icon(name)
         // Centred on its square, not on the pencil sticking out of it.
         if icon == .ionicons("create-outline") { return .composeIcon(size: size) }

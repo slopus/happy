@@ -153,6 +153,8 @@ final class HomeViewController: UIViewController {
         sidebar.onOpenPreview = { [weak self] row in self?.open(row, animated: false) }
         sidebar.onReorder = { [weak self] move in self?.reorder(move) }
         sidebar.onArchive = { [weak self] row in self?.archive(row) }
+        sidebar.menu = { [weak self] row in self?.pinMenu(for: row) }
+        sidebar.onFold = { [weak self] row in self?.fold(row) }
         sidebar.onWillBeginDragging = { [weak self] in self?.listWillBeginDragging() }
         sidebar.onScroll = { [weak self] in self?.listDidScroll() }
         sidebar.onMove = { [weak self] in self?.onListScroll?() }
@@ -280,6 +282,12 @@ final class HomeViewController: UIViewController {
         sidebar.notice = notice
         view.setNeedsLayout()
     }
+
+    /// The engine pins go through, while home shows a server with pins.
+    var pinsEngine: SyncEngine? { agentHome.taskPins != nil ? session?.engine : nil }
+
+    /// The person's pins as home shows them now.
+    var taskPins: TaskPins? { agentHome.taskPins }
 
     // MARK: Moving and archiving
 
