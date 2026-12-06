@@ -928,8 +928,11 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // Every step's ⋯ with Get help, as the welcome's; a step with its own replaces it.
-        navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-step-more")
+        // Every step's ⋯ with Get help, as the welcome's, where the step has
+        // nothing there already (onboarding's Exit); a step with its own replaces it.
+        if navigationItem.rightBarButtonItem == nil {
+            navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-step-more")
+        }
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.alwaysBounceVertical = true
         scroll.keyboardDismissMode = .interactive
