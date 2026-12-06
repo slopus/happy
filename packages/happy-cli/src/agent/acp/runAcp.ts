@@ -587,7 +587,7 @@ export async function runAcp(opts: {
   // On reconnect, un-archive the session and don't replay its old messages.
   if (reconnect) {
     session.suppressNextArchiveSignal();
-    session.skipExistingMessages();
+    await session.skipExistingMessages();
     session.updateMetadata((meta) => ({
       ...meta,
       lifecycleState: 'running',

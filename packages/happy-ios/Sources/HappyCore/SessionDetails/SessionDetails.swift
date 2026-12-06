@@ -218,7 +218,8 @@ public enum SessionDetails {
         if session.isRig || metadata?["capabilities"]?["resume"]?.boolValue == false { return .hidden }
         if SessionState(session) != .disconnected { return .hidden }
         guard truthy(metadata?["machineId"]) != nil else { return .missingMachine }
-        guard truthy(metadata?["claudeSessionId"]) != nil || truthy(metadata?["codexThreadId"]) != nil else {
+        guard truthy(metadata?["claudeSessionId"]) != nil || truthy(metadata?["codexThreadId"]) != nil
+            || truthy(metadata?["acpSessionId"]) != nil else {
             return .missingBackendId
         }
         guard let machine else { return .sameMachineOnly }
