@@ -90,6 +90,8 @@ class ResumeProbeTest {
     private suspend fun live(session: AgentSession, agent: FakeAgent) {
         agent.frames.send(Wire.hello("c0"))
         eventually({ session.status.value }) { it == AgentLinkStatus.Connected }
+        // Its snapshot read too: only then does a stream opened again resume from the cursor.
+        eventually({ session.phase.value }) { it == SyncPhase.Verified }
     }
 
     /** The app goes behind, as AppGraph.setForeground tells it. */
