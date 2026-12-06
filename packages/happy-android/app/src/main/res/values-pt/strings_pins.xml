@@ -25,4 +25,6 @@
     <string name="pins_group_actions">Ações do grupo</string>
     <string name="pins_collapsed">Recolhido</string>
     <string name="pins_expanded">Expandido</string>
+    <string name="pins_draft">Rascunho</string>
+    <string name="pins_discard_draft">Descartar rascunho</string>
 </resources>

@@ -59,7 +59,11 @@ enum class WorkKind { Task, Bot }
  */
 data class WorkChoice(val kind: WorkKind = WorkKind.Task, val name: String = "")
 
-/** New work left before its first message, as it was left: compose again opens it. */
+/**
+ * New work left before its first message, as it was left: compose again
+ * opens it. Where the server keeps draft tasks it is only a draft not made
+ * yet (offline): once made, the draft task in Recent is the one kept.
+ */
 data class UnsentWork(val task: NewTask, val choice: WorkChoice, val draft: String)
 
 /**
@@ -91,12 +95,15 @@ open class ConversationApi(
      * A new chat: a task (`{task, membership}`) or a bot (`{bot}`), its folder
      * and its one agent, made together under [task]'s ids, as desktop's
      * `createTask` and `createBot` make them. A blank name is left out rather
-     * than sent, which the computer would refuse.
+     * than sent, which the computer would refuse. A [draft] task is made
+     * private and its agent unstarted (happy-cluster's `draft: true`): it is
+     * the person's alone until its first message publishes it.
      */
-    open suspend fun createWork(task: NewTask, choice: WorkChoice = WorkChoice()): JsonObject {
+    open suspend fun createWork(task: NewTask, choice: WorkChoice = WorkChoice(), draft: Boolean = false): JsonObject {
         val owner = if (choice.kind == WorkKind.Bot) "bot" else "task"
         val body = buildJsonObject {
             put("id", task.taskId)
+            if (draft && owner == "task") put("draft", true)
             // Happy Cloud has no workspaces: the bot or task is keyed by its own id.
             if (!cloud) put("workspaceId", task.workspaceId)
             put("agentId", task.agentId)

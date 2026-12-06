@@ -25,4 +25,6 @@
     <string name="pins_group_actions">Azioni del gruppo</string>
     <string name="pins_collapsed">Compresso</string>
     <string name="pins_expanded">Espanso</string>
+    <string name="pins_draft">Bozza</string>
+    <string name="pins_discard_draft">Elimina bozza</string>
 </resources>

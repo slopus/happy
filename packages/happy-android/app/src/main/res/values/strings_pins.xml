@@ -30,4 +30,6 @@
     <string name="pins_group_actions">Group actions</string>
     <string name="pins_collapsed">Collapsed</string>
     <string name="pins_expanded">Expanded</string>
+    <string name="pins_draft">Draft</string>
+    <string name="pins_discard_draft">Discard draft</string>
 </resources>

@@ -99,6 +99,8 @@ sealed interface AgentFeedRow {
         val taskId: String? = null,
         /** The pin group it is in; null in Recent. */
         val pinGroupId: String? = null,
+        /** A draft task (`draft: true`): the person's alone, its agent unstarted, until its first message. */
+        val draft: Boolean = false,
     ) : AgentFeedRow {
         override val key get() = "agent-$agentId"
 
@@ -234,7 +236,7 @@ data class AgentFeed(
             fun agentRows(
                 agentId: String, title: String?, kind: ConversationKind, depth: Int,
                 picture: String? = null, thumbhash: String? = null, parentId: String? = null, nesting: Int = 0,
-                seed: String? = null, happy: Boolean = false, taskId: String? = null, pinGroupId: String? = null,
+                seed: String? = null, happy: Boolean = false, taskId: String? = null, pinGroupId: String? = null, draft: Boolean = false,
                 /** A bot muted on the desktop: listed, its subtasks too, without activity or unread (iOS SidebarRows' `muted`). */
                 muted: Boolean = false,
             ): Boolean {
@@ -262,6 +264,7 @@ data class AgentFeed(
                     lineChanges = wire.workspaceId?.let(git::get)?.takeIf { it.visible },
                     taskId = taskId,
                     pinGroupId = pinGroupId,
+                    draft = draft,
                 )
                 var delegating = false
                 if (nesting < 2) {
@@ -347,6 +350,7 @@ data class AgentFeed(
                     agentId, id?.let(intents.titles::get) ?: task.string("name"), ConversationKind.Task, 0,
                     picture = author?.takeIf { photo != null }?.let(TeamUser::photoPath), thumbhash = photo, seed = author ?: id ?: agentId,
                     taskId = id, pinGroupId = pinGroupId,
+                    draft = (task["draft"] as? JsonPrimitive)?.content == "true",
                 )
             }
             // Each group a card under its title, which stays while collapsed and the card has nothing else.
