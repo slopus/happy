@@ -56,7 +56,7 @@ Measured in the simulator, light mode, on an iPhone 17 Pro and an iPhone SE (3rd
 
 ## Fix order
 
-1. Fade scrolled content under the bar on every step: `placeFade` for `.centered` too (fixes 4). Small.
+1. Scrolled content tucks under the bar on every step, as chat detail's messages do under its glass bar; never fade or mask the text (Kirill, 2026-12-06; fixes 4). Small.
 2. A Form header mode in `CloudStageLayout`: a fixed form top line and the actions directly under the content. The keyboard lifts the block only as far as needed (fixes 1–3, and 9 together with art giving way). Medium.
 3. One bottom-line constant shared by `StartLayout`, `InstallDesktopLayout`, `MigrationScreenLayout` and `CloudStageLayout` (fixes 6). Small.
 4. Install desktop keeps the first screen's hero line, and extra words scroll (fixes 7). Small to medium.

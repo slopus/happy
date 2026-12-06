@@ -340,7 +340,7 @@ internal fun CloudFrame(
     columnMaxWidth: Dp = CloudSpec.columnMaxWidth,
     /** The lines [body] keeps room for, so a shorter one moves nothing: two, as desktop's. */
     bodyMinLines: Int = 2,
-    /** The title's and body's alignment: centred, or [TextAlign.Start] for words read as prose (the waitlist's letter). */
+    /** The body's alignment: centred, or [TextAlign.Start] for words read as prose (the waitlist's letter). The title is always centred, as every step's. */
     textAlign: TextAlign = TextAlign.Center,
     /**
      * The secondary a surface pill, and its room kept without one: a
@@ -453,7 +453,7 @@ internal fun CloudFrame(
                 title,
                 style = cappedScale(StartGallerySpec.title.copy(lineBreak = LineBreak.Heading), OnboardingContentSpec.TITLE_MAX_SCALE),
                 color = text,
-                textAlign = textAlign,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().semantics { heading() }.testTag(CloudTags.TITLE),
             )
             val shownBody = richBody ?: body?.let(::AnnotatedString)

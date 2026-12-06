@@ -78,8 +78,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         super.viewDidLoad()
         view.accessibilityIdentifier = "cloud-waitlist"
         navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-waitlist-more")
-        // A note from him, read as prose: left-aligned.
-        titleLabel.alignment = .natural
+        // The title centred, as every step's; his note under it read as
+        // prose, left-aligned (desktop's).
         bodyLabel.alignment = .natural
         scroll.addSubview(ticket)
         picture.contentMode = .scaleAspectFill

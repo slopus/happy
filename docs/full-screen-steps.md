@@ -19,7 +19,7 @@ Every full-screen step is one of these. A new screen picks a template; it doesn'
 | **List** | Your servers, Connect your AI, Plugins | Compact header at the top; the list scrolls alone; the button stack pinned on the bottom line |
 | **Status** | Connecting, waitlisted or banned, invite errors, the notifications ask, done | Art, title and body centred on the status line; the button stack on the bottom line |
 
-**Letter** is a variant of Form, not a template: left-aligned prose with a sign-off row, for a step where a person speaks (the waitlist's note from Kirill).
+**Letter** is a variant of Form, not a template: a centred title over left-aligned prose with a sign-off row, for a step where a person speaks (the waitlist's note from Kirill).
 
 ## 2. Anchor lines, not centring
 
@@ -55,8 +55,8 @@ One table, read by every template on every platform. Change it here first, then 
 1. The primary button sits directly under the field, or under its status line. It isn't pinned to the keyboard or to the bottom of the screen, so the gap never depends on the keyboard or on how many actions the step has.
 2. Focus a field on arrival only when it's the step's one task (email, code). Don't focus it where people should read first (waitlist).
 3. When the keyboard comes up, the form block moves **once**, on the keyboard's own duration and curve, until the field, its status line and the primary sit above the keyboard. Nothing else moves. Reserve room for the QuickType/AutoFill bar up front, so it appearing doesn't cause a second move.
-4. When the block doesn't fit above the keyboard, the art gives way first: it fades out and gives up its room. Art that must stay (the waitlist's ticket) scrolls up with the words and fades under the bar.
-5. Anything that scrolls fades out under the top bar and over pinned buttons, on every template. Text and art never run under the status bar, the Dynamic Island, back or ⋯.
+4. When the block doesn't fit above the keyboard, the art gives way first: it fades out and gives up its room. Art that must stay (the waitlist's ticket) scrolls up with the words and tucks under the bar.
+5. Anything that scrolls tucks under the top bar's glass, as chat detail's messages do: the bar's own material covers it. Never fade or mask the text itself (Kirill, 2026-12-06).
 6. The return key runs the primary action when it's enabled.
 7. Dragging the keyboard down follows the finger, and on release the block settles back where it rests.
 
@@ -81,7 +81,7 @@ One table, read by every template on every platform. Change it here first, then 
 
 ## 8. Text
 
-- Title and body use the slide styles (`startSlideTitle`, `startSlideBody` on iOS), centred, except in the Letter variant.
+- Title and body use the slide styles (`startSlideTitle`, `startSlideBody` on iOS), centred; in the Letter variant only the body is left-aligned, the title stays centred.
 - Server names: the display title in prose ("Acme"); the `@handle` in fields and status lines.
 
 ## 9. Art
@@ -100,8 +100,8 @@ One table, read by every template on every platform. Change it here first, then 
 2. **Bottom-anchoring a Form's primary.** The gap to the field then depends on the keyboard and on how many actions there are; the email step had ~135 pt where the code step had ~37 pt.
 3. **Adjacent steps with different numbers of actions in a bottom-anchored stack.** The primary moves.
 4. **Status lines without kept room.** The first "Checking…" pushes the button down.
-5. **Scrolling without a top fade.** Text slides under the status bar or the Dynamic Island.
-6. **Art that neither gives way nor fades** with the keyboard up on a small phone (iPhone SE, 667 pt).
+5. **Scrolling into a bare status bar.** Text shows through the status bar or the Dynamic Island with no bar material over it (chat detail's is the reference). Fading the text is not the fix.
+6. **Art that never gives way** with the keyboard up on a small phone (iPhone SE, 667 pt).
 7. **Per-screen layout flags** whose combinations nobody has seen together. Prefer a template.
 8. **Rebuilding a shared control inside one screen** (⋯, pill, field) instead of using the shared one.
 9. **Checking one phone.** Most of these break on the smallest phone or with large text.
@@ -113,7 +113,7 @@ Attach to any change that touches a full-screen step:
 
 - [ ] The step uses one of the four templates (or the Letter variant), with no new layout flag.
 - [ ] Screenshots of the step and its neighbours, with the keyboard down and up, on the largest current phone and on the smallest supported one (iPhone SE / a 360 dp Android phone), light and dark. Adjacent steps line up: back, ⋯, title top, primary.
-- [ ] With large text, nothing is clipped. What doesn't fit scrolls, and fades under the bar.
+- [ ] With large text, nothing is clipped. What doesn't fit scrolls, and tucks under the bar as in chat detail.
 - [ ] With the keyboard up, the field, its status line and the primary are visible together, and it took one animation to get there.
 - [ ] The pill follows the width rule; the field is the shared component; ⋯ / Back are the shared glass controls.
 - [ ] The same step on the other platforms says the same words in the same places, or the difference is written down.
