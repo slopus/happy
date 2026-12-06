@@ -143,6 +143,9 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A count at the row's end, as iOS's lists show one (the Feed's unread
     /// entries); nil for none.
     public var count: Int?
+    /// A subtask's row, under its task or bot: its unread stands out only
+    /// where the person asked for it (`HomeSnapshot.quietingSubtasks`).
+    public var isSubtask = false
     /// A line under the title: what a search found in the content.
     public var detail: String?
     /// The pin group a task's row stands in, or a group's heading heads;
@@ -335,6 +338,7 @@ public enum Rows {
                 collapsed: children.isEmpty ? nil : !node.expanded,
                 agentId: agent.id, workspaceId: agent.workspaceId
             )
+            row.isSubtask = true
             row.activityTime = agent.activityAt.map(minute)
             // A subtask's own subtasks show and hide under it as a row's do.
             row.sessions = sessionTree(agent.subtasks ?? [])

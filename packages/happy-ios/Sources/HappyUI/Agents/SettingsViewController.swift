@@ -750,6 +750,10 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             [Row(SettingsIndex.groupToolCalls, accessory: .toggle, isOn: context.account.localSettings.groupsToolCalls, toggled: { [weak self] on in
                 self?.context.account.localSettings.groupsToolCalls = on
             })].withFooter(Strings.ToolSections.description),
+            // This phone's: home lays it on as it comes back.
+            [Row(SettingsIndex.highlightSubtasks, accessory: .toggle, isOn: context.account.localSettings.highlightsSubtasks, toggled: { [weak self] on in
+                self?.context.account.localSettings.highlightsSubtasks = on
+            })].withFooter(Strings.SubtaskHighlight.description),
         ]
     }
 

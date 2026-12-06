@@ -41,6 +41,18 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// laid over; nil from a server without pins.
     public var taskPins: TaskPins?
     public init() {}
+
+    /// What home shows unless the person highlights subtasks: a subtask's
+    /// row read, so only a task's or a bot's own unread stands out.
+    public func quietingSubtasks(_ quiet: Bool) -> HomeSnapshot {
+        guard quiet else { return self }
+        var snapshot = self
+        func quieted(_ rows: [Row]) -> [Row] { rows.map { row in var row = row; if row.isSubtask { row.unread = false }; return row } }
+        snapshot.rows = quieted(rows)
+        snapshot.allRows = quieted(allRows)
+        snapshot.sessions = quieted(sessions)
+        return snapshot
+    }
 }
 
 /// One direct account, one tailcat client, one durable checkpoint and one

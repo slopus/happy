@@ -25,6 +25,11 @@ final class HomeViewController: UIViewController {
     private var accountsObservation: AccountsObservation?
     private var snapshot = Snapshot()
     private var agentHome = HomeSnapshot()
+    /// The computer's last snapshot as it came, before this phone's
+    /// subtask highlighting (`LocalSettings.highlightsSubtasks`) is laid on.
+    private var connectionHome = HomeSnapshot()
+    /// Whether `agentHome` has subtasks quieted.
+    private var agentHomeQuiets = true
     private var connectionWatch: Task<Void, Never>?
     private var headerWatch: Watch?
     private var accessWatch: Watch?
@@ -171,6 +176,8 @@ final class HomeViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         attach()
+        // Back from Settings, where subtask highlighting may have changed.
+        if let session, session.localSettings.highlightsSubtasks == agentHomeQuiets { applyConnection(connectionHome) }
         if let store = session?.store { Task { await store.attentionVisibleUpdate(true) } }
     }
 
@@ -226,6 +233,7 @@ final class HomeViewController: UIViewController {
         sidebar.opensAt = keptPlace()
         snapshot = Snapshot()
         agentHome = HomeSnapshot()
+        connectionHome = HomeSnapshot()
         if let session {
             accessWatch = session.watchAccess { [weak self] in self?.showResults() }
             connectionWatch = Task { [weak self, engine = session.engine] in
@@ -237,7 +245,7 @@ final class HomeViewController: UIViewController {
             headerWatch = session.watchHeader { [weak self] state in
                 guard let self, waitingForNetwork != (state == .waitingForNetwork) else { return }
                 waitingForNetwork = state == .waitingForNetwork
-                applyConnection(agentHome)
+                applyConnection(connectionHome)
             }
             // New work opens on the computer's models: read ahead of compose.
             session.models.load()
@@ -249,7 +257,9 @@ final class HomeViewController: UIViewController {
     /// which comes and goes as a row does (`SidebarList.notice`): the rows'
     /// inset stays, and rows on screen move only at the list's top.
     func applyConnection(_ home: HomeSnapshot) {
-        agentHome = home
+        connectionHome = home
+        agentHomeQuiets = session?.localSettings.highlightsSubtasks != true
+        agentHome = home.quietingSubtasks(agentHomeQuiets)
         let previous = snapshot.rows
         snapshot = Snapshot()
         snapshot.availability = agentHome.loaded ? .available : .loading

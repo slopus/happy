@@ -47,7 +47,8 @@ final class SessionsViewController: UIViewController {
         watching = Task { [weak self, engine = session.engine] in
             for await home in await engine.snapshots() {
                 guard !Task.isCancelled, let self else { return }
-                if home.sessions != list.rows { list.apply(home.sessions) }
+                let sessions = home.quietingSubtasks(!session.localSettings.highlightsSubtasks).sessions
+                if sessions != list.rows { list.apply(sessions) }
             }
         }
     }
