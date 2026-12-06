@@ -900,8 +900,14 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// where it would otherwise go (the waitlist's ticket).
     var keepsArt = false
     /// A centred line under the actions, the last thing on the step (the
-    /// waitlist's who-will-write). Set before the view loads.
+    /// waitlist's who-will-write). Set before the view loads. Hidden, its
+    /// room is kept (`keepsActionRoom`), so the primary stays put.
     var footnote: StyledLabel?
+    /// A centred line right over the primary (the waitlist's over Pair my
+    /// computer), outside the actions' stack so it moves nothing
+    /// (`CloudStageLayout.headnote`): the step's content keeps room for it.
+    /// Set before the view loads.
+    var headnote: StyledLabel?
 
     init(context: AppContext, scene: StateScene?, title: String, body: String, primary: String, secondary: String? = nil, secondaryDisplay: RoundButtonDisplay = .inverted,
          tertiary: String? = nil) {
@@ -959,7 +965,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         // A list scrolls alone, under its art, title and line (`pinsActions`).
         for subview in [art, titleLabel, bodyLabel].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
         scroll.addSubview(content)
-        for subview in [primary, secondary, tertiary, footnote].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
+        for subview in [headnote, primary, secondary, tertiary, footnote].compactMap({ $0 }) { (pinsActions ? view : scroll).addSubview(subview) }
         // A drag begun on a row's button scrolls the list, as a table's does.
         (scroll as? CloudStageScroll)?.scrollsFromControls = pinsActions
         // The guide, read only while a finger drags the keyboard; a
@@ -1175,7 +1181,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         if let tertiary, !tertiary.isHidden || keepsActionRoom {
             actions.append(.init(height: tertiary.layout(width: column).size.height, gap: CloudStageLayout.Metrics.textActionGap))
         }
-        let footnoteShown = footnote.map { !$0.isHidden && !$0.string.isEmpty } ?? false
+        let footnoteShown = footnote.map { (!$0.isHidden || keepsActionRoom) && !$0.string.isEmpty } ?? false
         if let footnote, footnoteShown {
             actions.append(.init(height: footnote.measurable.height(fitting: column), gap: CloudStageLayout.Metrics.actionGap))
         }
@@ -1223,6 +1229,9 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         if primaryPlaced, let frame = frames.popFirst() {
             primary.setLayoutFrame(Self.pill(frame, primary))
             primaryReplacement?.setLayoutFrame(frame)
+            if let headnote, !headnote.isHidden {
+                headnote.setLayoutFrame(CloudStageLayout.headnote(over: frame, height: headnote.measurable.height(fitting: frame.width)))
+            }
         }
         if let secondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(Self.pill(frame, secondary)) }
         if let tertiary, !tertiary.isHidden || keepsActionRoom, let frame = frames.popFirst() { tertiary.setLayoutFrame(frame) }

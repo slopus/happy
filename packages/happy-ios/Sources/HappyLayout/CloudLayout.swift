@@ -214,6 +214,14 @@ public struct CloudStageLayout: Equatable, Sendable {
         min(Metrics.columnMaxWidth, max(0, size.width - safeArea.horizontal - Metrics.sidePadding * 2))
     }
 
+    /// A line right over the primary (the waitlist's over Pair my
+    /// computer), `height` tall, `actionGap` over it: outside the actions'
+    /// stack, so showing it moves nothing. The step keeps the room for it
+    /// over its actions.
+    public static func headnote(over primary: CGRect, height: CGFloat) -> CGRect {
+        CGRect(x: primary.minX, y: primary.minY - Metrics.actionGap - height, width: primary.width, height: height)
+    }
+
     /// Keep the form still for an accessory-height change; a new keyboard
     /// or a larger change (e.g. orientation) establishes a new anchor.
     public static func keyboardAnchor(current: CGFloat?, reported: CGFloat?) -> CGFloat? {
