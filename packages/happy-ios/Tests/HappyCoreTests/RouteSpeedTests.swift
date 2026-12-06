@@ -81,6 +81,25 @@ final class RouteSpeedTests: XCTestCase {
         let slow = catalog.select(providerId: "codex-slow", modelId: "openai/sol", effort: fast.effort, from: fast)
         XCTAssertNil(slow.serviceTier)
         XCTAssertEqual(slow.effort, "high")
+        // A route whose menu is Standard alone drops Fast even where its
+        // tiers, inherited from the model, still list it: what the list
+        // says is what is sent.
+        let inherited = """
+        {"config": {
+            "defaults": {"providerId": "fast", "modelId": "openai/sol"},
+            "models": {"openai/sol": {"name": "GPT Sol", "efforts": ["high"], "defaultEffort": "high", "serviceTiers": ["priority"],
+                "serviceTierOptions": [{"id": null, "label": "Regular"}, {"id": "priority", "label": "Fast"}]}},
+            "providers": {
+                "fast": {"name": "Fast", "type": "codex", "enabled": true, "models": [{"id": "openai/sol", "enabled": true}]},
+                "plain": {"name": "Plain", "type": "codex", "enabled": true, "models": [{"id": "openai/sol", "enabled": true, "serviceTierOptions": [{"id": null, "label": "Regular"}]}]}
+            }
+        }}
+        """
+        let mixed = ModelCatalog(response: Data(inherited.utf8))!
+        let onFast = mode("fast", "openai/sol", tier: "priority")
+        XCTAssertEqual(ModelMenus(catalog: mixed, selection: onFast).routes.map(\.speeds), [["Standard", "Fast"], ["Standard"]])
+        XCTAssertNil(mixed.select(providerId: "plain", modelId: "openai/sol", effort: "high", from: onFast).serviceTier)
+        XCTAssertNil(mixed.reconcileSpeed(mode("plain", "openai/sol", tier: "priority")).serviceTier)
     }
 
     func testRufloIsOffUnlessTheComputerSaysOtherwise() {
@@ -117,5 +136,9 @@ final class RouteSpeedTests: XCTestCase {
         let odd = RufloSettings([RufloSettings.key: .object(["enabled": .string("yes"), "maxAgents": .number(2.5)])])
         XCTAssertFalse(odd.enabled)
         XCTAssertEqual(odd.maxAgents, 4)
+        // Past the phone's choices it is kept; past reason, however large, it is the default.
+        XCTAssertEqual(RufloSettings([RufloSettings.key: .object(["maxAgents": .number(12)])]).maxAgents, 12)
+        XCTAssertEqual(RufloSettings([RufloSettings.key: .object(["maxAgents": .number(1e300)])]).maxAgents, 4)
+        XCTAssertEqual(RufloSettings([RufloSettings.key: .object(["maxAgents": .number(-3)])]).maxAgents, 4)
     }
 }

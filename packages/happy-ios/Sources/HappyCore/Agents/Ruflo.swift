@@ -45,7 +45,10 @@ public struct RufloSettings: Equatable, Sendable {
         self.init()
         guard let object = settings[Self.key]?.objectValue else { return }
         if case .bool(let on)? = object["enabled"] { enabled = on }
-        if let agents = object["maxAgents"]?.numberValue, agents >= 1, agents.rounded() == agents { maxAgents = Int(agents) }
+        // A whole number in reason, kept as written even past the phone's
+        // choices so a write here never changes it; else the default, so
+        // none from elsewhere traps.
+        if let agents = object["maxAgents"]?.numberValue, (1...1000).contains(agents), agents.rounded() == agents { maxAgents = Int(agents) }
         if let limit = object["usageLimit"]?.stringValue { usageLimit = limit }
         if let list = object["projects"]?.arrayValue { projects = list.compactMap(\.stringValue) }
         if let mode = object["onDisable"]?.stringValue { onDisable = mode }
