@@ -431,6 +431,18 @@ final class CloudLayoutTests: XCTestCase {
                                        actions: [.init(height: 50)]).artShown)
     }
 
+    /// A finger dragging the keyboard down from over the profile: the
+    /// picture stays gone as it was where the keyboard rested, though the
+    /// room it leaves would keep it, and Continue rides the keyboard.
+    func testTheArtIsHeldWhileAFingerDragsTheKeyboard() {
+        let layout = CloudStageLayout(size: phone, safeArea: barred, keyboardTop: 700, art: CloudProfileLayout.Metrics.avatar, caption: caption,
+                                      title: .fixed(width: 300, height: 34), body: .fixed(width: 300, height: 48), content: profileContent,
+                                      artHeld: false, actions: [.init(height: 50)])
+        XCTAssertFalse(layout.artShown)
+        XCTAssertEqual(layout.actions[0].maxY, 700 - 16)
+        XCTAssertEqual(layout.art.maxY, layout.title.minY - 24 - 136 + 96)
+    }
+
     /// A tablet: the same column, 440 wide, in the middle.
     func testAProfileOnATablet() {
         let layout = CloudStageLayout(size: CGSize(width: 1024, height: 1366), safeArea: LayoutInsets(top: 74, left: 0, bottom: 20, right: 0),

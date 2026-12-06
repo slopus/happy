@@ -794,10 +794,14 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
 ///   so a long one never pushes them out of sight;
 /// - the keyboard is followed as the chat's composer follows it: from its
 ///   will-change notification, on its own duration and curve, in one
-///   animation (`keyboardWillChange`); while a finger drags it down
-///   (interactive dismissal) from the layout guide, frame by frame. A step
-///   coming in reads where the keyboard already is (`viewIsAppearing`), so
-///   a push with the keyboard up moves nothing.
+///   animation (`keyboardWillChange`). A finger drags it down as the
+///   chat's (`CloudStageKeyboard`): the step follows it frame by frame,
+///   from where it rests (`keyboardDrop`), so catching it moves nothing,
+///   and goes with its release. Where UltraView can't drive the keyboard,
+///   the system's interactive dismissal moves it and the step follows the
+///   layout guide the same way. A step coming in reads where the keyboard
+///   already is (`viewIsAppearing`), so a push with the keyboard up moves
+///   nothing.
 class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, CloudTyping, KeyboardPushed, UIScrollViewDelegate {
     let context: AppContext
     /// The flow it was made in (`CloudScreens.flow`).
@@ -831,8 +835,17 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// A typing step keeps the same form geometry as QuickType/AutoFill
     /// comes and goes. Insets still follow the actual keyboard frame.
     private var keyboardAnchor: CGFloat?
-    /// A finger is dragging the keyboard down: the layout follows the guide.
+    /// A finger is dragging the keyboard down in the system's interactive
+    /// dismissal: the layout follows the guide.
     private var followsGuide = false
+    /// Puts the keyboard away under a finger, as the chat's.
+    private lazy var keyboard = CloudStageKeyboard(view: view, scroll: scroll) { [weak self] change in self?.keyboardDriven(change) }
+    /// Where a finger has the keyboard (`keyboard`) while it drags it; nil
+    /// otherwise.
+    private var draggedTop: CGFloat?
+    /// Whether the art showed where the keyboard last rested: held while a
+    /// finger drags it, so it never comes or goes under the finger.
+    private var restingArtShown: Bool?
     /// The keyboard's resting geometry the screen last scrolled for.
     private var scrolledForKeyboard: CGFloat?
     /// Pushed while the keyboard comes (`KeyboardPush`): laid out with it
@@ -939,6 +952,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         }
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.alwaysBounceVertical = true
+        // Its keyboard mode is the step's keyboard's (`CloudStageKeyboard`).
         scroll.keyboardDismissMode = .interactive
         scroll.delegate = self
         view.addSubview(scroll)
@@ -979,6 +993,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         super.viewIsAppearing(animated)
         turnsUprightOnPhone()
         followsGuide = false
+        draggedTop = nil
+        keyboard.activate()
         view.layoutIfNeeded()
         keyboardTop = startsDown ? nil : guideTop
         keyboardAnchor = keyboardTop
@@ -999,6 +1015,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         super.viewDidAppear(animated)
         // Back after an edge swipe let go of halfway, too.
         showing = true
+        keyboard.activate()
         if let stack = navigationController?.viewControllers, let index = stack.firstIndex(of: self) { under = index > 0 ? stack[index - 1] : nil }
         if let field = typingField, !field.isFirstResponder { field.becomeFirstResponder() }
     }
@@ -1014,6 +1031,9 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         showing = false
+        // A finger or a release holding the keyboard lets it go at once,
+        // the step staying as it is.
+        if keyboard.isDriving { keyboard.dismissImmediately() }
         // Back leaves the screen under this one on top; a step replacing
         // this one, or the coordinator's new home, doesn't.
         guard signsOutOnBack, isMovingFromParent, let under, navigationController?.topViewController === under else { return }
@@ -1025,6 +1045,13 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         } else {
             CloudScreens.account = nil
         }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        // Covered or gone: the keyboard isn't this step's to follow.
+        keyboard.deactivate()
+        draggedTop = nil
     }
 
     // MARK: The keyboard
@@ -1041,6 +1068,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// The step goes with the keyboard: to where it ends, in its time, on
     /// its curve, in one animation.
     @objc private func keyboardWillChange(_ note: Notification) {
+        // A finger's release or return already carries the step.
+        if isViewLoaded, keyboard.handle(note) { return }
         guard isViewLoaded, showing, let window = view.window,
               let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
         let local = view.convert(end, from: window.screen.coordinateSpace)
@@ -1063,10 +1092,45 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         }
     }
 
-    /// A finger on the step while the keyboard is up may drag it down: the
-    /// step follows the guide until the keyboard says where it went.
+    /// A finger has the keyboard (`keyboard`): the step follows it at
+    /// once. Let go of, it goes down or back up, and the step with it, in
+    /// its time and on its curve.
+    private func keyboardDriven(_ change: CloudStageKeyboard.Change) {
+        guard isViewLoaded, showing, view.window != nil else { return }
+        followsGuide = false
+        if change.dragging {
+            draggedTop = change.top
+            UIView.performWithoutAnimation {
+                view.setNeedsLayout()
+                view.layoutIfNeeded()
+            }
+            return
+        }
+        draggedTop = nil
+        let top: CGFloat? = change.top >= view.bounds.maxY - view.safeAreaInsets.bottom - 0.5 ? nil : change.top
+        keyboardTop = top
+        keyboardAnchor = CloudStageLayout.keyboardAnchor(current: keyboardAnchor, reported: top)
+        guard let motion = change.motion else { return view.setNeedsLayout() }
+        motion.addAnimations {
+            self.view.setNeedsLayout()
+            self.view.layoutIfNeeded()
+        }
+        motion.startAnimation()
+    }
+
+    /// How far under where it rests a finger has the keyboard: the step
+    /// moves down from its resting place by as much, so catching the
+    /// keyboard moves nothing, whatever room it keeps over it.
+    private var keyboardDrop: CGFloat? {
+        guard let keyboardTop, let top = draggedTop ?? (followsGuide ? guideTop ?? view.bounds.maxY : nil) else { return nil }
+        return max(0, top - keyboardTop)
+    }
+
+    /// A finger on the step while the keyboard is up may drag it down in
+    /// the system's interactive dismissal: the step follows the guide until
+    /// the keyboard says where it went.
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-        if keyboardTop != nil { followsGuide = true }
+        if keyboardTop != nil, scroll.keyboardDismissMode == .interactive { followsGuide = true }
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -1115,10 +1179,11 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         if let footnote, footnoteShown {
             actions.append(.init(height: footnote.measurable.height(fitting: column), gap: CloudStageLayout.Metrics.actionGap))
         }
-        let keyboard = followsGuide ? guideTop : keyboardAnchor
+        // Dragged down, the step goes down from where it rests by as much.
+        let keyboardLine = keyboardAnchor.map { $0 + (keyboardDrop ?? 0) }
         let accessoryRoom = typingField == nil ? 0 : CloudStageLayout.Metrics.keyboardAccessoryRoom
         let layout = CloudStageLayout(
-            size: size, safeArea: safeArea, keyboardTop: keyboard.map { $0 - accessoryRoom }, keyboardViewportTop: followsGuide ? guideTop : keyboardTop,
+            size: size, safeArea: safeArea, keyboardTop: keyboardLine.map { $0 - accessoryRoom }, keyboardViewportTop: followsGuide ? guideTop : keyboardTop,
             art: artSide, caption: captionSize,
             title: titleLabel.measurable,
             body: bodyLabel.string.isEmpty ? .fixed(.zero) : bodyLabel.measurable,
@@ -1129,15 +1194,17 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             pinsActions: pinsActions,
             header: header,
             keepsArt: keepsArt,
+            artHeld: keyboardDrop == nil ? nil : restingArtShown,
             actions: actions
         )
+        if keyboardDrop == nil { restingArtShown = layout.artShown }
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: size.width, height: layout.contentHeight)
         scroll.contentInset.bottom = layout.keyboardInset
         scroll.verticalScrollIndicatorInsets.bottom = layout.keyboardInset + layout.pinnedInset
         // Once each time the keyboard settles somewhere new: the action
         // stays in sight, and a finger's scroll after that is left alone.
-        if !pinsActions, !followsGuide, scrolledForKeyboard != keyboardAnchor {
+        if !pinsActions, !followsGuide, draggedTop == nil, scrolledForKeyboard != keyboardAnchor {
             scrolledForKeyboard = keyboardAnchor
             if !scroll.isDragging { scroll.contentOffset.y = layout.keyboardOffset }
         }
@@ -1164,6 +1231,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         // A raised step's whole scroll fades out under the bar.
         listTop = pinsActions ? layout.listTop : view.safeAreaInsets.top
         placeFade()
+        keyboard.refresh()
     }
 
     /// A filled pill as wide as the first screen's and the welcome's:

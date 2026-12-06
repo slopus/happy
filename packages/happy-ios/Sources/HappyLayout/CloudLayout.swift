@@ -230,9 +230,12 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// for the line. An empty `body` or `content` measures zero tall and
     /// takes no gap. `pinsActions` keeps the actions in place while the
     /// rest scrolls; `raised` puts the header right under the bar.
+    /// `artHeld` keeps the art shown or gone whatever room the keyboard
+    /// leaves: as it is where the keyboard rests, while a finger drags it,
+    /// so the art never comes or goes under the finger.
     public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat? = nil, keyboardViewportTop: CGFloat? = nil, art side: CGFloat = 0, caption captionSize: CGSize = .zero,
                 title: Measurable, body: Measurable, content: Measurable, steadyBody: Measurable? = nil, steadyContent: Measurable? = nil,
-                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, keepsArt: Bool = false, actions: [Action]) {
+                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, keepsArt: Bool = false, artHeld: Bool? = nil, actions: [Action]) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         let column = Self.column(size: size, safeArea: safeArea)
@@ -268,7 +271,7 @@ public struct CloudStageLayout: Equatable, Sendable {
         let room = bottom - actionsHeight - M.actionsGap - minTop
         // With the keyboard up, art the rest doesn't leave room for goes;
         // art that is kept (`keepsArt`) scrolls up with the words instead.
-        artShown = artSlot > 0 && (keepsArt || keyboardTop == nil || pinsActions && !raised || room - block - artSlot - M.artGap >= 0)
+        artShown = artSlot > 0 && (artHeld ?? (keepsArt || keyboardTop == nil || pinsActions && !raised || room - block - artSlot - M.artGap >= 0))
         let slot = artShown ? artSlot : 0
         if slot > 0 { block += slot + M.artGap }
         // The reference centred over one action, wherever the keyboard has
