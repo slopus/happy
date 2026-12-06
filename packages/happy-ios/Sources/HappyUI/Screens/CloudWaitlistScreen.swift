@@ -58,6 +58,9 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private var checking: Task<Void, Never>?
     private var polling: Task<Void, Never>?
     private var asking = false
+    /// Happy Cloud's welcome, measured and never shown: the ticket and
+    /// title go where its art and title are, so nothing jumps between them.
+    private let welcome = CloudWelcomeViewController.Reference()
     /// Just reserved: once the keyboard is down, the screen scrolls only as
     /// far as the joined action needs to show (an SE's room).
     private var revealsPair = false
@@ -100,6 +103,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         // prose, left-aligned (desktop's).
         bodyLabel.alignment = .natural
         scroll.addSubview(ticket)
+        welcome.install(in: view)
         picture.contentMode = .scaleAspectFill
         picture.clipsToBounds = true
         picture.layer.cornerRadius = Self.pictureSide / 2
@@ -361,6 +365,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     }
 
     override var artSide: CGFloat { Self.ticketSide }
+    override var letterAnchors: (art: CGRect, title: CGFloat)? { welcome.anchors(in: view, bar: navigationController?.navigationBar) }
     override func layoutArt(_ art: CGRect, caption: CGRect, shown: Bool) {
         ticket.alpha = shown ? 1 : 0
         ticket.setLayoutFrame(art)

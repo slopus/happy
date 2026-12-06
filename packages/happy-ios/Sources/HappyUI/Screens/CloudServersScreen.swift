@@ -644,6 +644,56 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     /// pop rather than after it.
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
 
+    /// The welcome's layout: Apple's, Google's, GitHub's and email's
+    /// buttons (`buttons`, in that order) each as wide as its mark and
+    /// words, all as wide as the widest, so their marks stand in one column.
+    static func layout(size: CGSize, safeArea: LayoutInsets, buttons: [CloudProviderButton], slides: [StartLayout.Slide], dots: CGSize,
+                       reference: StartViewController.Reference) -> CloudWelcomeLayout {
+        CloudWelcomeLayout(
+            size: size,
+            safeArea: safeArea,
+            button: buttons[0].sizeThatFits(.zero),
+            google: buttons[1].sizeThatFits(.zero),
+            secondary: buttons[2].sizeThatFits(.zero),
+            tertiary: buttons[3].sizeThatFits(.zero),
+            slides: slides,
+            dots: dots,
+            startGallery: reference.layout(size: size, safeArea: safeArea).gallery.minY
+        )
+    }
+
+    /// The welcome, measured and never shown, for a step after it to put
+    /// its art and title where the welcome's are (the waitlist).
+    @MainActor final class Reference {
+        private let start = StartViewController.Reference()
+        private let slides = StartGalleryView.Measure(slides: CloudWelcomeViewController.slides)
+        private let buttons = [CloudProviderButton(.apple, title: Strings.CloudConnect.apple, identifier: ""),
+                               CloudProviderButton(.google, title: Strings.CloudConnect.google, identifier: ""),
+                               CloudProviderButton(.github, title: Strings.CloudConnect.github, identifier: ""),
+                               CloudProviderButton(.email, title: Strings.CloudEmail.action, identifier: "")]
+
+        func install(in view: UIView) {
+            start.install(in: view)
+            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) + buttons as [UIView] {
+                piece.isHidden = true
+                piece.isAccessibilityElement = false
+                piece.accessibilityElementsHidden = true
+                view.addSubview(piece)
+            }
+        }
+
+        /// The welcome's art (its square) and title top in `view`, under
+        /// the same bar.
+        func anchors(in view: UIView, bar: UINavigationBar?) -> (art: CGRect, title: CGFloat) {
+            var insets = view.safeAreaInsets
+            if let bar, !bar.isHidden { insets.top = max(0, insets.top - bar.frame.height) }
+            let layout = CloudWelcomeViewController.layout(size: view.bounds.size, safeArea: LayoutInsets(insets), buttons: buttons,
+                                                           slides: slides.slides, dots: slides.dotsSize, reference: start)
+            let gallery = layout.start.gallery
+            return (layout.start.art.offsetBy(dx: gallery.minX, dy: gallery.minY), gallery.minY + (layout.start.titles.first?.minY ?? 0))
+        }
+    }
+
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         turnsUprightOnPhone()
@@ -678,19 +728,8 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         if let bar = navigationController?.navigationBar, !bar.isHidden {
             insets.top = max(0, insets.top - bar.frame.height)
         }
-        // Each as wide as its mark and words, all as wide as the widest, so
-        // their marks stand in one column.
-        let layout = CloudWelcomeLayout(
-            size: view.bounds.size,
-            safeArea: LayoutInsets(insets),
-            button: appleButton.sizeThatFits(.zero),
-            google: google.sizeThatFits(.zero),
-            secondary: github.sizeThatFits(.zero),
-            tertiary: email.sizeThatFits(.zero),
-            slides: gallery.slides,
-            dots: gallery.dotsSize,
-            startGallery: reference.layout(size: view.bounds.size, safeArea: LayoutInsets(insets)).gallery.minY
-        )
+        let layout = Self.layout(size: view.bounds.size, safeArea: LayoutInsets(insets), buttons: [appleButton, google, github, email],
+                                 slides: gallery.slides, dots: gallery.dotsSize, reference: reference)
         scroll.frame = view.bounds
         scroll.contentSize = CGSize(width: view.bounds.width, height: insets.top + layout.start.contentHeight + insets.bottom)
         gallery.setLayoutFrame(layout.start.gallery)
@@ -902,6 +941,9 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// A centred line under the actions, the last thing on the step. Set
     /// before the view loads.
     var footnote: StyledLabel?
+    /// A letter's art and title top, where the screen before had its own
+    /// (`CloudStageLayout`'s `letter`); nil: under the bar.
+    var letterAnchors: (art: CGRect, title: CGFloat)? { nil }
     /// A centred line right over the primary (the waitlist's over Pair my
     /// computer), outside the actions' stack so it moves nothing
     /// (`CloudStageLayout.headnote`): the step's content keeps room for it.
@@ -1200,6 +1242,8 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
             header: header,
             keepsArt: keepsArt,
             artHeld: keyboardDrop == nil ? nil : restingArtShown,
+            letterArt: letterAnchors?.art,
+            letterTitle: letterAnchors?.title,
             actions: actions
         )
         if keyboardDrop == nil { restingArtShown = layout.artShown }

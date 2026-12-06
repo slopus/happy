@@ -117,11 +117,12 @@ public struct CloudWelcomeLayout: Equatable, Sendable {
 public struct CloudStageLayout: Equatable, Sendable {
     public enum Header: Equatable, Sendable {
         case centered, raised, compact
-        /// The Letter variant (the waitlist): the art right under the bar
-        /// in its own size, no slot, the title close under it, and what the
-        /// step holds filling the room down to the actions, which stay at
-        /// the bottom; the step spreads its own parts in it
-        /// (`CloudColumnLayout.spread`).
+        /// The Letter variant (the waitlist): the art and title where the
+        /// screen before put its own (`letterArt`, `letterTitle`: Happy
+        /// Cloud's welcome's), else the art right under the bar, its title
+        /// close under it; what the step holds fills the room down to the
+        /// actions, which stay at the bottom, and the step spreads its own
+        /// parts in it (`CloudColumnLayout.spread`).
         case letter
     }
 
@@ -261,7 +262,8 @@ public struct CloudStageLayout: Equatable, Sendable {
     /// so the art never comes or goes under the finger.
     public init(size: CGSize, safeArea: LayoutInsets, keyboardTop: CGFloat? = nil, keyboardViewportTop: CGFloat? = nil, art side: CGFloat = 0, caption captionSize: CGSize = .zero,
                 title: Measurable, body: Measurable, content: Measurable, steadyBody: Measurable? = nil, steadyContent: Measurable? = nil,
-                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, keepsArt: Bool = false, artHeld: Bool? = nil, actions: [Action]) {
+                titleLine: CGFloat = 0, bodyLine: CGFloat = 0, pinsActions: Bool = false, header: Header = .centered, keepsArt: Bool = false, artHeld: Bool? = nil,
+                letterArt: CGRect? = nil, letterTitle: CGFloat? = nil, actions: [Action]) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
         let column = Self.column(size: size, safeArea: safeArea)
@@ -308,12 +310,17 @@ public struct CloudStageLayout: Equatable, Sendable {
         let place = raised ? safeArea.top + M.raisedTop : minTop + max(0, (bottom - referenceAction - M.actionsGap - minTop - reference) / 2)
         var y = pinsActions || raised ? place : min(place, minTop + max(0, room - block))
 
+        // A letter's art centred where the screen before had its own, and
+        // its title where that one's was.
+        if letter, let letterTitle { y = letterTitle - (slot > 0 ? slot + artGap : 0) }
         // Art that goes leaves over the title, fading.
-        let artY = artShown ? y : y - artSlot - artGap
+        var artY = artShown ? y : y - artSlot - artGap
+        if letter, let letterArt { artY = letterArt.midY - side / 2 }
         art = side > 0 ? CGRect(x: safeArea.left + (width - side) / 2, y: artY, width: side, height: side) : .zero
         let captionWidth = min(column, captionSize.width)
         caption = captioned ? CGRect(x: safeArea.left + (width - captionWidth) / 2, y: artY + side + M.captionGap, width: captionWidth, height: captionSize.height) : .zero
         if slot > 0 { y += slot + artGap }
+        if letter, let letterTitle { y = letterTitle }
         self.title = CGRect(x: x, y: y, width: column, height: titleHeight)
         y += titleHeight
         if bodyHeight > 0 || keptBodyRoom > 0 { y += titleGap }
@@ -380,7 +387,7 @@ public enum CloudColumnLayout {
     /// `stack` in `height`: the room past the items' own goes evenly into
     /// the gaps, the one over the first item included, at most `most` more
     /// each; an item zero tall still takes none.
-    public static func spread(_ items: [Item], width: CGFloat, height: CGFloat, most: CGFloat = 40) -> [CGRect] {
+    public static func spread(_ items: [Item], width: CGFloat, height: CGFloat, most: CGFloat = 16) -> [CGRect] {
         let natural = stack(items, width: width)
         let gaps = CGFloat(items.filter { $0.size.height > 0 }.count)
         guard gaps > 0, height > natural.height else { return natural.frames }
