@@ -112,7 +112,10 @@
     <string name="cloud_account_waitlist_title">Reserva el nom del servidor</string>
     <string name="cloud_account_waitlist_body">Happy Cloud és en beta i incorporo personalment els equips d’un en un. Reserva ara el nom del teu servidor: serà l’adreça del teu equip i te’l guardaré fins que et toqui.</string>
     <string name="cloud_account_waitlist_join">Reserva i uneix-te a la llista</string>
-    <string name="cloud_account_waitlist_joined">A la llista d’espera</string>
+    <string name="cloud_account_waitlist_joined_title">Ets a la llista d’espera i %1$s ja és teu!</string>
+    <string name="cloud_account_waitlist_joined_body">Happy Cloud és en beta i incorporo personalment els equips d’un en un. Et guardaré %1$s fins que et toqui. Quan et toqui, t’escriuré a %2$s.</string>
+    <string name="cloud_account_waitlist_joined_body_no_email">Happy Cloud és en beta i incorporo personalment els equips d’un en un. Et guardaré %1$s fins que et toqui. Quan et toqui, t’escriuré.</string>
+    <string name="cloud_account_waitlist_local">El núvol és genial, però Happy en local tampoc no està gens malament!</string>
     <string name="cloud_account_waitlist_contact">Escriuré a %1$s quan et toqui.</string>
     <string name="cloud_account_waitlist_handle_checking">Comprovant %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s està disponible</string>

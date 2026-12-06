@@ -70,7 +70,7 @@ class CloudWaitlistKeyboardShots {
                 Box(Modifier.fillMaxSize()) {
                     CloudWaitlistScreen(
                         CloudWaitlist.Pending, "alex@example.com", handle, if (handle.isEmpty()) null else CloudName.Available, false, { handle = it },
-                        joining = false, failed = false, {}, {}, {}, {},
+                        joining = false, failed = false, {}, {}, {}, {}, {},
                     )
                     FakeKeyboard(Modifier.align(Alignment.BottomCenter))
                 }

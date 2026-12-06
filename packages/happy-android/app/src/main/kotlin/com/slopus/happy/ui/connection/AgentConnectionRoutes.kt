@@ -186,8 +186,9 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
         )
         return
     }
-    // A server just reserved on the waitlist page: that page goes on, spinning, then joined while the server
-    // keeps its creator waiting, asked again as Happy Cloud's waitlist is; in, its onboarding. Banned is its own.
+    // A server reserved on the waitlist page, signed in to here (tried again, or opened from Your servers): that
+    // page, spinning, then joined while the server keeps its creator waiting, asked again as Happy Cloud's
+    // waitlist is, Pair my computer over it meanwhile; in, its onboarding. Banned is its own.
     val reserved = holder.reserved
     val banned = (state as? ServerSignInState.Restricted)?.access == com.slopus.happy.connection.ServerAccess.Banned
     if (reserved != null && !banned && state !is ServerSignInState.Failed) {
@@ -207,6 +208,7 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
             onCloseFailure = {},
             onOpen = { com.slopus.happy.ui.browser.openOutside(context, it) },
             onBack = { nav.popBackStack() },
+            onPair = { nav.navigate(com.slopus.happy.ui.start.InstallDesktopRoute) },
         )
         return
     }

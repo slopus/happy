@@ -112,7 +112,10 @@
     <string name="cloud_account_waitlist_title">預留伺服器名稱</string>
     <string name="cloud_account_waitlist_body">Happy Cloud 正處於測試階段，我會親自逐一為團隊完成導入。現在就預留你的伺服器名稱：它將成為你團隊的地址，我會一直為你保留到輪到你。</string>
     <string name="cloud_account_waitlist_join">預留並加入候補名單</string>
-    <string name="cloud_account_waitlist_joined">已在候補名單中</string>
+    <string name="cloud_account_waitlist_joined_title">你已加入候補名單，%1$s 已為你保留！</string>
+    <string name="cloud_account_waitlist_joined_body">Happy Cloud 正處於測試階段，我會親自逐一為團隊完成導入。我會為你保留 %1$s，直到輪到你。輪到你時，我會寄信到 %2$s。</string>
+    <string name="cloud_account_waitlist_joined_body_no_email">Happy Cloud 正處於測試階段，我會親自逐一為團隊完成導入。我會為你保留 %1$s，直到輪到你。輪到你時，我會寄信通知你。</string>
+    <string name="cloud_account_waitlist_local">雲端很棒，但本機的 Happy 也不賴！</string>
     <string name="cloud_account_waitlist_contact">輪到你時，我會寄信到 %1$s。</string>
     <string name="cloud_account_waitlist_handle_checking">正在檢查 %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s 可用</string>

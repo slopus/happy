@@ -35,7 +35,7 @@ class CloudWaitlistShots {
         rule.setHappyContent(dark) {
             CloudWaitlistScreen(
                 waitlist, "alex@example.com", handle, if (handle.isEmpty()) null else com.slopus.happy.connection.CloudName.Available, false, {},
-                joining = false, failed = false, {}, {}, {}, {},
+                joining = false, failed = false, {}, {}, {}, {}, {},
             )
         }
         // The ticket's scene loads off the main thread: in by the second frame shot.
