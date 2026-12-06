@@ -115,7 +115,10 @@
     <string name="cloud_account_waitlist_title">Reserve server handle</string>
     <string name="cloud_account_waitlist_body">Happy Cloud is in beta, and I’m personally onboarding teams one at a time. Reserve your server’s handle now: it becomes your team’s address, and I’ll hold it for you until your turn.</string>
     <string name="cloud_account_waitlist_join">Reserve and join waitlist</string>
-    <string name="cloud_account_waitlist_joined">On the waitlist</string>
+    <string name="cloud_account_waitlist_joined_title">You’re on the waitlist and %1$s is secured!</string>
+    <string name="cloud_account_waitlist_joined_body">Happy Cloud is in beta, and I’m personally onboarding teams one at a time. I’ll hold %1$s for you until it’s your turn. When it is, I’ll email you at %2$s.</string>
+    <string name="cloud_account_waitlist_joined_body_no_email">Happy Cloud is in beta, and I’m personally onboarding teams one at a time. I’ll hold %1$s for you until it’s your turn. When it is, I’ll email you.</string>
+    <string name="cloud_account_waitlist_local">Cloud is great, but local Happy ain’t bad either!</string>
     <string name="cloud_account_waitlist_contact">I’ll email %1$s when it’s your turn.</string>
     <string name="cloud_account_waitlist_handle_checking">Checking %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s is available</string>

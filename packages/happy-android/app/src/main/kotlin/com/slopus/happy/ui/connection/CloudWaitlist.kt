@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.connection.CloudName
+import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.onboarding.GetHelpAlert
 import com.slopus.happy.ui.components.SceneAnimation
@@ -46,7 +47,7 @@ import com.slopus.happy.ui.theme.happyTextStyle
 enum class CloudWaitlist {
     /** Asked to reserve a handle and join. */
     Pending,
-    /** The server reserved and on its waitlist: told who will write, and where. */
+    /** The server reserved and on its waitlist: the handle secured, and the way to pair a computer meanwhile. */
     Joined,
 }
 
@@ -56,6 +57,8 @@ object CloudWaitlistTags {
     const val HANDLE = "cloudWaitlist.handle"
     const val X = "cloudWaitlist.x"
     const val DISCORD = "cloudWaitlist.discord"
+    /** The check in the field once the handle is reserved. */
+    const val RESERVED = "cloudWaitlist.reserved"
 }
 
 object CloudWaitlistSpec {
@@ -74,6 +77,8 @@ object CloudWaitlistSpec {
     /** One that isn't: a muted rose, not an alarm. */
     val lightBad = androidx.compose.ui.graphics.Color(0xFF9F3A5C)
     val darkBad = androidx.compose.ui.graphics.Color(0xFFF0A3BC)
+    /** The check at the field's end once the handle is reserved. */
+    val reserved = 22.dp
     /** Kirill on X: the handle the Help menu's DM is to. */
     const val X_URL = "https://x.com/bra1n_dump"
     /** Happy's Discord, the Help menu's. */
@@ -90,13 +95,19 @@ object CloudWaitlistSpec {
  * what the name check says under it ([availability]), and the sign-off on
  * one line: "[picture] Kirill, Happy co-founder" with X and Discord
  * ([onOpen]). Reserve and join ([onJoin]) follows them in the same scroll,
- * enabled once the handle is free, spins while it joins, then greys out
- * done; the field then shows the handle reserved, read-only, and nothing
- * else changes. Under it, the address he will write to, in bold, where it
- * is known. With the keyboard up the page scrolls to its end, as iOS's:
- * the address over the keyboard, the button and the field above it. A
- * join that didn't go through says so over the top
- * ([failed]): the service's own sentence where it gave one ([message]).
+ * enabled once the handle is free, and spins while it joins. Under it,
+ * the address he will write to, in bold, where it is known. With the
+ * keyboard up the page scrolls to its end, as iOS's: the address over the
+ * keyboard, the button and the field above it. A join that didn't go
+ * through says so over the top ([failed]): the service's own sentence
+ * where it gave one ([message]).
+ *
+ * Joined, the page changes in place: the title says the handle is
+ * secured, his note holds it and says where he will write (the address,
+ * in bold, now in the note), the field shows it read-only with a green
+ * check at its end and nothing under it (its room kept), and the button,
+ * in the same place, is Pair my computer ([onPair]), with "Cloud is great,
+ * but local Happy ain't bad either!" straight over it.
  */
 @Composable
 internal fun CloudWaitlistScreen(
@@ -113,6 +124,8 @@ internal fun CloudWaitlistScreen(
     onCloseFailure: () -> Unit,
     onOpen: (String) -> Unit,
     onBack: () -> Unit,
+    /** Joined: the start screen's Pair my computer, while the server keeps them waiting. */
+    onPair: () -> Unit,
     /** What the service said of a join it refused, shown in [failed]'s place of words. */
     message: String? = null,
     /** [handle] is still being typed: nothing is said of it until the person pauses. */
@@ -121,22 +134,19 @@ internal fun CloudWaitlistScreen(
     // Kept on one line: no break at its @ or dots.
     val address = email?.takeIf { it.isNotBlank() }?.replace(".", "\u2060.\u2060")?.replace("@", "\u2060@\u2060")
     val contact = address?.let { stringResource(R.string.cloud_account_waitlist_contact, it) }
-    val footnote = remember(contact, address) {
-        contact?.let {
-            buildAnnotatedString {
-                append(it)
-                val at = it.indexOf(address!!)
-                if (at >= 0) addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), at, at + address.length)
-            }
-        }
-    }
+    val footnote = remember(contact, address) { contact?.let { bold(it, address!!) } }
     val joined = waitlist == CloudWaitlist.Joined
+    val at = "@$handle"
+    val joinedBody = if (address != null) stringResource(R.string.cloud_account_waitlist_joined_body, at, address) else stringResource(R.string.cloud_account_waitlist_joined_body_no_email, at)
+    val richBody = remember(joinedBody, address) { address?.let { bold(joinedBody, it) } }
     var help by remember { mutableStateOf(false) }
     if (help) GetHelpAlert(onDismiss = { help = false })
     val ready = !joined && !joining && availability == CloudName.Available && CloudNames.valid(handle)
     CloudFrame(
-        title = stringResource(R.string.cloud_account_waitlist_title),
-        body = stringResource(R.string.cloud_account_waitlist_body),
+        title = if (joined) stringResource(R.string.cloud_account_waitlist_joined_title, at) else stringResource(R.string.cloud_account_waitlist_title),
+        body = if (joined) joinedBody else stringResource(R.string.cloud_account_waitlist_body),
+        // Joined, the address he will write to is in his note, in bold.
+        richBody = if (joined) richBody else null,
         onBack = onBack,
         // The bar its neighbours have: back, and the ⋮ with Get help.
         menu = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline)),
@@ -146,14 +156,17 @@ internal fun CloudWaitlistScreen(
         keepsTop = true,
         // One scroll, the field and the button in it: its end over the keyboard as it comes up.
         endWithKeyboard = true,
-        primary = CloudAction(
-            stringResource(if (joined) R.string.cloud_account_waitlist_joined else R.string.cloud_account_waitlist_join),
-            onJoin,
-            enabled = ready,
-            loading = joining,
-        ),
+        // Joined, the same button in the same place: Pair my computer, the line over it growing upward.
+        primary = if (joined) {
+            CloudAction(stringResource(R.string.start_computer_action), onPair)
+        } else {
+            CloudAction(stringResource(R.string.cloud_account_waitlist_join), onJoin, enabled = ready, loading = joining)
+        },
+        lead = if (joined) stringResource(R.string.cloud_account_waitlist_local) else null,
         footnote = footnote,
-        notice = if (failed) CloudNotice(message ?: stringResource(R.string.cloud_account_waitlist_join_failed, "@$handle"), onCloseFailure) else null,
+        // Said in the note once joined; its room kept, so the button stays where it was.
+        footnoteHidden = joined,
+        notice = if (failed) CloudNotice(message ?: stringResource(R.string.cloud_account_waitlist_join_failed, at), onCloseFailure) else null,
         columnMaxWidth = CloudProfileSpec.columnMaxWidth,
         bodyMinLines = 2,
         // A note from him, read as prose: left-aligned.
@@ -173,9 +186,31 @@ internal fun CloudWaitlistScreen(
             onIme = { if (ready) onJoin() },
             // With the keyboard up the field comes into view with its status under it, clear of the edge's fade.
             statusBelow = CloudWaitlistSpec.statusRoom,
+            trailing = if (joined) {
+                { Reserved(at) }
+            } else null,
         )
         HandleStatus(handle, availability, checkFailed, joined, typing)
     }
+}
+
+/** [text] with [part] in it set in bold. */
+private fun bold(text: String, part: String) = buildAnnotatedString {
+    append(text)
+    val at = text.indexOf(part)
+    if (at >= 0) addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), at, at + part.length)
+}
+
+/** The handle reserved: a green check at the field's end, said as the reservation. */
+@Composable
+private fun Reserved(handle: String) {
+    Icon(
+        Ionicon.CheckmarkCircle,
+        CloudWaitlistSpec.reserved,
+        HappyTheme.colors.success,
+        Modifier.testTag(CloudWaitlistTags.RESERVED),
+        contentDescription = stringResource(R.string.cloud_account_waitlist_handle_reserved, handle),
+    )
 }
 
 /** The ticket stub, played once as the page opens. */
@@ -185,7 +220,7 @@ private fun Ticket() {
     SceneAnimation(R.raw.state_tickets, plays, { plays = it + 1 }, Modifier.testTag(CloudWaitlistTags.TICKET), size = CloudWaitlistSpec.ticket)
 }
 
-/** What the name check says of [handle], in its kept room: a hint while empty; reserved once joined. */
+/** What the name check says of [handle], in its kept room: nothing while empty, nor once joined. */
 @Composable
 private fun HandleStatus(handle: String, availability: CloudName?, checkFailed: Boolean, joined: Boolean, typing: Boolean) {
     val colors = HappyTheme.colors
@@ -195,9 +230,8 @@ private fun HandleStatus(handle: String, availability: CloudName?, checkFailed: 
     val bad = if (dark) CloudWaitlistSpec.darkBad else CloudWaitlistSpec.lightBad
     val at = "@$handle"
     val (text, color) = when {
-        joined -> stringResource(R.string.cloud_account_waitlist_handle_reserved, at) to good
-        // Nothing yet: its room kept, nothing said.
-        handle.isEmpty() -> "" to null
+        // Nothing yet, or reserved (the field's check says so): its room kept, nothing said.
+        joined || handle.isEmpty() -> "" to null
         typing && !CloudNames.valid(handle) -> "" to null
         !CloudNames.valid(handle) -> stringResource(R.string.cloud_account_waitlist_handle_rules) to bad
         checkFailed -> stringResource(R.string.cloud_account_waitlist_handle_check_failed, at) to bad

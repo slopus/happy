@@ -112,7 +112,10 @@
     <string name="cloud_account_waitlist_title">Zarezerwuj nazwę serwera</string>
     <string name="cloud_account_waitlist_body">Happy Cloud jest w fazie beta, a ja osobiście wdrażam zespoły jeden po drugim. Zarezerwuj teraz nazwę serwera: stanie się adresem Twojego zespołu, a ja zatrzymam ją do Twojej kolejki.</string>
     <string name="cloud_account_waitlist_join">Zarezerwuj i dołącz</string>
-    <string name="cloud_account_waitlist_joined">Na liście oczekujących</string>
+    <string name="cloud_account_waitlist_joined_title">Jesteś na liście oczekujących, a %1$s jest zabezpieczona!</string>
+    <string name="cloud_account_waitlist_joined_body">Happy Cloud jest w fazie beta, a ja osobiście wdrażam zespoły jeden po drugim. Zatrzymam %1$s dla Ciebie do Twojej kolejki. Gdy przyjdzie, napiszę do Ciebie na %2$s.</string>
+    <string name="cloud_account_waitlist_joined_body_no_email">Happy Cloud jest w fazie beta, a ja osobiście wdrażam zespoły jeden po drugim. Zatrzymam %1$s dla Ciebie do Twojej kolejki. Gdy przyjdzie, napiszę do Ciebie.</string>
+    <string name="cloud_account_waitlist_local">Chmura jest świetna, ale lokalny Happy też nie jest zły!</string>
     <string name="cloud_account_waitlist_contact">Napiszę na %1$s, gdy przyjdzie Twoja kolej.</string>
     <string name="cloud_account_waitlist_handle_checking">Sprawdzam %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s jest dostępna</string>

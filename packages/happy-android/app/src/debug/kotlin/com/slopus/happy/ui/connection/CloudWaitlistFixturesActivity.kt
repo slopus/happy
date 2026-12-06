@@ -35,7 +35,7 @@ class CloudWaitlistFixturesActivity : ComponentActivity() {
                     onHandle = { handle = CloudNames.typed(it) },
                     joining = false, failed = false,
                     onJoin = { joined = true },
-                    onCloseFailure = {}, onOpen = {}, onBack = ::finish,
+                    onCloseFailure = {}, onOpen = {}, onBack = ::finish, onPair = {},
                 )
             }
         }

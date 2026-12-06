@@ -1598,14 +1598,24 @@ change its wire behaviour on Android alone.
   `CloudFrame`): the ticket stub, Kirill's note, the handle's field with
   its name check, his sign-off with X and Discord, and the address he will
   write to. Reserve and join waitlist is Create: `POST /v1/servers` with
-  the handle, then the server sign-in as Create's (`openCloudServer`). The
-  server is kept in `CloudWaitlistReservations`, so that sign-in
-  (`ServerSignInRoute`) goes on drawing the same page, spinning, and when
-  it lands `ServerSignInState.Restricted(..., Waitlisted)` the page's
-  joined state ("On the waitlist", "@name is reserved for you."), asked
-  again every 15 s (`PollWhileShown`, `ServerSignInFlow.recheck`) and
-  straight into onboarding (Create your profile) once the server lets them
-  in. Banned is `CloudAccessScreen`; a failed sign-in, `CloudConnectingScreen`.
+  the handle, then the server sign-in as Create's, but run on the page
+  itself (`CloudReserveSignIn`, no new screen): it spins, and when it
+  lands `ServerSignInState.Restricted(..., Waitlisted)` the page turns
+  joined in place, as iOS's and desktop's: "You’re on the waitlist and
+  @name is secured!", the note holding the handle with the address in
+  bold in it (no line under the button), the field read-only with a green
+  check at its end and its status room kept empty, and in the button's
+  very place Pair my computer (`InstallDesktopRoute`, the start screen's,
+  over the page; its back returns here, still signed in) with "Cloud is
+  great, but local Happy ain’t bad either!" straight over it (`CloudFrame`
+  `lead`; the footnote's room kept, `footnoteHidden`). It is asked again
+  every 15 s while shown (`PollWhileShown`, `ServerSignInFlow.recheck`),
+  and at once on coming back; let in, the server opens into onboarding.
+  A name to give, a ban or a failure hands the sign-in to
+  `ServerSignInRoute`, where a server kept in `CloudWaitlistReservations`
+  (tried again, or opened from Your servers) draws the same page. The
+  field is never focused for them. Banned is `CloudAccessScreen`; a failed
+  sign-in, `CloudConnectingScreen`.
   A create refused because the account already has a server while the
   waitlist is on is `409 {"code":"limit","error":...}`
   (`CloudException.Reason.Limit`, `CloudException.error`): the service's

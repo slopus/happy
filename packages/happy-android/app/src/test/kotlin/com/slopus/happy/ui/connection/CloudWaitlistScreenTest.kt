@@ -29,9 +29,9 @@ import org.robolectric.annotation.Config
 
 /**
  * Happy Cloud's waitlist after signing in: reserve a handle and join. The
- * field is focused; Join is held until the name check says it is free; it
- * then greys out with the handle reserved and nothing else moved; the
- * address written to is under it in bold.
+ * field is not focused; Join is held until the name check says it is free;
+ * joined, the page changes in place, Pair my computer where Join was; the
+ * address written to is under it in bold, then in the note.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
@@ -41,6 +41,7 @@ class CloudWaitlistScreenTest {
     private val joins = mutableListOf<Unit>()
     private val opened = mutableListOf<String>()
     private val backs = mutableListOf<Unit>()
+    private val pairs = mutableListOf<Unit>()
     private var waitlist by mutableStateOf(CloudWaitlist.Pending)
     private var handle by mutableStateOf("")
     private var availability by mutableStateOf<CloudName?>(null)
@@ -56,6 +57,7 @@ class CloudWaitlistScreenTest {
             onCloseFailure = { failed = false },
             onOpen = { opened += it },
             onBack = { backs += Unit },
+            onPair = { pairs += Unit },
             message = message,
         )
     }
@@ -88,27 +90,26 @@ class CloudWaitlistScreenTest {
         assertEquals(1, joins.size)
     }
 
-    /** Joined: the button greys out, the handle reads reserved, and the title, button and email line stay put. */
+    /** Joined in place: the handle secured and checked, Pair my computer where Join was, the line over it. */
     @Test
-    fun joiningChangesOnlyTheButtonAndTheStatus() {
+    fun joiningTurnsThePageJoinedInPlace() {
         handle = "acme"
         availability = CloudName.Available
         screen()
-        val title = rule.node(CloudTags.TITLE).bounds
         val primary = rule.node(CloudTags.PRIMARY).bounds
-        val footnote = rule.node(CloudTags.FOOTNOTE).bounds
         joining = true
         rule.waitForIdle()
         rule.node(CloudTags.PRIMARY).assertIsNotEnabled()
         joining = false
         waitlist = CloudWaitlist.Joined
         rule.waitForIdle()
-        rule.onNodeWithText("On the waitlist").assertIsDisplayed()
-        rule.onNodeWithText("@acme is reserved for you.").assertIsDisplayed()
+        rule.onNodeWithText("You’re on the waitlist and @acme is secured!").assertIsDisplayed()
+        rule.onNodeWithText("Cloud is great, but local Happy ain’t bad either!").assertIsDisplayed()
+        rule.node(CloudWaitlistTags.RESERVED).assertIsDisplayed()
         rule.node(CloudWaitlistTags.HANDLE).assertIsNotEnabled()
-        assertEquals(title, rule.node(CloudTags.TITLE).bounds)
         assertEquals(primary, rule.node(CloudTags.PRIMARY).bounds)
-        assertEquals(footnote, rule.node(CloudTags.FOOTNOTE).bounds)
+        rule.node(CloudTags.PRIMARY).assertIsEnabled().performClick()
+        assertEquals(1, pairs.size)
     }
 
     @Test

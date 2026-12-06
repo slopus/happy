@@ -216,6 +216,8 @@ object CloudTags {
     const val TITLE = "cloud.title"
     /** [CloudFrame]'s line under the actions. */
     const val FOOTNOTE = "cloud.footnote"
+    /** [CloudFrame]'s line over the primary action. */
+    const val LEAD = "cloud.lead"
     const val INVITE_EXPIRY = "cloud.invite.expiry"
     const val INVITE_PROBLEM = "cloud.invite.problem"
     const val INVITER = "cloud.invite.inviter"
@@ -321,6 +323,10 @@ internal fun CloudFrame(
     tertiary: CloudAction? = null,
     /** Under the actions, a quiet line that is no target: what the action means (the address written to). */
     footnote: AnnotatedString? = null,
+    /** [footnote]'s room kept with nothing shown: a state that no longer says it, the actions staying where they were. */
+    footnoteHidden: Boolean = false,
+    /** Straight over [primary], as quiet as [footnote]: a line that leads into the action. */
+    lead: String? = null,
     /** Said over the top of the screen, until it is closed or the person acts again. */
     notice: CloudNotice? = null,
     /** The bar's ⋮: what is done rarely, out of the way of the one action. */
@@ -375,6 +381,17 @@ internal fun CloudFrame(
         val actions: @Composable ColumnScope.() -> Unit = {
             // Every step's one width rule (the welcome's): at least connectMinWidth, wider for longer words.
             val buttonWidth = Modifier.widthIn(min = StartSpec.connectMinWidth).width(IntrinsicSize.Max)
+            if (lead != null) {
+                // Over the action and growing upward: the action stays where it is.
+                Text(
+                    lead,
+                    style = CloudSpec.footnote,
+                    color = text.copy(alpha = StartSpec.SECONDARY_ALPHA),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = columnMaxWidth).fillMaxWidth().testTag(CloudTags.LEAD),
+                )
+                Spacer(Modifier.height(CloudSpec.footnoteGap))
+            }
             if (primary != null) {
                 RoundButton(
                     title = primary.title,
@@ -415,7 +432,8 @@ internal fun CloudFrame(
                     style = CloudSpec.footnote,
                     color = text.copy(alpha = StartSpec.SECONDARY_ALPHA),
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = columnMaxWidth).fillMaxWidth().testTag(CloudTags.FOOTNOTE),
+                    modifier = Modifier.padding(horizontal = CloudSpec.sidePadding).widthIn(max = columnMaxWidth).fillMaxWidth()
+                        .then(if (footnoteHidden) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier.testTag(CloudTags.FOOTNOTE)),
                 )
             }
         }
@@ -2125,6 +2143,8 @@ internal fun CloudField(
     modifier: Modifier = Modifier,
     /** Fixed before what is typed ([HappyTextField]'s prefix): a server name's `@`. */
     prefix: String? = null,
+    /** Inside the field at its end ([HappyTextField]'s trailing): a handle reserved's check. */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxWidth().clearOfFades(statusBelow).clip(RoundedCornerShape(CloudSpec.fieldRadius)).background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))) {
         HappyTextField(
@@ -2140,6 +2160,7 @@ internal fun CloudField(
             keyboardOptions = KeyboardOptions(capitalization = capitalization, autoCorrectEnabled = false, keyboardType = keyboard, imeAction = ime),
             visualTransformation = transformation,
             prefix = prefix,
+            trailing = trailing,
             keyboardActions = KeyboardActions(onAny = { onIme?.invoke() }),
             modifier = modifier.testTag(tag).then(if (autofill == null) Modifier else Modifier.semantics { contentType = autofill }),
         )

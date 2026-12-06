@@ -58,7 +58,7 @@ class FlowShots {
                     onOpenBrowser = {}, onSignInWithGoogle = {}, onEmail = {}, signInWithPassword = { _, _ -> error("unused") }, onReload = {},
                     onJoinServer = {}, onSignOut = {}, onCreate = {}, onBack = {}, onOpenServer = {}, remembered = null, onScan = {},
                 )
-                else -> CloudWaitlistScreen(waitlist, "alex@example.com", "acme", com.slopus.happy.connection.CloudName.Available, false, {}, joining = false, failed = false, {}, {}, {}, {})
+                else -> CloudWaitlistScreen(waitlist, "alex@example.com", "acme", com.slopus.happy.connection.CloudName.Available, false, {}, joining = false, failed = false, {}, {}, {}, {}, {})
             }
         }
         rule.mainClock.advanceTimeBy(3_000)

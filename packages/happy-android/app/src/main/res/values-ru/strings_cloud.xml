@@ -112,7 +112,10 @@
     <string name="cloud_account_waitlist_title">Забронируйте имя сервера</string>
     <string name="cloud_account_waitlist_body">Happy Cloud в бете, и я лично подключаю команды по одной. Забронируйте имя сервера сейчас: оно станет адресом вашей команды, и я придержу его до вашей очереди.</string>
     <string name="cloud_account_waitlist_join">Забронировать и встать в очередь</string>
-    <string name="cloud_account_waitlist_joined">В листе ожидания</string>
+    <string name="cloud_account_waitlist_joined_title">Вы в листе ожидания, и %1$s закреплено за вами!</string>
+    <string name="cloud_account_waitlist_joined_body">Happy Cloud в бете, и я лично подключаю команды по одной. Я придержу %1$s до вашей очереди. Когда она подойдёт, я напишу вам на %2$s.</string>
+    <string name="cloud_account_waitlist_joined_body_no_email">Happy Cloud в бете, и я лично подключаю команды по одной. Я придержу %1$s до вашей очереди. Когда она подойдёт, я вам напишу.</string>
+    <string name="cloud_account_waitlist_local">Облако — это здорово, но и локальный Happy совсем неплох!</string>
     <string name="cloud_account_waitlist_contact">Я напишу на %1$s, когда подойдёт ваша очередь.</string>
     <string name="cloud_account_waitlist_handle_checking">Проверяем %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s свободно</string>
