@@ -17,10 +17,25 @@ private struct AgentChatSockets: WebSocketConnector {
 /// answer, and nothing streaming. With `slash`, it offers slash commands
 /// (one with a picture), and its last turn is a `/compact`. With
 /// `unreadable`, its last turn holds the cluster's cancelled question card
-/// (`answers: null`) between the question and the answer.
+/// (`answers: null`) between the question and the answer. With
+/// `unshownGrid`, its last answer arranges pictures nothing in the chat
+/// showed, in a layout block, as an agent does with paths only its own
+/// machine has.
 private struct AgentChatComputer: AgentTransport {
     var slash = false
     var unreadable = false
+    var unshownGrid = false
+
+    private static let unshownGridText = """
+    **Scene 4: the tour.** The five claims become a plain list of links, with one visual beside them.
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+    <figure><img src="/var/folders/ab/cd1234/T/claude-resume-1/tool-results/mcp-rig-blob-1796483938428-bg7fww.webp"><figcaption><b>A · The church's app icon</b> (the agent's pick)</figcaption></figure>
+    <figure><img src="/var/folders/ab/cd1234/T/claude-resume-1/tool-results/mcp-rig-blob-1796483938432-d2amg3.webp"><figcaption><b>B · One phone in dark mode</b></figcaption></figure>
+    </div>
+
+    **Scene 5: every day.** No weekdays, and things people can do on any day.
+    """
 
     private static let cancelledCard: JSONValue = .object([
         "id": .string("cancelled-card"), "role": .string("agent"), "createdAt": .number(1), "metadata": .object([:]),
@@ -34,6 +49,11 @@ private struct AgentChatComputer: AgentTransport {
     ])
 
     private var history: [JSONValue] {
+        if unshownGrid, case .object(var last)? = Self.runs.last, case .array(var messages)? = last["messages"] {
+            messages[1] = Self.message("m39", role: "agent", [Self.text(Self.unshownGridText)])
+            last["messages"] = .array(messages)
+            return Self.runs.dropLast() + [.object(last)]
+        }
         guard unreadable, case .object(var last)? = Self.runs.last, case .array(var messages)? = last["messages"] else { return Self.runs }
         messages.insert(Self.cancelledCard, at: 1)
         last["messages"] = .array(messages)
@@ -119,7 +139,8 @@ private struct AgentChatComputer: AgentTransport {
 /// offline computer's home with a long conversation pushed over it, and
 /// the same probe the sessions' chat has (`ChatScrollProbe`).
 /// `-hideKeyboardButton` and `-keyboard` work as they do there;
-/// `-unreadable` puts a message that fails the schema in the last turn.
+/// `-unreadable` puts a message that fails the schema in the last turn;
+/// `-unshownGrid` makes the last answer a layout block of pictures never shown.
 @MainActor
 final class AgentChatHarness {
     private var account: AccountController?
@@ -133,7 +154,7 @@ final class AgentChatHarness {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/agent-chat",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
-            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentChatComputer(slash: arguments.contains("-slash"), unreadable: arguments.contains("-unreadable")) },
+            agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in AgentChatComputer(slash: arguments.contains("-slash"), unreadable: arguments.contains("-unreadable"), unshownGrid: arguments.contains("-unshownGrid")) },
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) }, transport: AgentChatHTTP(), connector: AgentChatSockets()
         )
         self.account = account
