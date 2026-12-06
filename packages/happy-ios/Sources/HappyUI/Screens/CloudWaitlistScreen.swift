@@ -32,6 +32,14 @@ import UIKit
 /// (one server per account while waitlisted). The ticket is never hidden:
 /// with the keyboard up it scrolls up with the words. Back signs out.
 ///
+/// Joined, the phone signs in to the server and keeps it waitlisted
+/// (`CloudScreens.keepWaitlisted`): never opened, listed as Waitlist in
+/// the switcher, kept through a restart, and ready the moment it is let
+/// in. Such a kept server opens this screen joined on its own
+/// (`CloudScreens.waitlist(for:)`: from Start's Sign up, or full screen
+/// from the switcher's row with Close), asking the server itself; then
+/// `answered` hears what it says.
+///
 /// Joined on a phone that already has a connection it can use
 /// (`hasUsableConnection`: a Happy account, or an agent connection no
 /// server has turned away), there is nothing to set up: no line and no
@@ -47,7 +55,14 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         case failed
     }
 
-    private let account: CloudAccount
+    /// The Happy Cloud account, while signed in; nil for a kept server
+    /// opened on its own, which only waits (`connection`).
+    private let account: CloudAccount?
+    /// The kept connection to the reserved server, once signed in to.
+    private(set) var connection: String?
+    /// What a kept server's screen hears instead of going on in the flow:
+    /// the server's answer once it isn't waitlisted.
+    var answered: ((CloudServer.Access) -> Void)?
     private var email: String?
     /// The server reserved, once it is: the waitlist joined.
     private(set) var reserved: CloudServer?
@@ -78,6 +93,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     var admission: ((CloudServer) async throws -> CloudServer.Access)?
     /// Whether the phone has a connection it can use (`hasUsableConnection`).
     var connected: (() -> Bool)?
+    /// The sign-in to the reserved server (`CloudScreens.keepWaitlisted`).
+    var makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }
 
     /// Whether the phone has a connection it can use: a Happy account, or
     /// an agent connection that no server has turned away (waitlisted or
@@ -87,8 +104,9 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         return context.account.accounts.contains { !$0.isAgentConnection || connections.refusals[$0.id] == nil }
     }
 
-    init(context: AppContext, account: CloudAccount, email: String?, reserved: CloudServer? = nil) {
+    init(context: AppContext, account: CloudAccount?, email: String?, reserved: CloudServer? = nil, connection: String? = nil) {
         self.account = account
+        self.connection = connection
         self.email = email
         self.reserved = reserved
         ticket = StateSceneView(scene: .tickets, size: Self.ticketSide, replayLabel: Strings.CloudWaitlist.title)
@@ -151,7 +169,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         }
         NotificationCenter.default.addObserver(self, selector: #selector(foregrounded), name: UIApplication.willEnterForegroundNotification, object: nil)
         say()
-        if email == nil, availability == nil {
+        if email == nil, availability == nil, let account {
             Task { [weak self, account] in
                 let email = try? await account.me().email
                 guard let self, let email else { return }
@@ -194,6 +212,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         let valid = Self.isValid(name)
         check = valid ? .checking : .typing
         say()
+        guard let account else { return }
         checking = Task { [weak self, account, availability] in
             try? await Task.sleep(for: CloudScreens.nameCheckDelay)
             guard !Task.isCancelled else { return }
@@ -294,7 +313,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         field.text.isEnabled = false
         let server: CloudServer
         do {
-            if let create { server = try await create(name) } else { server = try await account.create(name) }
+            if let create { server = try await create(name) } else if let account { server = try await account.create(name) } else { return }
         } catch CloudAccountError.signInRequired {
             return CloudScreens.signedOut(context: context, from: self)
         } catch {
@@ -305,6 +324,13 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         if let origin = server.origin { OnboardingFlow.created.insert(origin) }
         guard CloudScreens.isCurrent(self) else { return }
         reserved = server
+        // Signed in to and kept, waitlisted, so it is ready when let in.
+        if let account, create == nil {
+            Task { [weak self, context, makeFlow] in
+                let id = await CloudScreens.keepWaitlisted(server, account: account, context: context, makeFlow: makeFlow)
+                self?.connection = self?.connection ?? id
+            }
+        }
         revealsPair = true
         field.text.resignFirstResponder()
         say()
@@ -355,7 +381,9 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         defer { asking = false }
         let access: CloudServer.Access
         do {
-            if let admission { access = try await admission(server) } else { access = try await account.admission(to: server).access }
+            if let admission { access = try await admission(server) }
+            else if let account { access = try await account.admission(to: server).access }
+            else { return }
         } catch CloudAccountError.signInRequired {
             return CloudScreens.signedOut(context: context, from: self)
         } catch {
@@ -366,6 +394,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         guard access != .waitlisted, CloudScreens.isCurrent(self), navigationController?.topViewController === self else { return }
         polling?.cancel()
         polling = nil
+        if let answered { return answered(access) }
+        guard let account else { return }
         if access == .active {
             CloudConnectingViewController.replace(self, context: context, account: account, server: server)
         } else {

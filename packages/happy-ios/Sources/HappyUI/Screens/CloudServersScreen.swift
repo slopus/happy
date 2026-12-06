@@ -185,6 +185,8 @@ enum CloudScreens {
         // Left meanwhile (Close, a link's flow), or signed out: nothing moves.
         guard isShown(controller), self.account === account else { return }
         if let waiting {
+            // Signed in to and kept, waitlisted, as reserving it here would.
+            Task { await keepWaitlisted(waiting, account: account, context: context) }
             let waitlist = CloudWaitlistViewController(context: context, account: account, email: me?.email, reserved: waiting)
             waitlist.signsOutOnBack = true
             return replace(from: controller, with: waitlist)
@@ -300,15 +302,83 @@ enum CloudScreens {
     /// Joined. It doesn't say whose it is, so nothing that has just been
     /// given to one account (an invite taken) opens by it: that goes
     /// through `join`, which adds the server as the member the account's
-    /// token names.
+    /// token names. A waitlisted one isn't (`AgentConnections.usable`):
+    /// it goes through `join` too, which asks the server again.
     static func connection(to server: CloudServer, context: AppContext) -> String? {
-        guard let origin = server.origin, let existing = HappyCloud.connection(to: origin, in: context.account.agentConnections.accounts),
+        guard let origin = server.origin, let existing = HappyCloud.connection(to: origin, in: context.account.agentConnections.usable),
               !existing.revoked else { return nil }
         return existing.id
     }
 
     /// The server isn't kept without the member's name.
     struct NameNeeded: Error {}
+
+    /// Signs this phone in to `server`, whose account is on the waitlist,
+    /// with a token from the accounts API as `join` does, and keeps it
+    /// waitlisted (`AccountController.addServer`'s `waitlisted`): never
+    /// opened, listed as Waitlist, kept through a restart, and ready the
+    /// moment it is let in. Its connection's ID; nil when the server
+    /// wasn't waitlisted, or couldn't be signed in to now, which leaves
+    /// the sign-in to when it lets the account in, as before.
+    @discardableResult
+    static func keepWaitlisted(_ server: CloudServer, account: CloudAccount, context: AppContext,
+                               makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }) async -> String? {
+        guard let origin = server.origin, let flow = try? makeFlow(origin) else { return nil }
+        do {
+            let admission = try await account.admission(to: server)
+            guard admission.access == .waitlisted else { return nil }
+            let (access, grant) = admission.token
+            let signedIn = try await flow.signedInWaitlisted(access: access, grant: grant)
+            OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
+            // The account controller may be busy for a moment (another switch).
+            for attempt in 0..<20 {
+                do { return try await context.account.addServer(signedIn, open: false, waitlisted: true).id }
+                catch AccountSwitchError.operationInProgress where attempt < 19 { try await Task.sleep(for: .milliseconds(250)) }
+            }
+        } catch {
+            Logger(subsystem: "engineering.happy", category: "cloud-sign-in").error("keeping waitlisted \(server.name, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+        }
+        return nil
+    }
+
+    /// The joined waitlist for the kept, waitlisted server `id`, asking
+    /// the server itself (`AgentConnections.access`); nil when `id` isn't
+    /// one. `answered` hears it once it isn't waitlisted.
+    static func waitlist(for id: String, context: AppContext, answered: @escaping (CloudWaitlistViewController, CloudServer.Access) -> Void) -> CloudWaitlistViewController? {
+        let connections = context.account.agentConnections
+        guard connections.isWaitlisted(id), let name = HappyCloud.serverName(connections.server(for: id)) else { return nil }
+        let server = CloudServer(id: id, name: name, url: "", role: .owner)
+        let live = account.flatMap { $0.isLive() ? $0 : nil }
+        let screen = CloudWaitlistViewController(context: context, account: live, email: CloudLastSignIn.load()?.email, reserved: server, connection: id)
+        screen.admission = { _ in try await connections.access(id) }
+        screen.answered = { [weak screen] access in
+            guard let screen else { return }
+            answered(screen, access)
+        }
+        return screen
+    }
+
+    /// The kept waitlisted server `id`'s screen, full screen over
+    /// `controller` with Close (the switcher's row). Let in, it goes and
+    /// the server opens as any connection; banned, it goes.
+    static func presentWaitlist(for id: String, context: AppContext, over controller: UIViewController) {
+        guard let screen = waitlist(for: id, context: context, answered: { screen, access in
+            screen.dismiss(animated: true) {
+                guard access == .active else { return }
+                Task { try? await context.account.switchAccount(to: id) }
+            }
+        }) else { return }
+        screen.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak screen] _ in
+            screen?.dismiss(animated: true)
+        })
+        screen.navigationItem.leftBarButtonItem?.accessibilityIdentifier = "cloud-waitlist-close"
+        let navigation = CloudAccessNavigationController(rootViewController: screen)
+        navigation.modalPresentationStyle = .fullScreen
+        AppCoordinator.applyAppearance(to: navigation.navigationBar)
+        var host = controller
+        while let next = host.presentedViewController, !next.isBeingDismissed { host = next }
+        host.present(navigation, animated: true)
+    }
 
     /// A picture picked on Create your profile that didn't upload, said
     /// once the person has landed (`takePhotoNote`).

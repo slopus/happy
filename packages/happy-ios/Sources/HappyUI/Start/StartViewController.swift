@@ -54,9 +54,9 @@ final class StartViewController: UIViewController {
     private let gradient = GrainGradientView(palette: Colors.grain)
     private let scroll = UIScrollView()
     private let gallery = StartGalleryView(slides: StartGalleryView.startSlides)
-    private let toggle = ConnectToggle(titles: [Strings.Start.toggleSelfHosted, Strings.Start.toggleCloud],
-                                       identifiers: ["start-toggle-self-hosted", "start-toggle-cloud"],
-                                       tags: [nil, Strings.Start.cloudTag])
+    /// Happy Cloud's half tagged Beta, or Beta · Waitlist while a server
+    /// of this phone's is on the waitlist (`waitlisted`).
+    private let toggle: ConnectToggle
     private let start = RoundButton(title: Strings.Start.computerAction)
     /// Between Start and Scan QR code, faint.
     private let or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
@@ -85,6 +85,9 @@ final class StartViewController: UIViewController {
     init(context: AppContext, way: Way = .computer) {
         self.context = context
         self.way = way
+        toggle = ConnectToggle(titles: [Strings.Start.toggleSelfHosted, Strings.Start.toggleCloud],
+                               identifiers: ["start-toggle-self-hosted", "start-toggle-cloud"],
+                               tags: [nil, context.account.agentConnections.waitlisted.isEmpty ? Strings.Start.cloudTag : Strings.Start.cloudTagWaitlist])
         super.init(nibName: nil, bundle: nil)
         followsTextSize()
     }
@@ -237,6 +240,15 @@ final class StartViewController: UIViewController {
     /// for the computer, then its code.
     private func next() {
         Analytics.shared.onboardingWayChosen(cloud: way == .cloud)
+        // A server of this phone's on the waitlist: its joined screen, whose
+        // Back comes back here; let in, it opens.
+        if way == .cloud, let id = context.account.agentConnections.waitlisted.first?.id,
+           let waitlist = CloudScreens.waitlist(for: id, context: context, answered: { [context] _, access in
+               guard access == .active else { return }
+               Task { try? await context.account.switchAccount(to: id) }
+           }) {
+            return navigationController?.pushViewController(waitlist, animated: true) ?? ()
+        }
         let next: UIViewController = way == .cloud ? CloudScreens.first(context: context) : InstallDesktopViewController(context: context)
         navigationController?.pushViewController(next, animated: true)
     }

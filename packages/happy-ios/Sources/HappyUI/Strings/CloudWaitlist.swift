@@ -42,3 +42,9 @@ extension Strings {
         static let discord = URL(string: "https://discord.gg/fX9WBAhyfD")!
     }
 }
+
+extension Strings.AccountSwitcher {
+    /// A waitlisted Happy Cloud server's row, under its `@handle`. Android's
+    /// word too.
+    static let waitlist = "Waitlist"
+}

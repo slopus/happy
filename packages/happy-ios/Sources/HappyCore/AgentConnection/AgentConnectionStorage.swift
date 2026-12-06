@@ -30,6 +30,12 @@ public struct AgentConnection: Codable, Equatable, Sendable, Identifiable {
     /// link (`happy://<instanceId>/…`) must name to open here. Older
     /// daemons have none.
     public var instanceId: String? = nil
+    /// A Happy Cloud server signed in to while its account waits on the
+    /// waitlist: kept, so it is ready the moment it is let in, but never
+    /// opened, and listed apart (`AgentConnections.waitlisted`). Kept
+    /// through a restart; nil (not false) when it isn't, so what earlier
+    /// builds saved reads as it was.
+    public var waitlisted: Bool? = nil
 
     public init(id: String, name: String, addedAt: Date = Date()) {
         self.id = id; self.name = name; self.addedAt = addedAt

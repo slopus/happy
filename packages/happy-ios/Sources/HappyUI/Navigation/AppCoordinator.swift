@@ -362,8 +362,9 @@ public final class AppCoordinator {
         requestRoot(session: session, pending: pending, animated: animated)
     }
 
-    /// The Happy Cloud server on screen turned its account away, waitlisted
-    /// or banned (`AgentConnections.refusals`): its screen over home, the
+    /// The Happy Cloud server on screen turned its account away, banned
+    /// (`AgentConnections.refusals`; a waitlisted one is never the one on
+    /// screen, `AgentConnections.waitlisted`): its screen over home, the
     /// one joining shows, asked again (`AgentConnections.access`) until it
     /// lets the account in, which puts it away and connects. Back to
     /// servers puts it away for Happy Cloud's servers, until the server
@@ -372,7 +373,7 @@ public final class AppCoordinator {
     private func showServerAccess() {
         let connections = context.account.agentConnections
         let refusal = connections.activeID.flatMap { id in
-            connections.signedOut(id) ? nil : connections.refusals[id].map { Refusal(id: id, access: $0) }
+            connections.signedOut(id) ? nil : connections.refusals[id].flatMap { $0 == .banned ? Refusal(id: id, access: $0) : nil }
         }
         guard refusal != shownRefusal else { return }
         shownRefusal = refusal

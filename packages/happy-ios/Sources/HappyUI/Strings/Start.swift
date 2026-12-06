@@ -28,6 +28,8 @@ extension Strings {
         public static let toggleCloud = "Happy Cloud"
         /// The tag on the toggle's Happy Cloud.
         public static let cloudTag = "Beta"
+        /// Happy Cloud's tag while a server of this phone's waits on the waitlist.
+        public static let cloudTagWaitlist = "Beta · Waitlist"
         public static let cloudAction = "Sign up"
         public static let computerAction = "Pair my computer"
         /// Between Start and Scan QR code, faint: either way in will do.
