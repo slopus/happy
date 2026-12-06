@@ -303,16 +303,16 @@ final class TeamManagementTests: XCTestCase {
             Team(id: "owners", kind: .owners, name: "Owners", permissions: ["config.manage"]),
             Team(id: "members", kind: .members, name: "Members", permissions: ["compute.use"]),
             Team(id: "studio", name: "Studio", teams: ["design", "owners"], permissions: ["pools.manage"]),
-            Team(id: "design", name: "Design", teams: ["contractors"], permissions: ["content.write", "zones.manage"]),
+            Team(id: "design", name: "Design", teams: ["contractors"], permissions: ["content.write", "secrets.manage"]),
             Team(id: "contractors", name: "Contractors", permissions: ["content.write", "retired.permission"]),
         ]
-        XCTAssertEqual(Team.gives("contractors", in: teams), ["content.write", "retired.permission", "zones.manage", "pools.manage"],
+        XCTAssertEqual(Team.gives("contractors", in: teams), ["content.write", "retired.permission", "secrets.manage", "pools.manage"],
                        "Design holds it, and Studio holds Design")
         XCTAssertNil(Team.gives("owners", in: teams), "everything, whatever holds it")
         XCTAssertEqual(Team.gives("members", in: teams), ["compute.use"], "built in, held by nothing")
-        let known: Set<String> = ["content.write", "zones.manage", "pools.manage", "compute.use", "config.manage"]
-        XCTAssertFalse(Permissions(granted: ["content.write", "zones.manage"], known: known).mayGive("contractors", in: teams), "not pools.manage")
-        XCTAssertTrue(Permissions(granted: ["content.write", "zones.manage", "pools.manage"], known: known).mayGive("contractors", in: teams),
+        let known: Set<String> = ["content.write", "secrets.manage", "pools.manage", "compute.use", "config.manage"]
+        XCTAssertFalse(Permissions(granted: ["content.write", "secrets.manage"], known: known).mayGive("contractors", in: teams), "not pools.manage")
+        XCTAssertTrue(Permissions(granted: ["content.write", "secrets.manage", "pools.manage"], known: known).mayGive("contractors", in: teams),
                       "a permission the server no longer has isn't asked for")
         XCTAssertFalse(Permissions(granted: Set(known)).mayGive("owners", in: teams))
         XCTAssertTrue(Permissions(owner: true, granted: []).mayGive("owners", in: teams))

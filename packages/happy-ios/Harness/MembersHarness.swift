@@ -36,7 +36,7 @@ private actor MembersServer: AgentTransport {
     ]
     var squads: [Squad] = [
         Squad(id: "contractors", name: "Contractors", description: "", color: "amber", permissions: ["content.write"], people: ["acc-linus"], teams: [], version: 1),
-        Squad(id: "design", name: "Design", description: "Brand, product and the design system.", color: "pink", permissions: ["content.write", "zones.manage"], people: ["acc-ada", "acc-bo"], teams: ["contractors"], version: 1),
+        Squad(id: "design", name: "Design", description: "Brand, product and the design system.", color: "pink", permissions: ["content.write", "secrets.manage"], people: ["acc-ada", "acc-bo"], teams: ["contractors"], version: 1),
         Squad(id: "research", name: "Research", description: "", color: "indigo", permissions: ["content.write", "compute.use", "pools.manage"], people: ["acc-grace"], teams: [], version: 1),
     ]
     var invites: [Invite]

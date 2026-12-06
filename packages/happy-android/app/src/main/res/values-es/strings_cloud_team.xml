@@ -19,7 +19,7 @@
     <string name="cloud_team_rename_title">Cambiar nombre del equipo</string>
     <string name="cloud_team_delete">Eliminar equipo</string>
     <string name="cloud_team_delete_title">¿Eliminar %1$s?</string>
-    <string name="cloud_team_delete_message">Sus personas pierden lo que les daba. Sale de cada equipo, zona de seguridad, bóveda y secreto que lo incluye.</string>
+    <string name="cloud_team_delete_message">Sus personas pierden lo que les daba. Sale de cada equipo, bóveda y secreto que lo incluye.</string>
     <string name="cloud_team_built_in_note">Propietarios y Miembros siguen a las personas del servidor: nadie se añade ni se quita de ellos, y conservan sus nombres.</string>
     <string name="cloud_team_people">Personas</string>
     <string name="cloud_team_directly">Directamente</string>

@@ -260,10 +260,9 @@ final class MarkdownParserTests: XCTestCase {
         XCTAssertEqual(SettingsLinkPlace.place(.members, server: cloud), .members)
         XCTAssertEqual(SettingsLinkPlace.place(.roles, server: cloud), .teams)
         XCTAssertEqual(SettingsLinkPlace.place(.mcp, server: cloud), .web(URL(string: "https://acme.happybases.com/#/settings/mcp")!))
-        XCTAssertEqual(SettingsLinkPlace.place(.zones, server: cloud), .zones)
-        XCTAssertEqual(SettingsLinkPlace.place(.permissions, server: cloud), .zones)
+        XCTAssertEqual(SettingsLinkPlace.place(.permissions, server: cloud), .web(URL(string: "https://acme.happybases.com/#/settings/permissions")!))
         XCTAssertEqual(SettingsLinkPlace.place(.secrets, server: cloud), .secrets)
-        for page in [HappyLink.SettingsPage.zones, .permissions, .secrets] {
+        for page in [HappyLink.SettingsPage.permissions, .secrets] {
             XCTAssertNil(SettingsLinkPlace.place(page, server: "https://team.example"))
         }
         XCTAssertNil(SettingsLinkPlace.place(.providers, server: nil))

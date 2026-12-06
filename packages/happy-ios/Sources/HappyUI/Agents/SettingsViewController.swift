@@ -522,7 +522,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             let removal: [[SettingsRow]] = [[
                 Row(id: "disconnect", title: server == nil ? Strings.disconnect : Strings.ServerSignIn.signOut, accessory: .none, destructive: true, action: { [weak self] in self?.remove(id, direct: true) }),
             ]]
-            // Compute, Zones and Secrets follow Inference and policy, as on desktop.
+            // Compute and Secrets follow Inference and policy, as on desktop.
             let session = Session.session(for: id, context: context)
             let computeRows: [SettingsRow]
             if let session, ComputeViewController.offered(session) {
@@ -533,7 +533,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             } else { computeRows = [] }
             let metadataRows: [SettingsRow] = session.flatMap { session in
                 guard session.isCloud else { return nil }
-                return [CloudMetadataViewController.Page.zones, .secrets].map { page in
+                return [CloudMetadataViewController.Page.secrets].map { page in
                     Row(page.entry, action: { [weak self] in
                         guard let self else { return }
                         CloudMetadataViewController.open(page, session: session, from: self)
@@ -565,7 +565,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
             // Desktop's sidebar, group for group: its unheaded first group
             // (General, here Appearance; Account, here Profile; Voice; and
             // the phone's Data and Storage), then Agents (what new sessions
-            // start on, Inference, Compute, Zones, Secrets, Usage). The phone's own cards keep their
+            // start on, Inference, Compute, Secrets, Usage). The phone's own cards keep their
             // places: the accounts and the server at the top, Support
             // Happy under the first group, Privacy and About at the end.
             let groups: [[SettingsRow]] = [

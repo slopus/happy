@@ -19,7 +19,7 @@
     <string name="cloud_team_rename_title">Canvia el nom de l\'equip</string>
     <string name="cloud_team_delete">Suprimeix l\'equip</string>
     <string name="cloud_team_delete_title">Vols suprimir %1$s?</string>
-    <string name="cloud_team_delete_message">Les seves persones perden el que els donava. Surt de cada equip, zona de seguretat, cofre i secret que l\'inclou.</string>
+    <string name="cloud_team_delete_message">Les seves persones perden el que els donava. Surt de cada equip, cofre i secret que l\'inclou.</string>
     <string name="cloud_team_built_in_note">Propietaris i Membres segueixen les persones del servidor: ningú no s\'hi afegeix ni se\'n treu, i mantenen els seus noms.</string>
     <string name="cloud_team_people">Persones</string>
     <string name="cloud_team_directly">Directament</string>

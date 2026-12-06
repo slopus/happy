@@ -43,7 +43,7 @@ final class TeamsTests: XCTestCase {
       {"id":"members","kind":"members","name":"Members","description":"","color":"gray","image":null,"permissions":["content.write"],"people":null,"teams":[],"memberCount":3,"version":"1","createdAt":0,"updatedAt":0},
       {"id":"announce","kind":"custom","name":"Announcements","permissions":[],"people":[],"teams":["members"],"memberCount":3},
       {"id":"contractors","kind":"custom","name":"Contractors","permissions":[],"people":["acc-bo"],"teams":[],"memberCount":1},
-      {"id":"design","kind":"custom","name":"Design","color":"red","image":{"url":"/v0/teams/design/image","digest":"d"},"permissions":["zones.manage"],"people":["acc-ada"],"teams":["contractors"],"memberCount":2},
+      {"id":"design","kind":"custom","name":"Design","color":"red","image":{"url":"/v0/teams/design/image","digest":"d"},"permissions":["secrets.manage"],"people":["acc-ada"],"teams":["contractors"],"memberCount":2},
       {"id":"leads","kind":"custom","name":"Leads","permissions":[],"people":[],"teams":["owners"],"memberCount":1},
       {"kind":"custom","name":"No ID"}]}
     """#
@@ -62,7 +62,7 @@ final class TeamsTests: XCTestCase {
         XCTAssertEqual(teams.map(\.id), ["owners", "members", "announce", "contractors", "design", "leads"], "a team it can't read is left out")
         XCTAssertEqual(teams[0].kind, .owners)
         XCTAssertEqual(teams[1].kind, .members)
-        XCTAssertEqual(teams[4], Team(id: "design", kind: .custom, name: "Design", teams: ["contractors"], color: "red", people: ["acc-ada"], memberCount: 2, permissions: ["zones.manage"]))
+        XCTAssertEqual(teams[4], Team(id: "design", kind: .custom, name: "Design", teams: ["contractors"], color: "red", people: ["acc-ada"], memberCount: 2, permissions: ["secrets.manage"]))
         XCTAssertEqual(teams[1].people, nil, "everyone, not listed")
         XCTAssertEqual(teams[0].version, "1")
         XCTAssertTrue(teams[0].builtIn)

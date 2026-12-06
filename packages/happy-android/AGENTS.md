@@ -1935,12 +1935,6 @@ change its wire behaviour on Android alone.
   to say "team" for the whole server, it says "server" (docs/teams.md §10);
   a wire value that says `team` for it (a secret's owner, a provider
   connection's scope) is still sent, and `server` is read as the same.
-  Settings › Zones (`ui/connection/CloudMetadata.kt`, Happy Cloud only, read
-  only) lists Zones v2 (docs/zones.md): Restricted zone where it is, its
-  description, who may join (people by name, teams by `/v0/teams` name;
-  everyone for an open zone) and its internet and compute settings. A
-  server from before Zones v2 reads too: `critical` is restricted, bare
-  member IDs are users, a default zone is just a zone.
   People read a cloud server's address as `@name`, like a username, until
   Happy Cloud has its own domain (`HappyCloud.handle`: the picker, create,
   join, the server sign-in screen, the account menu); the URL is used as

@@ -39,7 +39,7 @@ class CloudInvitesTest {
 
     private val now = 1_800_000_000_000L
     private val day = 86_400_000L
-    private val design = ServerTeam("design", "Design", permissions = listOf("zones.manage"))
+    private val design = ServerTeam("design", "Design", permissions = listOf("secrets.manage"))
     private val invites = listOf(
         ServerInvite("i1", ServerInvite.Status.Pending, email = "olga@acme.com", teams = listOf("design"), expiresAt = now + 6 * day, lastSentAt = now - 10_000),
         ServerInvite("i2", ServerInvite.Status.Pending, expiresAt = now + 5 * 3_600_000),
@@ -153,7 +153,7 @@ class CloudInvitesTest {
     @Test
     fun onlyTeamsWhosePermissionsTheReaderHoldsAreOffered() {
         val teams = listOf(ServerTeam("owners", "Owners", "owners"), design, ServerTeam("ops", "Ops", permissions = listOf("pools.manage")))
-        val member = ServerPermissions(gated = true, granted = setOf("zones.manage", "members.manage"))
+        val member = ServerPermissions(gated = true, granted = setOf("secrets.manage", "members.manage"))
         assertEquals(listOf("design"), invitableTeams(teams, member).map { it.id })
         assertEquals(listOf("design", "ops"), invitableTeams(teams, member.copy(owner = true)).map { it.id })
     }

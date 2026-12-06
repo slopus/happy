@@ -35,12 +35,12 @@ class AgentPermissionsTest {
     @Test
     fun theOwnerFlagAndTeamsAreReadAndAServerBeforeTeamsSaysItsRole() {
         val teamed = ServerPermissions.parse(Json.parseToJsonElement(
-            """{"owner":false,"teams":["design","members"],"granted":["zones.manage"],"role":"design","permissions":[{"id":"zones.manage","description":"","member":false,"ownerOnly":false}]}""",
+            """{"owner":false,"teams":["design","members"],"granted":["secrets.manage"],"role":"design","permissions":[{"id":"secrets.manage","description":"","member":false,"ownerOnly":false}]}""",
         ).jsonObject)!!
         assertFalse(teamed.owner)
         assertEquals(setOf("design", "members"), teamed.teams)
-        assertTrue(teamed.allows("zones.manage"))
-        assertTrue(teamed.knows("zones.manage"))
+        assertTrue(teamed.allows("secrets.manage"))
+        assertTrue(teamed.knows("secrets.manage"))
         assertTrue(ServerPermissions.parse(Json.parseToJsonElement("""{"owner":true,"teams":["owners","members"],"granted":[]}""").jsonObject)!!.owner)
         val before = ServerPermissions.parse(Json.parseToJsonElement("""{"role":"owner","granted":["content.write"]}""").jsonObject)!!
         assertTrue(before.owner)

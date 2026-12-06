@@ -20,7 +20,7 @@
     <string name="cloud_team_rename_title">Zmień nazwę zespołu</string>
     <string name="cloud_team_delete">Usuń zespół</string>
     <string name="cloud_team_delete_title">Usunąć %1$s?</string>
-    <string name="cloud_team_delete_message">Jego członkowie stracą to, co im dawał. Zniknie z każdego zespołu, strefy bezpieczeństwa, sejfu i sekretu, które go wymieniają.</string>
+    <string name="cloud_team_delete_message">Jego członkowie stracą to, co im dawał. Zniknie z każdego zespołu, sejfu i sekretu, które go wymieniają.</string>
     <string name="cloud_team_built_in_note">Właściciele i Członkowie podążają za ludźmi serwera: nikt nie jest do nich dodawany ani z nich usuwany, a ich nazwy się nie zmieniają.</string>
     <string name="cloud_team_people">Osoby</string>
     <string name="cloud_team_directly">Bezpośrednio</string>

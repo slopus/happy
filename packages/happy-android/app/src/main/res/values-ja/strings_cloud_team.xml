@@ -17,7 +17,7 @@
     <string name="cloud_team_rename_title">チーム名を変更</string>
     <string name="cloud_team_delete">チームを削除</string>
     <string name="cloud_team_delete_title">%1$sを削除しますか？</string>
-    <string name="cloud_team_delete_message">メンバーはこのチームが与えていた権限を失います。このチームを含むすべてのチーム、セキュリティゾーン、保管庫、シークレットから外れます。</string>
+    <string name="cloud_team_delete_message">メンバーはこのチームが与えていた権限を失います。このチームを含むすべてのチーム、保管庫、シークレットから外れます。</string>
     <string name="cloud_team_built_in_note">オーナーとメンバーはサーバーの人に従います。誰かを追加・削除することはできず、名前も変わりません。</string>
     <string name="cloud_team_people">メンバー</string>
     <string name="cloud_team_directly">直接</string>

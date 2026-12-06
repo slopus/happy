@@ -17,7 +17,6 @@ public enum SettingsLinkPlace: Equatable, Sendable {
     case servers
     /// Read-only Happy Cloud compute pools and machines.
     case computes
-    case zones
     case secrets
     /// Happy Cloud's Members and Teams (`roles`, the page's old name).
     case members
@@ -42,7 +41,6 @@ public enum SettingsLinkPlace: Equatable, Sendable {
         case .providersImport:
             return cloud ? .providers(.providersAdd) : HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
         case .computes: return cloud ? .computes : nil
-        case .zones, .permissions: return cloud ? .zones : nil
         case .secrets: return cloud ? .secrets : nil
         case .members: return cloud ? .members : HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)
         case .roles: return cloud ? .teams : HappyCloud.webSettings(server: server, page: page).map(SettingsLinkPlace.web)

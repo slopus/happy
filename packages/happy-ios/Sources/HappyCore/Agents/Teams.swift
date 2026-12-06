@@ -17,7 +17,7 @@ public struct Team: Decodable, Equatable, Sendable {
     /// The teams directly inside it.
     public var teams: [String]
     public var description: String
-    /// A zone's colour name (`gray` when unset).
+    /// Its colour name (`gray` when unset).
     public var color: String
     /// The accounts directly in it: the owners for `owners`, nil for
     /// `members` (everyone) and from a server that doesn't say.
