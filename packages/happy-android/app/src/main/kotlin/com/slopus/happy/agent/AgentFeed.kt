@@ -355,45 +355,69 @@ data class AgentFeed(
 fun AgentFeed.chiefOfStaffName(): String? =
     rows.firstNotNullOfOrNull { row -> (row as? AgentFeedRow.Conversation)?.takeIf { it.happy }?.title?.takeIf { it.isNotBlank() } }
 
-/**
- * The phone drawer's Sessions (Kirill: projects' and workspaces' chats, for
- * those who still use them on a phone): home's Projects section, as the
- * tablet's sidebar draws it, with one change: a project's own conversations
- * stand under a folder of its root workspace, first, named as the catalog
- * names it ([rootNames], by project) or "main", and only while it has
- * any; then each worktree's folder over its own, empty ones too. All in the
- * agent's order (orderKey), subtasks under their conversation. Empty while
- * desktop hides projects ([AgentCatalog.projectsHidden]) or the connection
- * has none (Happy Cloud). It is the feed's, so as live as home.
- */
-fun AgentFeed.projects(rootNames: Map<String, String> = emptyMap()): AgentFeed {
-    val start = rows.indexOfFirst { it is AgentFeedRow.Section && it.section == AgentFeedSection.Projects }
-    if (start < 0) return copy(rows = emptyList())
-    val end = rows.drop(start + 1).indexOfFirst { it is AgentFeedRow.Section }.let { if (it < 0) rows.size else start + 1 + it }
-    val out = ArrayList<AgentFeedRow>(end - start + 4)
-    var i = start
-    while (i < end) {
-        val row = rows[i++]
-        out += row
-        if (row !is AgentFeedRow.Folder || row.depth != 0) continue
-        // The project's own conversations (and their subtasks), up to its first worktree.
-        val own = ArrayList<AgentFeedRow.Conversation>()
-        while (i < end && rows[i] is AgentFeedRow.Conversation) own += rows[i++] as AgentFeedRow.Conversation
-        if (own.isEmpty()) continue
-        out += AgentFeedRow.Folder(
-            id = "${row.id}/$ROOT_WORKSPACE",
-            name = rootNames[row.id]?.takeIf { it.isNotBlank() } ?: ROOT_WORKSPACE,
-            depth = 1,
-            running = own.none { it.blocked } && own.any { it.running },
-        )
-        own.mapTo(out) { it.copy(depth = it.depth + 1) }
-    }
-    return copy(rows = out)
+/** What a Sessions row wears in its mark's lane: its project's mark, a worktree's branch glyph, or nothing. */
+@Immutable
+sealed interface SessionLane {
+    data class Project(val mark: FolderMark) : SessionLane
+    data object Worktree : SessionLane
 }
 
-/** A project's root workspace's name where the catalog gives it none: git's default branch, never translated. */
-const val ROOT_WORKSPACE = "main"
+/** One row of the drawer's Sessions: a project's or worktree's conversation at the top level, and its lane's mark, if it leads its workspace. */
+@Immutable
+data class SessionLine(val row: AgentFeedRow.Conversation, val lane: SessionLane?) {
+    val key get() = row.key
+}
 
-/** Each project's root workspace's own name (the workspace whose ID is the project's), for [projects]. */
-fun AgentCatalog.rootWorkspaceNames(): Map<String, String> =
-    projects.keys.mapNotNull { id -> workspaces[id]?.string("name")?.takeIf { it.isNotBlank() }?.let { id to it } }.toMap()
+/** One project's island in the drawer's Sessions: its own conversations, then each worktree's. */
+@Immutable
+data class SessionIsland(val projectId: String, val lines: List<SessionLine>)
+
+/**
+ * The phone drawer's Sessions (Kirill: projects' and workspaces' chats, for
+ * those who still use them on a phone), from home's Projects section: one
+ * island per project in its order, holding its own conversations first,
+ * the first wearing the project's mark, then each worktree's in orderKey
+ * order, the first wearing the branch glyph ([SessionLane.Worktree]); the
+ * rest leave the lane empty. Conversations alone, no subtasks; a worktree
+ * or project with none is left out. Empty while desktop hides projects
+ * ([AgentCatalog.projectsHidden]) or the connection has none (Happy
+ * Cloud). It is the feed's, so as live as home.
+ */
+fun AgentFeed.projectSessions(): List<SessionIsland> {
+    val out = ArrayList<SessionIsland>()
+    var section: AgentFeedSection? = null
+    var project: AgentFeedRow.Folder? = null
+    var lines = ArrayList<SessionLine>()
+    // The lane the next conversation wears: the group's first does.
+    var lead: SessionLane? = null
+    fun close() {
+        project?.let { if (lines.isNotEmpty()) out += SessionIsland(it.id, lines) }
+        lines = ArrayList()
+    }
+    for (row in rows) {
+        when (row) {
+            is AgentFeedRow.Section -> {
+                if (section == AgentFeedSection.Projects) close()
+                section = row.section
+                project = null
+            }
+            is AgentFeedRow.Folder -> if (section == AgentFeedSection.Projects) {
+                if (row.depth == 0) {
+                    close()
+                    project = row
+                    lead = SessionLane.Project(row.mark ?: FolderMark.Placeholder(row.id))
+                } else {
+                    lead = SessionLane.Worktree
+                }
+            }
+            is AgentFeedRow.Conversation -> {
+                if (section != AgentFeedSection.Projects || project == null || row.kind != ConversationKind.Project || row.depth !in 1..2) continue
+                lines += SessionLine(row.copy(depth = 0), lead)
+                lead = null
+            }
+            else -> Unit
+        }
+    }
+    if (section == AgentFeedSection.Projects) close()
+    return out
+}

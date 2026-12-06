@@ -47,7 +47,7 @@ import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.AgentFeedSection
 import com.slopus.happy.agent.homePage
-import com.slopus.happy.agent.projects
+import com.slopus.happy.agent.projectSessions
 import com.slopus.happy.ui.components.Avatar
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
@@ -67,9 +67,9 @@ object AgentDrawerTags {
 /**
  * What an agent connection's drawer lists (Steve, every phone): Home, then
  * home's places in a fixed order (Activity, Artifacts, Plugins,
- * Pipelines, each where the connection has it), then Sessions while
- * the connection lists projects ([sessions], [projects]: none on Happy
- * Cloud or while desktop hides projects). Each is keyed as the stack names its root
+ * Pipelines, each where the connection has it), then Sessions while a
+ * project has a conversation to list ([sessions], [projectSessions]: none
+ * on Happy Cloud or while desktop hides projects). Each is keyed as the stack names its root
  * ([MainPanelKey]); Home is [HOME].
  */
 @Immutable
@@ -81,7 +81,7 @@ data class AgentDrawerItems(val places: List<AgentFeedRow>, val sessions: Boolea
 
         fun of(feed: AgentFeed): AgentDrawerItems {
             val places = feed.places()
-            return AgentDrawerItems(places.filter { it.homePage }.sortedBy { order.indexOf(it.panelKey()) }, sessions = feed.projects().rows.isNotEmpty())
+            return AgentDrawerItems(places.filter { it.homePage }.sortedBy { order.indexOf(it.panelKey()) }, sessions = feed.projectSessions().isNotEmpty())
         }
 
         /**
@@ -110,7 +110,7 @@ private fun AgentFeed.places(): List<AgentFeedRow> {
  * Home on a phone with the drawer (Steve: "home is a list of bots/tasks
  * only", as on iOS): the bots and the tasks. Home's places are the
  * drawer's; the projects' conversations are the drawer's Sessions
- * ([projects]) and search's.
+ * ([projectSessions]) and search's.
  */
 fun AgentFeed.withoutPlaces(): AgentFeed {
     val out = ArrayList<AgentFeedRow>(rows.size)

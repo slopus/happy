@@ -10,7 +10,9 @@ import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.Wire
 import com.slopus.happy.agent.with
-import com.slopus.happy.agent.projects
+import com.slopus.happy.agent.projectSessions
+import com.slopus.happy.agent.SessionLane
+import com.slopus.happy.agent.FolderMark
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.AccountMenuEntry
@@ -153,17 +155,32 @@ class AgentDrawerTest {
     )
 
     @Test
-    fun sessionsIsTheProjectsTreeInTheAgentsOrder() {
-        val keys = AgentFeed.derive(AgentHomeLayoutTest.catalog(projects), feedUnread = 0).projects().rows.map { it.key }
-        // Each project over "main" over its own conversations, subtasks under theirs, then its worktree's folder over its own; orderKey
-        // order, not activity; no bot, task, places, workspace-bound subtask or archived chat.
+    fun sessionsIsOneIslandPerProjectItsOwnChatsThenEachWorktrees() {
+        val islands = AgentFeed.derive(AgentHomeLayoutTest.catalog(projects), feedUnread = 0).projectSessions()
+        // Project order; its own chats, then the worktree's, in orderKey order, not activity; no subtask (as1), bot,
+        // task, workspace-bound subtask or archived chat.
+        assertEquals(listOf("p1", "p2"), islands.map { it.projectId })
+        assertEquals(listOf(listOf("ap1", "ap2", "aw1"), listOf("ap3")), islands.map { island -> island.lines.map { it.row.agentId } })
+        // The first of each workspace wears its lane: the project's mark, then the branch; all at the top level.
         assertEquals(
-            listOf(
-                "section-projects", "folder-p1", "folder-p1/main", "agent-ap1", "agent-as1", "agent-ap2", "folder-w1", "agent-aw1",
-                "folder-p2", "folder-p2/main", "agent-ap3",
-            ),
-            keys,
+            listOf(SessionLane.Project(FolderMark.Home), null, SessionLane.Worktree),
+            islands[0].lines.map { it.lane },
         )
+        assertEquals(SessionLane.Project(FolderMark.Placeholder("p2")), islands[1].lines.single().lane)
+        assertTrue(islands.flatMap { it.lines }.all { it.row.depth == 0 })
+    }
+
+    @Test
+    fun emptyWorktreesAndProjectsAreLeftOutAndAWorktreeCanLeadTheIsland() {
+        val islands = AgentFeed.derive(AgentHomeLayoutTest.catalog(Wire.bootstrap(
+            projects = listOf(Wire.project("p1", "happy", emptyList()), Wire.project("p2", "empty", emptyList(), orderKey = "2")),
+            workspaces = listOf(
+                Wire.workspace("w0", "p1", "idle", emptyList()),
+                Wire.workspace("w1", "p1", "fix-scroll", listOf(Wire.agent("aw1"), Wire.agent("aw2")), orderKey = "2"),
+            ),
+        ))).projectSessions()
+        assertEquals(1, islands.size)
+        assertEquals(listOf("aw1" to SessionLane.Worktree, "aw2" to null), islands.single().lines.map { it.row.agentId to it.lane })
     }
 
     @Test
@@ -174,7 +191,7 @@ class AgentDrawerTest {
         assertEquals(MainPanelKey.SESSIONS, AgentDrawerItems.selected(MainPanelKey.SESSIONS, shown))
         // Desktop's Hide projects: no projects, so no Sessions; a root left on it lights Home.
         val hidden = AgentFeed.derive(AgentHomeLayoutTest.catalog(projects.with("userSettings", kotlinx.serialization.json.JsonArray(listOf(Wire.projectsHidden(true, "v2"))))))
-        assertEquals(emptyList<Any>(), hidden.projects().rows)
+        assertEquals(emptyList<Any>(), hidden.projectSessions())
         assertEquals(false, AgentDrawerItems.of(hidden).sessions)
         assertEquals(AgentDrawerItems.HOME, AgentDrawerItems.selected(MainPanelKey.SESSIONS, hidden))
         // Bots and tasks alone (Happy Cloud has no projects): none either.
