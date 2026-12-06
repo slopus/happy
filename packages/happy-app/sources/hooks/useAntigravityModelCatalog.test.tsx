@@ -20,7 +20,7 @@ function deferred() {
     });
     return { promise, resolve, reject };
 }
-const catalog = (id: string) => ({ source: 'antigravity-native', observedAt: 1, models: [{ code: id, value: id }] });
+const catalog = (id: string) => ({ source: 'antigravity-native', observedAt: Date.now(), models: [{ code: id, value: id }] });
 beforeEach(() => {
     mocks.read.mockReset();
     setFirstSubmissionScope('one', 'https://one');
@@ -98,5 +98,88 @@ it('exposes failure without erasing the last valid snapshot and permits explicit
         await result.refresh();
     });
     expect(result.error).toBe(false);
+    expect(result.catalog?.models[0].code).toBe('new');
+});
+
+it('keeps a same-machine snapshot across directories without waiting for discovery', async () => {
+    const next = deferred();
+    mocks.read.mockResolvedValueOnce(catalog('old')).mockReturnValueOnce(next.promise);
+    await act(async () => { renderer = TestRenderer.create(<Harness machineId="m" directory="/a" enabled />); });
+    await act(async () => { renderer.update(<Harness machineId="m" directory="/b" enabled />); });
+    expect(result.catalog?.models[0].code).toBe('old');
+    expect(result.loading).toBe(false);
+});
+it('validates cached identity on menu actions without forcing native discovery', async () => {
+    mocks.read.mockResolvedValue(catalog('current'));
+    await act(async () => { renderer = TestRenderer.create(<Harness machineId="m" directory="/a" enabled />); });
+    await act(async () => { await result.ensureFresh(); await result.ensureFresh(); });
+    expect(mocks.read.mock.calls).toEqual([['m', '/a'], ['m', '/a'], ['m', '/a']]);
+});
+it('shows an expired snapshot immediately and receives the fresh catalog from one follow-up', async () => {
+    const fresh = deferred();
+    mocks.read.mockResolvedValueOnce({ ...catalog('old'), directory: '/a', observedAt: Date.now() - 600_000 }).mockReturnValueOnce(fresh.promise);
+    await act(async () => { renderer = TestRenderer.create(<Harness machineId="m" directory="/a" enabled />); });
+    expect(result.catalog?.models[0].code).toBe('old');
+    expect(result.loading).toBe(false);
+    expect(mocks.read).toHaveBeenLastCalledWith('m', '/a', { refresh: true, expectedObservedAt: expect.any(Number) });
+    await act(async () => { fresh.resolve(catalog('new')); });
+    expect(result.catalog?.models[0].code).toBe('new');
+    expect(mocks.read).toHaveBeenCalledTimes(2);
+});
+
+it('treats a prewarmed snapshot from another directory as optimistic until one fresh read completes', async () => {
+    const actual = deferred();
+    mocks.read.mockResolvedValueOnce({ ...catalog('home'), directory: '/home' }).mockReturnValueOnce(actual.promise);
+    await act(async () => { renderer = TestRenderer.create(<Harness machineId="m" directory="/project" enabled />); });
+    expect(result.catalog?.models[0].code).toBe('home');
+    expect(result.verified).toBe(false);
+    await act(async () => { actual.resolve({ ...catalog('project'), directory: '/project' }); });
+    expect(result.catalog?.models[0].code).toBe('project');
+    expect(result.verified).toBe(true);
+    expect(mocks.read).toHaveBeenCalledTimes(2);
+});
+it('coalesces rapid directory edits and ignores the prior directory reply', async () => {
+    vi.useFakeTimers();
+    try {
+        const old = deferred();
+        mocks.read.mockReturnValueOnce(old.promise).mockResolvedValue(catalog('latest'));
+        await act(async () => { renderer = TestRenderer.create(<Harness machineId="m" directory="/a" enabled />); });
+        await act(async () => { renderer.update(<Harness machineId="m" directory="/b" enabled />); });
+        await act(async () => { renderer.update(<Harness machineId="m" directory="/c" enabled />); });
+        expect(mocks.read).toHaveBeenCalledTimes(1);
+        await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+        expect(mocks.read).toHaveBeenLastCalledWith('m', '/c');
+        await act(async () => { old.resolve(catalog('old')); });
+        expect(result.catalog?.models[0].code).toBe('latest');
+        expect(mocks.read).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+});
+it('retains the expired snapshot when its automatic refresh fails', async () => {
+    mocks.read.mockResolvedValueOnce({ ...catalog('old'), directory: '/a', observedAt: Date.now() - 600_000 })
+        .mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { renderer = TestRenderer.create(<Harness machineId="m" directory="/a" enabled />); });
+    expect(result.catalog?.models[0].code).toBe('old');
+    expect(result.error).toBe(true);
+    expect(result.loading).toBe(false);
+});
+
+it('validates a remounted cached snapshot through the daemon before trusting its native identity', async () => {
+    const recheck = deferred();
+    mocks.read.mockResolvedValueOnce({ ...catalog('account-old'), directory: '/a' }).mockReturnValueOnce(recheck.promise);
+    await act(async () => { renderer = TestRenderer.create(<Harness machineId="m" directory="/a" enabled />); });
+    act(() => renderer.unmount());
+    await act(async () => { renderer = TestRenderer.create(<Harness machineId="m" directory="/a" enabled />); });
+    expect(result.catalog?.models[0].code).toBe('account-old');
+    expect(result.verified).toBe(false);
+    expect(mocks.read.mock.calls).toEqual([['m', '/a'], ['m', '/a']]);
+    await act(async () => { recheck.resolve({ ...catalog('account-new'), directory: '/a' }); });
+    expect(result.catalog?.models[0].code).toBe('account-new');
+    expect(result.verified).toBe(true);
+});
+it('uses the legacy discovery request for manual refresh on an older daemon', async () => {
+    mocks.read.mockResolvedValueOnce(catalog('old')).mockResolvedValueOnce(catalog('new'));
+    await act(async () => { renderer = TestRenderer.create(<Harness machineId="m" directory="/a" enabled />); });
+    await act(async () => { await result.refresh(); });
+    expect(mocks.read.mock.calls).toEqual([['m', '/a'], ['m', '/a']]);
     expect(result.catalog?.models[0].code).toBe('new');
 });

@@ -137,3 +137,9 @@ describe('getLatestSessionModelMetadata', () => {
         expect(getLatestSessionModelMetadata({ sessions, selectedMachineId: 'mac', agent: 'codex', codexAccountProfileId: 'new-account' })).toBeNull();
     });
 });
+
+it('requires an identified machine before borrowing Antigravity history', () => {
+    const sessions = [session({ id: 'old', machineId: 'mac', flavor: 'antigravity', activeAt: 1,
+        models: [{ code: 'neon', value: 'Neon' }] })];
+    expect(getLatestSessionModelMetadata({ sessions, selectedMachineId: null, agent: 'antigravity' })).toBeNull();
+});

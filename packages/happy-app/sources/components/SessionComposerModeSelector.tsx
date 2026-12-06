@@ -42,6 +42,8 @@ export type SessionComposerModeSelectorConfig = {
     agentSwitcher?: { id: string; current: string; options: readonly { key: string; label: string }[]; onSelect: (key: string) => void };
     onModelChange: (key: string) => void;
     onRefreshModels?: () => Promise<void>;
+    /** Opens cached options; explicit refresh remains a separate action. */
+    onOpenModels?: () => Promise<void>;
     refreshScope?: string;
     onEffortChange: (key: string) => void;
     fastMode?: boolean;
@@ -137,15 +139,15 @@ export const SessionComposerModeSelector = React.memo(function SessionComposerMo
     }, [props.refreshScope]);
     const mounted = React.useRef(true);
     React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-    const refreshModels = async () => {
-        if (!props.onRefreshModels || refreshingModels.current) return;
+    const refreshModels = async (read = props.onRefreshModels) => {
+        if (!read || refreshingModels.current) return;
         refreshingModels.current = true;
         const generation = refreshGeneration.current.generation;
         const current = () => mounted.current && refreshGeneration.current.generation === generation;
         setModelsRefreshing(true);
         setModelRefreshError(false);
         try {
-            await props.onRefreshModels();
+            await read();
         } catch {
             if (current()) setModelRefreshError(true);
         } finally {
@@ -154,7 +156,7 @@ export const SessionComposerModeSelector = React.memo(function SessionComposerMo
     };
     const openModels = () => {
         setModelsOpen(true);
-        void refreshModels();
+        void refreshModels(props.onOpenModels ?? props.onRefreshModels);
     };
     const trackRef = React.useRef<View>(null);
     const [trackWidth, setTrackWidth] = React.useState(0);

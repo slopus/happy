@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AcpBackend } from './AcpBackend';
 import type { AgentMessage } from '@/agent/core';
+import { EventEmitter } from 'node:events';
 
 function connectedBackend(connection: { prompt: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn> }) {
   const backend = new AcpBackend({ agentName: 'antigravity', cwd: '/tmp', command: '/unused' });
@@ -12,6 +13,21 @@ function connectedBackend(connection: { prompt: ReturnType<typeof vi.fn>; cancel
 }
 
 describe('ACP native cancellation', () => {
+  it('keeps disposal pending until a force-killed child has actually exited', async () => {
+    vi.useFakeTimers();
+    try {
+      const backend = new AcpBackend({ agentName: 'antigravity', cwd: '/tmp', command: '/unused' });
+      const child = Object.assign(new EventEmitter(), { exitCode: null, signalCode: null, kill: () => true });
+      Reflect.set(backend, 'process', child);
+      let disposed = false;
+      const disposing = backend.dispose().then(() => { disposed = true; });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(disposed).toBe(false);
+      child.emit('exit', null, 'SIGKILL');
+      await disposing;
+      expect(disposed).toBe(true);
+    } finally { vi.useRealTimers(); }
+  });
   it('awaits the exact native prompt termination and retains the backend for another prompt', async () => {
     let finish!: (value: { stopReason: string }) => void;
     const nativePrompt = new Promise(resolve => { finish = resolve; });

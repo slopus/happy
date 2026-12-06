@@ -807,3 +807,19 @@ describe('SessionComposerModeSelector', () => {
         act(() => renderer.unmount());
     });
 });
+
+it('uses freshness-aware opening separately from an explicit refresh', async () => {
+    const onOpenModels = vi.fn().mockResolvedValue(undefined);
+    const onRefreshModels = vi.fn().mockResolvedValue(undefined);
+    let renderer: any;
+    act(() => { renderer = TestRenderer.create(<SessionComposerModeSelector online model={modelOptions[0]}
+        modelOptions={modelOptions} effort={null} effortOptions={[]}
+        onModelChange={vi.fn()} onEffortChange={vi.fn()} onOpenModels={onOpenModels} onRefreshModels={onRefreshModels} />); });
+    act(() => renderer.root.findByProps({ testID: 'session-composer-mode-trigger' }).props.onPress());
+    await act(async () => renderer.root.findByProps({ testID: 'session-composer-open-models' }).props.onPress());
+    expect(onOpenModels).toHaveBeenCalledOnce();
+    expect(onRefreshModels).not.toHaveBeenCalled();
+    await act(async () => renderer.root.findByProps({ testID: 'session-composer-refresh-models' }).props.onPress());
+    expect(onRefreshModels).toHaveBeenCalledOnce();
+    act(() => renderer.unmount());
+});

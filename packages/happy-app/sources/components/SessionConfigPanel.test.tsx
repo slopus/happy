@@ -515,7 +515,7 @@ describe('SessionConfigPanel composer layout', () => {
         expect(ref.current.getSelection().modelUnavailable).toBeUndefined();
     });
 
-    it('keeps Antigravity automatic on entry until the active directory catalog arrives, even when cached history names a still-valid model', async () => {
+    it('offers same-machine Antigravity history immediately while automatic launch follows the active directory', async () => {
         mocks.cliAvailability.antigravity = true;
         mocks.configuredAgents.mac = ['codex', 'antigravity'];
         mocks.sessionsOverride = [
@@ -547,6 +547,7 @@ describe('SessionConfigPanel composer layout', () => {
             renderer.root.findByProps({ testID: 'session-composer-agent-cycle' }).props.onPress();
         });
         expect(mocks.readAntigravityModels).toHaveBeenCalledWith('mac', '/b');
+        expect(renderer.root.findAll((node: any) => node.props.modelOptions?.some((model: any) => model.key === 'antigravity::neon')).length > 0).toBe(true);
         expect(mocks.draftStore.getState().modelMode).toBe('default');
         expect(ref.current.getSelection().modelKey).toBeUndefined();
         await act(async () => {

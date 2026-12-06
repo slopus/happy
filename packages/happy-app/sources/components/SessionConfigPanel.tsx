@@ -1064,12 +1064,12 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
             machineId: selectedMachineId, directory: catalogDirectory,
             enabled: selectedAgent === 'antigravity' && !!selectedMachine && isMachineOnline(selectedMachine),
         });
-        // A historical catalog is a compatibility fallback only on the same launch directory.
+        // Same-machine options stay visible while the current launch directory is verified.
         const antigravityMetadata = React.useMemo((): Session['metadata'] => antigravityModels.catalog ? ({
             path: catalogDirectory ?? '', host: selectedMachine?.metadata?.host ?? '', flavor: 'antigravity',
             machineId: selectedMachineId ?? undefined, ...antigravityModels.catalog,
             modelsUpdatedAt: antigravityModels.catalog.observedAt,
-        }) : modelMetadata?.path === catalogDirectory ? modelMetadata : null,
+        }) : modelMetadata,
         [antigravityModels.catalog, catalogDirectory, selectedMachineId, selectedMachine?.metadata?.host, modelMetadata]);
         const effectiveModelMetadata = React.useMemo(() => selectedAgent === 'antigravity' ? antigravityMetadata : useMagpie ? magpieMetadata : selectedAgent === 'claude' && claudeModels.catalog ? ({
             ...modelMetadata,
@@ -1192,7 +1192,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                   && draft.modelSelection.defaultValue === resolveAgentDefaultConfig(agentDefaultOverrides, 'codex').modelMode
                   && !modelModes.some(model => model.key === draft.modelMode)
         );
-        const explicitAntigravityMissing = selectedAgent === 'antigravity' && !!antigravityModels.catalog
+        const explicitAntigravityMissing = selectedAgent === 'antigravity' && antigravityModels.verified && !!antigravityModels.catalog
             && resolvedModeSelection.modelMode !== 'default'
             && !antigravityModels.catalog.models.some(model => model.code === resolvedModeSelection.modelMode);
         const displayedModel = explicitCodexMissing && !useMagpie ? { key: draft.modelMode, name: draft.modelMode } : currentModel;
@@ -1205,11 +1205,11 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
 
         const antigravityEffortRange = selectedAgent === 'antigravity'
             ? effectiveModelMetadata?.models?.find(model => model.code === currentModelKey)?.supportedEffortLevels : undefined;
-        const explicitAntigravityEffortMissing = selectedAgent === 'antigravity' && !!antigravityModels.catalog
+        const explicitAntigravityEffortMissing = selectedAgent === 'antigravity' && antigravityModels.verified && !!antigravityModels.catalog
             && !!resolvedModeSelection.effortLevel && resolvedModeSelection.effortLevel !== 'default' && antigravityEffortRange !== undefined
             && !antigravityEffortRange.includes(resolvedModeSelection.effortLevel);
         const antigravitySelectionUnavailable = explicitAntigravityMissing || explicitAntigravityEffortMissing
-            || (selectedAgent === 'antigravity' && antigravityModels.catalog?.models.length === 0);
+            || (selectedAgent === 'antigravity' && antigravityModels.verified && antigravityModels.catalog?.models.length === 0);
         const supportsWorktree = configExperience.showWorktree && getSupportsWorktree(selectedAgent);
         const showModel = configExperience.showModeDetails && modelModes.length > 1;
         const showEffort = configExperience.showModeDetails && (effortLevels.length > 0 || (selectedAgent === 'antigravity' && !!resolvedModeSelection.effortLevel && resolvedModeSelection.effortLevel !== 'default'));
@@ -1537,13 +1537,18 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
         ]);
 
         // Expose the live selection + a way to dismiss pickers to the host.
+        const antigravityDefaults = resolveAgentDefaultConfig(agentDefaultOverrides, 'antigravity');
+        const awaitingNativeAntigravityModel = selectedAgent === 'antigravity' && !antigravityModels.verified
+            && (!draft.modelMode || draft.modelMode === 'default') && antigravityDefaults.modelMode === 'default';
+        const awaitingNativeAntigravityEffort = selectedAgent === 'antigravity' && !antigravityModels.verified
+            && (!draft.effortLevel || draft.effortLevel === 'default') && (!antigravityDefaults.effortLevel || antigravityDefaults.effortLevel === 'default');
         React.useImperativeHandle(ref, () => ({
             getSelection: () => ({
                 ...(explicitCodexMissing || antigravitySelectionUnavailable || (selectedAgent === 'claude' && draft.modelMode && !modelModes.some(model => model.key === draft.modelMode))
                     ? { modelUnavailable: true } : {}),
                 permissionKey: currentPermission?.key,
-                modelKey: currentModelKey === 'default' ? undefined : currentModelKey,
-                effortKey: selectedAgent === 'antigravity' ? resolvedModeSelection.effortLevel : selectedAgent === 'codex' && !effectiveModelMetadata?.models?.length ? null
+                modelKey: currentModelKey === 'default' || awaitingNativeAntigravityModel ? undefined : currentModelKey,
+                effortKey: selectedAgent === 'antigravity' ? (awaitingNativeAntigravityEffort ? null : resolvedModeSelection.effortLevel) : selectedAgent === 'codex' && !effectiveModelMetadata?.models?.length ? null
                     : selectedAgent === 'codex' && resolvedModeSelection.effortLevel === 'default' ? 'default'
                     : normalizeModelEffortKey(selectedAgent, currentModelKey, resolvedModeSelection.effortLevel ?? null, effectiveModelMetadata) ?? null,
                 worktreeKey,
@@ -1553,7 +1558,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                       ? { expectedCodexAccountProfileId: codexAccountProfileId } : {}),
             }),
             closePickers: dismissPicker,
-        }), [currentPermission?.key, currentModelKey, draft.modelMode, modelModes, draft.effortLevel, resolvedModeSelection.effortLevel, worktreeKey, fastMode, supportsFast, dismissPicker, selectedAgent, codexAccountProfileId, effectiveModelMetadata, explicitCodexMissing, antigravitySelectionUnavailable, useMagpie]);
+        }), [currentPermission?.key, currentModelKey, draft.modelMode, modelModes, draft.effortLevel, resolvedModeSelection.effortLevel, worktreeKey, fastMode, supportsFast, dismissPicker, selectedAgent, codexAccountProfileId, effectiveModelMetadata, explicitCodexMissing, antigravitySelectionUnavailable, awaitingNativeAntigravityModel, awaitingNativeAntigravityEffort, useMagpie]);
 
         // Android uses a bottom sheet so options do not expand inside the
         // composer. iOS and desktop sidebars retain their existing inline layout.
@@ -1796,6 +1801,7 @@ export const SessionConfigPanel = React.forwardRef<SessionConfigPanelHandle, Ses
                                     model={displayedModel ? { ...displayedModel, key: `${useMagpie || (selectedAgent === 'codex' && codexAccountProfileId === null && magpieModels.some(model => model.key === displayedModel.key)) ? 'magpie' : selectedAgent}::${displayedModel.key}` } : null}
                                     modelOptions={composerModels}
                                     refreshScope={JSON.stringify([selectedMachineId, selectedAgent, claudeCatalogDirectory])}
+                                    onOpenModels={selectedAgent === 'antigravity' ? antigravityModels.ensureFresh : undefined}
                                     onRefreshModels={canDiscoverMagpie || selectedAgent === 'claude' || selectedAgent === 'antigravity'
                                         ? async () => { await Promise.all([
                                             canDiscoverMagpie ? magpie.refresh() : undefined,

@@ -240,3 +240,15 @@ it('follows a changed Antigravity effort default without rewriting the retained 
         modelOptions:[{key:'neon',name:'Neon'}],effortMetadata:null,
     }).effortLevel).toBe('high');
 });
+
+it('shows the supported native default Antigravity effort without an explicit draft', () => {
+    const args = { agent: 'antigravity' as const, permissionMode: 'default', modelMode: 'default', effortLevel: null,
+        agentDefaultOverrides: {}, modelOptions: [{ key: 'neon', name: 'Neon' }],
+        effortMetadata: { currentModelCode: 'neon', currentThoughtLevelCode: 'high',
+            models: [{ code: 'neon', value: 'Neon', supportedEffortLevels: ['low', 'high'] }],
+            thoughtLevels: [{ code: 'low', value: 'Low' }, { code: 'high', value: 'High' }] } as any };
+    expect(resolveNewSessionModeSelection(args).effortLevel).toBe('high');
+    expect(resolveNewSessionModeSelection({ ...args, effortLevel: 'low' }).effortLevel).toBe('low');
+    expect(resolveNewSessionModeSelection({ ...args, effortMetadata: { ...args.effortMetadata, currentThoughtLevelCode: 'unsupported' } }).effortLevel).toBeNull();
+    expect(resolveNewSessionModeSelection({ ...args, modelMode: 'other' }).effortLevel).toBeNull();
+});

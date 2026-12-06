@@ -1361,9 +1361,9 @@ export class AcpBackend implements AgentBackend {
     this.disposed = true;
 
     // Try graceful shutdown first
-    if (this.connection && this.acpSessionId) {
+    if (this.connection && this.acpSessionId && this.activePrompt) {
       try {
-        // Send cancel to stop any ongoing work
+        // Idle discovery sessions have never prompted and need no cancellation.
         await Promise.race([
           this.connection.cancel({ sessionId: this.acpSessionId }),
           new Promise((resolve) => setTimeout(resolve, 2000)), // 2s timeout for graceful shutdown
@@ -1375,25 +1375,28 @@ export class AcpBackend implements AgentBackend {
 
     // Kill the process
     if (this.process) {
-      // Try SIGTERM first, then SIGKILL after timeout
-      this.process.kill('SIGTERM');
-      
-      // Give process 1 second to terminate gracefully
-      await new Promise<void>((resolve) => {
-        const timeout = setTimeout(() => {
-          if (this.process) {
-            logger.debug('[AcpBackend] Force killing process');
-            this.process.kill('SIGKILL');
-          }
-          resolve();
-        }, 1000);
-        
-        this.process?.once('exit', () => {
+      const child = this.process;
+      // A signal request is not a confirmed exit. Catalog serialization keeps
+      // this slot until the child exits, including after SIGKILL escalation.
+      if (child.exitCode == null && child.signalCode == null) await new Promise<void>((resolve, reject) => {
+        let killDeadline: ReturnType<typeof setTimeout> | undefined;
+        const finish = (error?: Error) => {
           clearTimeout(timeout);
-          resolve();
-        });
+          if (killDeadline) clearTimeout(killDeadline);
+          child.removeListener('exit', onExit);
+          if (error) reject(error); else resolve();
+        };
+        const onExit = () => finish();
+        const timeout = setTimeout(() => {
+          logger.debug('[AcpBackend] Force killing process');
+          try {
+            child.kill('SIGKILL');
+            killDeadline = setTimeout(() => finish(new Error('ACP process did not exit after SIGKILL')), 1000);
+          } catch (error) { finish(error as Error); }
+        }, 1000);
+        child.once('exit', onExit);
+        try { child.kill('SIGTERM'); } catch (error) { finish(error as Error); }
       });
-      
       this.process = null;
     }
 

@@ -1318,6 +1318,9 @@ export async function startDaemon(): Promise<void> {
 
     // Create realtime machine session
     const apiMachine = api.machineSyncClient(machine);
+    void apiMachine.prewarmAntigravityModelCatalog().catch(error => {
+      logger.debug('[DAEMON RUN] Antigravity catalog prewarm unavailable:', error);
+    });
     function forwardMotionProjectActivity(request: MotionProjectActivity) { return apiMachine.invokeMotionProjectActivity(request); }
     function forwardMotionProjectContext(request: MotionProjectLocalRequest) { return apiMachine.invokeMotionProjectContext(request); }
     function forwardProjectCanvas(request: ProjectCanvasLocalRequest) {

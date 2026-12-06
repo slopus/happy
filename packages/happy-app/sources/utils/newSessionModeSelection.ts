@@ -143,10 +143,13 @@ export function resolveNewSessionModeSelection(args: {
 
     const antigravityEffort = explicitEffort ? effortLevel : effectiveDefaults.effortLevel;
     const effortOptions = getEffortLevelsForModel(agent, resolvedModelMode, effortMetadata);
+    const nativeAntigravityEffort = effortMetadata?.currentModelCode === resolvedModelMode
+        && hasOption(effortOptions, effortMetadata.currentThoughtLevelCode)
+        ? effortMetadata.currentThoughtLevelCode : null;
     const explicitEffortReset = agent === 'codex' && explicitEffort && draftEffort === 'default'
         && effortOptions.some(option => option.key === 'default');
     const resolvedEffortLevel = explicitEffortReset ? 'default' : agent === 'antigravity'
-        ? (!antigravityEffort || antigravityEffort === 'default' ? null : antigravityEffort)
+        ? (!antigravityEffort || antigravityEffort === 'default' ? nativeAntigravityEffort : antigravityEffort)
         : resolveEffortKey({
         draftKey: draftEffort,
         fallbackKey: effectiveDefaults.effortLevel,

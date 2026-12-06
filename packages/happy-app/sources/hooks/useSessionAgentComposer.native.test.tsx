@@ -1,3 +1,4 @@
+vi.mock('./useAntigravityModelCatalog', () => ({ useAntigravityModelCatalog: (args: any) => { mocks.agyRead(args); return { catalog: args.enabled ? mocks.agyCatalog : null, verified: !!mocks.agyCatalog, loading: false, error: false, refresh: async () => {}, ensureFresh: async () => {} }; } }));
 import React from 'react';
 import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +9,7 @@ import { useSessionAgentComposer as useWebSessionAgentComposer } from './useSess
 vi.mock('./useMagpieModelCatalog', () => ({ useMagpieModelCatalog: () => ({ catalog: mocks.magpieCatalog, refresh: vi.fn() }) }));
 const mocks = vi.hoisted(() => ({ spawn: vi.fn(), retry: vi.fn(), sending: false, hydrationError: null as any, flush: vi.fn(), update: vi.fn(),
     preserve: vi.fn(), jobs: [] as any[], durable: vi.fn(), append: vi.fn(), recoveryAccepted: vi.fn(), recoveryFailed: vi.fn(), submissionContext: {} as any,
-    images: [] as any[], sessions: [] as any[], bindings: [] as any[], magpieCatalog: null as any, alert: vi.fn(), queued: vi.fn(), prompt: 'keep this draft',
+    images: [] as any[], sessions: [] as any[], bindings: [] as any[], agyCatalog: null as any, agyRead: vi.fn(), magpieCatalog: null as any, alert: vi.fn(), queued: vi.fn(), prompt: 'keep this draft',
     settings: { codingAgentMachines: { m: ['codex', 'claude', 'opencode'] }, agentDefaultOverrides: {} } as any,
     machine: { id: 'm', active: true, activeAt: Date.now(), metadata: { homeDir: '/tmp', cliAvailability: { codex: true, claude: true, opencode: true, antigravity: true } } },
 }));
@@ -30,7 +31,7 @@ const base: any = { online: true, model: { key: 'gpt-live', name: 'GPT Live' }, 
 let value: any;let renderer: any;
 function mount(source = session) { act(() => { renderer = TestRenderer.create(<Harness source={source} />); }); expect(value, 'Native must expose the existing Agent selector controller').toBeDefined(); }
 function Harness({ source }: any) { value = useSessionAgentComposer({ session: source, base, readSubmission: () => ({ ...mocks.submissionContext, prompt: mocks.prompt, images: mocks.images, onQueued: mocks.queued }), flushDraft: mocks.flush });return null; }
-beforeEach(() => { renderer?.unmount(); vi.clearAllMocks(); mocks.jobs=[]; mocks.durable.mockReset().mockResolvedValue(undefined); mocks.append.mockReset().mockResolvedValue(true); delete (mocks.machine.metadata as any).conversationInputDispatch; mocks.spawn.mockReset(); mocks.preserve.mockReset(); mocks.recoveryAccepted.mockReset(); mocks.recoveryFailed.mockReset(); mocks.sending=false;mocks.hydrationError=null;mocks.images=[];mocks.sessions=[];mocks.bindings=[];mocks.magpieCatalog=null;mocks.prompt='keep this draft';mocks.submissionContext={};mocks.settings.agentDefaultOverrides={};mocks.spawn.mockResolvedValue(true); mocks.recoveryAccepted.mockResolvedValue(true); mocks.preserve.mockResolvedValue({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); });
+beforeEach(() => { renderer?.unmount(); vi.clearAllMocks(); mocks.jobs=[]; mocks.durable.mockReset().mockResolvedValue(undefined); mocks.append.mockReset().mockResolvedValue(true); delete (mocks.machine.metadata as any).conversationInputDispatch; mocks.spawn.mockReset(); mocks.preserve.mockReset(); mocks.recoveryAccepted.mockReset(); mocks.recoveryFailed.mockReset(); mocks.sending=false;mocks.hydrationError=null;mocks.images=[];mocks.sessions=[];mocks.bindings=[];mocks.magpieCatalog=null;mocks.agyCatalog=null;mocks.prompt='keep this draft';mocks.submissionContext={};mocks.settings.agentDefaultOverrides={};mocks.spawn.mockResolvedValue(true); mocks.recoveryAccepted.mockResolvedValue(true); mocks.preserve.mockResolvedValue({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); });
 describe('Native composer Agent switch entry', () => {
  it('uses the same hook implementation as Web so preparation, ACK and recovery gates cannot drift', () => {
   expect(useSessionAgentComposer).toBe(useWebSessionAgentComposer);
@@ -90,4 +91,16 @@ describe('Native composer Agent switch entry', () => {
   expect(mocks.recoveryAccepted).toHaveBeenCalledOnce(); expect(mocks.recoveryFailed).not.toHaveBeenCalled();
   expect(mocks.queued).toHaveBeenCalledOnce(); expect(mocks.spawn).toHaveBeenCalledOnce();
  });
+});
+
+it('discovers Antigravity models and its native effort when staging without historical sessions', () => {
+ mocks.settings.codingAgentMachines.m = ['codex', 'claude', 'opencode', 'antigravity'];
+ mocks.agyCatalog = { source: 'antigravity-native', observedAt: Date.now(), currentModelCode: 'neon',
+   currentThoughtLevelCode: 'high', models: [{ code: 'neon', value: 'Neon', supportedEffortLevels: ['low', 'high'] }],
+   thoughtLevels: [{ code: 'low', value: 'Low' }, { code: 'high', value: 'High' }] };
+ mount();
+ act(() => value.modeSelector.agentSwitcher.onSelect('antigravity'));
+ expect(mocks.agyRead).toHaveBeenLastCalledWith({ machineId: 'm', directory: '/tmp/project', enabled: true });
+ expect(value.modeSelector.modelOptions.some((model: any) => model.key === 'neon')).toBe(true);
+ expect(value.modeSelector.effort?.key).toBe('high');
 });

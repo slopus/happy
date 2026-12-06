@@ -932,8 +932,8 @@ export async function machineGetMagpieModelCatalog(machineId: string, directory:
     return CodexMagpieCatalogSchema.parse(result);
 }
 
-export async function machineGetAntigravityModelCatalog(machineId: string, directory: string): Promise<AntigravityModelCatalog> {
-    const result = await apiSocket.machineRPC<unknown, { directory: string }>(machineId, 'antigravity-model-catalog', { directory }, {
+export async function machineGetAntigravityModelCatalog(machineId: string, directory: string, options?: { refresh?: boolean; expectedObservedAt?: number }): Promise<AntigravityModelCatalog> {
+    const result = await apiSocket.machineRPC<unknown, { directory: string; refresh?: boolean; expectedObservedAt?: number }>(machineId, 'antigravity-model-catalog', { directory, ...options }, {
         timeoutMs: 25_000, overallTimeoutMs: 25_000,
     });
     return AntigravityModelCatalogSchema.parse(result);

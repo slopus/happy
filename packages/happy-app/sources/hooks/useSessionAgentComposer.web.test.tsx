@@ -1,3 +1,4 @@
+vi.mock('./useAntigravityModelCatalog', () => ({ useAntigravityModelCatalog: (args: any) => { mocks.agyRead(args); return { catalog: args.enabled ? mocks.agyCatalog : null, verified: !!mocks.agyCatalog && mocks.agyCatalog.directory !== '/other', loading: false, error: false, refresh: async () => {}, ensureFresh: async () => {} }; } }));
 import React from 'react';
 import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +9,7 @@ import { useSessionAgentComposer } from './useSessionAgentComposer.web';
 vi.mock('./useMagpieModelCatalog', () => ({ useMagpieModelCatalog: () => ({ catalog: mocks.magpieCatalog, refresh: vi.fn() }) }));
 const mocks = vi.hoisted(() => ({ spawn: vi.fn(), retry: vi.fn(), sending: false, hydrationError: null as any, flush: vi.fn(), update: vi.fn(),
     preserve: vi.fn(), jobs: [] as any[], durable: vi.fn(), append: vi.fn(), preferences: vi.fn(async (_id: string, _value: any) => {}), recoveryAccepted: vi.fn(), recoveryFailed: vi.fn(), submissionContext: {} as any, reply: undefined as any,
-    images: [] as any[], sessions: [] as any[], bindings: [] as any[], magpieCatalog: null as any, alert: vi.fn(), queued: vi.fn(), prompt: 'keep this draft',
+    images: [] as any[], sessions: [] as any[], bindings: [] as any[], agyCatalog: null as any, agyRead: vi.fn(), magpieCatalog: null as any, alert: vi.fn(), queued: vi.fn(), prompt: 'keep this draft',
     settings: { codingAgentMachines: { m: ['codex', 'claude', 'opencode'] }, agentDefaultOverrides: {} } as any,
     machine: { id: 'm', active: true, activeAt: Date.now(), metadata: { homeDir: '/tmp', cliAvailability: { codex: true, claude: true, opencode: true, antigravity: true } } },
 }));
@@ -31,7 +32,7 @@ const base: any = { online: true, model: { key: 'gpt-live', name: 'GPT Live' }, 
 let value: any;let renderer: any;
 function mount(source = session) { act(() => { renderer = TestRenderer.create(<Harness source={source} />); }); }
 function Harness({ source }: any) { value = useSessionAgentComposer({ session: source, base, replyMessage: mocks.reply, readSubmission: () => ({ ...mocks.submissionContext, prompt: mocks.prompt, images: mocks.images, onQueued: mocks.queued }), flushDraft: mocks.flush });return null; }
-beforeEach(() => { renderer?.unmount(); vi.clearAllMocks(); mocks.jobs=[]; mocks.durable.mockReset().mockResolvedValue(undefined); mocks.append.mockReset().mockResolvedValue(true); delete (mocks.machine.metadata as any).conversationInputDispatch; mocks.spawn.mockReset(); mocks.preserve.mockReset(); mocks.recoveryAccepted.mockReset(); mocks.recoveryFailed.mockReset(); mocks.sending=false;mocks.hydrationError=null;mocks.images=[];mocks.sessions=[];mocks.bindings=[];mocks.magpieCatalog=null;mocks.prompt='keep this draft';mocks.submissionContext={};mocks.reply=undefined;mocks.settings.agentDefaultOverrides={};mocks.spawn.mockResolvedValue(true); mocks.recoveryAccepted.mockResolvedValue(true); mocks.preserve.mockResolvedValue({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); });
+beforeEach(() => { renderer?.unmount(); vi.clearAllMocks(); mocks.jobs=[]; mocks.durable.mockReset().mockResolvedValue(undefined); mocks.append.mockReset().mockResolvedValue(true); delete (mocks.machine.metadata as any).conversationInputDispatch; mocks.spawn.mockReset(); mocks.preserve.mockReset(); mocks.recoveryAccepted.mockReset(); mocks.recoveryFailed.mockReset(); mocks.sending=false;mocks.hydrationError=null;mocks.images=[];mocks.sessions=[];mocks.bindings=[];mocks.magpieCatalog=null;mocks.agyCatalog=null;mocks.prompt='keep this draft';mocks.submissionContext={};mocks.reply=undefined;mocks.settings.agentDefaultOverrides={};mocks.spawn.mockResolvedValue(true); mocks.recoveryAccepted.mockResolvedValue(true); mocks.preserve.mockResolvedValue({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); });
 describe('Web composer Agent staging', () => {
  it('persists pending picker changes without sending and restores the last desired preference on remount', async () => {
   mocks.jobs = [{ id: 'pending', rootId: 's', sourceId: 's', status: 'accepted', followers: [],
@@ -306,7 +307,7 @@ describe('Web composer Agent staging', () => {
    expect(value.modeSelector.modelOptions.map((model: any) => model.key)).toEqual(['gemini-4-neon']);
    await act(async () => value.submit());
    expect(mocks.spawn).toHaveBeenCalledWith(expect.objectContaining({ agent: 'antigravity',
-    permissionMode: 'bypassPermissions', modelMode: 'gemini-4-neon', continuationSourceSessionId: 's' }), false, expect.any(Function));
+    permissionMode: 'bypassPermissions', modelMode: 'default', continuationSourceSessionId: 's' }), false, expect.any(Function));
    expect(mocks.update).not.toHaveBeenCalled();
   } finally { mocks.settings.codingAgentMachines = configured; }
  });
@@ -531,4 +532,37 @@ it('rechecks target enablement after the recovery write before launching a relay
   await act(async () => { release({ accepted: mocks.recoveryAccepted, failed: mocks.recoveryFailed }); expect(await pending).toBe(false); });
   expect(mocks.spawn).not.toHaveBeenCalled(); expect(mocks.recoveryFailed).toHaveBeenCalledOnce();
  } finally { mocks.settings.codingAgentMachines = configured; }
+});
+
+it('discovers Antigravity models and its native effort when staging without historical sessions', () => {
+ mocks.settings.codingAgentMachines.m = ['codex', 'claude', 'opencode', 'antigravity'];
+ mocks.agyCatalog = { source: 'antigravity-native', observedAt: Date.now(), currentModelCode: 'neon',
+   currentThoughtLevelCode: 'high', models: [{ code: 'neon', value: 'Neon', supportedEffortLevels: ['low', 'high'] }],
+   thoughtLevels: [{ code: 'low', value: 'Low' }, { code: 'high', value: 'High' }] };
+ mount();
+ act(() => value.modeSelector.agentSwitcher.onSelect('antigravity'));
+ expect(mocks.agyRead).toHaveBeenLastCalledWith({ machineId: 'm', directory: '/tmp/project', enabled: true });
+ expect(value.modeSelector.modelOptions.some((model: any) => model.key === 'neon')).toBe(true);
+ expect(value.modeSelector.effort?.key).toBe('high');
+});
+
+it('uses native automatic launch while the staged Antigravity snapshot belongs to another directory', async () => {
+ mocks.settings.codingAgentMachines.m = ['codex', 'antigravity'];
+ mocks.agyCatalog = { source: 'antigravity-native', directory: '/other', observedAt: Date.now(),
+   currentModelCode: 'old-default', currentThoughtLevelCode: 'high',
+   models: [{ code: 'old-default', value: 'Old default', supportedEffortLevels: ['high'] }] };
+ mount(); act(() => value.modeSelector.agentSwitcher.onSelect('antigravity'));
+ await act(async () => { await value.submitInChat(); });
+ expect(mocks.spawn).toHaveBeenCalledWith(expect.objectContaining({ agent: 'antigravity', modelMode: 'default', effortLevel: null }), false, expect.any(Function));
+});
+
+it('keeps reply relay native automatic when only another-directory Antigravity history exists', async () => {
+ mocks.settings.codingAgentMachines.m = ['codex', 'antigravity'];
+ mocks.reply = { id: 'answer', text: 'Completed answer', createdAt: 1 };
+ mocks.sessions = [{ id: 'old-agy', activeAt: 1, metadata: { path: '/other', machineId: 'm', flavor: 'antigravity',
+   currentModelCode: 'old-default', currentThoughtLevelCode: 'high',
+   models: [{ code: 'old-default', value: 'Old default', supportedEffortLevels: ['high'] }] } }];
+ mount();
+ await act(async () => { await value.replyRelay.onRelay('antigravity'); });
+ expect(mocks.spawn).toHaveBeenCalledWith(expect.objectContaining({ agent: 'antigravity', modelMode: 'default', effortLevel: null }), false, expect.any(Function));
 });

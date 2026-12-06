@@ -200,6 +200,7 @@ export class ApiMachineClient {
     }
     private resumeSessionHandler: ((sessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number }) => Promise<SpawnSessionResult>) | null = null;
     private reconnectInterval: NodeJS.Timeout | null = null;
+    readonly prewarmAntigravityModelCatalog: () => Promise<void>;
     constructor(
         private token: string,
         private machine: Machine,
@@ -259,7 +260,7 @@ export class ApiMachineClient {
         ]);
         registerEnvironmentHandlers(this.rpcHandlerManager, environmentService);
         registerClaudeModelCatalogHandler(this.rpcHandlerManager);
-        registerAntigravityModelCatalogHandler(this.rpcHandlerManager);
+        this.prewarmAntigravityModelCatalog = registerAntigravityModelCatalogHandler(this.rpcHandlerManager);
         registerMagpieModelCatalogHandler(this.rpcHandlerManager);
         const codingAgents = createCodingAgentService({ runner, env: process.env });
         this.rpcHandlerManager.registerHandler('coding-agents-inspect', (request: unknown) => codingAgents.inspect(request));
