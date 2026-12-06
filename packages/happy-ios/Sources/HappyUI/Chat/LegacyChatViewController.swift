@@ -78,6 +78,7 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
     /// inline, what a Happy Agent session has running.
     private lazy var inactiveHint = ChatInactiveHintView()
     private var resuming = false
+    private var resumeTask: Task<String?, Error>?
     private lazy var goalBar = ChatGoalBarView()
     private var goalInFlight: SessionGoalAction?
     private lazy var questionBanner = ChatQuestionBannerView()
@@ -278,7 +279,9 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
         let pending = PendingChats.isPendingChatId(sessionId)
         return ChatComposerFactory.make(ChatComposerEnvironment(
             sessionId: sessionId, account: account,
-            sender: pending ? PendingChatSender(account.pendingChats) : services.sender,
+            sender: pending
+                ? PendingChatSender(account.pendingChats)
+                : ResumingChatSender(base: services.sender) { [weak self] in try await self?.resumeBeforeSend() },
             controls: services.controls,
             draftStorage: pending ? PendingChatComposerStorage(account.pendingChats) : nil
         ))
@@ -1941,22 +1944,57 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
     /// it is done; a failure is an alert. The session reconnects under its
     /// own id, so the hint just goes once it is back.
     private func resume() {
-        guard !resuming, let record = session.record else { return }
+        guard resumeTask == nil, let task = startResume() else { return }
+        Task { [weak self] in
+            do {
+                _ = try await task.value
+            } catch {
+                if let self { DetailActionAlert.show(error, on: self) }
+            }
+        }
+    }
+
+    /// The resume running now, or a new one; nil without a session. Opens
+    /// the session it reattached as when that is another id.
+    private func startResume() -> Task<String?, Error>? {
+        if let resumeTask { return resumeTask }
+        guard let record = session.record else { return nil }
         let resume = services.resume
         let machine = session.machine
         resuming = true
         updateDockBars()
-        Task { [weak self] in
-            do {
-                let opened = try await resume(record, machine)
-                if let self, let opened, opened != self.chatId {
-                    self.push(.session(id: opened), context: self.context)
-                }
-            } catch {
-                if let self { DetailActionAlert.show(error, on: self) }
+        let task = Task { [weak self] () async throws -> String? in
+            defer {
+                self?.resumeTask = nil
+                self?.resuming = false
+                self?.updateDockBars()
             }
-            self?.resuming = false
-            self?.updateDockBars()
+            let opened = try await resume(record, machine)
+            if let self, let opened, opened != self.chatId {
+                self.push(.session(id: opened), context: self.context)
+            }
+            return opened
+        }
+        resumeTask = task
+        return task
+    }
+
+    /// Before a send: a disconnected session that can resume is resumed
+    /// first (or the resume already running is awaited), since the CLI skips
+    /// what is already in the log when it reattaches. The id it came back
+    /// as, or nil to send where the composer points.
+    private func resumeBeforeSend() async throws -> String? {
+        if resumeTask == nil, InactiveSessionHint(session: session.record, machine: session.machine)?.action != .resume {
+            return nil
+        }
+        // The composer only logs a failed send and keeps the text; say why here.
+        let started = resumeTask == nil
+        do {
+            return try await startResume()?.value
+        } catch {
+            // A resume the Resume button started shows its own alert.
+            if started { DetailActionAlert.show(error, on: self) }
+            throw error
         }
     }
 
