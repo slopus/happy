@@ -207,6 +207,8 @@ data class AgentFeed(
         fun derive(
             catalog: AgentCatalog,
             git: Map<String, WorkspaceLineChanges> = emptyMap(),
+            /** Happy Cloud's counts by task and subtask, in place of [git]'s by workspace. */
+            taskChanges: TaskLineChanges = TaskLineChanges(),
             intents: IntentOverlay = IntentOverlay(),
             /** The Feed's unread count; null where there is no Feed. */
             feedUnread: Int? = null,
@@ -259,7 +261,11 @@ data class AgentFeed(
                     parentId = parentId,
                     waiting = !muted && wire.wait != null,
                     workspaceId = catalog.conversationOf(wire, owners),
-                    lineChanges = wire.workspaceId?.let(git::get)?.takeIf { it.visible },
+                    lineChanges = (
+                        taskId?.let(taskChanges.tasks::get)
+                            ?: taskChanges.agents[agentId]?.takeIf { kind == ConversationKind.Subtask }
+                            ?: wire.workspaceId?.let(git::get)
+                        )?.takeIf { it.visible },
                     taskId = taskId,
                     pinGroupId = pinGroupId,
                 )

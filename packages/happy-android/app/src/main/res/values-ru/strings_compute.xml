@@ -38,6 +38,12 @@
         <item quantity="many">%1$d из %2$d агентов</item>
         <item quantity="other">%1$d из %2$d агента</item>
     </plurals>
+    <plurals name="compute_agents_count_unlimited">
+        <item quantity="one">%1$d агент</item>
+        <item quantity="few">%1$d агента</item>
+        <item quantity="many">%1$d агентов</item>
+        <item quantity="other">%1$d агента</item>
+    </plurals>
     <string name="compute_no_agents">Здесь сейчас не работает ни один агент.</string>
     <string name="compute_remove">Убрать</string>
     <string name="compute_remove_confirm">Убрать «%1$s»?</string>
@@ -46,6 +52,8 @@
     <string name="compute_boundary_footer">На этом компьютере запускаются только команды с полным доступом.</string>
     <string name="compute_concurrency_title">Агентов одновременно</string>
     <string name="compute_concurrency_footer">Сколько агентов могут одновременно работать на этом компьютере, от 1 до %1$d.</string>
+    <string name="compute_concurrency_unlimited">Без ограничений</string>
+    <string name="compute_concurrency_unlimited_footer">Этот компьютер принимает любое число агентов одновременно.</string>
     <string name="compute_concurrency_fewer">Меньше агентов</string>
     <string name="compute_concurrency_more">Больше агентов</string>
     <string name="compute_gone">Этого компьютера больше нет в списке.</string>

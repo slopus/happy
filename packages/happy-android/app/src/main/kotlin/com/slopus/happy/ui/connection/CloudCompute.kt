@@ -365,8 +365,10 @@ private fun ComputerSummary(computer: Computer, modifier: Modifier = Modifier, o
 private val OS_NAMES = mapOf("macos" to "macOS", "linux" to "Linux", "windows" to "Windows")
 
 @Composable
-private fun agentsCount(computer: Computer): String =
-    pluralStringResource(R.plurals.compute_agents_count, computer.concurrency, computer.agents.size, computer.concurrency)
+private fun agentsCount(computer: Computer): String = when (val concurrency = computer.concurrency) {
+    null -> pluralStringResource(R.plurals.compute_agents_count_unlimited, computer.agents.size, computer.agents.size)
+    else -> pluralStringResource(R.plurals.compute_agents_count, concurrency, computer.agents.size, concurrency)
+}
 
 @Composable
 private fun StatusLabel(computer: Computer) {
@@ -599,18 +601,26 @@ private fun ComputerGroups(computer: Computer, role: ComputeRole, pending: Compu
             )
         }
     }
-    var concurrency by remember(computer.concurrency) { mutableIntStateOf(computer.concurrency) }
+    val current = computer.concurrency
+    if (current == null) {
+        // Unlimited: nothing to step from, so it is said, not set.
+        ItemGroup(footer = stringResource(R.string.compute_concurrency_unlimited_footer)) {
+            Item(stringResource(R.string.compute_concurrency_title), detail = stringResource(R.string.compute_concurrency_unlimited), showChevron = false, modifier = Modifier.testTag(ComputeTags.CONCURRENCY))
+        }
+        return
+    }
+    var concurrency by remember(current) { mutableIntStateOf(current) }
     val limit = computer.concurrencyLimit
     ItemGroup(footer = stringResource(R.string.compute_concurrency_footer, limit)) {
         if (manageable) {
             ConcurrencyRow(concurrency, limit, enabled = !pending.saving) { concurrency = it }
-            if (concurrency != computer.concurrency) {
+            if (concurrency != current) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                     RoundButton(stringResource(R.string.common_save), onClick = { actions.onSave(concurrency) }, loading = pending.saving, modifier = Modifier.testTag(ComputeTags.SAVE))
                 }
             }
         } else {
-            Item(stringResource(R.string.compute_concurrency_title), detail = computer.concurrency.toString(), showChevron = false, modifier = Modifier.testTag(ComputeTags.CONCURRENCY))
+            Item(stringResource(R.string.compute_concurrency_title), detail = current.toString(), showChevron = false, modifier = Modifier.testTag(ComputeTags.CONCURRENCY))
         }
     }
 }

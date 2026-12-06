@@ -338,6 +338,9 @@ class AgentSession internal constructor(
         }
 
     private val gitSnapshots = MutableStateFlow<Map<String, WorkspaceLineChanges>>(emptyMap())
+    private val taskChanges = MutableStateFlow(TaskLineChanges())
+    private val taskChangesQueued = AtomicBoolean(false)
+    private val taskChangesLock = Mutex()
     private val chatReads = MutableStateFlow(0)
 
     /** Only bookkeeping: chat reads are never held behind secondary work. */
@@ -487,12 +490,12 @@ class AgentSession internal constructor(
 
     /** Home's rows, derived off the main thread; equal rows keep their instances. */
     val feed: StateFlow<AgentFeed> = combine(
-        combine(catalogState, pinChanges, ::Pair), intents.pending, gitSnapshots,
+        combine(catalogState, pinChanges, ::Pair), intents.pending, combine(gitSnapshots, taskChanges, ::Pair),
         feedLibrary.state.map { if (it.available == true) it.unread else null }.distinctUntilChanged(),
         combine(team.users, pluginsAvailable, pipelinesAvailable, ::Triple),
-    ) { (catalog, changes), pending, git, feedUnread, (users, plugins, pipelines) ->
+    ) { (catalog, changes), pending, (git, tasks), feedUnread, (users, plugins, pipelines) ->
         val (pins, returned) = shownPins(catalog, changes)
-        AgentFeed.derive(catalog.withSurfaceIntents(pending), git = git, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = users, plugins = plugins, pipelines = pipelines, pins = pins, returned = returned)
+        AgentFeed.derive(catalog.withSurfaceIntents(pending), git = git, taskChanges = tasks, intents = IntentOverlay.of(pending), feedUnread = feedUnread, users = users, plugins = plugins, pipelines = pipelines, pins = pins, returned = returned)
     }
         .distinctUntilChanged()
         .scan(null as AgentFeed?) { previous, next -> AgentFeed.reuse(previous, next) }
@@ -1323,6 +1326,7 @@ class AgentSession internal constructor(
                         }
                         snapshot.await()
                         if (event.type == "config.updated") bootstrapConfig = null
+                        if (client.cloud && event.type in TaskLineChanges.REREAD_BY) scope.launch { rereadTaskChanges() }
                         if (event.type == "git.updated") {
                             val id = event.data.string("workspaceId")
                             val state = WorkspaceLineChanges.parse(event.data["git"])
@@ -1352,6 +1356,8 @@ class AgentSession internal constructor(
         feedLibrary.connected().join()
         awaitChatReads()
         artifacts.refresh().join()
+        awaitChatReads()
+        readTaskChanges()
         awaitChatReads()
         val ids = gitWorkspaceIds(feed.value)
         readGit(ids)
@@ -1425,6 +1431,29 @@ class AgentSession internal constructor(
                 readGit(ids)
             }
         }
+    }
+
+    /** Happy Cloud's line counts, every task's in one read; rows never read their own. A failed read keeps what shows. */
+    private suspend fun readTaskChanges() {
+        if (!client.cloud) return
+        taskChangesLock.withLock {
+            try {
+                taskChanges.value = TaskLineChanges.parse(client.decode<JsonObject>("GET", TaskLineChanges.PATH))
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* Counts are optional; never block the home feed. */ }
+        }
+    }
+
+    /** Reads the counts again once for a burst of checkout and repository events. */
+    private suspend fun rereadTaskChanges() {
+        if (!taskChangesQueued.compareAndSet(false, true)) return
+        try {
+            delay(SNAPSHOT_COALESCE)
+        } finally {
+            // Events from here on queue the next read.
+            taskChangesQueued.set(false)
+        }
+        readTaskChanges()
     }
 
     private fun receiveGit(states: Map<String, WorkspaceLineChanges>) {

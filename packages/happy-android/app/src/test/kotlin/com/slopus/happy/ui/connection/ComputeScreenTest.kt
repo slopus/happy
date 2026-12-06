@@ -197,6 +197,27 @@ class ComputeScreenTest {
     }
 
     @Test
+    fun anUnlimitedComputerCountsItsAgentsAndIsNeverFull() {
+        val unlimited = shared.copy(concurrency = null, maxConcurrency = null)
+        rule.setHappyContent { ComputeScreen(loaded(unlimited), ComputeRole.Manage, ComputePending(), null, ComputeActions(), {}) }
+        rule.onNodeWithText("2 agents").assertExists()
+        rule.onNodeWithText("Online").assertExists()
+        rule.onAllNodesWithText("Full").assertCountEquals(0)
+    }
+
+    @Test
+    fun anUnlimitedComputerSaysSoInPlaceOfAStepper() {
+        val unlimited = mine.copy(concurrency = null, maxConcurrency = null)
+        rule.setHappyContent { ComputerScreen(loaded(unlimited), "n4", ComputeRole.Use, ComputerPending(), null, ComputerActions(), {}) }
+        rule.onNodeWithText("1 AGENT").assertExists()
+        rule.onNodeWithTag(ComputeTags.remove("a5")).assertExists()
+        rule.onNodeWithText("Unlimited").performScrollTo().assertExists()
+        rule.onNodeWithText("This computer takes any number of agents at the same time.").assertExists()
+        rule.onAllNodesWithTag(ComputeTags.MORE).assertCountEquals(0)
+        rule.onAllNodesWithTag(ComputeTags.FEWER).assertCountEquals(0)
+    }
+
+    @Test
     fun anUnavailableBoundarySaysWhyAndWhatStillRuns() {
         rule.setHappyContent { ComputerScreen(loaded(full), "n3", ComputeRole.Manage, ComputerPending(), null, ComputerActions(), {}) }
         rule.onNodeWithTag(ComputeTags.BOUNDARY).assertExists()

@@ -37,6 +37,11 @@
         <item quantity="many">%1$d de %2$d agents</item>
         <item quantity="other">%1$d de %2$d agents</item>
     </plurals>
+    <plurals name="compute_agents_count_unlimited">
+        <item quantity="one">%1$d agent</item>
+        <item quantity="many">%1$d agents</item>
+        <item quantity="other">%1$d agents</item>
+    </plurals>
     <string name="compute_no_agents">Cap agent hi està treballant.</string>
     <string name="compute_remove">Treu</string>
     <string name="compute_remove_confirm">Vols treure «%1$s»?</string>
@@ -45,6 +50,8 @@
     <string name="compute_boundary_footer">En aquest ordinador només s’executen ordres amb accés complet.</string>
     <string name="compute_concurrency_title">Agents alhora</string>
     <string name="compute_concurrency_footer">Quants agents poden treballar en aquest ordinador alhora, d’1 a %1$d.</string>
+    <string name="compute_concurrency_unlimited">Sense límit</string>
+    <string name="compute_concurrency_unlimited_footer">Aquest ordinador accepta qualsevol nombre d’agents alhora.</string>
     <string name="compute_concurrency_fewer">Menys agents</string>
     <string name="compute_concurrency_more">Més agents</string>
     <string name="compute_gone">Aquest ordinador ja no és a la llista.</string>

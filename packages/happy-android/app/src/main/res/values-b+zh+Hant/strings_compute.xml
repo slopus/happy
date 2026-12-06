@@ -35,6 +35,9 @@
     <plurals name="compute_agents_count">
         <item quantity="other">%1$d / %2$d 個代理</item>
     </plurals>
+    <plurals name="compute_agents_count_unlimited">
+        <item quantity="other">%1$d 個代理</item>
+    </plurals>
     <string name="compute_no_agents">這裡沒有正在工作的代理。</string>
     <string name="compute_remove">移除</string>
     <string name="compute_remove_confirm">移除「%1$s」？</string>
@@ -43,6 +46,8 @@
     <string name="compute_boundary_footer">這台電腦只執行完整存取權限的指令。</string>
     <string name="compute_concurrency_title">同時執行的代理</string>
     <string name="compute_concurrency_footer">這台電腦上可同時工作的代理數量，1 到 %1$d。</string>
+    <string name="compute_concurrency_unlimited">不限</string>
+    <string name="compute_concurrency_unlimited_footer">這台電腦可同時執行任意數量的代理。</string>
     <string name="compute_concurrency_fewer">減少代理</string>
     <string name="compute_concurrency_more">增加代理</string>
     <string name="compute_gone">這台電腦已不在列表中。</string>
