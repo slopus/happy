@@ -1023,14 +1023,32 @@ public actor Store {
     /// again before that opens the same one, with what was typed in it.
     private var unsent: NewTask?
 
-    /// What compose opens: a task nothing exists of yet anywhere but here,
-    /// made on the computer by its first message (`NewTask`). Opening it
-    /// makes nothing, so leaving it leaves nothing behind.
-    public func newTask() async -> NewTask {
-        if let unsent, !(await unsent.isMade) { return unsent }
-        let task = NewTask(client: client)
+    /// What compose opens. Where the server keeps task drafts, a draft task
+    /// made at once, private to the person, waiting in Recent until its first
+    /// message publishes it; compose again opens the same one while nothing
+    /// is typed in it (`drafts`), and a new one once something is, the other
+    /// kept in Recent with its words. Elsewhere a task nothing exists of yet
+    /// anywhere but here, made on the computer by its first message
+    /// (`NewTask`), so leaving it leaves nothing behind.
+    public func newTask(drafts: Drafts? = nil) async -> NewTask {
+        if let unsent {
+            if !unsent.isDraft, !(await unsent.isMade) { return unsent }
+            if unsent.isDraft, !(await unsent.isSent), await drafts?.draft(await unsent.madeAgentId ?? unsent.agentId)?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
+                return unsent
+            }
+        }
+        let task = NewTask(client: client, draft: await client.servesTaskDrafts())
         unsent = task
+        if task.isDraft {
+            // Made behind the screen opening it; a failure is tried again by its first message.
+            Task { _ = try? await task.make() }
+        }
         return task
+    }
+
+    /// The draft compose would open again was archived: the next compose makes another.
+    private func forgetUnsent(taskId: String) {
+        if unsent?.identity.taskId == taskId { unsent = nil }
     }
 
     /// Leaves a task: its row goes at once, and comes back if the computer refuses.
@@ -1050,6 +1068,7 @@ public actor Store {
     /// Archives a task or bot: its row goes at once, and comes back if the computer refuses.
     @discardableResult
     public func archive(kind: String, id: String, nodeId: String) async -> Bool {
+        if kind != "bot" { forgetUnsent(taskId: id) }
         let client = client
         return await removeAtOnce(nodeId, intent: (.archive, id, kind == "bot" ? "bot" : "task"), asking: { try await kind == "bot" ? client.archiveBot(id) : client.archiveTask(id) })
     }

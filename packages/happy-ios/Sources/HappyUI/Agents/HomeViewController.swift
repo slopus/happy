@@ -876,7 +876,7 @@ final class HomeViewController: UIViewController {
         let store = session.store
         Task { @MainActor in
             defer { opening = false }
-            let task = await store.newTask()
+            let task = await store.newTask(drafts: session.drafts)
             // Gone from the screen meanwhile: nothing is pushed over another.
             guard navigationController?.topViewController === parent || navigationController?.topViewController === self else { return }
             Haptics.play(.newWork)

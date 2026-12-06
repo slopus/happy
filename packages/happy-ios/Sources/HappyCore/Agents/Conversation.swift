@@ -589,6 +589,9 @@ public actor Conversation {
     /// A task its first message makes (`NewTask`): until then nothing of it
     /// is on the computer, and everything that goes there waits for it.
     private var creation: NewTask?
+    /// A draft task (`NewTask.isDraft`) until its first message publishes
+    /// it; it outlives `creation`, which goes as soon as the draft is made.
+    private var unpublished: NewTask?
     /// The mode its first message made it with went to the person's
     /// preferences, once.
     private var startRecorded = false
@@ -633,6 +636,7 @@ public actor Conversation {
         self.persistence = persistence
         self.agentId = newTask?.agentId ?? agentId
         self.creation = newTask
+        unpublished = newTask?.isDraft == true ? newTask : nil
         (updates, continuation) = AsyncStream.makeStream(of: ChatSnapshot.self, bufferingPolicy: .bufferingNewest(1))
         picked = mode
         self.mode = mode
@@ -1345,6 +1349,17 @@ public actor Conversation {
             held[id] = nil
             failed(id, "Could not save this message on this device. Retry when storage is available.")
             return false
+        }
+        if let unpublished {
+            // The draft's first message publishes it; what it went with is
+            // what the person's next session starts on, as a made task's is.
+            self.unpublished = nil
+            await unpublished.sent()
+            if creation == nil, !startRecorded, let started = mode {
+                startRecorded = true
+                let persistence = persistence
+                Task { try? await persistence?.sessionStarted(started) }
+            }
         }
         // Drawn now; it goes once the task is made and its pictures are read.
         if creation != nil || held[id] != nil {

@@ -154,6 +154,9 @@ public struct Row: Equatable, Sendable, Identifiable {
     /// A task's own row on a server with pins: the person may pin it, and
     /// Recent's order is the server's, not one a finger sets.
     public var pinnable = false
+    /// A draft task, nobody else's to see until its first message: the row
+    /// says "Draft" where a count would stand.
+    public var isDraft = false
 
     public init(id: String, nodeId: String, kind: Kind, depth: Int = 0, label: String, mark: Mark = .none, status: Status = .none, unread: Bool = false, collapsed: Bool? = nil, isHappy: Bool = false, agentId: String? = nil, workspaceId: String? = nil, spaceId: String? = nil, targetKind: String? = nil, isUntouchedSeedling: Bool = false) {
         self.id = id
