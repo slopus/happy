@@ -95,7 +95,8 @@ public struct Computer: Decodable, Equatable, Sendable {
     public let access: ComputeAccess
     /// The member a private computer belongs to.
     public let owner: String?
-    /// How many agents it runs at once.
+    /// How many agents it runs at once; 0 for no limit, which Happy Cloud
+    /// now says of every computer (`access::UNLIMITED`).
     public let concurrency: Int
     /// The most it can be set to, where the computer says.
     public let maxConcurrency: Int?
@@ -108,8 +109,11 @@ public struct Computer: Decodable, Equatable, Sendable {
         [name, hostname].compactMap { $0 }.first { !$0.isEmpty } ?? id
     }
 
+    /// Whether it takes only so many agents at once.
+    public var limited: Bool { concurrency > 0 }
+
     /// It takes no more agents until one leaves; it is still listed.
-    public var full: Bool { agents.count >= concurrency }
+    public var full: Bool { limited && agents.count >= concurrency }
 
     /// What its concurrency may be set to.
     public var concurrencyRange: ClosedRange<Int> {
@@ -150,8 +154,8 @@ public struct Computer: Decodable, Equatable, Sendable {
         owner = try c.decodeIfPresent(String.self, forKey: .owner)
         concurrency = try c.decode(Int.self, forKey: .concurrency)
         maxConcurrency = try c.decodeIfPresent(Int.self, forKey: .maxConcurrency)
-        guard concurrency >= 1, maxConcurrency.map({ $0 >= 1 }) ?? true else {
-            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Concurrency below 1"))
+        guard concurrency >= 0, maxConcurrency.map({ $0 >= 1 }) ?? true else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Concurrency below 0"))
         }
         agents = try c.decode([Agent].self, forKey: .agents)
         boundary = try c.decode(Boundary.self, forKey: .boundary)
