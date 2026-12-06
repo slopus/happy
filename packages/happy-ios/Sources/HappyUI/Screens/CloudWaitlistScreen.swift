@@ -16,9 +16,10 @@ import UIKit
 /// Cloud's waitlist is on, the server starts waitlisted. The screen stays
 /// and says so: the title that the handle is secured, his note that he
 /// holds it and will write to the address (in bold, in the note now, the
-/// line under the actions gone), the field read-only with a green check
-/// at its end and nothing under it (its line's room kept). In the action's
-/// place, a line over Pair my computer, which opens Start's own (install
+/// line under the actions hidden, its room kept), the field read-only with
+/// a green check at its end and nothing under it (its line's room kept).
+/// The primary, in the same place, is Pair my computer now, with a line
+/// right over it; it opens Start's own (install
 /// desktop): someone waiting for Happy Cloud can pair their computer
 /// meanwhile, and Back from there comes back here, signed in. The server
 /// is asked (`admission`) every 15 seconds while the screen is up (not
@@ -52,8 +53,6 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private let status = StyledLabel(style: TextStyles.cloudWaitlistStatus, color: Palette.startTextSecondary, lines: 1, alignment: .center)
     /// At the field's end once joined: the handle secured.
     private let secured = UIImageView(image: UIImage(systemName: "checkmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22)))
-    /// Over Pair my computer once joined.
-    private let local = StyledLabel(style: TextStyles.cloudWaitlistNote, color: Palette.startTextSecondary, alignment: .center)
     private var check: Check?
     private var checking: Task<Void, Never>?
     private var polling: Task<Void, Never>?
@@ -73,6 +72,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         super.init(context: context, scene: nil, title: Strings.CloudWaitlist.title, body: Strings.CloudWaitlist.body, primary: Strings.CloudWaitlist.join)
         keepsArt = true
         footnote = StyledLabel(style: TextStyles.cloudWaitlistNote, color: Palette.startTextSecondary, alignment: .center)
+        headnote = StyledLabel(style: TextStyles.cloudWaitlistNote, color: Palette.startTextSecondary, alignment: .center)
     }
 
     /// The ticket stub: smaller than a step's scene.
@@ -82,8 +82,6 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private static let logoSide: CGFloat = 40
     private static let signatureHeight: CGFloat = 40
     private static let statusGap: CGFloat = 8
-    /// Between the status line's room and the line over Pair my computer.
-    private static let localGap: CGFloat = 24
     /// The check's room at the field's end: its 22 and a little either side.
     private static let securedSide: CGFloat = 26
     private static var statusLine: CGFloat { TextStyles.cloudWaitlistStatus.lineHeight ?? 18 }
@@ -116,9 +114,9 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         secured.accessibilityIdentifier = "cloud-waitlist-secured"
         field.text.rightView = secured
         status.accessibilityIdentifier = "cloud-waitlist-status"
-        local.string = Strings.CloudWaitlist.local
-        local.accessibilityIdentifier = "cloud-waitlist-local"
-        for subview in [picture, signature, xButton, discordButton, field, status, local] as [UIView] { content.addSubview(subview) }
+        headnote?.string = Strings.CloudWaitlist.local
+        headnote?.accessibilityIdentifier = "cloud-waitlist-local"
+        for subview in [picture, signature, xButton, discordButton, field, status] as [UIView] { content.addSubview(subview) }
         primary.accessibilityIdentifier = "cloud-waitlist-join"
         primary.action = { [weak self] in
             guard let self else { return }
@@ -221,7 +219,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         if let reserved, field.text.text != reserved.name { field.text.text = reserved.name }
         field.text.isEnabled = !joined && !primary.isLoading
         field.text.rightViewMode = joined ? .always : .never
-        local.isHidden = !joined
+        headnote?.isHidden = !joined
         primary.title = joined ? Strings.CloudWaitlist.pair : Strings.CloudWaitlist.join
         primary.isEnabled = joined || check == .answered(.available) && Self.isValid(name)
         showWords()
@@ -229,7 +227,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
 
     /// The title, his note and the line under the actions: the address in
     /// bold under the actions until the handle is reserved, then in the
-    /// note, which says the handle is held.
+    /// note, which says the handle is held, the line under the actions
+    /// hidden with its room kept, so Pair my computer is where Reserve was.
     private func showWords() {
         // Kept on one line: no break at its @ or dots.
         let address = email.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
@@ -251,11 +250,10 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
                 bold(text)
             }
             bodyLabel.string = address.map { Strings.CloudWaitlist.joinedBody(at, email: $0) } ?? Strings.CloudWaitlist.joinedBodyWithoutEmail(at)
-            footnote?.string = ""
-        } else if let footnote {
-            footnote.decoration = bold
-            footnote.string = address.map(Strings.CloudWaitlist.contact) ?? ""
         }
+        footnote?.decoration = bold
+        footnote?.string = address.map(Strings.CloudWaitlist.contact) ?? ""
+        footnote?.isHidden = reserved != nil
         relayout()
     }
 
@@ -360,18 +358,21 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         [
             .init(height: Self.signatureHeight),
             .init(height: CloudField.height, gap: 16),
-            .init(height: max(Self.statusLine, status.string.isEmpty ? 0 : status.measurable.height(fitting: width)), gap: Self.statusGap),
-            .init(height: localHeight(width: width), gap: Self.localGap),
+            .init(height: max(Self.statusLine, status.string.isEmpty ? 0 : status.measurable.height(fitting: width), headnoteRoom(width: width)), gap: Self.statusGap),
         ]
     }
 
-    /// The line over Pair my computer, once joined; nothing before.
-    private func localHeight(width: CGFloat) -> CGFloat { local.isHidden ? 0 : local.measurable.height(fitting: width) }
+    /// Joined, the line over Pair my computer sits in the status line's
+    /// room and the gap under it, so Pair my computer is where Reserve was;
+    /// only a line taller than that (very large text) grows the room.
+    private func headnoteRoom(width: CGFloat) -> CGFloat {
+        guard let headnote, !headnote.isHidden else { return 0 }
+        return headnote.measurable.height(fitting: width) + CloudStageLayout.Metrics.actionGap - CloudStageLayout.Metrics.actionsGap
+    }
 
     override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
     override func steadyContentHeight(width: CGFloat) -> CGFloat {
-        CloudColumnLayout.stack([.init(height: Self.signatureHeight), .init(height: CloudField.height, gap: 16), .init(height: Self.statusLine, gap: Self.statusGap),
-                                 .init(height: localHeight(width: width), gap: Self.localGap)], width: width).height
+        CloudColumnLayout.stack([.init(height: Self.signatureHeight), .init(height: CloudField.height, gap: 16), .init(height: Self.statusLine, gap: Self.statusGap)], width: width).height
     }
 
     override func layoutContent() {
@@ -388,7 +389,6 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         discordButton.setLayoutFrame(CGRect(x: xButton.frame.maxX, y: row.midY - Self.logoSide / 2, width: Self.logoSide, height: Self.logoSide))
         field.setLayoutFrame(frames[1])
         status.setLayoutFrame(frames[2])
-        local.setLayoutFrame(frames[3])
     }
 }
 
