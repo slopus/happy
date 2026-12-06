@@ -41,7 +41,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
     private let placeholder = AvatarPlaceholderSlot()
     private let markPicture = MarkPicture()
     /// The mark as last applied, so a row that only changed its title keeps its picture.
-    private var shownMark: (mark: Row.Mark, tint: String?, heading: Bool)?
+    private var shownMark: (mark: Row.Mark, tint: String?)?
     /// The finger came down on a list still gliding: it stops the list, and opens nothing.
     private var stoppedGlide = false
 
@@ -162,7 +162,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         selected = next.entry.drawing.selected
         let row = next.entry.row
         let tint = Self.tint(row)
-        if shownMark.map({ $0.mark != row.mark || $0.tint != tint?.key || $0.heading != row.heading }) ?? true {
+        if shownMark.map({ $0.mark != row.mark || $0.tint != tint?.key }) ?? true {
             applyMark(row, tint: tint)
             if case .seedling(let seed) = previous.mark, case .clay(let slug) = row.mark, previous.id == row.id,
                let image = ClayIconImages.image(slug) { hatch(seed: seed, into: image) }
@@ -194,8 +194,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         var corners: CACornerMask = []
         if frames.cell?.roundsTop == true { corners.formUnion([.layerMinXMinYCorner, .layerMaxXMinYCorner]) }
         if frames.cell?.roundsBottom == true { corners.formUnion([.layerMinXMaxYCorner, .layerMaxXMaxYCorner]) }
-        let ends = GroupedSidebarMetrics.cornerRadius(height: box.height, roundsTop: frames.cell?.roundsTop == true, roundsBottom: frames.cell?.roundsBottom == true)
-        let radius = row.heading ? min(ends, GroupedSidebarMetrics.folderHeadingCorner) : ends
+        let radius = GroupedSidebarMetrics.cornerRadius(height: box.height, roundsTop: frames.cell?.roundsTop == true, roundsBottom: frames.cell?.roundsBottom == true)
         // Swiped, the card rounds what slides inside it; the fill sliding
         // with the row has no corners of its own.
         fill.layer.cornerRadius = reveal > 0 ? 0 : radius
@@ -212,7 +211,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
 
     /// The mark, as a grouped `RowView` wears it.
     private func applyMark(_ row: Row, tint: (key: String, ink: ColorToken, fill: ColorToken)?) {
-        shownMark = (row.mark, tint?.key, row.heading)
+        shownMark = (row.mark, tint?.key)
         markPicture.cancel()
         placeholder.cancel()
         seedling.seed = nil
@@ -222,17 +221,14 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         picture.contentMode = .scaleAspectFit
         picture.layer.cornerRadius = 0
         tile.isHidden = tint == nil
-        // A heading's smaller mark is rounded and drawn for its size.
-        let radius = row.heading ? GroupedSidebarMetrics.folderHeadingTileRadius : GroupedSidebarMetrics.tileRadius
-        let side = row.heading ? GroupedSidebarMetrics.folderHeadingMark : Metrics.mark
-        tile.layer.cornerRadius = radius
+        let radius = GroupedSidebarMetrics.tileRadius
         switch row.mark {
         case .none:
             break
         case .glyph(let name) where tint != nil:
             picture.isHidden = false
             picture.contentMode = .center
-            picture.image = Glyphs.image(name, size: row.heading ? GroupedSidebarMetrics.folderHeadingGlyph : GroupedSidebarMetrics.tileGlyph)
+            picture.image = Glyphs.image(name, size: GroupedSidebarMetrics.tileGlyph)
         case .seedling(let seed):
             seedling.isHidden = false
             seedling.seed = seed
@@ -254,13 +250,13 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
             picture.isHidden = false
             picture.contentMode = .scaleAspectFill
             picture.layer.cornerRadius = radius
-            placeholder.show(seed: seed, side: side) { [weak self] in self?.picture.image = $0 }
+            placeholder.show(seed: seed, side: Metrics.mark) { [weak self] in self?.picture.image = $0 }
         case .image(let path, let thumbhash):
             // A picture is a rounded square.
             picture.isHidden = false
             picture.contentMode = .scaleAspectFill
             picture.layer.cornerRadius = radius
-            let pixels = Int(side * 3)
+            let pixels = Int(Metrics.mark * 3)
             markPicture.load(path, thumbhash: thumbhash, pixels: pixels, images: item.owner?.images, into: picture)
         }
     }
@@ -460,8 +456,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         isAccessibilityElement = row.kind != .separator
         accessibilityLabel = row.kind == .separator ? nil : row.label
         accessibilityIdentifier = "row:\(row.kind):\(row.label)"
-        // A folder's heading is text over its rows, not a button.
-        var traits: UIAccessibilityTraits = row.kind == .section || row.heading ? .header : row.kind == .separator ? .none : .button
+        var traits: UIAccessibilityTraits = row.kind == .section ? .header : row.kind == .separator ? .none : .button
         if selected { traits.insert(.selected) }
         accessibilityTraits = traits
         let wears: String? = switch row.mark {

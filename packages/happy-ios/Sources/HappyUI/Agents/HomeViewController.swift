@@ -96,8 +96,8 @@ final class HomeViewController: UIViewController {
     /// Home's rows as last derived, for the drawer opening before the next change.
     var rows: [Row] { snapshot.rows }
 
-    /// The projects' rows (`HomeSnapshot.sessions`): the drawer lists
-    /// Sessions while there are any.
+    /// The projects' conversations (`HomeSnapshot.sessions`): the drawer
+    /// lists Sessions while there are any.
     var sessions: [Row] { agentHome.sessions }
 
     /// The scroll edge the bar shades: it follows home's list.

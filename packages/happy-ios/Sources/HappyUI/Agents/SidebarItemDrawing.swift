@@ -35,7 +35,6 @@ struct SidebarItemDrawing: Drawing, Equatable {
             && a.row.isNew == b.row.isNew && a.row.status == b.row.status && a.row.collapsed == b.row.collapsed
             && a.row.hasHiddenSessions == b.row.hasHiddenSessions && a.row.lineChanges == b.row.lineChanges
             && a.row.targetKind == b.row.targetKind && a.row.count == b.row.count && a.row.detail == b.row.detail
-            && a.row.heading == b.row.heading
     }
 
     #if DEBUG
@@ -102,15 +101,10 @@ struct SidebarItemDrawing: Drawing, Equatable {
     var title: NSAttributedString { title(UIColor(titleInk)) }
 
     private var titleInk: ColorToken {
-        if row.heading { return Palette.settingsSecondary }
-        return selected || row.unread || row.isNew ? Palette.rowTextActive : Palette.rowText
+        selected || row.unread || row.isNew ? Palette.rowTextActive : Palette.rowText
     }
 
     private func title(_ ink: UIColor) -> NSAttributedString {
-        if row.heading {
-            // A folder's heading: smaller and quieter than the rows under it.
-            return NSAttributedString(string: row.label, attributes: [.font: Fonts.ui(.semiBold, size: GroupedSidebarMetrics.folderHeadingSize), .foregroundColor: ink])
-        }
         let font = Fonts.ui(row.unread || row.isNew ? .bold : selected ? .semiBold : .medium, size: Metrics.labelSize)
         return NSAttributedString(string: row.label, attributes: [.font: font, .foregroundColor: ink])
     }

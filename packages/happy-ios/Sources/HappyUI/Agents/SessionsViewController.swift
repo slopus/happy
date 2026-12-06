@@ -4,13 +4,13 @@ import HappyLayout
 import UIKit
 
 /// The phone drawer's Sessions (Kirill: some people still work in projects,
-/// and home on a phone lists only bots and tasks): the projects as home's
-/// rows draw them, each with its conversations, then its worktrees with
-/// theirs, nested as the iPad's sidebar shows them (`Drawer.sessions`).
+/// and home on a phone lists only bots and tasks): a card per project of
+/// its conversations, its own first and then each worktree's, the first of
+/// each wearing the project's face or the branch (`Drawer.sessions`).
 /// Drawn as home's rows are (`SidebarList`) and live as home is: each
 /// bootstrap the engine reads again comes with them, worked out off the
-/// main thread (`HomeSnapshot.sessions`). A conversation's tap opens it as
-/// home's row does; a folder opens nothing.
+/// main thread (`HomeSnapshot.sessions`). Every row opens its chat as
+/// home's row does.
 final class SessionsViewController: UIViewController {
     private let session: Session
     let list = SidebarList()

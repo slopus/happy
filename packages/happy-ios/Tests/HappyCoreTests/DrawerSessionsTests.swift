@@ -3,10 +3,10 @@ import HappyWire
 import XCTest
 @testable import HappyCore
 
-/// The phone drawer's Sessions (`Drawer.sessions`): the projects as
-/// headings, their own conversations under "main" and the other worktrees
-/// with theirs, in home's order, and the drawer's row for it only while
-/// there is a project.
+/// The phone drawer's Sessions (`Drawer.sessions`): a card per project of
+/// conversations only, the project's own first and then each worktree's,
+/// the first of each wearing the project's face or the branch, and the
+/// drawer's row for it only while there are any.
 final class DrawerSessionsTests: XCTestCase {
     static let fixture = #"""
     {"cursor":"c1","profile":{"userId":"me"},"userSettings":[],
@@ -48,86 +48,80 @@ final class DrawerSessionsTests: XCTestCase {
     }
 
     private func sessions(settings: [String: JSONValue] = [:]) throws -> [Row] {
-        Drawer.sessions(try rows(settings: settings), mainNames: SidebarRows.mainNames(try desktop()))
+        Drawer.sessions(try rows(settings: settings))
     }
 
-    /// Each project as a heading; under it its own conversations under a
-    /// "main" heading first (subtasks nested under them), then its
-    /// worktrees with theirs, in `orderKey` order, an empty one too: no
-    /// bot, task, archived conversation or archived project, and no
-    /// worktree a bot's subtask works in.
-    func testTheProjectsNestedUnderTheirWorktrees() throws {
-        let sessions = try sessions()
-        XCTAssertEqual(sessions.map { "\(String(repeating: "  ", count: $0.depth))\($0.heading ? "[\($0.label)]" : $0.label)" }, [
-            "[App]",
-            "  [main]",
-            "    Root chat",
-            "      Root's subtask",
-            "    Untitled",
-            "  [feature]",
-            "    In the worktree",
-            "      Tree's subtask",
-            "  [empty]",
-            "[Docs]",
-            "  [trunk]",
-            "    Docs B",
-            "    Docs A",
-        ])
-        XCTAssertEqual(sessions.first?.mark, .glyph("home"))
-        XCTAssertEqual(sessions.first { $0.label == "Docs" }?.mark, .placeholder(seed: "p2"))
-        XCTAssertEqual(sessions.first { $0.label == "Untitled" }?.status, .working)
-        XCTAssertEqual(sessions.first { $0.label == "Docs B" }?.unread, true)
-        XCTAssertEqual(sessions.first { $0.label == "In the worktree" }?.agentId, "tree")
-        XCTAssertEqual(Set(sessions.map(\.id)).count, sessions.count, "row IDs are unique")
-    }
-
-    /// Only the projects and worktrees are headings, and none opens a
-    /// conversation; every conversation is home's own row.
-    func testOnlyFoldersAreHeadings() throws {
-        let rows = try rows()
-        for row in try sessions() {
-            XCTAssertEqual(row.heading, row.kind == .space, row.label)
-            if row.heading { XCTAssertNil(row.agentId, row.label) }
-            guard !row.heading else { continue }
-            let home = try XCTUnwrap(rows.first { $0.id == row.id })
-            var moved = home
-            moved.depth = row.depth
-            XCTAssertEqual(row, moved)
+    /// Each row drawn as its mark, a blank lane ("·") and its title, a
+    /// card's end as "—".
+    private func drawn(_ rows: [Row]) -> [String] {
+        rows.map { row in
+            guard row.kind != .separator else { return "—" }
+            let mark: String = switch row.mark {
+            case .none: row.depth == 1 ? "·" : "?"
+            case .glyph(let name): name
+            case .placeholder(let seed): "placeholder:\(seed)"
+            default: "\(row.mark)"
+            }
+            return "\(mark) \(row.label)"
         }
     }
 
-    /// The project's own worktree is named as the computer names it,
-    /// unless that is only the project's name; and it is there only while
-    /// the project has conversations of its own.
-    func testTheMainHeading() throws {
-        let desktop = try desktop()
-        XCTAssertEqual(SidebarRows.mainNames(desktop), ["p2": "trunk"])
-        XCTAssertEqual(try sessions().filter { $0.id == "workspace:p1" }.map(\.label), ["main"])
+    /// A card per project: its own conversations, the first with the
+    /// project's face, then each worktree's, the first with the branch;
+    /// the rest a blank lane. No subtask, bot, task, archived conversation
+    /// or project, empty worktree, or worktree a bot's subtask works in.
+    func testACardPerProjectOfConversationsOnly() throws {
+        XCTAssertEqual(drawn(try sessions()), [
+            "home Root chat",
+            "· Untitled",
+            "git-branch-outline In the worktree",
+            "—",
+            "placeholder:p2 Docs B",
+            "· Docs A",
+        ])
+    }
+
+    /// Every row but a card's end is home's own conversation row, opens
+    /// its chat, and keeps its status and dot; only its mark and lane move.
+    func testEveryRowIsAConversation() throws {
+        let rows = try rows()
+        let sessions = try sessions()
+        for row in sessions where row.kind != .separator {
+            XCTAssertEqual(row.kind, .session, row.label)
+            XCTAssertNotNil(row.agentId, row.label)
+            var home = try XCTUnwrap(rows.first { $0.id == row.id })
+            home.depth = row.depth
+            home.mark = row.mark
+            XCTAssertEqual(row, home)
+        }
+        XCTAssertEqual(sessions.first { $0.label == "Untitled" }?.status, .working)
+        XCTAssertEqual(sessions.first { $0.label == "Docs B" }?.unread, true)
+        XCTAssertEqual(Set(sessions.map(\.id)).count, sessions.count, "row IDs are unique")
+    }
+
+    /// A project without conversations of its own starts its card with its
+    /// first worktree's; one with none at all is left out.
+    func testProjectsWithoutTheirOwnOrAnyConversations() throws {
         let json = #"""
         {"cursor":"c1","profile":{"userId":"me"},"userSettings":[],
-         "projects":[{"id":"p1","name":"App","status":"active","orderKey":"a","agents":[]}],
-         "workspaces":[{"id":"w1","projectId":"p1","parentId":"p1","name":"feature","kind":"worktree","status":"active","orderKey":"a","agents":[]}],
+         "projects":[
+           {"id":"p1","name":"App","status":"active","orderKey":"a","agents":[]},
+           {"id":"p2","name":"Empty","status":"active","orderKey":"b","agents":[]}],
+         "workspaces":[
+           {"id":"w0","projectId":"p1","parentId":"p1","name":"none","kind":"worktree","status":"active","orderKey":"a","agents":[]},
+           {"id":"w1","projectId":"p1","parentId":"p1","name":"feature","kind":"worktree","status":"active","orderKey":"b","agents":[
+             {"id":"a","workspaceId":"w1","title":"One","status":"idle"},{"id":"b","workspaceId":"w1","title":"Two","status":"idle"}]},
+           {"id":"w2","projectId":"p2","parentId":"p2","name":"empty","kind":"worktree","status":"active","orderKey":"a","agents":[]}],
          "bots":[],"tasks":[],"taskMemberships":[],"surfaces":[]}
         """#
-        XCTAssertEqual(Drawer.sessions(Rows.visible(SidebarRows.make(try self.desktop(json), settings: [:]))).map(\.id), ["project:p1", "workspace:w1"])
+        let rows = Rows.visible(SidebarRows.make(try desktop(json), settings: [:]))
+        XCTAssertEqual(drawn(Drawer.sessions(rows)), ["git-branch-outline One", "· Two"])
     }
 
     /// Hide projects takes them away, so the drawer has no Sessions.
     func testHideProjectsLeavesNone() throws {
         let hidden: [String: JSONValue] = [DesktopSettingKeys.projectsVisibility: .object(["projectsHidden": .bool(true)])]
         XCTAssertEqual(Drawer.sessions(try rows(settings: hidden)), [])
-    }
-
-    /// A project with nothing in it is still listed; no project, nothing.
-    func testAnEmptyProjectStillShows() throws {
-        let json = #"""
-        {"cursor":"c1","profile":{"userId":"me"},"userSettings":[],
-         "projects":[{"id":"p1","name":"App","status":"active","orderKey":"a","agents":[]}],
-         "workspaces":[],"bots":[],"tasks":[],"taskMemberships":[],"surfaces":[]}
-        """#
-        XCTAssertEqual(Drawer.sessions(Rows.visible(SidebarRows.make(try desktop(json), settings: [:]))).map(\.id), ["project:p1"])
-        let none = json.replacingOccurrences(of: #"[{"id":"p1","name":"App","status":"active","orderKey":"a","agents":[]}]"#, with: "[]")
-        XCTAssertEqual(Drawer.sessions(Rows.visible(SidebarRows.make(try desktop(none), settings: [:]))), [])
     }
 
     /// The drawer lists Sessions after the places and before the Surfaces'
@@ -167,10 +161,10 @@ final class DrawerSessionsTests: XCTestCase {
             return try await group.next()!
         }
         await engine.stop()
-        XCTAssertEqual(snapshot.sessions.first?.id, "project:p1")
-        XCTAssertEqual(snapshot.sessions.count, 13)
-        XCTAssertEqual(snapshot.sessions.first { $0.id == "workspace:p2" }?.label, "trunk", "the engine names the main worktrees")
-        XCTAssertEqual(snapshot.sessions, Drawer.sessions(snapshot.rows, mainNames: SidebarRows.mainNames(try desktop())))
+        XCTAssertEqual(snapshot.sessions.map(\.id), [
+            "session:root", "session:untitled", "session:tree", "sessions:project:p2", "session:docs-b", "session:docs-a",
+        ])
+        XCTAssertEqual(snapshot.sessions, Drawer.sessions(snapshot.rows))
     }
 }
 

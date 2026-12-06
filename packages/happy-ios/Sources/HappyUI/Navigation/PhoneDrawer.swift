@@ -7,7 +7,7 @@ import UIKit
 /// leading edge over the dimmed screen. At its top the account's switcher
 /// (its picture and name; a tap opens the accounts' menu), then Home, the
 /// places (Activity, Artifacts, a server's Plugins and Pipelines, and
-/// Sessions while there is a project) and the Surfaces the
+/// Sessions while a project has a conversation) and the Surfaces the
 /// person is in, and Settings at its foot (`Drawer`).
 ///
 /// It opens from ☰ in the bar (home's, beside its account, which switches;

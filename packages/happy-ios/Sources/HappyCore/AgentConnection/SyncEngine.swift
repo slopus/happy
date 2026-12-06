@@ -9,7 +9,7 @@ public struct HomeSnapshot: Equatable, Sendable {
     public var syncing = true
     public var rows: [Row] = []
     public var allRows: [Row] = []
-    /// The projects with their worktrees and conversations, nested
+    /// The projects' and worktrees' conversations, a card per project
     /// (`Drawer.sessions`): the phone drawer's Sessions.
     public var sessions: [Row] = []
     /// The active tasks the person isn't in, which search finds too.
@@ -81,8 +81,6 @@ public actor SyncEngine {
     /// lists them under Artifacts. Kept with the bootstrap, so the row is
     /// there, or not, from the first frame.
     private var plugins = false
-    /// The projects' own worktrees' names (`SidebarRows.mainNames`), for Sessions.
-    private var mainNames: [String: String] = [:]
     /// The server runs pipelines (`capabilities.pipelines`, cloud only):
     /// home lists them under Plugins. Kept beside `plugins`.
     private var pipelines = false
@@ -1179,7 +1177,6 @@ public actor SyncEngine {
             }
             snapshot.rows = Rows.visible(snapshot.allRows)
             snapshot.unjoinedTasks = SidebarRows.unjoinedTasks(desktop)
-            mainNames = SidebarRows.mainNames(desktop)
             snapshot.botKinds = desktop.bots?.contains { $0.kind != nil } == true
             shownRows = Dictionary(snapshot.rows.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
             snapshot.userId = desktop.profile?.userId
@@ -1247,7 +1244,7 @@ public actor SyncEngine {
     /// `rowsMoved`: rows may have come or gone, so the workspaces whose
     /// line counts are followed are looked at again.
     private func publish(rowsMoved: Bool = true) {
-        snapshot.sessions = Drawer.sessions(snapshot.rows, mainNames: mainNames)
+        snapshot.sessions = Drawer.sessions(snapshot.rows)
         if !snapshot.live { gitWatcher?.cancel(); gitWatcher = nil; gitInterest = [] }
         for listener in listeners.values { listener.yield(snapshot) }
         if rowsMoved { watchGit() }

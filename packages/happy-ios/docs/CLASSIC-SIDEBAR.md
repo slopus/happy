@@ -35,13 +35,13 @@ every nested row is shown, and no row has a chevron.
    subtask.
 
 On an iPhone home is only the bots and tasks; the drawer (`Drawer`) has
-the first group's places, and the fourth group as a place of its own,
-**Sessions**, after the others, while there is a project and Hide projects
-is off (`Drawer.sessions`): each project a heading over its worktrees, its
-own conversations first under "main" (or its own workspace's name), each
-worktree a heading over its conversations. Headings are smaller, quieter
-rows that open nothing (`Row.heading`, `GroupedSidebarMetrics.folderHeading*`).
-The iPad's sidebar keeps the projects in home's list.
+the first group's places, and the fourth group's conversations as a place
+of its own, **Sessions**, after the others, while one exists and Hide
+projects is off (`Drawer.sessions`): a card per project of conversations
+only, its own first (the first wearing the project's face), then each
+worktree's (the first wearing the branch glyph), the rest with an empty
+mark lane. No folder rows and no subtasks. The iPad's sidebar keeps the
+projects in home's list.
 
 Every project wears a face, as desktop's sidebar does: its picture (the
 person's or the one the daemon made, read at `/v0/projects/<id>/avatar`
@@ -127,9 +127,9 @@ reorders all arrive this way.
 - `ClassicSidebarTests` (HappyCoreTests): the rows and their order, no
   titles and no folds.
 - `DrawerTests` and `DrawerSessionsTests` (HappyCoreTests): what the
-  phone's drawer lists and home keeps; Sessions' rows, their nesting,
-  order and "main", and its row showing only while there is a project.
-  `SessionsHeadingLayoutTests` (HappyLayoutTests): the headings' frames.
+  phone's drawer lists and home keeps; Sessions' cards, rows, marks and
+  order, and its row showing only while there are any.
+  `SessionsCardLayoutTests` (HappyLayoutTests): the cards' frames.
 - `SidebarReorderTests` (HappyCoreTests): what moves and with what, the
   move as the route's `afterId`, waiting moves replayed in order, and the
   routes. `SidebarSwipeLayoutTests` and `SidebarCarryLayoutTests`

@@ -5,8 +5,8 @@ import Foundation
 /// they are shown (`SurfaceKinds`), and Settings at
 /// its foot. Home on a phone is then only the bots and tasks. Both are cut
 /// from the rows `SidebarRows.make` draws, so they keep its order. The
-/// projects, with their worktrees and conversations, are a place of their
-/// own, Sessions (Kirill: some people still work that way), after the others.
+/// projects' and worktrees' conversations are a place of their own,
+/// Sessions (Kirill: some people still work that way), after the others.
 public enum Drawer {
     /// The places' kinds, in the drawer's order (Android's too): a Happy
     /// Cloud server's Plugins and Pipelines after the person's own.
@@ -42,47 +42,61 @@ public enum Drawer {
         return [home] + places + (sessions.map { [$0] } ?? []) + divider + surfaces
     }
 
-    /// What a project's own worktree is called when the computer gives it
-    /// no name of its own: git's first branch.
-    public static let mainWorktree = "main"
+    /// The glyph a worktree's first conversation wears in Sessions, the
+    /// same for every worktree.
+    public static let worktreeGlyph = "git-branch-outline"
 
-    /// Sessions' list: the projects as home's rows draw them, in
-    /// `SidebarRows.make`'s order, as headings that open nothing. Under each
-    /// its own conversations, under a worktree heading of their own first,
-    /// named as `mainNames` names the project's own worktree (by project
-    /// ID) or "main", there only while it has any; then its other
-    /// worktrees with theirs, an empty one still shown. What nests under a
-    /// conversation stays nested. Empty while there is no project, or Hide
-    /// projects is on.
-    public static func sessions(_ rows: [Row], mainNames: [String: String] = [:]) -> [Row] {
+    /// Sessions' list (Kirill): a card per project that has conversations,
+    /// in home's order, holding only conversations, each a row as home's
+    /// draws it and every one opens. First the project's own, the first of
+    /// them wearing the project's face; then each worktree's in `orderKey`
+    /// order, its first wearing the branch glyph. The others wear no mark
+    /// one level in, so their titles start where the marked row's does. A
+    /// worktree or project with no conversation is left out; subtasks
+    /// aren't listed. Empty while there is none, or Hide projects is on.
+    public static func sessions(_ rows: [Row]) -> [Row] {
         var sessions: [Row] = []
         var project: Row?
-        // Inside the project's own conversations, under its main heading.
-        var underMain = false
+        // Inside a worktree; and whether its (or the project's own) first
+        // conversation has come yet.
+        var inWorktree = false
+        var marked = false
+        var islandOpen = false
         for row in rows {
             if row.depth == 0 {
                 project = row.kind == .space && row.targetKind == "project" ? row : nil
-                underMain = false
-                guard var heading = project else { continue }
-                heading.heading = true
-                sessions.append(heading)
+                inWorktree = false
+                marked = false
+                islandOpen = false
                 continue
             }
             guard let project else { continue }
-            var row = row
             if row.depth == 1, row.kind == .space, row.targetKind == "workspace" {
-                underMain = false
-                row.heading = true
-            } else if row.depth == 1, !underMain {
-                underMain = true
-                let id = project.workspaceId ?? String(project.id.dropFirst("project:".count))
-                var main = Row(id: "workspace:\(id)", nodeId: "workspace:\(id)", kind: .space, depth: 1,
-                               label: mainNames[id] ?? mainWorktree, workspaceId: id, targetKind: "workspace")
-                main.heading = true
-                sessions.append(main)
+                inWorktree = true
+                marked = false
+                continue
             }
-            if underMain { row.depth += 1 }
-            sessions.append(row)
+            // A project's own at depth 1, a worktree's at 2; deeper is a subtask.
+            guard row.kind == .session, row.depth == (inWorktree ? 2 : 1) else { continue }
+            if !islandOpen {
+                // Each project its own card: a separator ends the one before.
+                if !sessions.isEmpty {
+                    let id = "sessions:\(project.id)"
+                    sessions.append(Row(id: id, nodeId: id, kind: .separator, label: ""))
+                }
+                islandOpen = true
+            }
+            var session = row
+            if marked {
+                // No mark, a level in: the title where a marked row's starts.
+                session.depth = 1
+                session.mark = .none
+            } else {
+                session.depth = 0
+                session.mark = inWorktree ? .glyph(worktreeGlyph) : project.mark
+                marked = true
+            }
+            sessions.append(session)
         }
         return sessions
     }

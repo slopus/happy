@@ -81,8 +81,7 @@ extension SidebarLayout {
                 y += height
             case .row, .widget:
                 if card == nil { card = (index, y) }
-                let rowHeight = row.kind != .row ? height(row.kind) : row.heading ? G.folderHeadingHeight : row.hasDetail ? G.detailRowHeight : height(row.kind)
-                let box = CGRect(x: cardX, y: y, width: cardWidth, height: rowHeight)
+                let box = CGRect(x: cardX, y: y, width: cardWidth, height: row.kind == .row && row.hasDetail ? G.detailRowHeight : height(row.kind))
                 var frame = cellRow(row, box: box, cardRight: cardRight, scale: scale)
                 let last = index + 1 == rows.count || !inCard(rows[index + 1])
                 let start = frame.label.minX
@@ -110,13 +109,7 @@ extension SidebarLayout {
         var frame = Frame(box: box)
         var x = box.minX + G.markInset + CGFloat(row.depth) * G.indent
         if row.hasMark {
-            if row.heading {
-                // Its smaller mark keeps the column's centre, on whole pixels.
-                let side = G.folderHeadingMark
-                frame.mark = CGRect(x: pixel(x + (M.mark - side) / 2), y: pixel(midY - side / 2), width: side, height: side)
-            } else {
-                frame.mark = CGRect(x: x, y: midY - M.mark / 2, width: M.mark, height: M.mark)
-            }
+            frame.mark = CGRect(x: x, y: midY - M.mark / 2, width: M.mark, height: M.mark)
             x += M.mark + M.markGap
         }
         var right = trailingRect.maxX
