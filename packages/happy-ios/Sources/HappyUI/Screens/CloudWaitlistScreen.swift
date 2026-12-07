@@ -25,7 +25,8 @@ import UIKit
 /// short phone. The primary, in the same place, is Set up Happy on my
 /// machine now; it opens Start's own (install desktop): someone waiting
 /// for Happy Cloud can pair their computer meanwhile, and Back from there
-/// comes back here, signed in. The server is asked (`admission`) every 15
+/// comes back here, signed in. The X at the top right is Back (or Close),
+/// with nothing at the left. The server is asked (`admission`) every 15
 /// seconds while the screen is up (not while install desktop covers it),
 /// and at once when the app comes back; let in, Connecting takes this
 /// screen's place and signs in as Join does, into onboarding. An account
@@ -89,6 +90,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     /// Happy Cloud's welcome, measured and never shown: the ticket and
     /// title go where its art and title are, so nothing jumps between them.
     private let welcome = CloudWelcomeViewController.Reference()
+    /// The X at the top right: Back, or the Close it was presented with.
+    private(set) var close: UIBarButtonItem?
     /// Just reserved: once the keyboard is down, the screen scrolls only as
     /// far as the joined action needs to show (an SE's room).
     private var revealsPair = false
@@ -129,7 +132,17 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "cloud-waitlist"
-        navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-waitlist-more")
+        // An X at the top right in Back's place, nothing at the left: Back
+        // (which signs out on the sign-up path), or Close where the screen
+        // was presented with one (a kept server from the switcher).
+        let closing = navigationItem.leftBarButtonItem
+        close = closing ?? UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
+            self?.navigationController?.popViewController(animated: true)
+        })
+        if closing == nil { close?.accessibilityIdentifier = "cloud-waitlist-back" }
+        navigationItem.leftBarButtonItem = nil
+        navigationItem.hidesBackButton = true
+        navigationItem.rightBarButtonItem = close
         // The title centred, as every step's; his note under it read as
         // prose, left-aligned (desktop's).
         bodyLabel.alignment = .natural
