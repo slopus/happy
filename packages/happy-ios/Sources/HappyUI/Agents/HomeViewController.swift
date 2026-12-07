@@ -90,21 +90,45 @@ final class HomeViewController: UIViewController {
     /// Home's rows changed (`HomeSnapshot.rows`): the phone's drawer lists
     /// its places from them.
     var onRows: (([Row]) -> Void)?
-    /// The phone's home, with the drawer beside it: the bots and tasks
-    /// alone (`Drawer.home`). Its places are the drawer's.
-    var botsAndTasksOnly = false {
-        didSet { if botsAndTasksOnly != oldValue { sidebar.apply(listed(snapshot.rows)) } }
+    /// What home's list draws of its rows.
+    enum Listing {
+        /// Every row, as the iPad's sidebar.
+        case all
+        /// The phone's home, with the drawer beside it: the bots and tasks
+        /// alone (`Drawer.home`). Its places are the drawer's.
+        case botsAndTasks
+        /// An iPhone's home as the split's sidebar, with no drawer: the
+        /// drawer's places, then the bots and tasks (`Drawer.sidebar`).
+        case drawerThenHome
+    }
+
+    var listing = Listing.all {
+        didSet { if listing != oldValue { sidebar.apply(listed(snapshot.rows)) } }
+    }
+
+    /// The phone's home with the drawer beside it (`Listing.botsAndTasks`).
+    var botsAndTasksOnly: Bool {
+        get { listing == .botsAndTasks }
+        set { listing = newValue ? .botsAndTasks : .all }
     }
 
     /// The rows home's list draws.
-    private func listed(_ rows: [Row]) -> [Row] { botsAndTasksOnly ? Drawer.home(rows) : rows }
+    private func listed(_ rows: [Row]) -> [Row] {
+        switch listing {
+        case .all: rows
+        case .botsAndTasks: Drawer.home(rows)
+        case .drawerThenHome: Drawer.sidebar(rows, sessions: sessionsRow)
+        }
+    }
 
     /// Home's rows as last derived, for the drawer opening before the next change.
     var rows: [Row] { snapshot.rows }
 
     /// The projects' conversations (`HomeSnapshot.sessions`): the drawer
     /// lists Sessions while there are any.
-    var sessions: [Row] { agentHome.sessions }
+    var sessionsRow: Row? {
+        agentHome.sessions.isEmpty ? nil : Drawer.sessionsRow(label: Strings.Drawer.sessions)
+    }
 
     /// The scroll edge the bar shades: it follows home's list.
     var list: UIScrollView { sidebar.edge }
@@ -188,9 +212,10 @@ final class HomeViewController: UIViewController {
         // On a phone the row opened stays lit while its screen comes in,
         // then lets go, as Telegram's chat list does: coming back, by the
         // back button or a swipe, finds nothing selected. Beside the main
-        // panel home never disappears, and its selection follows what the
-        // panel shows (`shownBeside`).
-        sidebar.selectedRowId = nil
+        // panel its selection follows what the panel shows (`shownBeside`),
+        // and stays while home slides away over it (an iPhone Duo open in
+        // portrait), lit again when it slides back.
+        if shownBeside == nil { sidebar.selectedRowId = nil }
         if let store = session?.store { Task { await store.attentionVisibleUpdate(false) } }
         keepPlace()
     }
@@ -259,6 +284,7 @@ final class HomeViewController: UIViewController {
     /// which comes and goes as a row does (`SidebarList.notice`): the rows'
     /// inset stays, and rows on screen move only at the list's top.
     func applyConnection(_ home: HomeSnapshot) {
+        let hadSessions = !agentHome.sessions.isEmpty
         connectionHome = home
         agentHomeQuiets = session?.localSettings.highlightsSubtasks != true
         agentHome = home.quietingSubtasks(agentHomeQuiets)
@@ -271,7 +297,7 @@ final class HomeViewController: UIViewController {
         // A refused action says why for a moment, as a pairing to redo does.
         snapshot.error = (waitingForNetwork ? nil : agentHome.error) ?? agentHome.notice.map { $0.isEmpty ? Strings.refused : $0 }
         onSnapshot?(snapshot)
-        if previous != snapshot.rows {
+        if previous != snapshot.rows || hadSessions != !agentHome.sessions.isEmpty {
             sidebar.apply(listed(snapshot.rows))
             if shownBeside != nil { updateSelection() }
             onRows?(snapshot.rows)
@@ -760,6 +786,7 @@ final class HomeViewController: UIViewController {
         if shown is PluginsViewController { return rows.first { $0.targetKind == "plugins" }?.id }
         if shown is PipelinesViewController { return rows.first { $0.targetKind == "pipelines" }?.id }
         if shown is FeedViewController { return rows.first { $0.targetKind == "feed" }?.id }
+        if shown is SessionsViewController, listing == .drawerThenHome { return sessionsRow?.id }
         if let channel = shown as? ChannelViewController { return MessagingRows.rowId(channel.channelId) }
         return nil
     }
@@ -797,7 +824,7 @@ final class HomeViewController: UIViewController {
                 guard let controller = await self?.surfaceScreen(row), let self else { return }
                 show(controller, for: row, animated: animated)
             }
-        case .space where Drawer.placeKinds.contains(row.targetKind ?? ""):
+        case .space where row.id == Drawer.sessionsId || Drawer.placeKinds.contains(row.targetKind ?? ""):
             guard let controller = place(row) else { return }
             sidebar.selectedRowId = row.id
             show(controller, for: row, animated: animated)
