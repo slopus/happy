@@ -1,8 +1,6 @@
 package com.slopus.happy.ui.conversation
 
-import com.slopus.happy.ui.tablet.BackOrSidebarToggle
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,8 +22,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.slopus.happy.connection.LinkState
 import com.slopus.happy.ui.chat.CodeCopy
-import com.slopus.happy.ui.chat.LinkSpinner
-import com.slopus.happy.ui.chat.LinkStatusSpec
 import com.slopus.happy.ui.chat.LocalCodeCopy
 import com.slopus.happy.ui.chat.LocalMessageLift
 import com.slopus.happy.ui.chat.MessageLift
@@ -35,9 +31,6 @@ import com.slopus.happy.ui.chat.liftBackdrop
 import com.slopus.happy.ui.chat.liftClear
 import com.slopus.happy.ui.chat.linkStatusWords
 import com.slopus.happy.ui.components.PageProgressIndicator as CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,17 +47,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -91,15 +77,9 @@ import com.slopus.happy.ui.components.GlassBarLayout
 import com.slopus.happy.ui.components.GlassSpec
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.LoadingIndicator
-import com.slopus.happy.ui.components.MaterialSymbols
-import com.slopus.happy.ui.components.ShimmerSpec
-import com.slopus.happy.ui.components.ShimmerText
-import com.slopus.happy.ui.components.StatusDot
 import com.slopus.happy.ui.components.StateArt
 import com.slopus.happy.ui.components.StatePage
 import com.slopus.happy.ui.components.rememberReduceMotion
-import com.slopus.happy.ui.components.TitleWithStatus
-import com.slopus.happy.ui.components.TopBar
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
 import com.slopus.happy.ui.theme.HappyTheme
@@ -403,111 +383,47 @@ fun ConversationScreen(
                 // Only the transcript runs under the bar; the other states are held below the bar's foot.
                 feathered = phase == TranscriptPhase.Rows,
                 bar = {
-                    TopBar(
-                        title = {
-                            RecomposeProbe.mark(ConversationScreenTags.PROBE_BAR)
-                            // One status line, under the title and nowhere else: the
-                            // link while it isn't live, otherwise what the agent
-                            // is doing. Its room is always kept, so neither the title nor
-                            // the transcript moves when the link or the work changes.
-                            val working = activityLabel(state.activity)
-                            val syncing = state.syncing || (state.created && !state.loaded)
-                            // The link on its way, or the chat still catching up: said with the spinner, as home's title says it.
-                            val linkWords = linkStatusWords(if (link == LinkState.Online && syncing) LinkState.Syncing else link)
-                            val dot = when {
-                                linkWords != null -> null
-                                state.activity == null -> colors.status.connected
-                                state.activity == Activity.AwaitingAnswer -> SessionStatusColors.attention
-                                else -> SessionStatusColors.thinking
-                            }
-                            val style = MaterialTheme.typography.bodySmall
-                            // While work runs (not on a question) the title and the status shimmer, as desktop's busy
-                            // tab and working line do; both keep their colours, with the sheen wiping through.
-                            val running = activityShimmers(state.activity)
-                            // Until the chat exists the bar is Back alone: it is plainly the empty chat. Its name
-                            // and status fade in with the first send (iOS 323fb2e9f, ConversationHeader).
-                            val shown by animateFloatAsState(
-                                if (state.created) 1f else 0f,
-                                tween(ConversationHeaderSpec.FADE_MILLIS, easing = ConversationHeaderSpec.easing),
-                                label = "title",
-                            )
-                            // The title opens the agent's page, as iOS's header capsule and Telegram's do.
-                            Box(
-                                Modifier
-                                    .graphicsLayer { alpha = shown }
-                                    .then(if (state.created) Modifier else Modifier.clearAndSetSemantics {})
-                                    .clip(MaterialTheme.shapes.small)
-                                    .clickable(
-                                        enabled = state.created,
-                                        role = Role.Button,
-                                        onClickLabel = stringResource(R.string.conversation_details),
-                                        onClick = actions.onDetails,
-                                    )
-                                    .testTag(ConversationScreenTags.TITLE_BUTTON),
-                            ) {
-                                TitleWithStatus(
-                                    status = BarStatus(
-                                        linkWords ?: working ?: stringResource(if (draft) R.string.pins_draft else R.string.status_online),
-                                        dot.takeUnless { draft && linkWords == null && working == null },
-                                        linkWords == null && state.activity != null,
-                                        shimmer = linkWords == null && running,
-                                        spins = linkWords != null,
-                                    ),
-                                    statusStyle = style,
-                                    title = {
-                                        // An existing chat is never "New chat", not even before it's read: blank until then.
-                                        ShimmerText(
-                                            state.title ?: when {
-                                                !state.created -> stringResource(R.string.session_new_chat)
-                                                state.loaded -> stringResource(R.string.conversation_untitled)
-                                                else -> ""
-                                            },
-                                            style = LocalTextStyle.current,
-                                            baseColor = colors.text,
-                                            highlightColor = ShimmerSpec.sheen(colors.text, colors.surface),
-                                            shimmering = running,
-                                            // The bar stays while the agent works: its sweep runs on the RenderThread, the main thread idle.
-                                            onRenderThread = true,
-                                            modifier = Modifier.testTag(ConversationScreenTags.TITLE),
-                                        )
-                                    },
-                                ) { status ->
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(if (status.spins) LinkStatusSpec.gap else 6.dp),
-                                        modifier = Modifier
-                                            .testTag(ConversationScreenTags.SUBTITLE)
-                                            .semantics { liveRegion = LiveRegionMode.Polite },
-                                    ) {
-                                        if (status.spins) LinkSpinner(colors.textSecondary)
-                                        status.dot?.let { StatusDot(it, pulsing = status.pulsing, onRenderThread = true) }
-                                        ShimmerText(
-                                            status.text,
-                                            style = style,
-                                            baseColor = colors.textSecondary,
-                                            highlightColor = ShimmerSpec.sheen(colors.textSecondary, colors.surface),
-                                            shimmering = status.shimmer,
-                                            onRenderThread = true,
-                                            modifier = Modifier.testTag(ConversationScreenTags.STATUS),
-                                        )
-                                    }
-                                }
-                            }
+                    // One status line, under the title and nowhere else: the
+                    // link while it isn't live, otherwise what the agent
+                    // is doing. Its room is always kept, so neither the title nor
+                    // the transcript moves when the link or the work changes.
+                    val working = activityLabel(state.activity)
+                    val syncing = state.syncing || (state.created && !state.loaded)
+                    // The link on its way, or the chat still catching up: said with the spinner, as home's title says it.
+                    val linkWords = linkStatusWords(if (link == LinkState.Online && syncing) LinkState.Syncing else link)
+                    val dot = when {
+                        linkWords != null -> null
+                        state.activity == null -> colors.status.connected
+                        state.activity == Activity.AwaitingAnswer -> SessionStatusColors.attention
+                        else -> SessionStatusColors.thinking
+                    }
+                    // While work runs (not on a question) the title and the status shimmer, as desktop's busy
+                    // tab and working line do; both keep their colours, with the sheen wiping through.
+                    val running = activityShimmers(state.activity)
+                    ConversationBar(
+                        // An existing chat is never "New chat", not even before it's read: blank until then.
+                        title = state.title ?: when {
+                            !state.created -> stringResource(R.string.session_new_chat)
+                            state.loaded -> stringResource(R.string.conversation_untitled)
+                            else -> ""
                         },
-                        navigationIcon = {
-                            BackOrSidebarToggle {
-                                IconButton(onClick = actions.onBack, modifier = Modifier.testTag(ConversationScreenTags.BACK)) {
-                                    Icon(MaterialSymbols.ArrowBack, stringResource(R.string.common_back))
-                                }
-                            }
-                        },
-                        actions = {
-                            if (state.created) viewers()
-                            ConversationHeaderActions(state, actions, composes = roleCanCompose)
-                        },
-                        // On the content column, so back and the actions' glyphs sit on the messages' keyline.
-                        modifier = Modifier.liftBackdrop(lift, blur).contentMaxWidth(LocalWindowLayout.current).testTag(ConversationScreenTags.BAR),
-                    )
+                        status = BarStatus(
+                            linkWords ?: working ?: stringResource(if (draft) R.string.pins_draft else R.string.status_online),
+                            dot.takeUnless { draft && linkWords == null && working == null },
+                            linkWords == null && state.activity != null,
+                            shimmer = linkWords == null && running,
+                            spins = linkWords != null,
+                        ),
+                        onBack = actions.onBack,
+                        // The title opens the agent's page, as iOS's header capsule and Telegram's do.
+                        onDetails = actions.onDetails,
+                        shown = state.created,
+                        running = running,
+                        modifier = Modifier.liftBackdrop(lift, blur),
+                    ) {
+                        if (state.created) viewers()
+                        ConversationHeaderActions(state, actions, composes = roleCanCompose)
+                    }
                 },
             ) { top ->
                 Box(Modifier.fillMaxSize()) {
@@ -862,9 +778,6 @@ private const val OLDER_KEY = "older"
 
 /** What the page under the bar shows. */
 private enum class TranscriptPhase { Loading, Failed, Empty, Rows }
-
-/** The bar's status line: its words, dot, whether the dot pulses and whether the words shimmer. */
-private data class BarStatus(val text: String, val dot: Color?, val pulsing: Boolean, val shimmer: Boolean = false, val spins: Boolean = false)
 
 /**
  * Whether the agent's work is running, so the bar's title and status

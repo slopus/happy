@@ -10,6 +10,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -89,6 +90,54 @@ private fun ChannelMessage.editDraft(people: Map<String, TeamUser>): String {
     return Regex("(?:$pattern)(?![\\p{L}\\p{N}_])").replace(text) { links.getValue(it.value) }
 }
 
+/**
+ * What the composer holds, kept by the page so its dock and its full
+ * screen editor ([ChannelComposerEditor]) write the same words: the draft,
+ * or the message being edited; [expanded] is the caret the editor opened
+ * on, packed start and end, or -1 while it is down.
+ */
+@Stable
+internal class ChannelDraft(
+    val text: String,
+    val change: (String) -> Unit,
+    private val expanded: androidx.compose.runtime.MutableLongState,
+    private val returns: androidx.compose.runtime.MutableState<ComposerReturn?>,
+) {
+    val caret: TextRange? get() = expanded.longValue.let { if (it < 0) null else TextRange((it ushr 32).toInt(), it.toInt()) }
+    val returned: ComposerReturn? get() = returns.value
+
+    fun expand(at: TextRange) {
+        if (expanded.longValue < 0) expanded.longValue = (at.start.toLong() shl 32) or at.end.toLong()
+    }
+
+    fun collapse(selection: TextRange, focused: Boolean) {
+        returns.value = ComposerReturn(selection, focused, (returns.value?.serial ?: 0) + 1)
+        expanded.longValue = -1L
+    }
+}
+
+@Composable
+internal fun rememberChannelDraft(editing: ChannelMessage?, people: Map<String, TeamUser>, draftText: String?, onDraftChange: (String) -> Unit): ChannelDraft {
+    var localDraft by rememberSaveable { mutableStateOf("") }
+    var editText by rememberSaveable(editing?.id) { mutableStateOf(editing?.editDraft(people).orEmpty()) }
+    val expanded = rememberSaveable { mutableLongStateOf(-1L) }
+    val returned = remember { mutableStateOf<ComposerReturn?>(null) }
+    val text = if (editing != null) editText else draftText ?: localDraft
+    val changeText: (String) -> Unit = { words ->
+        if (editing != null) editText = words else {
+            localDraft = words
+            onDraftChange(words)
+        }
+    }
+    return ChannelDraft(text, changeText, expanded, returned)
+}
+
+/** The composer's words full screen, over the whole page and its bar (the agent chat's [ComposerEditor]). */
+@Composable
+internal fun ChannelComposerEditor(draft: ChannelDraft) {
+    ComposerEditor(opened = draft.caret, text = draft.text, onTextChange = draft.change, onClose = draft::collapse)
+}
+
 /** Adapts channel text, members and transfers to the existing conversation composer; it owns no input UI. */
 @Composable
 internal fun ChannelComposerDock(
@@ -99,8 +148,9 @@ internal fun ChannelComposerDock(
     glass: GlassSource,
     flight: SendFlight,
     editing: ChannelMessage?,
-    draftText: String?,
-    onDraftChange: (String) -> Unit,
+    draft: ChannelDraft,
+    /** The bar's foot: sideways with the keyboard up, the composer keeps the transcript its room under it. */
+    barFoot: androidx.compose.ui.unit.Dp,
     draftFiles: List<MessagingDraftFile>,
     onAddAttachments: ((List<AttachmentPreview>) -> Unit)?,
     onPasteAttachments: ((List<Uri>) -> Unit)?,
@@ -111,19 +161,12 @@ internal fun ChannelComposerDock(
 ) {
     val resources = LocalResources.current
     val colors = HappyTheme.colors
-    var localDraft by rememberSaveable { mutableStateOf("") }
-    var editText by rememberSaveable(editing?.id) { mutableStateOf(editing?.editDraft(people).orEmpty()) }
     var focusAsks by remember { mutableIntStateOf(0) }
     // Sending a sheet selection queues the caption while its files finish. Typing something else cancels the queue.
     var queuedCaption by remember { mutableStateOf<String?>(null) }
     var queuedCount by remember { mutableIntStateOf(0) }
-    val text = if (editing != null) editText else draftText ?: localDraft
-    val changeText: (String) -> Unit = { words ->
-        if (editing != null) editText = words else {
-            localDraft = words
-            onDraftChange(words)
-        }
-    }
+    val text = draft.text
+    val changeText = draft.change
     fun submit(words: String): Boolean {
         val (plain, ids) = channelDraftMessage(words, members)
         val sent = onSend(plain, ids)
@@ -142,9 +185,6 @@ internal fun ChannelComposerDock(
     BackHandler(enabled = editing != null, onBack = onCancelEdit)
     val suggestions = remember(members, people) { ChannelMentionSuggestions(members.mapNotNull(people::get).sortedBy { it.name.lowercase() }) }
     val autocomplete = rememberComposerAutocomplete(text, suggestions, changeText)
-    var expanded by rememberSaveable { mutableLongStateOf(-1L) }
-    val caret = if (expanded < 0) null else TextRange((expanded ushr 32).toInt(), expanded.toInt())
-    var returned by remember { mutableStateOf<ComposerReturn?>(null) }
     val transfers = if (editing != null || onAddAttachments == null) null else ComposerAttachmentBridge(
         accepts = ChannelFiles,
         items = draftFiles.map { file ->
@@ -194,9 +234,9 @@ internal fun ChannelComposerDock(
             pictures = null,
             focusAsks = focusAsks,
             cursor = autocomplete.cursor,
-            onExpand = { if (expanded < 0) expanded = (it.start.toLong() shl 32) or it.end.toLong() },
-            returned = returned,
-            barFoot = 0.dp,
+            onExpand = draft::expand,
+            returned = draft.returned,
+            barFoot = barFoot,
             placeholder = placeholder,
             attachments = transfers,
             extraContent = editing?.attachments?.isNotEmpty() == true,
@@ -204,8 +244,4 @@ internal fun ChannelComposerDock(
             savingEdit = editing != null,
         )
     }
-    ComposerEditor(opened = caret, text = text, onTextChange = changeText, onClose = { selection, focused ->
-        returned = ComposerReturn(selection, focused, (returned?.serial ?: 0) + 1)
-        expanded = -1L
-    })
 }

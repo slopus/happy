@@ -7,6 +7,7 @@
 <resources>
     <string name="messaging_channels">Channels</string>
     <string name="messaging_direct_messages">Direct messages</string>
+    <string name="messaging_direct_message">Direct message</string>
     <string name="messaging_add_channels">Add channels</string>
     <string name="messaging_new_dm">New message</string>
     <string name="messaging_create_channel">Create channel</string>

@@ -2,6 +2,7 @@
 <resources>
     <string name="messaging_channels">Каналы</string>
     <string name="messaging_direct_messages">Личные сообщения</string>
+    <string name="messaging_direct_message">Личное сообщение</string>
     <string name="messaging_add_channels">Добавить каналы</string>
     <string name="messaging_new_dm">Новое сообщение</string>
     <string name="messaging_create_channel">Создать канал</string>

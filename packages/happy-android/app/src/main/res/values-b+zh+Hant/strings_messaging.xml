@@ -2,6 +2,7 @@
 <resources>
     <string name="messaging_channels">頻道</string>
     <string name="messaging_direct_messages">私訊</string>
+    <string name="messaging_direct_message">私訊</string>
     <string name="messaging_add_channels">新增頻道</string>
     <string name="messaging_new_dm">新訊息</string>
     <string name="messaging_create_channel">建立頻道</string>

@@ -105,6 +105,56 @@ class MessagingShots {
         save("channel-mentions")
     }
 
+    @Test fun channelMedia() {
+        val photo = MessagingFile("sha256:abc", "Sketch.jpg", "image/jpeg", 34_000, MessagingFileKind.Photo, width = 700, height = 520)
+        val doc = MessagingFile("sha256:ghi", "Release notes.pdf", "application/pdf", 104_000, MessagingFileKind.Document, pages = 8)
+        val view = MessagingFixtures.general.let { original ->
+            val (grace, mine, margaret) = Triple(original.messages[0], original.messages[2], original.messages.last())
+            original.copy(
+                messages = listOf(
+                    grace.copy(text = "", attachments = listOf(photo)),
+                    mine.copy(text = "", attachments = listOf(photo.copy(digest = "sha256:own", width = 520, height = 700))),
+                    margaret.copy(text = "", attachments = listOf(doc)),
+                ),
+                pending = emptyList(), dividerSeq = null,
+            )
+        }
+        show { ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }
+        save("channel-media")
+    }
+
+    @Test fun channelLoading() {
+        show { ChannelScreen(MessagingFixtures.general.copy(messages = emptyList(), pending = emptyList(), loaded = false), MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }
+        save("channel-loading")
+    }
+
+    @Test fun channelEmpty() {
+        show { ChannelScreen(MessagingFixtures.general.copy(messages = emptyList(), pending = emptyList(), dividerSeq = null), MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }
+        save("channel-empty")
+    }
+
+    @Test fun directDm() { show { ChannelScreen(MessagingFixtures.direct, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }; save("dm-direct") }
+
+    /** The agent chat, for the channel's page to be held against. */
+    @Test fun agentChat() {
+        val agent = com.slopus.happy.conversation.AgentInfo("a1", "w1", null, "general", "idle", null, null, 1_755_300_000_000, 1_755_400_000_000, 0, 2)
+        fun mine(id: String, text: String) = com.slopus.happy.conversation.ConversationRow.User("$id:user", id, text, com.slopus.happy.chat.markdown.parseMarkdown(text), emptyList(), com.slopus.happy.conversation.Delivery.Sent, createdAt = MessagingFixtures.NOW)
+        fun answer(id: String, text: String) = com.slopus.happy.conversation.ConversationRow.Text(id, text, com.slopus.happy.chat.markdown.parseMarkdown(text))
+        val rows = listOf(
+            mine("u1", "Great, I'll write the notes."),
+            answer("a1", "The release branch is cut and the tests are green on CI."),
+            mine("u2", "Can someone look at the flaky upload test?"),
+            mine("u3", "On it!"),
+        ).asReversed()
+        show {
+            com.slopus.happy.ui.conversation.ConversationScreen(
+                com.slopus.happy.conversation.ConversationState(created = true, loaded = true, rows = rows, agent = agent),
+                com.slopus.happy.ui.conversation.ConversationScreenActions(),
+            )
+        }
+        save("agent-chat")
+    }
+
     @Test fun groupDm() { show { ChannelScreen(MessagingFixtures.groupDm, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }; save("dm") }
 
     @Test fun create() {

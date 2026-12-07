@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -408,7 +409,8 @@ internal fun ConversationComposer(
                             Icon(MaterialSymbols.Add, contentDescription = null, tint = colors.text)
                         }
                     }
-                } else Box(Modifier.layoutId(Slot.MORE))
+                // No attach button (a message being edited): the words keep the pill's own inset at their start.
+                } else Box(Modifier.layoutId(Slot.MORE).width(ConversationComposerSpec.fieldPadding))
                 BasicTextField(
                     state = field,
                     inputTransformation = typed,

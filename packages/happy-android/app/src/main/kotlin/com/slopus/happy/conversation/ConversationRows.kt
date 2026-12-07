@@ -87,8 +87,28 @@ sealed interface ConversationRow {
         val person: Person? = null,
     ) : ConversationRow
 
+    /**
+     * Who wrote a message between people, and where it stands in their run:
+     * consecutive messages of one person, minutes apart at most, are a run.
+     * [startsGroup] is its first (another person's wears their name), and
+     * [endsGroup] its last (another person's wears their face). [named] is
+     * false where there is only one other person to be (a DM with one
+     * person): nobody's name or face is shown there.
+     */
     @Immutable
-    data class Person(val id: String, val name: String, val own: Boolean, val startsGroup: Boolean, val edited: Boolean = false, val deleted: Boolean = false)
+    data class Person(
+        val id: String,
+        val name: String,
+        val own: Boolean,
+        val startsGroup: Boolean,
+        val edited: Boolean = false,
+        val deleted: Boolean = false,
+        val endsGroup: Boolean = true,
+        val named: Boolean = true,
+    ) {
+        /** Another person's message where names and faces show: it keeps the face's room at its start. */
+        val faced: Boolean get() = named && !own
+    }
 
     data object UnreadDivider : ConversationRow { override val key = "chat:unread" }
 

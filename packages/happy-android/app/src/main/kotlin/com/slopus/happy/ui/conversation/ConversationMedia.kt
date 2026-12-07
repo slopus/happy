@@ -115,6 +115,9 @@ fun MediaFlowLayout(
 /** Only where a flow is given no width to fill (never in the transcript). */
 private const val FALLBACK_WIDTH = 360f
 
+/** True inside a bubble made of its pictures ([com.slopus.happy.ui.chat.PeerMediaBubble]): tiles are drawn square and unlined, the bubble clipping them. */
+internal val LocalMediaBare = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /**
  * One picture of a conversation's, as iOS's `ChatMediaView` draws it: the
  * picture whole in a tile of its own shape, on surfacePressed until it
@@ -145,7 +148,9 @@ fun MediaTile(
     crop: Boolean = false,
 ) {
     val colors = HappyTheme.colors
-    val shape = RoundedCornerShape(ConversationMediaSpec.radius)
+    // In a bubble of its own the bubble is its edge: no corners or hairline of the tile's inside it.
+    val bare = LocalMediaBare.current
+    val shape = if (bare) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(ConversationMediaSpec.radius)
     Box(
         modifier
             .testTag(ConversationMediaTags.TILE)
@@ -154,7 +159,7 @@ fun MediaTile(
             .clip(shape)
             .background(colors.surfacePressed)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .border(ConversationMediaSpec.outline, colors.divider, shape)
+            .then(if (bare) Modifier else Modifier.border(ConversationMediaSpec.outline, colors.divider, shape))
             .then(if (video && contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier),
         contentAlignment = Alignment.Center,
     ) {

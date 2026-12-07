@@ -30,6 +30,7 @@ import com.slopus.happy.chat.markdown.isHttpMarkdownLink
 import com.slopus.happy.references.HappyReferences
 import com.slopus.happy.ui.chat.MarkdownSpec
 import com.slopus.happy.ui.chat.MessageSpec
+import com.slopus.happy.ui.chat.PeerSpec
 import com.slopus.happy.ui.theme.AppMono
 import com.slopus.happy.ui.theme.HappyColors
 import java.util.IdentityHashMap
@@ -71,16 +72,20 @@ enum class ProseKind {
     Collaborator,
     /** The model's thinking, opened: plain 14/20 text in the secondary colour, 4 under its line. */
     Reasoning,
+    /** Another person's bubble where faces show (a channel, a group DM): [User]'s, its start the face's room further in ([PeerSpec]). */
+    Peer,
     ;
 
-    /** Between the column's edge and the text, either side. */
-    fun inset(geometry: ProseGeometry): Int = when (this) {
-        User -> geometry.px(MessageSpec.userPaddingHorizontal) + geometry.px(MessageSpec.bubblePaddingHorizontal)
-        else -> geometry.px(MessageSpec.agentMarginHorizontal)
+    /** Between the column's edges and the text, both sides together. */
+    fun margins(geometry: ProseGeometry): Int = when (this) {
+        User -> 2 * (geometry.px(MessageSpec.userPaddingHorizontal) + geometry.px(MessageSpec.bubblePaddingHorizontal))
+        Peer -> 2 * (geometry.px(MessageSpec.userPaddingHorizontal) + geometry.px(MessageSpec.bubblePaddingHorizontal)) +
+            geometry.px(PeerSpec.face) + geometry.px(PeerSpec.faceGap)
+        else -> 2 * geometry.px(MessageSpec.agentMarginHorizontal)
     }
 
     /** How wide this kind's text may run in [geometry]'s column. */
-    fun available(geometry: ProseGeometry): Int = (geometry.column - 2 * inset(geometry)).coerceAtLeast(1)
+    fun available(geometry: ProseGeometry): Int = (geometry.column - margins(geometry)).coerceAtLeast(1)
 }
 
 /**

@@ -96,7 +96,22 @@ object ChatTheme {
 
 /** utils/userMessageBubbleColor.ts: the six bubble presets, `gray` by default. */
 @Immutable
-data class BubblePalette(val background: Color, val border: Color, val indicator: Color)
+data class BubblePalette(
+    val background: Color,
+    val border: Color,
+    val indicator: Color,
+    /** A saturated fill: what is in the bubble is drawn in [com.slopus.happy.ui.theme.OnFillColors]. */
+    val filled: Boolean = false,
+)
+
+/**
+ * The reader's own bubble between people (a channel, a DM), in both
+ * themes: filled with the deeper accent blue desktop and iOS use too
+ * (#006EE6; white on it is 4.8:1), so one's own messages stand clear of
+ * everyone else's gray. Its words are white, its time and mark white at
+ * 90%.
+ */
+val OwnPeerBubble = BubblePalette(c(0x006EE6), c(0x006EE6), c(0x64B5FF), filled = true)
 
 fun userMessageBubblePalette(name: String?, dark: Boolean): BubblePalette {
     val light = mapOf(
@@ -117,4 +132,29 @@ fun userMessageBubblePalette(name: String?, dark: Boolean): BubblePalette {
     )
     val palettes = if (dark) darkPalettes else light
     return palettes[name] ?: palettes.getValue("gray")
+}
+
+/**
+ * The colour of a person's name in a conversation between people (a
+ * channel, a group DM), as Telegram's and WhatsApp's groups colour them:
+ * one of seven, picked by the person's user ID (FNV-1a, 32 bits, over its
+ * UTF-8, modulo seven), so a person is one colour in every conversation
+ * and on every platform (desktop and iOS use the same rule and colours).
+ * Each reads on a bubble in its theme: the deeper seven on the light
+ * bubbles, the paler seven on the dark ones.
+ */
+object PersonColors {
+    private val light = listOf(0xB93A32L, 0x9C530FL, 0x7A4FC0L, 0x26763AL, 0x17748AL, 0x2768B3L, 0xB03C78L).map(::c)
+    private val dark = listOf(0xFF8A80L, 0xFFB067L, 0xB79CFFL, 0x7BD88FL, 0x5FD4E3L, 0x7DBBFFL, 0xFF8FCBL).map(::c)
+
+    const val COUNT = 7
+
+    /** Which of the seven [userId] takes. */
+    fun index(userId: String): Int {
+        var hash = 0x811C9DC5.toInt()
+        for (byte in userId.toByteArray(Charsets.UTF_8)) hash = (hash xor (byte.toInt() and 0xFF)) * 0x01000193
+        return ((hash.toLong() and 0xFFFFFFFFL) % COUNT).toInt()
+    }
+
+    fun of(userId: String, dark: Boolean): Color = (if (dark) this.dark else light)[index(userId)]
 }

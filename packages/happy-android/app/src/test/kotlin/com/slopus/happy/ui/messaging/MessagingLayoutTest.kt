@@ -29,6 +29,14 @@ import com.slopus.happy.conversation.Delivery
 import com.slopus.happy.chat.markdown.MarkdownBlock
 import com.slopus.happy.chat.markdown.SpanStyle
 import com.slopus.happy.ui.chat.MessageTags
+import com.slopus.happy.ui.chat.PeerTags
+import com.slopus.happy.ui.conversation.ConversationScreenTags
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
+import org.robolectric.annotation.GraphicsMode
 import com.slopus.happy.ui.conversation.ConversationRowTags
 import com.slopus.happy.messaging.MessagingList
 import com.slopus.happy.messaging.MessagingDraftFile
@@ -68,6 +76,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PHONE)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MessagingLayoutTest {
     @get:Rule val rule = createComposeRule()
 
@@ -176,15 +185,19 @@ class MessagingLayoutTest {
 
     private var sent = mutableListOf<Pair<String, List<String>>>()
 
+    private var details = 0
+
     private fun showChannel(view: com.slopus.happy.messaging.ChannelView = MessagingFixtures.general) = rule.setHappyContent {
-        ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onSend = { text, mentions -> sent += text to mentions }), onAddAttachments = {})
+        ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onDetails = { details++ }, onSend = { text, mentions -> sent += text to mentions }), onAddAttachments = {})
     }
+
+    private fun inMessage(id: String, tag: String) = rule.onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag(ChannelTags.message(id))), useUnmergedTree = true)
 
     @Test
     fun aChannelsBarNamesItAndItsTopicAndItsComposerSaysWhereItWrites() {
         showChannel()
         rule.onNode(hasTestTag(ChannelTags.TITLE), useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("#general", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("# general", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Company-wide announcements", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Message #general", useUnmergedTree = true).assertExists()
         rule.node(ConversationComposerTags.MORE).assertExists()
@@ -212,6 +225,174 @@ class MessagingLayoutTest {
         rule.onNodeWithText("This message was deleted.", useUnmergedTree = true).assertExists()
         rule.onNode(hasTestTag(MessageTags.USER_BUBBLE) and hasAnyAncestor(hasTestTag(ChannelTags.message("m7"))), useUnmergedTree = true).assertExists()
         rule.onNode(hasTestTag(MessageTags.USER_AUTHOR) and hasAnyAncestor(hasTestTag(ChannelTags.message("m7"))), useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun theBarIsTheAgentChatsAndItsTitleAndItsActionOpenTheDetails() {
+        val shown = mutableStateOf(MessagingFixtures.general)
+        rule.setHappyContent {
+            ChannelScreen(shown.value, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onDetails = { details++ }))
+        }
+        val channel = listOf(ConversationScreenTags.BAR, ConversationScreenTags.BACK, ConversationScreenTags.TITLE, ConversationScreenTags.STATUS).map { rule.node(it).bounds }
+        rule.node(ConversationScreenTags.TITLE_BUTTON).performClick()
+        rule.node(ChannelTags.DETAILS).performClick()
+        assertEquals("the title and the people action both open the details", 2, details)
+        // A DM with one person: their name, and their role where the channel has its topic.
+        rule.runOnIdle { shown.value = MessagingFixtures.direct }
+        rule.waitForIdle()
+        rule.onNode(hasTestTag(ConversationScreenTags.TITLE) and hasText("Grace Hopper"), useUnmergedTree = true).assertExists()
+        rule.onNode(hasTestTag(ConversationScreenTags.STATUS) and hasText("Compilers"), useUnmergedTree = true).assertExists()
+        val dm = listOf(ConversationScreenTags.BAR, ConversationScreenTags.BACK).map { rule.node(it).bounds }
+        assertEquals("a DM's bar is the channel's", channel.take(2), dm)
+        assertEquals("the title starts where the channel's does", channel[2].left, rule.node(ConversationScreenTags.TITLE).bounds.left)
+        assertEquals("the title stands where the channel's does", channel[2].top, rule.node(ConversationScreenTags.TITLE).bounds.top)
+        assertEquals("the status line stands where the channel's does", channel[3].top, rule.node(ConversationScreenTags.STATUS).bounds.top)
+    }
+
+    @Test
+    fun theBarIsTheAgentChatsOwn() {
+        val chat = mutableStateOf(false)
+        val agent = com.slopus.happy.conversation.AgentInfo("a1", "w1", null, "general", "idle", null, null, 1_755_300_000_000, 1_755_400_000_000, 0, 2)
+        val rows = listOf(ConversationRow.Text("m:0", "Hello", com.slopus.happy.chat.markdown.parseMarkdown("Hello")))
+        rule.setHappyContent {
+            if (chat.value) {
+                com.slopus.happy.ui.conversation.ConversationScreen(
+                    com.slopus.happy.conversation.ConversationState(created = true, loaded = true, rows = rows, agent = agent),
+                    com.slopus.happy.ui.conversation.ConversationScreenActions(),
+                )
+            } else {
+                ChannelScreen(MessagingFixtures.general, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions())
+            }
+        }
+        val channel = listOf(ConversationScreenTags.BAR, ConversationScreenTags.BACK, ConversationScreenTags.TITLE_BUTTON).map { rule.node(it).bounds }
+        val channelTitle = rule.node(ConversationScreenTags.TITLE).bounds
+        val channelStatus = rule.node(ConversationScreenTags.STATUS).bounds
+        val channelAction = rule.node(ChannelTags.DETAILS).bounds
+        rule.runOnIdle { chat.value = true }
+        rule.waitForIdle()
+        assertEquals("the bar and Back", channel.take(2), listOf(ConversationScreenTags.BAR, ConversationScreenTags.BACK).map { rule.node(it).bounds })
+        val title = rule.node(ConversationScreenTags.TITLE).bounds
+        assertEquals("the title's start", channelTitle.left, title.left)
+        assertEquals("the title's top", channelTitle.top, title.top)
+        assertEquals("the title's height", channelTitle.height, title.height)
+        val status = rule.node(ConversationScreenTags.STATUS).bounds
+        assertEquals("the status line's top", channelStatus.top, status.top)
+        assertEquals("the status line's height", channelStatus.height, status.height)
+        assertEquals("the action's box is compose's", rule.node(ConversationScreenTags.COMPOSE).bounds, channelAction)
+    }
+
+    @Test
+    fun anothersNameIsInTheirFirstBubbleAndTheirFaceBesideTheirLast() {
+        val items = channelRows(MessagingFixtures.general, MessagingFixtures.ME, { MessagingFixtures.people[it]?.name.orEmpty() }).rows.asReversed()
+        val ends = items.filterIsInstance<ConversationRow.User>().associate { it.messageId to it.person?.endsGroup }
+        assertEquals("Grace's first line isn't her run's last", false, ends["m1"])
+        assertEquals(true, ends["m2"])
+        assertEquals("the reader's own run goes on in what they are sending", true, ends["m3"])
+        assertEquals(false, ends["m4"])
+        assertEquals("the divider ends the run before it", true, ends["m5"])
+        showChannel()
+        // The first of a run: the name inside the bubble, over the words; no face until the run's last.
+        val bubble = inMessage("m1", MessageTags.USER_BUBBLE).bounds
+        val name = inMessage("m1", MessageTags.USER_AUTHOR).bounds
+        assertTrue("the name is inside the bubble", name.top >= bubble.top && name.bottom <= bubble.bottom && name.left >= bubble.left && name.right <= bubble.right)
+        assertDp("the name's top is 8 under the bubble's", 8, name.top - bubble.top)
+        assertDp("the name is 12 in, on the words' edge", 12, name.left - bubble.left)
+        assertDp("the bubble starts after the face's room: 16, 28 and 8", 52, bubble.left)
+        rule.onNode(hasTestTag(ChannelTags.FACE) and hasAnyAncestor(hasTestTag(ChannelTags.message("m1"))), useUnmergedTree = true).assertDoesNotExist()
+        // The last of the run: no name, the face 16 in and foot to foot with the bubble.
+        inMessage("m2", MessageTags.USER_AUTHOR).assertDoesNotExist()
+        val last = inMessage("m2", MessageTags.USER_BUBBLE).bounds
+        val face = inMessage("m2", ChannelTags.FACE).bounds
+        assertDp("the face is 16 in", 16, face.left)
+        assertDp("the face is 28", 28, face.width)
+        assertEquals("the face's foot is the bubble's", last.bottom, face.bottom)
+        assertDp("every bubble of the run starts on the same edge", 52, last.left)
+        assertDp("3 between a run's bubbles", 3, last.top - bubble.bottom)
+        // Runs are 12 apart; the reader's own have no name and no face, and end at the far edge.
+        val mine = inMessage("m3", MessageTags.USER_BUBBLE).bounds
+        assertDp("12 between runs", 12, mine.top - last.bottom)
+        inMessage("m3", MessageTags.USER_AUTHOR).assertDoesNotExist()
+        inMessage("m3", ChannelTags.FACE).assertDoesNotExist()
+        // Every bubble says its time; an edited one says so on the same line, a deleted one stays one line high.
+        inMessage("m1", com.slopus.happy.ui.chat.DeliveryTags.TIME).assertExists()
+        rule.onNode(hasText("(edited)", substring = true) and hasTestTag(com.slopus.happy.ui.chat.DeliveryTags.TIME) and hasAnyAncestor(hasTestTag(ChannelTags.message("m4"))), useUnmergedTree = true).assertExists()
+        assertEquals("a deleted message's bubble is a one line bubble's", inMessage("m2", MessageTags.USER_BUBBLE).bounds.height, inMessage("m5", MessageTags.USER_BUBBLE).bounds.height)
+        // One line: the time is on the words' line, so the bubble is no taller than its paragraph (4 + 8 + 25 + 10 + 4).
+        assertDp("a one line bubble's height", 51, last.height)
+    }
+
+    @Test
+    fun theReadersOwnBubblesAreFilledAndOthersAreGray() {
+        showChannel()
+        val shot = rule.onRoot().captureToImage().asAndroidBitmap()
+        val density = rule.density.density
+        fun ground(id: String): Int {
+            val b = inMessage(id, MessageTags.USER_BUBBLE).bounds
+            return shot.getPixel(((b.left.value + 4) * density).toInt(), ((b.top.value + b.height.value / 2) * density).toInt())
+        }
+        val gray = com.slopus.happy.ui.chat.userMessageBubblePalette("gray", false).background.toArgb()
+        val blue = com.slopus.happy.ui.chat.OwnPeerBubble.background.toArgb()
+        assertEquals("another's bubble is gray", gray, ground("m1"))
+        assertEquals("the reader's own is filled", blue, ground("m3"))
+    }
+
+    @Test
+    fun aPersonsNameColourIsTheSameOnEveryPlatform() {
+        // FNV-1a, 32 bits, over the ID's UTF-8, modulo seven: the offset basis itself for no bytes, and the known hash of "a".
+        assertEquals((0x811C9DC5L % 7).toInt(), com.slopus.happy.ui.chat.PersonColors.index(""))
+        assertEquals((0xE40C292CL % 7).toInt(), com.slopus.happy.ui.chat.PersonColors.index("a"))
+        assertEquals((0xBF9CF968L % 7).toInt(), com.slopus.happy.ui.chat.PersonColors.index("foobar"))
+    }
+
+    @Test
+    fun aDmWithOnePersonHasNoNamesAndNoFaces() {
+        val rows = channelRows(MessagingFixtures.direct, MessagingFixtures.ME, { MessagingFixtures.people[it]?.name.orEmpty() }).rows
+        assertTrue(rows.filterIsInstance<ConversationRow.User>().none { it.person!!.named })
+        showChannel(MessagingFixtures.direct)
+        rule.onAllNodesWithTag(MessageTags.USER_AUTHOR, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag(ChannelTags.FACE, useUnmergedTree = true).assertCountEquals(0)
+        assertDp("their bubble starts on the page's edge, with no room for a face", 16, inMessage("m1", MessageTags.USER_BUBBLE).bounds.left)
+        // A group DM is a channel's.
+        showGroup()
+    }
+
+    private fun showGroup() {
+        val rows = channelRows(MessagingFixtures.groupDm, MessagingFixtures.ME, { MessagingFixtures.people[it]?.name.orEmpty() }).rows
+        assertTrue(rows.filterIsInstance<ConversationRow.User>().all { it.person!!.named })
+    }
+
+    @Test
+    fun picturesAloneAreTheBubbleWithTheirTimeInside() {
+        val photo = MessagingFile("sha256:photo", "photo.jpg", "image/jpeg", 12_345, MessagingFileKind.Photo, width = 800, height = 400)
+        val original = MessagingFixtures.general
+        val view = original.copy(messages = listOf(original.messages.last().copy(text = "", attachments = listOf(photo))), dividerSeq = null, pending = emptyList())
+        showChannel(view)
+        inMessage("m7", MessageTags.USER_BUBBLE).assertDoesNotExist()
+        val bubble = inMessage("m7", PeerTags.MEDIA).bounds
+        val picture = inMessage("m7", ConversationRowTags.PICTURE).bounds
+        val name = inMessage("m7", PeerTags.MEDIA_NAME).bounds
+        assertEquals("the picture runs from edge to edge", bubble.left, picture.left)
+        assertEquals("the picture runs from edge to edge", bubble.right, picture.right)
+        assertEquals("the picture runs to the bubble's foot", bubble.bottom, picture.bottom)
+        assertTrue("the name is in a bar over the picture", name.bottom <= picture.top && name.top >= bubble.top)
+        val pill = inMessage("m7", PeerTags.PILL).bounds
+        assertDp("the time is 6 in from the picture's end", 6, bubble.right - pill.right)
+        assertDp("the time is 6 over the picture's foot", 6, bubble.bottom - pill.bottom)
+        assertEquals("the face's foot is the picture's", bubble.bottom, inMessage("m7", ChannelTags.FACE).bounds.bottom)
+    }
+
+    @Test
+    fun theNewestMessageRestsOnTheComposerFromTheFirstFrameAndTheComposerIsThereWhileMessagesLoad() {
+        val state = mutableStateOf(MessagingFixtures.general.copy(messages = emptyList(), pending = emptyList(), loaded = false, dividerSeq = null))
+        rule.setHappyContent { ChannelScreen(state.value, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }
+        rule.node(ConversationScreenTags.LOADING).assertExists()
+        val composer = rule.node(ConversationComposerTags.COMPOSER).bounds
+        rule.runOnIdle { state.value = MessagingFixtures.general.copy(pending = emptyList(), dividerSeq = null) }
+        rule.waitForIdle()
+        assertEquals("the composer doesn't move when the messages come", composer, rule.node(ConversationComposerTags.COMPOSER).bounds)
+        val newest = rule.node(ChannelTags.message("m7")).bounds
+        val gap = composer.top - newest.bottom
+        assertTrue("the newest message rests on the composer ($gap)", gap >= 0.dp && gap <= 24.dp)
     }
 
     @Test

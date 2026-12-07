@@ -1,7 +1,7 @@
 package com.slopus.happy.ui.messaging
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,9 +10,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.slopus.happy.R
@@ -65,6 +68,8 @@ internal fun channelRows(view: ChannelView, me: String?, nameOf: (String) -> Str
             thumbhash = file.preview?.thumbhash ?: file.poster?.thumbhash ?: file.thumbhash, size = file.size.toDouble(),
         )).also { files[it] = file }
     }
+    // A DM with one other person names nobody: there is only one other to be.
+    val named = view.channel?.let { !it.isDm || it.others(me).size > 1 } ?: true
     var previous: ChannelMessage? = null
     var divided = false
     for (message in view.messages) {
@@ -81,19 +86,29 @@ internal fun channelRows(view: ChannelView, me: String?, nameOf: (String) -> Str
             blocks = channelMarkdown(words, if (message.deleted) emptyList() else message.mentions, me, nameOf),
             pictures = emptyList(), delivery = Delivery.Sent, createdAt = message.createdAt,
             files = refs(message.id, if (message.deleted) emptyList() else message.attachments),
-            person = ConversationRow.Person(message.authorUserId, nameOf(message.authorUserId), own, first, message.editedAt != null, message.deleted),
+            person = ConversationRow.Person(message.authorUserId, nameOf(message.authorUserId), own, first, message.editedAt != null, message.deleted, named = named),
         )
         previous = message
     }
     val received = view.messages.mapTo(HashSet()) { it.id }
+    // What the reader is sending goes on under their own last, in its run.
+    var mine = previous?.authorUserId == me
     for (pending in view.pending) if (pending.id !in received) {
         rows += ConversationRow.User(
             key = "message:${pending.id}", messageId = pending.id, text = pending.text,
             blocks = channelMarkdown(pending.text, pending.mentions, me, nameOf), pictures = emptyList(),
             delivery = if (pending.failed == null) Delivery.Sending else Delivery.Failed(Problem.Unknown),
             createdAt = pending.createdAt, files = refs(pending.id, pending.attachments),
-            person = ConversationRow.Person(me.orEmpty(), "", own = true, startsGroup = false),
+            person = ConversationRow.Person(me.orEmpty(), "", own = true, startsGroup = !mine, named = named),
         )
+        mine = true
+    }
+    // A run ends where the next row isn't its author's next message.
+    for (index in rows.indices) {
+        val row = rows[index] as? ConversationRow.User ?: continue
+        val person = row.person ?: continue
+        val ends = (rows.getOrNull(index + 1) as? ConversationRow.User)?.person?.startsGroup != false
+        if (ends != person.endsGroup) rows[index] = row.copy(person = person.copy(endsGroup = ends))
     }
     return ChannelRows(rows.asReversed(), files)
 }
@@ -129,12 +144,24 @@ internal fun channelMarkdown(text: String, ids: List<String>, me: String?, nameO
     }
 }
 
-/** Messaging owns read receipts and permissions; the shared transcript owns the scrolling and rendering. */
+/**
+ * Messaging owns read receipts and permissions; the shared transcript owns
+ * the scrolling and rendering, under the glass [bar] and over the [dock]
+ * as the agent chat's does.
+ *
+ * Where it opens: on the newest message, resting on the dock. Opened with
+ * unread messages, "New messages" is put a third of the way down the room
+ * between the bar and the dock, once, when the channel's messages are
+ * read and before their rows are first laid out, so they are never drawn
+ * anywhere else first; fewer unread than fill the room under it, and the
+ * list rests on the newest all the same.
+ */
 @Composable
 internal fun ChannelTranscript(
     view: ChannelView, me: String?, people: Map<String, TeamUser>, nameOf: (String) -> String,
     listState: LazyListState, actions: ChannelScreenActions, modifier: Modifier, media: MessagingMediaAccess?,
     onAttachmentError: (Int) -> Unit, glass: GlassSource, keyboard: KeyboardLift, flight: SendFlight, bubble: BubblePalette,
+    bar: Dp, dock: Dp,
     onEdit: (ChannelMessage) -> Unit,
 ) {
     val projected = remember(view, me, people, media) { channelRows(view, me, nameOf, media?.namespace ?: view.channel?.id.orEmpty()) }
@@ -142,12 +169,16 @@ internal fun ChannelTranscript(
     var opened by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val rows = remember(projected, opened) { projected.rows.map { if (it is ConversationRow.User && it.key in opened) it.copy(opened = true) else it } }
     var placed by rememberSaveable(view.channel?.id) { mutableStateOf(false) }
-    LaunchedEffect(rows.isNotEmpty(), view.dividerSeq) {
-        if (placed || rows.isEmpty()) return@LaunchedEffect
+    val opening = remember(view.channel?.id) { BooleanArray(1) }
+    if (!placed && !opening[0] && view.loaded && rows.isNotEmpty()) {
+        opening[0] = true
         val index = rows.indexOf(ConversationRow.UnreadDivider)
-        if (index > 0) listState.scrollToItem(index, -(listState.layoutInfo.viewportSize.height * 2 / 3))
-        placed = true
+        if (index > 0) {
+            val room = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height - bar.roundToPx() - dock.roundToPx() }
+            listState.requestScrollToItem(index, -(room.coerceAtLeast(0) * 2 / 3))
+        }
     }
+    SideEffect { if (opening[0] && !placed) placed = true }
     val atEnd by remember(listState) { derivedStateOf { placed && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 } }
     LifecycleResumeEffect(atEnd, actions) {
         actions.onAtEnd(atEnd)
@@ -189,8 +220,8 @@ internal fun ChannelTranscript(
     )
     ConversationTranscript(
         rows, view.hasOlder && placed, view.loadingOlder, view.olderFailed, listState, bubble, rowActions,
-        { actions.onLoadOlder() }, 0.dp, 0.dp, glass, keyboard, flight, folded, place = null,
-        modifier = modifier.testTag(ChannelTags.TRANSCRIPT), ridesKeyboard = false,
+        { actions.onLoadOlder() }, bar, dock, glass, keyboard, flight, folded, place = null,
+        modifier = modifier.testTag(ChannelTags.TRANSCRIPT),
     )
     val selected = picture
     if (selected != null && media != null) {

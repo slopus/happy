@@ -210,7 +210,7 @@ private fun DrawnProse(prose: Prose, segment: DrawnSegment, index: Int, fill: Bo
     val measure = remember(segment, prose.available, fill, rtl, density) {
         MeasurePolicy { _, constraints ->
             val width = if (constraints.hasBoundedWidth) constraints.maxWidth else prose.available
-            if (width != prose.available) typesetter.reportColumn(width + 2 * prose.source.kind.inset(prose.geometry), density, rtl)
+            if (width != prose.available) typesetter.reportColumn(width + prose.source.kind.margins(prose.geometry), density, rtl)
             val s = width.toFloat() / prose.available
             scale[0] = s
             val w = if (fill) width else ceil(segment.width * s).toInt()

@@ -3618,6 +3618,54 @@ pages; words are `strings_pipelines.xml` in every locale.
   with `--ez pipelines.feature.quiet true` no event, so the next read is
   refused 403).
 
+### Happy Messaging: a channel's and a DM's page
+
+`ui/messaging/ChannelScreen` is the agent chat's page (`ConversationScreen`)
+with people in it. It has no bar, list or composer of its own: keep it that
+way.
+
+- **Bar**: `ConversationBar` (`ui/conversation/ConversationBar.kt`), the one
+  bar both pages call, on the same glass (`GlassBarLayout`). The title is
+  "# name" (a DM: its people's names) and it and the status line are one
+  button that opens the details (people, topic, settings); the one action, a
+  people glyph where the agent chat has compose, opens them too. The status
+  line is the channel's topic, else its member count; a group DM's member
+  count; a DM with one person their role, else "Direct message". No faces in
+  the bar, no divider.
+- **Page**: the transcript runs under the bar and the dock; the dock (the
+  agent composer, `ChannelComposerDock`) floats on glass and rides the
+  keyboard, and is there while the messages load, so nothing moves when they
+  come. Opened on unread messages, "New messages" is put a third of the way
+  down with `requestScrollToItem` during composition, once the messages are
+  read and before their rows are first laid out (`ChannelTranscript`); never
+  place it from an effect after a layout.
+- **Bubbles between people** (`ui/chat/PeerBubble.kt`, `PeerSpec`), as
+  Telegram's and WhatsApp's groups: another person's name is inside the
+  first bubble of their run (13/18 semibold in their own colour,
+  `PersonColors`: FNV-1a of the user ID's UTF-8 modulo seven, a light and a
+  dark seven, the same rule and colours as desktop and iOS),
+  never above it; their face (28) stands at the row's start beside the run's
+  last bubble, foot to foot, and every bubble of theirs starts 36 further in
+  (`ProseKind.Peer` lays their words out for that width). 3 between a run's
+  bubbles, 12 between runs; a run breaks on another author, five minutes, or
+  the divider (`channelRows`). The reader's own bubbles have neither name
+  nor face, and are filled so the two sides tell apart (`OwnPeerBubble`:
+  #006EE6 in both themes, as on desktop and iOS, words white, time and mark white at 90%, drawn
+  through `OnFillColors`); everyone else's stay gray. The agent chat's are
+  unchanged. A DM with one other person has no names, faces or face's room
+  (`Person.named`); a group DM is a channel's. Every bubble says its time in
+  its foot as the agent chat's own do (`BubbleFoot`), "(edited)" before it;
+  a deleted message is one line.
+- **Attachments**: files are rows inside the bubble over its words.
+  Pictures and recordings with words go under the bubble as the agent
+  chat's do. With no words they are the bubble (`PeerMediaBubble`): edge to
+  edge, clipped to its corners, tiles square and unlined
+  (`LocalMediaBare`), the time in a dark pill 6 in from the bottom end, and
+  on the first of another person's run their name in a bar over the picture.
+- `MessagingLayoutTest` pins all of this, the bar against the agent chat's
+  included; `MessagingShots` (with `HAPPY_SHOTS_DIR`) writes the pages and
+  an agent chat to hold them against.
+
 ## Autocomplete
 
 `@` file mentions and `/` commands in the chat composer. Logic is in

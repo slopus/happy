@@ -88,4 +88,16 @@ object MessagingFixtures {
         members = listOf(ME, "u-grace", "u-linus").map { ChannelMember(it, ChannelRole.Member, NOW) },
         loaded = true,
     )
+
+    /** A DM with one other person. */
+    val direct = ChannelView(
+        joined = joined(dm("d-grace", "u-grace")),
+        messages = listOf(
+            message(1, "u-grace", "Lunch?", 5).copy(channelId = "d-grace"),
+            message(2, "u-grace", "The usual place.", 4).copy(channelId = "d-grace"),
+            message(3, ME, "Give me ten minutes.", 2).copy(channelId = "d-grace"),
+        ),
+        members = listOf(ME, "u-grace").map { ChannelMember(it, ChannelRole.Member, NOW) },
+        loaded = true,
+    )
 }

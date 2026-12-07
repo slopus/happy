@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
@@ -77,7 +79,17 @@ import com.slopus.happy.conversation.ToolUse
 import com.slopus.happy.ui.chat.BubblePalette
 import com.slopus.happy.ui.chat.LocalLinkGround
 import com.slopus.happy.ui.chat.MessageCallbacks
+import com.slopus.happy.ui.chat.MessageStatus
+import com.slopus.happy.ui.chat.PeerBubble
+import com.slopus.happy.ui.chat.PeerMediaBubble
+import com.slopus.happy.ui.chat.PeerSpec
+import com.slopus.happy.ui.chat.PeerTime
+import com.slopus.happy.ui.chat.PersonColors
+import com.slopus.happy.ui.chat.deliveryScale
+import com.slopus.happy.ui.chat.peerTime
+import com.slopus.happy.ui.chat.rememberMessageTime
 import com.slopus.happy.ui.chat.UserMessage
+import com.slopus.happy.ui.chat.userMessageBubblePalette
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.onSeen
@@ -403,9 +415,11 @@ internal fun framed(live: LiveText): LiveText.Content {
 }
 
 @Composable
-private fun UserRow(row: ConversationRow.User, bubble: BubblePalette, actions: ConversationRowActions, modifier: Modifier) {
+private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: ConversationRowActions, modifier: Modifier) {
     val failed = row.delivery is Delivery.Failed
     val person = row.person
+    // Between people the reader's own bubbles wear the page's tint and everyone else's the neutral gray.
+    val bubble = if (person != null && !person.own) userMessageBubblePalette("gray", HappyTheme.colors.dark) else own
     // The mark says where it stands (iOS 3c24acf5c): the clock on its way, one check
     // taken by the agent's API, two once a run took it, a red mark if refused.
     val delivery = when (row.delivery) {
@@ -435,8 +449,28 @@ private fun UserRow(row: ConversationRow.User, bubble: BubblePalette, actions: C
         }
     }
     val media = row.pictures.isNotEmpty() || row.files.isNotEmpty()
+    // Between people ([PeerSpec]): files are rows in the bubble, and pictures alone are the bubble.
+    val docs = if (person == null) emptyList() else row.files.filter { !it.item.isVisual }
+    val visual = if (person == null) emptyList() else row.files.filter { it.item.isVisual }
+    val mediaOnly = person != null && !person.deleted && row.text.isEmpty() && docs.isEmpty() && visual.isNotEmpty()
+    val named = person != null && person.faced && person.startsGroup
+    val colors = HappyTheme.colors
+    val nameColor = if (person != null) PersonColors.of(person.id, colors.dark) else colors.text
+    val peer = person?.let {
+        PeerBubble(
+            name = it.name.takeIf { named },
+            nameColor = nameColor,
+            faced = it.faced,
+            face = if (it.faced && it.endsGroup) actions.personFace?.let { face -> { face(it) } } else null,
+            startsRun = it.startsGroup,
+            endsRun = it.endsGroup,
+            edited = it.edited,
+            deleted = it.deleted,
+            mediaOnly = mediaOnly,
+        )
+    }
     // Past its first lines it is cut, and a tap on the bubble opens it or cuts it back ([UserFold]).
-    val prose = if (row.text.isNotEmpty()) rememberProse(ProseSource(row.key, ProseKind.User, row.text, row.blocks)) else null
+    val prose = if (row.text.isNotEmpty()) rememberProse(ProseSource(row.key, row.proseKind, row.text, row.blocks)) else null
     val cut = remember(prose) { prose?.cut(UserFold.FOLD_LINES) }
     val toggle = stringResource(if (row.opened) R.string.machine_launcher_show_less else R.string.conversation_show_full)
     if (row.text.isNotEmpty() || failed || person?.deleted == true || person != null && media) {
@@ -450,18 +484,31 @@ private fun UserRow(row: ConversationRow.User, bubble: BubblePalette, actions: C
                 statusLine = false,
                 onRetry = if (failed) ({ actions.legacy.onRetry(row.messageId) }) else null,
                 onDiscard = if (failed) ({ actions.legacy.onDiscard(row.messageId) }) else null,
-                attachments = if (!media) null else {
-                    { Box(Modifier.padding(top = ConversationRowSpec.photosGap)) { photos(row, actions) } }
+                attachments = when {
+                    !media -> null
+                    person == null -> { { Box(Modifier.padding(top = ConversationRowSpec.photosGap)) { photos(row, actions) } } }
+                    mediaOnly -> { {
+                        val time = peerTime(rememberMessageTime(row.createdAt), peer)
+                        PeerMediaBubble(
+                            name = peer?.name,
+                            nameColor = nameColor,
+                            bubble = bubble,
+                            status = {
+                                if (person.own) MessageStatus(time, delivery, Color.White, deliveryScale()) else PeerTime(time, Color.White)
+                            },
+                        ) { CompositionLocalProvider(LocalMediaBare provides true) { AttachedFiles(visual, actions, alignEnd = false) } }
+                    } }
+                    visual.isEmpty() -> null
+                    else -> { { Box(Modifier.padding(top = PeerSpec.attachmentsGap)) { AttachedFiles(visual, actions, alignEnd = person.own) } } }
+                },
+                cards = if (docs.isEmpty() || person?.deleted == true) null else {
+                    { Column { docs.forEach { ref -> PresentedFile(ref, actions, bare = true) } } }
                 },
                 onTap = if (cut != null) ({ actions.onToggleMessage(row.key) }) else null,
                 tapLabel = toggle,
                 body = if (prose != null) { _ -> CompositionLocalProvider(LocalLinkGround provides bubble.background) { UserProse(row, prose, cut, actions.legacy) } } else null,
-                showAuthor = person?.startsGroup != false,
-                authorFace = if (person != null) actions.personFace?.let { face -> { face(person) } } else null,
                 menuExtras = if (person != null) actions.personMenu(row) else emptyList(),
-                edited = person?.edited == true,
-                deleted = person?.deleted == true,
-                attachmentOnly = person != null && row.text.isEmpty() && !person.deleted && media,
+                peer = peer,
             )
         }
     } else if (media) {
@@ -593,7 +640,7 @@ private fun AttachedFiles(files: List<MediaRef>, actions: ConversationRowActions
 
 /** A file a tool presented or a message carries, as a card: its chip follows its download where it is kept. */
 @Composable
-private fun PresentedFile(ref: MediaRef, actions: ConversationRowActions) {
+private fun PresentedFile(ref: MediaRef, actions: ConversationRowActions, bare: Boolean = false) {
     val opening = actions.mediaOpening(ref)
     val open = actions.onOpenMedia
     // Kept, its chip follows the download and the detail says how far it is (Telegram's file bubble).
@@ -616,6 +663,7 @@ private fun PresentedFile(ref: MediaRef, actions: ConversationRowActions) {
         modifier = Modifier.testTag(ConversationRowTags.MEDIA_FILE),
         vertical = 0.dp,
         chip = kept?.let { { FileStatusChip(ref.key, phase, Ionicon.DocumentTextOutline, onTap = { it.toggle(ref) }) } },
+        bare = bare,
     )
 }
 
@@ -730,16 +778,26 @@ private fun InfoCard(
     chip: (@Composable () -> Unit)? = null,
     /** In the chevron's place, in the link colour: what a tap does ("Open"). */
     action: String? = null,
+    /** A row inside a person's bubble ([PeerSpec]): no card of its own, [PeerSpec.cardWidth] at most, 8 above and below. */
+    bare: Boolean = false,
 ) {
     val colors = HappyTheme.colors
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = vertical)
-            .clip(RoundedCornerShape(ConversationRowSpec.cardRadius))
-            .background(colors.surfaceHigh)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(ConversationRowSpec.cardPadding),
+        modifier = if (bare) {
+            modifier
+                .widthIn(max = PeerSpec.cardWidth)
+                .fillMaxWidth()
+                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+                .padding(vertical = PeerSpec.cardVertical)
+        } else {
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = vertical)
+                .clip(RoundedCornerShape(ConversationRowSpec.cardRadius))
+                .background(colors.surfaceHigh)
+                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+                .padding(ConversationRowSpec.cardPadding)
+        },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

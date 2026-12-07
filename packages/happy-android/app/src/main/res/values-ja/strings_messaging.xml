@@ -2,6 +2,7 @@
 <resources>
     <string name="messaging_channels">チャンネル</string>
     <string name="messaging_direct_messages">ダイレクトメッセージ</string>
+    <string name="messaging_direct_message">ダイレクトメッセージ</string>
     <string name="messaging_add_channels">チャンネルを追加</string>
     <string name="messaging_new_dm">新規メッセージ</string>
     <string name="messaging_create_channel">チャンネルを作成</string>

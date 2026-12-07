@@ -54,6 +54,19 @@ enum class ThemePreference { Adaptive, Light, Dark }
 
 private val LocalHappyColors = staticCompositionLocalOf { LightColors }
 
+/**
+ * What is drawn on a filled accent ground (a reader's own bubble between
+ * people), in either theme: the dark theme's colours, the secondary text
+ * and links in white (90%, and whole) so both read on the fill.
+ */
+val OnFillColors: HappyColors = DarkColors.copy(textSecondary = Color(0xE6FFFFFF), textLink = Color.White)
+
+/** [content] drawn in [colors] instead of the theme's. */
+@Composable
+fun WithHappyColors(colors: HappyColors, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalHappyColors provides colors, androidx.compose.material3.LocalContentColor provides colors.text, content = content)
+}
+
 object HappyTheme {
     val colors: HappyColors
         @Composable @ReadOnlyComposable get() = LocalHappyColors.current
