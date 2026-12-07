@@ -317,8 +317,9 @@ final class HostedSidebarChromeTests: XCTestCase {
     // MARK: The bar at the foot
 
     /// Settings at the bottom left and compose, prominent, at the bottom
-    /// right, both clear of the sidebar's edges; the list keeps clear of
-    /// them; each opens its screen in the main panel.
+    /// right, both clear of the sidebar's edges, and an agent's microphone
+    /// 8 before compose; the list keeps clear of them; each opens its
+    /// screen in the main panel.
     func testAnAgentsSettingsAndComposeAreAtTheFoot() async throws {
         let app = try await agentApp()
         let shell = app.shell
@@ -326,6 +327,26 @@ final class HostedSidebarChromeTests: XCTestCase {
         let home = try XCTUnwrap(agentHome.children.first as? HomeViewController)
         try checkBar(agentHome.bottomBar, in: agentHome, listBottom: home.contentInsets.listBottom, shell: shell)
         XCTAssertEqual(agentHome.bottomBar.compose.configuration?.title, Strings.newWork)
+
+        // The phone toolbar's microphone, 8 before compose, its glass 48.
+        let bar = agentHome.bottomBar
+        let size = agentHome.view.bounds.size
+        let layout = SidebarBottomBarLayout(size: size, safeArea: LayoutInsets(agentHome.view.safeAreaInsets),
+                                            composeWidth: bar.compose.sizeThatFits(CGSize(width: size.width, height: 48)).width, microphone: true)
+        let microphone = try XCTUnwrap(bar.microphone)
+        XCTAssertEqual(microphone.accessibilityIdentifier, "record-button")
+        XCTAssertEqual(frame(microphone, in: agentHome.view), try XCTUnwrap(layout.microphone).insetBy(dx: 5, dy: 5))
+        XCTAssertEqual(frame(bar.compose, in: agentHome.view).minX - frame(microphone, in: agentHome.view).maxX, 8 + 5)
+        // Recording: settings and compose go, and the bar runs from
+        // settings' edge on under the microphone to compose's end.
+        bar.setRecording(true)
+        XCTAssertTrue(bar.isRecording)
+        XCTAssertEqual(bar.recordingFrame, layout.recording)
+        XCTAssertEqual(bar.recordingFrame?.minX, layout.settings.minX)
+        XCTAssertEqual(bar.recordingFrame?.maxX, layout.compose?.maxX)
+        try await until("settings and compose gone") { bar.settings.alpha == 0 && bar.compose.alpha == 0 }
+        bar.setRecording(false)
+        try await until("back") { bar.settings.alpha == 1 && bar.compose.alpha == 1 }
 
         agentHome.bottomBar.settings.sendActions(for: .primaryActionTriggered)
         try await until("settings in the main panel") { shell.main.viewControllers.first is SettingsViewController }
@@ -344,6 +365,7 @@ final class HostedSidebarChromeTests: XCTestCase {
         XCTAssertEqual(home.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), ["filter"], "the filter alone beside the switcher")
         try checkBar(home.bottomBar, in: home, listBottom: try XCTUnwrap(list.contentInsets).listBottom, shell: shell)
         XCTAssertEqual(home.bottomBar.compose.configuration?.title, Strings.Tablet.newSession)
+        XCTAssertNil(home.bottomBar.microphone, "Happy CLI's phone home has no microphone either")
 
         home.bottomBar.settings.sendActions(for: .primaryActionTriggered)
         try await until("settings in the main panel") { shell.main.viewControllers.first is SettingsViewController }
