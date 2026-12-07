@@ -3347,9 +3347,7 @@ the stack, always in the tree so the stack keeps its place). Its header is
 the open account's picture and name, which opens the account menu
 (`AccountMenuDropdown`: switch, Add, Happy Cloud); then Home, Activity
 (its unread count), Artifacts, Plugins and Pipelines where the connection
-has them, then Sessions while a project has a conversation (none on Happy Cloud or
-with desktop's Hide projects; `AgentDrawerItems.sessions`), and Settings
-at the foot. Every item and the
+has them (`AgentDrawerItems`), and Settings at the foot. Every item and the
 header's switcher is Material's 56 pill, fully round (`AgentDrawerSpec.itemShape`;
 a card's 26 on it left flat sides, Kirill: "squished"), full width, which
 the header lights as one when pressed. The item for the
@@ -3362,18 +3360,11 @@ should also have hamburger menu"), the account's avatar, which is the
 account menu and switches as the drawer's header does
 (`AccountMenuButton`; Steve wants the instance's picture kept), the
 name and search; home lists the shared
-bot, bots and tasks alone (`AgentFeed.withoutPlaces`), as iOS's does.
-Projects' chats are the drawer's **Sessions** (Kirill: some still use
-them) and search's: `AgentSessionsRoute` (`ui/connection/AgentSessions.kt`,
-`MainPanelKey.SESSIONS`, "Sessions" is the catalog's `tabs.sessions`) draws
-`AgentFeed.projectSessions()`, live from home's feed: one home card per
-project in its order, every row home's 48 conversation row
-(`ConversationRow(lane =)`), all pressable, no folder rows. The project's
-own conversations come first, the first wearing the project's mark; then
-each worktree's in orderKey order, the first wearing `Octicon.GitBranch`
-(the same static glyph for all); the rest leave the 30 lane empty, so every
-title lines up. No subtasks; a worktree or project with no conversation is
-left out, and the item shows only while one is listed. Every home of an agent connection
+bot, bots, tasks, then Projects (`AgentFeed.withoutPlaces`): the
+projects, their conversations, worktrees and theirs, as the tablet's
+sidebar and desktop's sidebar draw them, and none with desktop's Hide
+projects (the user: legacy, but consistent with desktop). The drawer has
+no Sessions place. Every home of an agent connection
 starts so (`AgentHomeLeading`), the signed-out one and a Happy Cloud
 server's waitlist or ban included (Steve: "no hamburger menu ... it should
 be there"); their drawer has Home, the accounts and Settings, no places

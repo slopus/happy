@@ -10,9 +10,6 @@ import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.Wire
 import com.slopus.happy.agent.with
-import com.slopus.happy.agent.projectSessions
-import com.slopus.happy.agent.SessionLane
-import com.slopus.happy.agent.FolderMark
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.AccountMenuEntry
@@ -76,9 +73,9 @@ class AgentDrawerTest {
     }
 
     @Test
-    fun homeWithTheDrawerIsTheBotsAndTasksAlone() {
+    fun homeWithTheDrawerIsTheBotsTasksAndProjects() {
         val keys = feed.withoutPlaces().rows.map { it.key }
-        assertEquals(listOf("section-bots", "agent-abs", "agent-ab1", "section-tasks", "agent-at1"), keys)
+        assertEquals(listOf("section-bots", "agent-abs", "agent-ab1", "section-tasks", "agent-at1", "section-projects", "folder-p1", "agent-ap1"), keys)
     }
 
     @Test
@@ -135,87 +132,6 @@ class AgentDrawerTest {
             val chord = 2 * kotlin.math.sqrt(radius * radius - (radius - x - 0.5f) * (radius - x - 0.5f))
             assertEquals("the fill's height $x px in", chord, tall.toFloat(), 2.5f)
         }
-    }
-
-    /** Two projects, one with a worktree; a subtask, a workspace-bound subtask, an archived chat, a bot and a task beside them. */
-    private val projects = Wire.bootstrap(
-        bots = listOf(Wire.bot("b1", "Happy", Wire.agent("ab1", updatedAt = 90))),
-        tasks = listOf(Wire.task("t1", "Fix login", Wire.agent("at1", updatedAt = 95))),
-        memberships = listOf(Wire.membership("t1", "1")),
-        projects = listOf(
-            Wire.project("p1", "happy", listOf(
-                Wire.agent("ap1", title = "Android home", updatedAt = 10, subtasks = listOf(Wire.agent("as1", title = "Review", subtask = true, parent = "ap1", updatedAt = 99))),
-                Wire.agent("ap2", updatedAt = 20, unread = true),
-                Wire.agent("ab", title = "Bound", subtask = true, updatedAt = 98),
-                Wire.agent("ax", title = "Old", archivedAt = 5, updatedAt = 97),
-            ), avatar = "home"),
-            Wire.project("p2", "site", listOf(Wire.agent("ap3", title = "Landing", updatedAt = 30)), orderKey = "2"),
-        ),
-        workspaces = listOf(Wire.workspace("w1", "p1", "fix-scroll", listOf(Wire.agent("aw1", title = "Scroll jumps", updatedAt = 30, question = true)))),
-    )
-
-    @Test
-    fun sessionsIsOneIslandPerProjectItsOwnChatsThenEachWorktrees() {
-        val islands = AgentFeed.derive(AgentHomeLayoutTest.catalog(projects), feedUnread = 0).projectSessions()
-        // Project order; its own chats, then the worktree's, in orderKey order, not activity; no subtask (as1), bot,
-        // task, workspace-bound subtask or archived chat.
-        assertEquals(listOf("p1", "p2"), islands.map { it.projectId })
-        assertEquals(listOf(listOf("ap1", "ap2", "aw1"), listOf("ap3")), islands.map { island -> island.lines.map { it.row.agentId } })
-        // The first of each workspace wears its lane: the project's mark, then the branch; all at the top level.
-        assertEquals(
-            listOf(SessionLane.Project(FolderMark.Home), null, SessionLane.Worktree),
-            islands[0].lines.map { it.lane },
-        )
-        assertEquals(SessionLane.Project(FolderMark.Placeholder("p2")), islands[1].lines.single().lane)
-        assertTrue(islands.flatMap { it.lines }.all { it.row.depth == 0 })
-    }
-
-    @Test
-    fun emptyWorktreesAndProjectsAreLeftOutAndAWorktreeCanLeadTheIsland() {
-        val islands = AgentFeed.derive(AgentHomeLayoutTest.catalog(Wire.bootstrap(
-            projects = listOf(Wire.project("p1", "happy", emptyList()), Wire.project("p2", "empty", emptyList(), orderKey = "2")),
-            workspaces = listOf(
-                Wire.workspace("w0", "p1", "idle", emptyList()),
-                Wire.workspace("w1", "p1", "fix-scroll", listOf(Wire.agent("aw1"), Wire.agent("aw2")), orderKey = "2"),
-            ),
-        ))).projectSessions()
-        assertEquals(1, islands.size)
-        assertEquals(listOf("aw1" to SessionLane.Worktree, "aw2" to null), islands.single().lines.map { it.row.agentId to it.lane })
-    }
-
-    @Test
-    fun theSessionsItemShowsOnlyWithSessionsAndProjectsShown() {
-        val shown = AgentFeed.derive(AgentHomeLayoutTest.catalog(projects), plugins = true)
-        val items = AgentDrawerItems.of(shown)
-        assertTrue(items.sessions)
-        assertEquals(MainPanelKey.SESSIONS, AgentDrawerItems.selected(MainPanelKey.SESSIONS, shown))
-        // Desktop's Hide projects: no projects, so no Sessions; a root left on it lights Home.
-        val hidden = AgentFeed.derive(AgentHomeLayoutTest.catalog(projects.with("userSettings", kotlinx.serialization.json.JsonArray(listOf(Wire.projectsHidden(true, "v2"))))))
-        assertEquals(emptyList<Any>(), hidden.projectSessions())
-        assertEquals(false, AgentDrawerItems.of(hidden).sessions)
-        assertEquals(AgentDrawerItems.HOME, AgentDrawerItems.selected(MainPanelKey.SESSIONS, hidden))
-        // Bots and tasks alone (Happy Cloud has no projects): none either.
-        val empty = AgentFeed.derive(AgentHomeLayoutTest.catalog(Wire.bootstrap(bots = listOf(Wire.bot("b1", "Happy", Wire.agent("ab1"))))))
-        assertEquals(false, AgentDrawerItems.of(empty).sessions)
-    }
-
-    @Test
-    fun sessionsComesAfterThePlacesAndPicksItself() {
-        val picked = mutableListOf<String>()
-        val shown = AgentFeed.derive(AgentHomeLayoutTest.catalog(projects), feedUnread = 0, plugins = true, pipelines = true)
-        val accounts = AccountMenu(listOf(AccountMenuEntry("c1", "Studio", agent = true, active = true)))
-        rule.setHappyContent {
-            AgentDrawer(
-                name = "Studio", accounts = accounts, items = AgentDrawerItems.of(shown), selected = MainPanelKey.SESSIONS,
-                onSwitchAccount = {}, onConnect = {}, onHome = {}, onPlace = {}, onSettings = {}, onSessions = { picked += "sessions" },
-            )
-        }
-        rule.onNodeWithText("Sessions").assertExists()
-        val sessions = rule.node(AgentDrawerTags.item(MainPanelKey.SESSIONS))
-        sessions.assertIsSelected()
-        assertTrue(sessions.bounds.top >= rule.node(AgentDrawerTags.item(MainPanelKey.PIPELINES)).bounds.bottom)
-        sessions.performClick()
-        assertEquals(listOf("sessions"), picked)
     }
 
     /** Within a step of [b] in each channel, as an edge's antialiasing isn't. */
