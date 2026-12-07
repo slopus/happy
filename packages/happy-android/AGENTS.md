@@ -2197,6 +2197,18 @@ nobody at all until a bootstrap has said which (`memberRead`), so it then
 registers nothing and matches nothing. Where more than one connection
 matches, Happy Cloud's wins, then the open one, then the first.
 
+An agent's alert carries its instance, member and agent in its extras, so
+it can be taken away once the person writes in that chat
+(`clearCloudPushes`, over `NotificationManager.activeNotifications`):
+on a data-only `happy.cloud.push.clear.v1` push (the same five fields, a
+fresh `notificationId`; never shown, no credential check, since it only
+removes this member's own alerts), on the stream's private
+`push.notification.cleared` (`{agentId, notificationIds}`; the ids also
+find alerts shown before they carried their chat, by tag), and at once on
+any send from this phone (`Conversation`'s `sent`). The relay sends a
+push with an empty title and body as FCM data with no `title` or
+`message` keys, which reaches `onMessageReceived` in front and behind.
+
 After unpair the daemon holds no registration for this phone. Forgetting a
 connection unregisters first (`beforeRemoval`), because a daemon keeps a
 phone it was never told to forget. A registration sent is never cancelled

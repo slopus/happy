@@ -130,6 +130,21 @@ class AgentSessionTest {
         eventually({ session.draining.value }) { it }
     }
 
+    /** The person wrote in a chat elsewhere: the server's private event names it, and its push alerts go. */
+    @Test
+    fun pushNotificationClearedTakesAwayThatChatsAlerts() = runBlocking {
+        val cleared = java.util.concurrent.CopyOnWriteArrayList<Triple<String, String, List<String>>>()
+        val session = AgentSessions(connections, scope, cacheDir, open, foreground, clearPushes = { c, a, ids -> cleared += Triple(c, a, ids) }, makeTransport = { agent }).session(id)!!
+        agent.frames.send(Wire.hello("c0"))
+        eventually({ session.phase.value }) { it == SyncPhase.Verified }
+        agent.frames.send(Wire.frame("c1", "push.notification.cleared", buildJsonObject {
+            put("agentId", "at1")
+            put("notificationIds", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("n1")); add(kotlinx.serialization.json.JsonPrimitive("n2")) })
+        }))
+        eventually({ cleared.toList() }) { it.isNotEmpty() }
+        assertEquals(listOf(Triple(id, "at1", listOf("n1", "n2"))), cleared.toList())
+    }
+
     @Test
     fun cursorResumesBeforeThirtySecondsAndStartsFreshAtThirtySeconds() = runBlocking {
         val session = sessions().session(id)!!

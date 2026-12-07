@@ -1,9 +1,12 @@
 package com.slopus.happy.push
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Bundle
+import androidx.core.os.bundleOf
 import androidx.core.app.NotificationManagerCompat
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.connection.AgentConnection
@@ -51,6 +54,8 @@ data class CloudPushNotification(
 
     companion object {
         const val KIND = "happy.cloud.push.v1"
+        /** The person wrote in the agent's chat elsewhere: its alerts here go, and nothing is shown. */
+        const val CLEAR_KIND = "happy.cloud.push.clear.v1"
         const val MESSAGING_KIND = "happy.cloud.messaging.v1"
         private val fields = setOf("kind", "instanceId", "userId", "agentId", "notificationId")
         private val channelFields = setOf("kind", "instanceId", "userId", "channelId", "messageId", "seq")
@@ -87,6 +92,17 @@ data class CloudPushNotification(
             val messageId = value.text("messageId")?.takeIf(::opaque) ?: return null
             val seq = value.text("seq")?.takeIf { (it.toLongOrNull() ?: 0) > 0 } ?: return null
             return CloudPushNotification(instanceId, userId, null, null, channelId, messageId, seq)
+        }
+
+        /** A clear names the chat whose alerts go; its `notificationId` is its own, never one shown. */
+        fun parseClear(body: String?): CloudPushNotification? {
+            val value = objectFrom(body) ?: return null
+            if (value.keys != fields || value.text("kind") != CLEAR_KIND) return null
+            val instanceId = value.text("instanceId")?.takeIf(HappyUrls::isInstanceId) ?: return null
+            val userId = value.text("userId")?.takeIf(::opaque) ?: return null
+            val agentId = value.text("agentId")?.takeIf(agent::matches) ?: return null
+            val notificationId = value.text("notificationId")?.takeIf(::opaque) ?: return null
+            return CloudPushNotification(instanceId, userId, agentId, notificationId)
         }
     }
 }
@@ -127,6 +143,11 @@ class CloudPushSeen(private val prefs: SharedPreferences) {
 
 /** Data-only FCM lets Android discard an alert whose exact account is no longer signed in or paired. No network calls. */
 suspend fun presentCloudPush(context: Context, push: RemotePush, connections: AgentConnections) {
+    // Only takes away what this installation showed for that member; it never shows anything.
+    CloudPushNotification.parseClear(push.body)?.let { clear ->
+        clearCloudPushes(context, clear.instanceId, clear.userId, clear.agentId!!)
+        return
+    }
     if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
     val notice = CloudPushNotification.parse(push.body) ?: return
     val account = cloudPushConnection(connections.accounts.value, notice.instanceId, notice.userId) ?: return
@@ -141,5 +162,39 @@ suspend fun presentCloudPush(context: Context, push: RemotePush, connections: Ag
     if (cloudPushConnection(connections.accounts.value, notice.instanceId, notice.userId)?.id != account.id) return
     val seen = CloudPushSeen(context.getSharedPreferences("cloud-push-notifications", Context.MODE_PRIVATE))
     if (!seen.take(notice.key)) return
-    presentNotification(context, push.copy(tag = "cloud:${notice.key}"), cloudPushTapIntent(context, notice))
+    presentNotification(context, push.copy(tag = cloudPushTag(notice.key)), cloudPushTapIntent(context, notice), notice.extras())
+}
+
+private fun cloudPushTag(key: String) = "cloud:$key"
+
+private const val EXTRA_INSTANCE = "com.slopus.happy.push.cloud.instanceId"
+private const val EXTRA_MEMBER = "com.slopus.happy.push.cloud.userId"
+private const val EXTRA_AGENT = "com.slopus.happy.push.cloud.agentId"
+
+/** Which chat a shown alert is from, so a later clear finds it among the active notifications. */
+private fun CloudPushNotification.extras(): Bundle? = agentId?.let {
+    bundleOf(EXTRA_INSTANCE to instanceId, EXTRA_MEMBER to userId, EXTRA_AGENT to it)
+}
+
+/**
+ * Takes away every alert shown for [agentId]'s chat on [instanceId] for
+ * [userId]: the person wrote there, here or on another device. Alerts shown
+ * before they carried their chat are found by [notificationIds] alone.
+ */
+fun clearCloudPushes(context: Context, instanceId: String, userId: String, agentId: String, notificationIds: Collection<String> = emptyList()) {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    val tags = notificationIds.map { cloudPushTag(CloudPushNotification(instanceId, userId, agentId, it).key) }.toSet()
+    val active = try { manager.activeNotifications } catch (_: Exception) { return }
+    for (shown in active) {
+        val extras = shown.notification.extras
+        val chat = extras.getString(EXTRA_INSTANCE) == instanceId && extras.getString(EXTRA_MEMBER) == userId && extras.getString(EXTRA_AGENT) == agentId
+        if (chat || shown.tag in tags) manager.cancel(shown.tag, shown.id)
+    }
+}
+
+/** [clearCloudPushes] for [connection]'s chat with [agentId]; nothing for a connection that takes no pushes. */
+fun clearCloudPushes(context: Context, connection: AgentConnection, agentId: String, notificationIds: Collection<String> = emptyList()) {
+    val instanceId = connection.instanceId ?: return
+    val member = connection.pushMember ?: return
+    clearCloudPushes(context, instanceId, member, agentId, notificationIds)
 }

@@ -314,6 +314,7 @@ internal fun AgentSession.makeConversation(
     grouped = toolCallsGrouped,
     thinking = thinkingShown,
     partials = { client.messagePartials },
+    sent = { clearPushes(agentId, emptyList()) },
 )
 
 /** Which settings pages this connection has ([com.slopus.happy.ui.connection.SettingsLinks]): a link to any other reads as its words. */

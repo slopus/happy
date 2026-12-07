@@ -230,6 +230,8 @@ class Conversation(
      * history is read; without, history is read at once.
      */
     private val partials: () -> Boolean = { false },
+    /** The person sent a message here (the composer's, a voice call's or a skill's): the chat's push alerts can go. */
+    private val sent: () -> Unit = {},
 ) {
     /**
      * A send on its way: the person's [text], its pictures and its [files].
@@ -1585,6 +1587,7 @@ class Conversation(
         val newWork = starting && outgoing.isEmpty()
         val steering = !newWork && (running || agent?.isWorking == true || outgoing.any { it.failure == null && it.action == null })
         outgoing += send
+        sent()
         recordSent(send, mode ?: catalog?.let(::defaultMode), newWork, steering)
     }
 
