@@ -90,21 +90,18 @@ final class HomeViewController: UIViewController {
     /// Home's rows changed (`HomeSnapshot.rows`): the phone's drawer lists
     /// its places from them.
     var onRows: (([Row]) -> Void)?
-    /// The phone's home, with the drawer beside it: the bots and tasks
-    /// alone (`Drawer.home`). Its places are the drawer's.
-    var botsAndTasksOnly = false {
-        didSet { if botsAndTasksOnly != oldValue { sidebar.apply(listed(snapshot.rows)) } }
+    /// The phone's home, with the drawer beside it: the bots, tasks and
+    /// projects without the places and Surfaces (`Drawer.home`), which are
+    /// the drawer's.
+    var placesInDrawer = false {
+        didSet { if placesInDrawer != oldValue { sidebar.apply(listed(snapshot.rows)) } }
     }
 
     /// The rows home's list draws.
-    private func listed(_ rows: [Row]) -> [Row] { botsAndTasksOnly ? Drawer.home(rows) : rows }
+    private func listed(_ rows: [Row]) -> [Row] { placesInDrawer ? Drawer.home(rows) : rows }
 
     /// Home's rows as last derived, for the drawer opening before the next change.
     var rows: [Row] { snapshot.rows }
-
-    /// The projects' conversations (`HomeSnapshot.sessions`): the drawer
-    /// lists Sessions while there are any.
-    var sessions: [Row] { agentHome.sessions }
 
     /// The scroll edge the bar shades: it follows home's list.
     var list: UIScrollView { sidebar.edge }
@@ -918,7 +915,6 @@ final class HomeViewController: UIViewController {
         case "plugins": return PluginsViewController(session: session)
         case "pipelines": return PipelinesViewController(session: session)
         case "feed": return FeedViewController(session: session)
-        case "sessions": return SessionsViewController(session: session)
         default: return nil
         }
     }

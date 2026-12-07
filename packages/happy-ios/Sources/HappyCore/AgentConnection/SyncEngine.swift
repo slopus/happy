@@ -9,9 +9,6 @@ public struct HomeSnapshot: Equatable, Sendable {
     public var syncing = true
     public var rows: [Row] = []
     public var allRows: [Row] = []
-    /// The projects' and worktrees' conversations, a card per project
-    /// (`Drawer.sessions`): the phone drawer's Sessions.
-    public var sessions: [Row] = []
     /// The active tasks the person isn't in, which search finds too.
     public var unjoinedTasks: [Row] = []
     public var settings: [String: JSONValue] = [:]
@@ -50,7 +47,6 @@ public struct HomeSnapshot: Equatable, Sendable {
         func quieted(_ rows: [Row]) -> [Row] { rows.map { row in var row = row; if row.isSubtask { row.unread = false }; return row } }
         snapshot.rows = quieted(rows)
         snapshot.allRows = quieted(allRows)
-        snapshot.sessions = quieted(sessions)
         return snapshot
     }
 }
@@ -1312,7 +1308,6 @@ public actor SyncEngine {
     /// `rowsMoved`: rows may have come or gone, so the workspaces whose
     /// line counts are followed are looked at again.
     private func publish(rowsMoved: Bool = true) {
-        snapshot.sessions = Drawer.sessions(snapshot.rows)
         if !snapshot.live { gitWatcher?.cancel(); gitWatcher = nil; gitInterest = [] }
         for listener in listeners.values { listener.yield(snapshot) }
         if rowsMoved { watchGit() }
