@@ -6,6 +6,7 @@ import { handleDesktopAuth } from './desktopAuth';
 import { createInterface } from 'node:readline';
 import { stopDaemon, checkIfDaemonRunningAndCleanupStaleState } from '@/daemon/controlClient';
 import { ensureDaemonRunning } from '@/daemon/ensureDaemonRunning';
+import { logger } from '@/ui/logger';
 import os from 'node:os';
 
 export async function handleAuthCommand(args: string[]): Promise<void> {
@@ -115,9 +116,18 @@ async function handleAuthLogin(args: string[]): Promise<void> {
 
 // The server learns about this machine only from the daemon (or a session),
 // so without it the app sees no computer and cannot start a chat here.
+// Login itself has already succeeded here: a daemon that cannot be started or
+// checked (unreadable daemon state, a spawn failure) is a warning, never a
+// failed `happy auth login`.
 async function startDaemonAfterLogin(): Promise<void> {
-  await ensureDaemonRunning();
-  if (await checkIfDaemonRunningAndCleanupStaleState()) {
+  let running = false;
+  try {
+    await ensureDaemonRunning();
+    running = await checkIfDaemonRunningAndCleanupStaleState();
+  } catch (error) {
+    logger.debug('[AUTH] Could not start the daemon after login', error);
+  }
+  if (running) {
     console.log(chalk.green('✓ Daemon running, this machine can start sessions from the app'));
   } else {
     console.log(chalk.yellow('⚠️  Daemon did not start. Run "happy daemon start" to start sessions from the app'));
