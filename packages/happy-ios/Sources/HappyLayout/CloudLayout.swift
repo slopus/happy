@@ -120,9 +120,10 @@ public struct CloudStageLayout: Equatable, Sendable {
         /// The Letter variant (the waitlist): the art and title where the
         /// screen before put its own (`letterArt`, `letterTitle`: Happy
         /// Cloud's welcome's), else the art right under the bar, its title
-        /// close under it; what the step holds fills the room down to the
-        /// actions, which stay at the bottom, and the step spreads its own
-        /// parts in it (`CloudColumnLayout.spread`).
+        /// close under it; what the step holds starts close under the note
+        /// (`letterContentGap`, the sign-off's place) and takes the room
+        /// down to the actions, which stay at the bottom; the step places
+        /// its own parts in it, top down (`CloudWaitlistLayout`).
         case letter
     }
 
@@ -153,6 +154,8 @@ public struct CloudStageLayout: Equatable, Sendable {
         public static let artGap: CGFloat = 24
         /// A letter's art to its title.
         public static let letterArtGap: CGFloat = 12
+        /// A letter's note to what the step holds: its sign-off, right under it.
+        public static let letterContentGap: CGFloat = 8
         /// The art's room, whatever is in it: a scene, or a picture with its
         /// caption, so every step's title is in the same place.
         public static let artSlot: CGFloat = 136
@@ -233,14 +236,6 @@ public struct CloudStageLayout: Equatable, Sendable {
         return min(end, max(offset, bottom - viewport, 0))
     }
 
-    /// A line right over the primary (the waitlist's over Pair my
-    /// computer), `height` tall, `actionGap` over it: outside the actions'
-    /// stack, so showing it moves nothing. The step keeps the room for it
-    /// over its actions.
-    public static func headnote(over primary: CGRect, height: CGFloat) -> CGRect {
-        CGRect(x: primary.minX, y: primary.minY - Metrics.actionGap - height, width: primary.width, height: height)
-    }
-
     /// Keep the form still for an accessory-height change; a new keyboard
     /// or a larger change (e.g. orientation) establishes a new anchor.
     public static func keyboardAnchor(current: CGFloat?, reported: CGFloat?) -> CGFloat? {
@@ -287,7 +282,7 @@ public struct CloudStageLayout: Equatable, Sendable {
         var block = titleHeight
         let steadyBodyRoom = max(steadyBodyHeight, keptBodyRoom)
         if steadyBodyRoom > 0 { block += titleGap + steadyBodyRoom }
-        let contentGap = header == .compact ? M.compactContentGap : raised ? M.raisedContentGap : M.bodyGap
+        let contentGap = header == .compact ? M.compactContentGap : letter ? M.letterContentGap : raised ? M.raisedContentGap : M.bodyGap
         if steadyContentHeight > 0 { block += contentGap + steadyContentHeight }
         let actionsHeight = actions.enumerated().reduce(CGFloat(0)) { $0 + $1.element.height + ($1.offset > 0 ? $1.element.gap : 0) }
         // The reference step every step's art and title are placed by.
@@ -381,21 +376,6 @@ public enum CloudColumnLayout {
             self.size = size
             self.gap = gap
             self.centred = centred
-        }
-    }
-
-    /// `stack` in `height`: the room past the items' own goes evenly into
-    /// the gaps, the one over the first item included, at most `most` more
-    /// each; an item zero tall still takes none.
-    public static func spread(_ items: [Item], width: CGFloat, height: CGFloat, most: CGFloat = 16) -> [CGRect] {
-        let natural = stack(items, width: width)
-        let gaps = CGFloat(items.filter { $0.size.height > 0 }.count)
-        guard gaps > 0, height > natural.height else { return natural.frames }
-        let extra = min(most, ((height - natural.height) / gaps).rounded(.down))
-        var shift: CGFloat = 0
-        return zip(items, natural.frames).map { item, frame in
-            if item.size.height > 0 { shift += extra }
-            return frame.offsetBy(dx: 0, dy: shift)
         }
     }
 

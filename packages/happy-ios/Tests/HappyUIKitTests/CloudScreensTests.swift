@@ -960,7 +960,7 @@ final class CloudScreensTests: XCTestCase {
     }
 
     /// A waitlisted server's row in Your servers opens its reservation,
-    /// joined (the ticket, "@name is secured"), over the list: never the
+    /// joined (the ticket, "Secured" in the field), over the list: never the
     /// generic waitlist screen. Back returns to the list, still signed in.
     func testAWaitlistedRowOpensItsReservation() async throws {
         let origin = HappyCloud.server(named: "hello")
@@ -982,6 +982,9 @@ final class CloudScreensTests: XCTestCase {
         let reservation = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController, "\(navigation.viewControllers)")
         XCTAssertEqual(reservation.reserved?.name, "hello")
         XCTAssertEqual(reservation.titleLabel.string, Strings.CloudWaitlist.joinedTitle)
+        for id in ["cloud-waitlist-email", "cloud-waitlist-x", "cloud-waitlist-discord"] {
+            XCTAssertEqual(Self.find(id, in: reservation.view)?.isHidden, false, "joined, \(id) doesn't show")
+        }
         XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudServerAccessViewController }, "the generic waitlist screen showed")
         navigation.popViewController(animated: false)
         XCTAssertTrue(navigation.topViewController === screen, "Back doesn't return to the list")
