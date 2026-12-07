@@ -3,6 +3,7 @@ package com.slopus.happy.conversation
 import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.bool
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -147,6 +148,12 @@ data class KeptConversation(
                 block.elevated?.let { put("elevated", it) }
             }
             is Block.Compaction -> buildJsonObject { put("type", "compaction"); put("status", block.status) }
+            is Block.Configuration -> buildJsonObject {
+                put("type", "configuration")
+                put("before", block.before?.json() ?: JsonNull)
+                put("after", block.after.json())
+                put("beforeMessageId", block.beforeMessageId?.let(::JsonPrimitive) ?: JsonNull)
+            }
             is Block.Unknown -> buildJsonObject { put("type", block.type) }
         }
 

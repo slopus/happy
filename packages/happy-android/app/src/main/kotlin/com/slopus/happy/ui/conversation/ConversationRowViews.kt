@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,6 +71,8 @@ import androidx.compose.runtime.withFrameNanos
 import com.slopus.happy.conversation.MediaFlow
 import com.slopus.happy.conversation.MediaRef
 import com.slopus.happy.conversation.NoticeKind
+import com.slopus.happy.conversation.ConfigurationChange
+import com.slopus.happy.conversation.HappyAgentPermission
 import com.slopus.happy.conversation.ToolUse
 import com.slopus.happy.ui.chat.BubblePalette
 import com.slopus.happy.ui.chat.LocalLinkGround
@@ -99,6 +103,7 @@ object ConversationRowTags {
     const val FAILURE = "conversation.failure"
     const val FAILURE_RETRY = "conversation.failure.retry"
     const val NOTICE = "conversation.notice"
+    const val CHANGE = "conversation.change"
     const val UNDISPLAYABLE = "conversation.undisplayable"
     const val UNDISPLAYABLE_REPORT = "conversation.undisplayable.report"
     /** A long message's Show full / Show less ([UserFold]). */
@@ -116,6 +121,9 @@ object ConversationRowSpec {
     val label = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.SemiBold)
     val body = happyTextStyle(fontSize = 14, lineHeight = 20)
     val notice = happyTextStyle(fontSize = 13, lineHeight = 18)
+    val changeIcon = 14.dp
+    val changeGap = 6.dp
+    val changeVertical = 3.dp
     val icon = 16.dp
 }
 
@@ -312,8 +320,57 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
                     .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical)
                     .testTag(ConversationRowTags.NOTICE),
             )
+            is ConversationRow.Change -> ChangeRow(row.change, content)
         }
     }
+}
+
+/**
+ * One thing a run's configuration changed (desktop's configuration notice):
+ * a 14 gear, 6, then "Model GPT-6.2 Sol → Opus 5.5" in the notice's 13/18,
+ * muted, from the column's start; 16 in and 3 above and below, so a
+ * record's lines stand together as one block.
+ */
+@Composable
+private fun ChangeRow(change: ConfigurationChange, modifier: Modifier) {
+    val colors = HappyTheme.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .testTag(ConversationRowTags.CHANGE)
+            .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.changeVertical),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Ionicon.SettingsOutline, ConversationRowSpec.changeIcon, colors.textSecondary)
+        Spacer(Modifier.width(ConversationRowSpec.changeGap))
+        Text(changeText(change), style = ConversationRowSpec.notice, color = colors.textSecondary)
+    }
+}
+
+@Composable
+private fun changeText(change: ConfigurationChange): String {
+    val before = change.before
+    val after = change.after
+    return when (change.field) {
+        ConfigurationChange.Field.Model -> stringResource(R.string.conversation_change_model, before.orEmpty(), after.orEmpty())
+        ConfigurationChange.Field.Account -> if (before != null && after != null) stringResource(R.string.conversation_change_account, before, after) else stringResource(R.string.conversation_change_account_changed)
+        ConfigurationChange.Field.Provider -> stringResource(R.string.conversation_change_provider, before.orEmpty(), after.orEmpty())
+        ConfigurationChange.Field.Effort -> stringResource(R.string.conversation_change_effort, before.orEmpty(), after.orEmpty())
+        ConfigurationChange.Field.Permissions -> stringResource(R.string.conversation_change_permissions, permissionName(before), permissionName(after))
+        ConfigurationChange.Field.Speed -> stringResource(R.string.conversation_change_speed, speedName(before), speedName(after))
+    }
+}
+
+@Composable
+private fun permissionName(mode: String?): String =
+    stringResource(if (mode == HappyAgentPermission.FULL_ACCESS) R.string.conversation_permission_full_access else R.string.conversation_permission_auto)
+
+/** A tier's label, else none is Default and `fast` is Fast, else the tier as written. */
+@Composable
+private fun speedName(tier: String?): String = when (tier) {
+    null -> stringResource(R.string.conversation_speed_default)
+    "fast" -> stringResource(R.string.conversation_speed_fast)
+    else -> tier
 }
 
 /**

@@ -1938,6 +1938,8 @@ class Conversation(
         val agent = agent
         val working = running || agent?.isWorking == true || outgoing.any { it.accepted }
         val parentAgentId = agent?.parentAgentId
+        // The models name what a configuration record changed; a catalog read later names it again.
+        builder.catalog = catalog
         var rows = ArrayList<ConversationRow>()
         val lastRun = lastTurn()
         val waiting = base.question

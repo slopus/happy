@@ -107,4 +107,13 @@
     <string name="conversation_role_read_only">Pots llegir aquesta conversa, però no tens permís per enviar missatges.</string>
     <string name="conversation_message_undisplayable">Ep, no s\'ha pogut mostrar aquest missatge.</string>
     <string name="conversation_report_bug">Informa d\'un error</string>
+    <string name="conversation_change_model">Model %1$s → %2$s</string>
+    <string name="conversation_change_account">Compte %1$s → %2$s</string>
+    <string name="conversation_change_account_changed">Compte canviat</string>
+    <string name="conversation_change_provider">Proveïdor canviat: %1$s → %2$s</string>
+    <string name="conversation_change_effort">Esforç %1$s → %2$s</string>
+    <string name="conversation_change_permissions">Permisos %1$s → %2$s</string>
+    <string name="conversation_change_speed">Velocitat %1$s → %2$s</string>
+    <string name="conversation_speed_default">Predeterminada</string>
+    <string name="conversation_speed_fast">Ràpida</string>
 </resources>

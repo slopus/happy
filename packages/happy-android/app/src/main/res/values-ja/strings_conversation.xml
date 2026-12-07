@@ -107,4 +107,13 @@
     <string name="conversation_role_read_only">この会話は読めますが、メッセージを送信する権限がありません。</string>
     <string name="conversation_message_undisplayable">このメッセージを表示できませんでした。</string>
     <string name="conversation_report_bug">バグを報告</string>
+    <string name="conversation_change_model">モデル %1$s → %2$s</string>
+    <string name="conversation_change_account">アカウント %1$s → %2$s</string>
+    <string name="conversation_change_account_changed">アカウントを変更しました</string>
+    <string name="conversation_change_provider">プロバイダーを変更しました: %1$s → %2$s</string>
+    <string name="conversation_change_effort">エフォート %1$s → %2$s</string>
+    <string name="conversation_change_permissions">権限 %1$s → %2$s</string>
+    <string name="conversation_change_speed">速度 %1$s → %2$s</string>
+    <string name="conversation_speed_default">デフォルト</string>
+    <string name="conversation_speed_fast">高速</string>
 </resources>

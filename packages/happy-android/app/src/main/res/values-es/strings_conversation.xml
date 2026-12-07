@@ -107,4 +107,13 @@
     <string name="conversation_role_read_only">Puedes leer esta conversación, pero no tienes permiso para enviar mensajes.</string>
     <string name="conversation_message_undisplayable">Vaya, no se pudo mostrar este mensaje.</string>
     <string name="conversation_report_bug">Informar de un error</string>
+    <string name="conversation_change_model">Modelo %1$s → %2$s</string>
+    <string name="conversation_change_account">Cuenta %1$s → %2$s</string>
+    <string name="conversation_change_account_changed">Cuenta cambiada</string>
+    <string name="conversation_change_provider">Proveedor cambiado: %1$s → %2$s</string>
+    <string name="conversation_change_effort">Esfuerzo %1$s → %2$s</string>
+    <string name="conversation_change_permissions">Permisos %1$s → %2$s</string>
+    <string name="conversation_change_speed">Velocidad %1$s → %2$s</string>
+    <string name="conversation_speed_default">Predeterminada</string>
+    <string name="conversation_speed_fast">Rápida</string>
 </resources>

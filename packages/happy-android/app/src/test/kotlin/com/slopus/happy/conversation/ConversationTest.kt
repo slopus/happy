@@ -2301,6 +2301,17 @@ class ConversationTest {
                             ),
                             senderAgentId = "a2",
                         ),
+                        Message(
+                            "m4", "service", 4,
+                            listOf(
+                                Block.Configuration(
+                                    Block.Configuration.Setup("openai", null, null, "openai/gpt-6.2-sol", "medium", null, "workspace_write"),
+                                    Block.Configuration.Setup("openai-2", "codex", Block.Configuration.Account("a1", "Work"), "openai/gpt-6.2-sol", "high", "fast", "full_access"),
+                                    "m2",
+                                ),
+                            ),
+                        ),
+                        Message("m5", "service", 5, listOf(Block.Configuration(null, Block.Configuration.Setup("claude", "claude", Block.Configuration.Account("a2", null), "m", "low", null, "auto"), null))),
                     ),
                 ),
             ),

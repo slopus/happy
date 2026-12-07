@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 // A Happy Agent conversation as its API sends it (happy-agent API.md,
 // "Agents", "Messages and runs", "Questions", "Bootstrap"). Read by hand
@@ -350,6 +351,52 @@ sealed interface Block {
     }
     /** One context compaction, inside a service message: `running`, then `completed` or `failed`. */
     data class Compaction(val status: String) : Block
+
+    /**
+     * A run's model, account, effort, speed or permissions changed, inside a
+     * service message: what it ran with [before] (null on the first record,
+     * which says nothing) and [after].
+     */
+    data class Configuration(val before: Setup?, val after: Setup, val beforeMessageId: String?) : Block {
+        /** One side of a change, as the wire has it; [permissionMode] as sent, a retired one included. */
+        data class Setup(
+            val providerId: String,
+            val providerType: String?,
+            val account: Account?,
+            val modelId: String,
+            val effort: String,
+            val serviceTier: String?,
+            val permissionMode: String,
+        ) {
+            fun json(): JsonObject = buildJsonObject {
+                put("providerId", providerId)
+                providerType?.let { put("providerType", it) }
+                account?.let { a -> putJsonObject("account") { put("id", a.id); a.label?.let { put("label", it) } } }
+                put("modelId", modelId)
+                put("effort", effort)
+                put("serviceTier", serviceTier?.let(::JsonPrimitive) ?: JsonNull)
+                put("permissionMode", permissionMode)
+            }
+
+            companion object {
+                fun parse(value: JsonElement?): Setup? {
+                    val o = value.obj ?: return null
+                    return Setup(
+                        providerId = o["providerId"].str ?: return null,
+                        providerType = o["providerType"].str,
+                        account = o["account"].obj?.let { a -> a["id"].str?.let { Account(it, a["label"].str) } },
+                        modelId = o["modelId"].str ?: return null,
+                        effort = o["effort"].str ?: return null,
+                        serviceTier = o["serviceTier"].str,
+                        permissionMode = o["permissionMode"].str ?: return null,
+                    )
+                }
+            }
+        }
+
+        data class Account(val id: String, val label: String?)
+    }
+
     data class Unknown(val type: String) : Block
 
     companion object {
@@ -390,6 +437,9 @@ sealed interface Block {
                     }
                 }
                 "compaction" -> Compaction(o["status"].str ?: "running")
+                "configuration" -> Configuration.Setup.parse(o["after"])?.let { after ->
+                    Configuration(Configuration.Setup.parse(o["before"]), after, o["beforeMessageId"].str)
+                } ?: Unknown(type)
                 else -> Unknown(type)
             }
         }

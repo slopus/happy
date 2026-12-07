@@ -223,6 +223,9 @@ sealed interface ConversationRow {
     /** One line of housekeeping worth showing (a compaction). */
     data class Notice(override val key: String, val kind: NoticeKind) : ConversationRow
 
+    /** One thing a run's configuration changed (desktop's configuration notice), at its record's place. */
+    data class Change(override val key: String, val change: ConfigurationChange) : ConversationRow
+
     /**
      * How a finished turn ended (desktop's `TurnSummary`): "Completed in
      * 12s", led by a copy of its final answer ([copyText]) when complete.
@@ -308,6 +311,9 @@ class ConversationRowBuilder(
     /** Which settings pages the conversation's connection has: a link to any other is its words. Null leaves every link. */
     var hasPage: ((String) -> Boolean)? = null
 
+    /** The computer's models, which name what a configuration record changed; null leaves their IDs. */
+    var catalog: ModeCatalog? = null
+
     /** Whether an installation is the conversation's connection's: its share links read as its Happy links. Null leaves them web addresses. */
     var here: ((String) -> Boolean)? = null
 
@@ -317,8 +323,11 @@ class ConversationRowBuilder(
     /** Told the HTML artifacts calls show at their latest version whose artifact isn't read yet, so whether each is shown inline is read. */
     var pages: ((List<String>) -> Unit)? = null
 
-    /** [names]: the message's words may hold a reference, or it shows an HTML artifact, so its rows follow [references]. */
-    private class Built(val message: Message, val streaming: Boolean, val rows: List<ConversationRow>, val references: References?, val names: Boolean)
+    /**
+     * [names]: the message's words may hold a reference, or it shows an HTML artifact, so its rows follow [references];
+     * a configuration record's follow [catalog].
+     */
+    private class Built(val message: Message, val streaming: Boolean, val rows: List<ConversationRow>, val references: References?, val names: Boolean, val catalog: ModeCatalog? = null)
 
     private val cache = HashMap<String, Built>()
 
@@ -327,11 +336,12 @@ class ConversationRowBuilder(
 
     fun rows(message: Message, agentId: String, parentAgentId: String?, streaming: Boolean): List<ConversationRow> {
         val references = references
-        cache[message.id]?.let { if (!streaming && !it.streaming && it.message == message && (!it.names || it.references === references)) return it.rows }
+        val catalog = catalog.takeIf { message.role == "service" && message.content.any { it is Block.Configuration } }
+        cache[message.id]?.let { if (!streaming && !it.streaming && it.message == message && (!it.names || it.references === references) && it.catalog === catalog) return it.rows }
         val here = here
         // Rows that can't be built are the message's placeholder, never a broken chat.
         val rows = try {
-            build(message, agentId, parentAgentId, streaming, if (streaming) ::live else null, references, hasPage, here)
+            build(message, agentId, parentAgentId, streaming, if (streaming) ::live else null, references, hasPage, here, catalog)
         } catch (e: Exception) {
             listOf(undisplayable(message.id, "rows: ${e.javaClass.simpleName}"))
         }
@@ -347,7 +357,7 @@ class ConversationRowBuilder(
             else -> Unit
         }
         if (!streaming) lives.keys.removeAll { it.startsWith(message.id + ":") }
-        cache[message.id] = Built(message, streaming, rows, references, names)
+        cache[message.id] = Built(message, streaming, rows, references, names, catalog)
         return rows
     }
 
@@ -382,7 +392,7 @@ class ConversationRowBuilder(
         if (text.isEmpty()) return false
         val markdown = message.content[index] is Block.Text
         live.update(if (markdown) resolved(text, references, streaming = true, here) else text, markdown)
-        cache[message.id] = Built(message, true, built.rows, built.references, built.names)
+        cache[message.id] = Built(message, true, built.rows, built.references, built.names, built.catalog)
         return true
     }
 
@@ -405,11 +415,17 @@ class ConversationRowBuilder(
             hasPage: ((String) -> Boolean)? = null,
             /** [ConversationRowBuilder.here]. */
             here: ((String) -> Boolean)? = null,
+            /** [ConversationRowBuilder.catalog]. */
+            catalog: ModeCatalog? = null,
         ): List<ConversationRow> {
             val id = message.id
             message.undisplayable?.let { return listOf(undisplayable(id, it)) }
             if (message.role == "service") {
                 failureOf(message)?.let { return listOf(it) }
+                // A line for each thing it changed, standing where it was recorded; the first record says nothing.
+                message.content.filterIsInstance<Block.Configuration>().firstOrNull()?.let { configuration ->
+                    return ConfigurationChanges.of(configuration, catalog).map { ConversationRow.Change("$id:change:${it.field.key}", it) }
+                }
                 val compaction = message.content.filterIsInstance<Block.Compaction>().firstOrNull() ?: return emptyList()
                 val kind = when (compaction.status) {
                     "completed" -> NoticeKind.Compacted
@@ -465,7 +481,7 @@ class ConversationRowBuilder(
                     }
                     is Block.Image -> rows += ConversationRow.Picture(key, block)
                     is Block.ToolCall -> rows += toolRows(key, block, references)
-                    is Block.Compaction, is Block.File, is Block.Unknown -> Unit
+                    is Block.Compaction, is Block.Configuration, is Block.File, is Block.Unknown -> Unit
                 }
             }
             return rows
