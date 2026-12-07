@@ -2,6 +2,7 @@
 import Foundation
 @testable import HappyCore
 @testable import HappyUI
+import HappyLayout
 import HappyWire
 import UIKit
 
@@ -43,7 +44,12 @@ actor ClusterServer: AgentTransport {
 
     /// Read fixtures for `-cluster -messaging`: a counted mention, a plain
     /// count, a dot on a private channel, and a DM; #general holds a photo,
-    /// a video and a document. No remote account or API calls.
+    /// a video and a document. #humans, all read, is what a channel's
+    /// transcript draws: runs by several people, each a name's colour of
+    /// their own, the reader's own short messages and a tall screenshot
+    /// sent alone, a picture another person sent alone, an edited message.
+    /// "trio" is a DM of three, which names its authors; "olga" one of two,
+    /// which doesn't. No remote account or API calls.
     private func messagingPreview(_ path: String) -> String? {
         let root = "/v0/messaging"
         let general = MessagingWire.Channel(id: "general", kind: .channel, name: "general", topic: "Team updates and launch notes",
@@ -51,19 +57,26 @@ actor ClusterServer: AgentTransport {
         let design = MessagingWire.Channel(id: "design", kind: .channel, name: "design", visibility: .private, createdBy: "steve", memberCount: 2, version: "preview")
         let launch = MessagingWire.Channel(id: "launch", kind: .channel, name: "launch", topic: "Friday’s release", visibility: .public, createdBy: "olga", lastSeq: 5, memberCount: 3, version: "preview")
         let direct = MessagingWire.Channel(id: "olga", kind: .dm, name: nil, visibility: .private, dmUserIds: ["olga", "steve"], createdBy: "steve", memberCount: 2, version: "preview")
+        let humans = MessagingWire.Channel(id: "humans", kind: .channel, name: "humans", visibility: .public, createdBy: "steve", lastSeq: 12, memberCount: 4, version: "preview")
+        let mine = MessagingWire.Channel(id: "mine", kind: .channel, name: "notes", visibility: .private, createdBy: "steve", lastSeq: 8, memberCount: 1, version: "preview")
+        let trio = MessagingWire.Channel(id: "trio", kind: .dm, name: nil, visibility: .private, dmUserIds: ["steve", "olga", "kirill"], createdBy: "steve", lastSeq: 4, memberCount: 3, version: "preview")
         let bakery = MessagingWire.Channel(id: "bakery", kind: .channel, name: "bakery", topic: "What should we bake next?", visibility: .public, createdBy: "sam", memberCount: 1, version: "preview")
         let items: [MessagingWire.JoinedChannel] = [
             .init(channel: general, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 1, lastSeq: 4, unread: 3, mentions: 1)),
             .init(channel: design, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 0, lastSeq: 0, markedUnread: true)),
             .init(channel: launch, membership: .init(notify: .all), read: .init(readSeq: 1, lastSeq: 5, unread: 4)),
             .init(channel: direct, membership: .init(notify: .all), read: .init(readSeq: 0, lastSeq: 0)),
+            .init(channel: humans, membership: .init(notify: .all), read: .init(readSeq: 12, lastSeq: 12)),
+            .init(channel: trio, membership: .init(notify: .all), read: .init(readSeq: 4, lastSeq: 4)),
+            .init(channel: mine, membership: .init(notify: .all), read: .init(readSeq: 8, lastSeq: 8)),
         ]
+        let people = #"{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"kirill","name":"Kirill Dubovitskiy"},{"id":"ada","name":"Ada Lovelace"},{"id":"noor","name":"Noor Haddad"}"#
         func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
         switch path {
         case "/v0/members":
-            return #"{"members":[{"accountId":"steve","userId":"steve","name":"Steve"},{"accountId":"olga","userId":"olga","name":"Olga"},{"accountId":"sam","userId":"sam","name":"Sam"}]}"#
+            return #"{"members":[{"accountId":"steve","userId":"steve","name":"Steve"},{"accountId":"olga","userId":"olga","name":"Olga"},{"accountId":"sam","userId":"sam","name":"Sam"},{"accountId":"kirill","userId":"kirill","name":"Kirill Dubovitskiy"},{"accountId":"ada","userId":"ada","name":"Ada Lovelace"},{"accountId":"noor","userId":"noor","name":"Noor Haddad"}]}"#
         case let path where path.hasPrefix("/v0/users?ids="):
-            return #"{"users":[{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"}]}"#
+            return #"{"users":[\#(people)]}"#
         case root + "/channels":
             return #"{"channels":\#(json(items)),"cursor":"cursor-1"}"#
         case root + "/channels/browse":
@@ -74,7 +87,7 @@ actor ClusterServer: AgentTransport {
             guard parts.count >= 4, let item = items.first(where: { $0.id == parts[3] }) else { return nil }
             if parts.count == 4 { return json(item) }
             if parts[4] == "members" {
-                let members = (item.id == "general" ? ["steve", "olga", "sam"] : ["steve", "olga"])
+                let members = (["general": ["steve", "olga", "sam"], "humans": ["steve", "kirill", "ada", "noor"], "trio": ["steve", "olga", "kirill"]][item.id] ?? ["steve", "olga"])
                     .map { MessagingWire.Member(userId: $0, role: $0 == "steve" ? .admin : .member) }
                 return #"{"members":\#(json(members))}"#
             }
@@ -91,12 +104,60 @@ actor ClusterServer: AgentTransport {
                 case "olga": [
                     .init(id: "dmone", channelId: item.id, seq: 1, authorUserId: "olga", text: "Do you have a minute to look at the onboarding copy?", createdAt: 1_796_413_800_000, version: "preview"),
                     .init(id: "dmtwo", channelId: item.id, seq: 2, authorUserId: "steve", text: "Sure, send it over.", createdAt: 1_796_413_860_000, version: "preview"),
+                    .init(id: "dmthree", channelId: item.id, seq: 3, authorUserId: "olga", text: "Here it is.", createdAt: 1_796_413_900_000, version: "preview"),
+                    .init(id: "dmfour", channelId: item.id, seq: 4, authorUserId: "olga", text: "The second screen is the one I’m not sure about.", createdAt: 1_796_413_930_000, version: "preview"),
                 ]
+                case "trio": [
+                    .init(id: "trioone", channelId: item.id, seq: 1, authorUserId: "olga", text: "Lunch at one?", createdAt: 1_796_413_800_000, version: "preview"),
+                    .init(id: "triotwo", channelId: item.id, seq: 2, authorUserId: "kirill", text: "Works for me.", createdAt: 1_796_413_860_000, version: "preview"),
+                    .init(id: "triothree", channelId: item.id, seq: 3, authorUserId: "kirill", text: "The place on the corner?", createdAt: 1_796_413_880_000, version: "preview"),
+                    .init(id: "triofour", channelId: item.id, seq: 4, authorUserId: "steve", text: "See you there.", createdAt: 1_796_413_990_000, version: "preview"),
+                ]
+                case "humans": Self.humans(item.id)
+                case "mine": Self.mine(item.id)
                 default: []
                 }
                 return #"{"messages":\#(json(messages)),"nextBeforeSeq":null,"nextAfterSeq":null,"cursor":"cursor-1"}"#
             }
             return nil
+        }
+    }
+
+    /// #humans, as the person's phone showed it: a run of three by one
+    /// person the day before, the reader's own two short messages and a
+    /// screenshot sent alone, another person's picture sent alone and the
+    /// edited line after it, and a long message by one more voice.
+    private static func humans(_ channelId: String) -> [MessagingWire.Message] {
+        let start: Double = 1_796_413_500_000
+        func at(_ minutes: Double) -> Double { start + minutes * 60_000 }
+        return [
+            .init(id: "hone", channelId: channelId, seq: 1, authorUserId: "kirill", text: "Morning! Did the TestFlight build go out?", createdAt: at(-1440), version: "preview"),
+            .init(id: "htwo", channelId: channelId, seq: 2, authorUserId: "kirill", text: "I can take the release notes if nobody has.", createdAt: at(-1439), version: "preview"),
+            .init(id: "hthree", channelId: channelId, seq: 3, authorUserId: "kirill", text: "Screenshots are in the shared folder.", createdAt: at(-1438), version: "preview"),
+            .init(id: "hfour", channelId: channelId, seq: 4, authorUserId: "steve", text: "yo!", createdAt: at(10), version: "preview"),
+            .init(id: "hfive", channelId: channelId, seq: 5, authorUserId: "steve", text: "yo from a phone", createdAt: at(10.5), version: "preview"),
+            .init(id: "hsix", channelId: channelId, seq: 6, authorUserId: "steve", text: "", attachments: [previewFile("tall")], createdAt: at(11), version: "preview"),
+            .init(id: "hseven", channelId: channelId, seq: 7, authorUserId: "ada", text: "", attachments: [previewFile("photo")], createdAt: at(20), version: "preview"),
+            .init(id: "height", channelId: channelId, seq: 8, authorUserId: "ada", text: "That’s the header on an iPad.", createdAt: at(20.5), editedAt: at(21), version: "preview"),
+            .init(id: "hnine", channelId: channelId, seq: 9, authorUserId: "noor", text: "Looks right to me. The bubbles line up on both sides now, the photos are rounded like the rest, and the day stays at the top while you scroll. @Steve, ship it?", mentions: ["steve"], createdAt: at(30), version: "preview"),
+            .init(id: "hten", channelId: channelId, seq: 10, authorUserId: "steve", text: "Shipping after lunch. @Noor Haddad will check the notes.", mentions: ["noor"], createdAt: at(31), version: "preview"),
+            .init(id: "heleven", channelId: channelId, seq: 11, authorUserId: "kirill", text: "", attachments: [previewFile("strip")], createdAt: at(40), version: "preview"),
+            .init(id: "htwelve", channelId: channelId, seq: 12, authorUserId: "kirill", text: "👍", createdAt: at(40.5), version: "preview"),
+        ]
+    }
+
+    /// #notes: the reader's own run, short to long, a photo and a file
+    /// among them, which all end on one line.
+    private static func mine(_ channelId: String) -> [MessagingWire.Message] {
+        let start: Double = 1_796_413_500_000
+        func at(_ minutes: Double) -> Double { start + minutes * 60_000 }
+        let texts = ["ok", "Sounds good, thanks!", "I moved the launch review to Thursday so everyone can make it.", "", "",
+                     "Notes for Friday:\n- ship the iOS build\n- update the changelog\n- tell support", "🎉",
+                     "The release notes are ready, please read them before lunch today"]
+        return texts.enumerated().map { index, text in
+            let files = index == 3 ? [previewFile("photo")] : index == 4 ? [previewFile("document")] : []
+            return .init(id: "mine\(index)", channelId: channelId, seq: index + 1, authorUserId: "steve", text: text, attachments: files,
+                         createdAt: at(Double(index) / 2), editedAt: index == 2 ? at(2) : nil, version: "preview")
         }
     }
 
@@ -107,6 +168,16 @@ actor ClusterServer: AgentTransport {
             return .init(digest: "sha256:photo", name: "Hero.png", mime: "image/png", size: 480_000, kind: .photo,
                          photo: .init(width: 1600, height: 1000, thumbhash: nil,
                                       preview: .init(digest: "sha256:photo-preview", mime: "image/png", width: 800, height: 500, size: 60_000, thumbhash: nil)))
+        case "tall":
+            // A phone's screenshot, sent alone.
+            return .init(digest: "sha256:tall", name: "Screenshot.png", mime: "image/png", size: 310_000, kind: .photo,
+                         photo: .init(width: 1320, height: 2868, thumbhash: nil,
+                                      preview: .init(digest: "sha256:tall-preview", mime: "image/png", width: 660, height: 1434, size: 80_000, thumbhash: nil)))
+        case "strip":
+            // Taller than a tile gets narrow: it is drawn in the narrowest tile there is.
+            return .init(digest: "sha256:strip", name: "Long page.png", mime: "image/png", size: 520_000, kind: .photo,
+                         photo: .init(width: 600, height: 2400, thumbhash: nil,
+                                      preview: .init(digest: "sha256:strip-preview", mime: "image/png", width: 300, height: 1200, size: 90_000, thumbhash: nil)))
         case "video":
             return .init(digest: "sha256:video", name: "Walkthrough.mp4", mime: "video/mp4", size: 12_400_000, kind: .video,
                          video: .init(width: 1080, height: 1920, durationMs: 42_000, codec: "h264", hasAudio: true,
@@ -120,16 +191,28 @@ actor ClusterServer: AgentTransport {
     /// A file's bytes for `-messaging`: a picture for any photo, preview or poster.
     private func messagingFile(_ path: String) -> Data? {
         guard path.hasPrefix("/v0/messaging/channels/"), path.contains("/files/") else { return nil }
+        if path.contains("tall") { return Self.picture(size: CGSize(width: 660, height: 1434), colors: [.systemTeal, .systemBlue]) }
+        if path.contains("strip") { return Self.picture(size: CGSize(width: 300, height: 1200), colors: [.systemGreen, .systemMint]) }
         return Self.picture(poster: path.contains("video"))
     }
 
     /// A gradient, landscape for a photo and portrait for a video's poster.
     nonisolated static func picture(poster: Bool) -> Data? {
-        let size = poster ? CGSize(width: 540, height: 960) : CGSize(width: 800, height: 500)
-        let colors = poster ? [UIColor.systemIndigo, UIColor.systemPink] : [UIColor.systemOrange, UIColor.systemYellow]
-        let image = UIGraphicsImageRenderer(size: size).image { context in
+        picture(size: poster ? CGSize(width: 540, height: 960) : CGSize(width: 800, height: 500),
+                colors: poster ? [UIColor.systemIndigo, UIColor.systemPink] : [UIColor.systemOrange, UIColor.systemYellow])
+    }
+
+    /// A gradient of `colors`, corner to corner, with a line a few points
+    /// inside its edge, so a tile that crops or letterboxes it shows.
+    nonisolated static func picture(size: CGSize, colors: [UIColor]) -> Data? {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
             let gradient = CGGradient(colorsSpace: nil, colors: colors.map(\.cgColor) as CFArray, locations: [0, 1])!
             context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+            context.cgContext.setStrokeColor(UIColor.white.withAlphaComponent(0.7).cgColor)
+            context.cgContext.setLineWidth(4)
+            context.cgContext.stroke(CGRect(origin: .zero, size: size).insetBy(dx: 12, dy: 12))
         }
         return image.pngData()
     }
@@ -350,7 +433,11 @@ actor ClusterServer: AgentTransport {
         func ok(_ text: String, status: Int = 200) -> HTTP1Response { HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(text.utf8)) }
         func refuse(_ status: Int, _ code: String, _ error: String) -> HTTP1Response { ok(#"{"code":"\#(code)","error":"\#(error)"}"#, status: status) }
         let sent = body.flatMap { try? JSONValue.decode($0) }
-        if servesMessaging, method == "GET", let preview = messagingPreview(path) { return ok(preview) }
+        if servesMessaging, method == "GET", let preview = messagingPreview(path) {
+            // `-slowmessages`: a channel's messages take three seconds, to see it open before they are read.
+            if path.contains("/messages?"), ProcessInfo.processInfo.arguments.contains("-slowmessages") { try? await Task.sleep(for: .seconds(3)) }
+            return ok(preview)
+        }
         if servesMessaging, method == "GET", let bytes = messagingFile(path) { return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: bytes) }
         if servesMessaging, method == "PUT", let answer = await messagingUpload(path, headers: headers) { return ok(answer, status: 202) }
         let installation = path.hasPrefix("/v0/plugins/installations/") ? path.dropFirst("/v0/plugins/installations/".count).split(separator: "/").map(String.init) : []
@@ -660,6 +747,13 @@ final class ClusterHarness {
                     try? await Task.sleep(for: .seconds(2))
                     guard let shell = window.rootViewController as? ShellViewController, let home = shell.agentHome,
                           let session = Session.session(for: connection.id, context: context) else { return }
+                    // `-online`: the link as a live one, so headers say what they say then, not "connecting…".
+                    if arguments.contains("-online") { session.link.want(.online) }
+                    // `-shell -open chat`: Chief of Staff's conversation there too, for its header beside a channel's.
+                    if open == "chat" {
+                        shell.setStack([home, ChatViewController(session: session, agentId: ClusterChat.agentId, title: "Chief of Staff", spaceId: nil, intro: nil)], animated: false)
+                        return
+                    }
                     await openMessaging(open, session: session, arguments: arguments) { shell.setStack([home] + $0, animated: false) }
                 }
                 return
@@ -892,7 +986,10 @@ final class ClusterHarness {
     }
 
     /// Happy Messaging's screens (`-messaging`): a channel or DM
-    /// (`-open channel:general`), at its foot with `-bottom`, its settings with `-settings`, its
+    /// (`-open channel:general`; `channel:humans` is every kind of row, `channel:trio` a DM of three,
+    /// `channel:design` an empty one), its messages three seconds late with `-slowmessages`,
+    /// at its foot with `-bottom`, this far up from it with `-up 400`, an
+    /// attachment opened with `-media attachment/sha256:photo`, its settings with `-settings`, its
     /// composer with "@" typed and two files uploading with `-compose`;
     /// a new channel (`-open createchannel`). `show` sets them over home.
     private func openMessaging(_ open: String, session: Session, arguments: [String], show: ([UIViewController]) -> Void) async {
@@ -906,6 +1003,34 @@ final class ClusterHarness {
         if arguments.contains("-bottom") {
             try? await Task.sleep(for: .seconds(1.5))
             channel.transcript.scrollToNewest(animated: false)
+        }
+        if let up = value("-up", in: arguments).flatMap(Double.init) {
+            try? await Task.sleep(for: .seconds(1.5))
+            channel.transcript.scroll(toDistanceFromNewest: up)
+        }
+        if arguments.contains("-measure") {
+            // Each own bubble's, picture's and card's trailing edge, from the
+            // views on screen, to a file the screenshot script reads.
+            try? await Task.sleep(for: .seconds(3))
+            var lines: [String] = []
+            for row in channel.transcript.list.loadedItemViews.compactMap({ $0 as? AgentChatRowView }) where row.row.plan.mine {
+                for item in row.row.plan.items {
+                    let (kind, local): (String, CGRect?) = switch item {
+                    case .box(let box) where box.fill == Palette.ownBubble || box.frame.height == ResultCardLayout.height: (box.fill == Palette.ownBubble ? "bubble" : "card", box.frame)
+                    case .media(_, let frame): ("media", frame)
+                    case .text(let text, let frame) where frame.height > 18: ("text used=\(text.size.width)", frame)
+                    default: ("", nil)
+                    }
+                    guard let local else { continue }
+                    let frame = channel.view.convert(local, from: row)
+                    lines.append("\(row.row.plan.id) \(kind) x=\(frame.minX) w=\(frame.width) maxX=\(frame.maxX) fromRight=\(channel.view.bounds.width - frame.maxX)")
+                }
+            }
+            try? lines.joined(separator: "\n").write(to: FileManager.default.temporaryDirectory.appendingPathComponent("measure.txt"), atomically: true, encoding: .utf8)
+        }
+        if let key = value("-media", in: arguments) {
+            try? await Task.sleep(for: .seconds(1.5))
+            channel.transcriptTapped(.openMedia(key))
         }
         guard arguments.contains("-compose") else { return }
         try? await Task.sleep(for: .seconds(1.5))

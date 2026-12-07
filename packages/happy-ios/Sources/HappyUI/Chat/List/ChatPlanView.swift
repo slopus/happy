@@ -51,7 +51,7 @@ final class ChatPlanView: UIView {
         (media as [UIView] + pages as [UIView] + genUIs as [UIView]).filter { !$0.isHidden }
             + chunkViews.keys.sorted().flatMap { chunkViews[$0]?.mediaViews ?? [] }
     }
-    private var boxes: [UIView] = []
+    private var boxes: [ChatBoxView] = []
     private var texts: [ChatTextView] = []
     /// Text taller than `ChatTextTiling.threshold`, drawn a tile at a time.
     private var tiledTexts: [ChatTiledTextView] = []
@@ -185,7 +185,7 @@ final class ChatPlanView: UIView {
             switch item {
             case .box(let box):
                 guard drawsStaticContent else { continue }
-                let view = take(&boxes, &boxIndex) { UIView() }
+                let view = take(&boxes, &boxIndex) { ChatBoxView() }
                 style(view, box)
                 order.append(view)
             case .text(let layout, let frame) where ChatTextTiling.tiles(height: frame.height):
@@ -415,15 +415,12 @@ final class ChatPlanView: UIView {
         }
     }
 
-    private func style(_ view: UIView, _ box: ChatBox) {
+    private func style(_ view: ChatBoxView, _ box: ChatBox) {
         view.setLayoutFrame(box.frame)
-        view.backgroundColor = box.fill.map { UIColor($0) } ?? .clear
         view.alpha = box.alpha
-        view.layer.cornerRadius = box.radius
-        view.layer.maskedCorners = box.corners
-        view.layer.cornerCurve = .continuous
         view.layer.borderWidth = box.borderWidth
         view.layer.borderColor = box.border.map { UIColor($0).resolvedColor(with: traitCollection).cgColor }
+        view.shape(box, traits: traitCollection)
     }
 
     private func take<View: UIView>(_ pool: inout [View], _ index: inout Int, make: () -> View) -> View {
@@ -619,7 +616,7 @@ final class ChatElapsedLabel: UILabel {
 
 /// PermissionFooter's loading ring: its opacity runs 0.18 → 0.52 → 0.18,
 /// 720 ms each way.
-final class ChatPulseView: UIView {
+final class ChatPulseView: ChatBoxView {
     private static let key = "pulse"
 
     override init(frame: CGRect) {
@@ -656,6 +653,49 @@ final class ChatPulseView: UIView {
             stopPulsing()
             startPulsing()
         }
+    }
+}
+/// A plan's box: a plain view with round corners, or, with each corner
+/// its own radius (`ChatBox.radii`), that shape filled, with its shadow.
+class ChatBoxView: UIView {
+    private var shapeLayer: CAShapeLayer?
+
+    func shape(_ box: ChatBox, traits: UITraitCollection) {
+        let bounds = CGRect(origin: .zero, size: box.frame.size)
+        if let radii = box.radii {
+            let path = radii.path(in: bounds)
+            let shape = shapeLayer ?? {
+                let made = CAShapeLayer()
+                layer.insertSublayer(made, at: 0)
+                shapeLayer = made
+                return made
+            }()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            shape.isHidden = false
+            shape.frame = bounds
+            shape.path = path
+            shape.fillColor = box.fill.map { UIColor($0).resolvedColor(with: traits).cgColor }
+            CATransaction.commit()
+            backgroundColor = .clear
+            layer.cornerRadius = 0
+            if let depth = box.depth {
+                layer.shadowPath = path
+                layer.shadowColor = UIColor(depth).resolvedColor(with: traits).cgColor
+                layer.shadowOpacity = 1
+                layer.shadowOffset = CGSize(width: 0, height: 1)
+                layer.shadowRadius = traits.userInterfaceStyle == .dark ? 0 : 0.5
+            } else {
+                layer.shadowOpacity = 0
+            }
+            return
+        }
+        shapeLayer?.isHidden = true
+        layer.shadowOpacity = 0
+        backgroundColor = box.fill.map { UIColor($0) } ?? .clear
+        layer.cornerRadius = box.radius
+        layer.maskedCorners = box.corners
+        layer.cornerCurve = .continuous
     }
 }
 #endif

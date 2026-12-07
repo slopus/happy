@@ -5,49 +5,35 @@ import CoreGraphics
 
 // Happy Messaging's own frames. A channel's transcript is the chat's
 // (`MessageLayout.user`, another person's with an `Author`); these are
-// what it has besides: a photo opened whole, "New messages" across the
-// transcript, and an unread count on home's rows.
+// what it has besides: its day and unread pills, and an unread count on
+// home's rows.
 
-/// A photo opened whole: the picture filling the screen, and its spinner
-/// or failure in the middle.
-public struct MessagePhotoViewerLayout: Equatable, Sendable {
-    public var image: CGRect
-    public var spinner: CGRect
-    public var failure: CGRect
-
-    public init(viewport: CGSize, spinner: CGSize, label: CGSize) {
-        func centered(_ size: CGSize) -> CGRect {
-            let width = max(0, min(viewport.width, size.width))
-            let height = max(0, min(viewport.height, size.height))
-            return CGRect(x: (viewport.width - width) / 2, y: (viewport.height - height) / 2, width: width, height: height)
-        }
-        image = CGRect(origin: .zero, size: viewport)
-        self.spinner = centered(spinner)
-        failure = centered(label)
-    }
-}
-
-/// "New messages" across the transcript, at the first message the person
-/// hadn't read: its words in the middle of a rule from side to side.
-public struct NewMessagesDividerLayout: Equatable, Sendable {
+/// A pill across a channel's transcript: a day ("Today", "December 3")
+/// over its first message, or "Unread messages" over the first the reader
+/// hadn't read. Its words in the middle of the column, on a pill.
+public struct SeparatorPillLayout: Equatable, Sendable {
     public var size: CGSize
+    public var pill: CGRect
     public var label: CGRect
-    public var leftRule: CGRect
-    public var rightRule: CGRect
 
-    public init(width: CGFloat, maxWidth: CGFloat = .greatestFiniteMagnitude, label: CGSize, hairline: CGFloat) {
+    public init(width: CGFloat, maxWidth: CGFloat = .greatestFiniteMagnitude, label: CGSize) {
         typealias M = MessagingMetrics
         let columnWidth = min(max(0, width), max(0, maxWidth))
-        let left = ((max(0, width) - columnWidth) / 2).rounded(.down) + M.side
-        let right = left + max(0, columnWidth - 2 * M.side)
-        let height = M.dividerHeight
-        let labelWidth = min(label.width, max(0, right - left))
-        let x = left + ((right - left - labelWidth) / 2).rounded(.down)
-        size = CGSize(width: max(0, width), height: height)
-        self.label = CGRect(x: x, y: ((height - label.height) / 2).rounded(.down), width: labelWidth, height: label.height)
-        let midY = (height / 2).rounded(.down)
-        leftRule = CGRect(x: left, y: midY, width: max(0, x - M.dividerGap - left), height: hairline)
-        rightRule = CGRect(x: x + labelWidth + M.dividerGap, y: midY, width: max(0, right - (x + labelWidth + M.dividerGap)), height: hairline)
+        let left = ((max(0, width) - columnWidth) / 2).rounded(.down)
+        let pillWidth = min(columnWidth, label.width.rounded(.up) + 2 * M.pillPadding)
+        size = CGSize(width: max(0, width), height: M.separatorRow)
+        pill = CGRect(x: left + ((columnWidth - pillWidth) / 2).rounded(.down), y: (M.separatorRow - M.pillHeight) / 2, width: pillWidth, height: M.pillHeight)
+        self.label = CGRect(x: pill.minX + M.pillPadding, y: pill.minY + ((M.pillHeight - label.height) / 2).rounded(.down),
+                            width: max(0, pillWidth - 2 * M.pillPadding), height: label.height)
+    }
+
+    /// Where the day pill held at the top goes: `rest` (8 under the
+    /// header), unless the next day's pill, its top at `next`, has come up
+    /// to it, when it is pushed up ahead of that one.
+    public static func stickyY(rest: CGFloat, next: CGFloat?) -> CGFloat {
+        typealias M = MessagingMetrics
+        guard let next else { return rest }
+        return min(rest, next - M.stickyGap - M.pillHeight)
     }
 }
 

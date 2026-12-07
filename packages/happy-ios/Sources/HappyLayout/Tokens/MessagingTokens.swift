@@ -3,16 +3,22 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// Happy Messaging's sizes: a channel's "New messages" divider and an
-/// unread badge on home's rows. Its messages are the chat's (`MessageLayout`).
+/// Happy Messaging's sizes: a channel's day and "Unread messages" pills
+/// and an unread badge on home's rows. Its messages are the chat's
+/// (`MessageLayout`).
 public enum MessagingMetrics {
-    /// From the screen's (readable column's) edge to the divider's rule.
-    public static let side: CGFloat = 16
-
-    /// The "New messages" divider: its height, and the gap each side of its words.
-    public static let dividerHeight: CGFloat = 32
-    public static let dividerGap: CGFloat = 8
-    public static let dividerSize: CGFloat = 12
+    /// A pill between a channel's days, or over the first message the
+    /// reader hadn't read, as desktop's: a 48 row, the pill 24 tall in its
+    /// middle, its 12-point words 10 from its ends. Its row and a message's
+    /// half of the gap between runs make 16 either side of the pill.
+    public static let separatorRow: CGFloat = 48
+    public static let pillHeight: CGFloat = 24
+    public static let pillPadding: CGFloat = 10
+    public static let pillTextSize: CGFloat = 12
+    /// The day pill held at the top while its day scrolls: this far under
+    /// the header, and pushed up by the next day's when it comes this close.
+    public static let stickyTop: CGFloat = 8
+    public static let stickyGap: CGFloat = 8
 
     /// An unread count on a row: a capsule this tall, at least as wide,
     /// its figures this far from its ends.
@@ -20,11 +26,59 @@ public enum MessagingMetrics {
     public static let badgePadding: CGFloat = 6
 }
 
+extension ChatTextStyles {
+    /// Another person's name inside their bubble in a channel.
+    public static let personName = ChatTextStyle(.figtree(.semibold), size: 13, lineHeight: 18)
+}
+
 extension Palette {
-    /// Another person's bubble in a channel, beside the person's own (`userBubble`).
-    public static let otherBubble = ColorToken("#f2f2f7", "#1c1c1e")
-    /// "New messages" and its rule.
-    public static let newMessages = ColorToken("#ff3b30", "#ff453a")
+    /// A channel's or DM's transcript has a wallpaper, since everything on
+    /// it is a bubble: line doodles (`channelDoodle`) on a ground of its
+    /// own, the values desktop and Android use. The header's and the
+    /// composer's edges fade into the ground. An agent's conversation
+    /// keeps the page's plain `surface`.
+    public static let channelGround = ColorToken("#eef0f3", "#181818")
+    public static let channelDoodle = ColorToken("#dce0e8", "#272727")
+    /// The wallpaper's tile is this many points square.
+    public static let channelTile: CGFloat = 320
+    /// Another person's bubble there: neutral, white in light and grey in dark.
+    public static let otherBubble = ColorToken("#ffffff", "#2c2c2e")
+    /// The reader's own bubble in a channel or DM, filled so it reads
+    /// apart from everyone else's grey: the blue desktop and Android fill
+    /// theirs with, the same in light and dark, its words white on it and
+    /// its time and marks white at three quarters. An agent conversation's
+    /// own bubble stays `userBubble`.
+    public static let ownBubble = ColorToken("#006ee6")
+    public static let ownBubbleInk = ColorToken("#ffffff")
+    public static let ownBubbleQuiet = ColorToken(light: RGBA(red: 1, green: 1, blue: 1, alpha: 0.75), dark: RGBA(red: 1, green: 1, blue: 1, alpha: 0.75))
+    /// A person's name in their bubble, by `MessagingRules.nameHue`: the
+    /// same person the same colour on desktop, Android and here, so these
+    /// are the shared palette in its order, the light shades for the light
+    /// bubble and the dark for the dark one.
+    public static let personNames: [ColorToken] = [
+        ColorToken("#B93A32", "#FF8A80"),
+        ColorToken("#9C530F", "#FFB067"),
+        ColorToken("#7A4FC0", "#B79CFF"),
+        ColorToken("#26763A", "#7BD88F"),
+        ColorToken("#17748A", "#5FD4E3"),
+        ColorToken("#2768B3", "#7DBBFF"),
+        ColorToken("#B03C78", "#FF8FCB"),
+    ]
+
+    /// The colour of the name of the person whose hue is `hue`.
+    public static func personName(hue: Int) -> ColorToken {
+        personNames[((hue % personNames.count) + personNames.count) % personNames.count]
+    }
+
+    /// A day's or "Unread messages"' pill on the wallpaper: white at 80% in
+    /// light, black at 40% in dark; a day's words the text's colour, and
+    /// Unread's blue.
+    public static let separatorPill = ColorToken(light: RGBA(red: 1, green: 1, blue: 1, alpha: 0.8), dark: RGBA(red: 0, green: 0, blue: 0, alpha: 0.4))
+    public static let separatorText = ColorToken("#3c3c43", "#ffffff")
+    public static let unreadText = ColorToken("#006ee6", "#6cb4ff")
+    /// A bubble's depth on the wallpaper, a point under it: a soft 8%
+    /// shadow in light, a hard 35% edge in dark.
+    public static let bubbleDepth = ColorToken(light: RGBA(red: 0, green: 0, blue: 0, alpha: 0.08), dark: RGBA(red: 0, green: 0, blue: 0, alpha: 0.35))
     /// An unread count's capsule: grey, or the accent when it mentions the person.
     public static let badgeFill = ColorToken("#8e8e93", "#636366")
     public static let badgeMentionFill = ColorToken("#ff3b30", "#ff453a")

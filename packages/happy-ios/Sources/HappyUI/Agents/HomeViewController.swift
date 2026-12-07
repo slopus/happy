@@ -782,7 +782,7 @@ final class HomeViewController: UIViewController {
         switch row.kind {
         case .space where row.targetKind == MessagingRows.channelKind:
             guard let id = row.targetId else { return }
-            show(ChannelViewController(session: session, channelId: id, title: row.label), for: row, animated: animated)
+            show(ChannelViewController(session: session, channelId: id, title: MessagingRows.screenTitle(row)), for: row, animated: animated)
         case .space where row.targetKind == MessagingRows.actionKind:
             openMessagingAction(row, session: session)
         case .space where row.targetKind == "project" || row.targetKind == "workspace":

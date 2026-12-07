@@ -419,6 +419,12 @@ final class AgentChatUltraList: UIView {
         }
     }
 
+    /// The rows loaded now, each plan's ID and where its row is, in
+    /// `view`'s coordinates.
+    func loadedRowFrames(in view: UIView) -> [(id: String, frame: CGRect)] {
+        list.loadedItemViews.compactMap { $0 as? AgentChatRowView }.map { ($0.row.plan.id, view.convert($0.bounds, from: $0)) }
+    }
+
     /// The view plan `id` is drawn in now, in its coordinates, if on screen.
     func canvas(forPlan id: String) -> ChatPlanView? {
         list.loadedItemViews.lazy.compactMap { $0 as? AgentChatRowView }.first { $0.row.plan.id == id }?.canvas

@@ -149,6 +149,9 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     /// Goes on from the message above it, by the same person a moment
     /// later: no name or face of its own, and closer to it.
     public var continues = false { didSet { revision = 0 } }
+    /// The last of its author's run in a channel: their face is beside it,
+    /// and the next message is a new run's.
+    public var endsRun = true { didSet { revision = 0 } }
 
     public init(id: String, role: Role, pieces: [Piece], delivery: Delivery, turn: String? = nil, time: Double? = nil, author: String? = nil, madeAt: Double? = nil) {
         self.id = id
@@ -182,7 +185,7 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
     public static func == (lhs: ChatItem, rhs: ChatItem) -> Bool {
         if lhs.revision != 0, lhs.revision == rhs.revision { return true }
         return lhs.id == rhs.id && lhs.role == rhs.role && lhs.pieces == rhs.pieces && lhs.delivery == rhs.delivery && lhs.turn == rhs.turn && lhs.time == rhs.time && lhs.author == rhs.author && lhs.madeAt == rhs.madeAt
-            && lhs.mentions == rhs.mentions && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues
+            && lhs.mentions == rhs.mentions && lhs.edited == rhs.edited && lhs.deleted == rhs.deleted && lhs.continues == rhs.continues && lhs.endsRun == rhs.endsRun
     }
 
     /// Stamps unique across the app, so items of two conversations are never

@@ -138,6 +138,33 @@ struct ChatBox {
     var alpha: CGFloat = 1
     /// Which corners `radius` rounds.
     var corners: CACornerMask = .all
+    /// Each corner's own radius, in place of `radius` and `corners`: a
+    /// channel's bubble in its run.
+    var radii: MessageLayout.Corners? = nil
+    /// A shadow a point under it, this colour: a channel's bubble on its
+    /// wallpaper (soft in light, a hard edge in dark).
+    var depth: ColorToken? = nil
+}
+
+extension MessageLayout.Corners {
+    /// `rect` with each corner rounded by its own radius (a circular arc,
+    /// as CSS's border-radius draws it), each kept within half the side.
+    func path(in rect: CGRect) -> CGPath {
+        let limit = min(rect.width, rect.height) / 2
+        let (tl, tr, bl, br) = (min(topLeft, limit), min(topRight, limit), min(bottomLeft, limit), min(bottomRight, limit))
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: rect.minX + tl, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX - tr, y: rect.minY))
+        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.minY + tr), radius: tr)
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - br))
+        path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.maxY), tangent2End: CGPoint(x: rect.maxX - br, y: rect.maxY), radius: br)
+        path.addLine(to: CGPoint(x: rect.minX + bl, y: rect.maxY))
+        path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX, y: rect.maxY - bl), radius: bl)
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + tl))
+        path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.minY), tangent2End: CGPoint(x: rect.minX + tl, y: rect.minY), radius: tl)
+        path.closeSubpath()
+        return path
+    }
 }
 
 extension CACornerMask {
@@ -253,6 +280,12 @@ struct ChatMedia: Equatable, Sendable {
     /// It fills its tile, cropped, as a `media` component's items do,
     /// rather than fitting inside it.
     var covers = false
+    /// Under something it is one shape with (a name's bar in a channel):
+    /// its top corners aren't rounded.
+    var squareTop = false
+    /// Each corner's own radius, as a channel rounds its bubbles (nil:
+    /// the chat's tile).
+    var corners: MessageLayout.Corners? = nil
 }
 
 /// A picture or video of a message on its way: how far it is lives on
