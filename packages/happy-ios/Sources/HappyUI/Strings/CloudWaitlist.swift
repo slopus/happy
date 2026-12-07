@@ -26,7 +26,21 @@ extension Strings {
         static let email = "Email me"
         /// Where Email me writes to.
         static let kirillEmail = "kirill@happy.engineering" // TODO: confirm address with Kirill
-        static let mail = URL(string: "mailto:\(kirillEmail)")!
+        /// Email me's subject and body, `handle` with its `@`; the body ends
+        /// where the person writes on.
+        static func mailSubject(_ handle: String) -> String { "Let me in: \(handle)" }
+        static func mailBody(_ handle: String) -> String {
+            "Hey Kirill, I reserved \(handle) and would love to get in early. Here’s what I’d use Happy Cloud for: "
+        }
+        /// Email me's `mailto:`, prefilled, percent-encoded (a space as
+        /// %20, never +).
+        static func mail(_ handle: String) -> URL {
+            var mail = URLComponents()
+            mail.scheme = "mailto"
+            mail.path = kirillEmail
+            mail.queryItems = [URLQueryItem(name: "subject", value: mailSubject(handle)), URLQueryItem(name: "body", value: mailBody(handle))]
+            return mail.url!
+        }
         /// The joined action, which opens Start's Pair my computer.
         static let pair = "Set up Happy on my machine"
 
