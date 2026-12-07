@@ -283,14 +283,15 @@ actor ChatPlanner {
             // face beside the last.
             let people = key.people
             let other = people != nil && item.author != nil && item.author != people?.me
-            // The reader's own in a channel is filled blue, white on it; an
-            // agent's conversation keeps its own bubble.
+            // The reader's own is filled blue, white on it, in a channel and
+            // an agent's conversation alike; the geometry stays each one's.
             let messaging = people?.messaging == true
-            let own = messaging && !other
+            let own = !other
             let ground = other ? Palette.otherBubble : own ? Palette.ownBubble : Palette.userBubble
             let quiet = own ? Palette.ownBubbleQuiet : Palette.textSecondary
             let words = item.deleted ? quiet : other ? Palette.text : own ? Palette.ownBubbleInk : Palette.userMessageText
-            let string = Self.mentioning(ChatSpans.plain(segments, style: ChatTextStyles.text, color: words, in: environment, links: key.references), item: item, people: people,
+            let plain = ChatSpans.plain(segments, style: ChatTextStyles.text, color: words, in: environment, links: key.references)
+            let string = Self.mentioning(own ? Self.inked(plain, Palette.ownBubbleInk) : plain, item: item, people: people,
                                          ink: own ? Palette.ownBubbleInk : nil, in: environment)
             let body = written.isEmpty ? nil : MeasuredText(string)
             let preview = MeasuredText(string, maxLines: M.foldLines)
@@ -490,6 +491,20 @@ actor ChatPlanner {
     /// lights a mention: the strong face in the mention's ink, and the
     /// reader's own on its tint. On a filled bubble (`ink`, its words'
     /// colour) a mention is the strong face alone, in that ink.
+    /// `string` on a filled bubble: what it lit in the mention's ink (a
+    /// reference to an agent or person) in `ink` instead, with no tint, so
+    /// it reads on the fill; its strong face says it is one.
+    static func inked(_ string: NSAttributedString, _ ink: ColorToken) -> NSAttributedString {
+        let mention = UIColor(Palette.mention)
+        let lit = NSMutableAttributedString(attributedString: string)
+        lit.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: lit.length)) { value, range, _ in
+            guard (value as? UIColor) == mention else { return }
+            lit.addAttribute(.foregroundColor, value: UIColor(ink), range: range)
+            lit.removeAttribute(.backgroundColor, range: range)
+        }
+        return lit
+    }
+
     static func mentioning(_ string: NSAttributedString, item: ChatItem, people: ChatPeople?, ink: ColorToken? = nil, in environment: TextEnvironment?) -> NSAttributedString {
         guard let people, !item.deleted, !item.mentions.isEmpty else { return string }
         let ranges = MessagingRules.mentionRanges(in: string.string, mentions: item.mentions, names: people.names)

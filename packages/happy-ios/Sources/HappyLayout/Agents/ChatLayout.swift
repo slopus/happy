@@ -263,15 +263,32 @@ public struct MessageLayout: Equatable, Sendable {
         public static let bubbleRadius: CGFloat = 10
         /// A channel's and a DM's bubbles (`Bubbles.messaging`).
         public static let messagingPaddingH: CGFloat = 11
-        public static let messagingPaddingV: CGFloat = 5
+        public static let messagingPaddingV: CGFloat = 5.5
         public static let messagingRadius: CGFloat = 16
         public static let messagingTightRadius: CGFloat = 6
         public static let messagingMaxShare: CGFloat = 0.76
         public static let messagingMaxWidth: CGFloat = 480
-        /// A channel's time: 12 after the last line's words, its foot 7
-        /// over the bubble's (11 from its right is the padding's).
+        /// A channel's bubble as desktop's reference sets it, by its ink at
+        /// 3x: a one-line bubble 35 tall, its last baseline 12 over its foot.
+        /// Figtree 16 on 24 has its baseline 4.67 over the line's foot here
+        /// (TextKit gives the extra room to the top), so the words sit 11/3
+        /// under the top and 22/3 over the foot: 5.5 each, lifted 11/6. The
+        /// caps' top is then 11 under the bubble's, as the ink is 11 in at
+        /// the sides.
+        public static let messagingLift: CGFloat = 11 / 6
+        /// A channel's time: 12 after the last line's words; its box's foot
+        /// 32/3 over the bubble's, its 11-point baseline 4/3 over that, on
+        /// the words' baseline 12 up; a point into the right padding, so its
+        /// ink ends 11 from the edge as the words' starts 11 in.
         public static let messagingTimeGap: CGFloat = 12
-        public static let messagingTimeBottom: CGFloat = 7
+        public static let messagingTimeBottom: CGFloat = 32 / 3
+        public static let messagingTimeOverhang: CGFloat = 1
+        /// The name's cap top 11 under the bubble's, as the words' is (its
+        /// 13-point semibold has its caps 5 under its 18-point line's top),
+        /// and the words' caps 25.8 under its line's top, as desktop's are
+        /// 20 + 5.8: the words' line 2/3 under the name's.
+        public static let messagingNameTop: CGFloat = 6
+        public static let messagingNameGap: CGFloat = 2 / 3
         /// Another person's face this far in from the column's start.
         public static let faceInset: CGFloat = 12
         /// Bubbles' inset from the sides where no faces show.
@@ -334,18 +351,32 @@ public struct MessageLayout: Equatable, Sendable {
         /// Desktop's time rule (`placeTime`): nil keeps the agent chat's
         /// (`MessageStatusLayout.place`).
         public var time: Time? = nil
+        /// How far the words sit over the middle of their padding: TextKit
+        /// gives a tall line's extra room to the top, so a line centred by
+        /// its box reads low. Lifted this much, the cap band of one line is
+        /// as far from the bubble's top as its baseline from the bottom.
+        public var lift: CGFloat = 0
+        /// The author's name this far under the bubble's top, and the words
+        /// this far under it.
+        public var nameTop: CGFloat = Metrics.nameTop
+        public var nameGap: CGFloat = Metrics.nameGap
 
         /// The time in a bubble as desktop sets it: this far after the last
-        /// line's words, its foot this far over the bubble's.
+        /// line's words, its box's foot this far over the bubble's (which
+        /// puts its baseline on the words'), and its box this far past the
+        /// padding at the right (its glyphs' bearing, so its ink is as far
+        /// in as the words' at the left).
         public struct Time: Equatable, Sendable {
             public var gap: CGFloat
             public var bottom: CGFloat
+            public var overhang: CGFloat = 0
         }
 
         public static let chat = Bubbles(paddingH: Metrics.bubblePaddingH, paddingV: Metrics.bubblePaddingV, edge: nil, ownEdge: nil, maxShare: nil,
                                          maxWidth: .greatestFiniteMagnitude, blockGap: Metrics.blockGap)
 
-        /// Desktop's: 5 over and under the words and 11 beside them, a
+        /// Desktop's: 11/3 over the words and 22/3 under (its 6 and 5, by
+        /// the ink: `messagingLift`) and 11 beside them, a
         /// bubble at most 76% of the column and 480 wide. Others' start 48
         /// in where faces show (12, the face's 28 and 8), 20 in a DM with
         /// one other person; the reader's own all end on one line 12 from
@@ -355,7 +386,8 @@ public struct MessageLayout: Equatable, Sendable {
             return Bubbles(paddingH: M.messagingPaddingH, paddingV: M.messagingPaddingV,
                            edge: faces ? M.faceInset + M.face + M.faceGap : M.plainEdge, ownEdge: M.faceInset,
                            maxShare: M.messagingMaxShare, maxWidth: M.messagingMaxWidth, blockGap: M.runGap,
-                           time: Time(gap: M.messagingTimeGap, bottom: M.messagingTimeBottom))
+                           time: Time(gap: M.messagingTimeGap, bottom: M.messagingTimeBottom, overhang: M.messagingTimeOverhang),
+                           lift: M.messagingLift, nameTop: M.messagingNameTop, nameGap: M.messagingNameGap)
         }
     }
 
@@ -580,6 +612,7 @@ public struct MessageLayout: Equatable, Sendable {
         let maxBubble = bubbles.maxShare.map { min(column.width * $0, bubbles.maxWidth, max(0, room)).rounded(.down) }
             ?? max(0, column.width - M.marginH - M.bubbleLeading - lane)
         let (padH, padV) = (bubbles.paddingH, bubbles.paddingV)
+        let (padTop, padBottom) = (padV - bubbles.lift, padV + bubbles.lift)
         func place(_ width: CGFloat) -> CGFloat { author == nil ? right - width : left }
         var bottom = top
         var nameFrame: CGRect?
@@ -616,9 +649,9 @@ public struct MessageLayout: Equatable, Sendable {
                 let extra = max(0, rule.gap - MessageStatusLayout.Metrics.gap)
                 let time = delivery.size.width + extra
                 let inline = last + time <= measure
-                if !inline { content.height += delivery.size.height + rule.bottom - padV }
+                if !inline { content.height += delivery.size.height + rule.bottom - padBottom }
                 content.width = max(content.width, inline ? last + time : time)
-                placedDelivery = CGRect(x: 0, y: content.height + padV - rule.bottom - delivery.size.height, width: delivery.size.width, height: delivery.size.height)
+                placedDelivery = CGRect(x: 0, y: content.height + padBottom - rule.bottom - delivery.size.height, width: delivery.size.width, height: delivery.size.height)
             } else if let delivery {
                 // The last line is Show full's when the text folds.
                 let last = controlSize?.width ?? trailing?.size(fitting: textSize.width).width
@@ -638,14 +671,16 @@ public struct MessageLayout: Equatable, Sendable {
                 // in the box they were measured for; the time at its end.
                 content.width = min(measure, content.width.rounded(.up) + 1)
                 textSize.width = min(content.width, textSize.width.rounded(.up) + 1)
-                if let box = placedDelivery { placedDelivery = CGRect(x: content.width - box.width, y: box.minY, width: box.width, height: box.height) }
+                if let box = placedDelivery {
+                    placedDelivery = CGRect(x: content.width - box.width + (bubbles.time?.overhang ?? 0), y: box.minY, width: box.width, height: box.height)
+                }
             }
-            let head = nameSize.map { M.nameTop + $0.height + M.nameGap } ?? padV
+            let head = nameSize.map { bubbles.nameTop + $0.height + bubbles.nameGap } ?? padTop
             let bubbleWidth = content.width + 2 * padH
-            let frame = CGRect(x: place(bubbleWidth), y: bottom, width: bubbleWidth, height: head + content.height + padV)
+            let frame = CGRect(x: place(bubbleWidth), y: bottom, width: bubbleWidth, height: head + content.height + padBottom)
             bubble = frame
             if let nameSize {
-                nameFrame = CGRect(x: frame.minX + padH, y: frame.minY + M.nameTop, width: nameSize.width, height: nameSize.height)
+                nameFrame = CGRect(x: frame.minX + padH, y: frame.minY + bubbles.nameTop, width: nameSize.width, height: nameSize.height)
             }
             let placed = CGRect(x: frame.minX + padH, y: frame.minY + head, width: textSize.width, height: textSize.height)
             textFrame = placed
@@ -661,8 +696,8 @@ public struct MessageLayout: Equatable, Sendable {
         var mediaBubble: CGRect?
         func bar(over block: CGRect, name: Measurable) -> CGFloat {
             let size = name.size(fitting: max(0, block.width - 2 * padH))
-            let height = M.nameTop + size.height + M.nameBarBottom
-            nameFrame = CGRect(x: block.minX + padH, y: block.minY + M.nameTop, width: size.width, height: size.height)
+            let height = bubbles.nameTop + size.height + M.nameBarBottom
+            nameFrame = CGRect(x: block.minX + padH, y: block.minY + bubbles.nameTop, width: size.width, height: size.height)
             mediaBubble = CGRect(x: block.minX, y: block.minY, width: block.width, height: height + block.height)
             return height
         }

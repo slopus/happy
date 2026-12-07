@@ -58,6 +58,9 @@ actor ClusterServer: AgentTransport {
         let launch = MessagingWire.Channel(id: "launch", kind: .channel, name: "launch", topic: "Friday’s release", visibility: .public, createdBy: "olga", lastSeq: 5, memberCount: 3, version: "preview")
         let direct = MessagingWire.Channel(id: "olga", kind: .dm, name: nil, visibility: .private, dmUserIds: ["olga", "steve"], createdBy: "steve", memberCount: 2, version: "preview")
         let humans = MessagingWire.Channel(id: "humans", kind: .channel, name: "humans", visibility: .public, createdBy: "steve", lastSeq: 12, memberCount: 4, version: "preview")
+        let spec = MessagingWire.Channel(id: "spec", kind: .dm, name: nil, visibility: .private, dmUserIds: ["olga", "steve"], createdBy: "steve", lastSeq: 18, memberCount: 2, version: "preview")
+        let seven = MessagingWire.Channel(id: "seven", kind: .channel, name: "colours", visibility: .public, createdBy: "steve", lastSeq: 7, memberCount: 8, version: "preview")
+        let specn = MessagingWire.Channel(id: "specn", kind: .channel, name: "names", visibility: .public, createdBy: "steve", lastSeq: 2, memberCount: 3, version: "preview")
         let mine = MessagingWire.Channel(id: "mine", kind: .channel, name: "notes", visibility: .private, createdBy: "steve", lastSeq: 8, memberCount: 1, version: "preview")
         let trio = MessagingWire.Channel(id: "trio", kind: .dm, name: nil, visibility: .private, dmUserIds: ["steve", "olga", "kirill"], createdBy: "steve", lastSeq: 4, memberCount: 3, version: "preview")
         let bakery = MessagingWire.Channel(id: "bakery", kind: .channel, name: "bakery", topic: "What should we bake next?", visibility: .public, createdBy: "sam", memberCount: 1, version: "preview")
@@ -68,13 +71,16 @@ actor ClusterServer: AgentTransport {
             .init(channel: direct, membership: .init(notify: .all), read: .init(readSeq: 0, lastSeq: 0)),
             .init(channel: humans, membership: .init(notify: .all), read: .init(readSeq: 12, lastSeq: 12)),
             .init(channel: trio, membership: .init(notify: .all), read: .init(readSeq: 4, lastSeq: 4)),
+            .init(channel: spec, membership: .init(notify: .all), read: .init(readSeq: 18, lastSeq: 18)),
+            .init(channel: seven, membership: .init(notify: .all), read: .init(readSeq: 7, lastSeq: 7)),
+            .init(channel: specn, membership: .init(notify: .all), read: .init(readSeq: 2, lastSeq: 2)),
             .init(channel: mine, membership: .init(notify: .all), read: .init(readSeq: 8, lastSeq: 8)),
         ]
-        let people = #"{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"kirill","name":"Kirill Dubovitskiy"},{"id":"ada","name":"Ada Lovelace"},{"id":"noor","name":"Noor Haddad"}"#
+        let people = #"{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"kirill","name":"Kirill Dubovitskiy"},{"id":"ada","name":"Ada Lovelace"},{"id":"noor","name":"Noor Haddad"},{"id":"member1","name":"Ines Ortega"},{"id":"member6","name":"Tomas Berg"},{"id":"member2","name":"Mira Chen"},{"id":"member7","name":"Leo Park"},{"id":"member3","name":"Ana Souza"},{"id":"member0","name":"Raj Patel"},{"id":"member5","name":"Eva Novak"}"#
         func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
         switch path {
         case "/v0/members":
-            return #"{"members":[{"accountId":"steve","userId":"steve","name":"Steve"},{"accountId":"olga","userId":"olga","name":"Olga"},{"accountId":"sam","userId":"sam","name":"Sam"},{"accountId":"kirill","userId":"kirill","name":"Kirill Dubovitskiy"},{"accountId":"ada","userId":"ada","name":"Ada Lovelace"},{"accountId":"noor","userId":"noor","name":"Noor Haddad"}]}"#
+            return #"{"members":[{"accountId":"steve","userId":"steve","name":"Steve"},{"accountId":"olga","userId":"olga","name":"Olga"},{"accountId":"sam","userId":"sam","name":"Sam"},{"accountId":"kirill","userId":"kirill","name":"Kirill Dubovitskiy"},{"accountId":"ada","userId":"ada","name":"Ada Lovelace"},{"accountId":"noor","userId":"noor","name":"Noor Haddad"},{"accountId":"member1","userId":"member1","name":"Ines Ortega"},{"accountId":"member6","userId":"member6","name":"Tomas Berg"},{"accountId":"member2","userId":"member2","name":"Mira Chen"},{"accountId":"member7","userId":"member7","name":"Leo Park"},{"accountId":"member3","userId":"member3","name":"Ana Souza"},{"accountId":"member0","userId":"member0","name":"Raj Patel"},{"accountId":"member5","userId":"member5","name":"Eva Novak"}]}"#
         case let path where path.hasPrefix("/v0/users?ids="):
             return #"{"users":[\#(people)]}"#
         case root + "/channels":
@@ -115,6 +121,15 @@ actor ClusterServer: AgentTransport {
                 ]
                 case "humans": Self.humans(item.id)
                 case "mine": Self.mine(item.id)
+                case "spec": Self.specimens(item.id)
+                case "seven": ["member1", "member6", "member2", "member7", "member3", "member0", "member5"].enumerated().map { index, id in
+                    .init(id: "seven\(index)", channelId: item.id, seq: index + 1, authorUserId: id, text: "My name's colour is hue \(MessagingRules.nameHue(id)) of seven.",
+                          createdAt: 1_796_413_500_000 + Double(index) * 60_000, version: "preview")
+                }
+                case "specn": [
+                    .init(id: "n1", channelId: item.id, seq: 1, authorUserId: "olga", text: "HELLO", createdAt: 1_796_413_500_000, version: "preview"),
+                    .init(id: "n2", channelId: item.id, seq: 2, authorUserId: "kirill", text: "gypsy jumped over the hill and kept walking", createdAt: 1_796_413_800_000, version: "preview"),
+                ]
                 default: []
                 }
                 return #"{"messages":\#(json(messages)),"nextBeforeSeq":null,"nextAfterSeq":null,"cursor":"cursor-1"}"#
@@ -144,6 +159,22 @@ actor ClusterServer: AgentTransport {
             .init(id: "heleven", channelId: channelId, seq: 11, authorUserId: "kirill", text: "", attachments: [previewFile("strip")], createdAt: at(40), version: "preview"),
             .init(id: "htwelve", channelId: channelId, seq: 12, authorUserId: "kirill", text: "👍", createdAt: at(40.5), version: "preview"),
         ]
+    }
+
+    /// A DM whose every message is a bubble alone, theirs then the
+    /// reader's: the padding specimens.
+    private static let specimenTexts = ["Ok", "hello", "gypsy jumped", "HELLO", "Two lines: this message wraps onto a second line here",
+        "Five lines: the quick brown fox jumps over the lazy dog, then it does that again and again until the message is long enough to wrap five times over",
+        "🎉", "edited", "The time does not fit after the last line here ok"]
+    private static func specimens(_ channelId: String) -> [MessagingWire.Message] {
+        let start: Double = 1_796_413_500_000
+        return specimenTexts.reversed().enumerated().flatMap { index, text in
+            ["olga", "steve"].enumerated().map { side, author -> MessagingWire.Message in
+                let seq = index * 2 + side + 1
+                return .init(id: "spec\(index)\(author == "steve" ? "own" : "in")", channelId: channelId, seq: seq, authorUserId: author, text: text,
+                             createdAt: start + Double(seq) * 60_000, editedAt: text == "edited" ? start + Double(seq + 1) * 60_000 : nil, version: "preview")
+            }
+        }
     }
 
     /// #notes: the reader's own run, short to long, a photo and a file
@@ -1014,16 +1045,18 @@ final class ClusterHarness {
             try? await Task.sleep(for: .seconds(3))
             var lines: [String] = []
             for row in channel.transcript.list.loadedItemViews.compactMap({ $0 as? AgentChatRowView }) where row.row.plan.mine {
+                let fill = row.row.plan.items.compactMap { item -> ColorToken? in if case .box(let box) = item, box.radii != nil { box.fill } else { nil } }.first
                 for item in row.row.plan.items {
                     let (kind, local): (String, CGRect?) = switch item {
-                    case .box(let box) where box.fill == Palette.ownBubble || box.frame.height == ResultCardLayout.height: (box.fill == Palette.ownBubble ? "bubble" : "card", box.frame)
+                    case .box(let box) where box.radii != nil: (box.fill == Palette.ownBubble ? "bubble" : "other", box.frame)
+                    case .box(let box) where box.frame.height == ResultCardLayout.height && fill == nil: ("card", box.frame)
                     case .media(_, let frame): ("media", frame)
                     case .text(let text, let frame) where frame.height > 18: ("text used=\(text.size.width)", frame)
                     default: ("", nil)
                     }
                     guard let local else { continue }
                     let frame = channel.view.convert(local, from: row)
-                    lines.append("\(row.row.plan.id) \(kind) x=\(frame.minX) w=\(frame.width) maxX=\(frame.maxX) fromRight=\(channel.view.bounds.width - frame.maxX)")
+                    lines.append("\(row.row.plan.id) \(kind) x=\(frame.minX) y=\(frame.minY) w=\(frame.width) h=\(frame.height) maxX=\(frame.maxX) fromRight=\(channel.view.bounds.width - frame.maxX)")
                 }
             }
             try? lines.joined(separator: "\n").write(to: FileManager.default.temporaryDirectory.appendingPathComponent("measure.txt"), atomically: true, encoding: .utf8)

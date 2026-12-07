@@ -91,4 +91,10 @@ final class MessagingRulesTests: XCTestCase {
         XCTAssertTrue(MessagingRules.sameDay(ms(0, hours: -11), ms(0, hours: 11), calendar: calendar))
         XCTAssertFalse(MessagingRules.sameDay(ms(0, hours: -12.5), ms(0), calendar: calendar))
     }
+
+    /// A name's colour is FNV-1a of the author's user ID, as every client's.
+    func testANamesColourIsTheSharedHashOfTheUserID() {
+        let vectors = ["a": 5, "ab": 2, "kirill": 5, "user1": 2, "user2": 1, "u01a21f69ba9e7102": 1, "zz9": 1, "héllo": 4]
+        for (id, hue) in vectors { XCTAssertEqual(MessagingRules.nameHue(id), hue, id) }
+    }
 }
