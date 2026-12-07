@@ -189,6 +189,26 @@ public enum MessagingRules {
         }
     }
 
+    /// The channel whose new message rings the "human" sound, from a
+    /// `messaging.message.created` laid over `list` before it: another
+    /// person's live message, new to the list, in a channel the reader
+    /// hears everything from, or hears mentions from and is mentioned in.
+    /// Not a muted one, not their own, and not one written more than a
+    /// minute before `now` (ms), which a reconnect's replay brings.
+    public static func chimes(_ envelope: JSONValue, in list: [MessagingWire.JoinedChannel], me: String?, now: Double) -> String? {
+        guard envelope["type"]?.stringValue == "messaging.message.created", let me,
+              let value = envelope["payload"]?["message"], let data = try? JSONEncoder().encode(value),
+              let message = try? JSONDecoder().decode(MessagingWire.Message.self, from: data),
+              message.authorUserId != me, message.status == .active, now - message.createdAt <= 60_000,
+              let joined = list.first(where: { $0.id == message.channelId }),
+              message.seq > joined.read.lastSeq, message.seq > joined.read.readSeq else { return nil }
+        switch joined.membership.notify {
+        case .all: return message.channelId
+        case .mentions: return message.mentions.contains(me) ? message.channelId : nil
+        case .none: return nil
+        }
+    }
+
     /// The channel `id`'s event, for whoever follows that channel.
     public static func channelId(of envelope: JSONValue) -> String? {
         let payload = envelope["payload"]

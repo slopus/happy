@@ -43,6 +43,10 @@ targets:
       - path: Sources/HappyApp
       - path: App/Assets.xcassets
       - path: App/PrivacyInfo.xcprivacy
+      # The "human" sound at the bundle's root, which messaging pushes name
+      # (`"sound": "human.caf"`); App/Sounds/render_human.py makes it.
+      - path: App/Sounds/human.caf
+        buildPhase: resources
       # Gen UI's compiled examples, for Settings › Gen UI fixtures (developer mode).
       - path: Tests/HappyCoreTests/Fixtures/GenUI
         type: folder

@@ -1,12 +1,12 @@
 #if canImport(UIKit)
-import AVFoundation
+import Foundation
 import HappyCore
-import ImageIO
-import UniformTypeIdentifiers
 
 /// The shared picker owns its files until send. The channel outbox needs
-/// copies that survive the composer, hashes of those exact bytes, and a
-/// poster for each video. Do this away from the UI before enqueueing.
+/// copies that survive the composer, hashes of those exact bytes, a
+/// poster for each video, and each picture's upright size and thumbhash,
+/// so its tile is the server copy's box while it goes. Do this away from
+/// the UI before enqueueing.
 enum ChannelUploadPreparation {
     static func copy(_ attachment: OutgoingAttachment, into directory: URL) async throws -> MessagingDraftFile {
         let id = ClientID.make()
@@ -15,20 +15,11 @@ enum ChannelUploadPreparation {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
             try FileManager.default.copyItem(at: attachment.fileURL, to: target)
-            var poster: URL?
-            if attachment.mimeType.hasPrefix("video/") {
-                let reader = AVAssetImageGenerator(asset: AVURLAsset(url: target))
-                reader.appliesPreferredTrackTransform = true
-                reader.maximumSize = CGSize(width: 1280, height: 1280)
-                let frame = try await reader.image(at: .zero)
-                let url = folder.appendingPathComponent("poster.jpg")
-                guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { throw CocoaError(.fileWriteUnknown) }
-                CGImageDestinationAddImage(destination, frame.image, [kCGImageDestinationLossyCompressionQuality: 0.83] as CFDictionary)
-                guard CGImageDestinationFinalize(destination),
-                      (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? .max) <= 5 * 1024 * 1024 else { throw CocoaError(.fileWriteUnknown) }
-                poster = url
-            }
-            return try MessagingDraftFile(id: id, url: target, name: attachment.name, mime: attachment.mimeType, size: attachment.size, poster: poster)
+            let poster = attachment.mimeType.hasPrefix("video/") ? try await MessagingDraftMedia.makePoster(for: target) : nil
+            let shape = await MessagingDraftMedia.shape(of: target, mime: attachment.mimeType, poster: poster)
+            return try MessagingDraftFile(id: id, url: target, name: attachment.name, mime: attachment.mimeType, size: attachment.size, poster: poster,
+                                          width: shape?.width ?? attachment.width, height: shape?.height ?? attachment.height,
+                                          thumbhash: shape?.thumbhash ?? attachment.thumbhash)
         } catch {
             try? FileManager.default.removeItem(at: folder)
             throw error

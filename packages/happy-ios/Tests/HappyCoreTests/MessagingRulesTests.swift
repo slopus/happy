@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import HappyCore
+import HappyWire
 
 final class MessagingRulesTests: XCTestCase {
     func testAChannelWithoutIsDefaultIsNotTheDefault() throws {
@@ -96,5 +97,29 @@ final class MessagingRulesTests: XCTestCase {
     func testANamesColourIsTheSharedHashOfTheUserID() {
         let vectors = ["a": 5, "ab": 2, "kirill": 5, "user1": 2, "user2": 1, "u01a21f69ba9e7102": 1, "zz9": 1, "héllo": 4]
         for (id, hue) in vectors { XCTAssertEqual(MessagingRules.nameHue(id), hue, id) }
+    }
+
+    /// Another person's new message rings where the reader hears it: every
+    /// message with notify all, a mention with mentions only; never muted,
+    /// their own, one the list already has, or an old one replayed.
+    func testWhichMessagesRingTheHumanSound() throws {
+        let now: Double = 1_796_413_500_000
+        func list(_ notify: MessagingWire.Notify) -> [MessagingWire.JoinedChannel] {
+            [.init(channel: .init(id: "c", kind: .channel, name: "general", visibility: .public, createdBy: "steve", lastSeq: 4),
+                   membership: .init(notify: notify), read: .init(readSeq: 4, lastSeq: 4))]
+        }
+        func created(by author: String, seq: Int = 5, mentions: [String] = [], at: Double = now) throws -> JSONValue {
+            let message = MessagingWire.Message(id: "m\(seq)", channelId: "c", seq: seq, authorUserId: author, text: "hi", mentions: mentions, createdAt: at)
+            return .object(["type": .string("messaging.message.created"),
+                            "payload": .object(["message": try JSONValue.decode(JSONEncoder().encode(message))])])
+        }
+        XCTAssertEqual(MessagingRules.chimes(try created(by: "olga"), in: list(.all), me: "steve", now: now), "c")
+        XCTAssertNil(MessagingRules.chimes(try created(by: "steve"), in: list(.all), me: "steve", now: now), "their own")
+        XCTAssertNil(MessagingRules.chimes(try created(by: "olga"), in: list(.none), me: "steve", now: now), "muted")
+        XCTAssertNil(MessagingRules.chimes(try created(by: "olga"), in: list(.mentions), me: "steve", now: now), "mentions only, not mentioned")
+        XCTAssertEqual(MessagingRules.chimes(try created(by: "olga", mentions: ["steve"]), in: list(.mentions), me: "steve", now: now), "c")
+        XCTAssertNil(MessagingRules.chimes(try created(by: "olga", seq: 4), in: list(.all), me: "steve", now: now), "already in the list")
+        XCTAssertNil(MessagingRules.chimes(try created(by: "olga", at: now - 120_000), in: list(.all), me: "steve", now: now), "a replay")
+        XCTAssertNil(MessagingRules.chimes(try created(by: "olga"), in: [], me: "steve", now: now), "not a channel they're in")
     }
 }

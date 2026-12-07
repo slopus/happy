@@ -4,7 +4,9 @@ import Foundation
 @testable import HappyUI
 import HappyLayout
 import HappyWire
+import ImageIO
 import UIKit
+import UniformTypeIdentifiers
 
 private struct ClusterOffline: HTTPTransport {
     func send(_ request: HTTPRequest) async throws -> HTTPResponse { throw URLError(.notConnectedToInternet) }
@@ -63,6 +65,7 @@ actor ClusterServer: AgentTransport {
         let specn = MessagingWire.Channel(id: "specn", kind: .channel, name: "names", visibility: .public, createdBy: "steve", lastSeq: 2, memberCount: 3, version: "preview")
         let mine = MessagingWire.Channel(id: "mine", kind: .channel, name: "notes", visibility: .private, createdBy: "steve", lastSeq: 8, memberCount: 1, version: "preview")
         let trio = MessagingWire.Channel(id: "trio", kind: .dm, name: nil, visibility: .private, dmUserIds: ["steve", "olga", "kirill"], createdBy: "steve", lastSeq: 4, memberCount: 3, version: "preview")
+        let jump = MessagingWire.Channel(id: "jump", kind: .channel, name: "media", visibility: .public, createdBy: "steve", lastSeq: 24, memberCount: 4, version: "preview")
         let bakery = MessagingWire.Channel(id: "bakery", kind: .channel, name: "bakery", topic: "What should we bake next?", visibility: .public, createdBy: "sam", memberCount: 1, version: "preview")
         let items: [MessagingWire.JoinedChannel] = [
             .init(channel: general, membership: .init(role: .admin, notify: .mentions), read: .init(readSeq: 1, lastSeq: 4, unread: 3, mentions: 1)),
@@ -75,6 +78,7 @@ actor ClusterServer: AgentTransport {
             .init(channel: seven, membership: .init(notify: .all), read: .init(readSeq: 7, lastSeq: 7)),
             .init(channel: specn, membership: .init(notify: .all), read: .init(readSeq: 2, lastSeq: 2)),
             .init(channel: mine, membership: .init(notify: .all), read: .init(readSeq: 8, lastSeq: 8)),
+            .init(channel: jump, membership: .init(notify: .all), read: .init(readSeq: 24, lastSeq: 24)),
         ]
         let people = #"{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"kirill","name":"Kirill Dubovitskiy"},{"id":"ada","name":"Ada Lovelace"},{"id":"noor","name":"Noor Haddad"},{"id":"member1","name":"Ines Ortega"},{"id":"member6","name":"Tomas Berg"},{"id":"member2","name":"Mira Chen"},{"id":"member7","name":"Leo Park"},{"id":"member3","name":"Ana Souza"},{"id":"member0","name":"Raj Patel"},{"id":"member5","name":"Eva Novak"}"#
         func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
@@ -122,6 +126,7 @@ actor ClusterServer: AgentTransport {
                 case "humans": Self.humans(item.id)
                 case "mine": Self.mine(item.id)
                 case "spec": Self.specimens(item.id)
+                case "jump": Self.jumps(item.id) + jumpPosted
                 case "seven": ["member1", "member6", "member2", "member7", "member3", "member0", "member5"].enumerated().map { index, id in
                     .init(id: "seven\(index)", channelId: item.id, seq: index + 1, authorUserId: id, text: "My name's colour is hue \(MessagingRules.nameHue(id)) of seven.",
                           createdAt: 1_796_413_500_000 + Double(index) * 60_000, version: "preview")
@@ -192,6 +197,110 @@ actor ClusterServer: AgentTransport {
         }
     }
 
+    /// #media (`channel:jump`): every shape of tile, between enough words
+    /// to scroll: a portrait photo, a landscape one, a phone's recording
+    /// held upright, three photos together, and a photo and a recording
+    /// sent before the server measured them (no size, no thumbhash).
+    private static func jumps(_ channelId: String) -> [MessagingWire.Message] {
+        let start: Double = 1_796_413_500_000
+        let people = ["olga", "kirill", "ada", "noor"]
+        let files: [Int: [MessagingWire.File]] = [
+            2: [jumpFile("jportrait")], 6: [jumpFile("jland")], 10: [jumpFile("jvideo")],
+            14: [jumpFile("jportrait"), jumpFile("jland"), jumpFile("jsquare")], 18: [jumpFile("jlegacy")], 20: [jumpFile("jlegacyvideo")], 22: [jumpFile("jland")],
+        ]
+        return (1...24).map { seq in
+            let attached = files[seq] ?? []
+            return .init(id: "jump\(seq)", channelId: channelId, seq: seq, authorUserId: people[(seq / 2) % people.count],
+                         text: attached.isEmpty ? "Message \(seq): words between the pictures, so the transcript scrolls." : "",
+                         attachments: attached, createdAt: start + Double(seq) * 60_000, version: "preview")
+        }
+    }
+
+    /// The pictures #media's files are, by digest: their size, and the
+    /// bytes the slow loader serves.
+    nonisolated static let jumpPictures: [String: (size: CGSize, colors: [UIColor])] = [
+        "jportrait": (CGSize(width: 540, height: 720), [.systemRed, .systemOrange]),
+        "jland": (CGSize(width: 800, height: 450), [.systemBlue, .systemCyan]),
+        "jsquare": (CGSize(width: 600, height: 600), [.systemGreen, .systemYellow]),
+        "jvideo": (CGSize(width: 540, height: 960), [.systemIndigo, .systemPurple]),
+        // Not 4:3, so a box that took its shape on load would show it.
+        "jlegacy": (CGSize(width: 500, height: 900), [.systemBrown, .systemGray]),
+        "jlegacyvideo": (CGSize(width: 500, height: 900), [.systemGray, .systemBrown]),
+    ]
+
+    /// Each one's thumbhash, as the server would make it.
+    nonisolated static let jumpHashes: [String: String] = jumpPictures.compactMapValues { picture in
+        guard let bytes = ClusterServer.picture(size: picture.size, colors: picture.colors) else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hash-\(ClientID.make()).png")
+        try? bytes.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        return MessagingDraftMedia.thumbhash(url)
+    }
+
+    private static func jumpFile(_ kind: String) -> MessagingWire.File {
+        let size = jumpPictures[kind]?.size ?? .zero
+        let variant = MessagingWire.Variant(digest: "sha256:\(kind)-preview", mime: "image/png", width: Int(size.width), height: Int(size.height), size: 40_000, thumbhash: jumpHashes[kind])
+        switch kind {
+        case "jvideo":
+            // A phone's recording: stored landscape, turned upright by its
+            // transform; the server states the upright size.
+            return .init(digest: "sha256:jvideo", name: "IMG_0042.MOV", mime: "video/quicktime", size: 8_200_000, kind: .video,
+                         video: .init(width: 1080, height: 1920, durationMs: 15_000, codec: "h264", hasAudio: true, poster: variant))
+        case "jlegacyvideo":
+            return .init(digest: "sha256:jlegacyvideo", name: "old.mov", mime: "video/quicktime", size: 3_000_000, kind: .video)
+        case "jlegacy":
+            return .init(digest: "sha256:jlegacy", name: "old.png", mime: "image/png", size: 90_000, kind: .photo)
+        default:
+            return .init(digest: "sha256:\(kind)", name: "\(kind).png", mime: "image/png", size: 300_000, kind: .photo,
+                         photo: .init(width: Int(size.width) * 2, height: Int(size.height) * 2, thumbhash: jumpHashes[kind], preview: variant))
+        }
+    }
+
+    /// The reader's own send in #media, once the upload completes and it is posted.
+    private var jumpUploaded: MessagingWire.File?
+    private var jumpPosted: [MessagingWire.Message] = []
+    /// The photo the harness sends: 1200×900 pixels whose EXIF turns it
+    /// upright to 900×1200, as a phone's camera writes one.
+    nonisolated static let jumpSent = FileManager.default.temporaryDirectory.appendingPathComponent("jump-sent.jpg")
+
+    nonisolated static func writeJumpSent() -> Int {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let size = CGSize(width: 1200, height: 900)
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let gradient = CGGradient(colorsSpace: nil, colors: [UIColor.systemPink.cgColor, UIColor.systemTeal.cgColor] as CFArray, locations: [0, 1])!
+            context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: 0), options: [])
+        }
+        guard let cg = image.cgImage,
+              let destination = CGImageDestinationCreateWithURL(jumpSent as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return 0 }
+        CGImageDestinationAddImage(destination, cg, [kCGImagePropertyOrientation: 6] as CFDictionary)
+        CGImageDestinationFinalize(destination)
+        return (try? jumpSent.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+    }
+
+    /// #media's upload: six seconds on its way, then whole, described as
+    /// the server describes a photo: its upright size and its thumbhash.
+    private func jumpUpload(_ path: String) async -> String {
+        try? await Task.sleep(for: .seconds(6))
+        let digest = path.split(separator: "/").last.map { String($0.split(separator: "?")[0]).removingPercentEncoding ?? "" } ?? ""
+        let size = MessagingDraftMedia.pixels(Self.jumpSent) ?? (0, 0)
+        let hash = MessagingDraftMedia.thumbhash(Self.jumpSent)
+        let bytes = (try? Self.jumpSent.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        let file = MessagingWire.File(digest: digest, name: "IMG_0001.jpg", mime: "image/jpeg", size: bytes, kind: .photo,
+                                      photo: .init(width: size.width, height: size.height, thumbhash: hash,
+                                                   preview: .init(digest: digest + "-preview", mime: "image/png", width: size.width / 2, height: size.height / 2, size: 30_000, thumbhash: hash)))
+        jumpUploaded = file
+        return String(decoding: (try? JSONEncoder().encode(["file": file])) ?? Data(), as: UTF8.self)
+    }
+
+    private func jumpPost(_ sent: JSONValue?) -> String {
+        let message = MessagingWire.Message(id: sent?["id"]?.stringValue ?? ClientID.make(), channelId: "jump", seq: 25 + jumpPosted.count, authorUserId: "steve",
+                                            text: sent?["text"]?.stringValue ?? "", attachments: jumpUploaded.map { [$0] } ?? [],
+                                            createdAt: Date().timeIntervalSince1970 * 1000, version: "preview")
+        jumpPosted.append(message)
+        return String(decoding: (try? JSONEncoder().encode(["message": message])) ?? Data(), as: UTF8.self)
+    }
+
     /// #general's attachments as the server describes them.
     private static func previewFile(_ kind: String) -> MessagingWire.File {
         switch kind {
@@ -222,6 +331,12 @@ actor ClusterServer: AgentTransport {
     /// A file's bytes for `-messaging`: a picture for any photo, preview or poster.
     private func messagingFile(_ path: String) -> Data? {
         guard path.hasPrefix("/v0/messaging/channels/"), path.contains("/files/") else { return nil }
+        if let kind = Self.jumpPictures.keys.filter({ path.contains($0) }).max(by: { $0.count < $1.count }), let picture = Self.jumpPictures[kind] {
+            return Self.picture(size: picture.size, colors: picture.colors)
+        }
+        if let uploaded = jumpUploaded, path.contains(uploaded.digest.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? uploaded.digest) || path.contains(uploaded.digest) {
+            return Self.picture(size: CGSize(width: 450, height: 600), colors: [.systemPink, .systemTeal])
+        }
         if path.contains("tall") { return Self.picture(size: CGSize(width: 660, height: 1434), colors: [.systemTeal, .systemBlue]) }
         if path.contains("strip") { return Self.picture(size: CGSize(width: 300, height: 1200), colors: [.systemGreen, .systemMint]) }
         return Self.picture(poster: path.contains("video"))
@@ -469,7 +584,15 @@ actor ClusterServer: AgentTransport {
             if path.contains("/messages?"), ProcessInfo.processInfo.arguments.contains("-slowmessages") { try? await Task.sleep(for: .seconds(3)) }
             return ok(preview)
         }
-        if servesMessaging, method == "GET", let bytes = messagingFile(path) { return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: bytes) }
+        if servesMessaging, method == "GET", let bytes = messagingFile(path) {
+            // `-slowmedia`: every file three to six seconds late, each its own, to see that no tile moves when it lands.
+            if ProcessInfo.processInfo.arguments.contains("-slowmedia") {
+                try? await Task.sleep(for: .milliseconds(3000 + path.utf8.reduce(0) { $0 + Int($1) } % 3000))
+            }
+            return HTTP1Response(status: 200, headers: ["content-type": "image/png"], body: bytes)
+        }
+        if servesMessaging, method == "PUT", path.contains("/channels/jump/uploads/") { return ok(await jumpUpload(path)) }
+        if servesMessaging, method == "POST", path == "/v0/messaging/channels/jump/messages" { return ok(jumpPost(sent)) }
         if servesMessaging, method == "PUT", let answer = await messagingUpload(path, headers: headers) { return ok(answer, status: 202) }
         let installation = path.hasPrefix("/v0/plugins/installations/") ? path.dropFirst("/v0/plugins/installations/".count).split(separator: "/").map(String.init) : []
         if servesPipelines, let answer = pipelines.answer(method, path) {
@@ -1021,7 +1144,7 @@ final class ClusterHarness {
     /// `channel:design` an empty one), its messages three seconds late with `-slowmessages`,
     /// at its foot with `-bottom`, this far up from it with `-up 400`, an
     /// attachment opened with `-media attachment/sha256:photo`, its settings with `-settings`, its
-    /// composer with "@" typed and two files uploading with `-compose`;
+    /// composer with "@" typed and two files uploading in the transcript with `-compose`;
     /// a new channel (`-open createchannel`). `show` sets them over home.
     private func openMessaging(_ open: String, session: Session, arguments: [String], show: ([UIViewController]) -> Void) async {
         guard open.hasPrefix("channel:") else {
@@ -1031,6 +1154,17 @@ final class ClusterHarness {
         let id = String(open.dropFirst("channel:".count))
         let channel = ChannelViewController(session: session, channelId: id)
         show(arguments.contains("-settings") ? [channel, ChannelSettingsViewController(session: session, channelId: id)] : [channel])
+        if arguments.contains("-jump") {
+            // The reader's own photo, prepared as the composer prepares one,
+            // on its way while the transcript is measured.
+            let library = session.engine.messaging
+            let size = arguments.contains("-nosend") ? 0 : ClusterServer.writeJumpSent()
+            let attachment = OutgoingAttachment(fileURL: ClusterServer.jumpSent, name: "IMG_0001.jpg", mimeType: "image/jpeg", size: size)
+            if size > 0, let file = try? await ChannelUploadPreparation.copy(attachment, into: library.attachmentDirectory) {
+                await library.feed(for: id).send(text: "", mentions: [], files: [file])
+            }
+            Task { await JumpRecorder(channel: channel).record(after: 2.5, for: 16) }
+        }
         if arguments.contains("-bottom") {
             try? await Task.sleep(for: .seconds(1.5))
             channel.transcript.scrollToNewest(animated: false)
@@ -1272,6 +1406,105 @@ private extension UIView {
         if let field = self as? UITextField { return field }
         for child in subviews { if let found = child.firstField() { return found } }
         return nil
+    }
+}
+/// `-jump`: every frame for a while, where each picture's tile is on
+/// screen and where the transcript is scrolled to, while the slow loader
+/// (`-slowmedia`) brings the pictures in and the reader's own send is
+/// replaced by the server's copy. A tile is known by its row and its place
+/// in it, so the same tile before and after the replacement is one.
+/// Writes `jump.txt` to the app's tmp: per tile, its first frame, the most
+/// it moved from it, and when its picture was drawn.
+@MainActor
+private final class JumpRecorder: NSObject {
+    private let channel: ChannelViewController
+    private var link: CADisplayLink?
+    private var start = CACurrentMediaTime()
+    private var duration: Double = 0
+    private var continuation: CheckedContinuation<Void, Never>?
+    private struct Track {
+        var first: CGRect
+        var keys: [String]
+        var frames = 0
+        var maxDelta: CGFloat = 0
+        var loadedAt: Double?
+        var seenAt: Double
+        var loads: [String] = []
+        var maxContentDelta: CGFloat = 0
+        var firstContentY: CGFloat = 0
+    }
+    private var tracks: [String: Track] = [:]
+    private var order: [String] = []
+    private var firstOffset: Double?
+    private var maxOffsetDelta: Double = 0
+    private var frames = 0
+    /// When the offset or the content's height changed, and to what.
+    private var changes: [String] = []
+    private var last: (offset: Double, height: Double)?
+
+    init(channel: ChannelViewController) { self.channel = channel }
+
+    func record(after delay: Double, for duration: Double) async {
+        try? await Task.sleep(for: .seconds(delay))
+        self.duration = duration
+        start = CACurrentMediaTime()
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            let link = CADisplayLink(target: self, selector: #selector(tick))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        }
+        write()
+    }
+
+    @objc private func tick() {
+        let now = CACurrentMediaTime() - start
+        frames += 1
+        let list = channel.transcript.list
+        let offset = list.currentScrollOffset
+        if let firstOffset { maxOffsetDelta = max(maxOffsetDelta, abs(offset - firstOffset)) } else { firstOffset = offset }
+        if last?.offset != offset || last?.height != list.contentHeight, changes.count < 40 {
+            changes.append("t=\(String(format: "%.2f", now)) offset=\(offset) height=\(list.contentHeight) insetBottom=\(list.contentInsets.bottom)")
+        }
+        last = (offset, list.contentHeight)
+        for row in list.loadedItemViews.compactMap({ $0 as? AgentChatRowView }) {
+            let tiles = Self.tiles(in: row).sorted { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+            for (index, tile) in tiles.enumerated() {
+                let id = "\(row.row.plan.id)#\(index)"
+                let frame = channel.view.convert(tile.bounds, from: tile)
+                let key = tile.item?.key ?? "?"
+                let contentY = frame.minY + CGFloat(offset)
+                var track = tracks[id] ?? { order.append(id); return Track(first: frame, keys: [key], seenAt: now, firstContentY: contentY) }()
+                track.frames += 1
+                track.maxContentDelta = max(track.maxContentDelta, abs(contentY - track.firstContentY), abs(frame.minX - track.first.minX),
+                                            abs(frame.width - track.first.width), abs(frame.height - track.first.height))
+                track.maxDelta = max(track.maxDelta, abs(frame.minX - track.first.minX), abs(frame.minY - track.first.minY),
+                                     abs(frame.width - track.first.width), abs(frame.height - track.first.height))
+                if track.keys.last != key { track.keys.append(key); track.loadedAt = nil }
+                if tile.pictureImage != nil, track.loadedAt == nil { track.loadedAt = now; track.loads.append("\(key.prefix(12))@\(String(format: "%.2f", now))") }
+                tracks[id] = track
+            }
+        }
+        guard now >= duration else { return }
+        link?.invalidate()
+        link = nil
+        continuation?.resume()
+        continuation = nil
+    }
+
+    private static func tiles(in view: UIView) -> [ChatMediaView] {
+        view.subviews.flatMap { ($0 as? ChatMediaView).map { [$0] } ?? tiles(in: $0) }
+    }
+
+    private func write() {
+        var lines = ["frames=\(frames) offsetMaxDelta=\(maxOffsetDelta)"] + changes
+        for id in order {
+            guard let track = tracks[id] else { continue }
+            let f = track.first
+            lines.append("tile \(id) keys=\(track.keys.joined(separator: ">")) frame=\(f.minX),\(f.minY),\(f.width)x\(f.height) frames=\(track.frames) "
+                + "seenAt=\(String(format: "%.2f", track.seenAt)) loads=\(track.loads.joined(separator: ",")) screenMaxDelta=\(track.maxDelta) contentMaxDelta=\(track.maxContentDelta)")
+        }
+        try? lines.joined(separator: "\n").write(to: FileManager.default.temporaryDirectory.appendingPathComponent("jump.txt"), atomically: true, encoding: .utf8)
     }
 }
 #endif

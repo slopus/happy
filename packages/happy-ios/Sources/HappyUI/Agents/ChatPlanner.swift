@@ -299,11 +299,12 @@ actor ChatPlanner {
             let control = MeasuredText(ChatTextStyles.fold.string(toggles, color: quiet, in: environment))
             // An attachment the computer holds is read as a tool's media is,
             // its thumbhash first; the sender's own is already here.
-            let pictures: [(id: String, image: MediaFlow.Image, isVideo: Bool, attached: Media?)] = item.pieces.flatMap { piece -> [(id: String, image: MediaFlow.Image, isVideo: Bool, attached: Media?)] in
+            typealias Picture = (id: String, image: MediaFlow.Image, isVideo: Bool, thumbhash: String?, attached: Media?)
+            let pictures: [Picture] = item.pieces.flatMap { piece -> [Picture] in
                 switch piece {
-                case .picture(let id, _, let data): return [(id, Self.pictureSize(data), false, nil)]
-                case .sentFile(let file) where file.isVisual: return [(file.id, Self.fileSize(file), file.isVideo, nil)]
-                case .gallery(let media, _): return media.filter { $0.attachment != nil }.map { ($0.key, Self.layoutItem($0).image, $0.isVideo, $0) }
+                case .picture(let id, _, let data): return [(id, Self.pictureSize(data), false, nil, nil)]
+                case .sentFile(let file) where file.isVisual: return [(file.id, Self.fileSize(file), file.isVideo, file.thumbhash, nil)]
+                case .gallery(let media, _): return media.filter { $0.attachment != nil }.map { ($0.key, Self.layoutItem($0).image, $0.isVideo, nil, $0) }
                 default: return []
                 }
             }
@@ -405,7 +406,7 @@ actor ChatPlanner {
                 }
                 let key = MediaLoader.sentKey(picture.id)
                 let upload = uploading ? ChatUpload(key: picture.id, failed: failure) : nil
-                items.append(.media(ChatMedia(key: key, isVideo: picture.isVideo, thumbhash: nil, label: picture.isVideo ? Strings.video : Strings.picture, upload: upload,
+                items.append(.media(ChatMedia(key: key, isVideo: picture.isVideo, thumbhash: picture.thumbhash, label: picture.isVideo ? Strings.video : Strings.picture, upload: upload,
                                               covers: people != nil, squareTop: squareTop, corners: tileCorners), frame: frame))
                 if failure {
                     hits.insert(ChatHit(frame: frame, action: .retry(localId: item.id)), at: 0)
@@ -925,11 +926,16 @@ actor ChatPlanner {
     }
 
     /// What the flow knows of a presented item before its bytes arrive.
+    /// A message's attachment the server didn't size (one sent before it
+    /// measured them) is a fixed box at the cap, 4:3 for a photo and 16:9
+    /// for a recording, as the server's docs and Android have it, whatever
+    /// its picture turns out to be, so nothing moves when it loads.
     static func layoutItem(_ media: Media) -> MediaLayout.Item {
         let item = media.item
+        let hashed = media.attachment == nil ? Media.hashedRatio(item.thumbhash).map { CGFloat($0) } : media.isVideo ? 16 / 9 : nil
         return MediaLayout.Item(isVideo: media.isVideo, image: MediaFlow.Image(
             width: item.width.map { CGFloat($0) }, height: item.height.map { CGFloat($0) },
-            scale: item.scale.map { CGFloat($0) }, hashedRatio: Media.hashedRatio(item.thumbhash).map { CGFloat($0) }
+            scale: item.scale.map { CGFloat($0) }, hashedRatio: hashed
         ))
     }
 

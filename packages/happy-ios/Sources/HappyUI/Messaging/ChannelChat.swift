@@ -60,9 +60,13 @@ enum ChannelChat {
             if let lastTime, !MessagingRules.sameDay(lastTime, pending.createdAt, calendar: calendar) { lastAuthor = nil }
             var pieces: [ChatItem.Piece] = pending.text.isEmpty ? [] : [.text(pending.text)]
             pieces += (pending.files ?? []).map { file in
+                // Its size and blur as measured when it was prepared; a
+                // draft from an older build reads its header (a recording's
+                // poster's, which is upright).
                 let picture = file.poster ?? file.url
-                let size = file.mime.hasPrefix("image/") || file.poster != nil ? pixels(picture) : nil
-                return .sentFile(ChatItem.SentFile(id: file.id, name: file.name, mimeType: file.mime, file: picture, width: size?.width, height: size?.height))
+                let read = file.width == nil && (file.mime.hasPrefix("image/") || file.poster != nil) ? MessagingDraftMedia.pixels(picture) : nil
+                return .sentFile(ChatItem.SentFile(id: file.id, name: file.name, mimeType: file.mime, file: picture,
+                                                   width: file.width ?? read?.width, height: file.height ?? read?.height, thumbhash: file.thumbhash))
             }
             var item = ChatItem(id: pending.id, role: .user, pieces: pieces, delivery: pending.failed ? .failed(Strings.Messaging.notSent) : .sending,
                                 time: pending.createdAt, author: me)
@@ -90,14 +94,6 @@ enum ChannelChat {
             if let current { days[item.id] = current }
         }
         return days
-    }
-
-    /// A picture's size on this phone, from its header, so its tile has its shape while it goes.
-    nonisolated static func pixels(_ url: URL) -> (width: Int, height: Int)? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int else { return nil }
-        return (width, height)
     }
 
     /// The reader, and each person's name and face; `showsAuthors` is

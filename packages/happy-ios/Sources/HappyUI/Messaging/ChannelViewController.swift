@@ -241,6 +241,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         visible = true
+        MessageSound.shared.onScreen = channelId
         markReadIfAtFoot()
     }
 
@@ -254,6 +255,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         visible = false
+        if MessageSound.shared.onScreen == channelId { MessageSound.shared.onScreen = nil }
         if keyboard?.isDriving == true { keyboard?.dismissImmediately() }
     }
 
@@ -568,12 +570,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         var configuration = card.configuration
         configuration.primaryAction = hasContent ? .send : .idle
         configuration.isPrimaryBusy = committing
-        let uploading = feedState.pending.first(where: { !$0.failed })?.files ?? []
+        // A sent file's ring is on its tile in the transcript, as the agent
+        // chat's is: the composer doesn't hold it too, so it doesn't shrink
+        // and move the transcript when the upload ends.
         configuration.attachments = pictures.images.map { picked in
             .init(id: picked.id, fileURL: picked.attachment.fileURL, name: picked.attachment.name, mimeType: picked.attachment.mimeType, preparing: picked.preparing)
-        } + uploading.map { file in
-            .init(id: file.id, fileURL: file.poster ?? file.url, name: file.name, mimeType: file.poster == nil ? file.mime : "image/jpeg",
-                  uploadProgress: feedState.uploads[file.id, default: 0], canRemove: false)
         }
         guard configuration != card.configuration else { return }
         card.configuration = configuration

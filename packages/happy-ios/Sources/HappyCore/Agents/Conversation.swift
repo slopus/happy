@@ -106,10 +106,12 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         public var file: URL
         public var width: Int?
         public var height: Int?
+        /// The blur its tile shows until its picture is drawn.
+        public var thumbhash: String?
 
-        public init(id: String, name: String, mimeType: String, file: URL, width: Int? = nil, height: Int? = nil) {
+        public init(id: String, name: String, mimeType: String, file: URL, width: Int? = nil, height: Int? = nil, thumbhash: String? = nil) {
             self.id = id; self.name = name; self.mimeType = mimeType; self.file = file
-            self.width = width; self.height = height
+            self.width = width; self.height = height; self.thumbhash = thumbhash
         }
 
         public var isVideo: Bool { mimeType.hasPrefix("video/") }

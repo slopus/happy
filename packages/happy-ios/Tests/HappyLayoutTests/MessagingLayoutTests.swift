@@ -297,4 +297,26 @@ final class MessagingLayoutTests: XCTestCase {
         let layout = ChatScreenLayout(size: CGSize(width: 1000, height: 800), safeArea: LayoutInsets(top: 50, left: 0, bottom: 20, right: 0), keyboardTop: .greatestFiniteMagnitude, maxContentWidth: 700) { _ in 50 }
         XCTAssertEqual(layout.card, CGRect(x: 158, y: 722, width: 684, height: 50))
     }
+
+    // MARK: Media boxes from metadata
+
+    /// A message's picture the server never sized is a 4:3 box at the
+    /// cap, so the picture that loads into it never moves it.
+    func testAnUnsizedPictureIsAFixedFourByThreeAtTheCap() {
+        let plan = MediaFlow.plan([MediaFlow.Image()], columns: 0, limits: MediaFlow.message)
+        guard case .cells(_, let maxHeight, let tiles) = plan.rows.first else { return XCTFail("one row of cells") }
+        XCTAssertEqual(tiles.first?.ratio ?? 0, 4 / 3, accuracy: 0.0001)
+        XCTAssertEqual(tiles.first?.maxWidth ?? 0, maxHeight * 4 / 3, accuracy: 0.0001)
+    }
+
+    /// A send's own picture, measured on the phone, and the server's copy
+    /// of it, which also carries a thumbhash, plan the same boxes.
+    func testASendAndTheServersCopyPlanTheSameBoxes() {
+        let sizes: [(CGFloat, CGFloat)] = [(900, 1200), (1600, 900), (1080, 1920), (1200, 1200)]
+        for count in 1...3 {
+            let sent = sizes.prefix(count).map { MediaFlow.Image(width: $0.0, height: $0.1) }
+            let stored = sizes.prefix(count).map { MediaFlow.Image(width: $0.0, height: $0.1, hashedRatio: 0.9) }
+            XCTAssertEqual(MediaFlow.plan(sent, columns: 0, limits: MediaFlow.message), MediaFlow.plan(stored, columns: 0, limits: MediaFlow.message))
+        }
+    }
 }

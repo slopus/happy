@@ -15,5 +15,7 @@ extension Strings {
         static let loadFailed = "Failed to load push notification settings."
         static let tryAgain = "Try again"
         static let saveFailed = "Failed to save push notification settings."
+        static let messageSound = "Message sound"
+        static let messageSoundFooter = "Plays when someone messages you in a channel or DM that notifies you. Follows the silent switch."
     }
 }
