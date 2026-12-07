@@ -27,11 +27,15 @@ import UIKit
 /// root that is neither (another account's home, Start) lets it go
 /// (`follow`). The iPad keeps its sidebar and has none.
 ///
+/// A Happy CLI account's home (`LegacyHomeViewController`) has one too, as
+/// a Happy Cluster home does: it has no places, so its drawer is the
+/// account's switcher, Home and Settings.
+///
 /// Plugins is a place here and on the iPad's sidebar, and a row of
 /// Settings too (Steve: desktop has it in Settings alone).
 @MainActor
 final class PhoneDrawer: NSObject {
-    let home: AgentHomeViewController
+    let home: UIViewController
     private let context: AppContext
     private let id: String
     private weak var navigation: UINavigationController?
@@ -71,7 +75,7 @@ final class PhoneDrawer: NSObject {
     /// `home`'s drawer on its stack: the one there if it is home's, else a
     /// new one in the place of any other.
     @discardableResult
-    static func attach(home: AgentHomeViewController, context: AppContext, id: String, to navigation: UINavigationController) -> PhoneDrawer {
+    static func attach(home: UIViewController, context: AppContext, id: String, to navigation: UINavigationController) -> PhoneDrawer {
         if let drawer = of(navigation), drawer.home === home { return drawer }
         of(navigation)?.detach()
         let drawer = PhoneDrawer(home: home, context: context, id: id, navigation: navigation)
@@ -82,20 +86,26 @@ final class PhoneDrawer: NSObject {
     /// The stack's root is now `root`: a drawer that serves neither it nor
     /// its home goes.
     static func follow(_ navigation: UINavigationController, root: UIViewController?) {
-        guard let drawer = of(navigation), let root, root !== drawer.home, root !== drawer.shownRoot else { return }
+        guard let drawer = of(navigation), let root, root !== drawer.shownRoot else { return }
+        // Home put back by another way (a notification's chat over it): the
+        // drawer says Home again.
+        guard root !== drawer.home else { return drawer.homeShown() }
         drawer.detach()
         keep(nil, on: navigation)
     }
 
     /// The home the stack serves: its root, or the one behind a place the
     /// drawer put there.
-    static func home(of navigation: UINavigationController) -> AgentHomeViewController? {
-        if let home = navigation.viewControllers.first as? AgentHomeViewController { return home }
-        guard let drawer = of(navigation), navigation.viewControllers.first === drawer.shownRoot else { return nil }
-        return drawer.home
+    static func home(of navigation: UINavigationController) -> UIViewController? {
+        guard let drawer = of(navigation), let root = navigation.viewControllers.first else { return nil }
+        return root === drawer.home || root === drawer.shownRoot ? drawer.home : nil
     }
 
-    private init(home: AgentHomeViewController, context: AppContext, id: String, navigation: UINavigationController) {
+    /// The home as a Happy Cluster home: its rows are the drawer's places.
+    /// Nil for a Happy CLI account's, which has none.
+    private var agentHome: AgentHomeViewController? { home as? AgentHomeViewController }
+
+    private init(home: UIViewController, context: AppContext, id: String, navigation: UINavigationController) {
         self.home = home
         self.context = context
         self.id = id
@@ -142,8 +152,8 @@ final class PhoneDrawer: NSObject {
         navigation.view.addGestureRecognizer(inside)
         pan.delegate = self
         container.addGestureRecognizer(pan)
-        home.onRows = { [weak self] rows in self?.show(rows) }
-        show(home.rows)
+        agentHome?.onRows = { [weak self] rows in self?.show(rows) }
+        show(agentHome?.rows ?? [])
         list.selectedRowId = shownId
     }
 
@@ -152,13 +162,13 @@ final class PhoneDrawer: NSObject {
         fitToolbar()
         edge.view?.removeGestureRecognizer(edge)
         inside.view?.removeGestureRecognizer(inside)
-        home.onRows = nil
+        agentHome?.onRows = nil
     }
 
     private var rightToLeft: Bool { navigation?.view.effectiveUserInterfaceLayoutDirection == .rightToLeft }
 
     private func show(_ rows: [Row]) {
-        let sessions = home.sessions.isEmpty ? nil : Drawer.sessionsRow(label: Strings.Drawer.sessions)
+        let sessions = agentHome?.sessions.isEmpty != false ? nil : Drawer.sessionsRow(label: Strings.Drawer.sessions)
         list.apply(Drawer.items(rows, home: Drawer.homeRow(label: Strings.Drawer.home), sessions: sessions))
     }
 
@@ -180,7 +190,7 @@ final class PhoneDrawer: NSObject {
         guard let navigation, navigation.presentedViewController == nil, navigation.transitionCoordinator == nil,
               let root = navigation.viewControllers.first, root === home || root === shownRoot else { return false }
         if navigation.viewControllers.count > 1 { return pushed }
-        return root !== home || !home.isSearching
+        return root !== home || agentHome?.isSearching != true
     }
 
     /// Whether a finger down at `point` (in the stack's view) on `view` may
@@ -337,7 +347,7 @@ final class PhoneDrawer: NSObject {
         case _ where row.targetKind == "surface":
             open(surface: row)
         default:
-            guard let screen = home.place(row) else { return }
+            guard let screen = agentHome?.place(row) else { return }
             screen.navigationItem.leftBarButtonItem = menuItem()
             show(screen, rowId: row.id)
         }
@@ -350,10 +360,11 @@ final class PhoneDrawer: NSObject {
     private func open(surface row: Row) {
         guard SurfaceKinds.opensScreen(row) else {
             show(home, rowId: Drawer.homeId)
-            return home.open(row)
+            agentHome?.open(row)
+            return
         }
         Task { [weak self] in
-            guard let screen = await self?.home.surfaceScreen(row), let self else { return }
+            guard let screen = await self?.agentHome?.surfaceScreen(row), let self else { return }
             screen.navigationItem.leftBarButtonItem = menuItem()
             show(screen, rowId: row.id)
         }
@@ -389,6 +400,14 @@ final class PhoneDrawer: NSObject {
     /// `navigate`), so the drawer says Home.
     func showHome() {
         show(home, rowId: Drawer.homeId)
+    }
+
+    /// Home is the root again, put there without the drawer.
+    private func homeShown() {
+        shownId = Drawer.homeId
+        shownRoot = nil
+        list.selectedRowId = shownId
+        foot.selectedRowId = shownId
     }
 }
 

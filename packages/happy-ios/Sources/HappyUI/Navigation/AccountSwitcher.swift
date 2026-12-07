@@ -4,7 +4,7 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Home's switcher: the bar's title, centred, on an iPhone's agent home
+/// Home's switcher: the bar's title, centred, on an iPhone's home
 /// (`isTitle`, ☰ at the left), and the left bar item otherwise: the active
 /// account's picture and name on one line, and a chevron. A tap opens the native menu: every account and agent
 /// connection (the active one ticked; another switches to it), then

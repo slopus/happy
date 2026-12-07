@@ -1323,10 +1323,10 @@ final class ChatUltraQATests: XCTestCase {
             ("account-switcher", bar.buttons["account-switcher"]),
             ("filter", bar.buttons[Self.homeFilterLabel]),
             ("compose", bar.buttons["compose"]),
-            ("settings", bar.buttons["settings"]),
+            ("drawer-menu", bar.buttons["drawer-menu"]),
         ]
         let missing = items.filter { !$0.1.exists }.map(\.0)
-        require("Home's bar has the switcher, filter, compose and settings \(when)", missing.isEmpty, "missing \(missing)")
+        require("Home's bar has the switcher, filter, compose and ☰ \(when)", missing.isEmpty, "missing \(missing)")
         guard missing.isEmpty else { return }
         let xs = items.map { $0.1.frame.midX }
         require("Home's bar reads switcher, filter, compose, settings from the left \(when)",
@@ -1383,7 +1383,8 @@ final class ChatUltraQATests: XCTestCase {
         requireHomeBar("back from the chat")
         screenshot("04-home-again")
 
-        app.buttons["Settings"].tap()
+        app.buttons["drawer-menu"].firstMatch.tap()
+        app.descendants(matching: .any)["row:space:Settings"].tap()
         XCTAssertTrue(app.otherElements["settings"].waitForExistence(timeout: 10))
         let settings = app.navigationBars.firstMatch
         require("Settings has the ordinary bar", settings.waitForExistence(timeout: 10) && settings.frame.height > 20, "\(settings.frame)")
