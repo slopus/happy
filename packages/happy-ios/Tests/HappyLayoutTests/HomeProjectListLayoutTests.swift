@@ -5,25 +5,19 @@ import CoreGraphics
 import HappyLayout
 import XCTest
 
-/// The home list grouped by project, on a 3x phone (hairline 1/3, so the
-/// tree line is 2/3 wide).
+/// The home list grouped by project, on a 3x phone: flat rows, a
+/// project's checkouts told apart by the avatar lane alone.
 final class ProjectListLayoutTests: XCTestCase {
-    private let hairline: CGFloat = 1.0 / 3
-
     func testProjectCardWithEverythingTrailing() {
         let layout = ProjectCardLayout(.init(
             width: 393,
-            hairline: hairline,
             name: text("happy", lineHeight: 22, maxLines: 1),
             showsDot: true,
             changes: fixed(60, 18),
-            showsAdd: true,
-            showsTree: true
+            showsAdd: true
         ))
         assertSize(layout.size, CGSize(width: 393, height: 52))
         assertFrame(layout.avatar, rect(16, 12, 28, 28))
-        // The stem drops from under the avatar to the row's foot.
-        assertFrame(layout.stem, rect(29.667, 40, 0.667, 12))
         assertFrame(layout.add, rect(349, 10, 28, 32))
         assertFrame(layout.changes, rect(281, 17, 60, 18))
         assertFrame(layout.dot, rect(266, 22.5, 7, 7))
@@ -33,79 +27,68 @@ final class ProjectListLayoutTests: XCTestCase {
     func testABareProjectCardGivesTheNameTheRow() {
         let layout = ProjectCardLayout(.init(
             width: 393,
-            hairline: hairline,
             name: text("happy", lineHeight: 22, maxLines: 1),
             showsDot: false,
             changes: nil,
-            showsAdd: false,
-            showsTree: false
+            showsAdd: false
         ))
-        XCTAssertNil(layout.stem)
         XCTAssertNil(layout.dot)
         XCTAssertNil(layout.changes)
         XCTAssertNil(layout.add)
         assertFrame(layout.name, rect(56, 15, 321, 22))
     }
 
-    func testWorktreeBranchesOffTheTrunk() {
+    func testAWorktreesBranchSitsInTheAvatarLane() {
         let layout = WorktreeRowLayout(.init(
             width: 393,
-            hairline: hairline,
             label: text("fix-login", lineHeight: 21, maxLines: 1),
+            icon: CGSize(width: 18, height: 18),
             showsDot: false,
-            changes: fixed(52, 18),
-            last: false
+            changes: fixed(52, 18)
         ))
         assertSize(layout.size, CGSize(width: 393, height: 48))
-        assertFrame(layout.trunk, rect(29.667, 0, 0.667, 48))
-        assertFrame(layout.elbow, rect(30, 23.667, 14, 0.667))
-        XCTAssertNil(layout.chevron)
+        // Centred where the project's avatar is.
+        assertFrame(layout.icon, rect(21, 15, 18, 18))
         XCTAssertNil(layout.dot)
         assertFrame(layout.changes, rect(325, 15, 52, 18))
         assertFrame(layout.label, rect(56, 13.5, 261, 21))
     }
 
-    func testTheLastWorktreeStopsTheTrunkAtItsElbow() {
+    func testAFurtherChatHasAnEmptyLaneAndTheProjectsNameColumn() {
         let layout = WorktreeRowLayout(.init(
             width: 393,
-            hairline: hairline,
-            label: text("fix-login", lineHeight: 21, maxLines: 1),
+            label: text("Fix the login", lineHeight: 21, maxLines: 1),
             showsDot: false,
-            changes: nil,
-            last: true
+            changes: nil
         ))
-        assertFrame(layout.trunk, rect(29.667, 0, 0.667, 24))
+        XCTAssertNil(layout.icon)
         // An empty trailing column still keeps its margin.
         assertFrame(layout.label, rect(56, 13.5, 313, 21))
     }
 
-    func testTheToggleLeadsWithItsChevronAndHugsItsLabel() {
+    func testTheTogglesChevronSitsInTheAvatarLane() {
         let layout = WorktreeRowLayout(.init(
             width: 393,
-            hairline: hairline,
             label: text("Show all 5 workspaces", lineHeight: 20, maxLines: 1),
-            chevron: CGSize(width: 12, height: 12),
+            icon: CGSize(width: 12, height: 12),
             showsDot: true,
-            changes: nil,
-            last: true
+            changes: nil
         ))
-        assertFrame(layout.chevron, rect(56, 18, 12, 12))
-        assertFrame(layout.label, rect(73, 14, 168, 20))
+        assertFrame(layout.icon, rect(24, 18, 12, 12))
+        assertFrame(layout.label, rect(56, 14, 306, 20))
         assertFrame(layout.dot, rect(370, 20.5, 7, 7))
     }
 
     func testALongToggleLabelIsClampedToItsLane() {
         let layout = WorktreeRowLayout(.init(
             width: 200,
-            hairline: hairline,
             label: text("Show all 12 workspaces", lineHeight: 20, maxLines: 1),
-            chevron: CGSize(width: 12, height: 12),
+            icon: CGSize(width: 12, height: 12),
             showsDot: false,
-            changes: nil,
-            last: true
+            changes: nil
         ))
         // 200 - 16 - 8 = 176 is the lane's right edge.
-        assertFrame(layout.label, rect(73, 14, 103, 20))
+        assertFrame(layout.label, rect(56, 14, 120, 20))
     }
 
     func testChatRowWithATimestamp() {

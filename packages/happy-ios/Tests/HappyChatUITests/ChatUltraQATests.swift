@@ -1203,7 +1203,7 @@ final class ChatUltraQATests: XCTestCase {
 
     private func backToHome() {
         back()
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 10), "back on Home")
+        XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 10), "back on Home")
         Thread.sleep(forTimeInterval: 0.8)
     }
 
@@ -1211,7 +1211,7 @@ final class ChatUltraQATests: XCTestCase {
         prepare()
         defer { finish() }
         launchHome(clip: "c7-home")
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1)
         for (title, label) in [("Scroll indicator", "short"), ("Release notes", "long")] {
             for pass in ["cold", "warm"] {
@@ -1259,7 +1259,7 @@ final class ChatUltraQATests: XCTestCase {
         // grouped by project (`ChatServices.checkout`); the seeded worktree
         // chat-nav has four. Its row on Home opens its newest chat.
         launchHome(clip: "c7-tabs", grouping: "project")
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 20))
         let worktree = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "chat-nav", "Scroll indicator")).firstMatch
         for _ in 0..<5 where !(worktree.exists && worktree.isHittable) {
             drag(CGPoint(x: size.width / 2, y: size.height * 0.7), CGPoint(x: size.width / 2, y: size.height * 0.35), velocity: 800, hold: 0.2)
@@ -1301,12 +1301,13 @@ final class ChatUltraQATests: XCTestCase {
     /// The legacy home's filter item has a label and no identifier yet.
     private static let homeFilterLabel = "Filter"
 
-    /// Home's own bar (`HeaderBar`), as its owner states it: one bar, the
-    /// account switcher alone on the left, and filter, compose and
-    /// settings on the right, settings outermost (`HeaderBar.Trailing`,
-    /// emitted reversed). Home is the root, so nothing sits left of the
-    /// switcher: no back button. Home floated a header of its own with no
-    /// bar until 2621dfe58, which is what this clip used to require.
+    /// Home's own bar (`HeaderBar`), as its owner states it on a phone:
+    /// one bar, ☰ alone at the left (the drawer's, which holds Settings),
+    /// the account switcher as the title, and the filter at the right.
+    /// Compose is the floating toolbar's, not the bar's. Home is the root,
+    /// so nothing sits left of ☰: no back button. Home floated a header of
+    /// its own with no bar until 2621dfe58, and had the switcher at the
+    /// left and a settings gear at the right until d0ca0184b.
     ///
     /// A phone's contract only. A window at least 768 points wide is a
     /// tablet layout, whose blank root beside the sidebar is changing in
@@ -1320,20 +1321,23 @@ final class ChatUltraQATests: XCTestCase {
         require("Home has its one bar \(when)", bars.count == 1, "\(bars.count) bars")
         guard bars.count == 1, let bar = bars.first else { return }
         let items = [
+            ("drawer-menu", bar.buttons["drawer-menu"]),
             ("account-switcher", bar.buttons["account-switcher"]),
             ("filter", bar.buttons[Self.homeFilterLabel]),
-            ("compose", bar.buttons["compose"]),
-            ("settings", bar.buttons["settings"]),
         ]
-        let missing = items.filter { !$0.1.exists }.map(\.0)
-        require("Home's bar has the switcher, filter, compose and settings \(when)", missing.isEmpty, "missing \(missing)")
+        let missing = items.filter { !$0.1.exists }.map(\.0) + (app.buttons["compose"].exists ? [] : ["compose"])
+        require("Home has ☰, the switcher, filter and compose \(when)", missing.isEmpty, "missing \(missing)")
+        require("Home's bar has no settings gear \(when)", !bar.buttons["settings"].exists, "")
         guard missing.isEmpty else { return }
         let xs = items.map { $0.1.frame.midX }
-        require("Home's bar reads switcher, filter, compose, settings from the left \(when)",
+        require("Home's bar reads ☰, switcher, filter from the left \(when)",
                 zip(xs, xs.dropFirst()).allSatisfy { $0 < $1 }, "\(zip(items.map(\.0), xs).map { "\($0) \(Int($1))" })")
-        let switcher = items[0].1.frame
-        let lefter = bar.buttons.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 && $0.frame.maxX <= switcher.minX + 0.5 }
-        require("nothing left of the switcher on Home's bar \(when)", lefter.isEmpty,
+        let switcher = items[1].1.frame
+        require("the switcher is the bar's title, centred \(when)", abs(switcher.midX - bar.frame.midX) < 2,
+                "switcher \(Int(switcher.midX)) bar \(Int(bar.frame.midX))")
+        let menu = items[0].1.frame
+        let lefter = bar.buttons.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 && $0.frame.maxX <= menu.minX + 0.5 }
+        require("nothing left of ☰ on Home's bar \(when)", lefter.isEmpty,
                 "\(lefter.map { "\($0.identifier.isEmpty ? $0.label : $0.identifier) \($0.frame)" })")
     }
 
@@ -1353,7 +1357,7 @@ final class ChatUltraQATests: XCTestCase {
         defer { XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .portrait
         launchHome(clip: "n1-bar")
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1)
         requireHomeBar("at launch")
         screenshot("01-home")
@@ -1373,7 +1377,7 @@ final class ChatUltraQATests: XCTestCase {
         step("attempted back swipe let go early", quiet: 2) {
             drag(CGPoint(x: 2, y: size.height * 0.5), CGPoint(x: size.width * 0.3, y: size.height * 0.5), velocity: 300, hold: 0.4)
         }
-        let stayed = !app.buttons["Settings"].exists
+        let stayed = !app.buttons["account-switcher"].exists
         require("still on the chat after an attempted cancelled back swipe", stayed, "Home \(stayed ? "not shown" : "shown")")
         require("the chat has its bar after an attempted cancelled back swipe", shownBars().count == 1, "\(shownBars().map { $0.frame })")
         assertReady("after the attempted cancelled swipe")
@@ -1383,13 +1387,17 @@ final class ChatUltraQATests: XCTestCase {
         requireHomeBar("back from the chat")
         screenshot("04-home-again")
 
-        app.buttons["Settings"].tap()
+        app.buttons["drawer-menu"].firstMatch.tap()
+        app.descendants(matching: .any)["row:space:Settings"].tap()
         XCTAssertTrue(app.otherElements["settings"].waitForExistence(timeout: 10))
         let settings = app.navigationBars.firstMatch
         require("Settings has the ordinary bar", settings.waitForExistence(timeout: 10) && settings.frame.height > 20, "\(settings.frame)")
         screenshot("05-settings")
-        settings.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 10))
+        // Settings from the drawer is the stack's root, ☰ where back would
+        // be: home is the drawer's Home.
+        settings.buttons["drawer-menu"].tap()
+        app.descendants(matching: .any)["row:space:Home"].tap()
+        XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 0.8)
         requireHomeBar("back from Settings")
 
@@ -1590,7 +1598,7 @@ final class ChatUltraQATests: XCTestCase {
         attach("r1-real phase", "\(first["phase"] ?? "") sessions \(first["sessions"] ?? "")")
         XCTAssertTrue(ready && (first["phase"] as? String) == "ready", "the TEST account signed in and synced")
         guard (first["phase"] as? String) == "ready" else { return }
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 20), "Home is up")
+        XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 20), "Home is up")
         Thread.sleep(forTimeInterval: 3)
         // The TEST account keeps synthetic and empty chats as well: open
         // the chats on Home in turn, up to five, until one draws its
@@ -1688,7 +1696,7 @@ final class ChatUltraQATests: XCTestCase {
             XCTFail("no title capsule to open Details")
         }
         back()
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 10), "back on Home")
+        XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 10), "back on Home")
         attach("r1-real refused requests", "\(real()["blocked"] ?? [:])")
         attach("r1-real openings", "\(state()["opens"] ?? [])")
         attach("r1-real first visual responses", "\(state()["firstVisuals"] ?? [])")

@@ -9,10 +9,10 @@ import CoreGraphics
 ///
 ///     |16| avatar lane 28 |12| name ………………… |8| trailing |16|
 ///
-/// The trailing column is a row of items 8 apart, flush right. A tree line
-/// twice the hairline wide runs down the avatar lane from a project's
-/// avatar through its worktrees; each worktree branches off it with an
-/// elbow from the lane's centre to its edge.
+/// The trailing column is a row of items 8 apart, flush right. The rows are
+/// flat: what tells a project's checkouts apart is the avatar lane alone,
+/// the project's avatar, a worktree's branch glyph, or nothing for a
+/// checkout's further chats.
 public enum ProjectListMetrics {
     public static let paddingX: CGFloat = 16
     public static let avatarSize: CGFloat = 28
@@ -37,14 +37,14 @@ public enum ProjectListMetrics {
     public static let dotSize: CGFloat = 7
     /// A bot's or an archived chat's corner dot.
     public static let chatDotSize: CGFloat = 10
-    public static let toggleIconGap: CGFloat = 5
+    /// A worktree's branch glyph in the avatar lane.
+    public static let branchIconSize: CGFloat = 18
+    /// The toggle's chevron in the avatar lane.
+    public static let chevronSize: CGFloat = 13
     public static let changesGap: CGFloat = 4
 
     /// Where every row's name starts.
     public static var nameX: CGFloat { paddingX + avatarSize + avatarGap }
-
-    /// `TREE_LINE_WIDTH`: twice the hairline.
-    public static func treeLineWidth(hairline: CGFloat) -> CGFloat { hairline * 2 }
 }
 
 /// Lays out the trailing items of a row, right to left from `right`, each
@@ -63,33 +63,27 @@ func trailingFrames(_ sizes: [CGSize], right: CGFloat, midY: CGFloat, gap: CGFlo
 }
 
 /// A project's row: avatar, name, then an activity dot, its line changes
-/// and the `+`. The tree stem drops from under the avatar to the row's
-/// foot.
+/// and the `+`.
 public struct ProjectCardLayout: Equatable, Sendable {
     public struct Input {
         public var width: CGFloat
-        public var hairline: CGFloat
         public var name: Measurable
         /// The blocked or unread dot.
         public var showsDot: Bool
         public var changes: Measurable?
         public var showsAdd: Bool
-        public var showsTree: Bool
 
-        public init(width: CGFloat, hairline: CGFloat, name: Measurable, showsDot: Bool, changes: Measurable?, showsAdd: Bool, showsTree: Bool) {
+        public init(width: CGFloat, name: Measurable, showsDot: Bool, changes: Measurable?, showsAdd: Bool) {
             self.width = width
-            self.hairline = hairline
             self.name = name
             self.showsDot = showsDot
             self.changes = changes
             self.showsAdd = showsAdd
-            self.showsTree = showsTree
         }
     }
 
     public var size: CGSize
     public var avatar: CGRect
-    public var stem: CGRect?
     public var name: CGRect
     public var dot: CGRect?
     public var changes: CGRect?
@@ -113,11 +107,6 @@ public struct ProjectCardLayout: Equatable, Sendable {
         let midY = height / 2
         size = CGSize(width: width, height: height)
         avatar = CGRect(x: M.paddingX, y: midY - M.avatarSize / 2, width: M.avatarSize, height: M.avatarSize)
-        let line = M.treeLineWidth(hairline: input.hairline)
-        let stemTop = (height + M.avatarSize) / 2
-        stem = input.showsTree
-            ? CGRect(x: M.paddingX + (M.avatarSize - line) / 2, y: stemTop, width: line, height: height - stemTop)
-            : nil
         var frames = trailingFrames(sizes, right: width - M.paddingX, midY: midY, gap: M.trailingGap).frames[...]
         dot = input.showsDot ? frames.popFirst() : nil
         changes = changesSize != nil ? frames.popFirst() : nil
@@ -126,35 +115,31 @@ public struct ProjectCardLayout: Equatable, Sendable {
     }
 }
 
-/// A worktree hanging off its project's tree line, or the toggle row that
-/// ends the line. The last one stops the trunk at its elbow.
+/// A row under a project's: a worktree (its branch glyph in the avatar
+/// lane), a checkout's further chat (an empty lane), or the toggle that
+/// ends a project's worktrees (its chevron in the lane). Every label starts
+/// where the project's name does.
 public struct WorktreeRowLayout: Equatable, Sendable {
     public struct Input {
         public var width: CGFloat
-        public var hairline: CGFloat
         /// The name, or the toggle's label.
         public var label: Measurable
-        /// The toggle's chevron box, ahead of its label.
-        public var chevron: CGSize?
+        /// The glyph's box, centred in the avatar lane.
+        public var icon: CGSize?
         public var showsDot: Bool
         public var changes: Measurable?
-        public var last: Bool
 
-        public init(width: CGFloat, hairline: CGFloat, label: Measurable, chevron: CGSize? = nil, showsDot: Bool, changes: Measurable?, last: Bool) {
+        public init(width: CGFloat, label: Measurable, icon: CGSize? = nil, showsDot: Bool, changes: Measurable?) {
             self.width = width
-            self.hairline = hairline
             self.label = label
-            self.chevron = chevron
+            self.icon = icon
             self.showsDot = showsDot
             self.changes = changes
-            self.last = last
         }
     }
 
     public var size: CGSize
-    public var trunk: CGRect
-    public var elbow: CGRect
-    public var chevron: CGRect?
+    public var icon: CGRect?
     public var label: CGRect
     public var dot: CGRect?
     public var changes: CGRect?
@@ -168,26 +153,17 @@ public struct WorktreeRowLayout: Equatable, Sendable {
         if let changesSize { sizes.append(changesSize) }
         // An empty trailing column still takes its margin.
         let laneRight = trailingFrames(sizes, right: width - M.paddingX, midY: 0, gap: M.trailingGap).minX - M.trailingMarginLeft
-        let labelX = M.nameX + (input.chevron.map { $0.width + M.toggleIconGap } ?? 0)
-        let lane = max(0, laneRight - labelX)
+        let lane = max(0, laneRight - M.nameX)
         let text = input.label.size(fitting: lane)
 
         let height = M.rowHeight(M.worktreeRowHeight, text: max(text.height, changesSize?.height ?? 0))
         let midY = height / 2
         size = CGSize(width: width, height: height)
-        let line = M.treeLineWidth(hairline: input.hairline)
-        trunk = CGRect(x: M.paddingX + (M.avatarSize - line) / 2, y: 0, width: line, height: input.last ? height / 2 : height)
-        elbow = CGRect(x: M.paddingX + M.avatarSize / 2, y: midY - line / 2, width: M.avatarSize / 2, height: line)
         var frames = trailingFrames(sizes, right: width - M.paddingX, midY: midY, gap: M.trailingGap).frames[...]
         dot = input.showsDot ? frames.popFirst() : nil
         changes = changesSize != nil ? frames.popFirst() : nil
-        chevron = input.chevron.map { CGRect(x: M.nameX, y: midY - $0.height / 2, width: $0.width, height: $0.height) }
-        label = CGRect(
-            x: labelX,
-            y: midY - text.height / 2,
-            width: input.chevron == nil ? lane : min(text.width, lane),
-            height: text.height
-        )
+        icon = input.icon.map { CGRect(x: M.paddingX + (M.avatarSize - $0.width) / 2, y: midY - $0.height / 2, width: $0.width, height: $0.height) }
+        label = CGRect(x: M.nameX, y: midY - text.height / 2, width: lane, height: text.height)
     }
 }
 

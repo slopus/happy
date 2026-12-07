@@ -7,6 +7,7 @@
 <resources>
     <string name="messaging_channels">Channels</string>
     <string name="messaging_direct_messages">Direct messages</string>
+    <string name="messaging_direct_message">Direct message</string>
     <string name="messaging_add_channels">Add channels</string>
     <string name="messaging_new_dm">New message</string>
     <string name="messaging_create_channel">Create channel</string>
@@ -23,7 +24,7 @@
     <string name="messaging_private_channel">Private channel</string>
     <string name="messaging_message_placeholder">Message #%1$s</string>
     <string name="messaging_message_dm_placeholder">Message %1$s</string>
-    <string name="messaging_new_messages">New messages</string>
+    <string name="messaging_new_messages">Unread messages</string>
     <string name="messaging_edited">(edited)</string>
     <string name="messaging_deleted">This message was deleted.</string>
     <string name="messaging_you">You</string>

@@ -65,7 +65,8 @@ class ProjectHomeRowsTest {
             is ProjectHomeRow.Bot -> "bot:${item.session.id}"
             is ProjectHomeRow.Task -> "task:${item.session.id}"
             is ProjectHomeRow.ProjectCard -> "project:${item.project.name}(${item.project.worktreeCount})"
-            is ProjectHomeRow.Worktree -> "worktree:${item.worktree.workspaceName}${if (item.last) ":last" else ""}"
+            is ProjectHomeRow.Worktree -> "worktree:${item.worktree.workspaceName}"
+            is ProjectHomeRow.Chat -> "chat:${item.session.id}"
             is ProjectHomeRow.Toggle -> if (item.toggle.expanded) "toggle:less" else "toggle:+${item.toggle.hiddenCount}"
             is ProjectHomeRow.ArchiveToggle -> if (item.hidden) "archive:show" else "archive:hide"
             is ProjectHomeRow.ArchiveHeader -> "archiveHeader:${item.title}"
@@ -83,9 +84,9 @@ class ProjectHomeRowsTest {
 
     private val ownOnly = listOf(ws("", null, row("a")))
 
-    @Test fun projectIsItsOwnCardWithOnlyWorktreesUnderIt() {
-        val rows = build(listOf(project("happy", ProjectSource.Rig, listOf(ws("", null, row("a"), row("b")), ws("gdansk", "Gdansk", row("c"))))))
-        assertEquals(listOf("machine:Studio", "section:Projects", "project:happy(1)", "worktree:Gdansk:last"), shape(rows))
+    @Test fun everyChatIsAFlatRowUnderItsCheckout() {
+        val rows = build(listOf(project("happy", ProjectSource.Rig, listOf(ws("", null, row("a"), row("b")), ws("gdansk", "Gdansk", row("c"), row("d"))))))
+        assertEquals(listOf("machine:Studio", "section:Projects", "project:happy(1)", "chat:b", "worktree:Gdansk", "chat:d"), shape(rows))
     }
 
     @Test fun projectWithNoWorktreesHasASingleCard() {
@@ -94,17 +95,18 @@ class ProjectHomeRowsTest {
         assertEquals(0, card(rows[2]).worktreeCount)
     }
 
-    @Test fun cardOpensOwnCheckoutWithTabsOldestFirst() {
+    @Test fun cardOpensOwnCheckoutsFirstChatAndTheRestFollowOldestFirst() {
         // The store hands a checkout's chats over most recent first.
         val rows = build(listOf(project("happy", ProjectSource.Rig, listOf(ws("", null, row("late", createdAt = 20), row("early", createdAt = 10))))))
-        assertEquals("late", card(rows[2]).session?.id)
-        assertEquals(listOf("early", "late"), card(rows[2]).tabs.map { it.id })
+        assertEquals("early", card(rows[2]).session.id)
+        assertEquals("late", card(rows[2]).newest.id)
+        assertEquals(listOf("project:happy(0)", "chat:late"), shape(rows).drop(2))
     }
 
-    @Test fun treeLineClosesOnTheLastWorktreeOnly() {
+    @Test fun worktreesFollowTheirProject() {
         val rows = build(listOf(project("happy", ProjectSource.Rig, listOf(ws("", null, row("a")), ws("v", "Vilnius", row("b")), ws("i", "Istanbul", row("c"))))))
         assertEquals(
-            listOf("machine:Studio", "section:Projects", "project:happy(2)", "worktree:Vilnius", "worktree:Istanbul:last"),
+            listOf("machine:Studio", "section:Projects", "project:happy(2)", "worktree:Vilnius", "worktree:Istanbul"),
             shape(rows),
         )
     }
@@ -138,7 +140,7 @@ class ProjectHomeRowsTest {
     @Test fun projectAtThePreviewCountHasNoToggle() {
         // Three shown and none held back: a control that would do nothing in
         // either direction is not drawn.
-        val expected = listOf("machine:Studio", "section:Projects", "project:happy(3)", "worktree:w1", "worktree:w2", "worktree:w3:last")
+        val expected = listOf("machine:Studio", "section:Projects", "project:happy(3)", "worktree:w1", "worktree:w2", "worktree:w3")
         assertEquals(expected, shape(build(listOf(project("happy", ProjectSource.Rig, worktrees(3))))))
         assertEquals(expected, shape(build(listOf(project("happy", ProjectSource.Rig, worktrees(3))), setOf("rig:happy"))))
     }
@@ -162,17 +164,9 @@ class ProjectHomeRowsTest {
         }
     }
 
-    @Test fun treeLineRunsThroughTheToggle() {
-        val rows = build(listOf(project("happy", ProjectSource.Rig, worktrees(4))))
-        assertFalse((rows[5] as ProjectHomeRow.Worktree).last)
-        assertTrue(rows[6] is ProjectHomeRow.Toggle)
-    }
-
-    @Test fun projectWithOnlyWorktreesHasNoChatOnTheCard() {
+    @Test fun projectWithOnlyWorktreesHasNoRowOfItsOwn() {
         val rows = build(listOf(project("happy", ProjectSource.Rig, listOf(ws("w", "Vilnius", row("a"))))))
-        assertEquals(listOf("machine:Studio", "section:Projects", "project:happy(1)", "worktree:Vilnius:last"), shape(rows))
-        assertNull(card(rows[2]).session)
-        assertEquals("a", card(rows[2]).avatarSession?.id)
+        assertEquals(listOf("machine:Studio", "section:Projects", "worktree:Vilnius"), shape(rows))
     }
 
     @Test fun cardIsLiveOnlyWhileAChatRunsOnAReachableMachine() {
@@ -189,7 +183,7 @@ class ProjectHomeRowsTest {
             project("happy", ProjectSource.Rig, listOf(ws("", null), ws("w", "w", row("a")))),
             project("empty", ProjectSource.Rig, listOf(ws("", null))),
         ))
-        assertEquals(listOf("machine:Studio", "section:Projects", "project:happy(1)", "worktree:w:last"), shape(rows))
+        assertEquals(listOf("machine:Studio", "section:Projects", "worktree:w"), shape(rows))
     }
 
     @Test fun cliProjectsGetTheSameCards() {

@@ -2,6 +2,7 @@
 <resources>
     <string name="messaging_channels">Каналы</string>
     <string name="messaging_direct_messages">Личные сообщения</string>
+    <string name="messaging_direct_message">Личное сообщение</string>
     <string name="messaging_add_channels">Добавить каналы</string>
     <string name="messaging_new_dm">Новое сообщение</string>
     <string name="messaging_create_channel">Создать канал</string>
@@ -18,7 +19,7 @@
     <string name="messaging_private_channel">Закрытый канал</string>
     <string name="messaging_message_placeholder">Сообщение в #%1$s</string>
     <string name="messaging_message_dm_placeholder">Сообщение для %1$s</string>
-    <string name="messaging_new_messages">Новые сообщения</string>
+    <string name="messaging_new_messages">Непрочитанные сообщения</string>
     <string name="messaging_edited">(изменено)</string>
     <string name="messaging_deleted">Сообщение удалено.</string>
     <string name="messaging_you">Вы</string>

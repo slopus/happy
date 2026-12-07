@@ -5,6 +5,8 @@ import { configuration } from '@/configuration';
 import { handleDesktopAuth } from './desktopAuth';
 import { createInterface } from 'node:readline';
 import { stopDaemon, checkIfDaemonRunningAndCleanupStaleState } from '@/daemon/controlClient';
+import { ensureDaemonRunning } from '@/daemon/ensureDaemonRunning';
+import { logger } from '@/ui/logger';
 import os from 'node:os';
 
 export async function handleAuthCommand(args: string[]): Promise<void> {
@@ -90,6 +92,7 @@ async function handleAuthLogin(args: string[]): Promise<void> {
       console.log(chalk.gray(`  Machine ID: ${settings.machineId}`));
       console.log(chalk.gray(`  Host: ${os.hostname()}`));
       console.log(chalk.gray(`  Use 'happy auth login --force' to re-authenticate`));
+      await startDaemonAfterLogin();
       return;
     } else if (existingCreds && !settings?.machineId) {
       console.log(chalk.yellow('⚠️  Credentials exist but machine ID is missing'));
@@ -107,6 +110,27 @@ async function handleAuthLogin(args: string[]): Promise<void> {
   } catch (error) {
     console.error(chalk.red('Authentication failed:'), error instanceof Error ? error.message : 'Unknown error');
     process.exit(1);
+  }
+  await startDaemonAfterLogin();
+}
+
+// The server learns about this machine only from the daemon (or a session),
+// so without it the app sees no computer and cannot start a chat here.
+// Login itself has already succeeded here: a daemon that cannot be started or
+// checked (unreadable daemon state, a spawn failure) is a warning, never a
+// failed `happy auth login`.
+async function startDaemonAfterLogin(): Promise<void> {
+  let running = false;
+  try {
+    await ensureDaemonRunning();
+    running = await checkIfDaemonRunningAndCleanupStaleState();
+  } catch (error) {
+    logger.debug('[AUTH] Could not start the daemon after login', error);
+  }
+  if (running) {
+    console.log(chalk.green('✓ Daemon running; this machine appears in the app once it connects to the server'));
+  } else {
+    console.log(chalk.yellow('⚠️  Daemon did not start. Run "happy daemon start" to start sessions from the app'));
   }
 }
 

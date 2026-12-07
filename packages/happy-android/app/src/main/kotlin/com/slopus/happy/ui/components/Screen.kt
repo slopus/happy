@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -142,9 +143,11 @@ fun HappyTextField(
     prefix: String? = null,
     /** Inside the box at its end, after what is typed: a mark of what the field holds (a handle reserved). */
     trailing: (@Composable () -> Unit)? = null,
+    /** What is typed and [prefix] in another ink than the input's (a reserved handle, faded). */
+    textColor: Color = Color.Unspecified,
 ) {
     val colors = HappyTheme.colors
-    val style = textStyle.copy(color = colors.input.text)
+    val style = textStyle.copy(color = textColor.takeOrElse { colors.input.text })
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -166,7 +169,7 @@ fun HappyTextField(
                 modifier = Modifier.fillMaxWidth().padding(contentPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (prefix != null) Text(text = prefix, style = style.copy(color = if (value.isEmpty()) colors.input.placeholder else colors.input.text), maxLines = 1)
+                if (prefix != null) Text(text = prefix, style = style.copy(color = if (value.isEmpty()) colors.input.placeholder else style.color), maxLines = 1)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     // A one-line field's placeholder stays on its line at any text size, cut short rather than wrapped.
                     if (value.isEmpty()) Text(text = placeholder, style = style.copy(color = colors.input.placeholder), maxLines = if (singleLine) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)

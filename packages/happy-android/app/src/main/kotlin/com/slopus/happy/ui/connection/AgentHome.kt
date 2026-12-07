@@ -279,7 +279,7 @@ fun AgentHomeScreen(
     // settings and compose a bar at its foot, and the bar holds the account and its name alone.
     val sidebar = LocalSidebarHome.current
     // On a phone with the drawer (an agent connection's), Settings and home's places are the drawer's: home is its
-    // bots and tasks (projects are the drawer's Sessions), and its bar starts with the drawer's ☰, then the account menu.
+    // bots, tasks and projects, and its bar starts with the drawer's ☰, then the account menu.
     val drawer = sidebar == null && LocalMainPanel.current?.drawer == true
     val shownFeed = remember(feed, drawer) { if (drawer) feed.withoutPlaces() else feed }
     var searching by rememberSaveable { mutableStateOf(false) }

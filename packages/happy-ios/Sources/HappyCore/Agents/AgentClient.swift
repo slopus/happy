@@ -48,6 +48,8 @@ public final class AgentClient: Sendable {
     public let featureRefusals = FeatureRefusals()
     /// Gen UI `plugin` elements' submissions: one each, under the same IDs.
     public let pluginSubmissions = GenUIPluginSubmissions()
+    /// The agents whose delivered notifications go: the person wrote there.
+    public let pushClears = CloudPushClears()
 
     init(transport: any AgentTransport, token: String, signsIn: Bool = false) {
         self.transport = transport
@@ -808,7 +810,11 @@ extension AgentConnections {
     /// A client for a paired device, sharing nothing with its identity refresh.
     public func agentClient(for accountID: String, startup: StartupLink? = nil) -> AgentClient? {
         guard let credential = credential(for: accountID) else { return nil }
-        return AgentClient(transport: transport(credential, for: accountID, startup: startup), token: credential.deviceToken, signsIn: credential.signIn != nil)
+        let client = AgentClient(transport: transport(credential, for: accountID, startup: startup), token: credential.deviceToken, signsIn: credential.signIn != nil)
+        client.pushClears.listen { [weak self] agentId, notificationIds in
+            Task { @MainActor in self?.pushesCleared(on: accountID, agentId: agentId, notificationIds: notificationIds) }
+        }
+        return client
     }
 }
 

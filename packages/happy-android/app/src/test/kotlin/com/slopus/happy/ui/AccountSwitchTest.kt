@@ -151,12 +151,20 @@ class AccountSwitchTest {
         }
     }
 
+    /** A phone's Settings is its drawer's, behind home's ☰: the bar has no gear. */
+    private fun openSettingsFromTheDrawer() {
+        rule.waitUntilAtLeastOneExists(hasTestTag(com.slopus.happy.ui.tablet.MainPanelTags.DRAWER), 10_000)
+        assertFalse(shows(HomeTags.SETTINGS))
+        rule.node(com.slopus.happy.ui.tablet.MainPanelTags.DRAWER).performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag(com.slopus.happy.ui.connection.AgentDrawerTags.SETTINGS), 10_000)
+        rule.node(com.slopus.happy.ui.connection.AgentDrawerTags.SETTINGS).performClick()
+    }
+
     @Test
     fun switchingInSettingsStaysInSettingsOverTheNewHome() {
         val happy = happyId()
         rule.setContent { HappyApp(graph) }
-        rule.waitUntilAtLeastOneExists(hasTestTag(HomeTags.SETTINGS), 10_000)
-        rule.node(HomeTags.SETTINGS).performClick()
+        openSettingsFromTheDrawer()
         rule.waitUntilAtLeastOneExists(hasTestTag(SettingsPageTags.account(agent)), 10_000)
         rule.waitForIdle()
         // Scrolled a little, the accounts card still in reach.
@@ -203,8 +211,7 @@ class AccountSwitchTest {
         runBlocking { graph.open(firstId).join() }
 
         rule.setContent { HappyApp(graph) }
-        rule.waitUntilAtLeastOneExists(hasTestTag(HomeTags.SETTINGS), 10_000)
-        rule.node(HomeTags.SETTINGS).performClick()
+        openSettingsFromTheDrawer()
         rule.waitUntilAtLeastOneExists(hasTestTag(SettingsPageTags.account(secondId)), 10_000)
         rule.waitForIdle()
         rule.node(SettingsPageTags.HEADER).performTouchInput { swipeUp(startY = centerY, endY = centerY - 150f) }

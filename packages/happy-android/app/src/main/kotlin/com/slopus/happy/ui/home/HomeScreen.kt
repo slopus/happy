@@ -2,6 +2,8 @@ package com.slopus.happy.ui.home
 
 import com.slopus.happy.ui.migration.MigrationPath
 
+import com.slopus.happy.ui.tablet.DrawerButton
+import com.slopus.happy.ui.tablet.LocalMainPanel
 import com.slopus.happy.ui.tablet.LocalSidebarHome
 import com.slopus.happy.ui.tablet.MainPanelKey
 import com.slopus.happy.ui.tablet.SidebarFootBar
@@ -231,22 +233,33 @@ fun HomeScreen(
 
 /**
  * Home's top bar, the agent connection home's ([AgentTopBar]): the account
- * menu, the open account's name, then settings. While the socket is on its
- * way back, or catching up after a connect, its status stands in the
- * name's place ([BarTitle]); online says nothing.
+ * menu, the open account's name, then settings. With the phone's drawer
+ * its ☰ comes first, and settings is the drawer's, not the bar's. While
+ * the socket is on its way back, or catching up after a connect, its
+ * status stands in the name's place ([BarTitle]); online says nothing.
  */
 @Composable
 private fun HomeHeader(link: LinkState, accounts: AccountMenu, actions: HomeScreenActions, settings: Boolean = true) {
     val colors = HappyTheme.colors
     // Named as its kind until it has a name of its own (iOS 64edb6a34).
     val name = accounts.active?.name ?: stringResource(R.string.account_kind_cli)
+    val drawer = LocalMainPanel.current?.drawer == true
     AgentTopBar(
         tag = HomeTags.BAR,
         container = colors.surface,
-        navigationIcon = { AccountMenuButton(accounts, actions.onSwitchAccount) },
+        navigationIcon = {
+            if (drawer) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DrawerButton()
+                    AccountMenuButton(accounts, actions.onSwitchAccount)
+                }
+            } else {
+                AccountMenuButton(accounts, actions.onSwitchAccount)
+            }
+        },
         title = { BarTitle(name, link, HomeTags.TITLE, HomeTags.STATUS) },
         actions = {
-            if (settings) BarIconButton(Ionicon.SettingsOutline, stringResource(R.string.settings_title), actions.onSettings, Modifier.testTag(HomeTags.SETTINGS))
+            if (settings && !drawer) BarIconButton(Ionicon.SettingsOutline, stringResource(R.string.settings_title), actions.onSettings, Modifier.testTag(HomeTags.SETTINGS))
         },
         inset = HomeCardSpec.inset,
     )
@@ -338,13 +351,14 @@ private fun HomeCardItem(entry: HomeCardEntry, callbacks: HomeListCallbacks, sel
     }
 }
 
-/** Whether [sessionId]'s chat is what this row opens: a bot's, a task's, a project's checkout, or one of a worktree's tabs. */
+/** Whether [sessionId]'s chat is what this row opens: a bot's, a task's, a checkout's chat. */
 private fun ProjectHomeRow.shows(sessionId: String): Boolean = when (this) {
     is ProjectHomeRow.Bot -> session.id == sessionId
     is ProjectHomeRow.Task -> session.id == sessionId
     is ProjectHomeRow.Archived -> session.id == sessionId
-    is ProjectHomeRow.ProjectCard -> project.session?.id == sessionId
-    is ProjectHomeRow.Worktree -> worktree.tabs.any { it.id == sessionId } || worktree.session.id == sessionId
+    is ProjectHomeRow.ProjectCard -> project.session.id == sessionId
+    is ProjectHomeRow.Worktree -> main.id == sessionId
+    is ProjectHomeRow.Chat -> session.id == sessionId
     else -> false
 }
 

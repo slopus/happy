@@ -59,6 +59,22 @@ public enum NotificationRouting {
         return sessionId(fromData: data).map(NotificationTap.session) ?? .nothing
     }
 
+    /// The server's push a delivered notification is, when it is one this
+    /// app can read: what a clear compares (`CloudPushClear.removes`).
+    public static func cloudPush(fromData data: Any?) -> CloudPushNotification? {
+        normalized(data).flatMap(CloudPushNotification.init)
+    }
+
+    /// The clear `data` carries, when it is one this app can read.
+    public static func clear(fromData data: Any?) -> CloudPushClear? {
+        normalized(data).flatMap(CloudPushClear.init)
+    }
+
+    /// Whether `data` is a clear, readable or not: never shown.
+    public static func isClear(_ data: Any?) -> Bool {
+        normalized(data).map(CloudPushClear.owns) ?? false
+    }
+
     /// `normalizeNotificationData` plus the object check: only a dictionary
     /// (after `JSON.parse` for a string) can name a session.
     private static func normalized(_ data: Any?) -> [AnyHashable: Any]? {

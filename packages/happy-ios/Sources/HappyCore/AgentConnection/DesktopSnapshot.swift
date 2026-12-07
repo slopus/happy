@@ -81,9 +81,13 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         /// A task's: a draft, private to the person until its first message
         /// publishes it; nil from a server without drafts.
         public var draft: Bool?
+        /// A task's, on Happy Cloud: when its archive began, while
+        /// `status` is "archiving" and its agent cleans up after itself;
+        /// nil otherwise, or from a server without that cleanup.
+        public var archivingAt: Double?
 
         public init(id: String, name: String? = nil, status: String? = nil, systemKey: String? = nil, agent: AgentWire.Agent? = nil, avatar: AgentWire.Avatar? = nil,
-                    canArchive: Bool? = nil, ownerUserId: String? = nil, kind: String? = nil, editable: Bool? = nil, draft: Bool? = nil) {
+                    canArchive: Bool? = nil, ownerUserId: String? = nil, kind: String? = nil, editable: Bool? = nil, draft: Bool? = nil, archivingAt: Double? = nil) {
             self.id = id
             self.name = name
             self.status = status
@@ -95,9 +99,18 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             self.kind = kind
             self.editable = editable
             self.draft = draft
+            self.archivingAt = archivingAt
         }
 
-        enum CodingKeys: String, CodingKey { case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft }
+        /// Archived, or on Happy Cloud "archiving" (its agent cleaning up
+        /// before it is): either way off every list at once, and the
+        /// cleanup run never brings it back (API.md). An agent whose
+        /// archive began counts too, whichever event came first.
+        public var isArchived: Bool {
+            status == "archived" || status == "archiving" || archivingAt != nil || agent?.isArchived == true
+        }
+
+        enum CodingKeys: String, CodingKey { case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -113,6 +126,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             kind = (try? container.decodeIfPresent(String.self, forKey: .kind)) ?? nil
             editable = (try? container.decodeIfPresent(Bool.self, forKey: .editable)) ?? nil
             draft = (try? container.decodeIfPresent(Bool.self, forKey: .draft)) ?? nil
+            archivingAt = (try? container.decodeIfPresent(Double.self, forKey: .archivingAt)) ?? nil
         }
     }
     public struct Membership: Codable, Equatable, Sendable {

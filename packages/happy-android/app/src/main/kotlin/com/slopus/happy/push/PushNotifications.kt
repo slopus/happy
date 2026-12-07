@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.slopus.happy.MainActivity
@@ -130,7 +131,7 @@ fun presentPush(context: Context, push: RemotePush) {
     presentNotification(context, push, pushTapIntent(context, push.sessionId))
 }
 
-internal fun presentNotification(context: Context, push: RemotePush, intent: Intent) {
+internal fun presentNotification(context: Context, push: RemotePush, intent: Intent, extras: Bundle? = null) {
     val manager = NotificationManagerCompat.from(context)
     if (!manager.areNotificationsEnabled()) return
     NotificationChannels.create(context)
@@ -151,6 +152,7 @@ internal fun presentNotification(context: Context, push: RemotePush, intent: Int
         .setAutoCancel(true)
         .setSilent(isAppInForeground())
         .setContentIntent(tap)
+        .apply { extras?.let(::addExtras) }
         .build()
     try {
         manager.notify(push.tag, 0, notification)

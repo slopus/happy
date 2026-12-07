@@ -219,6 +219,10 @@ extension AgentWire {
         public let unread: AgentUnread?
         public let canSendMessages: Bool?
         public let archivedAt: Double?
+        /// When its archive began on Happy Cloud, while it cleans up after
+        /// itself before `archivedAt` is set; nil once archived, or from a
+        /// server without that cleanup (API.md).
+        public let archivingAt: Double?
         public let version: String?
         public let retrying: AgentRetrying?
         public let subagents: AgentSubagents?
@@ -228,7 +232,7 @@ extension AgentWire {
         public let lastActivityAt: Double?
         public let updatedAt: Double?
 
-        public init(id: String, workspaceId: String?, parentAgentId: String? = nil, title: String? = nil, status: String = "idle", wait: AgentWait? = nil, subtasks: [Agent]? = nil, pendingQuestionId: String? = nil, unread: AgentUnread? = nil, canSendMessages: Bool? = nil, archivedAt: Double? = nil, version: String? = nil, retrying: AgentRetrying? = nil, subagents: AgentSubagents? = nil, statusLine: AgentStatusLine? = nil, lastActivityAt: Double? = nil, updatedAt: Double? = nil, rootAgentId: String? = nil) {
+        public init(id: String, workspaceId: String?, parentAgentId: String? = nil, title: String? = nil, status: String = "idle", wait: AgentWait? = nil, subtasks: [Agent]? = nil, pendingQuestionId: String? = nil, unread: AgentUnread? = nil, canSendMessages: Bool? = nil, archivedAt: Double? = nil, version: String? = nil, retrying: AgentRetrying? = nil, subagents: AgentSubagents? = nil, statusLine: AgentStatusLine? = nil, lastActivityAt: Double? = nil, updatedAt: Double? = nil, rootAgentId: String? = nil, archivingAt: Double? = nil) {
             self.id = id
             self.workspaceId = workspaceId
             self.rootAgentId = rootAgentId
@@ -241,6 +245,7 @@ extension AgentWire {
             self.unread = unread
             self.canSendMessages = canSendMessages
             self.archivedAt = archivedAt
+            self.archivingAt = archivingAt
             self.version = version
             self.retrying = retrying
             self.subagents = subagents
@@ -253,7 +258,7 @@ extension AgentWire {
             lhs.id == rhs.id && lhs.workspaceId == rhs.workspaceId && lhs.title == rhs.title && lhs.status == rhs.status
                 && lhs.wait == rhs.wait && lhs.subtasks == rhs.subtasks && lhs.pendingQuestionId == rhs.pendingQuestionId
                 && lhs.unread == rhs.unread && lhs.canSendMessages == rhs.canSendMessages && lhs.archivedAt == rhs.archivedAt
-                && lhs.parentAgentId == rhs.parentAgentId && lhs.version == rhs.version
+                && lhs.archivingAt == rhs.archivingAt && lhs.parentAgentId == rhs.parentAgentId && lhs.version == rhs.version
                 && lhs.retrying == rhs.retrying && lhs.subagents == rhs.subagents && lhs.statusLine == rhs.statusLine
                 && lhs.lastActivityAt == rhs.lastActivityAt && lhs.updatedAt == rhs.updatedAt && lhs.rootAgentId == rhs.rootAgentId
         }
@@ -268,6 +273,11 @@ extension AgentWire {
         }
 
         public var isWorking: Bool { status != "idle" }
+
+        /// Archived, or on Happy Cloud cleaning up before it is: either
+        /// way it is off every list and the subtask tree, and its cleanup
+        /// run never brings it back.
+        public var isArchived: Bool { archivedAt != nil || archivingAt != nil }
     }
 
     public struct Avatar: Equatable, Sendable, Codable {
@@ -583,6 +593,9 @@ extension AgentWire {
         case toolCall(id: String, name: String, status: String, presentation: Presentation?, arguments: JSONValue? = nil, output: String? = nil, result: JSONValue? = nil, review: ToolReview? = nil)
         /// One context compaction, inside a service message.
         case compaction(Compaction)
+        /// A run's model, provider, effort, speed or permissions changing,
+        /// inside a service message.
+        case configuration(Configuration)
         case unknown(String)
 
         enum CodingKeys: String, CodingKey { case type, text, mimeType, data, id, name, status, presentation, arguments, result, elevated, review }
@@ -626,6 +639,7 @@ extension AgentWire {
                     review: review ?? nil
                 )
             case "compaction": self = .compaction(try Compaction(from: decoder))
+            case "configuration": self = (try? Configuration(from: decoder)).map(Block.configuration) ?? .unknown(type)
             default: self = .unknown(type)
             }
         }
@@ -656,6 +670,9 @@ extension AgentWire {
             case .compaction(let compaction):
                 try container.encode("compaction", forKey: .type)
                 try compaction.encode(to: encoder)
+            case .configuration(let configuration):
+                try container.encode("configuration", forKey: .type)
+                try configuration.encode(to: encoder)
             case .unknown(let type): try container.encode(type, forKey: .type)
             }
         }
@@ -673,6 +690,39 @@ extension AgentWire {
         public init(status: String, trigger: String? = nil, tokensBefore: Double? = nil, tokensAfter: Double? = nil, failureReason: String? = nil) {
             self.status = status; self.trigger = trigger; self.tokensBefore = tokensBefore; self.tokensAfter = tokensAfter; self.failureReason = failureReason
         }
+    }
+
+    /// A `configuration` block: the run's setup before and after a change.
+    /// `before` is nil on the first, the baseline, which shows nothing.
+    /// `beforeMessageId` is not read: the change shows where it was written.
+    public struct Configuration: Equatable, Sendable, Codable {
+        public struct Setup: Equatable, Sendable, Codable {
+            public struct Account: Equatable, Sendable, Codable {
+                public var id: String
+                public var label: String?
+
+                public init(id: String, label: String? = nil) { self.id = id; self.label = label }
+            }
+
+            public var providerId: String
+            /// The service the provider is an account of; the cluster omits it.
+            public var providerType: String?
+            public var account: Account?
+            public var modelId: String
+            public var effort: String?
+            public var serviceTier: String?
+            public var permissionMode: String?
+
+            public init(providerId: String, providerType: String? = nil, account: Account? = nil, modelId: String, effort: String? = nil, serviceTier: String? = nil, permissionMode: String? = nil) {
+                self.providerId = providerId; self.providerType = providerType; self.account = account; self.modelId = modelId
+                self.effort = effort; self.serviceTier = serviceTier; self.permissionMode = permissionMode
+            }
+        }
+
+        public var before: Setup?
+        public var after: Setup?
+
+        public init(before: Setup?, after: Setup?) { self.before = before; self.after = after }
     }
 
     /// What the automatic reviewer decided about a call (`review`), with

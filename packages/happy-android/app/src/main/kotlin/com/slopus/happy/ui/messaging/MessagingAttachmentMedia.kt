@@ -1,56 +1,60 @@
 package com.slopus.happy.ui.messaging
 
-import android.content.Context
-import android.content.Intent
-import android.media.MediaDataSource
 import android.text.format.Formatter
 import android.util.LruCache
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
-import androidx.core.content.FileProvider
 import com.slopus.happy.R
-import com.slopus.happy.artifacts.RangedSource
-import com.slopus.happy.conversation.MediaFiles
-import com.slopus.happy.conversation.ViewerItem
+import com.slopus.happy.connection.TransportResponse
+import com.slopus.happy.conversation.MediaItem
+import com.slopus.happy.conversation.MediaRef
 import com.slopus.happy.messaging.MessagingFile
 import com.slopus.happy.messaging.MessagingFileKind
 import com.slopus.happy.messaging.MessagingFileVariant
 import com.slopus.happy.messaging.MessagingFiles
-import com.slopus.happy.ui.conversation.ViewerSource
+import com.slopus.happy.ui.conversation.VideoPoster
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import java.io.File
 
-@Immutable
-internal data class MessagingMediaItem(val key: String, val file: MessagingFile) {
-    fun viewerItem() = ViewerItem(key, file.name, file.kind == MessagingFileKind.Video, file.width?.toFloat(), file.height?.toFloat(), file.thumbhash ?: file.poster?.thumbhash)
-}
-
-/** Keeps file requests authenticated without exposing bearer tokens to an image loader, player or share receiver. */
+/**
+ * A channel's files as the agent chat's media: where Happy Messaging's
+ * attachments become [MediaRef]s, and their bytes are read for the agent
+ * chat's own tiles, viewer, player and file cards
+ * ([com.slopus.happy.ui.conversation.ConversationMediaStore]). Nothing here
+ * draws or opens anything. Requests stay on the authenticated file lane,
+ * so no image loader, player or share receiver ever sees a bearer token.
+ */
 @Stable
-internal class MessagingMediaAccess(private val client: MessagingFiles, private val channel: String, private val connection: String) {
+internal class MessagingMediaAccess(
+    private val channel: String,
+    private val connection: String,
+    /** The channel's file lane: a file by its digest, whole, one of its variants, or a range of it. */
+    private val read: suspend (digest: String, variant: MessagingFileVariant?, range: LongRange?) -> TransportResponse,
+) {
+    constructor(client: MessagingFiles, channel: String, connection: String) :
+        this(channel, connection, { digest, variant, range -> client.download(channel, digest, variant, range) })
+
     private val thumbnails = object : LruCache<String, ByteArray>(12 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ByteArray): Int = value.size
     }
 
     val namespace get() = "$connection/$channel"
 
-    suspend fun poster(file: MessagingFile): com.slopus.happy.ui.conversation.VideoPoster = withContext(Dispatchers.IO) {
+    /** [file] of message [message], the [index]th it carries, as the agent chat's media. */
+    fun ref(message: String, index: Int, file: MessagingFile, namespace: String = this.namespace): MediaRef = Companion.ref(namespace, message, index, file)
+
+    /** A recording's tile: the poster the server made, its size and length as it stated them. */
+    suspend fun poster(file: MessagingFile): VideoPoster = withContext(Dispatchers.IO) {
         val frame = onMediaFailure<android.graphics.Bitmap?>(null) {
             thumbnail(file)?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
         }
-        com.slopus.happy.ui.conversation.VideoPoster(frame, file.width?.toFloat(), file.height?.toFloat(), file.durationMs?.div(1000.0))
+        VideoPoster(frame, file.width?.toFloat(), file.height?.toFloat(), file.durationMs?.div(1000.0))
     }
 
+    /** A tile's picture: the server's preview of a photo (the photo itself where it made none), a recording's poster. */
     suspend fun thumbnail(file: MessagingFile): ByteArray? {
         val variant = when {
             file.kind == MessagingFileKind.Video && file.poster != null -> MessagingFileVariant.Poster
@@ -59,47 +63,28 @@ internal class MessagingMediaAccess(private val client: MessagingFiles, private 
             else -> return null
         }
         val key = "${file.digest}:${variant?.wire.orEmpty()}"
-        return thumbnails.get(key) ?: client.download(channel, file.digest, variant).body.also { thumbnails.put(key, it) }
+        return thumbnails.get(key) ?: read(file.digest, variant, null).body.also { thumbnails.put(key, it) }
     }
 
-    fun viewer(items: List<MessagingMediaItem>) = object : ViewerSource {
-        override suspend fun bytes(key: String): ByteArray? = items.firstOrNull { it.key == key }?.file?.let {
-            onMediaFailure(null) { client.download(channel, it.digest).body }
-        }
+    /** The file itself, whole: what the viewer shows and a file card opens. */
+    suspend fun whole(file: MessagingFile): ByteArray = read(file.digest, null, null).body
 
-        override fun video(key: String): MediaDataSource? = items.firstOrNull { it.key == key }?.file?.let { file ->
-            RangedSource(file.size) { start, end -> runBlocking(Dispatchers.IO) { client.download(channel, file.digest, range = start..end) } }
-        }
+    /** A range of the file: what the player and a share read. */
+    suspend fun range(file: MessagingFile, range: LongRange): TransportResponse = read(file.digest, null, range)
 
-        override val shares = true
-
-        override suspend fun shareable(key: String, directory: File): File? = items.firstOrNull { it.key == key }?.file?.let {
-            stage(it, directory)
-        }
-    }
-
-    /** Write to the app's existing FileProvider area a range at a time, keeping a 1 GiB file off the heap. */
-    suspend fun stage(file: MessagingFile, directory: File): File = withContext(Dispatchers.IO) {
-        val parent = File(directory, "messaging").apply { mkdirs() }
-        val temp = File.createTempFile("file-", ".part", parent)
-        try {
-            val path = File(File(parent, temp.nameWithoutExtension).apply { mkdirs() }, MediaFiles.safeName(file.name, file.mime))
-            if (file.size == 0L) client.download(channel, file.digest)
-            temp.outputStream().use { output ->
-                var position = 0L
-                while (position < file.size) {
-                    val end = minOf(position + 4L * 1024 * 1024, file.size) - 1
-                    val answer = client.download(channel, file.digest, range = position..end)
-                    check(answer.body.size.toLong() == end - position + 1 && (answer.status == 206 || position == 0L && end + 1 == file.size && answer.status == 200))
-                    output.write(answer.body)
-                    position = end + 1
-                }
-            }
-            check(temp.renameTo(path))
-            path
-        } finally {
-            temp.delete()
-        }
+    companion object {
+        fun ref(namespace: String, message: String, index: Int, file: MessagingFile): MediaRef = MediaRef(
+            "messaging/$namespace/$message/${file.digest}", index,
+            MediaItem(
+                kind = when (file.kind) {
+                    MessagingFileKind.Photo -> "image"
+                    MessagingFileKind.Video -> "video"
+                    MessagingFileKind.Document -> "file"
+                },
+                name = file.name, mimeType = file.mime, width = file.width?.toDouble(), height = file.height?.toDouble(),
+                thumbhash = file.preview?.thumbhash ?: file.poster?.thumbhash ?: file.thumbhash, size = file.size.toDouble(),
+            ),
+        )
     }
 }
 
@@ -111,55 +96,10 @@ private suspend fun <T> onMediaFailure(fallback: T, block: suspend () -> T): T =
     fallback
 }
 
+/** A file card's second line: its size, and its pages where the server counted them. */
 @Composable
 internal fun channelFileDetail(file: MessagingFile): String {
     val size = Formatter.formatShortFileSize(LocalContext.current, file.size)
     val pages = file.pages?.let { pluralStringResource(R.plurals.messaging_attachment_pages, it, it) }
     return listOfNotNull(size, pages).joinToString(" · ")
-}
-
-@Composable
-internal fun rememberChannelFileOpening(media: MessagingMediaAccess?, onError: (Int) -> Unit): ChannelFileOpening {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val error by androidx.compose.runtime.rememberUpdatedState(onError)
-    return remember(context, scope, media) { ChannelFileOpening(context, scope, media) { error(it) } }
-}
-
-/** The message's shared document card opens the file; its message menu can share it. */
-internal class ChannelFileOpening(
-    private val context: Context,
-    private val scope: kotlinx.coroutines.CoroutineScope,
-    private val media: MessagingMediaAccess?,
-    private val onError: (Int) -> Unit,
-) {
-    private val reading = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
-
-    fun state(file: MessagingFile): com.slopus.happy.ui.conversation.MediaOpening? =
-        if (reading[file.digest] == true) com.slopus.happy.ui.conversation.MediaOpening.Reading else null
-
-    fun open(file: MessagingFile) = handOff(file, share = false)
-    fun share(file: MessagingFile) = handOff(file, share = true)
-
-    private fun handOff(file: MessagingFile, share: Boolean) {
-        if (media == null || reading[file.digest] == true) return
-        reading[file.digest] = true
-        scope.launch {
-            try {
-                val staged = media.stage(file, File(context.cacheDir, MediaFiles.DIRECTORY))
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.conversation.media", staged)
-                val command = if (share) Intent(Intent.ACTION_SEND).setType(file.mime).putExtra(Intent.EXTRA_STREAM, uri)
-                    .also { it.clipData = android.content.ClipData.newUri(context.contentResolver, file.name, uri) }
-                else Intent(Intent.ACTION_VIEW).setDataAndType(uri, file.mime)
-                command.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                context.startActivity((if (share) Intent.createChooser(command, null) else command).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                onError(R.string.messaging_error_failed)
-            } finally {
-                reading.remove(file.digest)
-            }
-        }
-    }
 }

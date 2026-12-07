@@ -80,22 +80,26 @@ private val HomeRow.isCardRow: Boolean
         is HomeRow.Chat -> true
         is HomeRow.Project -> when (row) {
             is ProjectHomeRow.Bot, is ProjectHomeRow.Task, is ProjectHomeRow.ProjectCard, is ProjectHomeRow.Worktree,
-            is ProjectHomeRow.Toggle, is ProjectHomeRow.Archived -> true
+            is ProjectHomeRow.Chat, is ProjectHomeRow.Toggle, is ProjectHomeRow.Archived -> true
             else -> false
         }
         is HomeRow.ArchiveToggle, is HomeRow.DayHeader -> false
     }
 
-/** A worktree or the toggle ending them: on its project's tree line, which already joins it to the row above. */
-private val HomeRow.hangsOnTree: Boolean
-    get() = this is HomeRow.Project && (row is ProjectHomeRow.Worktree || row is ProjectHomeRow.Toggle)
+/** A worktree, a further chat or the toggle: part of the project above, so no hairline parts them. */
+private val HomeRow.continuesProject: Boolean
+    get() = this is HomeRow.Project && when (val project = row) {
+        is ProjectHomeRow.Worktree -> !project.leads
+        is ProjectHomeRow.Chat, is ProjectHomeRow.Toggle -> true
+        else -> false
+    }
 
 /**
  * [rows] in cards: rows run together into one card until a heading, a gap
  * or the archive toggle. Day headings go (the archive is one card under
  * its toggle); a section's heading is only the gap between its card and
  * the one above, and nothing at the top of a computer's rows; a computer
- * heads its rows only when [showsMachines]. No hairline along a tree line.
+ * heads its rows only when [showsMachines]. Hairlines part projects, never a project's own rows.
  */
 fun homeCardEntries(rows: List<HomeRow>, showsMachines: Boolean): List<HomeCardEntry> {
     val kept = ArrayList<HomeRow>(rows.size)
@@ -116,7 +120,7 @@ fun homeCardEntries(rows: List<HomeRow>, showsMachines: Boolean): List<HomeCardE
             HomeCardPlace(
                 first = kept.getOrNull(index - 1)?.isCardRow != true,
                 last = last,
-                separated = !last && !next!!.hangsOnTree,
+                separated = !last && !next!!.continuesProject,
             ),
         )
     }

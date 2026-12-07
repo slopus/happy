@@ -250,7 +250,7 @@ class Typesetter internal constructor(private val context: Context) : RowTypeset
     fun sourceOf(row: ConversationRow): ProseSource? = when (row) {
         is ConversationRow.Text -> row.live?.content?.value?.let { ProseSource(row.key, ProseKind.Answer, it.text, it.blocks) }
             ?: ProseSource(row.key, ProseKind.Answer, row.text, row.blocks)
-        is ConversationRow.User -> row.text.takeIf { it.isNotEmpty() }?.let { ProseSource(row.key, ProseKind.User, it, row.blocks) }
+        is ConversationRow.User -> row.text.takeIf { it.isNotEmpty() }?.let { ProseSource(row.key, row.proseKind, it, row.blocks) }
         is ConversationRow.Collaborator -> ProseSource(row.key, ProseKind.Collaborator, row.text, row.blocks, collaboratorLabel)
         is ConversationRow.Reasoning -> ProseSource(row.key, ProseKind.Reasoning, row.current, emptyList())
         else -> null
@@ -325,3 +325,6 @@ class Typesetter internal constructor(private val context: Context) : RowTypeset
         private fun Prose.height(): Int = segments.sumOf { (it as? DrawnSegment)?.height ?: 0 }
     }
 }
+
+/** A person's words lie in their bubble: another person's, where faces show, the face's room further in. */
+internal val ConversationRow.User.proseKind: ProseKind get() = if (person != null) ProseKind.Peer else ProseKind.User

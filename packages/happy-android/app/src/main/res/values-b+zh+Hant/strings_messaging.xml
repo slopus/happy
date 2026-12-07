@@ -2,6 +2,7 @@
 <resources>
     <string name="messaging_channels">頻道</string>
     <string name="messaging_direct_messages">私訊</string>
+    <string name="messaging_direct_message">私訊</string>
     <string name="messaging_add_channels">新增頻道</string>
     <string name="messaging_new_dm">新訊息</string>
     <string name="messaging_create_channel">建立頻道</string>
@@ -18,7 +19,7 @@
     <string name="messaging_private_channel">私人頻道</string>
     <string name="messaging_message_placeholder">傳訊息到 #%1$s</string>
     <string name="messaging_message_dm_placeholder">傳訊息給 %1$s</string>
-    <string name="messaging_new_messages">新訊息</string>
+    <string name="messaging_new_messages">未讀訊息</string>
     <string name="messaging_edited">(已編輯)</string>
     <string name="messaging_deleted">此訊息已刪除。</string>
     <string name="messaging_you">你</string>

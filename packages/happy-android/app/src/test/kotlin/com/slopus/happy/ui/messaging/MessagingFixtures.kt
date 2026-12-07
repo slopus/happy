@@ -88,4 +88,99 @@ object MessagingFixtures {
         members = listOf(ME, "u-grace", "u-linus").map { ChannelMember(it, ChannelRole.Member, NOW) },
         loaded = true,
     )
+
+    /** A DM with one other person. */
+    val direct = ChannelView(
+        joined = joined(dm("d-grace", "u-grace")),
+        messages = listOf(
+            message(1, "u-grace", "Lunch?", 5).copy(channelId = "d-grace"),
+            message(2, "u-grace", "The usual place.", 4).copy(channelId = "d-grace"),
+            message(3, ME, "Give me ten minutes.", 2).copy(channelId = "d-grace"),
+        ),
+        members = listOf(ME, "u-grace").map { ChannelMember(it, ChannelRole.Member, NOW) },
+        loaded = true,
+    )
+
+    private fun line(view: String, seq: Long, author: String, text: String, minutes: Long) = message(seq, author, text, minutes).copy(channelId = view)
+
+    private const val LONG = "The upload test fails only when the runner is cold: the first chunk times out after thirty seconds, the retry lands on a second worker, and the two halves never meet. I can reproduce it locally by throttling the disk."
+
+    /** Three people's runs and the reader's own, short messages and long: what the bubbles are judged on. */
+    val bubbles = ChannelView(
+        joined = joined(channel("c-general", "general", "Company-wide announcements", lastSeq = 12)),
+        messages = listOf(
+            line("c-general", 1, "u-grace", "Morning!", 60 + 24 * 60),
+            line("c-general", 2, "u-grace", "The release branch is cut and the tests are green on CI.", 59 + 24 * 60),
+            line("c-general", 3, "u-grace", "Notes by noon?", 58 + 24 * 60),
+            line("c-general", 4, ME, "Yes.", 50),
+            line("c-general", 5, ME, "I'll write them up after stand-up and post the draft here for everyone to read.", 49),
+            line("c-general", 6, ME, "Anything else?", 48),
+            line("c-general", 7, "u-linus", LONG, 30),
+            line("c-general", 8, "u-linus", "Fix is up.", 29),
+            line("c-general", 9, "u-margaret", "Shipping at five.", 10),
+            line("c-general", 10, ME, "On it!", 8),
+            line("c-general", 11, "u-margaret", "Thanks!", 2),
+        ),
+        members = people.keys.map { ChannelMember(it, ChannelRole.Member, NOW) },
+        loaded = true,
+        hasOlder = false,
+    )
+
+    /** A DM with one other person, in runs. */
+    val directRuns = ChannelView(
+        joined = joined(dm("d-grace", "u-grace")),
+        messages = listOf(
+            line("d-grace", 1, "u-grace", "Lunch?", 30),
+            line("d-grace", 2, "u-grace", "The usual place, unless you would rather try the new one by the station that everybody keeps talking about.", 29),
+            line("d-grace", 3, "u-grace", "My treat.", 28),
+            line("d-grace", 4, ME, "Yes!", 20),
+            line("d-grace", 5, ME, "Give me ten minutes, I am finishing the release notes and then I am all yours.", 19),
+            line("d-grace", 6, "u-grace", "Deal.", 5),
+            line("d-grace", 7, ME, "Leaving now.", 1),
+        ),
+        members = listOf(ME, "u-grace").map { ChannelMember(it, ChannelRole.Member, NOW) },
+        loaded = true,
+    )
+
+    val photo = com.slopus.happy.messaging.MessagingFile("sha256:abc", "Sketch.jpg", "image/jpeg", 34_000, com.slopus.happy.messaging.MessagingFileKind.Photo, width = 700, height = 520)
+
+    /** Photos in runs: another person's with and without words, the reader's own. */
+    val photos = ChannelView(
+        joined = joined(channel("c-general", "general", "Company-wide announcements", lastSeq = 6)),
+        messages = listOf(
+            line("c-general", 1, "u-linus", "", 40).copy(attachments = listOf(photo.copy(digest = "sha256:wide", width = 800, height = 400))),
+            line("c-general", 2, "u-grace", "Two takes of the board:", 30),
+            line("c-general", 3, "u-grace", "", 29).copy(attachments = listOf(photo)),
+            line("c-general", 4, "u-grace", "Which one?", 28),
+            line("c-general", 5, ME, "", 20).copy(attachments = listOf(photo.copy(digest = "sha256:own", width = 640, height = 400))),
+            line("c-general", 6, ME, "Mine, from the other side.", 19),
+        ),
+        members = people.keys.map { ChannelMember(it, ChannelRole.Member, NOW) },
+        loaded = true,
+        hasOlder = false,
+    )
+
+    /** A picture [width] by [height], painted so it reads as one. */
+    fun picture(width: Int, height: Int): ByteArray {
+        val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        paint.shader = android.graphics.LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), 0xFF2F6FED.toInt(), 0xFFF2A65A.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        paint.shader = null
+        paint.color = 0xFFFFF3D6.toInt()
+        canvas.drawCircle(width * .7f, height * .32f, minOf(width, height) * .16f, paint)
+        paint.color = 0xFF1F3A5F.toInt()
+        canvas.drawRect(0f, height * .72f, width.toFloat(), height.toFloat(), paint)
+        return java.io.ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
+    /** The channel's files, read from here: every photo is [picture] at its own size. */
+    internal fun media(view: ChannelView): MessagingMediaAccess {
+        val files = view.messages.flatMap { it.attachments }.associateBy { it.digest }
+        return MessagingMediaAccess(view.channel?.id.orEmpty(), "test") { digest, _, _ ->
+            val file = files.getValue(digest)
+            com.slopus.happy.connection.TransportResponse(200, body = picture(file.width ?: 64, file.height ?: 64))
+        }
+    }
 }

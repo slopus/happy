@@ -1270,13 +1270,13 @@ final class ListArchiveTests: XCTestCase {
         let rows = SidebarRows.make(desktop, settings: [:])
         let archived = ListArchive.home(shown: rows, unfiltered: rows, archived: ["taskagent", "agentone"])
         XCTAssertFalse(archived.contains { $0.id == "pin-group:pinned" })
-        XCTAssertFalse(Drawer.sessions(archived).contains { $0.agentId == "agentone" })
+        XCTAssertFalse(Drawer.home(archived).contains { !$0.inArchive && $0.agentId == "agentone" })
         let restorable = Drawer.home(Rows.visible(archived)).filter(\.listArchived)
         XCTAssertEqual(restorable.map(\.agentId), ["taskagent", "agentone"])
         XCTAssertEqual(restorable.first?.pinGroupId, "pinned")
         let restored = ListArchive.home(shown: rows, unfiltered: rows, archived: [])
         XCTAssertTrue(restored.contains { $0.id == "pin-group:pinned" })
-        XCTAssertTrue(Drawer.sessions(restored).contains { $0.agentId == "agentone" })
+        XCTAssertTrue(Drawer.home(restored).contains { !$0.inArchive && $0.agentId == "agentone" })
     }
 
     /// A task archived from the list: out of it, in the Archived section,

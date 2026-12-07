@@ -575,19 +575,13 @@ private fun titleStart(row: AgentFeedRow): Dp {
  * row opens it.
  */
 @Composable
-internal fun ConversationRow(
-    row: AgentFeedRow.Conversation,
-    onOpen: (String) -> Unit,
-    onHold: ((AgentFeedRow.Conversation, Rect) -> Unit)? = null,
-    /** What stands in the mark's lane in place of the kind's own (the drawer's Sessions); it may draw nothing. */
-    lane: (@Composable () -> Unit)? = null,
-) {
+private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> Unit, onHold: ((AgentFeedRow.Conversation, Rect) -> Unit)? = null) {
     LocalHomeRowObserver.current?.let { observe -> SideEffect { observe(row.agentId) } }
     val colors = HappyTheme.colors
     val haptics = LocalHapticFeedback.current
     // Where the row is, for the preview to grow out of; read only when held.
     val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val marked = lane != null || AgentHomeSpec.hasMark(row.kind)
+    val marked = AgentHomeSpec.hasMark(row.kind)
     val title = row.title ?: stringResource(R.string.session_new_chat)
     val working = stringResource(R.string.agent_home_working)
     // The call's press of this row ([VoiceTouch]): its light in the card's shape, which clips it, and the ripple.
@@ -614,9 +608,7 @@ internal fun ConversationRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (marked) {
-            Box(modifier = Modifier.size(AgentHomeSpec.mark).testTag(AgentHomeTags.ROW_MARK), contentAlignment = Alignment.Center) {
-                if (lane != null) lane() else ConversationMark(row, AgentHomeSpec.mark)
-            }
+            Box(modifier = Modifier.size(AgentHomeSpec.mark).testTag(AgentHomeTags.ROW_MARK)) { ConversationMark(row, AgentHomeSpec.mark) }
         }
         Box(
             modifier = Modifier

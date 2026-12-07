@@ -2,6 +2,7 @@
 <resources>
     <string name="messaging_channels">Canals</string>
     <string name="messaging_direct_messages">Missatges directes</string>
+    <string name="messaging_direct_message">Missatge directe</string>
     <string name="messaging_add_channels">Afegeix canals</string>
     <string name="messaging_new_dm">Missatge nou</string>
     <string name="messaging_create_channel">Crea un canal</string>
@@ -18,7 +19,7 @@
     <string name="messaging_private_channel">Canal privat</string>
     <string name="messaging_message_placeholder">Missatge a #%1$s</string>
     <string name="messaging_message_dm_placeholder">Missatge per a %1$s</string>
-    <string name="messaging_new_messages">Missatges nous</string>
+    <string name="messaging_new_messages">Missatges no llegits</string>
     <string name="messaging_edited">(editat)</string>
     <string name="messaging_deleted">Aquest missatge s’ha suprimit.</string>
     <string name="messaging_you">Tu</string>

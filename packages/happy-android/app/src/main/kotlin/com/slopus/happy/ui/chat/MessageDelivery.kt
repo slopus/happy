@@ -148,17 +148,29 @@ fun TrailingSlot.report(layout: TextLayoutResult, below: Float) {
  * [body] reports its last line into the slot while it measures.
  */
 @Composable
-fun BubbleFoot(slot: TrailingSlot, status: @Composable () -> Unit, modifier: Modifier = Modifier, body: @Composable () -> Unit) {
+fun BubbleFoot(
+    slot: TrailingSlot,
+    status: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Taken off the body's top and foot: a paragraph's own margins, where the bubble has none ([PeerSpec]). */
+    trimTop: Dp = 0.dp,
+    trimBottom: Dp = 0.dp,
+    /** How far under its line's foot the box's is. */
+    drop: Dp = 1.dp,
+    body: @Composable () -> Unit,
+) {
     // The slot keeps the last line reported: a body measured again without laying its text out again doesn't report.
     Layout(contents = listOf(body, status), modifier = modifier.onPlaced { slot.content = it }) { (bodies, statuses), constraints ->
         val open = constraints.copy(minWidth = 0, minHeight = 0)
         val content = bodies.map { it.measure(open) }
         val box = statuses.first().measure(open)
         val width = content.maxOfOrNull { it.width } ?: 0
-        val height = content.sumOf { it.height }
+        val above = trimTop.roundToPx()
+        val under = trimBottom.roundToPx()
+        val height = (content.sumOf { it.height } - above - under).coerceAtLeast(0)
         val available = constraints.maxWidth
-        val line = slot.line
-        val nudge = 1.dp.roundToPx()
+        val line = slot.line?.let { if (under == 0) it else TrailingLine(it.right, (it.below - under).coerceAtLeast(0f)) }
+        val nudge = drop.roundToPx()
         val inline = line != null && line.right + box.width <= available
         val w: Int
         val h: Int
@@ -178,7 +190,7 @@ fun BubbleFoot(slot: TrailingSlot, status: @Composable () -> Unit, modifier: Mod
             bx = w - box.width
         }
         layout(max(w, constraints.minWidth), max(h, constraints.minHeight)) {
-            var y = 0
+            var y = -above
             for (p in content) {
                 p.place(0, y)
                 y += p.height

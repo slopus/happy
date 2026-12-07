@@ -7,23 +7,41 @@ import Foundation
 extension Strings {
     enum CloudWaitlist {
         static let title = "Reserve server handle"
-        /// His note's first thought; the second (`contact`) follows on a
-        /// line of its own.
-        static let body = "Happy Cloud is in beta, and I’m onboarding teams one at a time."
-        /// Beside the picture: who is speaking.
-        static let signature = "Kirill, Happy co-founder :D"
+        /// His note, one paragraph, where the address isn't known.
+        static let body = "Happy Cloud is in beta, and I’m onboarding teams one at a time. Reserve your handle and I’ll hold it until it’s your turn."
+        /// His note with the address in bold; never the person's name.
+        static func contact(_ email: String) -> String {
+            "Happy Cloud is in beta, and I’m onboarding teams one at a time. Reserve your handle and I’ll email you at \(email) when it’s your turn."
+        }
+        /// Right under his note, beside the picture: who is speaking.
+        static let signature = "Kirill, Happy co-founder"
         static let join = "Reserve and join waitlist"
-        /// Under `body`, the address in bold; never the person's name.
-        static func contact(_ email: String) -> String { "Reserve your handle and I’ll email you at \(email) when it’s your turn." }
-        /// Under `body` where the address isn't known.
-        static let hold = "Reserve your handle and I’ll hold it until it’s your turn."
 
         /// Joined: the handle held.
         static let joinedTitle = "You’re on the waitlist!"
-        /// Under the field once joined, `handle` with its `@`.
-        static func secured(_ handle: String) -> String { "\(handle) is secured" }
-        /// Over the joined action, which opens Start's Pair my computer.
-        static let local = "Cloud is great, but why wait? Start using Happy on your computer or self-host today!"
+        /// At the locked field's end once joined, before the green check.
+        static let secured = "Secured"
+        /// Joined, under the field, over Email me, X and Discord.
+        static let offer = "Don’t want to wait your turn? Just message me :D"
+        static let email = "Email me"
+        /// Where Email me writes to.
+        static let kirillEmail = "kirill@happy.engineering" // TODO: confirm address with Kirill
+        /// Email me's subject and body, `handle` with its `@`; the body ends
+        /// where the person writes on.
+        static func mailSubject(_ handle: String) -> String { "Let me in: \(handle)" }
+        static func mailBody(_ handle: String) -> String {
+            "Hey Kirill, I reserved \(handle) and would love to get in early. Here’s what I’d use Happy Cloud for: "
+        }
+        /// Email me's `mailto:`, prefilled, percent-encoded (a space as
+        /// %20, never +).
+        static func mail(_ handle: String) -> URL {
+            var mail = URLComponents()
+            mail.scheme = "mailto"
+            mail.path = kirillEmail
+            mail.queryItems = [URLQueryItem(name: "subject", value: mailSubject(handle)), URLQueryItem(name: "body", value: mailBody(handle))]
+            return mail.url!
+        }
+        /// The joined action, which opens Start's Pair my computer.
         static let pair = "Set up Happy on my machine"
 
         // What the name check says under the field, `handle` with its `@`.

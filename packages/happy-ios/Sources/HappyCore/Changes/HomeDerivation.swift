@@ -27,7 +27,8 @@ public enum HomeListRow: Equatable, Sendable {
         switch self {
         case .flat(.session(let row)), .project(.bot(let row)), .project(.task(let row)), .project(.archived(let row)): row.id
         case .project(.project(let entry)): entry.sessionId
-        case .project(.worktree(let worktree, _)): worktree.sessionId
+        case .project(.worktree(let worktree)): worktree.sessionId
+        case .project(.chat(let chat)): chat.sessionId
         default: nil
         }
     }
@@ -37,7 +38,7 @@ public enum HomeListRow: Equatable, Sendable {
     public var isCardRow: Bool {
         switch self {
         case .flat(.session), .project(.bot), .project(.task), .project(.project), .project(.worktree),
-             .project(.worktreeToggle), .project(.archived):
+             .project(.chat), .project(.worktreeToggle), .project(.archived):
             true
         case .flat(.dayHeader), .flat(.archiveToggle), .project(.machine), .project(.section), .project(.archiveToggle),
              .project(.archiveHeader):
@@ -45,10 +46,12 @@ public enum HomeListRow: Equatable, Sendable {
         }
     }
 
-    /// A worktree or the toggle ending them: on its project's tree line.
-    var hangsOnTree: Bool {
+    /// A worktree, a further chat or the toggle: part of the project above,
+    /// so no hairline parts them.
+    var continuesProject: Bool {
         switch self {
-        case .project(.worktree), .project(.worktreeToggle): true
+        case .project(.worktree(let worktree)): !worktree.leads
+        case .project(.chat), .project(.worktreeToggle): true
         default: false
         }
     }
@@ -61,7 +64,7 @@ public struct HomeCardPlace: Hashable, Sendable {
     public var first: Bool
     public var last: Bool
     /// A hairline under the row: between any two rows of a card except
-    /// along a project's tree line, which joins them already.
+    /// within one project, so the hairlines part projects.
     public var separated: Bool
 
     public init(first: Bool, last: Bool, separated: Bool) {
@@ -78,7 +81,7 @@ public struct HomeCardPlace: Hashable, Sendable {
             return HomeCardPlace(
                 first: index == 0 || !rows[index - 1].isCardRow,
                 last: last,
-                separated: !last && !rows[index + 1].hangsOnTree
+                separated: !last && !rows[index + 1].continuesProject
             )
         }
     }

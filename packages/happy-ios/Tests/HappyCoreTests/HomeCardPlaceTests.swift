@@ -41,7 +41,7 @@ final class HomeCardPlaceTests: XCTestCase {
         ])
     }
 
-    func testSectionsAreGapsBetweenCardsAndAProjectsTreeHasNoHairlines() {
+    func testSectionsAreGapsBetweenCardsAndAProjectsRowsHaveNoHairlines() {
         let list = model([
             Fixture.session("b1", machine: "m1", path: "/work/helper", metadata: TasksHomeTests.bot),
             TasksHomeTests.task("t1", taskId: "a"),
@@ -56,8 +56,8 @@ final class HomeCardPlaceTests: XCTestCase {
             nil,
             place(true, true, false),
             nil,
-            // The worktree hangs on its project's tree line; the next
-            // project is parted from it by a hairline.
+            // The worktree is its project's; the next project is parted
+            // from it by a hairline.
             place(true, false, false), place(false, false, true), place(false, true, false),
         ])
     }
@@ -101,6 +101,7 @@ private extension HomeListRow {
         case .project(.task): "task"
         case .project(.project): "project"
         case .project(.worktree): "worktree"
+        case .project(.chat): "chat"
         case .project(.worktreeToggle): "toggle"
         case .project(.archived): "archived"
         }

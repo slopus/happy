@@ -107,4 +107,13 @@
     <string name="conversation_role_read_only">Вы можете читать этот разговор, но у вас нет права отправлять сообщения.</string>
     <string name="conversation_message_undisplayable">Ой, это сообщение не удалось показать.</string>
     <string name="conversation_report_bug">Сообщить об ошибке</string>
+    <string name="conversation_change_model">Модель %1$s → %2$s</string>
+    <string name="conversation_change_account">Аккаунт %1$s → %2$s</string>
+    <string name="conversation_change_account_changed">Аккаунт изменён</string>
+    <string name="conversation_change_provider">Провайдер изменён: %1$s → %2$s</string>
+    <string name="conversation_change_effort">Усилие %1$s → %2$s</string>
+    <string name="conversation_change_permissions">Разрешения %1$s → %2$s</string>
+    <string name="conversation_change_speed">Скорость %1$s → %2$s</string>
+    <string name="conversation_speed_default">По умолчанию</string>
+    <string name="conversation_speed_fast">Быстро</string>
 </resources>

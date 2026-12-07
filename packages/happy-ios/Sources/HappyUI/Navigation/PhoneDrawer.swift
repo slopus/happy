@@ -6,18 +6,16 @@ import UIKit
 /// The phone's drawer (Steve, iPhone and Android alike): a panel from the
 /// leading edge over the dimmed screen. At its top the account's switcher
 /// (its picture and name; a tap opens the accounts' menu), then Home, the
-/// places (Activity, Artifacts, a server's Plugins and Pipelines, and
-/// Sessions while a project has a conversation) and the Surfaces the
-/// person is in, and Settings at its foot (`Drawer`).
+/// places (Activity, Artifacts, a server's Plugins and Pipelines) and the
+/// Surfaces the person is in, and Settings at its foot (`Drawer`).
 ///
 /// It opens from ☰ in the bar (home's, beside its account, which switches;
-/// a place's, where back would be), and from a swipe on any screen of the
-/// stack (Steve, as Android's): from the edge over a root, and from 40 in
-/// (`DrawerLayout.startsInside`) over a root or a screen pushed on one. A
-/// pushed screen's edge stays the system's back swipe; the swipe from
-/// inside takes the place of iOS 26's back swipe from anywhere there, and
-/// yields to what moves sideways under the finger: a list that scrolls
-/// sideways, text, a row's own swipe (`swipeStarts`). Picking a place,
+/// a place's, where back would be), and from a swipe over a root: from the
+/// edge, and from 40 in (`DrawerLayout.startsInside`). Over a pushed screen
+/// (a chat) every swipe is back's, the edge's and iOS 26's from anywhere
+/// alike, and the drawer waits for its root. The swipe from inside yields
+/// to what moves sideways under the finger: a list that scrolls sideways,
+/// text, a row's own swipe (`swipeStarts`). Picking a place,
 /// Settings among them, makes its screen the stack's root in home's place
 /// (no push), whatever was pushed going with it, and closes the drawer;
 /// what that screen opens is pushed over it, and back returns to it. Home
@@ -27,11 +25,15 @@ import UIKit
 /// root that is neither (another account's home, Start) lets it go
 /// (`follow`). The iPad keeps its sidebar and has none.
 ///
+/// A Happy CLI account's home (`LegacyHomeViewController`) has one too, as
+/// a Happy Cluster home does: it has no places, so its drawer is the
+/// account's switcher, Home and Settings.
+///
 /// Plugins is a place here and on the iPad's sidebar, and a row of
 /// Settings too (Steve: desktop has it in Settings alone).
 @MainActor
 final class PhoneDrawer: NSObject {
-    let home: AgentHomeViewController
+    let home: UIViewController
     private let context: AppContext
     private let id: String
     private weak var navigation: UINavigationController?
@@ -71,7 +73,7 @@ final class PhoneDrawer: NSObject {
     /// `home`'s drawer on its stack: the one there if it is home's, else a
     /// new one in the place of any other.
     @discardableResult
-    static func attach(home: AgentHomeViewController, context: AppContext, id: String, to navigation: UINavigationController) -> PhoneDrawer {
+    static func attach(home: UIViewController, context: AppContext, id: String, to navigation: UINavigationController) -> PhoneDrawer {
         if let drawer = of(navigation), drawer.home === home { return drawer }
         of(navigation)?.detach()
         let drawer = PhoneDrawer(home: home, context: context, id: id, navigation: navigation)
@@ -82,20 +84,26 @@ final class PhoneDrawer: NSObject {
     /// The stack's root is now `root`: a drawer that serves neither it nor
     /// its home goes.
     static func follow(_ navigation: UINavigationController, root: UIViewController?) {
-        guard let drawer = of(navigation), let root, root !== drawer.home, root !== drawer.shownRoot else { return }
+        guard let drawer = of(navigation), let root, root !== drawer.shownRoot else { return }
+        // Home put back by another way (a notification's chat over it): the
+        // drawer says Home again.
+        guard root !== drawer.home else { return drawer.homeShown() }
         drawer.detach()
         keep(nil, on: navigation)
     }
 
     /// The home the stack serves: its root, or the one behind a place the
     /// drawer put there.
-    static func home(of navigation: UINavigationController) -> AgentHomeViewController? {
-        if let home = navigation.viewControllers.first as? AgentHomeViewController { return home }
-        guard let drawer = of(navigation), navigation.viewControllers.first === drawer.shownRoot else { return nil }
-        return drawer.home
+    static func home(of navigation: UINavigationController) -> UIViewController? {
+        guard let drawer = of(navigation), let root = navigation.viewControllers.first else { return nil }
+        return root === drawer.home || root === drawer.shownRoot ? drawer.home : nil
     }
 
-    private init(home: AgentHomeViewController, context: AppContext, id: String, navigation: UINavigationController) {
+    /// The home as a Happy Cluster home: its rows are the drawer's places.
+    /// Nil for a Happy CLI account's, which has none.
+    private var agentHome: AgentHomeViewController? { home as? AgentHomeViewController }
+
+    private init(home: UIViewController, context: AppContext, id: String, navigation: UINavigationController) {
         self.home = home
         self.context = context
         self.id = id
@@ -142,8 +150,8 @@ final class PhoneDrawer: NSObject {
         navigation.view.addGestureRecognizer(inside)
         pan.delegate = self
         container.addGestureRecognizer(pan)
-        home.onRows = { [weak self] rows in self?.show(rows) }
-        show(home.rows)
+        agentHome?.onRows = { [weak self] rows in self?.show(rows) }
+        show(agentHome?.rows ?? [])
         list.selectedRowId = shownId
     }
 
@@ -152,14 +160,13 @@ final class PhoneDrawer: NSObject {
         fitToolbar()
         edge.view?.removeGestureRecognizer(edge)
         inside.view?.removeGestureRecognizer(inside)
-        home.onRows = nil
+        agentHome?.onRows = nil
     }
 
     private var rightToLeft: Bool { navigation?.view.effectiveUserInterfaceLayoutDirection == .rightToLeft }
 
     private func show(_ rows: [Row]) {
-        let sessions = home.sessions.isEmpty ? nil : Drawer.sessionsRow(label: Strings.Drawer.sessions)
-        list.apply(Drawer.items(rows, home: Drawer.homeRow(label: Strings.Drawer.home), sessions: sessions))
+        list.apply(Drawer.items(rows, home: Drawer.homeRow(label: Strings.Drawer.home)))
     }
 
     /// A place's root wears this where a pushed screen has back.
@@ -169,18 +176,13 @@ final class PhoneDrawer: NSObject {
 
     // MARK: Opening and closing
 
-    /// Over a root only (☰, the edge), with nothing presented and nothing
-    /// moving.
-    var canOpen: Bool { canOpen(pushed: false) }
-
-    /// Over the root or a screen pushed on it (the swipe from inside).
-    var canSwipeOpen: Bool { canOpen(pushed: true) }
-
-    private func canOpen(pushed: Bool) -> Bool {
+    /// Over a root only (☰, the edge, the swipe from inside), with nothing
+    /// presented and nothing moving: over a pushed screen a swipe goes back.
+    var canOpen: Bool {
         guard let navigation, navigation.presentedViewController == nil, navigation.transitionCoordinator == nil,
-              let root = navigation.viewControllers.first, root === home || root === shownRoot else { return false }
-        if navigation.viewControllers.count > 1 { return pushed }
-        return root !== home || !home.isSearching
+              let root = navigation.viewControllers.first, root === home || root === shownRoot,
+              navigation.viewControllers.count == 1 else { return false }
+        return root !== home || agentHome?.isSearching != true
     }
 
     /// Whether a finger down at `point` (in the stack's view) on `view` may
@@ -296,8 +298,9 @@ final class PhoneDrawer: NSObject {
 
     @objc private func dimTapped() { close() }
 
-    /// A swipe in from the edge opens it, one across the open panel shuts
-    /// it; either follows the finger and settles where it is let go.
+    /// A swipe in from the edge opens it, one across the open panel or the
+    /// dimmed screen beside it shuts it; either follows the finger and
+    /// settles where it is let go.
     @objc private func swiped(_ gesture: UIPanGestureRecognizer) {
         guard let view = navigation?.view else { return }
         let width = layout?.panel.width ?? DrawerLayout.width(for: view.bounds.width)
@@ -337,7 +340,7 @@ final class PhoneDrawer: NSObject {
         case _ where row.targetKind == "surface":
             open(surface: row)
         default:
-            guard let screen = home.place(row) else { return }
+            guard let screen = agentHome?.place(row) else { return }
             screen.navigationItem.leftBarButtonItem = menuItem()
             show(screen, rowId: row.id)
         }
@@ -350,10 +353,11 @@ final class PhoneDrawer: NSObject {
     private func open(surface row: Row) {
         guard SurfaceKinds.opensScreen(row) else {
             show(home, rowId: Drawer.homeId)
-            return home.open(row)
+            agentHome?.open(row)
+            return
         }
         Task { [weak self] in
-            guard let screen = await self?.home.surfaceScreen(row), let self else { return }
+            guard let screen = await self?.agentHome?.surfaceScreen(row), let self else { return }
             screen.navigationItem.leftBarButtonItem = menuItem()
             show(screen, rowId: row.id)
         }
@@ -390,13 +394,21 @@ final class PhoneDrawer: NSObject {
     func showHome() {
         show(home, rowId: Drawer.homeId)
     }
+
+    /// Home is the root again, put there without the drawer.
+    private func homeShown() {
+        shownId = Drawer.homeId
+        shownRoot = nil
+        list.selectedRowId = shownId
+        foot.selectedRowId = shownId
+    }
 }
 
 extension PhoneDrawer: UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         if gesture === edge { return container.isHidden && canOpen }
         if gesture === inside {
-            guard container.isHidden, canSwipeOpen, let view = navigation?.view else { return false }
+            guard container.isHidden, canOpen, let view = navigation?.view else { return false }
             // Only a swipe toward the open side; up and down is the screen's.
             let velocity = inside.velocity(in: view)
             let opening = rightToLeft ? -velocity.x : velocity.x
@@ -415,6 +427,12 @@ extension PhoneDrawer: UIGestureRecognizerDelegate {
     /// the drawer can't open the edge fails at once and they go on.
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
         guard let navigation, let under = other.view, other !== pan, other !== edge, other !== inside else { return false }
+        if gesture === pan {
+            // The list's own pan would take a sideways swipe across the
+            // panel: it waits, and goes on at once when the swipe is up or
+            // down (the drawer's fails to begin).
+            return other is UIPanGestureRecognizer && under.isDescendant(of: panel)
+        }
         if gesture === inside {
             // iOS 26's back swipe from anywhere, and the lists' scrolling,
             // wait for it, as they wait for back's.

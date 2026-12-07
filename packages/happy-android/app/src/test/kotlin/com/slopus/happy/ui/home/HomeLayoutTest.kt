@@ -511,12 +511,10 @@ class HomeLayoutTest {
         assertBox("project row, in its card", project, 16.dp, barBottom + GlassSpec.feather + 8.dp, (PHONE_WIDTH - 32).dp, 52.dp)
         val worktree = rule.node(ProjectListTags.WORKTREE).bounds
         assertBox("worktree, in the same card", worktree, 16.dp, project.bottom, (PHONE_WIDTH - 32).dp, 48.dp)
-        val stem = rule.node(ProjectListTags.TREE_STEM).bounds
-        assertDp("stem drops from the avatar", project.top + 40.dp, stem.top)
-        assertDp("stem centred on the avatar", 16 + 16 + 14, (stem.left + stem.right) / 2)
-        val trunk = rule.node(ProjectListTags.TREE_TRUNK).bounds
-        assertDp("last trunk stops at the elbow", worktree.top + 24.dp, trunk.bottom)
-        // The tree line joins them already: no hairline between.
+        val branch = rule.node(ProjectListTags.BRANCH).bounds
+        assertDp("branch centred where the project's avatar is", 16 + 16 + 14, (branch.left + branch.right) / 2)
+        assertDp("branch centred on its row", (worktree.top + worktree.bottom) / 2, (branch.top + branch.bottom) / 2)
+        // One project's rows: no hairline between.
         rule.onAllNodesWithTag(HomeCardTags.DIVIDER, useUnmergedTree = true).assertCountEquals(0)
     }
 

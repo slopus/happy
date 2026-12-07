@@ -95,6 +95,10 @@ final class PushNotifications: NSObject {
                 await hold.end()
             }
         }
+        // Written in a chat, here or on another device: its notifications go.
+        context.account.agentConnections.clearDeliveredPushes = { clear in
+            Task { await Self.remove(clear) }
+        }
         // Computers an earlier launch could not tell are asked again.
         Task { await cloudPush.resume() }
         accountsObservation = context.account.observeAccounts { [weak self] _ in
@@ -170,6 +174,27 @@ final class PushNotifications: NSObject {
         active.map { PushTokenSync.Target(registration: $0.registration, api: $0.session.api) }
     }
 
+    // MARK: Clearing
+
+    /// A server's clear in a push's `userInfo` (`content-available`, so
+    /// the app is woken for it): nil for anything else, and for a clear
+    /// this app can't read, which clears nothing.
+    nonisolated static func clear(in userInfo: [AnyHashable: Any]) -> CloudPushClear? {
+        NotificationRouting.clear(fromData: NotificationRouting.data(userInfo: userInfo, isRemote: true))
+    }
+
+    /// Every delivered notification `clear` names leaves the list.
+    nonisolated static func remove(_ clear: CloudPushClear) async {
+        let center = UNUserNotificationCenter.current()
+        let gone = await center.deliveredNotifications().filter { notification in
+            let request = notification.request
+            let data = NotificationRouting.data(userInfo: request.content.userInfo, isRemote: request.trigger is UNPushNotificationTrigger)
+            return NotificationRouting.cloudPush(fromData: data).map(clear.removes) ?? false
+        }
+        guard !gone.isEmpty else { return }
+        center.removeDeliveredNotifications(withIdentifiers: gone.map(\.request.identifier))
+    }
+
     // MARK: Permission
 
     /// expo-notifications `getPermissionsAsync`, normalized as
@@ -231,6 +256,13 @@ extension PushNotifications: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
+        // A clear is sent silent; one that arrives as an alert still never shows.
+        let request = notification.request
+        if request.trigger is UNPushNotificationTrigger,
+           NotificationRouting.isClear(NotificationRouting.data(userInfo: request.content.userInfo, isRemote: true)) {
+            if let clear = Self.clear(in: request.content.userInfo) { await Self.remove(clear) }
+            return []
+        }
         let active = await MainActor.run { UIApplication.shared.applicationState == .active }
         return Self.options(NotificationPresentation.forApp(active: active))
     }

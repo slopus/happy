@@ -248,6 +248,9 @@ object FeedRows {
     /**
      * A row for each entry that can be shown, in their order. An entry
      * whose subject isn't held is left out, never shown with a stand-in.
+     * An artifact shows once, as its newest entry: [items] come newest
+     * cursor first, and an older entry for an artifact already shown is
+     * left out, as desktop's Feed does.
      */
     /**
      * [photo] is the person's own profile photo's ThumbHash, which their
@@ -259,7 +262,11 @@ object FeedRows {
         photo: String? = null, users: Map<String, TeamUser> = emptyMap(),
     ): List<FeedRow> {
         val owners = owners(catalog, photo, users)
-        return items.mapNotNull { row(it, unread(it), catalog, found, owners, personSeed, photo, users) }
+        val artifacts = HashSet<String>()
+        return items.mapNotNull { item ->
+            if (item.subject.type == "artifact" && !artifacts.add(item.subject.id)) return@mapNotNull null
+            row(item, unread(item), catalog, found, owners, personSeed, photo, users)
+        }
     }
 
     /**

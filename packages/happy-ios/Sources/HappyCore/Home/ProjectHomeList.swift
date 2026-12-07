@@ -6,10 +6,10 @@ import HappyWire
 /// storage.ts `buildSessionListViewData`, sync/projectGroups.ts and
 /// utils/projectHomeList.ts.
 ///
-/// Under each computer come its bots, then one card per project with that
-/// project's worktrees on a tree line beneath it. The project's own checkout
-/// is the card. Chats are not rows: a checkout opens its newest chat. The
-/// archive trails as the flat list's day-grouped tail.
+/// Under each computer come its bots, then each project's rows, flat: the
+/// project's own checkout under its avatar and name, each worktree under a
+/// branch glyph and its name, a checkout's further chats right under it by
+/// name alone. The archive trails as the flat list's day-grouped tail.
 ///
 /// `ProjectHomeData` is everything but the expansion, which is a device
 /// setting; `rows(expanded:)` lays it out.
@@ -402,39 +402,53 @@ public struct ProjectHomeData: Equatable, Sendable {
         return rows
     }
 
+    /// A project's rows, flat: its own checkout's first chat (the project's
+    /// avatar and name), each worktree's first chat (a branch glyph and the
+    /// workspace's name), and every further chat of a checkout right under
+    /// its first, by name alone. A project with no chat in its own checkout
+    /// has no row of its own: nothing there to open.
     static func projectRows(_ project: Project, expanded: Bool) -> [ProjectHomeRow] {
         let checkouts = project.checkouts.filter { !$0.sessions.isEmpty }
         guard !checkouts.isEmpty else { return [] }
         let primary = checkouts.first { $0.id.isEmpty }
         let worktrees = checkouts.filter { !$0.id.isEmpty }
-        let ownTabs = primary?.sessions ?? []
         let origin = (primary?.sessions.first ?? worktrees.first?.sessions.first).flatMap(WorkspaceOrigin.init)
-        var rows: [ProjectHomeRow] = [.project(ProjectHomeEntry(
-            id: project.id,
-            name: project.name,
-            sessionId: primary?.sessions.first?.row.id,
-            avatar: (primary?.sessions.first ?? worktrees.first?.sessions.first).map {
-                $0.projectAvatar ?? SessionAvatar(seed: $0.row.avatar.seed)
-            },
-            worktreeCount: worktrees.count,
-            activity: HomeActivity(ownTabs),
-            live: ownTabs.contains { $0.active && !$0.machineOffline },
-            changes: primary?.sessions.first?.git,
-            origin: origin
-        ))]
+        var rows: [ProjectHomeRow] = []
+        func chats(_ tabs: ArraySlice<Member>) {
+            rows.append(contentsOf: tabs.map { .chat(ProjectChat(member: $0)) })
+        }
+        if let primary {
+            let tabs = tabOrder(primary.sessions)
+            let main = tabs[0]
+            rows.append(.project(ProjectHomeEntry(
+                id: project.id,
+                name: project.name,
+                sessionId: main.row.id,
+                avatar: main.projectAvatar ?? SessionAvatar(seed: main.row.avatar.seed),
+                worktreeCount: worktrees.count,
+                activity: HomeActivity([main]),
+                live: main.active && !main.machineOffline,
+                changes: primary.sessions.lazy.compactMap(\.git).first,
+                origin: origin
+            )))
+            chats(tabs.dropFirst())
+        }
 
         let shown = expanded ? worktrees : Array(worktrees.prefix(worktreePreviewCount))
         let hidden = Array(worktrees.dropFirst(shown.count))
         let togglable = expanded ? worktrees.count > worktreePreviewCount : !hidden.isEmpty
-        for (index, checkout) in shown.enumerated() {
-            guard let newest = checkout.sessions.first else { continue }
+        for checkout in shown {
+            let tabs = tabOrder(checkout.sessions)
+            let main = tabs[0]
             rows.append(.worktree(ProjectWorktree(
                 id: "\(project.id)\u{0}\(checkout.id)",
                 title: checkout.name ?? checkout.id,
-                sessionId: newest.row.id,
-                activity: HomeActivity(checkout.sessions),
-                changes: newest.git
-            ), last: !togglable && index == shown.count - 1))
+                sessionId: main.row.id,
+                activity: HomeActivity([main]),
+                changes: checkout.sessions.lazy.compactMap(\.git).first,
+                leads: rows.isEmpty
+            )))
+            chats(tabs.dropFirst())
         }
         if togglable {
             rows.append(.worktreeToggle(WorktreeToggle(
@@ -446,6 +460,15 @@ public struct ProjectHomeData: Equatable, Sendable {
             )))
         }
         return rows
+    }
+
+    /// A checkout's chats in the order they were made, so activity never
+    /// reshuffles its rows; the first is the checkout's own row.
+    static func tabOrder(_ sessions: [Member]) -> [Member] {
+        sessions.sorted { a, b in
+            if a.createdAt != b.createdAt { return a.createdAt < b.createdAt }
+            return a.row.id < b.row.id
+        }
     }
 }
 
@@ -553,12 +576,12 @@ public struct WorkspaceOrigin: Equatable, Sendable {
     }
 }
 
-/// A project's card.
+/// A project's own row: its own checkout's first chat.
 public struct ProjectHomeEntry: Equatable, Sendable {
     public var id: String
     public var name: String
-    /// The own checkout's newest chat; nil for a project with only worktrees.
-    public var sessionId: String?
+    /// The own checkout's first chat, which the row opens.
+    public var sessionId: String
     public var avatar: SessionAvatar?
     public var worktreeCount: Int
     public var activity: HomeActivity
@@ -568,14 +591,32 @@ public struct ProjectHomeEntry: Equatable, Sendable {
     public var origin: WorkspaceOrigin?
 }
 
-/// One worktree on its project's tree line.
+/// A worktree's own row: its first chat, under its workspace's name.
 public struct ProjectWorktree: Equatable, Sendable {
     public var id: String
     public var title: String
-    /// What a tap opens: the newest chat in it.
+    /// What a tap opens: the first chat in it.
     public var sessionId: String
     public var activity: HomeActivity
     public var changes: GitLineChanges?
+    /// Its project has no row of its own above it, so a hairline parts it
+    /// from the project before.
+    public var leads = false
+}
+
+/// A checkout's further chat, right under the checkout's own row, by its
+/// name alone.
+public struct ProjectChat: Equatable, Sendable {
+    public var sessionId: String
+    /// Nil for a chat not named yet ("New chat").
+    public var title: String?
+    public var activity: HomeActivity
+
+    init(member: ProjectHomeData.Member) {
+        sessionId = member.row.id
+        title = member.row.title
+        activity = HomeActivity([member])
+    }
 }
 
 /// "Show all 7 workspaces" / "Show fewer", ending a project's worktrees.
@@ -602,8 +643,9 @@ public enum ProjectHomeRow: Equatable, Sendable {
     /// archived by its owner, from its own row.
     case task(SessionRow)
     case project(ProjectHomeEntry)
-    /// `last` closes the tree line.
-    case worktree(ProjectWorktree, last: Bool)
+    case worktree(ProjectWorktree)
+    /// A checkout's further chat, under the project's or worktree's row.
+    case chat(ProjectChat)
     case worktreeToggle(WorktreeToggle)
     case archiveToggle(hidden: Bool)
     case archiveHeader(SessionList.DayAge)
@@ -617,7 +659,8 @@ public enum ProjectHomeRow: Equatable, Sendable {
         case .bot(let row): "bot-\(row.id)"
         case .task(let row): "task-\(row.id)"
         case .project(let entry): "project-\(entry.id)"
-        case .worktree(let worktree, _): "worktree-\(worktree.id)"
+        case .worktree(let worktree): "worktree-\(worktree.id)"
+        case .chat(let chat): "chat-\(chat.sessionId)"
         case .worktreeToggle(let toggle): "worktree-toggle-\(toggle.projectId)"
         case .archiveToggle: "archive-toggle"
         case .archiveHeader(let age): "archive-header-\(age)"

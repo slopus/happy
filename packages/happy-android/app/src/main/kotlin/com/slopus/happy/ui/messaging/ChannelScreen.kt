@@ -1,85 +1,84 @@
 package com.slopus.happy.ui.messaging
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.attachments.AttachmentPreview
 import com.slopus.happy.messaging.ChannelMessage
-import com.slopus.happy.messaging.MessagingDraftFile
 import com.slopus.happy.messaging.ChannelView
-import com.slopus.happy.ui.components.HeaderTags
-import com.slopus.happy.ui.components.Icon
-import com.slopus.happy.ui.components.Ionicon
-import com.slopus.happy.ui.components.LoadingIndicator
-import com.slopus.happy.ui.components.Screen
-import com.slopus.happy.ui.components.StatePage
-import com.slopus.happy.ui.components.Toast
-import com.slopus.happy.ui.components.TopBar
-import com.slopus.happy.ui.components.rememberGlassSource
-import com.slopus.happy.ui.conversation.keyboardPadding
-import com.slopus.happy.ui.conversation.rememberKeyboardLift
-import com.slopus.happy.ui.conversation.riding
+import com.slopus.happy.messaging.MessagingDraftFile
+import com.slopus.happy.ui.chat.CodeCopy
+import com.slopus.happy.ui.chat.LocalCodeCopy
 import com.slopus.happy.ui.chat.LocalMessageLift
 import com.slopus.happy.ui.chat.MessageLift
 import com.slopus.happy.ui.chat.MessageLiftOverlay
 import com.slopus.happy.ui.chat.MessageLiftSpec
 import com.slopus.happy.ui.chat.liftBackdrop
 import com.slopus.happy.ui.chat.liftClear
-import com.slopus.happy.ui.chat.userMessageBubblePalette
+import com.slopus.happy.ui.chat.OwnPeerBubble
+import com.slopus.happy.ui.components.GlassBarLayout
+import com.slopus.happy.ui.components.GlassSpec
+import com.slopus.happy.ui.components.Icon
+import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.LoadingIndicator
+import com.slopus.happy.ui.components.StatePage
+import com.slopus.happy.ui.components.Toast
+import com.slopus.happy.ui.components.glassFade
+import com.slopus.happy.ui.components.rememberGlassBlur
+import com.slopus.happy.ui.components.rememberGlassSource
+import com.slopus.happy.ui.conversation.BarStatus
+import com.slopus.happy.ui.conversation.ConversationBar
 import com.slopus.happy.ui.conversation.ConversationJump
+import com.slopus.happy.ui.conversation.ConversationScreenTags
 import com.slopus.happy.ui.conversation.ProsePalette
 import com.slopus.happy.ui.conversation.SendFlight
 import com.slopus.happy.ui.conversation.SendFlightOverlay
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
-import com.slopus.happy.ui.layout.LocalWindowLayout
-import com.slopus.happy.ui.layout.contentMaxWidth
-import com.slopus.happy.ui.tablet.BackOrSidebarToggle
+import com.slopus.happy.ui.conversation.aboveKeyboard
+import com.slopus.happy.ui.conversation.keyboardPadding
+import com.slopus.happy.ui.conversation.rememberKeyboardLift
+import com.slopus.happy.ui.conversation.riding
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 
 object ChannelTags {
     const val TRANSCRIPT = "channel.transcript"
-    const val TITLE = "channel.title"
-    const val SUBTITLE = "channel.subtitle"
+    const val TITLE = com.slopus.happy.ui.conversation.ConversationScreenTags.TITLE
+    const val SUBTITLE = com.slopus.happy.ui.conversation.ConversationScreenTags.STATUS
     const val DETAILS = "channel.details"
     const val FIELD = com.slopus.happy.ui.conversation.ConversationComposerTags.INPUT
     const val SEND = com.slopus.happy.ui.conversation.ConversationComposerTags.PRIMARY
-    const val DIVIDER = "channel.divider"
+    const val DIVIDER = com.slopus.happy.ui.conversation.SeparatorTags.UNREAD
     const val EDITING = "channel.editing"
     const val EDIT_CANCEL = "channel.editCancel"
     const val MENTIONS = com.slopus.happy.ui.autocomplete.AutocompleteTags.LIST
@@ -89,14 +88,12 @@ object ChannelTags {
     const val MENU_DELETE = "channel.menu.delete"
     const val MENU_UNREAD = "channel.menu.unread"
     const val START = "channel.start"
+    const val WALLPAPER = "channel.wallpaper"
 }
 
-/**
- * Channel header and editing banner. The messages and composer use the shared chat styles.
- */
+/** The editing banner over the composer. The bar, the messages and the composer are the agent chat's. */
 object ChannelSpec {
     val quiet = happyTextStyle(fontSize = 13, lineHeight = 18)
-    val subtitle = happyTextStyle(fontSize = 13, lineHeight = 16)
 }
 
 /** What the page does; each is the channel feed's, or the holder's around it. */
@@ -116,13 +113,37 @@ class ChannelScreenActions(
     val onNoticeClosed: () -> Unit = {},
 )
 
+/** What the page under the bar shows. */
+private enum class ChannelPhase { Missing, Failed, Loading, Rows }
+
 /**
- * The channel's page: its bar ("# name" over its topic or member count, a
- * DM's people over how many), the transcript, and the composer
- * ("Message #name"), with `@` offering the channel's members. [me] is the
- * reader; [people] the team's names and faces.
+ * A channel's or DM's page, the agent chat's page
+ * ([com.slopus.happy.ui.conversation.ConversationScreen]) with people in
+ * it. Spec:
+ *
+ * - **Bar**: the agent chat's own ([ConversationBar]) on the same glass:
+ *   Back, then "# name" (a DM: its people's names) in title large over one
+ *   status line, both one button that opens the details (people, topic,
+ *   settings); at the end one 48 action with a 24 people glyph, which
+ *   opens them too. The status line is the channel's topic, else how many
+ *   members; a group DM's how many members; a DM with one person their
+ *   role, else "Direct message". No faces, no divider.
+ * - **Transcript**: the agent chat's list, running under the bar and the
+ *   dock, its newest row resting on the composer from the first frame.
+ *   Opened on unread messages, it is put on "New messages" before it is
+ *   first laid out ([ChannelTranscript]).
+ * - **Dock**: the agent chat's composer ("Message #name") floating over
+ *   the transcript on glass, riding the keyboard, there while the messages
+ *   load so nothing moves when they come; `@` offers the members.
+ * - **Bubbles**: the reader's own filled blue with white words
+ *   ([OwnPeerBubble]); everyone else's neutral ([peerBubblePalette]).
+ * - **Wallpaper**: a tile repeated over the whole page under the bar, the
+ *   messages and the dock, fixed while they scroll ([ChannelWallpaperSpec]).
+ * - Loading, a failed load and a missing channel are held under the bar's
+ *   foot, as the agent chat's are; the last two have no composer.
+ *
+ * [me] is the reader; [people] the team's names and faces.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ChannelScreen(
     view: ChannelView,
@@ -148,143 +169,166 @@ internal fun ChannelScreen(
     val someone = stringResource(R.string.messaging_someone)
     val nameOf: (String) -> String = { id -> people[id]?.name?.takeIf { it.isNotBlank() } ?: someone }
     val dmPeople = channel?.others(me).orEmpty()
-    val title = when {
+    val names = when {
         channel == null -> ""
         channel.isDm -> dmPeople.joinToString(", ", transform = nameOf).ifEmpty { stringResource(R.string.messaging_you) }
-        else -> "#${channel.name}"
+        else -> channel.name.orEmpty()
     }
-    val subtitle = when {
-        channel == null -> null
-        channel.isDm -> null
-        channel.topic.isNotBlank() -> channel.topic
-        channel.memberCount > 0 -> pluralStringResource(R.plurals.messaging_member_count, channel.memberCount, channel.memberCount)
-        else -> null
+    val title = if (channel != null && !channel.isDm) "# $names" else names
+    val members = channel?.memberCount ?: 0
+    val status = when {
+        channel == null -> ""
+        channel.isDm && dmPeople.size <= 1 -> dmPeople.firstOrNull()?.let { people[it]?.role } ?: stringResource(R.string.messaging_direct_message)
+        !channel.isDm && channel.topic.isNotBlank() -> channel.topic
+        members > 0 -> pluralStringResource(R.plurals.messaging_member_count, members, members)
+        else -> ""
     }
     var editingId by rememberSaveable(view.channel?.id) { mutableStateOf<String?>(null) }
     val editing = view.messages.firstOrNull { it.id == editingId && !it.deleted }
+    val draft = rememberChannelDraft(editing, people, draftText, onDraftChange)
+    // The agent chat's page: the dock floats over the transcript, which scrolls on under its glass and the bar's.
     val keyboard = rememberKeyboardLift()
-    val glass = rememberGlassSource(colors.surface)
+    // Everything here is a bubble, so the page has a wallpaper under them ([ChannelWallpaperSpec]); the glass tints with its ground.
+    val ground = ChannelWallpaperSpec.ground(colors)
+    val wallpaper = rememberChannelWallpaper(colors.dark)
+    val glass = rememberGlassSource(ground)
+    val blurs = rememberGlassBlur()
+    glass.travel = keyboard.travel
+    var dock by remember { mutableIntStateOf(0) }
+    val dockHeight = with(LocalDensity.current) { dock.toDp() }
     val lift = remember { MessageLift() }
     val blur = with(LocalDensity.current) { MessageLiftSpec.blur.toPx() }
     val flight = remember { SendFlight() }
-    val bubble = userMessageBubblePalette(bubbleColor, colors.dark)
+    // The reader's own bubbles are filled, everyone else's gray ([OwnPeerBubble]).
+    val bubble = OwnPeerBubble
+    val phase = when {
+        view.missing -> ChannelPhase.Missing
+        view.failed && view.messages.isEmpty() -> ChannelPhase.Failed
+        !view.loaded && view.messages.isEmpty() -> ChannelPhase.Loading
+        else -> ChannelPhase.Rows
+    }
+    val composes = phase == ChannelPhase.Loading || phase == ChannelPhase.Rows
 
     Box(Modifier.fillMaxSize()) {
-    CompositionLocalProvider(LocalMessageLift provides lift) {
-    Screen(
-        header = { ChannelHeader(title, subtitle, dmPeople.takeIf { channel?.isDm == true }, people, actions) },
-        avoidKeyboard = false,
-        ground = colors.surface,
-    ) {
-        when {
-            view.missing -> StatePage(title = null, body = stringResource(R.string.messaging_missing), icon = Ionicon.AlertCircleOutline)
-            view.failed && view.messages.isEmpty() -> StatePage(
-                title = stringResource(R.string.messaging_load_failed),
-                body = stringResource(R.string.messaging_tap_to_retry),
-                icon = Ionicon.AlertCircleOutline,
-                action = stringResource(R.string.common_retry) to actions.onRetryOpen,
-            )
-            !view.loaded && view.messages.isEmpty() -> LoadingIndicator()
-            else -> Column(Modifier.fillMaxSize().riding(keyboard).keyboardPadding(keyboard)) {
-                Box(Modifier.weight(1f).fillMaxWidth().liftBackdrop(lift, blur)) {
-                    ChannelTranscript(view, me, people, nameOf, listState, actions, Modifier.fillMaxSize(), media, onAttachmentError, glass, keyboard, flight, bubble) { editingId = it.id }
-                    ConversationJump(listState, activity = null, dock = 0.dp)
-                }
-                val placeholder = when {
-                    channel == null -> ""
-                    channel.isDm -> stringResource(R.string.messaging_message_dm_placeholder, title)
-                    else -> stringResource(R.string.messaging_message_placeholder, channel.name.orEmpty())
-                }
-                ChannelComposerDock(
-                    modifier = Modifier.liftClear(lift),
-                    placeholder = placeholder,
-                    members = view.members.map { it.userId }.filter { it != me },
-                    people = people,
-                    glass = glass,
-                    flight = flight,
-                    editing = editing,
-                    draftText = draftText,
-                    onDraftChange = onDraftChange,
-                    draftFiles = draftFiles,
-                    onAddAttachments = onAddAttachments,
-                    onPasteAttachments = onPasteAttachments,
-                    onRemoveAttachment = onRemoveAttachment,
-                    onRetryAttachment = onRetryAttachment,
-                    onCancelEdit = { editingId = null },
-                    onSend = { text, mentions ->
-                        val edited = editing
-                        if (edited != null) {
-                            actions.onEdit(edited, text, mentions)
-                            editingId = null
-                            true
-                        } else if (draftFiles.isNotEmpty()) {
-                            onSendAttached(text, mentions)
-                        } else {
-                            actions.onSend(text, mentions)
-                            true
+        CompositionLocalProvider(LocalMessageLift provides lift) {
+            GlassBarLayout(
+                // Under the editor, TalkBack has the editor alone.
+                modifier = Modifier.testTag(ConversationScreenTags.SCREEN).fillMaxSize().background(ground)
+                    .then(if (draft.caret != null) Modifier.clearAndSetSemantics {} else Modifier),
+                ground = ground,
+                source = glass,
+                // Under the bar the wallpaper goes on, as see-through as the bar's ground would be.
+                backdrop = { drawRect(wallpaper) },
+                // Only the transcript runs under the bar; the other states are held below the bar's foot.
+                feathered = phase == ChannelPhase.Rows,
+                bar = {
+                    ConversationBar(
+                        title = title,
+                        status = BarStatus(status, dot = null),
+                        onBack = actions.onBack,
+                        onDetails = actions.onDetails,
+                        detailsLabel = stringResource(R.string.messaging_details),
+                        modifier = Modifier.liftBackdrop(lift, blur),
+                    ) {
+                        IconButton(onClick = actions.onDetails, modifier = Modifier.testTag(ChannelTags.DETAILS)) {
+                            Icon(Ionicon.PeopleOutline, 24.dp, colors.text, contentDescription = stringResource(R.string.messaging_details))
                         }
-                    },
-                )
-            }
-        }
-        Toast(notice, actions.onNoticeClosed)
-    }
-    }
-    SendFlightOverlay(flight, bubble, remember(colors) { ProsePalette.of(colors) })
-    MessageLiftOverlay(lift)
-    }
-}
-
-@Composable
-private fun ChannelHeader(title: String, subtitle: String?, dmPeople: List<String>?, people: Map<String, TeamUser>, actions: ChannelScreenActions) {
-    val colors = HappyTheme.colors
-    Box(Modifier.fillMaxWidth().background(colors.surface)) {
-        TopBar(
-            modifier = Modifier.contentMaxWidth(LocalWindowLayout.current).testTag(HeaderTags.BAR),
-            navigationIcon = {
-                BackOrSidebarToggle {
-                    IconButton(onClick = actions.onBack, modifier = Modifier.testTag(HeaderTags.LEFT)) {
-                        Icon(Ionicon.ArrowBack, 24.dp, LocalContentColor.current, contentDescription = stringResource(R.string.common_back))
                     }
-                }
-            },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (dmPeople != null && dmPeople.isNotEmpty()) {
-                        Faces(dmPeople, people)
-                        Spacer(Modifier.width(10.dp))
+                },
+            ) { top ->
+                Box(Modifier.fillMaxSize()) {
+                    ChannelWallpaper(wallpaper, Modifier.matchParentSize())
+                    val barFoot = top - GlassSpec.feather
+                    // The chat blurs behind a held message; the composer stays sharp ([liftClear]).
+                    Crossfade(phase, Modifier.liftBackdrop(lift, blur), label = "transcript") { shown ->
+                        when (shown) {
+                            ChannelPhase.Missing -> StatePage(
+                                title = null, body = stringResource(R.string.messaging_missing), icon = Ionicon.AlertCircleOutline,
+                                modifier = Modifier.padding(top = barFoot),
+                            )
+                            ChannelPhase.Failed -> StatePage(
+                                title = stringResource(R.string.messaging_load_failed),
+                                body = stringResource(R.string.messaging_tap_to_retry),
+                                icon = Ionicon.AlertCircleOutline,
+                                action = stringResource(R.string.common_retry) to actions.onRetryOpen,
+                                modifier = Modifier.padding(top = barFoot),
+                            )
+                            ChannelPhase.Loading -> LoadingIndicator(
+                                Modifier.padding(top = barFoot).keyboardPadding(keyboard, dockHeight).testTag(ConversationScreenTags.LOADING),
+                            )
+                            ChannelPhase.Rows -> ChannelTranscript(
+                                view, me, people, nameOf, listState, actions, Modifier, media, onAttachmentError, glass, keyboard, flight, bubble,
+                                bar = top, dock = dockHeight,
+                            ) { editingId = it.id }
+                        }
                     }
-                    Column {
-                        Text(
-                            title,
-                            style = if (subtitle != null) happyTextStyle(fontSize = 18, lineHeight = 22, weight = FontWeight.SemiBold) else androidx.compose.material3.MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag(ChannelTags.TITLE).semantics { heading() },
+                    if (composes) {
+                        // What scrolls under the dock goes soft and pale over it, as under the agent chat's.
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .aboveKeyboard(keyboard)
+                                .fillMaxWidth()
+                                .height(dockHeight)
+                                .glassFade(glass, ground, blurs)
+                                .testTag(ConversationScreenTags.FADE),
                         )
-                        if (subtitle != null) {
-                            Text(subtitle, style = ChannelSpec.subtitle, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(ChannelTags.SUBTITLE))
+                        if (phase == ChannelPhase.Rows) Box(Modifier.matchParentSize().aboveKeyboard(keyboard)) { ConversationJump(listState, activity = null, dock = dockHeight) }
+                        Column(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .riding(keyboard)
+                                .fillMaxWidth()
+                                .keyboardPadding(keyboard)
+                                .onSizeChanged { dock = it.height }
+                                .liftClear(lift)
+                                .windowInsetsPadding(WindowInsets.navigationBars),
+                        ) {
+                            ChannelComposerDock(
+                                placeholder = when {
+                                    channel == null -> ""
+                                    channel.isDm -> stringResource(R.string.messaging_message_dm_placeholder, names)
+                                    else -> stringResource(R.string.messaging_message_placeholder, names)
+                                },
+                                members = view.members.map { it.userId }.filter { it != me },
+                                people = people,
+                                glass = glass,
+                                flight = flight,
+                                editing = editing,
+                                draft = draft,
+                                barFoot = barFoot,
+                                draftFiles = draftFiles,
+                                onAddAttachments = onAddAttachments,
+                                onPasteAttachments = onPasteAttachments,
+                                onRemoveAttachment = onRemoveAttachment,
+                                onRetryAttachment = onRetryAttachment,
+                                onCancelEdit = { editingId = null },
+                                onSend = { text, mentions ->
+                                    val edited = editing
+                                    if (edited != null) {
+                                        actions.onEdit(edited, text, mentions)
+                                        editingId = null
+                                        true
+                                    } else if (draftFiles.isNotEmpty()) {
+                                        onSendAttached(text, mentions)
+                                    } else {
+                                        actions.onSend(text, mentions)
+                                        true
+                                    }
+                                },
+                            )
                         }
                     }
+                    SendFlightOverlay(
+                        flight, bubble, remember { ProsePalette.of(com.slopus.happy.ui.theme.OnFillColors) },
+                        paddingHorizontal = com.slopus.happy.ui.chat.PeerSpec.paddingHorizontal, paddingVertical = com.slopus.happy.ui.chat.PeerSpec.paddingVertical,
+                        corner = com.slopus.happy.ui.chat.PeerSpec.radius,
+                    )
+                    Toast(notice, actions.onNoticeClosed)
                 }
-            },
-            actions = {
-                IconButton(onClick = actions.onDetails, modifier = Modifier.testTag(ChannelTags.DETAILS)) {
-                    Icon(Ionicon.InformationCircleOutline, 24.dp, colors.text, contentDescription = stringResource(R.string.messaging_details))
-                }
-            },
-        )
-    }
-}
-
-/** Up to three faces, overlapping, a DM's people. */
-@Composable
-private fun Faces(ids: List<String>, people: Map<String, TeamUser>) {
-    Box {
-        ids.take(3).forEachIndexed { index, id ->
-            Box(Modifier.padding(start = (index * 14).dp).size(28.dp).clip(CircleShape).background(HappyTheme.colors.surface).padding(1.5.dp)) {
-                PersonFace(people[id], id, 25.dp)
             }
         }
+        CompositionLocalProvider(LocalMessageLift provides null, LocalCodeCopy provides CodeCopy.Icon) { MessageLiftOverlay(lift) }
+        ChannelComposerEditor(draft)
     }
 }

@@ -36,9 +36,9 @@ final class NewWorkUITests: XCTestCase {
         XCTAssertTrue(atHome(timeout: 20))
     }
 
-    /// Home is showing: its first row, or on the legacy one its Settings.
+    /// Home is showing: its first row, or on the legacy one its switcher.
     private func atHome(timeout: TimeInterval = 10) -> Bool {
-        home == .grouped ? row("Fix login crash").waitForExistence(timeout: timeout) : app.buttons["Settings"].waitForExistence(timeout: timeout)
+        home == .grouped ? row("Fix login crash").waitForExistence(timeout: timeout) : app.buttons["account-switcher"].waitForExistence(timeout: timeout)
     }
 
     private func row(_ label: String) -> XCUIElement { app.descendants(matching: .any)["row:space:\(label)"] }

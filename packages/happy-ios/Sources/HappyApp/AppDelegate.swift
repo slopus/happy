@@ -35,13 +35,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     /// The `remote-notification` background mode delivers pushes here too.
-    /// happy-app runs no background task for them, so there is no data.
-    func application(
-        _ application: UIApplication,
-        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
-        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
-    ) {
-        completionHandler(.noData)
+    /// happy-app runs no background task for them, so there is no data. A
+    /// server's clear, a silent push, comes only here: its chat's delivered
+    /// notifications go before the app is suspended again.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        if let clear = PushNotifications.clear(in: userInfo) { await PushNotifications.remove(clear) }
+        return .noData
     }
 
     func application(

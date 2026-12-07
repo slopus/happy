@@ -38,6 +38,8 @@ actor ChatPlanner {
         var switchTarget: SwitchTarget?
         /// Models' names by ID, for what a failure was switched to.
         var modelNames: [String: String] = [:]
+        /// The computer's models, which a configuration change's line names.
+        var catalog: ModelCatalog?
         /// Whether the person's role may run a failed turn again.
         var actionable = true
         /// The server the conversation is on, which says where a settings
@@ -46,8 +48,8 @@ actor ChatPlanner {
         /// The conversation's agent: a Gen UI's `message` is sent only
         /// into its origin agent's own.
         var agentId: String?
-        /// A channel's people: nil in an agent's conversation, where every
-        /// person's message is the reader's own bubble.
+        /// A channel's people, or a team conversation's members other than
+        /// the reader: nil where every person's message is the reader's own bubble.
         var people: ChatPeople?
     }
 
@@ -142,6 +144,7 @@ actor ChatPlanner {
         var others = key
         others.switchTarget = nil
         others.modelNames = [:]
+        others.catalog = nil
         let othersNumber = number(others)
         var failureNumber: Int?
         var shownTimes: [String: Double?] = [:]
@@ -155,7 +158,7 @@ actor ChatPlanner {
             let shown = item.proposalIds.map { proposals[$0] }
             var reads = others
             var readsNumber = othersNumber
-            if case .failure = item.role {
+            if item.readsComposerModels {
                 reads = key
                 if failureNumber == nil { failureNumber = number(key) }
                 readsNumber = failureNumber ?? 0
@@ -237,6 +240,7 @@ actor ChatPlanner {
         case .section(let section): return Self.section(section, id: item.id, key: key)
         case .thinking: return Self.thinking(item, key: key, syntax: syntax)
         case .divider(let label): return Self.divider(label, id: item.id, key: key)
+        case .configuration(let change): return Self.configuration(change, id: item.id, key: key)
         default: break
         }
         guard !item.pieces.isEmpty else { return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: []) }
@@ -266,7 +270,7 @@ actor ChatPlanner {
             // Its links read as desktop's: under what they name now.
             var segments = text.isEmpty ? [] : HappyReferences.segments(item.text, instanceId: key.references.instanceId, view: key.references.view)
             if !named.isEmpty { segments.append(.text((text.isEmpty ? "" : "\n\n") + named.joined(separator: "\n\n"))) }
-            // In a channel another person's message is at the left, under
+            // In a channel or a team's conversation another person's message is at the left, under
             // their name and beside their face, on the quieter bubble.
             let people = key.people
             let other = people != nil && item.author != nil && item.author != people?.me
@@ -396,7 +400,7 @@ actor ChatPlanner {
                 selectable.isEmpty ? nil : ChatSelectable(texts: selectable, whole: item.source ?? item.text, frame: bubble, card: false, source: item.source ?? item.text)
             }
             return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, selection: selection)
-        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .thinking, .divider:
+        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .thinking, .divider, .configuration:
             // Planned above.
             return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: [])
         }
@@ -416,6 +420,20 @@ actor ChatPlanner {
             .text(words.layout(for: layout.label), layout.label),
         ]
         return ChatRowPlan(id: id, size: layout.size, items: items, accessibilityLabel: label)
+    }
+
+    /// A setting of the run changed: desktop's muted notice line, a gear
+    /// and the change, at the start of the column as a turn's status line.
+    static func configuration(_ change: ConfigurationChange, id: String, key: Key) -> ChatRowPlan {
+        let line = change.text(catalog: key.catalog)
+        let label = ChatTextStyles.activityText.string(line, color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: key.environment)
+        // The status line's glyph place holds the gear.
+        let layout = TurnStatusLayout(width: key.width, maxContentWidth: key.maxContentWidth, labelWidth: ChatTextLayout(unwrapped: label).size.width, copies: true, afterStep: false)
+        var items: [ChatDrawItem] = [.text(ChatTextLayout(label, width: layout.label.width, maxLines: 1), layout.label)]
+        if let glyph = layout.glyph {
+            items.insert(.icon(.ionicons("settings-outline"), size: TurnStatusLayout.Metrics.glyph, frame: glyph, tint: Palette.textSecondary), at: 0)
+        }
+        return ChatRowPlan(id: id, size: layout.size, items: items, accessibilityLabel: line)
     }
 
     /// `string` with the people `item` mentions lit as the agent chat
@@ -868,6 +886,17 @@ actor ChatPlanner {
         // EXIF orientations 5 to 8 turn the picture on its side.
         let turned = (properties[kCGImagePropertyOrientation] as? Int).map { (5...8).contains($0) } ?? false
         return turned ? MediaFlow.Image(width: height, height: width) : MediaFlow.Image(width: width, height: height)
+    }
+}
+
+private extension ChatItem {
+    /// A row that reads the composer's model or the computer's catalog: a
+    /// failure card, a configuration change. Other rows plan without them.
+    var readsComposerModels: Bool {
+        switch role {
+        case .failure, .configuration: true
+        default: false
+        }
     }
 }
 #endif

@@ -7,7 +7,7 @@ final class HomeRendererUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-screen", "home", "-grouping", grouping, "-sessionCount", "\(count)", "-archiveCount", "\(archives)"]
         app.launch()
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 20))
         return app
     }
 
@@ -224,7 +224,7 @@ final class HomeRendererUITests: XCTestCase {
         screenshot("Home-UltraList")
         chat.tap()
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 15))
-        XCTAssertFalse(app.buttons["Settings"].exists)
+        XCTAssertFalse(app.buttons["account-switcher"].exists)
     }
 
     func testUltraProjectGroupingAndFastScrollStayResponsive() {
@@ -240,7 +240,9 @@ final class HomeRendererUITests: XCTestCase {
         // it opens Settings at once. Settings' bar has no title; its root
         // is "settings".
         for _ in 0..<4 { list.swipeUp(velocity: .fast) }
-        app.buttons["Settings"].tap()
+        // Settings is the drawer's, behind ☰.
+        app.buttons["drawer-menu"].firstMatch.tap()
+        app.descendants(matching: .any)["row:space:Settings"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["settings"].waitForExistence(timeout: 5))
     }
 

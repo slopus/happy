@@ -147,4 +147,44 @@ class CloudPushNotificationsTest {
         assertEquals(2, taps.map { it.data }.toSet().size)
         assertEquals(setOf(first.json(), second.json()), taps.map { it.getStringExtra(EXTRA_PUSH_CLOUD) }.toSet())
     }
+
+    @Test fun clearPushTakesAwayOnlyThatChatsAlertsAndShowsNothing() = runBlocking<Unit> {
+        val connections = connections()
+        val sameChat = notice.copy(notificationId = "notification-two")
+        val otherChat = notice.copy(agentId = "agent-two", notificationId = "notification-three")
+        val otherMember = notice.copy(userId = "member-two", notificationId = "notification-four")
+        for (shown in listOf(notice, sameChat, otherChat)) presentCloudPush(context, push.copy(body = shown.json()), connections)
+        // Another member's alert on this phone, as a second sign-in would show it.
+        presentNotification(context, push.copy(tag = "cloud:${otherMember.key}"), cloudPushTapIntent(context, otherMember), androidx.core.os.bundleOf(
+            "com.slopus.happy.push.cloud.instanceId" to otherMember.instanceId, "com.slopus.happy.push.cloud.userId" to otherMember.userId, "com.slopus.happy.push.cloud.agentId" to otherMember.agentId,
+        ))
+        assertEquals(4, manager.activeNotifications.size)
+
+        val clear = """{"kind":"happy.cloud.push.clear.v1","instanceId":"${notice.instanceId}","userId":"${notice.userId}","agentId":"agent-one","notificationId":"fresh-uuid"}"""
+        assertTrue(CloudPushNotification.owns(clear))
+        assertNull(CloudPushNotification.parse(clear))
+        // As the relay delivers it: no title or message keys, the data as `body`.
+        val delivered = RemotePush.from(mapOf("body" to clear, "channelId" to "messages"), "provider-clear-id")
+        presentCloudPush(context, delivered, connections)
+        presentPush(context, delivered)
+        val left = manager.activeNotifications.map { shadowOf(it.notification.contentIntent).savedIntent.getStringExtra(EXTRA_PUSH_CLOUD) }.toSet()
+        assertEquals(setOf(otherChat.json(), otherMember.json()), left)
+
+        for (invalid in listOf(clear.replace("agent-one", "../other"), clear.replace("}", ",\"sessionId\":\"s\"}"), clear.replace("\"fresh-uuid\"", "\"\""))) {
+            presentCloudPush(context, delivered.copy(body = invalid), connections)
+            presentPush(context, delivered.copy(body = invalid))
+        }
+        assertEquals(2, manager.activeNotifications.size)
+    }
+
+    @Test fun clearedEventFindsAlertsByChatOrByTheirIds() = runBlocking<Unit> {
+        presentCloudPush(context, push, connections())
+        // An alert shown before alerts carried their chat: only its tag says which it is.
+        val earlier = notice.copy(notificationId = "notification-earlier")
+        presentNotification(context, push.copy(tag = "cloud:${earlier.key}"), cloudPushTapIntent(context, earlier))
+        clearCloudPushes(context, account.copy(userId = "member-two"), notice.agentId!!, listOf(earlier.notificationId!!))
+        assertEquals(2, manager.activeNotifications.size)
+        clearCloudPushes(context, account, notice.agentId!!, listOf(earlier.notificationId!!))
+        assertTrue(manager.activeNotifications.isEmpty())
+    }
 }

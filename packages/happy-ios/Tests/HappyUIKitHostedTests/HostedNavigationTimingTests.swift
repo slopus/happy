@@ -97,7 +97,10 @@ final class HostedNavigationTimingTests: XCTestCase {
                     return home.bottomBar.window === window && !home.bottomBar.isHidden
                 }
                 return home.bottomBar.isHidden && !navigation.isToolbarHidden
-                    && home.navigationItem.rightBarButtonItems?.contains { $0.accessibilityIdentifier == "settings" } == true
+                    // An iPhone's settings is its drawer's, behind ☰.
+                    && (UIDevice.current.userInterfaceIdiom == .phone
+                        ? home.navigationItem.leftBarButtonItem?.accessibilityIdentifier == "drawer-menu"
+                        : home.navigationItem.rightBarButtonItems?.contains { $0.accessibilityIdentifier == "settings" } == true)
                     && home.toolbarItems?.contains { $0.accessibilityIdentifier == "compose" } == true
             }
             window.layoutIfNeeded()

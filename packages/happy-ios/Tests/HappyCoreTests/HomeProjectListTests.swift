@@ -83,7 +83,8 @@ final class HomeProjectListTests: XCTestCase {
             case .bot(let row): "bot:\(row.id)"
             case .task(let row): "task:\(row.id)"
             case .project(let entry): "project:\(entry.name)(\(entry.worktreeCount))"
-            case .worktree(let worktree, let last): "worktree:\(worktree.title)\(last ? ":last" : "")"
+            case .worktree(let worktree): "worktree:\(worktree.title)"
+            case .chat(let chat): "chat:\(chat.sessionId)"
             case .worktreeToggle(let toggle): toggle.expanded ? "toggle:less" : "toggle:+\(toggle.hiddenCount)"
             case .archiveToggle(let hidden): hidden ? "archive:show" : "archive:hide"
             case .archiveHeader(let age): "archiveHeader:\(age)"
@@ -100,12 +101,38 @@ final class HomeProjectListTests: XCTestCase {
         XCTAssertEqual(shape(home.rows(expanded: [])), [
             "section:projects",
             "project:happy(1)",
-            "worktree:gdansk:last",
+            "worktree:gdansk",
         ])
         guard case .project(let card) = home.rows(expanded: [])[1] else { return XCTFail("no card") }
         XCTAssertEqual(card.sessionId, "own", "the card opens its own checkout, even when a worktree is newer")
         XCTAssertEqual(card.origin?.path, "/src/happy")
         XCTAssertEqual(card.origin?.machineId, "m1")
+    }
+
+    /// Flat: a checkout's first chat is its row (the project's, or the
+    /// worktree's), the rest follow it by name; a project with no chat of
+    /// its own has no row of its own.
+    func testEveryChatIsARowUnderItsCheckout() {
+        var own2 = record("own2", path: "/src/happy", at: ago(hours: 0.1))
+        own2.createdAt = 2
+        var wt2 = record("wt2", path: "/src/happy/.dev/worktree/gdansk", at: ago(hours: 0.1))
+        wt2.createdAt = 2
+        let home = data([
+            own2,
+            record("own1", path: "/src/happy", at: ago(hours: 3)),
+            wt2,
+            record("wt1", path: "/src/happy/.dev/worktree/gdansk", at: ago(hours: 3)),
+            record("solo", path: "/src/site/.dev/worktree/krakow"),
+        ], machines: [machine("m1", name: "Studio")])
+        XCTAssertEqual(shape(home.rows(expanded: [])), [
+            "section:projects",
+            "project:happy(1)", "chat:own2", "worktree:gdansk", "chat:wt2",
+            "worktree:krakow",
+        ])
+        let rows = home.rows(expanded: [])
+        guard case .project(let card) = rows[1], case .worktree(let worktree) = rows[3] else { return XCTFail("no rows") }
+        XCTAssertEqual(card.sessionId, "own1", "the first chat made is the project's own")
+        XCTAssertEqual(worktree.sessionId, "wt1")
     }
 
     func testOnlyThreeWorktreesShowUntilTheProjectIsExpanded() {
@@ -130,7 +157,7 @@ final class HomeProjectListTests: XCTestCase {
             sessions.append(record("w\(index)", path: "/src/app/.dev/worktree/w\(index)", at: ago(hours: Double(index))))
         }
         let home = data(sessions)
-        XCTAssertEqual(shape(home.rows(expanded: [])).suffix(3), ["worktree:w1", "worktree:w2", "worktree:w3:last"])
+        XCTAssertEqual(shape(home.rows(expanded: [])).suffix(3), ["worktree:w1", "worktree:w2", "worktree:w3"])
     }
 
     func testTheToggleSpeaksForWhatItHides() {

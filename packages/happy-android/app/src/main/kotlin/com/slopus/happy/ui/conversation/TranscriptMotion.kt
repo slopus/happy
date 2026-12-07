@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
@@ -328,11 +329,19 @@ fun Modifier.flying(flight: SendFlight, key: String): Modifier {
 
 /** Draws [flight]'s message on its way (see [SendFlight]) over this box, which fills the screen. */
 @Composable
-internal fun BoxScope.SendFlightOverlay(flight: SendFlight, bubble: BubblePalette, palette: ProsePalette) {
+internal fun BoxScope.SendFlightOverlay(
+    flight: SendFlight,
+    bubble: BubblePalette,
+    palette: ProsePalette,
+    /** The bubble the words land in: the agent chat's, unless the page's bubbles are their own ([com.slopus.happy.ui.chat.PeerSpec]). */
+    paddingHorizontal: Dp = MessageSpec.bubblePaddingHorizontal,
+    paddingVertical: Dp = MessageSpec.bubblePaddingVertical,
+    corner: Dp = MessageSpec.bubbleRadius,
+) {
     val current = flight.flight ?: return
     val density = LocalDensity.current
-    val padding = with(density) { Offset(MessageSpec.bubblePaddingHorizontal.toPx(), MessageSpec.bubblePaddingVertical.toPx()) }
-    val radius = with(density) { MessageSpec.bubbleRadius.toPx() }
+    val padding = with(density) { Offset(paddingHorizontal.toPx(), paddingVertical.toPx()) }
+    val radius = with(density) { corner.toPx() }
     LaunchedEffect(current) {
         val target = withTimeoutOrNull(TranscriptMotionSpec.FLIGHT_WAIT_MILLIS) { snapshotFlow { current.target }.first { it != null } }
         if (target != null) current.progress.animateTo(1f, tween(TranscriptMotionSpec.MILLIS, easing = TranscriptMotionSpec.easing))

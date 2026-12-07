@@ -26,6 +26,7 @@ import com.slopus.happy.ui.connect.LocalQrScanner
 import com.slopus.happy.ui.connect.QrScanner
 import com.slopus.happy.ui.connect.ScanFailure
 import com.slopus.happy.ui.connect.ScanResult
+import com.slopus.happy.ui.tablet.MainPanelTags
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -88,7 +89,7 @@ class LinkFromEmptyHomeTest {
         val response = synchronized(server) { server.terminalRequests.getValue(key).response!! }
         assertArrayEquals(account.credentials.secretBytes(), decryptBox(decodeBase64(response), terminal.secretKey))
         assertEquals(1, graph.accountStore.registry.value.entries.size)
-        rule.onNodeWithTag(HomeTags.SETTINGS).assertExists()
+        rule.onNodeWithTag(MainPanelTags.DRAWER).assertExists()
     }
 
     @Test
@@ -100,7 +101,9 @@ class LinkFromEmptyHomeTest {
         rule.waitForIdle()
         rule.onNodeWithTag(PromptTags.INPUT).assertDoesNotExist()
         rule.onNodeWithTag(HomeTags.LINK).assertExists()
-        rule.onNodeWithTag(HomeTags.SETTINGS).assertExists()
+        // A phone's home: the drawer's ☰ at the start, settings in the drawer, not the bar.
+        rule.onNodeWithTag(MainPanelTags.DRAWER).assertExists()
+        rule.onNodeWithTag(HomeTags.SETTINGS).assertDoesNotExist()
         rule.onNodeWithTag(AccountMenuTags.BUTTON).assertExists()
     }
 }

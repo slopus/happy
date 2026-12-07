@@ -227,11 +227,16 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                     }
                 }
                 // The tablet shell (home in a sidebar beside the stack) or, on a phone, just the stack.
-                // An agent connection's drawer on a phone: Home, its places, Sessions and Settings, each the stack's new root.
-                val drawer: (@Composable (MainPanel, () -> Unit) -> Unit)? = agent?.let { id ->
+                // An agent connection's drawer on a phone: Home, its places and Settings, each the stack's new root.
+                // A Happy account's has no places: Home and Settings.
+                val drawer: (@Composable (MainPanel, () -> Unit) -> Unit)? = if (agent != null) {
                     { panel, close ->
-                        com.slopus.happy.ui.connection.AgentDrawerHost(graph, id, nav, panel, close, route = { row -> agentPlaceRoute(id, row) }, onSettings = { nav.navigate(SettingsRoute()) })
+                        com.slopus.happy.ui.connection.AgentDrawerHost(graph, agent, nav, panel, close, route = { row -> agentPlaceRoute(agent, row) }, onSettings = { nav.navigate(SettingsRoute()) })
                     }
+                } else if (open is OpenAccount.Happy) {
+                    { panel, close -> com.slopus.happy.ui.connection.HappyDrawerHost(graph, nav, panel, close, onSettings = { nav.navigate(SettingsRoute()) }) }
+                } else {
+                    null
                 }
                 val onboardingCover = com.slopus.happy.ui.gates.rememberCloudOnboardingCover(graph, agent)
                 TabletShell(graph, nav, hasHome = open != OpenAccount.None, sidebar = home, drawer = drawer) {

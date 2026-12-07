@@ -56,7 +56,7 @@ import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentFeedRow
 import com.slopus.happy.agent.ConversationKind
 import com.slopus.happy.agent.TeamUser
-import com.slopus.happy.agent.isNullish
+import com.slopus.happy.agent.isArchived
 import com.slopus.happy.agent.string
 import com.slopus.happy.artifacts.ArtifactCatalog
 import com.slopus.happy.artifacts.ArtifactCatalogFeed
@@ -330,7 +330,7 @@ data class AgentSearchSources(
          */
         fun read(catalog: AgentCatalog, kept: (String) -> JsonObject?): AgentSearchSources {
             val surfaces = catalog.surfaces.values
-                .filter { it.string("status") != "archived" && it["archivedAt"].isNullish() && it.string("type") in KINDS }
+                .filter { !it.isArchived() && it.string("type") in KINDS }
                 .mapNotNull { surface ->
                     val id = surface.string("id") ?: return@mapNotNull null
                     // A computer with no Happy account has one person, with no ID on either side (iOS SidebarRows).
@@ -343,7 +343,7 @@ data class AgentSearchSources(
                 .sortedByDescending { it.updatedAt }
             val artifacts = kept(ArtifactCatalogFeed.RESOURCE)?.let(ArtifactCatalog::fromKept).orEmpty().map { Artifact(it.ref, it.updatedAt) }
             val tasks = catalog.tasks.values
-                .filter { it.string("id") !in catalog.memberships && it.string("status") != "archived" && it["archivedAt"].isNullish() }
+                .filter { it.string("id") !in catalog.memberships && !it.isArchived() }
                 .mapNotNull { task ->
                     val agent = task["agent"] as? JsonObject ?: return@mapNotNull null
                     val agentId = agent.string("id") ?: return@mapNotNull null

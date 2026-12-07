@@ -94,9 +94,9 @@ public struct FeedDirectory: Equatable, Sendable {
         for (key, todo) in found.todos { directory.todos[key] = todo }
         for (id, title) in found.agents { directory.agents[id] = Agent(name: title, mark: .placeholder(seed: id)) }
         for (id, place) in found.projects {
-            directory.projects[id] = Place(name: place.name, mark: SidebarRows.projectMark(id: id, avatar: place.avatar), archived: place.status == "archived")
+            directory.projects[id] = Place(name: place.name, mark: SidebarRows.projectMark(id: id, avatar: place.avatar), archived: place.status == "archived" || place.status == "archiving")
         }
-        for (id, place) in found.workspaces { directory.workspaces[id] = Place(name: place.name, archived: place.status == "archived") }
+        for (id, place) in found.workspaces { directory.workspaces[id] = Place(name: place.name, archived: place.status == "archived" || place.status == "archiving") }
         guard let desktop else { return directory }
         directory.loaded = true
         directory.userId = desktop.profile?.userId
@@ -113,7 +113,7 @@ public struct FeedDirectory: Equatable, Sendable {
             project.agents.forEach(agents)
         }
         for workspace in desktop.workspaces {
-            directory.workspaces[workspace.id] = Place(name: workspace.name, archived: workspace.status == "archived")
+            directory.workspaces[workspace.id] = Place(name: workspace.name, archived: workspace.status == "archived" || workspace.status == "archiving")
             workspace.agents.forEach(agents)
         }
         for surface in desktop.surfaces ?? [] {
@@ -125,7 +125,7 @@ public struct FeedDirectory: Equatable, Sendable {
             for owner in owners {
                 let mark = SidebarRows.ownerMark(kind: kind, owner, profile: desktop.profile, users: directory.people)
                 let name = titles[owner.id] ?? owner.name ?? owner.agent?.title ?? ""
-                let place = Place(name: name, mark: mark, agentId: owner.agent?.id, archived: owner.status == "archived", owner: kind == "task" ? owner.ownerUserId : nil)
+                let place = Place(name: name, mark: mark, agentId: owner.agent?.id, archived: owner.isArchived, owner: kind == "task" ? owner.ownerUserId : nil)
                 if kind == "bot" { directory.bots[owner.id] = place } else { directory.tasks[owner.id] = place }
                 guard let agent = owner.agent else { continue }
                 agents(agent)
@@ -295,9 +295,15 @@ public enum FeedRows {
     /// says which carry the dot. An entry whose subject the directory
     /// doesn't hold is left out, never shown with a stand-in. With
     /// `covers` (the computer's `artifactCovers`), an artifact with a
-    /// cover or a summary carries its post.
+    /// cover or a summary carries its post. An artifact shows once, as its
+    /// newest entry: `items` come newest `cursor` first, and an older entry
+    /// for an artifact already shown is left out, as desktop's Feed does.
     public static func make(_ items: [FeedItem], unread: (FeedItem) -> Bool, directory: FeedDirectory, personSeed: String, covers: Bool = false) -> [FeedRow] {
-        items.compactMap { row($0, unread: unread($0), directory: directory, personSeed: personSeed, covers: covers) }
+        var artifacts: Set<String> = []
+        return items.compactMap { item in
+            if item.subject.type == "artifact", !artifacts.insert(item.subject.id).inserted { return nil }
+            return row(item, unread: unread(item), directory: directory, personSeed: personSeed, covers: covers)
+        }
     }
 
     public static func row(_ item: FeedItem, unread: Bool, directory: FeedDirectory, personSeed: String, covers: Bool = false) -> FeedRow? {

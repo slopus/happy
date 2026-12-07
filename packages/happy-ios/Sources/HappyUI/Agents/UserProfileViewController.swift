@@ -152,7 +152,7 @@ final class UserProfileViewController: UIViewController {
         let now = Date().timeIntervalSince1970 * 1000
         tasksCard.show(tasks.map { task in
             let agent = task.agent
-            let archived = agent?.archivedAt != nil
+            let archived = agent?.isArchived == true
             let when = agent?.activityAt.map { Strings.UserProfile.ago(DetailFormat.age(since: $0, now: now)) }
             return .init(glyph: "agents", tile: agent?.isWorking == true && !archived ? .purple : .gray, title: Self.title(task),
                          meta: [agent.map { Strings.activityStatus($0.status, archived: archived) }, when].compactMap { $0 }.joined(separator: " · "),

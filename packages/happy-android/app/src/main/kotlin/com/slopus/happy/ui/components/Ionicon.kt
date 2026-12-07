@@ -128,6 +128,7 @@ enum class Ionicon(val codepoint: Int) {
     LogoGithub(0xf3f3), // logo-github
     LogoTwitter(0xf41c), // logo-twitter
     LogoX(0xf64b), // logo-x
+    MailOutline(0xf434), // mail-outline
     Mic(0xf454), // mic
     MicOutline(0xf45e), // mic-outline
     MicOff(0xf458), // mic-off

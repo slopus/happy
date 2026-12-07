@@ -115,6 +115,9 @@ fun MediaFlowLayout(
 /** Only where a flow is given no width to fill (never in the transcript). */
 private const val FALLBACK_WIDTH = 360f
 
+/** True inside a bubble made of its pictures ([com.slopus.happy.ui.chat.PeerMediaBubble]): tiles are drawn square and unlined, the bubble clipping them. */
+internal val LocalMediaBare = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /**
  * One picture of a conversation's, as iOS's `ChatMediaView` draws it: the
  * picture whole in a tile of its own shape, on surfacePressed until it
@@ -123,7 +126,7 @@ private const val FALLBACK_WIDTH = 360f
  * then. A picture that couldn't be had keeps its ground under a quiet image
  * glyph. A recording ([video]) shows its first frame under a 48 play
  * circle (a 22 glyph on the play fill), and its length ([duration]) in a
- * pill 6 in from its bottom left (20 high, 6 either side of 12/16
+ * pill 6 in from its bottom left, its top left in a bubble of its own (20 high, 6 either side of 12/16
  * semibold), as the artifact gallery shows it. [more] photos not shown
  * read "+N" (22/28 semibold, white) over a darkened tile. Where the tile
  * is not the picture's own shape ([crop]), the picture covers it.
@@ -145,7 +148,9 @@ fun MediaTile(
     crop: Boolean = false,
 ) {
     val colors = HappyTheme.colors
-    val shape = RoundedCornerShape(ConversationMediaSpec.radius)
+    // In a bubble of its own the bubble is its edge: no corners or hairline of the tile's inside it.
+    val bare = LocalMediaBare.current
+    val shape = if (bare) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(ConversationMediaSpec.radius)
     Box(
         modifier
             .testTag(ConversationMediaTags.TILE)
@@ -154,7 +159,7 @@ fun MediaTile(
             .clip(shape)
             .background(colors.surfacePressed)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .border(ConversationMediaSpec.outline, colors.divider, shape)
+            .then(if (bare) Modifier else Modifier.border(ConversationMediaSpec.outline, colors.divider, shape))
             .then(if (video && contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
@@ -182,7 +187,8 @@ fun MediaTile(
         if (video && duration != null) {
             Box(
                 Modifier
-                    .align(Alignment.BottomStart)
+                    // In a bubble of its own the time has the foot: the length goes to the top.
+                    .align(if (bare) Alignment.TopStart else Alignment.BottomStart)
                     .padding(ConversationMediaSpec.badgeInset)
                     .testTag(ConversationMediaTags.DURATION)
                     .heightIn(min = ConversationMediaSpec.badgeHeight)

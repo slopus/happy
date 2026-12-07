@@ -59,6 +59,8 @@ class AgentSessions(
     private val thinkingShown: StateFlow<Boolean> = MutableStateFlow(false),
     /** Each Happy Cloud server's last onboarding, which its session starts from. */
     private val onboardingCache: com.slopus.happy.onboarding.CloudOnboardingMarks? = null,
+    /** Takes away a connection's push alerts for a chat, and any named by their notification ids ([AgentSession.clearPushes]). */
+    private val clearPushes: (connectionId: String, agentId: String, notificationIds: List<String>) -> Unit = { _, _, _ -> },
     private val makeTransport: (AgentConnectionCredentials) -> Transport = { agentTransport(it.address, it.port, it.publicUrl, it.tailcatAvailable != false) },
 ) {
     private val sessions = HashMap<String, AgentSession>()
@@ -198,6 +200,7 @@ class AgentSessions(
                     toolCallsGrouped = toolCallsGrouped,
                     thinkingShown = thinkingShown,
                     onboardingCache = onboardingCache,
+                    clearPushes = { agentId, ids -> clearPushes(connectionId, agentId, ids) },
                 )
             }
         }

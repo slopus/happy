@@ -36,7 +36,7 @@ final class HomeScrollDiagnosticUITests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-screen", "home", "-grouping", "project"]
         app.launch()
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1)
         let legacy = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         legacy.name = "home-typography-legacy-reference"; legacy.lifetime = .keepAlways; add(legacy)

@@ -196,6 +196,7 @@ class ConversationTest {
         partials: Boolean = false,
         clock: (() -> Long)? = null,
         draftTask: Boolean = false,
+        sent: () -> Unit = {},
         created: (JsonObject) -> Unit = {},
     ) = Conversation(
         api = ConversationApi(null, agent.request, fileRequest = agent.fileRequest),
@@ -224,6 +225,7 @@ class ConversationTest {
         keepAttachment = { id, file -> kept[id] = file },
         grouped = grouped,
         partials = { partials },
+        sent = sent,
     ).also { it.start() }
 
     private fun event(type: String, payload: String) = ConversationSignal.Event(type, Json.parseToJsonElement(payload).jsonObject)
@@ -749,6 +751,24 @@ class ConversationTest {
         advanceUntilIdle()
         assertEquals(listOf("$id:user"), chat.state.value.rows.map { it.key })
         assertEquals(Delivery.Sent, (chat.state.value.rows.single() as ConversationRow.User).delivery)
+    }
+
+    @Test fun `each send says so once, so the chat's push alerts go, and a retry doesn't again`() = runTest {
+        val agent = FakeAgent()
+        agent.sendStatus = 400
+        var sent = 0
+        val chat = conversation(agent, sent = { sent++ })
+        advanceUntilIdle()
+        assertFalse(chat.send("  "))
+        chat.send("Hello")
+        advanceUntilIdle()
+        assertEquals(1, sent)
+        agent.sendStatus = 202
+        chat.retrySend((chat.state.value.rows.single() as ConversationRow.User).messageId)
+        advanceUntilIdle()
+        assertEquals(1, sent)
+        assertTrue(chat.sendAs("voice-1", "From the call"))
+        assertEquals(2, sent)
     }
 
     @Test fun `a refused send fails, retries under the same id, and discards back to the composer`() = runTest {
@@ -2281,6 +2301,17 @@ class ConversationTest {
                             ),
                             senderAgentId = "a2",
                         ),
+                        Message(
+                            "m4", "service", 4,
+                            listOf(
+                                Block.Configuration(
+                                    Block.Configuration.Setup("openai", null, null, "openai/gpt-6.2-sol", "medium", null, "workspace_write"),
+                                    Block.Configuration.Setup("openai-2", "codex", Block.Configuration.Account("a1", "Work"), "openai/gpt-6.2-sol", "high", "fast", "full_access"),
+                                    "m2",
+                                ),
+                            ),
+                        ),
+                        Message("m5", "service", 5, listOf(Block.Configuration(null, Block.Configuration.Setup("claude", "claude", Block.Configuration.Account("a2", null), "m", "low", null, "auto"), null))),
                     ),
                 ),
             ),

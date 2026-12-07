@@ -275,8 +275,7 @@ data class AgentFeed(
             val shown = HashSet<String>()
             val owners = catalog.rootOwners()
 
-            fun active(resource: JsonObject) = resource["archivedAt"].isNullish() &&
-                (resource.string("status") ?: "active") == "active"
+            fun active(resource: JsonObject) = !resource.isArchived() && (resource.string("status") ?: "active") == "active"
 
             /** Adds the conversation's row and its subtasks'; whether it is running. */
             fun agentRows(
@@ -289,7 +288,7 @@ data class AgentFeed(
                 if (agentId in removed) return false
                 val agent = catalog.agents[agentId] ?: return false
                 val wire = AgentCatalog.decodeAgent(agent) ?: return false
-                if (wire.archivedAt != null || !wire.visible || !shown.add(agentId)) return false
+                if (wire.archived || !wire.visible || !shown.add(agentId)) return false
                 val at = rows.size
                 rows += AgentFeedRow.Conversation(
                     agentId = agentId,
@@ -493,69 +492,3 @@ data class AgentFeed(
 fun AgentFeed.chiefOfStaffName(): String? =
     rows.firstNotNullOfOrNull { row -> (row as? AgentFeedRow.Conversation)?.takeIf { it.happy }?.title?.takeIf { it.isNotBlank() } }
 
-/** What a Sessions row wears in its mark's lane: its project's mark, a worktree's branch glyph, or nothing. */
-@Immutable
-sealed interface SessionLane {
-    data class Project(val mark: FolderMark) : SessionLane
-    data object Worktree : SessionLane
-}
-
-/** One row of the drawer's Sessions: a project's or worktree's conversation at the top level, and its lane's mark, if it leads its workspace. */
-@Immutable
-data class SessionLine(val row: AgentFeedRow.Conversation, val lane: SessionLane?) {
-    val key get() = row.key
-}
-
-/** One project's island in the drawer's Sessions: its own conversations, then each worktree's. */
-@Immutable
-data class SessionIsland(val projectId: String, val lines: List<SessionLine>)
-
-/**
- * The phone drawer's Sessions (Kirill: projects' and workspaces' chats, for
- * those who still use them on a phone), from home's Projects section: one
- * island per project in its order, holding its own conversations first,
- * the first wearing the project's mark, then each worktree's in orderKey
- * order, the first wearing the branch glyph ([SessionLane.Worktree]); the
- * rest leave the lane empty. Conversations alone, no subtasks; a worktree
- * or project with none is left out. Empty while desktop hides projects
- * ([AgentCatalog.projectsHidden]) or the connection has none (Happy
- * Cloud). It is the feed's, so as live as home.
- */
-fun AgentFeed.projectSessions(): List<SessionIsland> {
-    val out = ArrayList<SessionIsland>()
-    var section: AgentFeedSection? = null
-    var project: AgentFeedRow.Folder? = null
-    var lines = ArrayList<SessionLine>()
-    // The lane the next conversation wears: the group's first does.
-    var lead: SessionLane? = null
-    fun close() {
-        project?.let { if (lines.isNotEmpty()) out += SessionIsland(it.id, lines) }
-        lines = ArrayList()
-    }
-    for (row in rows) {
-        when (row) {
-            is AgentFeedRow.Section -> {
-                if (section == AgentFeedSection.Projects) close()
-                section = row.section
-                project = null
-            }
-            is AgentFeedRow.Folder -> if (section == AgentFeedSection.Projects) {
-                if (row.depth == 0) {
-                    close()
-                    project = row
-                    lead = SessionLane.Project(row.mark ?: FolderMark.Placeholder(row.id))
-                } else {
-                    lead = SessionLane.Worktree
-                }
-            }
-            is AgentFeedRow.Conversation -> {
-                if (section != AgentFeedSection.Projects || project == null || row.kind != ConversationKind.Project || row.depth !in 1..2) continue
-                lines += SessionLine(row.copy(depth = 0), lead)
-                lead = null
-            }
-            else -> Unit
-        }
-    }
-    if (section == AgentFeedSection.Projects) close()
-    return out
-}

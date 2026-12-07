@@ -959,8 +959,17 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertNotNil(Self.find("cloud-server-hello", in: screen.view))
     }
 
+    /// Email me writes to Kirill with the handle in the subject and a body
+    /// to go on from, spaces as %20.
+    func testEmailMeIsPrefilled() {
+        let url = Strings.CloudWaitlist.mail("@acme").absoluteString
+        XCTAssertTrue(url.hasPrefix("mailto:\(Strings.CloudWaitlist.kirillEmail)?subject=Let%20me%20in:%20@acme&body=Hey%20Kirill,%20I%20reserved%20@acme%20"), url)
+        XCTAssertTrue(url.hasSuffix("Happy%20Cloud%20for:%20"), url)
+        XCTAssertFalse(url.contains("+"), url)
+    }
+
     /// A waitlisted server's row in Your servers opens its reservation,
-    /// joined (the ticket, "@name is secured"), over the list: never the
+    /// joined (the ticket, "Secured" in the field), over the list: never the
     /// generic waitlist screen. Back returns to the list, still signed in.
     func testAWaitlistedRowOpensItsReservation() async throws {
         let origin = HappyCloud.server(named: "hello")
@@ -982,6 +991,9 @@ final class CloudScreensTests: XCTestCase {
         let reservation = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController, "\(navigation.viewControllers)")
         XCTAssertEqual(reservation.reserved?.name, "hello")
         XCTAssertEqual(reservation.titleLabel.string, Strings.CloudWaitlist.joinedTitle)
+        for id in ["cloud-waitlist-email", "cloud-waitlist-x", "cloud-waitlist-discord"] {
+            XCTAssertEqual(Self.find(id, in: reservation.view)?.isHidden, false, "joined, \(id) doesn't show")
+        }
         XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudServerAccessViewController }, "the generic waitlist screen showed")
         navigation.popViewController(animated: false)
         XCTAssertTrue(navigation.topViewController === screen, "Back doesn't return to the list")

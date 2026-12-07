@@ -6,31 +6,35 @@ import UIKit
 /// Happy Cloud's waitlist, in Create your server's place for an account
 /// with no server (`CloudScreens.servers`), as Android's, a letter
 /// (`CloudStageLayout`'s `letter`): the ticket stub, small, right under the
-/// bar, the title close under it, then a note from Kirill, left-aligned, in
-/// two thoughts on lines of their own; the sign-off on one line
-/// ("[picture] Kirill, Happy co-founder :D" with X and Discord); the handle's
-/// field, desktop's fixed `@` before it and not focused for them, with
-/// what the name check says centred under it in one line's kept room; then
-/// Reserve and join waitlist at the bottom, enabled once the handle is
-/// free; the room between them is spread between the parts. His note ends
-/// with the address he will write to, in bold, where it is known.
+/// bar, the title close under it, then a note from Kirill, left-aligned,
+/// one paragraph that ends with the address he will write to, in bold,
+/// where it is known; the sign-off right under it ("[picture] Kirill,
+/// Happy co-founder"); the handle's field under that, desktop's fixed `@`
+/// before it and not focused for them, with what the name check says
+/// centred under it in one line's kept room; then Reserve and join
+/// waitlist at the bottom, enabled once the handle is free. The parts
+/// stack top down (`CloudWaitlistLayout`).
 ///
 /// Reserving is Create your server's own `POST /v1/servers`: while Happy
 /// Cloud's waitlist is on, the server starts waitlisted. The screen stays
-/// and says so: You're on the waitlist, the field read-only with a green
-/// check at its end and "@name is secured" quietly under it. The primary,
-/// in the same place, is Set up Happy on my machine now, with a line right over it
-/// whose room both states keep, so nothing moves; it opens Start's own
-/// (install desktop): someone waiting for Happy Cloud can pair their computer
-/// meanwhile, and Back from there comes back here, signed in. The server
-/// is asked (`admission`) every 15 seconds while the screen is up (not
-/// while install desktop covers it), and at once when the app comes back;
-/// let in, Connecting takes this screen's place and signs in as Join
-/// does, into onboarding. An account whose one server is waitlisted signs
-/// in to this screen as joined (`reserved`). A reserve that didn't go
-/// through says so over the top, the API's own words where it has them
-/// (one server per account while waitlisted). The ticket is never hidden:
-/// with the keyboard up it scrolls up with the words. Back signs out.
+/// and says so: You're on the waitlist, the field locked, its `@` faded
+/// with the handle, "Secured" and a green check at its end. Under it, in
+/// room both states keep, so nothing moves: "Don't want to wait your
+/// turn? Just message me :D" and one centred group, Email me (mail to
+/// Kirill), X and Discord, rising no higher than 24 over the primary on a
+/// short phone. The primary, in the same place, is Set up Happy on my
+/// machine now; it opens Start's own (install desktop): someone waiting
+/// for Happy Cloud can pair their computer meanwhile, and Back from there
+/// comes back here, signed in. The X at the top right is Back (or Close),
+/// with nothing at the left. The server is asked (`admission`) every 15
+/// seconds while the screen is up (not while install desktop covers it),
+/// and at once when the app comes back; let in, Connecting takes this
+/// screen's place and signs in as Join does, into onboarding. An account
+/// whose one server is waitlisted signs in to this screen as joined
+/// (`reserved`). A reserve that didn't go through says so over the top,
+/// the API's own words where it has them (one server per account while
+/// waitlisted). The ticket is never hidden: with the keyboard up it
+/// scrolls up with the words. Back signs out.
 ///
 /// Joined, the phone signs in to the server and keeps it waitlisted
 /// (`CloudScreens.keepWaitlisted`): never opened, listed as Waitlist in
@@ -43,8 +47,8 @@ import UIKit
 ///
 /// Joined on a phone that already has a connection it can use
 /// (`hasUsableConnection`: a Happy account, or an agent connection no
-/// server has turned away), there is nothing to set up: no line and no
-/// Set up Happy, their room kept empty so nothing moves. Android and
+/// server has turned away), there is nothing to set up: no Set up Happy,
+/// its room kept empty, and the group stays where it is. Android and
 /// desktop do the same.
 final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDelegate {
     private enum Check: Equatable {
@@ -70,12 +74,15 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     private let ticket: StateSceneView
     private let picture = UIImageView(image: UIImage.happy("kirill-founder"))
     private let signature = StyledLabel(style: TextStyles.cloudWaitlistNote, color: Palette.startTextSecondary, lines: 1)
-    private let xButton = CloudWaitlistLogo.button(.x, label: Strings.CloudWaitlist.xLabel)
-    private let discordButton = CloudWaitlistLogo.button(.discord, label: Strings.CloudWaitlist.discordLabel)
     let field = CloudField(prefix: "@", placeholder: Strings.CloudConnect.namePlaceholder)
     private let status = StyledLabel(style: TextStyles.cloudWaitlistStatus, color: Palette.startTextSecondary, lines: 1, alignment: .center)
-    /// At the field's end once joined: the handle secured, in green.
-    private let secured = UIImageView(image: UIImage(systemName: "checkmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22)))
+    /// At the field's end once joined: "Secured" and a check, in green.
+    private let secured = CloudWaitlistSecured()
+    /// Joined, under the field: the line over the group, and the group.
+    private let offer = StyledLabel(style: TextStyles.cloudWaitlistStatus, color: Palette.startTextSecondary, alignment: .center)
+    private let emailButton = CloudWaitlistButton(glyph: .icon(.ionicons("mail-outline"), size: CloudWaitlistLayout.Metrics.glyph), title: Strings.CloudWaitlist.email)
+    private let xButton = CloudWaitlistButton(glyph: CloudWaitlistLogo.x.image(side: CloudWaitlistLayout.Metrics.glyph), label: Strings.CloudWaitlist.xLabel)
+    private let discordButton = CloudWaitlistButton(glyph: CloudWaitlistLogo.discord.image(side: CloudWaitlistLayout.Metrics.glyph), label: Strings.CloudWaitlist.discordLabel)
     private var check: Check?
     private var checking: Task<Void, Never>?
     private var polling: Task<Void, Never>?
@@ -83,6 +90,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     /// Happy Cloud's welcome, measured and never shown: the ticket and
     /// title go where its art and title are, so nothing jumps between them.
     private let welcome = CloudWelcomeViewController.Reference()
+    /// The X at the top right: Back, or the Close it was presented with.
+    private(set) var close: UIBarButtonItem?
     /// Just reserved: once the keyboard is down, the screen scrolls only as
     /// far as the joined action needs to show (an SE's room).
     private var revealsPair = false
@@ -114,26 +123,26 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         super.init(context: context, scene: nil, title: Strings.CloudWaitlist.title, body: Strings.CloudWaitlist.body, primary: Strings.CloudWaitlist.join)
         keepsArt = true
         header = .letter
-        headnote = StyledLabel(style: TextStyles.cloudWaitlistNote, color: Palette.startTextSecondary, alignment: .center)
     }
 
     /// The ticket stub: smaller than a step's scene.
     static let ticketSide: CGFloat = 96
-    private static let pictureSide: CGFloat = 24
-    private static let signatureGap: CGFloat = 8
-    private static let logoSide: CGFloat = 40
-    private static let signatureHeight: CGFloat = 40
-    private static let statusGap: CGFloat = 8
-    /// Between his note's two thoughts.
-    private static let paragraphGap: CGFloat = 8
-    /// The check's room at the field's end: its 22 and a little either side.
-    private static let securedSide: CGFloat = 26
     private static var statusLine: CGFloat { TextStyles.cloudWaitlistStatus.lineHeight ?? 18 }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "cloud-waitlist"
-        navigationItem.rightBarButtonItem = StartMenu.helpButton(from: self, identifier: "cloud-waitlist-more")
+        // An X at the top right in Back's place, nothing at the left: Back
+        // (which signs out on the sign-up path), or Close where the screen
+        // was presented with one (a kept server from the switcher).
+        let closing = navigationItem.leftBarButtonItem
+        close = closing ?? UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
+            self?.navigationController?.popViewController(animated: true)
+        })
+        if closing == nil { close?.accessibilityIdentifier = "cloud-waitlist-back" }
+        navigationItem.leftBarButtonItem = nil
+        navigationItem.hidesBackButton = true
+        navigationItem.rightBarButtonItem = close
         // The title centred, as every step's; his note under it read as
         // prose, left-aligned (desktop's).
         bodyLabel.alignment = .natural
@@ -141,28 +150,30 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         welcome.install(in: view)
         picture.contentMode = .scaleAspectFill
         picture.clipsToBounds = true
-        picture.layer.cornerRadius = Self.pictureSide / 2
+        picture.layer.cornerRadius = CloudWaitlistLayout.Metrics.picture / 2
         signature.string = Strings.CloudWaitlist.signature
-        xButton.accessibilityIdentifier = "cloud-waitlist-x"
-        xButton.addAction(UIAction { _ in UIApplication.shared.open(Strings.CloudWaitlist.x) }, for: .touchUpInside)
-        discordButton.accessibilityIdentifier = "cloud-waitlist-discord"
-        discordButton.addAction(UIAction { _ in UIApplication.shared.open(Strings.CloudWaitlist.discord) }, for: .touchUpInside)
         field.text.accessibilityIdentifier = "cloud-waitlist-handle"
         field.text.accessibilityLabel = Strings.CloudConnect.serverName
         field.text.keyboardType = .URL
         field.text.returnKeyType = .done
         field.text.delegate = self
         field.text.addTarget(self, action: #selector(edited), for: .editingChanged)
-        secured.frame = CGRect(x: 0, y: 0, width: Self.securedSide, height: Self.securedSide)
-        secured.contentMode = .center
-        secured.tintColor = UIColor(Palette.success)
         secured.accessibilityIdentifier = "cloud-waitlist-secured"
         field.text.rightView = secured
         status.accessibilityIdentifier = "cloud-waitlist-status"
-        headnote?.decoration = StartGalleryView.noOrphan
-        headnote?.string = Strings.CloudWaitlist.local
-        headnote?.accessibilityIdentifier = "cloud-waitlist-local"
-        for subview in [picture, signature, xButton, discordButton, field, status] as [UIView] { content.addSubview(subview) }
+        offer.decoration = StartGalleryView.noOrphan
+        offer.string = Strings.CloudWaitlist.offer
+        offer.accessibilityIdentifier = "cloud-waitlist-offer"
+        emailButton.accessibilityIdentifier = "cloud-waitlist-email"
+        emailButton.addAction(UIAction { [weak self] _ in
+            guard let name = self?.reserved?.name else { return }
+            UIApplication.shared.open(Strings.CloudWaitlist.mail(HappyCloud.handle(name)))
+        }, for: .touchUpInside)
+        xButton.accessibilityIdentifier = "cloud-waitlist-x"
+        xButton.addAction(UIAction { _ in UIApplication.shared.open(Strings.CloudWaitlist.x) }, for: .touchUpInside)
+        discordButton.accessibilityIdentifier = "cloud-waitlist-discord"
+        discordButton.addAction(UIAction { _ in UIApplication.shared.open(Strings.CloudWaitlist.discord) }, for: .touchUpInside)
+        for subview in [picture, signature, field, status, offer, emailButton, xButton, discordButton] as [UIView] { content.addSubview(subview) }
         primary.accessibilityIdentifier = "cloud-waitlist-join"
         primary.action = { [weak self] in
             guard let self else { return }
@@ -249,8 +260,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         let name = reserved?.name ?? handle
         let at = HappyCloud.handle(name)
         let (text, color): (String, ColorToken) = switch (joined, check) {
-        // Joined: quiet, the field's green check says it too.
-        case (true, _): (Strings.CloudWaitlist.secured(at), Palette.startTextSecondary)
+        // Joined: nothing, the field's "Secured" says it.
+        case (true, _): ("", Palette.startTextSecondary)
         // Nothing yet: its room kept, nothing said.
         case _ where name.isEmpty, (_, .typing?): ("", Palette.startTextSecondary)
         case _ where !Self.isValid(name): (Strings.CloudWaitlist.rules, Palette.cloudWaitlistBad)
@@ -265,11 +276,12 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         status.color = color
         if let reserved, field.text.text != reserved.name { field.text.text = reserved.name }
         field.text.isEnabled = !joined && !primary.isLoading
+        field.locked = joined
         field.text.rightViewMode = joined ? .always : .never
+        for part in [offer, emailButton, xButton, discordButton] as [UIView] { part.isHidden = !joined }
         // Joined with a connection the phone can already use: nothing to
-        // set up, the line's and the button's room kept empty.
+        // set up, the button's room kept empty.
         let offersSetup = !joined || !(connected?() ?? Self.hasUsableConnection(context))
-        headnote?.isHidden = !joined || !offersSetup
         primary.isHidden = !offersSetup
         primary.title = joined ? Strings.CloudWaitlist.pair : Strings.CloudWaitlist.join
         primary.isEnabled = joined || check == .answered(.available) && Self.isValid(name)
@@ -285,12 +297,6 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         titleLabel.string = reserved == nil ? Strings.CloudWaitlist.title : Strings.CloudWaitlist.joinedTitle
         bodyLabel.decoration = { text in
             StartGalleryView.noOrphan(text)
-            // The two thoughts a little apart.
-            text.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-                guard let style = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
-                style.paragraphSpacing = Self.paragraphGap
-                text.addAttribute(.paragraphStyle, value: style, range: range)
-            }
             guard let address else { return }
             let range = (text.string as NSString).range(of: address)
             guard range.location != NSNotFound else { return }
@@ -299,7 +305,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
                 text.addAttribute(.font, value: Fonts.ui(.semiBold, size: font.pointSize), range: part)
             }
         }
-        bodyLabel.string = Strings.CloudWaitlist.body + "\n" + (address.map(Strings.CloudWaitlist.contact) ?? Strings.CloudWaitlist.hold)
+        bodyLabel.string = address.map(Strings.CloudWaitlist.contact) ?? Strings.CloudWaitlist.body
         relayout()
     }
 
@@ -422,45 +428,133 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         ticket.setLayoutFrame(art)
     }
 
-    private func items(width: CGFloat) -> [CloudColumnLayout.Item] {
-        [
-            .init(height: Self.signatureHeight),
-            .init(height: CloudField.height, gap: 16),
-            .init(height: max(Self.statusLine, status.string.isEmpty ? 0 : status.measurable.height(fitting: width)), gap: Self.statusGap),
-            .init(height: headnoteRoom(width: width), gap: 0),
-        ]
+    /// The parts at `width`, the room the letter leaves them `room` tall.
+    /// The group's room is kept whether or not it shows, so joining moves
+    /// nothing; with the keyboard up (only ever before joining) it isn't,
+    /// so Reserve stays close under the field.
+    private func layout(width: CGFloat, room: CGFloat = 0) -> CloudWaitlistLayout {
+        let label = signature.measurable.size(fitting: .greatestFiniteMagnitude)
+        return CloudWaitlistLayout(
+            width: width, room: room,
+            signature: CGSize(width: label.width.rounded(.up), height: TextStyles.cloudWaitlistNote.lineHeight ?? label.height),
+            field: CloudField.height,
+            status: max(Self.statusLine, status.string.isEmpty ? 0 : status.measurable.height(fitting: width)),
+            offer: offer.measurable.height(fitting: width),
+            email: CloudWaitlistLayout.emailWidth(label: emailButton.labelSize.width),
+            keepsOffer: reserved != nil || keyboardTop == nil
+        )
     }
 
-    /// The room under the status line for the line over the joined action
-    /// (`headnote`, placed over the primary), kept in both states so the
-    /// primary is where Reserve was: the line, `statusGap` over it, less
-    /// the actions' gap it already sits in.
-    private func headnoteRoom(width: CGFloat) -> CGFloat {
-        guard let headnote else { return 0 }
-        return max(0, Self.statusGap + headnote.measurable.height(fitting: width) + CloudStageLayout.Metrics.actionGap - CloudStageLayout.Metrics.actionsGap)
-    }
-
-    override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
-    override func steadyContentHeight(width: CGFloat) -> CGFloat {
-        CloudColumnLayout.stack([.init(height: Self.signatureHeight), .init(height: CloudField.height, gap: 16), .init(height: Self.statusLine, gap: Self.statusGap),
-                                 .init(height: headnoteRoom(width: width), gap: 0)], width: width).height
-    }
+    override func contentHeight(width: CGFloat) -> CGFloat { layout(width: width).height }
 
     override func layoutContent() {
-        let width = content.bounds.width
-        // The room the letter leaves them, spread between them.
-        let frames = CloudColumnLayout.spread(items(width: width), width: width, height: content.bounds.height)
-        // The sign-off: picture, who he is, then X and Discord right after.
-        let row = frames[0]
-        picture.setLayoutFrame(CGRect(x: row.minX, y: row.midY - Self.pictureSide / 2, width: Self.pictureSide, height: Self.pictureSide))
-        let x = row.minX + Self.pictureSide + Self.signatureGap
-        let lineHeight = TextStyles.cloudWaitlistNote.lineHeight ?? 20
-        let textWidth = min(signature.measurable.size(fitting: .greatestFiniteMagnitude).width.rounded(.up), max(0, row.maxX - x - 2 * Self.logoSide))
-        signature.setLayoutFrame(CGRect(x: x, y: row.midY - lineHeight / 2, width: textWidth, height: lineHeight))
-        xButton.setLayoutFrame(CGRect(x: x + textWidth + 2, y: row.midY - Self.logoSide / 2, width: Self.logoSide, height: Self.logoSide))
-        discordButton.setLayoutFrame(CGRect(x: xButton.frame.maxX, y: row.midY - Self.logoSide / 2, width: Self.logoSide, height: Self.logoSide))
-        field.setLayoutFrame(frames[1])
-        status.setLayoutFrame(frames[2])
+        let frames = layout(width: content.bounds.width, room: content.bounds.height)
+        picture.setLayoutFrame(frames.picture)
+        signature.setLayoutFrame(frames.signature)
+        field.setLayoutFrame(frames.field)
+        status.setLayoutFrame(frames.status)
+        offer.setLayoutFrame(frames.offer)
+        emailButton.setLayoutFrame(frames.email)
+        xButton.setLayoutFrame(frames.x)
+        discordButton.setLayoutFrame(frames.discord)
+    }
+}
+
+/// A glass button on the gradient, the field's glass: Email me, its glyph
+/// and words, or a round one with only a mark (X, Discord), in the
+/// gradient's ink (`CloudWaitlistLayout.button`).
+final class CloudWaitlistButton: UIControl {
+    private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+    private let glyph: UIImageView
+    private let title: StyledLabel?
+
+    init(glyph image: UIImage, title: String) {
+        glyph = UIImageView(image: image)
+        self.title = StyledLabel(style: TextStyles.cloudWaitlistButton, color: Palette.startText, lines: 1)
+        self.title?.string = title
+        super.init(frame: .zero)
+        setUp()
+        accessibilityLabel = title
+    }
+
+    init(glyph image: UIImage, label: String) {
+        glyph = UIImageView(image: image)
+        title = nil
+        super.init(frame: .zero)
+        setUp()
+        accessibilityLabel = label
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    private func setUp() {
+        glass.clipsToBounds = true
+        glass.layer.cornerRadius = CloudWaitlistLayout.Metrics.button / 2
+        glass.layer.cornerCurve = .continuous
+        glass.isUserInteractionEnabled = false
+        glyph.contentMode = .center
+        glyph.tintColor = UIColor(Palette.startText)
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        for view in [glass, glyph, title].compactMap({ $0 }) as [UIView] {
+            view.isUserInteractionEnabled = false
+            addSubview(view)
+        }
+    }
+
+    /// Its words on one line, as measured; zero for a round one.
+    var labelSize: CGSize {
+        guard let title else { return .zero }
+        let size = title.measurable.size(fitting: .greatestFiniteMagnitude)
+        return CGSize(width: size.width.rounded(.up), height: TextStyles.cloudWaitlistButton.lineHeight ?? size.height)
+    }
+
+    override var isHighlighted: Bool {
+        didSet { for view in [glyph, title].compactMap({ $0 }) as [UIView] { view.alpha = isHighlighted ? 0.5 : 1 } }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        glass.frame = bounds
+        let frames = CloudWaitlistLayout.button(bounds, label: labelSize)
+        glyph.frame = frames.glyph
+        title?.setLayoutFrame(frames.label)
+    }
+}
+
+/// The joined field's end: "Secured" and the green check
+/// (`CloudWaitlistLayout.secured`), sized to fit as its trailing view.
+final class CloudWaitlistSecured: UIView {
+    private let label = StyledLabel(style: TextStyles.cloudWaitlistButton, color: Palette.success, lines: 1)
+    private let check = UIImageView(image: UIImage(systemName: "checkmark.circle.fill",
+                                                   withConfiguration: UIImage.SymbolConfiguration(pointSize: CloudWaitlistLayout.Metrics.check)))
+
+    init() {
+        super.init(frame: .zero)
+        label.string = Strings.CloudWaitlist.secured
+        check.contentMode = .center
+        check.tintColor = UIColor(Palette.success)
+        isAccessibilityElement = true
+        accessibilityLabel = Strings.CloudWaitlist.secured
+        addSubview(label)
+        addSubview(check)
+        frame.size = layout.size
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    private var layout: (size: CGSize, label: CGRect, check: CGRect) {
+        let size = label.measurable.size(fitting: .greatestFiniteMagnitude)
+        return CloudWaitlistLayout.secured(label: CGSize(width: size.width.rounded(.up), height: TextStyles.cloudWaitlistButton.lineHeight ?? size.height))
+    }
+
+    override func sizeThatFits(_ size: CGSize) -> CGSize { layout.size }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let frames = layout
+        label.setLayoutFrame(frames.label)
+        check.frame = frames.check
     }
 }
 
@@ -502,16 +596,6 @@ enum CloudWaitlistLogo {
             context.cgContext.addPath(path)
             context.cgContext.fillPath(using: .winding)
         }.withRenderingMode(.alwaysTemplate)
-    }
-
-    /// A 40-point button with the mark in the gradient's ink.
-    @MainActor
-    static func button(_ logo: CloudWaitlistLogo, label: String) -> UIButton {
-        let button = UIButton(type: .system)
-        button.setImage(logo.image(side: 20), for: .normal)
-        button.tintColor = UIColor(Palette.startText)
-        button.accessibilityLabel = label
-        return button
     }
 }
 #endif

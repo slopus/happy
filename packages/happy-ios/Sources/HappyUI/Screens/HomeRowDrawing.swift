@@ -6,7 +6,7 @@ import UIKit
 
 /// A view-free drawing plan. Both measurement and drawing use Home's
 /// existing pure layouts. Only avatars and active animation overlays need
-/// native views; text, rules, tree branches and status dots are bitmaps.
+/// native views; text, rules, glyphs and status dots are bitmaps.
 struct HomeRowDrawing: Sendable {
     enum Mark: Sendable {
         case text(String, TextStyle, ColorToken, CGRect)
@@ -258,32 +258,40 @@ struct HomeRowDrawing: Sendable {
             plan.accessibilityLabel = name; plan.isHeading = true
         case .project(.project(let entry)):
             let parts = changes(entry.changes, flat: false)
-            let layout = ProjectCardLayout(.init(width: rowWidth, hairline: environment.rows.hairline, name: measured(entry.name, TextStyles.projectName), showsDot: entry.activity.blocked || entry.activity.unread, changes: entry.changes == nil ? nil : .fixed(changesSize(parts).size), showsAdd: entry.origin != nil, showsTree: entry.worktreeCount > 0))
+            let layout = ProjectCardLayout(.init(width: rowWidth, name: measured(entry.name, TextStyles.projectName), showsDot: entry.activity.blocked || entry.activity.unread, changes: entry.changes == nil ? nil : .fixed(changesSize(parts).size), showsAdd: entry.origin != nil))
             plan.size = layout.size; plan.avatar = entry.avatar; plan.avatarFrame = layout.avatar; plan.addFrame = layout.add
             title(entry.name, style: TextStyles.projectName, frame: layout.name, working: entry.activity.working)
-            fill(Palette.textSecondary, layout.stem); activity(entry.activity, frame: layout.dot)
+            activity(entry.activity, frame: layout.dot)
             drawChanges(parts, at: layout.changes); plan.accessibilityLabel = entry.name
-        case .project(.worktree(let worktree, let last)):
+        case .project(.worktree(let worktree)):
             let parts = changes(worktree.changes, flat: false)
-            let layout = WorktreeRowLayout(.init(width: rowWidth, hairline: environment.rows.hairline, label: measured(worktree.title, TextStyles.worktreeName), showsDot: worktree.activity.blocked || worktree.activity.unread, changes: worktree.changes == nil ? nil : .fixed(changesSize(parts).size), last: last))
+            let box = CGSize(width: ProjectListMetrics.branchIconSize, height: ProjectListMetrics.branchIconSize)
+            let layout = WorktreeRowLayout(.init(width: rowWidth, label: measured(worktree.title, TextStyles.worktreeName), icon: box, showsDot: worktree.activity.blocked || worktree.activity.unread, changes: worktree.changes == nil ? nil : .fixed(changesSize(parts).size)))
             plan.size = layout.size
             title(worktree.title, style: TextStyles.worktreeName, frame: layout.label, working: worktree.activity.working)
-            fill(Palette.textSecondary, layout.trunk); fill(Palette.textSecondary, layout.elbow)
+            if let frame = layout.icon { plan.marks.append(.icon("git-branch-outline", ProjectListMetrics.branchIconSize, Palette.textSecondary, frame)) }
             activity(worktree.activity, frame: layout.dot); drawChanges(parts, at: layout.changes)
             plan.accessibilityLabel = worktree.title
+        case .project(.chat(let chat)):
+            let name = chat.title ?? catalog("session.newChat")
+            let layout = WorktreeRowLayout(.init(width: rowWidth, label: measured(name, TextStyles.worktreeName), showsDot: chat.activity.blocked || chat.activity.unread, changes: nil))
+            plan.size = layout.size
+            title(name, style: TextStyles.worktreeName, frame: layout.label, working: chat.activity.working)
+            activity(chat.activity, frame: layout.dot)
+            plan.accessibilityLabel = name
         case .project(.worktreeToggle(let toggle)):
             let value = toggle.expanded ? catalog("sidebar.showFewerWorkspaces") : catalog("sidebar.showAllWorkspaces", ["count": .number(toggle.worktreeCount)])
-            let layout = WorktreeRowLayout(.init(width: rowWidth, hairline: environment.rows.hairline, label: measured(value, TextStyles.worktreeToggle), chevron: environment.rows.branchIcon, showsDot: toggle.activity.blocked || toggle.activity.unread, changes: nil, last: true))
+            let box = CGSize(width: ProjectListMetrics.chevronSize, height: ProjectListMetrics.chevronSize)
+            let layout = WorktreeRowLayout(.init(width: rowWidth, label: measured(value, TextStyles.worktreeToggle), icon: box, showsDot: toggle.activity.blocked || toggle.activity.unread, changes: nil))
             plan.size = layout.size
             text(value, TextStyles.worktreeToggle, Palette.textSecondary, layout.label)
-            fill(Palette.textSecondary, layout.trunk); fill(Palette.textSecondary, layout.elbow)
-            if let frame = layout.chevron { plan.marks.append(.icon(toggle.expanded ? "chevron-up" : "chevron-down", 13, Palette.textSecondary, frame)) }
+            if let frame = layout.icon { plan.marks.append(.icon(toggle.expanded ? "chevron-up" : "chevron-down", ProjectListMetrics.chevronSize, Palette.textSecondary, frame)) }
             activity(toggle.activity, frame: layout.dot)
             plan.accessibilityLabel = value; plan.accessibilityValue = toggle.expanded ? "expanded" : "collapsed"
         }
         switch row {
         case .flat(.session) where !carded: plan.press = .fill(Palette.surfaceSelected)
-        case .flat(.session), .project(.project), .project(.worktree), .project(.worktreeToggle), .project(.bot), .project(.task), .project(.archived):
+        case .flat(.session), .project(.project), .project(.worktree), .project(.chat), .project(.worktreeToggle), .project(.bot), .project(.task), .project(.archived):
             plan.press = .fill(carded ? Palette.groupedCellHighlight : Palette.surfacePressed)
         case .flat(.archiveToggle), .project(.archiveToggle): plan.press = .dim
         case .flat(.dayHeader), .project(.machine), .project(.section), .project(.archiveHeader): plan.press = .none

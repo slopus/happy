@@ -82,8 +82,38 @@ class ConversationMediaStore(
         return VideoPoster(info.poster, info.size?.width?.toFloat(), info.size?.height?.toFloat(), info.seconds).also { posters.put(ref.key, it) }
     }
 
+    /**
+     * [ref] as a file under [cache]'s media directory, for the share sheet:
+     * a recording whose length is known is written a range at a time, so it
+     * is never whole in memory; anything else from its bytes.
+     */
+    suspend fun stage(ref: MediaRef, cache: java.io.File): java.io.File = withContext(Dispatchers.IO) {
+        val size = ref.item.size?.toLong() ?: 0L
+        val range = rangeOf
+        if (kept != null || range == null || size <= STAGE_CHUNK) return@withContext com.slopus.happy.conversation.MediaFiles.stage(cache, ref.key, ref.item, file(ref))
+        val whole = com.slopus.happy.conversation.MediaFiles.stage(cache, ref.key, ref.item, ByteArray(0))
+        val part = java.io.File(whole.parentFile, whole.name + ".part")
+        try {
+            part.outputStream().use { output ->
+                var position = 0L
+                while (position < size) {
+                    val end = minOf(position + STAGE_CHUNK, size) - 1
+                    val answer = range(ref, position..end)
+                    check(answer.body.size.toLong() == end - position + 1) { "A short range" }
+                    output.write(answer.body)
+                    position = end + 1
+                }
+            }
+            check(part.renameTo(whole))
+            whole
+        } finally {
+            part.delete()
+        }
+    }
+
     companion object {
         const val POSTER_PIXELS = 1080
+        const val STAGE_CHUNK = 4L * 1024 * 1024
     }
 }
 
@@ -107,6 +137,25 @@ internal class ConversationViewerSource(entries: List<ConversationViewing.Entry>
     }
 
     override fun video(key: String): MediaDataSource? = byKey[key]?.presented?.let(store::video)
+
+    override val shares: Boolean get() = true
+
+    override suspend fun shareable(key: String, directory: java.io.File): java.io.File? {
+        val entry = byKey[key] ?: return null
+        val cache = directory.parentFile ?: return null
+        return try {
+            entry.presented?.let { return store.stage(it, cache) }
+            val inline = entry.inline ?: return null
+            val bytes = decode(inline.data) ?: return null
+            withContext(Dispatchers.IO) {
+                com.slopus.happy.conversation.MediaFiles.stage(cache, key, com.slopus.happy.conversation.MediaItem("image", entry.item.label.orEmpty(), inline.mimeType), bytes)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private fun decode(data: String): ByteArray? = try {
         Base64.decode(data, Base64.DEFAULT)

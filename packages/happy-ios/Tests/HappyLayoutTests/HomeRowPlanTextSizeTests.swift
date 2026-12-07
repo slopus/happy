@@ -93,9 +93,9 @@ final class HomeRowPlanTextSizeTests: XCTestCase {
             ("phone.archiveToggle.banded", ArchiveToggleLayout(width: 393, label: archiveLabel)),
             ("phone.archiveToggle", ArchiveToggleLayout(width: 393, label: archiveLabel, paddingTop: ArchiveToggleLayout.unbanded.top, paddingBottom: ArchiveToggleLayout.unbanded.bottom)),
             ("phone.machine", MachineHeaderLayout(width: 393, icon: machine, name: text(90, line("projectMachine", TextStyles.projectMachine)))),
-            ("phone.project", ProjectCardLayout(.init(width: phone, hairline: hairline, name: text(120, line("projectName", TextStyles.projectName)), showsDot: true, changes: .fixed(cardChanges), showsAdd: true, showsTree: true))),
-            ("phone.worktree", WorktreeRowLayout(.init(width: phone, hairline: hairline, label: text(90, line("worktreeName", TextStyles.worktreeName)), showsDot: true, changes: .fixed(cardChanges), last: false))),
-            ("phone.worktreeToggle", WorktreeRowLayout(.init(width: phone, hairline: hairline, label: text(140, line("worktreeToggle", TextStyles.worktreeToggle)), chevron: branch, showsDot: false, changes: nil, last: true))),
+            ("phone.project", ProjectCardLayout(.init(width: phone, name: text(120, line("projectName", TextStyles.projectName)), showsDot: true, changes: .fixed(cardChanges), showsAdd: true))),
+            ("phone.worktree", WorktreeRowLayout(.init(width: phone, label: text(90, line("worktreeName", TextStyles.worktreeName)), icon: CGSize(width: ProjectListMetrics.branchIconSize, height: ProjectListMetrics.branchIconSize), showsDot: true, changes: .fixed(cardChanges)))),
+            ("phone.worktreeToggle", WorktreeRowLayout(.init(width: phone, label: text(140, line("worktreeToggle", TextStyles.worktreeToggle)), icon: CGSize(width: ProjectListMetrics.chevronSize, height: ProjectListMetrics.chevronSize), showsDot: false, changes: nil))),
             ("phone.chat", ProjectChatRowLayout(width: phone, name: text(150, line("projectName", TextStyles.projectName)), corner: text(50, line("projectTimestamp", TextStyles.projectTimestamp)))),
         ]
     }
@@ -224,9 +224,9 @@ final class HomeRowPlanTextSizeTests: XCTestCase {
         phone.archiveToggle.banded: size 1179x141 label 424.5,72,330,45 leadingLine 72,94.005,316.5,0.99 trailingLine 790.5,94.005,316.5,0.99
         phone.archiveToggle: size 1179x141 label 424.5,60,330,45 leadingLine 72,82.005,316.5,0.99 trailingLine 790.5,82.005,316.5,0.99
         phone.machine: size 1179x121 icon 96,60,36,37 name 150,61.00000000000001,270,35
-        phone.project: size 1083x156 avatar 48,36,84,84 stem 89,120,2,36 name 168,50.50000000000001,474,55 dot 666,67.5,21,21 changes 711,55.5,216,45 add 951,30,84,96
-        phone.worktree: size 1083x144 trunk 89,0,2,144 elbow 90,71,42,2 chevron - label 168,46,582,52 dot 774,61.5,21,21 changes 819,49.5,216,45
-        phone.worktreeToggle: size 1083x144 trunk 89,0,2,72 elbow 90,71,42,2 chevron 168,52,39,40 label 222,47,420,50 dot - changes -
+        phone.project: size 1083x156 avatar 48,36,84,84 name 168,50.50000000000001,474,55 dot 666,67.5,21,21 changes 711,55.5,216,45 add 951,30,84,96
+        phone.worktree: size 1083x144 icon 63,45,54,54 label 168,46,582,52 dot 774,61.5,21,21 changes 819,49.5,216,45
+        phone.worktreeToggle: size 1083x144 icon 70.5,52.5,39,39 label 168,47,843,50 dot - changes -
         phone.chat: size 1083x144 avatar 48,30,84,84 name 168,44.5,693,55 corner 885,49.5,150,45
         """,
         .small: """
@@ -237,9 +237,9 @@ final class HomeRowPlanTextSizeTests: XCTestCase {
         phone.archiveToggle.banded: size 1179x144 label 424.5,72,330,48 leadingLine 72,95.505,316.5,0.99 trailingLine 790.5,95.505,316.5,0.99
         phone.archiveToggle: size 1179x144 label 424.5,60,330,48 leadingLine 72,83.505,316.5,0.99 trailingLine 790.5,83.505,316.5,0.99
         phone.machine: size 1179x122 icon 96,60.49999999999999,36,37 name 150,60,270,38
-        phone.project: size 1083x156 avatar 48,36,84,84 stem 89,120,2,36 name 168,48.49999999999999,474,59 dot 666,67.5,21,21 changes 711,54,216,48 add 951,30,84,96
-        phone.worktree: size 1083x144 trunk 89,0,2,144 elbow 90,71,42,2 chevron - label 168,44,582,56 dot 774,61.5,21,21 changes 819,48,216,48
-        phone.worktreeToggle: size 1083x144 trunk 89,0,2,72 elbow 90,71,42,2 chevron 168,52,39,40 label 222,45.5,420,53 dot - changes -
+        phone.project: size 1083x156 avatar 48,36,84,84 name 168,48.49999999999999,474,59 dot 666,67.5,21,21 changes 711,54,216,48 add 951,30,84,96
+        phone.worktree: size 1083x144 icon 63,45,54,54 label 168,44,582,56 dot 774,61.5,21,21 changes 819,48,216,48
+        phone.worktreeToggle: size 1083x144 icon 70.5,52.5,39,39 label 168,45.5,843,53 dot - changes -
         phone.chat: size 1083x144 avatar 48,30,84,84 name 168,42.5,693,59 corner 885,48,150,48
         """,
         .medium: """
@@ -250,9 +250,9 @@ final class HomeRowPlanTextSizeTests: XCTestCase {
         phone.archiveToggle.banded: size 1179x147 label 424.5,72,330,51 leadingLine 72,97.005,316.5,0.99 trailingLine 790.5,97.005,316.5,0.99
         phone.archiveToggle: size 1179x147 label 424.5,60,330,51 leadingLine 72,85.005,316.5,0.99 trailingLine 790.5,85.005,316.5,0.99
         phone.machine: size 1179x124 icon 96,61.5,36,37 name 150,60,270,40
-        phone.project: size 1083x156 avatar 48,36,84,84 stem 89,120,2,36 name 168,46.5,474,63 dot 666,67.5,21,21 changes 711,52.5,216,51 add 951,30,84,96
-        phone.worktree: size 1083x144 trunk 89,0,2,144 elbow 90,71,42,2 chevron - label 168,42,582,60 dot 774,61.5,21,21 changes 819,46.5,216,51
-        phone.worktreeToggle: size 1083x144 trunk 89,0,2,72 elbow 90,71,42,2 chevron 168,52,39,40 label 222,43.5,420,57 dot - changes -
+        phone.project: size 1083x156 avatar 48,36,84,84 name 168,46.5,474,63 dot 666,67.5,21,21 changes 711,52.5,216,51 add 951,30,84,96
+        phone.worktree: size 1083x144 icon 63,45,54,54 label 168,42,582,60 dot 774,61.5,21,21 changes 819,46.5,216,51
+        phone.worktreeToggle: size 1083x144 icon 70.5,52.5,39,39 label 168,43.5,843,57 dot - changes -
         phone.chat: size 1083x144 avatar 48,30,84,84 name 168,40.5,693,63 corner 885,46.5,150,51
         """,
         .large: """
@@ -263,9 +263,9 @@ final class HomeRowPlanTextSizeTests: XCTestCase {
         phone.archiveToggle.banded: size 1179x150 label 424.5,72,330,54 leadingLine 72,98.505,316.5,0.99 trailingLine 790.5,98.505,316.5,0.99
         phone.archiveToggle: size 1179x150 label 424.5,60,330,54 leadingLine 72,86.505,316.5,0.99 trailingLine 790.5,86.505,316.5,0.99
         phone.machine: size 1179x126 icon 96,62.5,36,37 name 150,60,270,42
-        phone.project: size 1083x156 avatar 48,36,84,84 stem 89,120,2,36 name 168,45,474,66 dot 666,67.5,21,21 changes 711,51,216,54 add 951,30,84,96
-        phone.worktree: size 1083x144 trunk 89,0,2,144 elbow 90,71,42,2 chevron - label 168,40.5,582,63 dot 774,61.5,21,21 changes 819,45,216,54
-        phone.worktreeToggle: size 1083x144 trunk 89,0,2,72 elbow 90,71,42,2 chevron 168,52,39,40 label 222,42,420,60 dot - changes -
+        phone.project: size 1083x156 avatar 48,36,84,84 name 168,45,474,66 dot 666,67.5,21,21 changes 711,51,216,54 add 951,30,84,96
+        phone.worktree: size 1083x144 icon 63,45,54,54 label 168,40.5,582,63 dot 774,61.5,21,21 changes 819,45,216,54
+        phone.worktreeToggle: size 1083x144 icon 70.5,52.5,39,39 label 168,42,843,60 dot - changes -
         phone.chat: size 1083x144 avatar 48,30,84,84 name 168,39,693,66 corner 885,45,150,54
         """,
         .extraLarge: """
@@ -276,9 +276,9 @@ final class HomeRowPlanTextSizeTests: XCTestCase {
         phone.archiveToggle.banded: size 1179x157 label 424.5,72,330,61 leadingLine 72,102.005,316.5,0.99 trailingLine 790.5,102.005,316.5,0.99
         phone.archiveToggle: size 1179x157 label 424.5,60,330,61 leadingLine 72,90.005,316.5,0.99 trailingLine 790.5,90.005,316.5,0.99
         phone.machine: size 1179x131 icon 96,65,36,37 name 150,60,270,47
-        phone.project: size 1083x156 avatar 48,36,84,84 stem 89,120,2,36 name 168,41,474,74 dot 666,67.5,21,21 changes 711,47.5,216,61 add 951,30,84,96
-        phone.worktree: size 1083x144 trunk 89,0,2,144 elbow 90,71,42,2 chevron - label 168,36.5,582,71 dot 774,61.5,21,21 changes 819,41.5,216,61
-        phone.worktreeToggle: size 1083x144 trunk 89,0,2,72 elbow 90,71,42,2 chevron 168,52,39,40 label 222,38,420,68 dot - changes -
+        phone.project: size 1083x156 avatar 48,36,84,84 name 168,41,474,74 dot 666,67.5,21,21 changes 711,47.5,216,61 add 951,30,84,96
+        phone.worktree: size 1083x144 icon 63,45,54,54 label 168,36.5,582,71 dot 774,61.5,21,21 changes 819,41.5,216,61
+        phone.worktreeToggle: size 1083x144 icon 70.5,52.5,39,39 label 168,38,843,68 dot - changes -
         phone.chat: size 1083x146 avatar 48,31.000000000000007,84,84 name 168,36.00000000000001,693,74 corner 885,42.50000000000001,150,61
         """,
         .extraExtraLarge: """
@@ -289,9 +289,9 @@ final class HomeRowPlanTextSizeTests: XCTestCase {
         phone.archiveToggle.banded: size 1179x163 label 424.5,72,330,67 leadingLine 72,105.005,316.5,0.99 trailingLine 790.5,105.005,316.5,0.99
         phone.archiveToggle: size 1179x163 label 424.5,60,330,67 leadingLine 72,93.005,316.5,0.99 trailingLine 790.5,93.005,316.5,0.99
         phone.machine: size 1179x136 icon 96,67.49999999999999,36,37 name 150,60,270,52
-        phone.project: size 1083x156 avatar 48,36,84,84 stem 89,120,2,36 name 168,37,474,82 dot 666,67.5,21,21 changes 711,44.5,216,67 add 951,30,84,96
-        phone.worktree: size 1083x150 trunk 89,0,2,150 elbow 90,74,42,2 chevron - label 168,36,582,78 dot 774,64.5,21,21 changes 819,41.5,216,67
-        phone.worktreeToggle: size 1083x147 trunk 89,0,2,73.5 elbow 90,72.5,42,2 chevron 168,53.5,39,40 label 222,36,420,75 dot - changes -
+        phone.project: size 1083x156 avatar 48,36,84,84 name 168,37,474,82 dot 666,67.5,21,21 changes 711,44.5,216,67 add 951,30,84,96
+        phone.worktree: size 1083x150 icon 63,48,54,54 label 168,36,582,78 dot 774,64.5,21,21 changes 819,41.5,216,67
+        phone.worktreeToggle: size 1083x147 icon 70.5,54,39,39 label 168,36,843,75 dot - changes -
         phone.chat: size 1083x154 avatar 48,34.99999999999999,84,84 name 168,35.99999999999999,693,82 corner 885,43.49999999999999,150,67
         """,
         .extraExtraExtraLarge: """
@@ -302,9 +302,9 @@ final class HomeRowPlanTextSizeTests: XCTestCase {
         phone.archiveToggle.banded: size 1179x170 label 424.5,72,330,74 leadingLine 72,108.50500000000001,316.5,0.99 trailingLine 790.5,108.50500000000001,316.5,0.99
         phone.archiveToggle: size 1179x170 label 424.5,60,330,74 leadingLine 72,96.50500000000001,316.5,0.99 trailingLine 790.5,96.50500000000001,316.5,0.99
         phone.machine: size 1179x141 icon 96,70,36,37 name 150,60,270,57
-        phone.project: size 1083x162 avatar 48,39,84,84 stem 89,123,2,39 name 168,36,474,90 dot 666,70.5,21,21 changes 711,44,216,74 add 951,33,84,96
-        phone.worktree: size 1083x158 trunk 89,0,2,158 elbow 90,78.00000000000001,42,2 chevron - label 168,36.00000000000001,582,86 dot 774,68.5,21,21 changes 819,42.00000000000001,216,74
-        phone.worktreeToggle: size 1083x154 trunk 89,0,2,77 elbow 90,76,42,2 chevron 168,56.999999999999986,39,40 label 222,35.99999999999999,420,82 dot - changes -
+        phone.project: size 1083x162 avatar 48,39,84,84 name 168,36,474,90 dot 666,70.5,21,21 changes 711,44,216,74 add 951,33,84,96
+        phone.worktree: size 1083x158 icon 63,52.00000000000001,54,54 label 168,36.00000000000001,582,86 dot 774,68.5,21,21 changes 819,42.00000000000001,216,74
+        phone.worktreeToggle: size 1083x154 icon 70.5,57.49999999999999,39,39 label 168,35.99999999999999,843,82 dot - changes -
         phone.chat: size 1083x162 avatar 48,39,84,84 name 168,36,693,90 corner 885,44,150,74
         """,
         .accessibilityMedium: """
@@ -315,9 +315,9 @@ final class HomeRowPlanTextSizeTests: XCTestCase {
         phone.archiveToggle.banded: size 1179x193.00000000000003 label 424.5,72,330,97 leadingLine 72,120.00500000000002,316.5,0.99 trailingLine 790.5,120.00500000000002,316.5,0.99
         phone.archiveToggle: size 1179x193.00000000000003 label 424.5,60,330,97 leadingLine 72,108.00500000000002,316.5,0.99 trailingLine 790.5,108.00500000000002,316.5,0.99
         phone.machine: size 1179x160 icon 96,79.49999999999999,36,37 name 150,60,270,76
-        phone.project: size 1083x190 avatar 48,53,84,84 stem 89,137,2,52.99999999999999 name 168,36,474,118 dot 666,84.5,21,21 changes 711,46.5,216,97 add 951,47,84,96
-        phone.worktree: size 1083x185 trunk 89,0,2,185 elbow 90,91.5,42,2 chevron - label 168,36,582,113 dot 774,82,21,21 changes 819,43.99999999999999,216,97
-        phone.worktreeToggle: size 1083x180 trunk 89,0,2,90 elbow 90,89,42,2 chevron 168,70,39,40 label 222,36,420,108 dot - changes -
+        phone.project: size 1083x190 avatar 48,53,84,84 name 168,36,474,118 dot 666,84.5,21,21 changes 711,46.5,216,97 add 951,47,84,96
+        phone.worktree: size 1083x185 icon 63,65.5,54,54 label 168,36,582,113 dot 774,82,21,21 changes 819,43.99999999999999,216,97
+        phone.worktreeToggle: size 1083x180 icon 70.5,70.5,39,39 label 168,36,843,108 dot - changes -
         phone.chat: size 1083x190 avatar 48,53,84,84 name 168,36,693,118 corner 885,46.5,150,97
         """,
         .accessibilityLarge: """
@@ -328,9 +328,9 @@ final class HomeRowPlanTextSizeTests: XCTestCase {
         phone.archiveToggle.banded: size 1179x211.99999999999997 label 424.5,72,330,116 leadingLine 72,129.505,316.5,0.99 trailingLine 790.5,129.505,316.5,0.99
         phone.archiveToggle: size 1179x211.99999999999997 label 424.5,60,330,116 leadingLine 72,117.505,316.5,0.99 trailingLine 790.5,117.505,316.5,0.99
         phone.machine: size 1179x175 icon 96,86.99999999999999,36,37 name 150,60,270,91
-        phone.project: size 1083x214.00000000000003 avatar 48,65.00000000000001,84,84 stem 89,149,2,65.00000000000001 name 168,36.000000000000014,474,142 dot 666,96.50000000000001,21,21 changes 711,49.000000000000014,216,116 add 951,59.000000000000014,84,96
-        phone.worktree: size 1083x208.00000000000003 trunk 89,0,2,208.00000000000003 elbow 90,103,42,2 chevron - label 168,36.000000000000014,582,136 dot 774,93.50000000000001,21,21 changes 819,46.000000000000014,216,116
-        phone.worktreeToggle: size 1083x201 trunk 89,0,2,100.5 elbow 90,99.5,42,2 chevron 168,80.5,39,40 label 222,36,420,129 dot - changes -
+        phone.project: size 1083x214.00000000000003 avatar 48,65.00000000000001,84,84 name 168,36.000000000000014,474,142 dot 666,96.50000000000001,21,21 changes 711,49.000000000000014,216,116 add 951,59.000000000000014,84,96
+        phone.worktree: size 1083x208.00000000000003 icon 63,77.00000000000001,54,54 label 168,36.000000000000014,582,136 dot 774,93.50000000000001,21,21 changes 819,46.000000000000014,216,116
+        phone.worktreeToggle: size 1083x201 icon 70.5,81,39,39 label 168,36,843,129 dot - changes -
         phone.chat: size 1083x214.00000000000003 avatar 48,65.00000000000001,84,84 name 168,36.000000000000014,693,142 corner 885,49.000000000000014,150,116
         """,
         .accessibilityExtraLarge: """
@@ -341,9 +341,9 @@ final class HomeRowPlanTextSizeTests: XCTestCase {
         phone.archiveToggle.banded: size 1179x238.99999999999997 label 424.5,72,330,143 leadingLine 72,143.005,316.5,0.99 trailingLine 790.5,143.005,316.5,0.99
         phone.archiveToggle: size 1179x238.99999999999997 label 424.5,60,330,143 leadingLine 72,131.005,316.5,0.99 trailingLine 790.5,131.005,316.5,0.99
         phone.machine: size 1179x196.00000000000003 icon 96,97.50000000000003,36,37 name 150,60.000000000000014,270,112
-        phone.project: size 1083x247.00000000000003 avatar 48,81.50000000000001,84,84 stem 89,165.5,2,81.50000000000001 name 168,36.000000000000014,474,175 dot 666,113.00000000000001,21,21 changes 711,52.000000000000014,216,143 add 951,75.50000000000001,84,96
-        phone.worktree: size 1083x238.99999999999997 trunk 89,0,2,238.99999999999997 elbow 90,118.49999999999997,42,2 chevron - label 168,35.999999999999986,582,167 dot 774,108.99999999999999,21,21 changes 819,47.999999999999986,216,143
-        phone.worktreeToggle: size 1083x231 trunk 89,0,2,115.5 elbow 90,114.5,42,2 chevron 168,95.5,39,40 label 222,36,420,159 dot - changes -
+        phone.project: size 1083x247.00000000000003 avatar 48,81.50000000000001,84,84 name 168,36.000000000000014,474,175 dot 666,113.00000000000001,21,21 changes 711,52.000000000000014,216,143 add 951,75.50000000000001,84,96
+        phone.worktree: size 1083x238.99999999999997 icon 63,92.49999999999999,54,54 label 168,35.999999999999986,582,167 dot 774,108.99999999999999,21,21 changes 819,47.999999999999986,216,143
+        phone.worktreeToggle: size 1083x231 icon 70.5,96,39,39 label 168,36,843,159 dot - changes -
         phone.chat: size 1083x247.00000000000003 avatar 48,81.50000000000001,84,84 name 168,36.000000000000014,693,175 corner 885,52.000000000000014,150,143
         """,
         .accessibilityExtraExtraLarge: """
@@ -354,9 +354,9 @@ final class HomeRowPlanTextSizeTests: XCTestCase {
         phone.archiveToggle.banded: size 1179x266 label 424.5,72,330,170 leadingLine 72,156.505,316.5,0.99 trailingLine 790.5,156.505,316.5,0.99
         phone.archiveToggle: size 1179x266 label 424.5,60,330,170 leadingLine 72,144.505,316.5,0.99 trailingLine 790.5,144.505,316.5,0.99
         phone.machine: size 1179x217.00000000000003 icon 96,108.00000000000003,36,37 name 150,60.000000000000014,270,133
-        phone.project: size 1083x280 avatar 48,98,84,84 stem 89,182,2,98 name 168,36,474,208 dot 666,129.5,21,21 changes 711,55,216,170 add 951,92,84,96
-        phone.worktree: size 1083x271 trunk 89,0,2,271 elbow 90,134.5,42,2 chevron - label 168,36,582,199 dot 774,125,21,21 changes 819,50.5,216,170
-        phone.worktreeToggle: size 1083x261 trunk 89,0,2,130.5 elbow 90,129.5,42,2 chevron 168,110.5,39,40 label 222,36,420,189 dot - changes -
+        phone.project: size 1083x280 avatar 48,98,84,84 name 168,36,474,208 dot 666,129.5,21,21 changes 711,55,216,170 add 951,92,84,96
+        phone.worktree: size 1083x271 icon 63,108.5,54,54 label 168,36,582,199 dot 774,125,21,21 changes 819,50.5,216,170
+        phone.worktreeToggle: size 1083x261 icon 70.5,111,39,39 label 168,36,843,189 dot - changes -
         phone.chat: size 1083x280 avatar 48,98,84,84 name 168,36,693,208 corner 885,55,150,170
         """,
         .accessibilityExtraExtraExtraLarge: """
@@ -367,9 +367,9 @@ final class HomeRowPlanTextSizeTests: XCTestCase {
         phone.archiveToggle.banded: size 1179x289 label 424.5,72,330,193 leadingLine 72,168.005,316.5,0.99 trailingLine 790.5,168.005,316.5,0.99
         phone.archiveToggle: size 1179x289 label 424.5,60,330,193 leadingLine 72,156.005,316.5,0.99 trailingLine 790.5,156.005,316.5,0.99
         phone.machine: size 1179x234 icon 96,116.5,36,37 name 150,60,270,150
-        phone.project: size 1083x308 avatar 48,112,84,84 stem 89,196.00000000000003,2,111.99999999999999 name 168,36,474,236 dot 666,143.5,21,21 changes 711,57.500000000000014,216,193 add 951,106,84,96
-        phone.worktree: size 1083x297 trunk 89,0,2,297 elbow 90,147.5,42,2 chevron - label 168,36,582,225 dot 774,138,21,21 changes 819,52.00000000000001,216,193
-        phone.worktreeToggle: size 1083x287 trunk 89,0,2,143.5 elbow 90,142.5,42,2 chevron 168,123.50000000000001,39,40 label 222,36,420,215 dot - changes -
+        phone.project: size 1083x308 avatar 48,112,84,84 name 168,36,474,236 dot 666,143.5,21,21 changes 711,57.500000000000014,216,193 add 951,106,84,96
+        phone.worktree: size 1083x297 icon 63,121.5,54,54 label 168,36,582,225 dot 774,138,21,21 changes 819,52.00000000000001,216,193
+        phone.worktreeToggle: size 1083x287 icon 70.5,124,39,39 label 168,36,843,215 dot - changes -
         phone.chat: size 1083x308 avatar 48,112,84,84 name 168,36,693,236 corner 885,57.500000000000014,150,193
         """,
     ]

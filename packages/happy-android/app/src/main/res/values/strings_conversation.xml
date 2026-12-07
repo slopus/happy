@@ -111,4 +111,13 @@
     <string name="conversation_role_read_only">You can read this conversation, but you don\'t have permission to send messages.</string>
     <string name="conversation_message_undisplayable">Hey, this message failed to display.</string>
     <string name="conversation_report_bug">Report bug</string>
+    <string name="conversation_change_model">Model %1$s → %2$s</string>
+    <string name="conversation_change_account">Account %1$s → %2$s</string>
+    <string name="conversation_change_account_changed">Account changed</string>
+    <string name="conversation_change_provider">Provider selection changed: %1$s → %2$s</string>
+    <string name="conversation_change_effort">Effort %1$s → %2$s</string>
+    <string name="conversation_change_permissions">Permissions %1$s → %2$s</string>
+    <string name="conversation_change_speed">Speed %1$s → %2$s</string>
+    <string name="conversation_speed_default">Default</string>
+    <string name="conversation_speed_fast">Fast</string>
 </resources>

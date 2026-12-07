@@ -4,7 +4,7 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Home's switcher: the bar's title, centred, on an iPhone's agent home
+/// Home's switcher: the bar's title, centred, on an iPhone's home
 /// (`isTitle`, ☰ at the left), and the left bar item otherwise: the active
 /// account's picture and name on one line, and a chevron. A tap opens the native menu: every account and agent
 /// connection (the active one ticked; another switches to it), then
@@ -376,6 +376,27 @@ final class AccountSwitcherButton: UIButton {
         }
     }
     private var glass: GlassCapsuleView?
+
+    /// The menu grows out of the face and goes back into it, as a preview
+    /// UIKit draws of the button. Its own is the button's bounds with
+    /// barely round corners, and the capsule stands 4 out of them: the
+    /// capsule's ends came out as faint square corners until the menu had
+    /// closed. With its own glass the preview is the capsule.
+    private func capsulePreview() -> UITargetedPreview? {
+        guard let glass, window != nil else { return nil }
+        let parameters = UIPreviewParameters()
+        parameters.backgroundColor = .clear
+        parameters.visiblePath = UIBezierPath(roundedRect: glass.frame, cornerRadius: glass.frame.height / 2)
+        return UITargetedPreview(view: self, parameters: parameters)
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
+        capsulePreview() ?? super.contextMenuInteraction(interaction, previewForHighlightingMenuWithConfiguration: configuration)
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, previewForDismissingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
+        capsulePreview() ?? super.contextMenuInteraction(interaction, previewForDismissingMenuWithConfiguration: configuration)
+    }
 
     var maximumWidth: CGFloat = .greatestFiniteMagnitude {
         didSet {

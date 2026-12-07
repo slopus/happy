@@ -2,6 +2,7 @@
 <resources>
     <string name="messaging_channels">チャンネル</string>
     <string name="messaging_direct_messages">ダイレクトメッセージ</string>
+    <string name="messaging_direct_message">ダイレクトメッセージ</string>
     <string name="messaging_add_channels">チャンネルを追加</string>
     <string name="messaging_new_dm">新規メッセージ</string>
     <string name="messaging_create_channel">チャンネルを作成</string>
@@ -18,7 +19,7 @@
     <string name="messaging_private_channel">プライベートチャンネル</string>
     <string name="messaging_message_placeholder">#%1$s へのメッセージ</string>
     <string name="messaging_message_dm_placeholder">%1$s へのメッセージ</string>
-    <string name="messaging_new_messages">新着メッセージ</string>
+    <string name="messaging_new_messages">未読メッセージ</string>
     <string name="messaging_edited">(編集済み)</string>
     <string name="messaging_deleted">このメッセージは削除されました。</string>
     <string name="messaging_you">あなた</string>

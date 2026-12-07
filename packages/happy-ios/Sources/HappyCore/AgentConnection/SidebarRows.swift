@@ -33,11 +33,11 @@ public enum SidebarRows {
         // shows only the tasks the person is in and that are live.
         let pins = desktop.taskPins
         let groups = (pins?.groups ?? []).map { group in
-            (group, group.tasks.compactMap { pin in tasksByID[pin.taskId].flatMap { joined.contains($0.id) && $0.status != "archived" ? $0 : nil } })
+            (group, group.tasks.compactMap { pin in tasksByID[pin.taskId].flatMap { joined.contains($0.id) && !$0.isArchived ? $0 : nil } })
         }.filter { !$0.1.isEmpty }
         let recent = pins.map { Recent.order(memberships, tasks: tasksByID, pinned: $0.pinned, returned: returned) } ?? memberships.compactMap { tasksByID[$0.taskId] }
-        let tasks = recent.filter { $0.status != "archived" }
-        let bots = (desktop.bots ?? []).filter { $0.status != "archived" }
+        let tasks = recent.filter { !$0.isArchived }
+        let bots = (desktop.bots ?? []).filter { !$0.isArchived }
         func collect(_ agent: AgentWire.Agent) {
             for child in agent.subtasks ?? [] {
                 if let workspaceId = child.workspaceId { descendants.insert(workspaceId) }
@@ -55,9 +55,9 @@ public enum SidebarRows {
         }
         func status(_ agent: AgentWire.Agent) -> Row.Status { Rows.activity(agent) }
         func agentRow(_ agent: AgentWire.Agent, depth: Int, label: String? = nil, owner: DesktopSnapshot.Owner? = nil, kind: String? = nil, muted: Bool = false, subtask: Bool = false) {
-            guard agent.archivedAt == nil else { return }
+            guard !agent.isArchived else { return }
             let id = owner.map { "\(kind ?? "agent"):\($0.id)" } ?? "session:\(agent.id)"
-            let children = (agent.subtasks ?? []).filter { $0.archivedAt == nil }
+            let children = (agent.subtasks ?? []).filter { !$0.isArchived }
             // A subtask or a project's session has no mark, as on desktop.
             var row = Row(id: id, nodeId: id, kind: owner == nil ? .session : .space, depth: depth,
                 label: label ?? agent.title ?? "Untitled", mark: owner.map { ownerMark(kind: kind ?? "", $0, profile: desktop.profile, users: users) } ?? .none,
@@ -132,7 +132,7 @@ public enum SidebarRows {
         }
         if !DesktopSettingKeys.projectsHidden(settings) {
             separator("direct:projects")
-            let projects = desktop.projects.filter { $0.status != "archived" }.sorted { ($0.orderKey, $0.id) < ($1.orderKey, $1.id) }
+            let projects = desktop.projects.filter { $0.status != "archived" && $0.status != "archiving" }.sorted { ($0.orderKey, $0.id) < ($1.orderKey, $1.id) }
             for project in projects {
                 folder("project:\(project.id)", project.name, workspaceId: project.id, depth: 0, kind: "project", mark: projectMark(project))
                 for agent in project.agents where agent.parentAgentId == nil { agentRow(agent, depth: 1) }
@@ -169,7 +169,7 @@ public enum SidebarRows {
     static func recentAgents(_ desktop: DesktopSnapshot, returned: [String: Double]) -> [String: Double?] {
         guard let pins = desktop.taskPins else { return [:] }
         let tasks = Dictionary((desktop.tasks ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let ranked = Recent.ranked(desktop.taskMemberships ?? [], tasks: tasks, pinned: pins.pinned, returned: returned).filter { $0.task.status != "archived" }
+        let ranked = Recent.ranked(desktop.taskMemberships ?? [], tasks: tasks, pinned: pins.pinned, returned: returned).filter { !$0.task.isArchived }
         var above: [String: Double?] = [:]
         for (index, entry) in ranked.enumerated() {
             guard let agentId = entry.task.agent?.id else { continue }
@@ -218,7 +218,7 @@ public enum SidebarRows {
             unread = agent.unread != nil
             title = agent.title
             minute = agent.activityAt.map(Rows.minute)
-            archived = agent.archivedAt != nil
+            archived = agent.isArchived
         }
     }
 
@@ -300,7 +300,7 @@ public enum SidebarRows {
     public static func unjoinedTasks(_ desktop: DesktopSnapshot) -> [Row] {
         let joined = Set((desktop.taskMemberships ?? []).map(\.taskId))
         return (desktop.tasks ?? []).compactMap { task in
-            guard !joined.contains(task.id), task.status != "archived", let agent = task.agent, agent.archivedAt == nil else { return nil }
+            guard !joined.contains(task.id), !task.isArchived, let agent = task.agent, !agent.isArchived else { return nil }
             var row = Row(id: "unjoined:\(task.id)", nodeId: "unjoined:\(task.id)", kind: .space, label: task.name ?? agent.title ?? "",
                           agentId: agent.id, workspaceId: agent.workspaceId, targetKind: "task")
             row.targetId = task.id

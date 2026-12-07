@@ -210,7 +210,7 @@ data class AgentCatalog(
      */
     fun emptyDraftAgent(): String? = tasks.values.filter { task ->
         val agent = (task["agent"] as? JsonObject)?.string("id")?.let(agents::get) ?: task["agent"] as? JsonObject
-        (task["draft"] as? JsonPrimitive)?.content == "true" && task["archivedAt"].let { it == null || it is kotlinx.serialization.json.JsonNull } &&
+        (task["draft"] as? JsonPrimitive)?.content == "true" && !task.isArchived() &&
             task.string("name").let { it == null || it == DRAFT_NAME } &&
             task.string("id") !in pins()?.pinned.orEmpty() &&
             (agent?.get("lastActivityAt") as? JsonPrimitive)?.content.let { it == null || it == (task["createdAt"] as? JsonPrimitive)?.content }

@@ -2,6 +2,7 @@ package com.slopus.happy.references
 
 import androidx.compose.runtime.Immutable
 import com.slopus.happy.agent.AgentCatalog
+import com.slopus.happy.agent.isArchived
 import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
@@ -163,7 +164,7 @@ data class References(
          * person is in and hasn't archived (desktop's catalog names, home's list).
          */
         fun surfaces(catalog: AgentCatalog): Map<String, String> = catalog.surfaces.values
-            .filter { it["status"].str != "archived" && (it["archivedAt"] ?: JsonNull) == JsonNull }
+            .filter { !it.isArchived() }
             .filter { surface -> (surface["members"] as? JsonArray).orEmpty().any { (it as? JsonObject)?.get("userId").str == catalog.userId } }
             .mapNotNull { surface -> surface["id"].str?.let { it to surface["name"].str.orEmpty() } }
             .toMap()
@@ -172,12 +173,12 @@ data class References(
             val agents = HashMap<String, Entity>()
             val workspaces = HashMap<String, Entity>()
             val subtasks = ArrayList<JsonObject>()
-            fun active(resource: JsonObject) = (resource["archivedAt"] ?: JsonNull) == JsonNull && (resource["status"].str ?: "active") == "active"
+            fun active(resource: JsonObject) = !resource.isArchived() && (resource["status"].str ?: "active") == "active"
             fun collect(agent: JsonObject) {
                 for (child in (agent["subtasks"] as? JsonArray).orEmpty()) {
                     val embedded = child as? JsonObject ?: continue
                     val subtask = embedded["id"].str?.let(catalog.agents::get) ?: embedded
-                    if ((subtask["archivedAt"] ?: JsonNull) != JsonNull) continue
+                    if (subtask.isArchived()) continue
                     subtasks += subtask
                     collect(subtask)
                 }

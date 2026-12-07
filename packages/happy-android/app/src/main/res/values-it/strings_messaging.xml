@@ -2,6 +2,7 @@
 <resources>
     <string name="messaging_channels">Canali</string>
     <string name="messaging_direct_messages">Messaggi diretti</string>
+    <string name="messaging_direct_message">Messaggio diretto</string>
     <string name="messaging_add_channels">Aggiungi canali</string>
     <string name="messaging_new_dm">Nuovo messaggio</string>
     <string name="messaging_create_channel">Crea canale</string>
