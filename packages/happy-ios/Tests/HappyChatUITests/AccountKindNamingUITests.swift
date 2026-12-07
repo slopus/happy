@@ -22,6 +22,12 @@ final class AccountKindNamingUITests: XCTestCase {
         }
     }
 
+    /// Settings, from the drawer's foot: home's bar has none on an iPhone.
+    private func openSettings(_ app: XCUIApplication) {
+        app.buttons["drawer-menu"].firstMatch.tap()
+        app.descendants(matching: .any)["row:space:Settings"].tap()
+    }
+
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-screen", "home", "-sessionCount", "6", "-accountMix"] + extra
@@ -77,7 +83,7 @@ final class AccountKindNamingUITests: XCTestCase {
 
     func testSettingsNamesEachKind() {
         let app = launch()
-        app.buttons["settings"].tap()
+        openSettings(app)
         XCTAssertTrue(app.otherElements["settings"].waitForExistence(timeout: 10))
         let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'settings:account:'"))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
@@ -106,7 +112,7 @@ final class AccountKindNamingUITests: XCTestCase {
     /// One with a name of its own says its kind under it, with its login.
     func testANamedHappyCLIAccountSaysItsKindUnderItsName() {
         let app = launch(["-namedProfile"])
-        app.buttons["settings"].tap()
+        openSettings(app)
         XCTAssertTrue(app.otherElements["settings"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Happy CLI · @steve"].waitForExistence(timeout: 10), "the heading doesn't say Happy CLI · @steve")
         XCTAssertTrue(app.staticTexts["settings-name"].exists)

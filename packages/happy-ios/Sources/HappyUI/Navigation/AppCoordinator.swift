@@ -167,7 +167,7 @@ public final class AppCoordinator {
         let account = context.account
         // A root being decided opens it once it is in.
         guard !language.isDeciding else { return }
-        guard let active = account.session, shell.stack.first is LegacyHomeViewController else {
+        guard let active = account.session, shell.legacyHome != nil else {
             // Signed out once restored: there is nothing to open it in.
             if accountRestored, account.session == nil { notificationSessionID = nil }
             return
@@ -183,7 +183,7 @@ public final class AppCoordinator {
             guard self.notificationSessionID == sessionId,
                   account.session === active,
                   !self.language.isDeciding,
-                  self.shell.stack.first is LegacyHomeViewController else {
+                  self.shell.legacyHome != nil else {
                 self.openNotificationSession()
                 return
             }
@@ -221,7 +221,7 @@ public final class AppCoordinator {
                 return
             }
             guard let session = self.context.account.session,
-                  let home = self.shell.stack.first as? LegacyHomeViewController else { return }
+                  let home = self.shell.legacyHome else { return }
             if let chat = self.shell.topViewController as? LegacyChatViewController, chat.sessionId == sessionId { return }
             self.shell.presentedViewController?.dismiss(animated: false)
             let chat = Screens.make(.session(id: sessionId), context: self.context, session: session)

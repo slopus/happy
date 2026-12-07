@@ -263,10 +263,16 @@ final class HostedHeaderBarTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertEqual(home.navigationItem.accountSwitcher?.accessibilityIdentifier, "account-switcher")
         // Read on screen from the left: filter, compose (when this home
-        // composes), settings outermost. Named, so a test needs no label.
+        // composes), settings outermost; an iPhone's settings is its
+        // drawer's, behind ☰ at the left. Named, so a test needs no label.
         let trailing = (home.navigationItem.rightBarButtonItems ?? []).reversed().compactMap(\.accessibilityIdentifier)
         XCTAssertEqual(trailing.first, "filter")
-        XCTAssertEqual(trailing.last, "settings")
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertFalse(trailing.contains("settings"))
+            XCTAssertEqual(home.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "drawer-menu")
+        } else {
+            XCTAssertEqual(trailing.last, "settings")
+        }
         XCTAssertNil(home.navigationItem.standardAppearance)
         Self.assertClear(navigation.navigationBar)
         keep(window, "legacy-home-light")
