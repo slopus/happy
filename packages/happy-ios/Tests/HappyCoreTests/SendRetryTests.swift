@@ -256,3 +256,23 @@ final class SendRetryTests: XCTestCase {
         await engine.stop()
     }
 }
+
+extension SendRetryTests {
+    /// A message written here takes its chat's delivered notifications
+    /// away at once, before it has gone.
+    func testASendClearsItsChatsNotifications() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("send-clear-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let client = AgentClient(transport: ProviderComputer(), token: "t")
+        let heard = CloudPushClearTests.Heard()
+        client.pushClears.listen { agent, ids in heard.add(agent, ids) }
+        let engine = SyncEngine(client: client, directory: directory)
+        await engine.start()
+        try await eventually("delivery allowed") { await engine.deliveryAllowed }
+        let conversation = Conversation(client: client, store: engine.spaces, agentId: "chat-1", mode: mode, persistence: engine)
+        await conversation.start()
+        XCTAssertEqual(heard.all, [])
+        _ = await conversation.send(id: "m1", text: "hello")
+        XCTAssertEqual(heard.all, [CloudPushClearTests.Heard.Clear(agent: "chat-1", ids: [])])
+    }
+}
