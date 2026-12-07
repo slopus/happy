@@ -80,7 +80,6 @@ fun NavGraphBuilder.agentConnectionRoutes(graph: AppGraph, nav: NavHostControlle
     messagingRoutes(graph, nav)
     cloudOnboardingRoutes(graph, nav)
     feedRoutes(graph, nav)
-    sessionsRoutes(graph, nav)
     surfaceRoutes(graph, nav)
     vaultRoutes(graph, nav)
     systemMonitorRoutes(graph, nav)

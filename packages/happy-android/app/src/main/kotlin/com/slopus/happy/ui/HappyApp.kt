@@ -227,7 +227,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                     }
                 }
                 // The tablet shell (home in a sidebar beside the stack) or, on a phone, just the stack.
-                // An agent connection's drawer on a phone: Home, its places, Sessions and Settings, each the stack's new root.
+                // An agent connection's drawer on a phone: Home, its places and Settings, each the stack's new root.
                 // A Happy account's has no places: Home and Settings.
                 val drawer: (@Composable (MainPanel, () -> Unit) -> Unit)? = if (agent != null) {
                     { panel, close ->
