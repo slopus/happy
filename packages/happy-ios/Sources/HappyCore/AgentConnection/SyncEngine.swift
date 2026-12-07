@@ -740,6 +740,8 @@ public actor SyncEngine {
                         if featuresRead.reading { featuresRead.again = true }
                         await adopt(AccountFeatures(list))
                     }
+                    // The person wrote in a chat, here or elsewhere: its notifications go.
+                    if event["type"] == .string("push.notification.cleared") { client.pushClears.heard(event["payload"]) }
                     if event["type"] == .string("profile.updated") {
                         profileChanged()
                         memberChanged(event["payload"]?["userId"]?.stringValue, generation)

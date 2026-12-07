@@ -18,6 +18,9 @@ public final class AgentConnections {
     /// connection's teardown wait for it, `farewellLimit` at most.
     public var cloudFarewell: (@Sendable (_ id: String, _ credentials: AgentConnectionCredentials, _ client: AgentClient) async -> Void)?
     static let farewellLimit: Duration = .seconds(5)
+    /// The person wrote in an agent's chat on a connection: the app takes
+    /// that chat's delivered notifications away (`CloudPushClear`).
+    public var clearDeliveredPushes: ((CloudPushClear) -> Void)?
     private let storage: AgentConnectionStorage
     private var credentials: [String: AgentConnectionCredentials] = [:]
     private var endpoints: [String: AgentEndpoint] = [:]
@@ -240,6 +243,14 @@ public final class AgentConnections {
         if let signIn = credential.signIn { return signIn.userId == CloudPushNotification.standalone ? nil : signIn.userId }
         guard let account = accounts.first(where: { $0.id == id }), account.memberKnown == true else { return nil }
         return account.member ?? CloudPushNotification.standalone
+    }
+
+    /// A clear heard on the connection `id`, named as its pushes name it:
+    /// its installation and `pushMember`. Nothing goes from a connection
+    /// that doesn't know them yet, as no push opens on it.
+    func pushesCleared(on id: String, agentId: String, notificationIds: Set<String>) {
+        guard let instanceId = accounts.first(where: { $0.id == id })?.instanceId, let member = pushMember(for: id) else { return }
+        clearDeliveredPushes?(CloudPushClear(instanceId: instanceId, userId: member, agentId: agentId, notificationIds: notificationIds))
     }
 
     /// Whether the connection `id` registers for push now. A sign-in

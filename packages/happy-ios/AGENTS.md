@@ -427,6 +427,35 @@ and up, on an iPhone 17 Pro and an iPhone SE, to the change.
     server answers its read 404 (`ChatSnapshot.notFound`) the chat says
     it could not be loaded, over the server's own words
     (`ChatPlaceholderView.Content.notFound`), in place of an empty screen.
+  - **Clearing a chat's notifications.** Once the person writes in an
+    agent's chat, on any device, that chat's delivered notifications go
+    (`CloudPushClear`): every one whose `body` is a readable
+    `happy.cloud.push.v1` naming the same installation, member and agent
+    (and, from the stream, any of the listed notification ids there)
+    leaves the list (`getDeliveredNotifications` →
+    `removeDeliveredNotifications`, `PushNotifications.remove`). Three
+    things clear:
+    - **The server's clear push**, `happy.cloud.push.clear.v1`: the same
+      five fields, its `notificationId` its own and never one to remove.
+      The server sends it with an empty title and body, and the relay
+      sends a message with none as an APNs background push
+      (`apns-push-type: background`, `content-available: 1`, priority 5),
+      so it never shows and reaches the app only through
+      `application(_:didReceiveRemoteNotification:)` (the
+      `remote-notification` background mode). iOS delivers those at its
+      discretion: throttled, and never to an app the person force-quit,
+      so a clear may not land. The relay copies `sound` into `aps` even
+      then, and Apple asks a background push to carry only
+      `content-available`, so the clear should carry no `sound`. One that arrives as an alert anyway is never presented in the
+      foreground (`willPresent` returns no options). Any
+      `happy.cloud.push.clear.*`, readable or not, opens nothing on a tap.
+    - **The stream's `push.notification.cleared`** (`{agentId,
+      notificationIds}`), while the app is connected: the engine hands it
+      to its client's `pushClears`, and `AgentConnections` names it with
+      that connection's `instanceId` and `pushMember`; a connection that
+      knows neither clears nothing, as no push opens on it.
+    - **A send from this phone** (`Conversation.send`, once the message is
+      saved), through the same path.
   - **Deliberate differences from happy-app:**
     - happy-app's backoff retries the server calls forever. Here each sync
       makes one registration attempt, and the next session start or

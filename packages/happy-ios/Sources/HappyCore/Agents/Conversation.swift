@@ -1379,6 +1379,8 @@ public actor Conversation {
             failed(id, "Could not save this message on this device. Retry when storage is available.")
             return false
         }
+        // Written here: this chat's notifications are read.
+        client.pushClears.cleared(agentId: agentId)
         if let unpublished {
             // The draft's first message publishes it; what it went with is
             // what the person's next session starts on, as a made task's is.

@@ -1111,3 +1111,23 @@ final class SyncEngineTests: XCTestCase {
         await engine.stop()
     }
 }
+
+extension SyncEngineTests {
+    /// The person wrote in a chat (here or elsewhere): the stream's
+    /// `push.notification.cleared` reaches the client's clears, for the
+    /// app to take that chat's notifications away.
+    func testTheStreamsNotificationClearReachesTheClient() async throws {
+        let transport = SyncFixture()
+        let client = AgentClient(transport: transport, token: "test")
+        let heard = CloudPushClearTests.Heard()
+        client.pushClears.listen { agent, ids in heard.add(agent, ids) }
+        let engine = SyncEngine(client: client, directory: nil, rereadInterval: .zero)
+        await engine.start()
+        _ = try await wait(engine) { $0.live && !$0.syncing }
+        await transport.emit(.object(["type": .string("push.notification.cleared"),
+                                      "payload": .object(["agentId": .string("chat"), "notificationIds": .array([.string("n-1")])])]))
+        for _ in 0..<100 where heard.all.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(heard.all, [CloudPushClearTests.Heard.Clear(agent: "chat", ids: ["n-1"])])
+        await engine.stop()
+    }
+}
