@@ -3642,14 +3642,65 @@ way.
   down with `requestScrollToItem` during composition, once the messages are
   read and before their rows are first laid out (`ChannelTranscript`); never
   place it from an effect after a layout.
+- **The sound of a person's message** (`messaging/HumanSound.kt`):
+  `res/raw/human.wav`, rendered by `app/src/main/sounds/render_human.py`
+  from the recipe every platform shares (run it again rather than edit the
+  file; `HumanSoundTest.theFileIsTheRecipe` compares them). In the app
+  `HumanSoundWatch` decides (someone else's, where the reader is told of
+  it, not the conversation on the screen, not a replay, once in 2 s) and it
+  plays only in the foreground, in the normal ringer mode, with Appearance's
+  Message sound on (`MessageSoundSetting`, this phone's). In the background
+  the push is heard instead, on the `humans` notification channel, which
+  has this sound. The agent's completion chime is another thing and is not
+  touched.
 - **Bubbles between people** (`ui/chat/PeerBubble.kt`, `PeerSpec`): the
   numbers are the desktop's and iOS's too, so change them on every platform
   together. Telegram's groups without the tails.
+  - *Ink*: the words stand evenly in the bubble by their ink in the
+    pixels, not by their boxes; `BubbleInkTest` measures it (L, R, T, B)
+    and fails outside the spec. The first line's capitals are 11.6 under
+    the top and the last baseline 12 over the foot; the ink starts 11 to
+    12.3 in and the time's or the mark's ends 12 short of the end. A time
+    on the words' line stands on their baseline (`TrailingLine.baseline`,
+    `BubbleFoot`'s `foot`); on its own line its baseline is 16 under theirs
+    (`PeerSpec.timeLine`). A name's line is dropped 2.5 (`nameDrop`) so its
+    capitals are where the words' would be.
+  - *Colours*: a name is `PersonColors.of(authorUserId)` (FNV-1a over the
+    ID's UTF-8, mod 7; vectors in `aPersonsNameColourIsTheSameOnEveryPlatform`).
+    The reader's own bubble is `OwnPeerBubble` (#006EE6, white on it) in
+    channels, DMs and agent chats alike; the agent chat keeps its own
+    geometry and ignores the bubble colour setting.
+  - *Pictures and recordings never move anything*: a tile's box is what
+    the message says of it and nothing read later (`MediaFlow`, the agent
+    chat's own rule): its stated size (a recording's poster's or a photo's
+    preview's where it states none, `MessagingMediaAccess.ref`), else its
+    thumbhash's shape, else the fallback (4:3 for a photo, 380 by 214 for
+    a recording). The thumbhash is drawn at once and the picture or the
+    poster dissolves in over it; a recording's length is the message's own
+    (`MediaItem.seconds`). A message's files are uploaded before it is
+    sent, so what is being sent already has the server's metadata and its
+    box is the one the server's copy takes. A recording is never posted
+    without a poster (`MessagingAttachmentDraft`: a frame of it, upright,
+    or a plain one of its shape). `MediaStabilityTest` holds the bytes
+    back and reads every row's and tile's bounds each frame until they
+    come: the most anything may move is 0.
   - *Sides*: where names and faces show (a channel, a group DM) another
     person's bubble starts 48 in, after the face's lane (12, the 28 face,
-    8), and the reader's own ends 48 in. In a DM with one person
-    (`Person.named` false) both are 20 and nobody has a name or a face.
-  - *Width*: at most 76% of the row and never past 480. `ProseKind.Peer`
+    8); in a DM with one person (`Person.named` false) theirs starts 20 in
+    and nobody has a name or a face. The reader's own ends 12 in
+    (`PeerSpec.far`) in every conversation: every own bubble, picture and
+    file ends on that one line, and no face lane is kept at that side
+    (`theReadersOwnEndOnOneLineInEveryConversationWhateverTheyHold`
+    measures each, right to left too).
+  - *Width*: at most 76% of the row and never past 480, and no wider than
+    the longest line and the padding: a wrapped paragraph is laid out
+    again at its longest line's width (`Prose.tightened`, which keeps the
+    first layout if a word would move) and a list is as wide as it draws,
+    so a bubble never fills its share with the words short of its end.
+    The time takes no room from the words: they break as they would
+    alone, and `BubbleFoot` puts it on their last line where that line,
+    12 (`PeerSpec.timeGap`) and the time fit the widest bubble, else
+    on a line of its own under them. `ProseKind.Peer`
     lays the words out for that; since a share of the column can't be
     turned back into the column to the pixel, the row itself reports the
     column to the typesetter (`ProseKind.reportsColumn`).

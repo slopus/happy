@@ -67,7 +67,11 @@ final class CloudPushSettingsViewController: SettingsPageViewController {
             device.append(Row(id: "cloud-push-device", title: Text.device, accessory: .none, action: { [weak self] in self?.enable() }, dimmed: asking))
         }
         device[device.count - 1].footer = PushPermissionText.subtitle(permission)
-        return [[server], device]
+        let sound = Row(id: "message-sound", title: Text.messageSound, accessory: .toggle, isOn: MessageSound.isOn, toggled: { [weak self] on in
+            MessageSound.isOn = on
+            self?.reload()
+        }, footer: Text.messageSoundFooter)
+        return [[server], device, [sound]]
     }
 
     private func read() {

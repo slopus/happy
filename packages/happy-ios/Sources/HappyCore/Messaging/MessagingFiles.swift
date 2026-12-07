@@ -57,14 +57,24 @@ public struct MessagingDraftFile: Codable, Equatable, Sendable, Identifiable {
     public var size: Int
     public var digest: String
     public var poster: URL?
+    /// Its upright size in pixels and its thumbhash, measured here before
+    /// it goes, so its tile has the server copy's box from the first frame.
+    /// A draft kept by an older build has none.
+    public var width: Int?
+    public var height: Int?
+    public var thumbhash: String?
 
-    public init(id: String, url: URL, name: String, mime: String, size: Int, poster: URL?) throws {
+    public init(id: String, url: URL, name: String, mime: String, size: Int, poster: URL?,
+                width: Int? = nil, height: Int? = nil, thumbhash: String? = nil) throws {
         self.id = id
         self.url = url
         self.name = name
         self.mime = mime
         self.size = size
         self.poster = poster
+        self.width = width
+        self.height = height
+        self.thumbhash = thumbhash
         digest = "sha256:" + (try Hashing.sha256(file: url)).map { String(format: "%02x", $0) }.joined()
     }
 

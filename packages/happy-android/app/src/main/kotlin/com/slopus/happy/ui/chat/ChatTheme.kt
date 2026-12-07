@@ -105,11 +105,12 @@ data class BubblePalette(
 )
 
 /**
- * The reader's own bubble between people (a channel, a DM), in both
- * themes: filled with the deeper accent blue desktop and iOS use too
+ * The reader's own bubble between people (a channel, a DM) and in an
+ * agent chat ([com.slopus.happy.ui.conversation.ConversationScreen], which
+ * keeps its own geometry), in both themes: filled with the deeper accent blue desktop and iOS use too
  * (#006EE6; white on it is 4.8:1), so one's own messages stand clear of
- * everyone else's gray. Its words are white, its time and mark white at
- * 90%.
+ * everyone else's gray. Its words, links and code are white
+ * ([com.slopus.happy.ui.theme.OnFillColors]), its time and mark white at 75%.
  */
 val OwnPeerBubble = BubblePalette(c(0x006EE6), c(0x006EE6), c(0x64B5FF), filled = true)
 

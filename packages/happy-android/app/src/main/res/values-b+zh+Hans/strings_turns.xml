@@ -103,4 +103,7 @@
     <string name="agent_settings_highlight_subtasks_footer">主页上的子任务行会像任务一样显示未读圆点。关闭后，只有任务和机器人显示。</string>
     <string name="agent_settings_show_thinking">显示思考过程</string>
     <string name="agent_settings_show_thinking_footer">智能体的思考过程以引用形式显示在“思考中”下方，始终展开。关闭后，聊天中不显示。</string>
+    <string name="agent_settings_message_sound">消息提示音</string>
+    <string name="agent_settings_message_sound_footer">有人在会通知你的频道或私信中发言时播放。它不是智能体的提示音；当前打开的对话以及手机静音时不会播放。</string>
+    <string name="notification_channel_humans">来自成员的消息</string>
 </resources>

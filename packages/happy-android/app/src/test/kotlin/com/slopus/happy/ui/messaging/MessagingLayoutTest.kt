@@ -191,9 +191,12 @@ class MessagingLayoutTest {
 
     private var details = 0
 
-    private fun showChannel(view: com.slopus.happy.messaging.ChannelView = MessagingFixtures.general, media: Boolean = false) = rule.setHappyContent {
+    private fun showChannel(view: com.slopus.happy.messaging.ChannelView = MessagingFixtures.general, media: Boolean = false, rtl: Boolean = false) = rule.setHappyContent {
         // "Today" is the fixtures' own day.
-        androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalNow provides { MessagingFixtures.NOW }) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.slopus.happy.ui.conversation.LocalNow provides { MessagingFixtures.NOW },
+            androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
+        ) {
             ChannelScreen(
                 view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onDetails = { details++ }, onSend = { text, mentions -> sent += text to mentions }),
                 onAddAttachments = {}, media = if (media) MessagingFixtures.media(view) else null,
@@ -307,7 +310,7 @@ class MessagingLayoutTest {
         val bubble = inMessage("m1", MessageTags.USER_BUBBLE).bounds
         val name = inMessage("m1", MessageTags.USER_AUTHOR).bounds
         assertTrue("the name is inside the bubble", name.top >= bubble.top && name.bottom <= bubble.bottom && name.left >= bubble.left && name.right <= bubble.right)
-        assertDp("the name's top is 5 under the bubble's", 5, name.top - bubble.top)
+        assertEquals("the name's box is 5 and its 2.5 drop under the bubble's top, its capitals where the words' would be", 7.5f, (name.top - bubble.top).value, 0.5f)
         assertDp("the name is 11 in, on the words' edge", 11, name.left - bubble.left)
         assertDp("the bubble starts after the face's lane: 12, 28 and 8", 48, bubble.left)
         assertDp("a named bubble: 5, the name's 18, 2, a line's 25 and 5", 55, inMessage("m7", MessageTags.USER_BUBBLE).bounds.height)
@@ -321,10 +324,10 @@ class MessagingLayoutTest {
         assertEquals("the face's foot is the bubble's", last.bottom, face.bottom)
         assertDp("every bubble of the run starts on the same edge", 48, last.left)
         assertDp("2 between a run's bubbles", 2, last.top - bubble.bottom)
-        // Runs are 8 apart; the reader's own have no name and no face, and end as far in as the others start.
+        // Runs are 8 apart; the reader's own have no name and no face, and end 12 in, with no lane kept at their side.
         val mine = inMessage("m3", MessageTags.USER_BUBBLE).bounds
         assertDp("8 between runs", 8, mine.top - last.bottom)
-        assertDp("the reader's own ends 48 in", 48, rule.node(ConversationScreenTags.SCREEN).bounds.right - mine.right)
+        assertDp("the reader's own ends 12 in", 12, rule.node(ConversationScreenTags.SCREEN).bounds.right - mine.right)
         inMessage("m3", MessageTags.USER_AUTHOR).assertDoesNotExist()
         inMessage("m3", ChannelTags.FACE).assertDoesNotExist()
         // Every bubble says its time; an edited one says so on the same line, a deleted one stays one line high.
@@ -377,6 +380,27 @@ class MessagingLayoutTest {
         assertEquals((0x811C9DC5L % 7).toInt(), com.slopus.happy.ui.chat.PersonColors.index(""))
         assertEquals((0xE40C292CL % 7).toInt(), com.slopus.happy.ui.chat.PersonColors.index("a"))
         assertEquals((0xBF9CF968L % 7).toInt(), com.slopus.happy.ui.chat.PersonColors.index("foobar"))
+        // The vectors every platform checks.
+        val vectors = mapOf("a" to 5, "ab" to 2, "kirill" to 5, "user1" to 2, "user2" to 1, "u01a21f69ba9e7102" to 1, "zz9" to 1, "h\u00e9llo" to 4)
+        for ((id, index) in vectors) assertEquals("the colour of $id", index, com.slopus.happy.ui.chat.PersonColors.index(id))
+        // The colours themselves, in the palette's order, light and dark.
+        val ids = (0 until 7).map { index -> (1..200).map { "u-author-$it" }.first { com.slopus.happy.ui.chat.PersonColors.index(it) == index } }
+        fun hex(dark: Boolean) = ids.map { "%06X".format(com.slopus.happy.ui.chat.PersonColors.of(it, dark).toArgb() and 0xFFFFFF) }
+        assertEquals(listOf("B93A32", "9C530F", "7A4FC0", "26763A", "17748A", "2768B3", "B03C78"), hex(false))
+        assertEquals(listOf("FF8A80", "FFB067", "B79CFF", "7BD88F", "5FD4E3", "7DBBFF", "FF8FCB"), hex(true))
+        // A row's name is coloured by its author's user ID, as the server gave it: not by their name, and not by a constant.
+        val rows = channelRows(MessagingFixtures.general, MessagingFixtures.ME, { MessagingFixtures.people[it]?.name.orEmpty() }).rows.filterIsInstance<ConversationRow.User>()
+        assertEquals(MessagingFixtures.general.messages.map { it.authorUserId }.toSet(), rows.filter { it.delivery == Delivery.Sent }.map { it.person!!.id }.toSet())
+        // On the screen: each named bubble's name is drawn in its author's own colour.
+        showChannel()
+        val shot = rule.onRoot().captureToImage().asAndroidBitmap()
+        for ((id, author) in listOf("m1" to "u-grace", "m4" to "u-linus", "m7" to "u-margaret")) {
+            val box = inMessage(id, MessageTags.USER_AUTHOR).fetchSemanticsNode().boundsInRoot
+            val want = com.slopus.happy.ui.chat.PersonColors.of(author, dark = false).toArgb()
+            var found = false
+            for (y in box.top.toInt() until box.bottom.toInt()) for (x in box.left.toInt() until box.right.toInt()) if (shot.getPixel(x, y) == want) found = true
+            assertTrue("$author's name is in their colour, ${"%06X".format(want and 0xFFFFFF)}", found)
+        }
     }
 
     @Test
@@ -387,7 +411,7 @@ class MessagingLayoutTest {
         rule.onAllNodesWithTag(MessageTags.USER_AUTHOR, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(ChannelTags.FACE, useUnmergedTree = true).assertCountEquals(0)
         assertDp("their bubble starts 20 in, with no lane for a face", 20, inMessage("m1", MessageTags.USER_BUBBLE).bounds.left)
-        assertDp("the reader's own ends 20 in", 20, rule.node(ConversationScreenTags.SCREEN).bounds.right - inMessage("m3", MessageTags.USER_BUBBLE).bounds.right)
+        assertDp("the reader's own ends 12 in, as everywhere", 12, rule.node(ConversationScreenTags.SCREEN).bounds.right - inMessage("m3", MessageTags.USER_BUBBLE).bounds.right)
         // A group DM is a channel's.
         showGroup()
     }
@@ -437,6 +461,84 @@ class MessagingLayoutTest {
         rule.node(com.slopus.happy.ui.conversation.PictureViewerTags.CLOSE).performClick()
         rule.waitForIdle()
         rule.node(com.slopus.happy.ui.conversation.PictureViewerTags.VIEWER).assertDoesNotExist()
+    }
+
+    /** Every bubble, picture and file of the reader's own messages in [view], by message and what it is: its start and end edges in dp. */
+    private fun ownEdges(view: com.slopus.happy.messaging.ChannelView): List<Triple<String, Float, Float>> {
+        val ids = view.messages.filter { it.authorUserId == MessagingFixtures.ME }.map { it.id } + view.pending.map { it.id }
+        val tags = listOf(MessageTags.USER_BUBBLE, PeerTags.MEDIA, ConversationRowTags.PICTURE)
+        return ids.flatMap { id ->
+            val found = tags.flatMap { tag ->
+                rule.onAllNodes(hasTestTag(tag) and hasAnyAncestor(hasTestTag(ChannelTags.message(id))), useUnmergedTree = true).fetchSemanticsNodes().map { node ->
+                    val box = node.boundsInRoot
+                    Triple("$id ${tag.substringAfterLast('.')}", box.left / rule.density.density, box.right / rule.density.density)
+                }
+            }
+            assertTrue("$id is on the screen", found.isNotEmpty())
+            found
+        }
+    }
+
+    @Test
+    fun theReadersOwnEndOnOneLineInEveryConversationWhateverTheyHold() {
+        val log = System.getenv("HAPPY_SHOTS_DIR")?.let { java.io.File(it, "own-edges.txt").also { file -> file.parentFile?.mkdirs(); file.writeText("") } }
+        val shown = mutableStateOf(MessagingFixtures.general)
+        val rtl = mutableStateOf(false)
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.slopus.happy.ui.conversation.LocalNow provides { MessagingFixtures.NOW },
+                androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl.value) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
+            ) { androidx.compose.runtime.key(shown.value.channel?.id, rtl.value) { ChannelScreen(shown.value, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) } }
+        }
+        val kinds = listOf("channel" to MessagingFixtures.general, "group DM" to MessagingFixtures.groupDm, "DM" to MessagingFixtures.direct)
+        for (mirrored in listOf(false, true)) for ((kind, base) in kinds) for (attached in listOf(false, true)) {
+            rule.runOnIdle {
+                rtl.value = mirrored
+                shown.value = MessagingFixtures.ownEdge(base, attached)
+            }
+            rule.waitForIdle()
+            val screen = rule.node(ConversationScreenTags.SCREEN).bounds
+            val row = screen.width.value
+            val edges = ownEdges(shown.value)
+            val title = "$kind, ${if (attached) "pictures and files" else "words"}${if (mirrored) ", right to left" else ""}"
+            log?.appendText("$title (row $row dp)\n" + edges.joinToString("") { (what, left, right) -> "  %-22s start %.2f  end %.2f  width %.2f\n".format(what, left, right, right - left) })
+            for ((what, left, right) in edges) {
+                val gap = if (mirrored) left else row - right
+                assertEquals("$title: $what ends 12 in", 12f, gap, 0.5f)
+                assertTrue("$title: $what is no wider than 76% of the row", right - left <= row * 0.76f + 0.5f)
+            }
+            if (!attached) {
+                // As wide as its words: a word is a word wide, and a wrapped message stops at its longest line.
+                val word = edges.first { it.first.startsWith("m2 ") }
+                assertTrue("one word's bubble is its word, its time and its padding (${word.third - word.second})", word.third - word.second < 120f)
+                val wrapped = edges.first { it.first.startsWith("m5 ") }
+                assertTrue("a wrapped message stops at its longest line, short of 76% (${wrapped.third - wrapped.second} of ${row * 0.76f})", wrapped.third - wrapped.second < row * 0.76f - 2f)
+                val list = edges.first { it.first.startsWith("m8 ") }
+                assertTrue("a list is as wide as its longest item (${list.third - list.second})", list.third - list.second < 160f)
+                // The time takes no room from the words: they stay on their two lines, and the time,
+                // which the second has no room for, goes under them, its baseline 16 under theirs, instead of pushing a word down.
+                val bubble = inMessage("m5", MessageTags.USER_BUBBLE).bounds
+                assertDp("the wrapped message keeps its two lines, the time under them", 76, bubble.height)
+                if (!mirrored) {
+                    // The hug: from the words' ink to the bubble's edges, over the two lines.
+                    val shot = rule.onRoot().captureToImage().asAndroidBitmap()
+                    val d = rule.density.density
+                    val fill = shot.getPixel(((bubble.left.value + 4) * d).toInt(), ((bubble.top.value + bubble.height.value / 2) * d).toInt())
+                    var first = Int.MAX_VALUE
+                    var last = 0
+                    for (y in ((bubble.top.value + 6) * d).toInt() until ((bubble.top.value + 54) * d).toInt()) {
+                        for (x in ((bubble.left.value + 8) * d).toInt() until ((bubble.right.value - 8) * d).toInt()) {
+                            if (shot.getPixel(x, y) != fill) { first = minOf(first, x); last = maxOf(last, x) }
+                        }
+                    }
+                    val start = first / d - bubble.left.value
+                    val end = bubble.right.value - (last + 1) / d
+                    log?.appendText("  m5 hug: the words' ink starts %.2f dp in and ends %.2f dp short of the bubble's end (padding 11)\n".format(start, end))
+                    assertEquals("$title: the words start on the padding", 11f, start, 1.5f)
+                    assertEquals("$title: the bubble ends its padding past the longest line", 11f, end, 1.5f)
+                }
+            }
+        }
     }
 
     /** Whether the bubble's own colour is 3 in from each of its corners: there under a 6 corner, not under a 16 one. */

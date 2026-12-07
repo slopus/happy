@@ -162,7 +162,9 @@ suspend fun presentCloudPush(context: Context, push: RemotePush, connections: Ag
     if (cloudPushConnection(connections.accounts.value, notice.instanceId, notice.userId)?.id != account.id) return
     val seen = CloudPushSeen(context.getSharedPreferences("cloud-push-notifications", Context.MODE_PRIVATE))
     if (!seen.take(notice.key)) return
-    presentNotification(context, push.copy(tag = cloudPushTag(notice.key)), cloudPushTapIntent(context, notice), notice.extras())
+    // A message from a person goes to their channel, whatever the push names.
+    val channel = if (notice.channelId != null) NotificationChannels.HUMANS else push.channelId
+    presentNotification(context, push.copy(tag = cloudPushTag(notice.key), channelId = channel), cloudPushTapIntent(context, notice), notice.extras())
 }
 
 private fun cloudPushTag(key: String) = "cloud:$key"

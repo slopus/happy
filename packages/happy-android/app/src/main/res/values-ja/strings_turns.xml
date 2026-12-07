@@ -103,4 +103,7 @@
     <string name="agent_settings_highlight_subtasks_footer">ホームのサブタスクの行にも、タスクと同じく未読の点を表示します。オフにすると、タスクとボットだけに表示します。</string>
     <string name="agent_settings_show_thinking">思考を表示</string>
     <string name="agent_settings_show_thinking_footer">エージェントの思考を「思考中」の下に引用として常に展開して表示します。オフにすると、チャットに表示しません。</string>
+    <string name="agent_settings_message_sound">メッセージ音</string>
+    <string name="agent_settings_message_sound_footer">通知対象のチャンネルやダイレクトメッセージで人が書き込んだときの音です。エージェントのチャイムとは別で、開いている会話やサイレント時には鳴りません。</string>
+    <string name="notification_channel_humans">人からのメッセージ</string>
 </resources>

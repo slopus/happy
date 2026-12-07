@@ -106,6 +106,8 @@ class AgentSession internal constructor(
     private val random: Random = Random.Default,
     /** Plays desktop's completion chime ([CompletionWatch] decides when). */
     private val chime: () -> Unit = {},
+    /** Plays the sound of a person's message in a channel or DM ([com.slopus.happy.messaging.HumanSoundWatch] decides when). */
+    private val humanSound: () -> Unit = {},
     private val openChat: () -> String? = { null },
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     initiallyActive: Boolean = false,
@@ -517,6 +519,7 @@ class AgentSession internal constructor(
                 fileClient = client,
                 keptDrafts = { cachedResource(com.slopus.happy.messaging.MessagingTextDrafts.RESOURCE) },
                 keepDrafts = { keepResource(com.slopus.happy.messaging.MessagingTextDrafts.RESOURCE, it) },
+                humanSound = humanSound,
             )
         } else {
             null

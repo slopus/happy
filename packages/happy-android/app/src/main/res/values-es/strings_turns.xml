@@ -109,4 +109,7 @@
     <string name="agent_settings_highlight_subtasks_footer">La fila de una subtarea en el inicio muestra el punto de no leído, como la de una tarea. Desactivado, solo lo muestran las tareas y los bots.</string>
     <string name="agent_settings_show_thinking">Mostrar razonamiento</string>
     <string name="agent_settings_show_thinking_footer">El razonamiento del agente se muestra como una cita bajo «Pensando», siempre abierto. Desactivado, los chats no lo muestran.</string>
+    <string name="agent_settings_message_sound">Sonido de mensaje</string>
+    <string name="agent_settings_message_sound_footer">Un sonido cuando una persona escribe en un canal o mensaje directo que te notifica. No es el aviso del agente, y no suena en la conversación abierta ni con el teléfono en silencio.</string>
+    <string name="notification_channel_humans">Mensajes de personas</string>
 </resources>

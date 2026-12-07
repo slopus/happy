@@ -363,15 +363,28 @@ public actor ChannelFeed {
             guard online, !Task.isCancelled, state.pending.first?.id == next.id else { return }
             do {
                 var attachments: [MessagingWire.AttachmentRef] = []
+                var videos: [(file: MessagingDraftFile, digest: String)] = []
                 for file in next.files ?? [] {
                     let stored = try await routes.uploadMessagingFile(channelId, file: file) { [weak self] fraction in
                         Task { await self?.progress(fraction, fileId: file.id, messageId: next.id) }
                     }
                     progress(1, fileId: file.id, messageId: next.id)
                     attachments.append(.init(digest: stored.digest, name: file.name))
+                    if stored.kind == .video { videos.append((file, stored.digest)) }
                 }
                 try Task.checkCancellation()
-                let message = try await routes.postMessage(channelId, id: next.id, text: next.text, mentions: next.mentions, attachments: attachments, mutationId: next.mutationId)
+                let post = { [routes, channelId] in
+                    try await routes.postMessage(channelId, id: next.id, text: next.text, mentions: next.mentions, attachments: attachments, mutationId: next.mutationId)
+                }
+                let message: MessagingWire.Message
+                do {
+                    message = try await post()
+                } catch AgentClientError.status(409, code: "poster_required", _) where !videos.isEmpty {
+                    // The server lost or never took a recording's poster:
+                    // send each again, then post once more.
+                    for video in videos { _ = try await routes.uploadMessagingPoster(channelId, file: video.file, digest: video.digest) }
+                    message = try await post()
+                }
                 attempt = 0
                 removeFiles(next)
                 state.pending.removeAll { $0.id == next.id }

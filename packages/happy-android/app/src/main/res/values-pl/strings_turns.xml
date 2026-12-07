@@ -112,4 +112,7 @@
     <string name="agent_settings_highlight_subtasks_footer">Wiersz podzadania na ekranie głównym pokazuje kropkę nieprzeczytanych, tak jak wiersz zadania. Gdy wyłączone, tylko zadania i boty.</string>
     <string name="agent_settings_show_thinking">Pokazuj myślenie</string>
     <string name="agent_settings_show_thinking_footer">Myślenie agenta jest widoczne jako cytat pod „Myśli”, zawsze rozwinięte. Gdy wyłączone, czaty go nie pokazują.</string>
+    <string name="agent_settings_message_sound">Dźwięk wiadomości</string>
+    <string name="agent_settings_message_sound_footer">Dźwięk, gdy ktoś pisze na kanale lub w wiadomości bezpośredniej, o których dostajesz powiadomienia. To nie sygnał agenta; milczy dla otwartej rozmowy i przy wyciszonym telefonie.</string>
+    <string name="notification_channel_humans">Wiadomości od ludzi</string>
 </resources>

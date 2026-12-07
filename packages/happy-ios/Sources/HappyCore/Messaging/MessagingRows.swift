@@ -60,6 +60,14 @@ public enum MessagingRows {
         return row
     }
 
+    /// What the screen `row` opens is called, before the screen has read
+    /// its channel: "# name" for a channel, whose row draws the hash as its
+    /// mark, and the people of a DM as the row names them.
+    public static func screenTitle(_ row: Row) -> String {
+        if case .glyph = row.mark { return "# " + row.label }
+        return row.label
+    }
+
     public static func row(_ joined: MessagingWire.JoinedChannel, me: String?, names: [String: String], photos: [String: String?]) -> Row {
         let channel = joined.channel
         let id = rowId(channel.id)

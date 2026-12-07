@@ -12,13 +12,18 @@ enum MessagingScreens {
     }
 }
 
-/// A Happy Messaging channel or DM, as desktop shows one: the header names
-/// it ("# name" over its topic, or the people in a DM) with its members a
-/// tap away, and the transcript is the agent chat's (`ChannelChat`,
-/// `ChatPlanner`, `AgentChatUltraList`): the reader's own messages are its
-/// bubbles at the right, everyone else's sit at the left under their name
-/// and beside their face, "New messages" lies over the first the reader
-/// hadn't read when it opened, and a send flies in from the composer,
+/// A Happy Messaging channel or DM. Its header is an agent conversation's
+/// (`ChatHeaderView`, `ConversationHeader`): Back, the name ("# name", or
+/// the people of a DM) on the glass capsule over a grey line (how many are
+/// in it, or the link while it is on its way), and Compose. A tap on the
+/// capsule opens its page, as an agent conversation's opens its detail:
+/// the members, the topic and the settings (`ChannelSettingsViewController`).
+/// The transcript is the agent chat's too (`ChannelChat`, `ChatPlanner`,
+/// `AgentChatUltraList`): the reader's own messages are its bubbles at the
+/// right, everyone else's at the left as Telegram draws a group's (their
+/// name in the first bubble of a run, their face beside the last; neither
+/// in a DM with one other person), "New messages" lies over the first the
+/// reader hadn't read when it opened, and a send flies in from the composer,
 /// which rides the keyboard with an `@` picker of the channel's members.
 /// What is read is marked read once the reader is at the foot. A hold on a
 /// message lifts it with Copy and Select, Mark unread from here, and for
@@ -31,6 +36,17 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     let transcript = AgentChatUltraList()
     private let planner: ChatPlanner
     private let headerScrim = HeaderScrimView()
+    /// The doodles under the transcript, the header and the composer.
+    private let wallpaper = ChannelWallpaperView()
+    /// The title in the navigation bar, an agent conversation's own: the
+    /// name and a grey line on the glass capsule, which opens the page.
+    private let header = ChatHeaderView()
+    private var headerWatch: Watch?
+    private var accessWatch: Watch?
+    private var linkState: Strings.HeaderStatus.State = .connecting
+    /// Whether the person's role may start new work: Compose shows then.
+    private var mayWrite = false
+    private var composing = false
     private let empty = UILabel()
     let card: AgentInputCardView
     private let pictures: ComposerImagePicker
@@ -42,7 +58,18 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         setText: { [weak self] text in self?.card.setText(text, selection: NSRange(location: (text as NSString).length, length: 0)) },
         send: { [weak self] in self?.send() }
     ))
-    private lazy var channelMedia = ChannelMedia(session: session, channelId: channelId, host: self)
+    private lazy var channelMedia = ChannelMedia(session: session, channelId: channelId)
+    /// A document open in Quick Look, kept while it shows.
+    private var preview: FilePreview?
+    /// The items last shown, for the picture viewer to swipe through.
+    private var shownItems: [ChatItem] = []
+    /// The day each row's message was written on, by plan ID, as its pill
+    /// names it: what the pill held at the top says (`sticky`).
+    private var dayOf: [String: String] = [:]
+    /// The day of the messages at the top, held under the header while
+    /// they scroll, Telegram's way; the next day's pill pushes it up.
+    private let sticky = UIView()
+    private let stickyLabel = UILabel()
     private var committing = false
     private var restoringDraft = false
     private var lastDraftEdit: Double = 0
@@ -90,6 +117,9 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         planner = ChatPlanner(syntax: session.syntax)
         super.init(nibName: nil, bundle: nil)
         self.title = title
+        header.titleView.text = title ?? ""
+        header.resize()
+        navigationItem.titleView = header
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -104,12 +134,30 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         followsTextSize()
-        view.backgroundColor = UIColor(Palette.surface)
+        // Everything in the transcript is a bubble, so it lies on a
+        // wallpaper, whose ground the header's and the composer's edges
+        // fade into.
+        let ground = UIColor(Palette.channelGround)
+        view.backgroundColor = ground
+        headerScrim.ground = ground
+        composerScrim.ground = ground
+        view.addSubview(wallpaper)
         view.accessibilityIdentifier = "channel"
         transcript.accessibilityIdentifier = "channel-list"
         transcript.host = self
         transcript.onReachedOldest = { [weak self] in self?.loadOlder() }
         view.addSubview(transcript)
+        sticky.isUserInteractionEnabled = false
+        sticky.isHidden = true
+        sticky.backgroundColor = UIColor(Palette.separatorPill)
+        sticky.layer.cornerRadius = MessagingMetrics.pillHeight / 2
+        sticky.layer.cornerCurve = .continuous
+        sticky.accessibilityIdentifier = "channel-day"
+        stickyLabel.font = .systemFont(ofSize: MessagingMetrics.pillTextSize, weight: .semibold)
+        stickyLabel.textColor = UIColor(Palette.separatorText)
+        stickyLabel.textAlignment = .center
+        sticky.addSubview(stickyLabel)
+        view.addSubview(sticky)
         headerScrim.presence = 0
         view.addSubview(headerScrim)
         empty.text = Strings.Messaging.empty
@@ -152,10 +200,23 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             changed: { [weak self] change in self?.followKeyboard(change) })
         restoreDraft()
 
-        let members = UIBarButtonItem(image: Glyphs.image("users", size: 22), style: .plain, target: self, action: #selector(openSettings))
-        members.accessibilityLabel = Strings.Messaging.members
-        members.accessibilityIdentifier = "channel-members"
-        navigationItem.rightBarButtonItem = members
+        // Back, the name's capsule and Compose, as an agent conversation
+        // has them; the members and settings are on the page the capsule opens.
+        header.onOpen = { [weak self] in self?.openSettings() }
+        mayWrite = session.gate.allows(.contentWrite)
+        showHeader(animated: false)
+        accessWatch = session.watchAccess { [weak self] in
+            guard let self else { return }
+            let may = session.gate.allows(.contentWrite)
+            guard may != mayWrite else { return }
+            mayWrite = may
+            showHeader(animated: false)
+        }
+        headerWatch = session.watchHeader { [weak self] state in
+            guard let self else { return }
+            linkState = state
+            updateHeaderStatus()
+        }
 
         let (feed, library) = (feed, library)
         following.append(Task { [weak self] in
@@ -180,6 +241,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         visible = true
+        MessageSound.shared.onScreen = channelId
         markReadIfAtFoot()
     }
 
@@ -193,6 +255,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         visible = false
+        if MessageSound.shared.onScreen == channelId { MessageSound.shared.onScreen = nil }
         if keyboard?.isDriving == true { keyboard?.dismissImmediately() }
     }
 
@@ -228,6 +291,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     private func feedChanged(_ state: ChannelFeed.State) {
         feedState = state
+        updateHeaderStatus()
         updatePrimary()
         decideDivider()
         updateMentionPeople()
@@ -251,11 +315,47 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         guard let joined else { return }
         let names = people.mapValues(\.name)
         let channel = joined.channel
-        navigationItem.title = MessagingRules.title(channel, me: session.home.userId, names: names)
-        navigationItem.subtitle = channel.kind == .channel ? (channel.topic.isEmpty ? Strings.Messaging.memberCount(channel.memberCount) : channel.topic) : nil
+        let name = MessagingRules.title(channel, me: session.home.userId, names: names)
+        if title != name { title = name }
+        if header.titleView.text != name { header.titleView.text = name; header.resize() }
+        updateHeaderStatus()
         var configuration = card.configuration
-        configuration.placeholder = Strings.Messaging.placeholder(channel, title: navigationItem.title ?? "")
+        configuration.placeholder = Strings.Messaging.placeholder(channel, title: name)
         card.configuration = configuration
+    }
+
+    /// Compose, at the bar's right, as an agent conversation's.
+    private lazy var composeItems = HeaderBar.trailing([
+        .compose: HeaderBar.composeItem { [weak self] in self?.compose() },
+    ])
+
+    private func showHeader(animated: Bool) {
+        ConversationHeader.show(true, title: header, items: mayWrite ? composeItems : [], on: navigationItem, animated: animated)
+    }
+
+    /// The header's grey line, where an agent conversation says what its
+    /// agent is at: the link while it is on its way ("connecting…",
+    /// "updating…" until the messages are read), then who is here.
+    private func updateHeaderStatus() {
+        let state = LinkState.chat(home: linkState, historyRead: feedState.loaded || feedState.failed)
+        let spins = Strings.HeaderStatus.spins(state)
+        header.status = spins ? Strings.HeaderStatus.text(state) : joined.map { Strings.Messaging.headerStatus($0.channel) } ?? Strings.HeaderStatus.text(state)
+        header.statusSpins = spins
+    }
+
+    /// The bar's compose: a new task in this screen's place, so Back still
+    /// leads home, as an agent conversation's compose does.
+    private func compose() {
+        guard !composing, mayWrite, let navigationController, navigationController.topViewController === self else { return }
+        composing = true
+        let (store, session) = (session.store, session)
+        Task { @MainActor in
+            defer { composing = false }
+            let task = await store.newTask(drafts: session.drafts)
+            guard self.navigationController?.topViewController === self else { return }
+            Haptics.play(.newWork)
+            ComposeNavigation.replace(self, with: NewWork.chat(session, task: task), traits: card.textView, keyboardUp: card.textView.isFirstResponder)
+        }
     }
 
     private func leave() {
@@ -271,7 +371,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     private var planKey: ChatPlanner.Key {
         var key = ChatPlanner.Key(width: transcriptWidth, maxContentWidth: ContentWidth.maxWidth, environment: traitCollection.textEnvironment)
-        key.people = ChannelChat.people(people, me: session.home.userId)
+        key.people = ChannelChat.people(people, me: session.home.userId, showsAuthors: joined.map { MessagingRules.showsAuthors($0.channel) } ?? true)
         return key
     }
 
@@ -293,6 +393,8 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
             let items = await Task.detached(priority: .userInitiated) { ChannelChat.items(feed, me: me, firstUnread: first) }.value
             let plans = await planner.plans(items, key: key, copied: nil, opened: opened)
             guard !Task.isCancelled, let self else { return }
+            shownItems = items
+            dayOf = ChannelChat.days(items)
             show(plans)
         }
     }
@@ -310,6 +412,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         }
         transcript.apply(plans, intro: intro, animated: !firstApply)
         firstApply = false
+        placeSticky()
         DispatchQueue.main.async { [weak self] in self?.markReadIfAtFoot() }
     }
 
@@ -343,18 +446,47 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         if card.configuration.compact != compact { card.configuration.compact = compact }
         keyboard?.prepareLayout(guideTop: guide)
         let top = keyboard.flatMap { $0.isActive ? $0.keyboardTop(guideTop: guide) : nil } ?? rest
+        header.maxWidth = ChatTitleLayout.maxWidth(barWidth: transcriptWidth)
         let layout = ChatScreenLayout(size: view.bounds.size, safeArea: safe, keyboardTop: top, maxContentWidth: maxWidth, cardHeight: card.height(fitting:))
         card.setLayoutFrame(layout.card)
         composerScrim.setLayoutFrame(ChatFootLayout(size: view.bounds.size, card: layout.card).scrim)
         headerScrim.setLayoutFrame(layout.headerScrim)
         // The transcript starts under the navigation bar and scrolls under
         // it; its foot is the composer's edge.
+        if wallpaper.frame != view.bounds { wallpaper.frame = view.bounds }
         if transcript.frame != view.bounds { transcript.frame = view.bounds }
         transcript.followBudget = ChatFollow.budget(body: ChatTextStyles.text, scale: traitCollection.textEnvironment?.scale ?? .standard)
         transcript.setViewport(frame: layout.list, insets: UIEdgeInsets(top: view.safeAreaInsets.top, left: 0, bottom: layout.listBottom, right: 0), keyboard: insetMotion)
         mentions.place(card: card.frame, top: view.safeAreaInsets.top + SlashPaletteLayout.gap, scale: traitCollection.displayScale)
         keyboard?.refresh()
         replan()
+        placeSticky()
+    }
+
+    /// The day pill held at the top: the day of the rows there, 8 under the
+    /// header, pushed up by the next day's pill as it comes; hidden at the
+    /// top of the transcript and while that day's own pill shows there.
+    private func placeSticky() {
+        typealias M = MessagingMetrics
+        let rest = view.safeAreaInsets.top + M.stickyTop
+        let inset = (M.separatorRow - M.pillHeight) / 2
+        var current: (id: String, isDay: Bool, top: CGFloat)?
+        var next: CGFloat?
+        for (id, frame) in transcript.loadedRowFrames(in: view).sorted(by: { $0.frame.minY < $1.frame.minY }) {
+            let isDay = id.hasPrefix(ChannelChat.dayPrefix)
+            let top = isDay ? frame.minY + inset : frame.minY
+            if top <= rest { current = (id, isDay, top) } else if isDay { next = top; break }
+        }
+        guard let current, let label = dayOf[current.id], !(current.isDay && current.top > rest - M.pillHeight) else {
+            sticky.isHidden = true
+            return
+        }
+        if stickyLabel.text != label { stickyLabel.text = label }
+        let layout = SeparatorPillLayout(width: transcriptWidth, maxWidth: ContentWidth.maxWidth, label: stickyLabel.sizeThatFits(CGSize(width: transcriptWidth, height: M.pillHeight)))
+        let y = SeparatorPillLayout.stickyY(rest: rest, next: next)
+        sticky.setLayoutFrame(layout.pill.offsetBy(dx: 0, dy: y - layout.pill.minY))
+        stickyLabel.setLayoutFrame(layout.label.offsetBy(dx: -layout.pill.minX, dy: -layout.pill.minY))
+        sticky.isHidden = false
     }
 
     private var keyboardRiders: [UIView] { [card, composerScrim, mentions.list] }
@@ -381,6 +513,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
 
     private func scrolled() {
         headerScrim.presence = HeaderScrim.presence(scrolledUnder: transcript.distanceFromOldest)
+        placeSticky()
         if transcript.distanceFromOldest < 200 { loadOlder() }
         markReadIfAtFoot()
     }
@@ -437,12 +570,11 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         var configuration = card.configuration
         configuration.primaryAction = hasContent ? .send : .idle
         configuration.isPrimaryBusy = committing
-        let uploading = feedState.pending.first(where: { !$0.failed })?.files ?? []
+        // A sent file's ring is on its tile in the transcript, as the agent
+        // chat's is: the composer doesn't hold it too, so it doesn't shrink
+        // and move the transcript when the upload ends.
         configuration.attachments = pictures.images.map { picked in
             .init(id: picked.id, fileURL: picked.attachment.fileURL, name: picked.attachment.name, mimeType: picked.attachment.mimeType, preparing: picked.preparing)
-        } + uploading.map { file in
-            .init(id: file.id, fileURL: file.poster ?? file.url, name: file.name, mimeType: file.poster == nil ? file.mime : "image/jpeg",
-                  uploadProgress: feedState.uploads[file.id, default: 0], canRemove: false)
         }
         guard configuration != card.configuration else { return }
         card.configuration = configuration
@@ -597,7 +729,39 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate {
         }
     }
 
-    @objc private func openSettings() {
+    /// An attachment opened as the agent chat opens its media: a document
+    /// in Quick Look, a recording in the system's player once it can play
+    /// (its tile's ring spinning till then), and a picture in the viewer
+    /// that swipes through the channel's pictures, zooms, shares and saves.
+    private func open(_ key: String) {
+        guard presentedViewController == nil else { return }
+        if channelMedia.isDocument(key), let file = channelMedia.file(key) {
+            let preview = FilePreview(loader: channelMedia, media: ChannelChat.media(file))
+            self.preview = preview
+            Task { [weak self] in
+                guard let controller = await preview.controller() else {
+                    if let self { Alerts.show(Strings.Messaging.attach, Strings.Messaging.attachmentOpenFailed, on: self) }
+                    return
+                }
+                self?.present(controller, animated: true)
+            }
+            return
+        }
+        if channelMedia.isVideo(key) {
+            let media = channelMedia
+            VideoOpening.shared.open(boardKey: media.download(key)?.boardKey, from: self, failed: { [weak self] in
+                if let self { Alerts.show(Strings.Messaging.attach, Strings.Messaging.attachmentOpenFailed, on: self) }
+            }) { media.player(key) }
+            return
+        }
+        var pictures = Picture.all(in: shownItems)
+        if !pictures.contains(where: { $0.key == key }) { pictures = [Picture(key: key, thumbhash: nil, label: Strings.picture)] }
+        let index = pictures.firstIndex { $0.key == key } ?? 0
+        present(PictureViewController(source: channelMedia, pictures: pictures, index: index), animated: true)
+    }
+
+    /// The channel's page: its members, topic and settings.
+    private func openSettings() {
         navigationController?.pushViewController(ChannelSettingsViewController(session: session, channelId: channelId), animated: true)
     }
 }
@@ -640,8 +804,11 @@ extension ChannelViewController: AgentChatTranscriptHost {
 
     func transcriptTapped(_ action: ChatRowAction) {
         switch action {
-        case .openMedia(let key), .toggleDownload(let key), .openFile(let key):
-            if let file = channelMedia.file(key) { channelMedia.open(file) }
+        case .openMedia(let key), .openFile(let key):
+            open(key)
+        case .toggleDownload(let key):
+            // Here already: the ring is gone, so the tap opens it.
+            if channelMedia.isDownloaded(key) { open(key) } else { channelMedia.toggleDownload(key) }
         case .retry(let localId):
             Task { [feed] in await feed.retry(localId) }
         case .cancelUpload(let messageId, _):

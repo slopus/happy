@@ -63,6 +63,8 @@ data class MediaItem(
     val thumbhash: String? = null,
     /** Its length in bytes, when stated: a recording streams by range from it. */
     val size: Double? = null,
+    /** A recording's length in seconds, when stated: its tile says it before any of it is read. */
+    val seconds: Double? = null,
 ) {
     val isVisual: Boolean get() = kind == "image" || kind == "video"
 
@@ -78,6 +80,7 @@ data class MediaItem(
                 scale = o["scale"].num,
                 thumbhash = o["thumbhash"].str,
                 size = o["size"].num,
+                seconds = o["durationMs"].num?.div(1000.0),
             )
         }
     }

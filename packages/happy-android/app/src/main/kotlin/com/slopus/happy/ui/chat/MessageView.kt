@@ -305,14 +305,18 @@ fun UserMessage(
                 val carded = cards != null && !selectable
                 val trimTop = if (peer != null && !named && (deleted || !carded && paragraph.isInstance(blocks.firstOrNull()))) MarkdownSpec.textMarginTop else 0.dp
                 val trimBottom = if (peer != null && (deleted || onTap == null && paragraph.isInstance(blocks.lastOrNull()))) MarkdownSpec.textMarginBottom else 0.dp
-                val ink = if (peer != null && bubble.filled) Color.White.copy(alpha = PeerSpec.OWN_TIME) else colors.textSecondary
+                val ink = if (bubble.filled) Color.White.copy(alpha = PeerSpec.OWN_TIME) else colors.textSecondary
                 BubbleFoot(
                     slot,
-                    status = { DisableSelection { if (delivery != null) MessageStatus(time, delivery, ink, deliveryScale()) else PeerTime(time, ink) } },
+                    status = {
+                        val before = if (peer != null) PeerSpec.timeGap else DeliverySpec.gap
+                        DisableSelection { if (delivery != null) MessageStatus(time, delivery, ink, deliveryScale(), before = before) else PeerTime(time, ink, before = before) }
+                    },
                     modifier = if (selectable) Modifier else lands,
                     trimTop = trimTop,
                     trimBottom = trimBottom,
-                    drop = if (peer != null) -PeerSpec.timeLift else 1.dp,
+                    foot = if (peer != null) PeerSpec.footBaseline else null,
+                    end = if (peer != null && delivery != null) PeerSpec.markInset else 0.dp,
                 ) {
                     CompositionLocalProvider(LocalTrailingSlot provides slot) { words() }
                 }
@@ -334,16 +338,13 @@ fun UserMessage(
                         peer == null -> Modifier.padding(horizontal = MessageSpec.userPaddingHorizontal).padding(top = MessageSpec.userPaddingTop)
                         // Each row has its gap above it and none under: no gap is counted twice.
                         else -> Modifier.padding(
+                            // The reader's own end on one line everywhere, [PeerSpec.far] in; another's start where their side is.
                             start = when {
-                                !peer.named -> PeerSpec.sideDirect
                                 peer.own -> PeerSpec.far
+                                !peer.named -> PeerSpec.sideDirect
                                 else -> PeerSpec.lane
                             },
-                            end = when {
-                                !peer.named -> PeerSpec.sideDirect
-                                peer.own -> PeerSpec.side
-                                else -> PeerSpec.far
-                            },
+                            end = PeerSpec.far,
                             top = if (peer.startsRun) PeerSpec.runGap else PeerSpec.lineGap,
                         )
                     },
@@ -435,7 +436,7 @@ fun UserMessage(
                             .border(1.dp, colors.divider, chipShape)
                             .padding(horizontal = MessageSpec.chipPaddingHorizontal, vertical = MessageSpec.chipPaddingVertical),
                     ) {
-                        Text("/${display.commandName}", style = MessageSpec.chipText, color = colors.input.text)
+                        Text("/${display.commandName}", style = MessageSpec.chipText, color = if (bubble.filled) Color.White else colors.input.text)
                     }
                 }
             }

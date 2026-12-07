@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -140,6 +142,8 @@ fun MediaTile(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     placeholder: ImageBitmap? = null,
+    /** A recording's first frame, once read: it dissolves in over [placeholder], the tile's box as it was. */
+    still: ImageBitmap? = null,
     video: Boolean = false,
     duration: String? = null,
     more: Int = 0,
@@ -173,8 +177,17 @@ fun MediaTile(
                 placeholder = placeholder,
                 modifier = Modifier.matchParentSize(),
             )
-        } else if (placeholder != null && !failed) {
-            androidx.compose.foundation.Image(placeholder, null, Modifier.matchParentSize(), contentScale = if (crop) ContentScale.Crop else if (video) ContentScale.Fit else ContentScale.FillBounds)
+        } else if (!failed) {
+            // A thumbhash is the picture's shape, as the tile is: it fills it.
+            if (placeholder != null) androidx.compose.foundation.Image(placeholder, null, Modifier.matchParentSize(), contentScale = if (crop) ContentScale.Crop else ContentScale.FillBounds)
+            if (still != null) {
+                val shown = remember(cacheKey) { androidx.compose.animation.core.Animatable(0f) }
+                androidx.compose.runtime.LaunchedEffect(shown) { shown.animateTo(1f, androidx.compose.animation.core.tween(com.slopus.happy.ui.components.HappyImageLoader.FADE_MS)) }
+                androidx.compose.foundation.Image(
+                    still, null, Modifier.matchParentSize().graphicsLayer { alpha = shown.value },
+                    contentScale = if (crop) ContentScale.Crop else ContentScale.Fit,
+                )
+            }
         }
         if (video && playButton) {
             Box(

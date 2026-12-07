@@ -7,21 +7,34 @@ import ImageIO
 /// A channel's transcript in the chat's own model (`ChatItem`), planned and
 /// drawn as an agent's conversation is (`ChatPlanner`, `AgentChatUltraList`):
 /// every message a person's, the reader's own bubbles at the right and
-/// everyone else's at the left under their name and beside their face, a
-/// run by one person drawn together, "New messages" over the first the
-/// reader hadn't read, and what is on its way after the rest. Made off the
-/// main thread.
+/// everyone else's at the left as Telegram draws a group's (their name in
+/// the first bubble of a run, their face beside the last, the run's
+/// bubbles close together), a pill over each day's first message and
+/// "Unread messages" over the first the reader hadn't read, and what is on
+/// its way after the rest. Made off the main thread.
 enum ChannelChat {
     static let dividerId = "divider"
+    /// A day's pill's item ID: this, then the day's first message's.
+    static let dayPrefix = "day:"
 
-    /// The feed's messages and sends as the chat's items. A send keeps its
-    /// ID once posted, so its row stays the same row.
-    nonisolated static func items(_ feed: ChannelFeed.State, me: String?, firstUnread: String?) -> [ChatItem] {
+    /// The feed's messages and sends as the chat's items, a day's pill over
+    /// each day's first. A send keeps its ID once posted, so its row stays
+    /// the same row.
+    nonisolated static func items(_ feed: ChannelFeed.State, me: String?, firstUnread: String?, now: Date = Date(), calendar: Calendar = .current) -> [ChatItem] {
         var items: [ChatItem] = []
         var previous: MessagingWire.Message?
+        var lastTime: Double?
+        func dayPill(_ time: Double, before id: String) {
+            if let lastTime, MessagingRules.sameDay(lastTime, time, calendar: calendar) { return }
+            let label = Strings.Messaging.day(MessagingRules.day(time, now: now, calendar: calendar), calendar: calendar)
+            items.append(ChatItem(id: dayPrefix + id, role: .divider(label), pieces: [], delivery: .sent))
+        }
         for message in feed.messages {
+            dayPill(message.createdAt, before: message.id)
+            if let lastTime, !MessagingRules.sameDay(lastTime, message.createdAt, calendar: calendar) { previous = nil }
+            lastTime = message.createdAt
             if message.id == firstUnread {
-                items.append(ChatItem(id: dividerId, role: .divider(Strings.Messaging.newMessages), pieces: [], delivery: .sent))
+                items.append(ChatItem(id: dividerId, role: .divider(Strings.Messaging.unreadMessages), pieces: [], delivery: .sent))
                 previous = nil
             }
             let deleted = message.status == .deleted
@@ -42,36 +55,51 @@ enum ChannelChat {
             previous = message
         }
         var lastAuthor = previous?.authorUserId
-        var lastTime = previous?.createdAt ?? 0
         for pending in feed.pending {
+            dayPill(pending.createdAt, before: pending.id)
+            if let lastTime, !MessagingRules.sameDay(lastTime, pending.createdAt, calendar: calendar) { lastAuthor = nil }
             var pieces: [ChatItem.Piece] = pending.text.isEmpty ? [] : [.text(pending.text)]
             pieces += (pending.files ?? []).map { file in
+                // Its size and blur as measured when it was prepared; a
+                // draft from an older build reads its header (a recording's
+                // poster's, which is upright).
                 let picture = file.poster ?? file.url
-                let size = file.mime.hasPrefix("image/") || file.poster != nil ? pixels(picture) : nil
-                return .sentFile(ChatItem.SentFile(id: file.id, name: file.name, mimeType: file.mime, file: picture, width: size?.width, height: size?.height))
+                let read = file.width == nil && (file.mime.hasPrefix("image/") || file.poster != nil) ? MessagingDraftMedia.pixels(picture) : nil
+                return .sentFile(ChatItem.SentFile(id: file.id, name: file.name, mimeType: file.mime, file: picture,
+                                                   width: file.width ?? read?.width, height: file.height ?? read?.height, thumbhash: file.thumbhash))
             }
             var item = ChatItem(id: pending.id, role: .user, pieces: pieces, delivery: pending.failed ? .failed(Strings.Messaging.notSent) : .sending,
                                 time: pending.createdAt, author: me)
             item.mentions = pending.mentions
-            item.continues = lastAuthor != nil && lastAuthor == me && pending.createdAt - lastTime <= MessagingRules.groupWindow
+            item.continues = lastAuthor != nil && lastAuthor == me && pending.createdAt - (lastTime ?? 0) <= MessagingRules.groupWindow
             items.append(item)
             lastAuthor = me
             lastTime = pending.createdAt
         }
+        // A run ends where the next message doesn't go on from it: at
+        // another author's, a pause, a pill, or the transcript's end.
+        for index in items.indices {
+            items[index].endsRun = index + 1 == items.count || !items[index + 1].continues
+        }
         return items
     }
 
-    /// A picture's size on this phone, from its header, so its tile has its shape while it goes.
-    nonisolated static func pixels(_ url: URL) -> (width: Int, height: Int)? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int else { return nil }
-        return (width, height)
+    /// The day each item falls on, by ID, as its day's pill names it:
+    /// a pill's own, and every item after it until the next.
+    nonisolated static func days(_ items: [ChatItem]) -> [String: String] {
+        var days: [String: String] = [:]
+        var current: String?
+        for item in items {
+            if item.id.hasPrefix(dayPrefix), case .divider(let label) = item.role { current = label }
+            if let current { days[item.id] = current }
+        }
+        return days
     }
 
-    /// The reader, and each person's name and face.
-    nonisolated static func people(_ people: [String: TeamUser], me: String?) -> ChatPeople {
-        ChatPeople(me: me, names: people.mapValues(\.name), marks: people.mapValues { mark($0.id, photo: $0.photo?.thumbhash, has: $0.photo != nil) })
+    /// The reader, and each person's name and face; `showsAuthors` is
+    /// whether the transcript names and shows them (`MessagingRules.showsAuthors`).
+    nonisolated static func people(_ people: [String: TeamUser], me: String?, showsAuthors: Bool = true) -> ChatPeople {
+        ChatPeople(me: me, names: people.mapValues(\.name), marks: people.mapValues { mark($0.id, photo: $0.photo?.thumbhash, has: $0.photo != nil) }, showsAuthors: showsAuthors, messaging: true)
     }
 
     /// A person's face: their picture over its ThumbHash, else their placeholder.

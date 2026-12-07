@@ -310,7 +310,7 @@ internal class ProseBuilder(resolver: FontFamily.Resolver) {
             else -> {
                 source.label?.let { label -> add(reusedLabel ?: label(label, geometry, available)) }
                 for (block in source.blocks) {
-                    val part = reuse[block] ?: part(block, geometry, available)
+                    val part = reuse[block] ?: part(block, geometry, available, tight = source.kind == ProseKind.Peer)
                     if (part == null) {
                         flush()
                         segments += ComposedSegment(block)
@@ -324,29 +324,75 @@ internal class ProseBuilder(resolver: FontFamily.Resolver) {
         return Prose(source, geometry, available, segments, parts)
     }
 
-    private fun text(spans: List<MarkdownSpan>, style: TextStyle, geometry: ProseGeometry, width: Int, x: Int = 0, y: Int = 0, fixed: Boolean = false): ProsePiece {
+    private fun text(spans: List<MarkdownSpan>, style: TextStyle, geometry: ProseGeometry, width: Int, x: Int = 0, y: Int = 0, fixed: Boolean = false, tight: Boolean = false): ProsePiece {
         val text = proseSpans(spans)
         val constraints = if (fixed) Constraints.fixedWidth(width.coerceAtLeast(0)) else Constraints(maxWidth = width.coerceAtLeast(0))
-        return ProsePiece(text, measure(text, style, constraints, geometry), x, y)
+        val layout = measure(text, style, constraints, geometry)
+        return ProsePiece(text, if (tight && !fixed) tightened(text, style, layout, geometry) else layout, x, y)
+    }
+
+    /**
+     * [layout] as wide as its longest line and no wider, so a bubble wraps
+     * its words ([ProseKind.Peer]): a wrapped paragraph is otherwise as wide
+     * as it was allowed to be. The words break where they did, or it stays
+     * as it was.
+     */
+    private fun tightened(text: AnnotatedString, style: TextStyle, layout: TextLayoutResult, geometry: ProseGeometry): TextLayoutResult {
+        if (layout.lineCount < 2) return layout
+        var left = Float.MAX_VALUE
+        var right = 0f
+        for (line in 0 until layout.lineCount) {
+            left = minOf(left, layout.getLineLeft(line))
+            right = maxOf(right, layout.getLineRight(line))
+        }
+        // A pixel over, so no rounding moves a word.
+        val width = kotlin.math.ceil(right - left).toInt() + 1
+        if (width <= 0 || width >= layout.size.width) return layout
+        val again = measure(text, style, Constraints.fixedWidth(width), geometry)
+        if (again.lineCount != layout.lineCount) return layout
+        for (line in 0 until layout.lineCount) if (again.getLineEnd(line) != layout.getLineEnd(line)) return layout
+        return again
+    }
+
+    /**
+     * How far a list's [pieces] draw from its start edge: its longest line,
+     * or all of [available] where a line stands off that edge (words of the
+     * other direction) and it can't be told.
+     */
+    private fun reach(pieces: List<ProsePiece>, geometry: ProseGeometry, available: Int): Int {
+        var reach = 0f
+        for (piece in pieces) for (line in 0 until piece.layout.lineCount) {
+            val width = piece.layout.size.width
+            val left = piece.layout.getLineLeft(line)
+            val right = piece.layout.getLineRight(line)
+            if (geometry.rtl) {
+                if (right < width - 0.5f) return available
+                reach = maxOf(reach, piece.x + width - left)
+            } else {
+                if (left > 0.5f) return available
+                reach = maxOf(reach, piece.x + right)
+            }
+        }
+        return kotlin.math.ceil(reach).toInt().coerceIn(0, available)
     }
 
     /** One block as MarkdownView lays it out, or null for one it composes. */
-    private fun part(block: MarkdownBlock, geometry: ProseGeometry, available: Int): ProsePart? = when (block) {
+    private fun part(block: MarkdownBlock, geometry: ProseGeometry, available: Int, tight: Boolean): ProsePart? = when (block) {
         is MarkdownBlock.Text -> if (block.content.any { it.math != null }) null else {
             val top = geometry.px(MarkdownSpec.textMarginTop)
-            val piece = text(block.content, MarkdownSpec.text, geometry, available, y = top)
+            val piece = text(block.content, MarkdownSpec.text, geometry, available, y = top, tight = tight)
             ProsePart(block, null, listOf(piece), NO_RULES, piece.layout.size.width, top + piece.layout.size.height + geometry.px(MarkdownSpec.textMarginBottom))
         }
         is MarkdownBlock.Header -> if (block.content.any { it.math != null }) null else {
             val (style, margins) = MarkdownSpec.headers[(block.level - 1).coerceIn(0, 5)]
             val top = geometry.px(margins.first)
-            val piece = text(block.content, style, geometry, available, y = top)
+            val piece = text(block.content, style, geometry, available, y = top, tight = tight)
             ProsePart(block, null, listOf(piece), NO_RULES, piece.layout.size.width, top + piece.layout.size.height + geometry.px(margins.second))
         }
         is MarkdownBlock.BulletList -> if (block.items.any { item -> item.spans.any { it.math != null } }) null
-            else list(block, block.items.map { Triple(MarkdownSpec.bullets[it.depth.coerceAtMost(2)], it.depth, it.spans) }, geometry, available)
+            else list(block, block.items.map { Triple(MarkdownSpec.bullets[it.depth.coerceAtMost(2)], it.depth, it.spans) }, geometry, available, tight)
         is MarkdownBlock.NumberedList -> if (block.items.any { item -> item.spans.any { it.math != null } }) null
-            else list(block, block.items.map { Triple("${it.number}.", it.depth, it.spans) }, geometry, available)
+            else list(block, block.items.map { Triple("${it.number}.", it.depth, it.spans) }, geometry, available, tight)
         MarkdownBlock.HorizontalRule -> {
             val margin = geometry.px(MarkdownSpec.ruleMargin)
             val line = geometry.px(1.dp)
@@ -360,7 +406,7 @@ internal class ProseBuilder(resolver: FontFamily.Resolver) {
      * a depth in, the marker 1 down and 8 before its text, which takes the rest
      * of the row as its fixed width (the Row's weight).
      */
-    private fun list(block: MarkdownBlock, items: List<Triple<String, Int, List<MarkdownSpan>>>, geometry: ProseGeometry, available: Int): ProsePart {
+    private fun list(block: MarkdownBlock, items: List<Triple<String, Int, List<MarkdownSpan>>>, geometry: ProseGeometry, available: Int, tight: Boolean): ProsePart {
         val pieces = ArrayList<ProsePiece>(items.size * 2)
         val gap = geometry.px(MarkdownSpec.listGap)
         val markerTop = geometry.px(1.dp)
@@ -378,7 +424,7 @@ internal class ProseBuilder(resolver: FontFamily.Resolver) {
             pieces += item
             y += max(markLayout.size.height + markerTop, item.layout.size.height)
         }
-        return ProsePart(block, null, pieces, NO_RULES, available, y + geometry.px(MarkdownSpec.listMarginBottom))
+        return ProsePart(block, null, pieces, NO_RULES, if (tight) reach(pieces, geometry, available) else available, y + geometry.px(MarkdownSpec.listMarginBottom))
     }
 
     /** A collaborator's "From another agent": 13/18 semibold, secondary, over the Markdown. */

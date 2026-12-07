@@ -3,13 +3,23 @@ import HappyCore
 import QuickLook
 import UIKit
 
-/// A document or file a tool presented, shown in Quick Look: its bytes are
-/// read through the paired computer into a folder of its own in the caches,
-/// under the name it was presented with, previewed from there, and removed
-/// when the preview closes.
+/// Where a previewed file's bytes come from: the paired computer for an
+/// agent's (`MediaLoader`), a channel for an attachment (`ChannelMedia`).
+@MainActor
+protocol ChatFileSource: AnyObject {
+    /// The whole file `media` names, at `url`; false when it couldn't be read.
+    func download(_ media: Media, to url: URL) async -> Bool
+}
+
+extension MediaLoader: ChatFileSource {}
+
+/// A document or file a tool presented or a channel's message carries,
+/// shown in Quick Look: its bytes are read into a folder of its own in the
+/// caches, under the name it was presented with, previewed from there, and
+/// removed when the preview closes.
 @MainActor
 final class FilePreview: NSObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
-    private let loader: MediaLoader
+    private let loader: ChatFileSource
     private let media: Media
     private let folder = FilePreview.root.appendingPathComponent(UUID().uuidString, isDirectory: true)
     private var url: URL?
@@ -24,7 +34,7 @@ final class FilePreview: NSObject, QLPreviewControllerDataSource, QLPreviewContr
     static let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Agents/files", isDirectory: true)
 
-    init(loader: MediaLoader, media: Media) {
+    init(loader: ChatFileSource, media: Media) {
         self.loader = loader
         self.media = media
     }

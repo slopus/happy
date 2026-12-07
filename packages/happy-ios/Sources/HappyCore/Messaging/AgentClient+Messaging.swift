@@ -198,16 +198,31 @@ extension AgentClient {
                 try await Task.sleep(for: .seconds(1 << (failures - 1)))
             }
         }
-        if complete.kind == .video, complete.video?.poster == nil, let poster = file.poster {
-            let bytes = try Data(contentsOf: poster)
-            let response = try await send("PUT", Self.messaging(upload + Self.escape(complete.digest) + "/poster"), raw: bytes,
-                                          headers: ["Content-Type": "image/jpeg"], category: .file, sent: { _ in })
-            guard let stored = try JSONDecoder().decode(Answer.self, from: response.body).file else { throw AgentClientError.invalidResponse }
+        // The server posts no recording without its poster.
+        if complete.kind == .video, complete.video?.poster == nil {
+            let stored = try await uploadMessagingPoster(channelId, file: file, digest: complete.digest)
             progress(1)
             return stored
         }
         progress(1)
         return complete
+    }
+
+    /// A recording's poster, its first frame upright; one the draft lacks
+    /// (kept by an older build) is made now.
+    public func uploadMessagingPoster(_ channelId: String, file: MessagingDraftFile, digest: String) async throws -> MessagingWire.File {
+        struct Answer: Decodable { var file: MessagingWire.File? }
+        #if canImport(AVFoundation) && canImport(ImageIO)
+        let existing = file.poster ?? MessagingDraftMedia.posterURL(for: file.url)
+        let poster = FileManager.default.fileExists(atPath: existing.path) ? existing : try await MessagingDraftMedia.makePoster(for: file.url)
+        #else
+        guard let poster = file.poster else { throw AgentClientError.invalidResponse }
+        #endif
+        let bytes = try Data(contentsOf: poster)
+        let response = try await send("PUT", Self.messaging("/channels/\(Self.escape(channelId))/uploads/" + Self.escape(digest) + "/poster"), raw: bytes,
+                                      headers: ["Content-Type": "image/jpeg"], category: .file, sent: { _ in })
+        guard let stored = try JSONDecoder().decode(Answer.self, from: response.body).file else { throw AgentClientError.invalidResponse }
+        return stored
     }
 
     public func messagingFile(_ channelId: String, digest: String, variant: MessagingWire.FileVariant? = nil, range: Range<Int>? = nil) async throws -> HTTP1Response {

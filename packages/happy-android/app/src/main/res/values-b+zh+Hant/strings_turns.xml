@@ -103,4 +103,7 @@
     <string name="agent_settings_highlight_subtasks_footer">主頁上的子任務列會像任務一樣顯示未讀圓點。關閉後，只有任務和機器人顯示。</string>
     <string name="agent_settings_show_thinking">顯示思考過程</string>
     <string name="agent_settings_show_thinking_footer">代理的思考過程以引用形式顯示在「思考中」下方，始終展開。關閉後，聊天中不顯示。</string>
+    <string name="agent_settings_message_sound">訊息提示音</string>
+    <string name="agent_settings_message_sound_footer">有人在會通知你的頻道或私訊中發言時播放。它不是代理的提示音；目前開啟的對話及手機靜音時不會播放。</string>
+    <string name="notification_channel_humans">來自成員的訊息</string>
 </resources>

@@ -62,6 +62,8 @@ private val SESSION_IN_URL = Regex("(?:^|/)session/([^/?#]+)")
 object NotificationChannels {
     const val DEFAULT = "default"
     const val MESSAGES = "messages"
+    /** Messages from people (channels and DMs), with their own sound ([com.slopus.happy.messaging.HumanSound]): the server's messaging pushes name it. */
+    const val HUMANS = "humans"
     private val VIBRATION = longArrayOf(0, 250, 250, 250)
     private const val LIGHT = 0xFF231F7C.toInt()
 
@@ -78,6 +80,13 @@ object NotificationChannels {
             channel.lightColor = LIGHT
             manager.createNotificationChannel(channel)
         }
+        manager.createNotificationChannel(
+            NotificationChannel(HUMANS, context.getString(R.string.notification_channel_humans), NotificationManager.IMPORTANCE_HIGH).apply {
+                vibrationPattern = VIBRATION
+                lightColor = LIGHT
+                setSound(com.slopus.happy.messaging.HumanSound.uri(context), com.slopus.happy.messaging.HumanSound.attributes)
+            },
+        )
     }
 }
 
@@ -150,7 +159,8 @@ internal fun presentNotification(context: Context, push: RemotePush, intent: Int
         .setStyle(NotificationCompat.BigTextStyle().bigText(push.message))
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setAutoCancel(true)
-        .setSilent(isAppInForeground())
+        // A person's message is heard unless Message sound is off; in the foreground the app plays it itself.
+        .setSilent(isAppInForeground() || channel == NotificationChannels.HUMANS && !com.slopus.happy.config.MessageSoundSetting.isOn(context))
         .setContentIntent(tap)
         .apply { extras?.let(::addExtras) }
         .build()

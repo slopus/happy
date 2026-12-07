@@ -25,6 +25,7 @@ public protocol MessagingRoutes: Sendable {
     func channelMessages(_ id: String, beforeSeq: Int?, afterSeq: Int?, limit: Int) async throws -> MessagingWire.MessagePage
     func postMessage(_ channelId: String, id: String, text: String, mentions: [String], attachments: [MessagingWire.AttachmentRef], mutationId: String) async throws -> MessagingWire.Message
     func uploadMessagingFile(_ channelId: String, file: MessagingDraftFile, progress: @escaping @Sendable (Double) -> Void) async throws -> MessagingWire.File
+    func uploadMessagingPoster(_ channelId: String, file: MessagingDraftFile, digest: String) async throws -> MessagingWire.File
     func editMessage(_ channelId: String, messageId: String, text: String, mentions: [String], version: String, mutationId: String) async throws -> MessagingWire.Message
     func deleteMessage(_ channelId: String, messageId: String, version: String) async throws -> MessagingWire.Message
     func markChannelRead(_ id: String, seq: Int) async throws -> MessagingWire.ReadState
@@ -320,8 +321,15 @@ public actor MessagingLibrary {
 
     // MARK: Events
 
+    /// Posted on the main queue with the channel's ID (`object`) when
+    /// another person's message should ring (`MessagingRules.chimes`).
+    public static let chimed = Notification.Name("MessagingLibrary.chimed")
+
     public func receive(_ envelope: JSONValue, cursor: String?) async {
         guard running else { return }
+        if let channelId = MessagingRules.chimes(envelope, in: state.channels, me: me, now: Date().timeIntervalSince1970 * 1000) {
+            DispatchQueue.main.async { NotificationCenter.default.post(name: Self.chimed, object: channelId) }
+        }
         if reading {
             heldEvents.append((envelope, cursor))
         } else if applyToList(envelope, cursor: cursor) {

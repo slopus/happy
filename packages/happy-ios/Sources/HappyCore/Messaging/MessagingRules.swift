@@ -189,6 +189,26 @@ public enum MessagingRules {
         }
     }
 
+    /// The channel whose new message rings the "human" sound, from a
+    /// `messaging.message.created` laid over `list` before it: another
+    /// person's live message, new to the list, in a channel the reader
+    /// hears everything from, or hears mentions from and is mentioned in.
+    /// Not a muted one, not their own, and not one written more than a
+    /// minute before `now` (ms), which a reconnect's replay brings.
+    public static func chimes(_ envelope: JSONValue, in list: [MessagingWire.JoinedChannel], me: String?, now: Double) -> String? {
+        guard envelope["type"]?.stringValue == "messaging.message.created", let me,
+              let value = envelope["payload"]?["message"], let data = try? JSONEncoder().encode(value),
+              let message = try? JSONDecoder().decode(MessagingWire.Message.self, from: data),
+              message.authorUserId != me, message.status == .active, now - message.createdAt <= 60_000,
+              let joined = list.first(where: { $0.id == message.channelId }),
+              message.seq > joined.read.lastSeq, message.seq > joined.read.readSeq else { return nil }
+        switch joined.membership.notify {
+        case .all: return message.channelId
+        case .mentions: return message.mentions.contains(me) ? message.channelId : nil
+        case .none: return nil
+        }
+    }
+
     /// The channel `id`'s event, for whoever follows that channel.
     public static func channelId(of envelope: JSONValue) -> String? {
         let payload = envelope["payload"]
@@ -271,13 +291,70 @@ public enum MessagingRules {
         return found.sorted { $0.0.location < $1.0.location }
     }
 
-    /// Messages by the same author within five minutes go under one name.
+    /// Messages by the same author within five minutes are one run: the
+    /// author's name on the first, their face beside the last.
     public static let groupWindow: Double = 5 * 60 * 1000
 
-    /// Whether `message` starts a group of its own after `previous`.
+    /// Whether `message` starts a run of its own after `previous`: another
+    /// author's, or one more than five minutes later. ("New messages"
+    /// breaks a run too, where the transcript puts it.)
     public static func startsGroup(_ message: MessagingWire.Message, after previous: MessagingWire.Message?) -> Bool {
         guard let previous else { return true }
-        return previous.authorUserId != message.authorUserId || message.createdAt - previous.createdAt > groupWindow || previous.status == .deleted
+        return previous.authorUserId != message.authorUserId || message.createdAt - previous.createdAt > groupWindow
+    }
+
+    /// The day a message was written on, as a channel's pill names it:
+    /// today, yesterday, a weekday within the last week, else its date,
+    /// with its year when that isn't this one.
+    public enum Day: Equatable, Sendable {
+        case today
+        case yesterday
+        /// 1 is Sunday, as `Calendar` counts.
+        case weekday(Int)
+        case date(month: Int, day: Int, year: Int?)
+    }
+
+    /// The day `milliseconds` falls on, seen from `now` in `calendar`.
+    public static func day(_ milliseconds: Double, now: Date, calendar: Calendar) -> Day {
+        let date = Date(timeIntervalSince1970: milliseconds / 1000)
+        let start = calendar.startOfDay(for: date)
+        let today = calendar.startOfDay(for: now)
+        let days = calendar.dateComponents([.day], from: start, to: today).day ?? 0
+        let parts = calendar.dateComponents([.year, .month, .day, .weekday], from: date)
+        switch days {
+        case 0: return .today
+        case 1: return .yesterday
+        case 2..<7: return .weekday(parts.weekday ?? 1)
+        default:
+            let year = parts.year == calendar.component(.year, from: now) ? nil : parts.year
+            return .date(month: parts.month ?? 1, day: parts.day ?? 1, year: year)
+        }
+    }
+
+    /// Whether two messages were written on one day in `calendar`: a
+    /// channel's day pill goes between two that weren't.
+    public static func sameDay(_ a: Double, _ b: Double, calendar: Calendar) -> Bool {
+        calendar.isDate(Date(timeIntervalSince1970: a / 1000), inSameDayAs: Date(timeIntervalSince1970: b / 1000))
+    }
+
+    /// Whether a conversation names its messages' authors and shows their
+    /// faces: a channel and a DM of several people do; a DM with one other
+    /// person (or oneself) doesn't, as a one-to-one chat needs neither.
+    public static func showsAuthors(_ channel: MessagingWire.Channel) -> Bool {
+        channel.kind == .channel || (channel.dmUserIds ?? []).count > 2
+    }
+
+    /// How many colours a person's name can have (`nameHue`).
+    public static let nameHues = 7
+
+    /// Which colour a person's name has, 0..<`nameHues`: the same on every
+    /// client, so it is their rule to the letter. FNV-1a, 32 bits, over
+    /// the user ID's UTF-8 bytes (offset 0x811C9DC5, prime 0x01000193),
+    /// unsigned, modulo seven.
+    public static func nameHue(_ userId: String) -> Int {
+        var hash: UInt32 = 0x811C_9DC5
+        for byte in userId.utf8 { hash = (hash ^ UInt32(byte)) &* 0x0100_0193 }
+        return Int(hash % UInt32(nameHues))
     }
 
     /// The first message the person hadn't read when the channel opened:

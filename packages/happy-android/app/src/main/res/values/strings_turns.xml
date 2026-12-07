@@ -132,4 +132,7 @@
     <string name="agent_settings_highlight_subtasks_footer">A subtask’s row on home shows the unread dot, as a task’s does. Off, only tasks and bots show it.</string>
     <string name="agent_settings_show_thinking">Show thinking</string>
     <string name="agent_settings_show_thinking_footer">The agent’s thinking shows as a quote under “Thinking”, always open. Off, chats leave it out.</string>
+    <string name="agent_settings_message_sound">Message sound</string>
+    <string name="agent_settings_message_sound_footer">A sound when a person writes in a channel or a direct message that notifies you. It is not the agent’s chime, and it stays quiet for the conversation you have open and when the phone is silent.</string>
+    <string name="notification_channel_humans">Messages from people</string>
 </resources>

@@ -719,7 +719,8 @@ internal fun PresentedTile(
     if (ref.item.kind == "video") {
         val frame = poster?.frame
         val still = remember(frame) { frame?.asImageBitmap() }
-        val duration = poster?.seconds?.let(::formatDuration)
+        // Its length as stated with the message, at once; else as read from the recording.
+        val duration = (ref.item.seconds ?: poster?.seconds)?.let(::formatDuration)
         Box {
             MediaTile(
                 bytes = null,
@@ -727,7 +728,8 @@ internal fun PresentedTile(
                 contentDescription = label ?: ref.item.name.ifEmpty { stringResource(R.string.artifact_video) },
                 failed = false,
                 onClick = { if (kept != null) actions.play(key, ref) else actions.onOpenPicture(key) },
-                placeholder = still ?: thumbhash,
+                placeholder = thumbhash,
+                still = still,
                 video = true,
                 // Kept, the ring is the play button and the badge says the length.
                 duration = if (kept == null) duration else null,

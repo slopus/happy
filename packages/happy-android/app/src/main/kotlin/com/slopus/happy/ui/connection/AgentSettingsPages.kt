@@ -112,6 +112,7 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
         val grouped by graph.toolCallsGrouped.enabled.collectAsStateWithLifecycle()
         val subtasks by graph.subtasksHighlighted.enabled.collectAsStateWithLifecycle()
         val thinking by graph.thinkingShown.enabled.collectAsStateWithLifecycle()
+        val messageSound by graph.messageSound.enabled.collectAsStateWithLifecycle()
         ProvideRowReveal(route.reveal) {
             AgentAppearanceScreen(
                 theme = theme,
@@ -128,6 +129,8 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
                 onSubtasksHighlighted = graph.subtasksHighlighted::set,
                 thinkingShown = thinking,
                 onThinkingShown = graph.thinkingShown::set,
+                messageSound = messageSound.takeIf { session?.messaging != null },
+                onMessageSound = graph.messageSound::set,
             )
         }
     }
@@ -229,6 +232,8 @@ object AgentPagesTags {
     const val HIGHLIGHT_SUBTASKS = "agentPages.highlightSubtasks"
     const val HIGHLIGHT_SUBTASKS_ROW = "agentPages.highlightSubtasksRow"
     fun sound(sound: CompletionSound) = "agentPages.sound.${sound.name}"
+    const val MESSAGE_SOUND = "agentPages.messageSound"
+    const val MESSAGE_SOUND_ROW = "agentPages.messageSoundRow"
     const val PICTURE = "agentPages.picture"
     const val CHANGE_PHOTO = "agentPages.changePhoto"
     const val NAME = "agentPages.name"
@@ -280,8 +285,11 @@ fun AgentAppearanceScreen(
     onSubtasksHighlighted: (Boolean) -> Unit = {},
     thinkingShown: Boolean = false,
     onThinkingShown: (Boolean) -> Unit = {},
+    /** Message sound, where the connection has channels and DMs; null where it has none, and no row. */
+    messageSound: Boolean? = null,
+    onMessageSound: (Boolean) -> Unit = {},
 ) {
-    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped, subtasksHighlighted, onSubtasksHighlighted, thinkingShown, onThinkingShown)
+    val sections = agentAppearanceSections(theme, onTheme, projectsHidden, onProjectsHidden, completionSound, onCompletionSound, projectsAvailable, toolCallsGrouped, onToolCallsGrouped, subtasksHighlighted, onSubtasksHighlighted, thinkingShown, onThinkingShown, messageSound, onMessageSound)
     AgentPage(stringResource(R.string.settings_appearance), onBack) {
         for (section in sections) SettingsCard(section)
     }
@@ -303,6 +311,8 @@ fun agentAppearanceSections(
     onSubtasksHighlighted: (Boolean) -> Unit = {},
     thinkingShown: Boolean = false,
     onThinkingShown: (Boolean) -> Unit = {},
+    messageSound: Boolean? = null,
+    onMessageSound: (Boolean) -> Unit = {},
 ): List<SettingsSection> = listOfNotNull(
     SettingsSection(
         listOf(
@@ -392,6 +402,22 @@ fun agentAppearanceSections(
         footer = stringResource(R.string.agent_settings_completion_sound_footer),
         title = stringResource(R.string.agent_settings_completion_sound),
     ),
+    messageSound?.let { on ->
+        SettingsSection(
+            listOf(
+                SettingsEntry(
+                    id = AgentPagesTags.MESSAGE_SOUND_ROW,
+                    title = stringResource(R.string.agent_settings_message_sound),
+                    icon = { SettingsTile(Ionicon.ChatbubbleEllipsesOutline, SettingsTiles.blue) },
+                    toggle = on,
+                    onToggle = onMessageSound,
+                    toggleTag = AgentPagesTags.MESSAGE_SOUND,
+                    chevron = false,
+                ),
+            ),
+            footer = stringResource(R.string.agent_settings_message_sound_footer),
+        )
+    },
 )
 
 /** ProfileLayout.swift. */

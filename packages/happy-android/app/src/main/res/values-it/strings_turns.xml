@@ -109,4 +109,7 @@
     <string name="agent_settings_highlight_subtasks_footer">La riga di una sottoattività nella home mostra il punto dei non letti, come quella di un’attività. Se disattivato, lo mostrano solo attività e bot.</string>
     <string name="agent_settings_show_thinking">Mostra il ragionamento</string>
     <string name="agent_settings_show_thinking_footer">Il ragionamento dell’agente appare come una citazione sotto «Pensando», sempre aperto. Se disattivato, le chat non lo mostrano.</string>
+    <string name="agent_settings_message_sound">Suono dei messaggi</string>
+    <string name="agent_settings_message_sound_footer">Un suono quando una persona scrive in un canale o messaggio diretto che ti notifica. Non è il segnale dell’agente, e resta muto per la conversazione aperta e con il telefono silenzioso.</string>
+    <string name="notification_channel_humans">Messaggi dalle persone</string>
 </resources>

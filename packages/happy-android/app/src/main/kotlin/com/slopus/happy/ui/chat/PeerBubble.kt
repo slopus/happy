@@ -41,12 +41,16 @@ object PeerTags {
  * A message between people (a channel, a DM), as the desktop and iOS draw
  * it too (Telegram's groups, without the tails):
  *
- *     12 │ face 28 │ 8 │ bubble …                    … bubble │ 48
+ *     12 │ face 28 │ 8 │ bubble …                    … bubble │ 12
  *
  * - **Sides.** Where names and faces show (a channel, a group DM) another
- *   person's bubble starts 48 in, after the face's lane, and the reader's
- *   own ends 48 in. In a DM with one person both are 20 in.
- * - **Width.** A bubble is at most 76% of the row, and never past 480.
+ *   person's bubble starts 48 in, after the face's lane; in a DM with one
+ *   person, 20 in. The reader's own ends 12 in, everywhere: every own
+ *   bubble, picture and file ends on that one line, and no lane is kept
+ *   at that side.
+ * - **Width.** A bubble is at most 76% of the row, and never past 480,
+ *   and as wide as its longest line and its padding: it never fills that
+ *   share with its words short of its end.
  * - **Box.** The agent chat's text, 5 above and below and 11 at the sides,
  *   with none of a paragraph's own margins: one line is 35 high.
  * - **Corners.** 16; inside a run the corners facing a neighbour of the
@@ -63,10 +67,20 @@ object PeerTags {
  *   the words 2 under it. Never above the bubble.
  * - **Face.** Another person's, 28 round, in the lane beside the last
  *   bubble of their run, its foot level with that bubble's.
- * - **Time.** In every bubble, 11, at its bottom end: 11 in and 7 up. On
- *   the last line where it fits ([BubbleFoot]), which keeps room for it;
- *   else on a line of its own. The reader's own is white at 75% with the
+ * - **Time.** In every bubble, 11, at its bottom end: 11 in and 7 up. The
+ *   words are laid out without it and break where they would alone; then
+ *   it stands on their last line where that line, 12 and the time fit
+ *   the bubble's widest ([BubbleFoot]), else on a line of its own under
+ *   them. The reader's own is white at 75% with the
  *   delivery mark after it; an edited message says so before it.
+ * - **Ink.** The words stand evenly in the bubble by their ink, not their
+ *   boxes (`BubbleInkTest` measures the pixels): the first line's
+ *   capitals are 11.6 under the bubble's top and the last baseline 12 over
+ *   its foot, the words' ink starts 11 to 12.3 in (the first letter's own
+ *   side bearing) and the time's, or the mark's after it, ends 12 short of
+ *   the end. A time on the words' line stands on their baseline; on a line
+ *   of its own its baseline is 16 under theirs and 12 over the foot. A
+ *   name's capitals are as far under the top as the words' would be.
  * - **Pictures alone** are their own bubble ([PeerMediaBubble]).
  *
  * The reader's own bubbles have no name and no face. A DM with one other
@@ -77,11 +91,11 @@ object PeerSpec {
     val faceGap = 8.dp
     /** Before the face: with it and [faceGap], the 48 another's bubble starts at. */
     val lane = 12.dp
-    /** Where names and faces show: another's bubble starts here and the reader's own ends here. */
+    /** Where names and faces show: another's bubble starts here. */
     val side = 48.dp
-    /** A DM with one person: both. */
+    /** A DM with one person: theirs starts here. */
     val sideDirect = 20.dp
-    /** The far side of a bubble's row, which [WIDTH] keeps it from reaching. */
+    /** The reader's own ends here in every conversation; also the far side of another's row, which [WIDTH] keeps it from reaching. */
     val far = 12.dp
     const val WIDTH = 0.76f
     val widthMax = 480.dp
@@ -92,8 +106,16 @@ object PeerSpec {
     val depth = 1.dp
     const val DEPTH_LIGHT = 0.08f
     const val DEPTH_DARK = 0.35f
-    /** The time's foot is 7 over the bubble's: 2 over the words' foot. */
-    val timeLift = 3.dp
+    /** A baseline, the words' last or the time's, over the bubble's padding: with it, 12 over the bubble's foot. */
+    val footBaseline = 7.dp
+    /** A time on a line of its own: its baseline this far under the words' last. */
+    val timeLine = 16.dp
+    /** After the reader's own mark, which draws past its box into the padding: its ink ends where a time's does. */
+    val markInset = 3.dp
+    /** A name's line stands this far down its box, its capitals as far under the bubble's top as the words' are. */
+    val nameDrop = 2.5.dp
+    /** Between a bubble's last word and the time on its line. */
+    val timeGap = 12.dp
     const val OWN_TIME = 0.75f
     val name = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.SemiBold)
     /** Between the name's line and the words' first. */
@@ -153,7 +175,7 @@ class PeerBubble(
     val endsRun: Boolean,
     /** The reader's own. */
     val own: Boolean = false,
-    /** Names and faces show here (a channel, a group DM): the sides are [PeerSpec.side]. */
+    /** Names and faces show here (a channel, a group DM): another's bubble starts at [PeerSpec.side]. */
     val named: Boolean = true,
     /** The widest a bubble may be here, in pixels ([PeerSpec.bubbleWidth]). */
     val maxWidth: Int = Int.MAX_VALUE,
@@ -184,7 +206,7 @@ internal fun PeerName(name: String, color: Color, tight: Boolean) {
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
                 val under = if (tight) (MarkdownSpec.textMarginTop - PeerSpec.nameGap).roundToPx() else -PeerSpec.nameGap.roundToPx()
-                layout(placeable.width, (placeable.height - under).coerceAtLeast(0)) { placeable.place(0, 0) }
+                layout(placeable.width, (placeable.height - under).coerceAtLeast(0)) { placeable.place(0, PeerSpec.nameDrop.roundToPx()) }
             }
             .testTag(MessageTags.USER_AUTHOR),
     )
@@ -216,7 +238,7 @@ internal fun peerTime(time: String, peer: PeerBubble?): String =
  * no room for one.
  */
 @Composable
-internal fun PeerTime(time: String, ink: Color, modifier: Modifier = Modifier) {
+internal fun PeerTime(time: String, ink: Color, modifier: Modifier = Modifier, before: androidx.compose.ui.unit.Dp = DeliverySpec.gap) {
     Text(
         time,
         style = DeliverySpec.time,
@@ -225,7 +247,7 @@ internal fun PeerTime(time: String, ink: Color, modifier: Modifier = Modifier) {
         modifier = modifier
             .layout { measurable, _ ->
                 val placeable = measurable.measure(Constraints())
-                val gap = DeliverySpec.gap.roundToPx()
+                val gap = before.roundToPx()
                 layout(gap + placeable.width, placeable.height) { placeable.place(gap, 1.dp.roundToPx()) }
             }
             .testTag(DeliveryTags.TIME),

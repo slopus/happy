@@ -4,7 +4,8 @@ import HappyLayout
 import HappyWire
 import UIKit
 
-/// A channel's or DM's page, from its header's members button: for a
+/// A channel's or DM's page, opened by a tap on its header's name, as an
+/// agent conversation's detail is: for a
 /// channel its name, topic and visibility (changed by its admins and the
 /// server's owners), the person's notifications, who is in it (Add people;
 /// an admin removes someone with a hold), then Leave, and Archive for

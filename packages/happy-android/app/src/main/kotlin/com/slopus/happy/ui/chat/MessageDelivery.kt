@@ -120,7 +120,12 @@ fun messageTime(context: Context, millis: Long): String =
  * whose last block can't share its line (a list, code, a table) reports
  * nothing and the time goes on a line of its own.
  */
-class TrailingLine(val right: Float, val below: Float)
+class TrailingLine(
+    val right: Float,
+    val below: Float,
+    /** Between that line's baseline and the content's foot, where it is known: a time on the line stands on it. */
+    val baseline: Float? = null,
+)
 
 /** Written by a bubble's body while it is measured; read by [BubbleFoot] right after. */
 class TrailingSlot {
@@ -137,7 +142,8 @@ val LocalTrailingSlot = staticCompositionLocalOf<TrailingSlot?> { null }
 fun TrailingSlot.report(layout: TextLayoutResult, below: Float) {
     val last = layout.lineCount - 1
     if (last < 0) return
-    line = TrailingLine(layout.getLineRight(last) - minOf(layout.getLineLeft(last), 0f), below + layout.size.height - layout.getLineBottom(last))
+    val under = below + layout.size.height - layout.getLineBottom(last)
+    line = TrailingLine(layout.getLineRight(last) - minOf(layout.getLineLeft(last), 0f), under, under + layout.getLineBottom(last) - layout.getLineBaseline(last))
 }
 
 /**
@@ -157,6 +163,14 @@ fun BubbleFoot(
     trimBottom: Dp = 0.dp,
     /** How far under its line's foot the box's is. */
     drop: Dp = 1.dp,
+    /**
+     * Between people ([PeerSpec]'s "Ink"): the time stands on the words'
+     * last baseline, or on a line of its own [PeerSpec.timeLine] under it,
+     * and this far over the content's foot either way; [end] is kept after
+     * the status, whose mark draws past its box. Null: placed by [drop].
+     */
+    foot: Dp? = null,
+    end: Dp = 0.dp,
     body: @Composable () -> Unit,
 ) {
     // The slot keeps the last line reported: a body measured again without laying its text out again doesn't report.
@@ -169,14 +183,31 @@ fun BubbleFoot(
         val under = trimBottom.roundToPx()
         val height = (content.sumOf { it.height } - above - under).coerceAtLeast(0)
         val available = constraints.maxWidth
-        val line = slot.line?.let { if (under == 0) it else TrailingLine(it.right, (it.below - under).coerceAtLeast(0f)) }
+        val line = slot.line?.let { if (under == 0) it else TrailingLine(it.right, (it.below - under).coerceAtLeast(0f), it.baseline?.let { b -> (b - under).coerceAtLeast(0f) }) }
         val nudge = drop.roundToPx()
-        val inline = line != null && line.right + box.width <= available
+        val after = end.roundToPx()
+        val inline = line != null && line.right + box.width + after <= available
         val w: Int
         val h: Int
         val bx: Int
         val by: Int
-        if (inline) {
+        val boxBaseline = box[androidx.compose.ui.layout.LastBaseline]
+        if (foot != null && boxBaseline != androidx.compose.ui.layout.AlignmentLine.Unspecified) {
+            val under = foot.roundToPx()
+            val words = line?.baseline
+            if (inline && words != null) {
+                w = max(width, (line!!.right + box.width + after).roundToInt()).coerceAtMost(available)
+                h = height
+                by = (height - words).roundToInt() - boxBaseline
+            } else {
+                // A line of its own: its baseline a time's line under the words', or the content's foot where no words end it.
+                val base = if (words != null) (height - words).roundToInt() + PeerSpec.timeLine.roundToPx() else height + boxBaseline
+                w = max(width, box.width + after)
+                by = base - boxBaseline
+                h = max(height, base + under)
+            }
+            bx = w - box.width - after
+        } else if (inline) {
             w = max(width, (line!!.right + box.width).roundToInt()).coerceAtMost(available)
             h = height
             bx = w - box.width
@@ -195,7 +226,7 @@ fun BubbleFoot(
                 p.place(0, y)
                 y += p.height
             }
-            box.place(bx, by.coerceAtMost(h - box.height))
+            box.place(bx, if (foot != null) by else by.coerceAtMost(h - box.height))
         }
     }
 }
@@ -205,7 +236,7 @@ fun BubbleFoot(
  * [DeliverySpec.overhang], into the bubble's padding.
  */
 @Composable
-fun MessageStatus(time: String, delivery: MessageDelivery, ink: Color, scale: Float, modifier: Modifier = Modifier) {
+fun MessageStatus(time: String, delivery: MessageDelivery, ink: Color, scale: Float, modifier: Modifier = Modifier, before: Dp = DeliverySpec.gap) {
     Layout(
         content = {
             Text(
@@ -221,7 +252,7 @@ fun MessageStatus(time: String, delivery: MessageDelivery, ink: Color, scale: Fl
         modifier = modifier.testTag(DeliveryTags.STATUS),
     ) { (text, mark), constraints ->
         val t = text.measure(Constraints())
-        val gap = DeliverySpec.gap.roundToPx()
+        val gap = before.roundToPx()
         val reachPx = DeliverySpec.reach(scale).roundToPx()
         val m = mark.measure(Constraints())
         layout(gap + t.width + reachPx, t.height) {

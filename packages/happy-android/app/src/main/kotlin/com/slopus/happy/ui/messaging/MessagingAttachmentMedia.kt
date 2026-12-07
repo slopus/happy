@@ -81,8 +81,12 @@ internal class MessagingMediaAccess(
                     MessagingFileKind.Video -> "video"
                     MessagingFileKind.Document -> "file"
                 },
-                name = file.name, mimeType = file.mime, width = file.width?.toDouble(), height = file.height?.toDouble(),
+                name = file.name, mimeType = file.mime,
+                // Its box is its stated size; a recording that states none takes its poster's, a photo its preview's.
+                width = (file.width ?: file.poster?.width ?: file.preview?.width)?.toDouble(),
+                height = (file.height ?: file.poster?.height ?: file.preview?.height)?.toDouble(),
                 thumbhash = file.preview?.thumbhash ?: file.poster?.thumbhash ?: file.thumbhash, size = file.size.toDouble(),
+                seconds = file.durationMs?.div(1000.0),
             ),
         )
     }

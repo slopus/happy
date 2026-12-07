@@ -20,6 +20,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         LegacyFonts.registerBundledFonts()
         HappyCloud.keepStandIns()
         PushNotifications.shared.install()
+        MessageSound.shared.start()
         Analytics.shared.reportCrashes()
         // The store's transactions are listened for from the first moment: renewals, approvals, refunds.
         Offers.launch()

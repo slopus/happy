@@ -23,7 +23,7 @@ extension Strings {
         static let notifyAll = "All new messages"
         static let notifyMentions = "Mentions only"
         static let notifyNone = "Nothing"
-        static let newMessages = "New messages"
+        static let unreadMessages = "Unread messages"
         static let edit = "Edit"
         static let delete = "Delete"
         static let copy = "Copy"
@@ -100,6 +100,30 @@ extension Strings {
         }
 
         static func memberCount(_ count: Int) -> String { count == 1 ? "1 member" : "\(count) members" }
+
+        static let directMessage = "direct message"
+
+        /// A day's pill in a channel: "Today", "Yesterday", "Tuesday",
+        /// "December 3", "December 3, 2025".
+        nonisolated static func day(_ day: MessagingRules.Day, calendar: Calendar = .current) -> String {
+            switch day {
+            case .today: return "Today"
+            case .yesterday: return "Yesterday"
+            case .weekday(let weekday):
+                let names = calendar.standaloneWeekdaySymbols
+                return names.indices.contains(weekday - 1) ? names[weekday - 1] : ""
+            case .date(let month, let dayOfMonth, let year):
+                let months = calendar.standaloneMonthSymbols
+                let name = months.indices.contains(month - 1) ? months[month - 1] : ""
+                return year.map { "\(name) \(dayOfMonth), \($0)" } ?? "\(name) \(dayOfMonth)"
+            }
+        }
+
+        /// The grey line under a channel's or DM's name in its header: how
+        /// many are in it, in the lower case the header's statuses are in.
+        static func headerStatus(_ channel: MessagingWire.Channel) -> String {
+            channel.kind == .dm && (channel.dmUserIds ?? []).count <= 2 ? directMessage : memberCount(max(channel.memberCount, (channel.dmUserIds ?? []).count))
+        }
 
         static func leaveConfirm(_ name: String) -> String { "Leave #\(name)?" }
 

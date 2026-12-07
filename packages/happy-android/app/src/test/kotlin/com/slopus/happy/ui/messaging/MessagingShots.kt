@@ -154,9 +154,29 @@ class MessagingShots {
     @Test fun bubblesPhotosLight() { show(content = screen(MessagingFixtures.photos, media = true)); settle(); save("bubbles-photos-light") }
     @Test fun bubblesPhotosDark() { show(dark = true, content = screen(MessagingFixtures.photos, media = true)); settle(); save("bubbles-photos-dark") }
 
+    private fun edge(base: com.slopus.happy.messaging.ChannelView, attached: Boolean, rtl: Boolean = false): @Composable () -> Unit {
+        val view = MessagingFixtures.ownEdge(base, attached)
+        return {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
+                content = screen(view, media = attached),
+            )
+        }
+    }
+
+    @Test fun ownEdgeChannel() { show(content = edge(MessagingFixtures.general, false)); save("own-edge-channel") }
+    @Test fun ownEdgeChannelDark() { show(dark = true, content = edge(MessagingFixtures.general, false)); save("own-edge-channel-dark") }
+    @Test fun ownEdgeChannelFiles() { show(content = edge(MessagingFixtures.general, true)); settle(); save("own-edge-channel-files") }
+    @Test fun ownEdgeGroup() { show(content = edge(MessagingFixtures.groupDm, false)); save("own-edge-group") }
+    @Test fun ownEdgeGroupFiles() { show(content = edge(MessagingFixtures.groupDm, true)); settle(); save("own-edge-group-files") }
+    @Test fun ownEdgeDirect() { show(content = edge(MessagingFixtures.direct, false)); save("own-edge-dm") }
+    @Test fun ownEdgeDirectFiles() { show(content = edge(MessagingFixtures.direct, true)); settle(); save("own-edge-dm-files") }
+    @Test fun ownEdgeRtl() { show(content = edge(MessagingFixtures.general, false, rtl = true)); save("own-edge-rtl") }
+    @Test fun ownEdgeRtlFiles() { show(content = edge(MessagingFixtures.general, true, rtl = true)); settle(); save("own-edge-rtl-files") }
+
     /** Lets what is read off the main thread (a tile's bytes, a decode) come in. */
     private fun settle() {
-        repeat(20) {
+        repeat(60) {
             rule.waitForIdle()
             Thread.sleep(50)
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
@@ -206,24 +226,45 @@ class MessagingShots {
     }
 
     /** The agent chat, for the channel's page to be held against. */
-    @Test fun agentChat() {
+    /** The reader's own messages in an agent chat: plain, a link, code and a mention, one taken and waiting its turn, one on its way. */
+    private val agentChatScreen: @Composable () -> Unit = {
         val agent = com.slopus.happy.conversation.AgentInfo("a1", "w1", null, "general", "idle", null, null, 1_755_300_000_000, 1_755_400_000_000, 0, 2)
-        fun mine(id: String, text: String) = com.slopus.happy.conversation.ConversationRow.User("$id:user", id, text, com.slopus.happy.chat.markdown.parseMarkdown(text), emptyList(), com.slopus.happy.conversation.Delivery.Sent, createdAt = MessagingFixtures.NOW)
+        fun mine(id: String, text: String, delivery: com.slopus.happy.conversation.Delivery = com.slopus.happy.conversation.Delivery.Sent) =
+            com.slopus.happy.conversation.ConversationRow.User("$id:user", id, text, com.slopus.happy.chat.markdown.parseMarkdown(text), emptyList(), delivery, createdAt = MessagingFixtures.NOW)
         fun answer(id: String, text: String) = com.slopus.happy.conversation.ConversationRow.Text(id, text, com.slopus.happy.chat.markdown.parseMarkdown(text))
         val rows = listOf(
             mine("u1", "Great, I'll write the notes."),
             answer("a1", "The release branch is cut and the tests are green on CI."),
-            mine("u2", "Can someone look at the flaky upload test?"),
-            mine("u3", "On it!"),
+            mine("u2", "See https://example.com/notes and run `./gradlew test`, **then** ping @Grace Hopper."),
+            mine("u3", "Can someone look at the flaky upload test?"),
+            mine("u4", "Queued behind the run.", com.slopus.happy.conversation.Delivery.Pending),
+            mine("u5", "On it!", com.slopus.happy.conversation.Delivery.Sending),
         ).asReversed()
-        show {
-            com.slopus.happy.ui.conversation.ConversationScreen(
-                com.slopus.happy.conversation.ConversationState(created = true, loaded = true, rows = rows, agent = agent),
-                com.slopus.happy.ui.conversation.ConversationScreenActions(),
-            )
-        }
-        save("agent-chat")
+        com.slopus.happy.ui.conversation.ConversationScreen(
+            com.slopus.happy.conversation.ConversationState(created = true, loaded = true, rows = rows, agent = agent),
+            com.slopus.happy.ui.conversation.ConversationScreenActions(),
+        )
     }
+
+    @Test fun agentChat() { show(content = agentChatScreen); save("agent-chat") }
+    @Test fun agentChatDark() { show(dark = true, content = agentChatScreen); save("agent-chat-dark") }
+
+    /** Seven people whose IDs take the seven name colours, in the palette's order. */
+    private val sevenAuthors: @Composable () -> Unit = {
+        val ids = (0 until 7).map { index -> (1..200).map { "u-author-$it" }.first { com.slopus.happy.ui.chat.PersonColors.index(it) == index } }
+        val names = listOf("Grace Hopper", "Linus Torvalds", "Margaret Hamilton", "Alan Turing", "Barbara Liskov", "Donald Knuth", "Katherine Johnson")
+        val people = MessagingFixtures.people + ids.mapIndexed { i, id -> id to com.slopus.happy.agent.TeamUser(id, names[i]) }
+        val base = MessagingFixtures.general
+        val view = base.copy(
+            messages = ids.mapIndexed { i, id -> base.messages.first().copy(id = "m${i + 1}", seq = i + 1L, authorUserId = id, text = "Colour ${i + 1} of 7", createdAt = MessagingFixtures.NOW - (60 - i * 7) * 60_000L) },
+            pending = emptyList(), dividerSeq = null,
+            members = people.keys.map { ChannelMember(it, ChannelRole.Member, MessagingFixtures.NOW) },
+        )
+        ChannelScreen(view, MessagingFixtures.ME, people, ChannelScreenActions())
+    }
+
+    @Test fun sevenAuthorsLight() { show(content = sevenAuthors); save("authors-light") }
+    @Test fun sevenAuthorsDark() { show(dark = true, content = sevenAuthors); save("authors-dark") }
 
     @Test fun groupDm() { show { ChannelScreen(MessagingFixtures.groupDm, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }; save("dm") }
 

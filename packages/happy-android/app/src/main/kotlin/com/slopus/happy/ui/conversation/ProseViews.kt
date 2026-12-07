@@ -702,7 +702,7 @@ internal fun UserProse(row: ConversationRow.User, prose: Prose, cut: ProseCut?, 
             cut.at != null -> (cut.at * scale).roundToInt()
             else -> limit
         }.coerceAtMost(placeable.height)
-        if (cut == null) trailing?.line = prose.trailing()?.let { TrailingLine(it.right * scale, it.below * scale) }
+        if (cut == null) trailing?.line = prose.trailing()?.let { TrailingLine(it.right * scale, it.below * scale, it.baseline?.times(scale)) }
         layout(placeable.width, shown) { placeable.place(0, 0) }
     }
     val column = @Composable {
@@ -749,5 +749,5 @@ internal fun Prose.trailing(): TrailingLine? {
     if (last < 0) return null
     val right = piece.x + piece.layout.getLineRight(last) - minOf(piece.layout.getLineLeft(last), 0f)
     val foot = segment.tops[index] + piece.y + piece.layout.getLineBottom(last)
-    return TrailingLine(right, segment.height - foot)
+    return TrailingLine(right, segment.height - foot, segment.height - (segment.tops[index] + piece.y + piece.layout.getLineBaseline(last)))
 }

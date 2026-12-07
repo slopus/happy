@@ -74,10 +74,11 @@ enum MessageTime {
         return ChatTextLayout(attributed(string(milliseconds), ink: ink, in: environment), width: 1000, maxLines: 1)
     }
 
-    /// The time of a message changed after it was sent, saying so.
+    /// The time of a message changed after it was sent, saying so before
+    /// it ("(edited) 9:41 AM"), as every client's bubble does.
     static func edited(_ milliseconds: Double?, ink: ColorToken, in environment: TextEnvironment?) -> ChatTextLayout? {
         guard let milliseconds else { return nil }
-        return ChatTextLayout(attributed(string(milliseconds) + " " + Strings.Messaging.edited, ink: ink, in: environment), width: 1000, maxLines: 1)
+        return ChatTextLayout(attributed(Strings.Messaging.edited + " " + string(milliseconds), ink: ink, in: environment), width: 1000, maxLines: 1)
     }
 
     /// The status box around `text`, its marks at the row's text size: a

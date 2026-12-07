@@ -33,14 +33,20 @@ private struct ChatNodeDrawing: Drawing {
                 if box.corners.contains(.layerMaxXMinYCorner) { corners.insert(.topRight) }
                 if box.corners.contains(.layerMinXMaxYCorner) { corners.insert(.bottomLeft) }
                 if box.corners.contains(.layerMaxXMaxYCorner) { corners.insert(.bottomRight) }
-                let path = UIBezierPath(roundedRect: box.frame, byRoundingCorners: corners, cornerRadii: .init(width: box.radius, height: box.radius))
+                let path = box.radii.map { $0.path(in: box.frame) }
+                    ?? UIBezierPath(roundedRect: box.frame, byRoundingCorners: corners, cornerRadii: .init(width: box.radius, height: box.radius)).cgPath
                 context.setAlpha(box.alpha)
-                if let fill = box.fill { context.setFillColor(UIColor(fill).cgColor); context.addPath(path.cgPath); context.fillPath() }
+                if let depth = box.depth {
+                    // Desktop's: a soft point in light, a hard edge in dark.
+                    context.setShadow(offset: CGSize(width: 0, height: 1), blur: dark ? 0 : 1, color: UIColor(depth).cgColor)
+                }
+                if let fill = box.fill { context.setFillColor(UIColor(fill).cgColor); context.addPath(path); context.fillPath() }
+                context.setShadow(offset: .zero, blur: 0, color: nil)
                 if let border = box.border, box.borderWidth > 0 {
                     // CALayer's border lies inside the box.
-                    context.addPath(path.cgPath); context.clip()
+                    context.addPath(path); context.clip()
                     context.setStrokeColor(UIColor(border).cgColor); context.setLineWidth(box.borderWidth * 2)
-                    context.addPath(path.cgPath); context.strokePath()
+                    context.addPath(path); context.strokePath()
                 }
             case .text(let text, let frame):
                 guard frame.intersects(visible) else { context.restoreGState(); continue }
