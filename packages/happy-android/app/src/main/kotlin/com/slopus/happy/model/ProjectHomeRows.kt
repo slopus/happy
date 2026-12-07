@@ -29,16 +29,18 @@ data class ProjectWorktree(
     val machineId: String?,
 )
 
-/** A project's card: it goes by the project's name and opens the project's own checkout. */
+/**
+ * A project's own row: it goes by the project's name and opens the first
+ * chat of the project's own checkout, whose avatar it wears.
+ */
 @Immutable
 data class ProjectHomeEntry(
     val id: String,
     val name: String,
-    /** Null for a project that only has worktrees. */
-    val session: SessionRowData?,
-    val tabs: List<SessionRowData>,
-    /** Supplies the avatar: a worktree's chat when there is no own checkout. */
-    val avatarSession: SessionRowData?,
+    /** The own checkout's first chat: what a tap opens. */
+    val session: SessionRowData,
+    /** The own checkout's chat worked on most recently, whose line counts the row shows. */
+    val newest: SessionRowData,
     val worktreeCount: Int,
     val unread: Boolean,
     val working: Boolean,
@@ -86,9 +88,17 @@ sealed interface ProjectHomeRow {
         override val key get() = "project-${project.id}"
     }
 
-    /** [last] closes the tree line from the project's avatar. */
-    data class Worktree(val worktree: ProjectWorktree, val last: Boolean) : ProjectHomeRow {
+    /**
+     * A worktree's own row: its first chat ([main]), under the workspace's
+     * name. [leads] when its project has no row of its own above it.
+     */
+    data class Worktree(val worktree: ProjectWorktree, val main: SessionRowData, val leads: Boolean = false) : ProjectHomeRow {
         override val key get() = "worktree-${worktree.id}"
+    }
+
+    /** A checkout's further chat, right under the project's or worktree's row, by its name alone. */
+    data class Chat(val session: SessionRowData) : ProjectHomeRow {
+        override val key get() = "chat-${session.id}"
     }
 
     data class Toggle(val toggle: WorktreeToggle) : ProjectHomeRow {
@@ -156,35 +166,46 @@ private fun toWorktree(project: ProjectGroupData, workspace: ProjectWorkspaceGro
     )
 }
 
+/**
+ * A project's rows, flat: its own checkout's first chat (the project's
+ * avatar and name), each worktree's first chat (a branch glyph and the
+ * workspace's name), and every further chat of a checkout right under its
+ * first, by name alone. A project with no chat in its own checkout has no
+ * row of its own: there is nothing there to open.
+ */
 private fun projectRows(project: ProjectGroupData, expanded: Set<String>): List<ProjectHomeRow> {
     val checkouts = project.workspaces.mapNotNull { toWorktree(project, it) }
     if (checkouts.isEmpty()) return emptyList()
     val primary = checkouts.find { it.workspaceId == "" }
     val worktrees = checkouts.filter { it.workspaceId != "" }
-    val ownTabs = primary?.tabs.orEmpty()
-    val own = activity(ownTabs)
-    val rows = mutableListOf<ProjectHomeRow>(
-        ProjectHomeRow.ProjectCard(
-            ProjectHomeEntry(
-                id = project.id,
-                name = project.name,
-                session = primary?.session,
-                tabs = ownTabs,
-                avatarSession = primary?.session ?: worktrees.firstOrNull()?.session,
-                worktreeCount = worktrees.size,
-                unread = own.unread,
-                working = own.working,
-                blocked = own.blocked,
-                live = isLive(ownTabs),
+    val rows = mutableListOf<ProjectHomeRow>()
+    if (primary != null) {
+        val main = primary.tabs.first()
+        val own = activity(listOf(main))
+        rows.add(
+            ProjectHomeRow.ProjectCard(
+                ProjectHomeEntry(
+                    id = project.id,
+                    name = project.name,
+                    session = main,
+                    newest = primary.session,
+                    worktreeCount = worktrees.size,
+                    unread = own.unread,
+                    working = own.working,
+                    blocked = own.blocked,
+                    live = isLive(listOf(main)),
+                ),
             ),
-        ),
-    )
+        )
+        primary.tabs.drop(1).forEach { rows.add(ProjectHomeRow.Chat(it)) }
+    }
     val isExpanded = project.id in expanded
     val shown = if (isExpanded) worktrees else worktrees.take(WORKTREE_PREVIEW_COUNT)
     val hidden = worktrees.drop(shown.size)
     val togglable = if (isExpanded) worktrees.size > WORKTREE_PREVIEW_COUNT else hidden.isNotEmpty()
-    shown.forEachIndexed { index, worktree ->
-        rows.add(ProjectHomeRow.Worktree(worktree, last = !togglable && index == shown.size - 1))
+    for (worktree in shown) {
+        rows.add(ProjectHomeRow.Worktree(worktree, worktree.tabs.first(), leads = rows.isEmpty()))
+        worktree.tabs.drop(1).forEach { rows.add(ProjectHomeRow.Chat(it)) }
     }
     if (togglable) {
         val a = activity(hidden.flatMap { it.tabs })
@@ -213,8 +234,8 @@ private fun projectsByMachine(items: List<SessionListItem>, machineName: (String
 }
 
 /**
- * buildProjectHomeRows: each computer, then its bots, its tasks, then its projects (a
- * card per project with its worktrees under it). Happy Agent computers lead,
+ * buildProjectHomeRows: each computer, then its bots, its tasks, then its projects (each
+ * project's checkouts and their chats, flat, [projectRows]). Happy Agent computers lead,
  * then the most recently worked on; chats that name no computer go last. The
  * archive trails behind its toggle as the flat, date-grouped tail.
  */

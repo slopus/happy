@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,8 +73,9 @@ object ProjectListTags {
     const val WORKTREE = "projectList.worktree"
     const val TOGGLE = "projectList.toggle"
     const val CHAT = "projectList.chat"
-    const val TREE_STEM = "projectList.treeStem"
-    const val TREE_TRUNK = "projectList.treeTrunk"
+    /** A checkout's further chat, under its project's or worktree's row. */
+    const val CHECKOUT_CHAT = "projectList.checkoutChat"
+    const val BRANCH = "projectList.branch"
 }
 
 /** ProjectHomeList.tsx */
@@ -90,6 +90,9 @@ object ProjectListSpec {
     val trailingGap = 8.dp
     val statusDot = 7.dp
     val chatDot = 10.dp
+    /** A worktree's branch glyph in the avatar lane. */
+    val branchIcon = 18.dp
+    val chevron = 13.dp
     val addButtonWidth = 28.dp
     val addButtonHeight = 32.dp
     val section = happyTextStyle(fontSize = 11, lineHeight = 14, letterSpacing = 0.6f, weight = FontWeight.SemiBold)
@@ -111,15 +114,18 @@ object ProjectListSpec {
     fun cardRowHeight(row: ProjectHomeRow): Dp = if (row is ProjectHomeRow.ProjectCard) projectRow else worktreeRow
 }
 
-/** StyleSheet.hairlineWidth * 2: the tree lines. */
+/** StyleSheet.hairlineWidth * 2: a computer's rule. */
 @Composable
 private fun treeLine(): Dp = with(LocalDensity.current) { 2f.toDp() }
 
 /**
- * One row of the project hierarchy: under each computer its bots and
- * projects; a project card (28 avatar, 52 high) with its worktrees hanging
- * off a tree line (48 high), then the toggle that shows them all or fewer;
- * the archive tail drawn the way the flat list draws it.
+ * One row of the project list: under each computer its bots and projects,
+ * flat. A project's own checkout is its avatar (28) and name (52 high); a
+ * worktree is a branch glyph in the avatar lane and its name (48 high); a
+ * checkout's further chats follow it with an empty lane (48 high); then the
+ * toggle that shows every worktree or fewer. Every name starts at
+ * [ProjectListSpec.nameX]. The archive tail is drawn the way the flat list
+ * draws it.
  *
  * [carded], in home's inset cards (iOS at a71eea391): a section's heading
  * is only the gap between two cards; a computer's heading stands over its
@@ -146,7 +152,8 @@ fun ProjectHomeRowContent(row: ProjectHomeRow, callbacks: HomeListCallbacks, car
         is ProjectHomeRow.Bot -> ChatRow(row.session, bot = true, archived = false, callbacks)
         is ProjectHomeRow.Task -> ChatRow(row.session, bot = false, archived = false, callbacks)
         is ProjectHomeRow.ProjectCard -> ProjectCardRow(row.project, callbacks, carded)
-        is ProjectHomeRow.Worktree -> WorktreeRow(row.worktree, row.last, callbacks)
+        is ProjectHomeRow.Worktree -> WorktreeRow(row.worktree, row.main, callbacks)
+        is ProjectHomeRow.Chat -> CheckoutChatRow(row.session, callbacks)
         is ProjectHomeRow.Toggle -> WorktreeToggleRow(row.toggle, callbacks)
         is ProjectHomeRow.ArchiveToggle -> ArchiveToggleRow(row.hidden, banded = false, callbacks)
         is ProjectHomeRow.ArchiveHeader -> SectionRow(dayTitleText(row.title))
@@ -253,9 +260,9 @@ private fun ProjectGitChanges(session: SessionRowData?) {
 }
 
 /**
- * A project's card: it goes by the project's name and opens the project's
- * own checkout. The trailing `+` (and a long press) creates a workspace in
- * it; a stem drops from the avatar to the first worktree.
+ * A project's own row: it goes by the project's name and opens its own
+ * checkout's first chat. The trailing `+` (and a long press) creates a
+ * workspace in it.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -263,38 +270,24 @@ private fun ProjectCardRow(project: ProjectHomeEntry, callbacks: HomeListCallbac
     LocalHomeRowObserver.current?.let { observe -> SideEffect { observe(project.id) } }
     val colors = HappyTheme.colors
     val session = project.session
-    val origin: WorkspaceOrigin? = (session ?: project.avatarSession)?.let(::workspaceOrigin)
-    val stem = treeLine()
+    val origin: WorkspaceOrigin? = workspaceOrigin(session)
     Row(
         modifier = Modifier
             .padding(top = if (carded) 0.dp else ProjectListSpec.projectRowTop)
             .fillMaxWidth()
             .height(ProjectListSpec.projectRow)
             .testTag(ProjectListTags.PROJECT)
-            .sessionPressDown(session?.id, callbacks)
+            .sessionPressDown(session.id, callbacks)
             .combinedClickable(
-                enabled = session != null || origin != null,
                 role = Role.Button,
-                onClick = { session?.let { callbacks.onOpen(it.id) } },
+                onClick = { callbacks.onOpen(session.id) },
                 onLongClick = origin?.let { { callbacks.onProjectMenu(project.name, it) } },
             )
             .padding(horizontal = ProjectListSpec.rowPaddingX),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AvatarLane {
-            project.avatarSession?.let {
-                Avatar(id = it.avatarId, size = ProjectListSpec.avatar, imageUri = it.projectAvatarUri, thumbhash = it.projectAvatarThumbhash)
-            }
-            if (project.worktreeCount > 0) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .testTag(ProjectListTags.TREE_STEM)
-                        .width(stem)
-                        .height((ProjectListSpec.projectRow - ProjectListSpec.avatar) / 2)
-                        .background(colors.textSecondary),
-                )
-            }
+            Avatar(id = session.avatarId, size = ProjectListSpec.avatar, imageUri = session.projectAvatarUri, thumbhash = session.projectAvatarThumbhash)
         }
         RowName(project.name, project.working, ProjectListSpec.projectName)
         Row(
@@ -303,7 +296,7 @@ private fun ProjectCardRow(project: ProjectHomeEntry, callbacks: HomeListCallbac
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AttentionDot(project.blocked, project.unread)
-            ProjectGitChanges(session)
+            ProjectGitChanges(project.newest)
             if (origin != null) {
                 Box(
                     modifier = Modifier
@@ -319,52 +312,57 @@ private fun ProjectCardRow(project: ProjectHomeEntry, callbacks: HomeListCallbac
     }
 }
 
-/** The tree for a row under a card: the trunk down the avatar lane (stopping at the elbow on the last), the elbow to the name. */
+/** One worktree: the branch glyph in the avatar lane, its name; opens its first chat ([main]). */
 @Composable
-private fun BoxScope.TreeBranch(last: Boolean) {
-    val colors = HappyTheme.colors
-    val line = treeLine()
-    Box(
-        modifier = Modifier
-            .align(Alignment.TopCenter)
-            .testTag(ProjectListTags.TREE_TRUNK)
-            .width(line)
-            .then(if (last) Modifier.height(ProjectListSpec.worktreeRow / 2) else Modifier.fillMaxHeight())
-            .background(colors.textSecondary),
-    )
-    Box(
-        modifier = Modifier
-            .align(Alignment.CenterStart)
-            .offset(x = ProjectListSpec.avatar / 2)
-            .width(ProjectListSpec.avatar / 2)
-            .height(line)
-            .background(colors.textSecondary),
-    )
-}
-
-/** One worktree, hanging off its project's tree line; opens the chat worked on most recently. */
-@Composable
-private fun WorktreeRow(worktree: ProjectWorktree, last: Boolean, callbacks: HomeListCallbacks) {
+private fun WorktreeRow(worktree: ProjectWorktree, main: SessionRowData, callbacks: HomeListCallbacks) {
     LocalHomeRowObserver.current?.let { observe -> SideEffect { observe(worktree.id) } }
+    val presentation = resolveFlatRowPresentation(main.state, main.hasUnread, false)
+    val dot = presentation.topRight as? FlatRowTopRight.Dot
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(ProjectListSpec.worktreeRow)
             .testTag(ProjectListTags.WORKTREE)
-            .sessionPressDown(worktree.session.id, callbacks)
-            .clickable(role = Role.Button) { callbacks.onOpen(worktree.session.id) }
+            .sessionPressDown(main.id, callbacks)
+            .clickable(role = Role.Button) { callbacks.onOpen(main.id) }
             .padding(horizontal = ProjectListSpec.rowPaddingX),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AvatarLane { TreeBranch(last) }
-        RowName(worktree.workspaceName ?: worktree.projectName, worktree.working, ProjectListSpec.worktreeName)
+        AvatarLane {
+            Icon(Ionicon.GitBranchOutline, size = ProjectListSpec.branchIcon, color = HappyTheme.colors.textSecondary, modifier = Modifier.testTag(ProjectListTags.BRANCH))
+        }
+        RowName(worktree.workspaceName ?: worktree.projectName, presentation.shimmerTitle, ProjectListSpec.worktreeName)
         Row(
             modifier = Modifier.padding(start = ProjectListSpec.trailingGap),
             horizontalArrangement = Arrangement.spacedBy(ProjectListSpec.trailingGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AttentionDot(worktree.blocked, worktree.unread)
+            AttentionDot(blocked = dot?.blocked == true, unread = dot != null && !dot.blocked)
             ProjectGitChanges(worktree.session)
+        }
+    }
+}
+
+/** A checkout's further chat: no glyph in the avatar lane, its name where the checkout's is. */
+@Composable
+private fun CheckoutChatRow(session: SessionRowData, callbacks: HomeListCallbacks) {
+    LocalHomeRowObserver.current?.let { observe -> SideEffect { observe(session.id) } }
+    val presentation = resolveFlatRowPresentation(session.state, session.hasUnread, false)
+    val dot = presentation.topRight as? FlatRowTopRight.Dot
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(ProjectListSpec.worktreeRow)
+            .testTag(ProjectListTags.CHECKOUT_CHAT)
+            .sessionPressDown(session.id, callbacks)
+            .clickable(role = Role.Button) { callbacks.onOpen(session.id) }
+            .padding(horizontal = ProjectListSpec.rowPaddingX),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AvatarLane {}
+        RowName(session.name ?: stringResource(R.string.session_new_chat), presentation.shimmerTitle, ProjectListSpec.worktreeName)
+        Box(modifier = Modifier.padding(start = ProjectListSpec.trailingGap)) {
+            AttentionDot(blocked = dot?.blocked == true, unread = dot != null && !dot.blocked)
         }
     }
 }
@@ -395,11 +393,10 @@ private fun WorktreeToggleRow(toggle: WorktreeToggle, callbacks: HomeListCallbac
             .padding(horizontal = ProjectListSpec.rowPaddingX),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AvatarLane { TreeBranch(last = true) }
-        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Icon(if (toggle.expanded) Ionicon.ChevronUp else Ionicon.ChevronDown, size = 13.dp, color = colors.textSecondary)
-            Text(text = label, style = ProjectListSpec.toggle, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        AvatarLane {
+            Icon(if (toggle.expanded) Ionicon.ChevronUp else Ionicon.ChevronDown, size = ProjectListSpec.chevron, color = colors.textSecondary)
         }
+        Text(text = label, style = ProjectListSpec.toggle, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Box(modifier = Modifier.padding(start = ProjectListSpec.trailingGap)) {
             AttentionDot(toggle.blocked, toggle.unread)
         }

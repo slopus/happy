@@ -351,13 +351,14 @@ private fun HomeCardItem(entry: HomeCardEntry, callbacks: HomeListCallbacks, sel
     }
 }
 
-/** Whether [sessionId]'s chat is what this row opens: a bot's, a task's, a project's checkout, or one of a worktree's tabs. */
+/** Whether [sessionId]'s chat is what this row opens: a bot's, a task's, a checkout's chat. */
 private fun ProjectHomeRow.shows(sessionId: String): Boolean = when (this) {
     is ProjectHomeRow.Bot -> session.id == sessionId
     is ProjectHomeRow.Task -> session.id == sessionId
     is ProjectHomeRow.Archived -> session.id == sessionId
-    is ProjectHomeRow.ProjectCard -> project.session?.id == sessionId
-    is ProjectHomeRow.Worktree -> worktree.tabs.any { it.id == sessionId } || worktree.session.id == sessionId
+    is ProjectHomeRow.ProjectCard -> project.session.id == sessionId
+    is ProjectHomeRow.Worktree -> main.id == sessionId
+    is ProjectHomeRow.Chat -> session.id == sessionId
     else -> false
 }
 

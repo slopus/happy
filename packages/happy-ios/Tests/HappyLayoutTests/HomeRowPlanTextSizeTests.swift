@@ -93,9 +93,9 @@ final class HomeRowPlanTextSizeTests: XCTestCase {
             ("phone.archiveToggle.banded", ArchiveToggleLayout(width: 393, label: archiveLabel)),
             ("phone.archiveToggle", ArchiveToggleLayout(width: 393, label: archiveLabel, paddingTop: ArchiveToggleLayout.unbanded.top, paddingBottom: ArchiveToggleLayout.unbanded.bottom)),
             ("phone.machine", MachineHeaderLayout(width: 393, icon: machine, name: text(90, line("projectMachine", TextStyles.projectMachine)))),
-            ("phone.project", ProjectCardLayout(.init(width: phone, hairline: hairline, name: text(120, line("projectName", TextStyles.projectName)), showsDot: true, changes: .fixed(cardChanges), showsAdd: true, showsTree: true))),
-            ("phone.worktree", WorktreeRowLayout(.init(width: phone, hairline: hairline, label: text(90, line("worktreeName", TextStyles.worktreeName)), showsDot: true, changes: .fixed(cardChanges), last: false))),
-            ("phone.worktreeToggle", WorktreeRowLayout(.init(width: phone, hairline: hairline, label: text(140, line("worktreeToggle", TextStyles.worktreeToggle)), chevron: branch, showsDot: false, changes: nil, last: true))),
+            ("phone.project", ProjectCardLayout(.init(width: phone, name: text(120, line("projectName", TextStyles.projectName)), showsDot: true, changes: .fixed(cardChanges), showsAdd: true))),
+            ("phone.worktree", WorktreeRowLayout(.init(width: phone, label: text(90, line("worktreeName", TextStyles.worktreeName)), icon: CGSize(width: ProjectListMetrics.branchIconSize, height: ProjectListMetrics.branchIconSize), showsDot: true, changes: .fixed(cardChanges)))),
+            ("phone.worktreeToggle", WorktreeRowLayout(.init(width: phone, label: text(140, line("worktreeToggle", TextStyles.worktreeToggle)), icon: CGSize(width: ProjectListMetrics.chevronSize, height: ProjectListMetrics.chevronSize), showsDot: false, changes: nil))),
             ("phone.chat", ProjectChatRowLayout(width: phone, name: text(150, line("projectName", TextStyles.projectName)), corner: text(50, line("projectTimestamp", TextStyles.projectTimestamp)))),
         ]
     }
