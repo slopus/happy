@@ -66,6 +66,7 @@
     <string name="messaging_channel_name_taken">Ja hi ha un canal amb aquest nom.</string>
     <string name="messaging_error_offline">No s’ha pogut connectar amb el servidor. Torna-ho a provar.</string>
     <string name="messaging_error_failed">No ha funcionat. Torna-ho a provar.</string>
+    <string name="messaging_error_poster">Aquest vídeo encara no té imatge de previsualització. Torna\'l a enviar.</string>
     <string name="messaging_error_missing">Ja no hi és.</string>
     <string name="messaging_conversation_with">Conversa amb %1$s</string>
     <plurals name="messaging_unread_count">

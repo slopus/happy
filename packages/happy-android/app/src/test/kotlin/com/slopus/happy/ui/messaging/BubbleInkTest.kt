@@ -218,6 +218,8 @@ class BubbleInkTest {
             }
             val one = inks.first().box.height() / d
             if (!named && (one < 34f || one > 36f)) failures += "$side: a one line bubble is $one high"
+            // Desktop's: a name's 20 over the words' line, its capitals as far under the top as theirs.
+            if (named && (one < 54.5f || one > 55.5f)) failures += "$side: a named one line bubble is $one high"
         }
         log?.appendText(if (failures.isEmpty()) "all within the spec\n" else "outside the spec:\n" + failures.joinToString("") { "  $it\n" })
         if (System.getenv("HAPPY_INK_REPORT_ONLY") == null) assertTrue(failures.joinToString("\n"), failures.isEmpty())

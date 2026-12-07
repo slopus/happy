@@ -25,6 +25,8 @@ sealed interface MessagingRefusal {
     /** The server's own sentence for a 4xx, shown as it came. */
     data class Said(val text: String) : MessagingRefusal
     data class FileTooLarge(val maxBytes: Long) : MessagingRefusal
+    /** A recording posted without its poster (`409 poster_required`): [digests], the recordings that lack one. */
+    data class PosterRequired(val digests: List<String>) : MessagingRefusal
     data object Failed : MessagingRefusal
 }
 
@@ -221,6 +223,9 @@ class ClusterMessaging(private val client: AgentClient) : MessagingBackend {
             when {
                 e.status == 403 -> MessagingRefusal.Forbidden
                 e.status == 404 -> MessagingRefusal.NotFound
+                e.status == 409 && e.code == "poster_required" -> MessagingRefusal.PosterRequired(
+                    (e.body as? JsonObject)?.get("digests").arr.orEmpty().mapNotNull { it.str },
+                )
                 e.status == 409 || e.status == 412 -> MessagingRefusal.Conflict(e.code, e.message?.takeIf(String::isNotBlank))
                 e.status in 400..499 && !e.message.isNullOrBlank() -> MessagingRefusal.Said(e.message)
                 e.status >= 500 -> MessagingRefusal.Offline

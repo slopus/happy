@@ -24,6 +24,9 @@ import com.slopus.happy.ui.theme.HappyTheme
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.ui.theme.happyTextStyle
 
@@ -75,8 +78,9 @@ object PeerTags {
  *   delivery mark after it; an edited message says so before it.
  * - **Ink.** The words stand evenly in the bubble by their ink, not their
  *   boxes (`BubbleInkTest` measures the pixels): the first line's
- *   capitals are 11.6 under the bubble's top and the last baseline 12 over
- *   its foot, the words' ink starts 11 to 12.3 in (the first letter's own
+ *   capitals are 11.8 under the bubble's top and the last baseline 12 over
+ *   its foot (desktop's numbers; a line is 24, one line's bubble 35, with
+ *   a name 55), the words' ink starts 11 to 12.3 in (the first letter's own
  *   side bearing) and the time's, or the mark's after it, ends 12 short of
  *   the end. A time on the words' line stands on their baseline; on a line
  *   of its own its baseline is 16 under theirs and 12 over the foot. A
@@ -100,20 +104,25 @@ object PeerSpec {
     const val WIDTH = 0.76f
     val widthMax = 480.dp
     val paddingHorizontal = 11.dp
-    val paddingVertical = 5.dp
+    /** Over and under the words together, the half over them the one rounded up ([peerPadding]): a 24 line makes a bubble 35. */
+    val paddingBlock = 11.dp
+    /** The fly-in's, which has one number for both. */
+    val paddingVertical = 5.5.dp
+    /** A bubble's words: the chat's 16, on desktop's 24 line, so every further line adds 24. */
+    val text = happyTextStyle(fontSize = 16, lineHeight = 24)
     val radius = 16.dp
     val radiusInRun = 6.dp
     val depth = 1.dp
     const val DEPTH_LIGHT = 0.08f
     const val DEPTH_DARK = 0.35f
     /** A baseline, the words' last or the time's, over the bubble's padding: with it, 12 over the bubble's foot. */
-    val footBaseline = 7.dp
+    val footBaseline = 6.5.dp
     /** A time on a line of its own: its baseline this far under the words' last. */
     val timeLine = 16.dp
     /** After the reader's own mark, which draws past its box into the padding: its ink ends where a time's does. */
     val markInset = 3.dp
     /** A name's line stands this far down its box, its capitals as far under the bubble's top as the words' are. */
-    val nameDrop = 2.5.dp
+    val nameDrop = 2.dp
     /** Between a bubble's last word and the time on its line. */
     val timeGap = 12.dp
     const val OWN_TIME = 0.75f
@@ -152,6 +161,16 @@ object PeerSpec {
 internal fun Modifier.peerDepth(shape: androidx.compose.ui.graphics.Shape, dark: Boolean): Modifier = drawBehind {
     val outline = shape.createOutline(size, layoutDirection, this)
     translate(top = PeerSpec.depth.toPx()) { drawOutline(outline, Color.Black, alpha = if (dark) PeerSpec.DEPTH_DARK else PeerSpec.DEPTH_LIGHT) }
+}
+
+/** A bubble's padding ([PeerSpec.paddingHorizontal], [PeerSpec.paddingBlock]): whole pixels that add up, whatever the screen. */
+internal fun Modifier.peerPadding(): Modifier = layout { measurable, constraints ->
+    val side = PeerSpec.paddingHorizontal.roundToPx()
+    val block = PeerSpec.paddingBlock.roundToPx()
+    val placeable = measurable.measure(constraints.offset(-2 * side, -block))
+    layout(constraints.constrainWidth(placeable.width + 2 * side), constraints.constrainHeight(placeable.height + block)) {
+        placeable.placeRelative(side, (block + 1) / 2)
+    }
 }
 
 /** No wider than [max] pixels. */
@@ -219,7 +238,7 @@ internal fun PeerDeleted() {
     val density = LocalDensity.current
     Text(
         stringResource(R.string.messaging_deleted),
-        style = MarkdownSpec.text,
+        style = PeerSpec.text,
         color = HappyTheme.colors.textSecondary,
         fontStyle = FontStyle.Italic,
         onTextLayout = { layout -> slot?.report(layout, with(density) { MarkdownSpec.textMarginBottom.toPx() }) },

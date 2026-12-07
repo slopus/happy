@@ -66,6 +66,7 @@
     <string name="messaging_channel_name_taken">已有同名頻道。</string>
     <string name="messaging_error_offline">無法連線到伺服器。請再試一次。</string>
     <string name="messaging_error_failed">操作失敗。請再試一次。</string>
+    <string name="messaging_error_poster">這部影片還沒有預覽圖。請再傳送一次。</string>
     <string name="messaging_error_missing">它已不存在。</string>
     <string name="messaging_conversation_with">與 %1$s 的對話</string>
     <plurals name="messaging_unread_count">

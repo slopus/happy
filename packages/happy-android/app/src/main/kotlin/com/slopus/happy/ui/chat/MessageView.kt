@@ -275,7 +275,7 @@ fun UserMessage(
                     },
                 )
                 .then(
-                    if (peer != null) Modifier.padding(horizontal = PeerSpec.paddingHorizontal, vertical = PeerSpec.paddingVertical)
+                    if (peer != null) Modifier.peerPadding()
                     else Modifier.padding(horizontal = MessageSpec.bubblePaddingHorizontal, vertical = MessageSpec.bubblePaddingVertical),
                 ),
         ) {

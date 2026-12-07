@@ -54,6 +54,18 @@ internal class MessagingAttachmentDraft(
     private val state = MutableStateFlow<List<MessagingDraftFile>>(emptyList())
     val items = state.asStateFlow()
     private val locals = HashMap<String, Local>()
+    /** The posters of the last recordings picked here, by digest: a message the server refuses for one sends it again. */
+    private val posters = LinkedHashMap<String, ByteArray>()
+
+    @Synchronized
+    fun poster(digest: String): ByteArray? = posters[digest]
+
+    @Synchronized
+    private fun keepPoster(digest: String, jpeg: ByteArray) {
+        posters.remove(digest)
+        posters[digest] = jpeg
+        while (posters.size > POSTERS_KEPT) posters.remove(posters.keys.first())
+    }
 
     @Synchronized
     fun add(context: Context, uris: List<Uri>, staged: List<AttachmentPreview> = emptyList()) {
@@ -124,10 +136,12 @@ internal class MessagingAttachmentDraft(
                     var file = uploads.upload(channel, local.file, digest, checkNotNull(local.name), local.mime) { sent ->
                         change(id) { it.copy(fraction = (sent.toFloat() / size).coerceIn(0f, 1f)) }
                     }
-                    if (file.kind == MessagingFileKind.Video && file.poster == null) {
+                    if (file.kind == MessagingFileKind.Video) {
                         // The server takes no recording without its poster: a frame of it, upright, or a plain one
                         // of its shape where no frame can be read. A failed poster PUT fails the pick, which can be retried.
-                        file = uploads.poster(channel, digest, videoPoster(local.file) ?: plainPoster(local.file))
+                        val poster = videoPoster(local.file) ?: plainPoster(local.file)
+                        keepPoster(digest, poster)
+                        if (file.poster == null) file = uploads.poster(channel, digest, poster)
                     }
                     change(id) { it.copy(uploaded = file, fraction = 1f) }
                 }
@@ -200,13 +214,11 @@ internal class MessagingAttachmentDraft(
                 reader.release()
             }
         }.getOrElse { posterSize(null, null, null) }
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        try {
-            bitmap.eraseColor(0xFF1C1C1E.toInt())
-            return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
-        } finally {
-            bitmap.recycle()
-        }
+        return plainPoster(width to height)
+    }
+
+    private companion object {
+        const val POSTERS_KEPT = 8
     }
 
     private fun videoPoster(file: File): ByteArray? = runCatching {
@@ -236,6 +248,17 @@ internal class MessagingAttachmentDraft(
             reader.release()
         }
     }.getOrNull()
+}
+
+/** A dark JPEG [size] pixels: the poster of a recording no frame can be read from. */
+internal fun plainPoster(size: Pair<Int, Int>): ByteArray {
+    val bitmap = Bitmap.createBitmap(size.first, size.second, Bitmap.Config.ARGB_8888)
+    try {
+        bitmap.eraseColor(0xFF1C1C1E.toInt())
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+    } finally {
+        bitmap.recycle()
+    }
 }
 
 /**

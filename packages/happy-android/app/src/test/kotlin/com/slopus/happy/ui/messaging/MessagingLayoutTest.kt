@@ -518,7 +518,7 @@ class MessagingLayoutTest {
                 // The time takes no room from the words: they stay on their two lines, and the time,
                 // which the second has no room for, goes under them, its baseline 16 under theirs, instead of pushing a word down.
                 val bubble = inMessage("m5", MessageTags.USER_BUBBLE).bounds
-                assertDp("the wrapped message keeps its two lines, the time under them", 76, bubble.height)
+                assertDp("the wrapped message keeps its two lines, the time under them", 75, bubble.height)
                 if (!mirrored) {
                     // The hug: from the words' ink to the bubble's edges, over the two lines.
                     val shot = rule.onRoot().captureToImage().asAndroidBitmap()

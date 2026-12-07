@@ -76,12 +76,29 @@ class MessagingSource(
 
     internal val drafts = MessagingTextDrafts(scope, keptDrafts, keepDrafts)
     internal val files = fileClient?.let(::MessagingFiles)
+    /** Where a poster goes up: the file lane's own. */
+    internal var posterUploads: MessagingFileUploads? = files?.uploads
     private val attachmentDrafts = HashMap<String, MessagingAttachmentDraft>()
     private val uploadPermits = Semaphore(2)
 
     @Synchronized
     internal fun attachmentDraft(channelId: String): MessagingAttachmentDraft? = files?.let { service ->
         attachmentDrafts.getOrPut(channelId) { MessagingAttachmentDraft(channelId, service.uploads, scope, uploadPermits) }
+    }
+
+    /**
+     * Uploads a poster for each recording among [attachments] the server named in [digests] (every recording
+     * where it named none): the frame its pick made, else a plain one of its shape. False where there was nothing to mend.
+     */
+    internal suspend fun mendPosters(channelId: String, attachments: List<MessagingFile>, digests: List<String>): Boolean {
+        val uploads = posterUploads ?: return false
+        val lacking = attachments.filter { it.kind == MessagingFileKind.Video && (digests.isEmpty() || it.digest in digests) }.distinctBy { it.digest }
+        if (lacking.isEmpty()) return false
+        val draft = attachmentDraft(channelId)
+        for (file in lacking) {
+            uploads.poster(channelId, file.digest, draft?.poster(file.digest) ?: plainPoster(posterSize(file.width, file.height, 0)))
+        }
+        return true
     }
 
     @Synchronized

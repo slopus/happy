@@ -66,6 +66,7 @@
     <string name="messaging_channel_name_taken">Ya existe un canal con ese nombre.</string>
     <string name="messaging_error_offline">No se pudo conectar con el servidor. Vuelve a intentarlo.</string>
     <string name="messaging_error_failed">No funcionó. Vuelve a intentarlo.</string>
+    <string name="messaging_error_poster">Este vídeo aún no tiene imagen de vista previa. Envíalo de nuevo.</string>
     <string name="messaging_error_missing">Ya no existe.</string>
     <string name="messaging_conversation_with">Conversación con %1$s</string>
     <plurals name="messaging_unread_count">

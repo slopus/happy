@@ -380,7 +380,8 @@ internal class ProseBuilder(resolver: FontFamily.Resolver) {
     private fun part(block: MarkdownBlock, geometry: ProseGeometry, available: Int, tight: Boolean): ProsePart? = when (block) {
         is MarkdownBlock.Text -> if (block.content.any { it.math != null }) null else {
             val top = geometry.px(MarkdownSpec.textMarginTop)
-            val piece = text(block.content, MarkdownSpec.text, geometry, available, y = top, tight = tight)
+            // Between people a line is desktop's 24 (PeerSpec.text); the agent's own prose keeps its 25.
+            val piece = text(block.content, if (tight) com.slopus.happy.ui.chat.PeerSpec.text else MarkdownSpec.text, geometry, available, y = top, tight = tight)
             ProsePart(block, null, listOf(piece), NO_RULES, piece.layout.size.width, top + piece.layout.size.height + geometry.px(MarkdownSpec.textMarginBottom))
         }
         is MarkdownBlock.Header -> if (block.content.any { it.math != null }) null else {

@@ -66,6 +66,7 @@
     <string name="messaging_channel_name_taken">同じ名前のチャンネルがすでにあります。</string>
     <string name="messaging_error_offline">サーバーに接続できませんでした。もう一度お試しください。</string>
     <string name="messaging_error_failed">うまくいきませんでした。もう一度お試しください。</string>
+    <string name="messaging_error_poster">この動画にはまだプレビュー画像がありません。もう一度送信してください。</string>
     <string name="messaging_error_missing">すでに存在しません。</string>
     <string name="messaging_conversation_with">%1$s との会話</string>
     <plurals name="messaging_unread_count">

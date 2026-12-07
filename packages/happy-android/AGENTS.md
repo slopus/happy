@@ -3663,7 +3663,7 @@ way.
     12.3 in and the time's or the mark's ends 12 short of the end. A time
     on the words' line stands on their baseline (`TrailingLine.baseline`,
     `BubbleFoot`'s `foot`); on its own line its baseline is 16 under theirs
-    (`PeerSpec.timeLine`). A name's line is dropped 2.5 (`nameDrop`) so its
+    (`PeerSpec.timeLine`). A name's line is dropped 2 (`nameDrop`) so its
     capitals are where the words' would be.
   - *Colours*: a name is `PersonColors.of(authorUserId)` (FNV-1a over the
     ID's UTF-8, mod 7; vectors in `aPersonsNameColourIsTheSameOnEveryPlatform`).
@@ -3681,7 +3681,13 @@ way.
     sent, so what is being sent already has the server's metadata and its
     box is the one the server's copy takes. A recording is never posted
     without a poster (`MessagingAttachmentDraft`: a frame of it, upright,
-    or a plain one of its shape). `MediaStabilityTest` holds the bytes
+    or a plain one of its shape; the fallback box is 16:9, as the
+    server's API.md has it). A send the server still refuses for one
+    (`409 poster_required`, `MessagingRefusal.PosterRequired`) uploads the
+    poster for the recordings it named and sends once more
+    (`ChannelFeed.deliver`, `MessagingSource.mendPosters`); refused again,
+    the message stays, failed, and the page says why
+    (`PosterRequiredTest`). `MediaStabilityTest` holds the bytes
     back and reads every row's and tile's bounds each frame until they
     come: the most anything may move is 0.
   - *Sides*: where names and faces show (a channel, a group DM) another
@@ -3704,9 +3710,13 @@ way.
     lays the words out for that; since a share of the column can't be
     turned back into the column to the pixel, the row itself reports the
     column to the typesetter (`ProseKind.reportsColumn`).
-  - *Box*: the agent chat's text (16/25), 5 above and below, 11 at the
-    sides, and none of a paragraph's own margins (`BubbleFoot`'s `trimTop`
-    and `trimBottom`): one line is 35 high.
+  - *Box*: desktop's (its main eaa46ad): 16 on a 24 line
+    (`PeerSpec.text`, not the agent chat's 25), 11 above and below
+    together (`peerPadding` splits it in whole pixels, the larger half on
+    top) and 11 at the sides, and none of a paragraph's own margins
+    (`BubbleFoot`'s `trimTop` and `trimBottom`): one line is 35 high, every
+    further line 24 more (two are 59), a time on its own line 16 more, a
+    name 20 more (55). `BubbleInkTest` holds 35 and 55.
   - *Corners*: 16; inside a run the corners facing a neighbour of the run
     are 6 on the author's side only (`PeerSpec.shape`). Alone, 16 all round.
   - *Depth*: no outline; the shape again 1 lower in black at 8% (35% in

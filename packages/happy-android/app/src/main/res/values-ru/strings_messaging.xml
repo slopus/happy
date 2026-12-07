@@ -66,6 +66,7 @@
     <string name="messaging_channel_name_taken">Канал с таким названием уже есть.</string>
     <string name="messaging_error_offline">Не удалось связаться с сервером. Попробуйте ещё раз.</string>
     <string name="messaging_error_failed">Не получилось. Попробуйте ещё раз.</string>
+    <string name="messaging_error_poster">У этого видео пока нет обложки. Отправьте ещё раз.</string>
     <string name="messaging_error_missing">Этого больше нет.</string>
     <string name="messaging_conversation_with">Разговор с %1$s</string>
     <plurals name="messaging_unread_count">

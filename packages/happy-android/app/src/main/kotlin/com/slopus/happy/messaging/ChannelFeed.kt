@@ -266,6 +266,7 @@ class ChannelFeed internal constructor(
     private fun deliver(outgoing: OutgoingMessage) {
         source.scope.launch {
             var attempt = 0
+            var repaired = false
             while (true) {
                 try {
                     val sent = backend.send(channelId, outgoing.id, outgoing.text, outgoing.mentions, outgoing.mutationId, outgoing.attachments)
@@ -278,6 +279,19 @@ class ChannelFeed internal constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: MessagingException) {
+                    val refusal = e.refusal
+                    // A recording the server holds no poster for: its poster goes up and the message once more.
+                    if (refusal is MessagingRefusal.PosterRequired && !repaired) {
+                        repaired = true
+                        val mended = try {
+                            source.mendPosters(channelId, outgoing.attachments, refusal.digests)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            false
+                        }
+                        if (mended) continue
+                    }
                     if (e.refusal == MessagingRefusal.Offline && attempt < RETRIES) {
                         delay(RETRY_MILLIS shl attempt)
                         attempt++

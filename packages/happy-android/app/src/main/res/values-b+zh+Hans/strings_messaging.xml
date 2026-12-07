@@ -66,6 +66,7 @@
     <string name="messaging_channel_name_taken">已存在同名频道。</string>
     <string name="messaging_error_offline">无法连接服务器。请重试。</string>
     <string name="messaging_error_failed">操作失败。请重试。</string>
+    <string name="messaging_error_poster">这个视频还没有预览图。请再发送一次。</string>
     <string name="messaging_error_missing">它已不存在。</string>
     <string name="messaging_conversation_with">与 %1$s 的对话</string>
     <plurals name="messaging_unread_count">

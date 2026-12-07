@@ -71,6 +71,7 @@
     <string name="messaging_channel_name_taken">A channel with that name already exists.</string>
     <string name="messaging_error_offline">Couldn\'t reach the server. Try again.</string>
     <string name="messaging_error_failed">That didn\'t work. Try again.</string>
+    <string name="messaging_error_poster">This video has no preview picture yet. Send it again.</string>
     <string name="messaging_error_missing">It\'s no longer there.</string>
     <string name="messaging_conversation_with">Conversation with %1$s</string>
     <plurals name="messaging_unread_count">
