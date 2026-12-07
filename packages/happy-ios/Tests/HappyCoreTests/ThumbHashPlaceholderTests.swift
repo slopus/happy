@@ -77,11 +77,12 @@ final class ThumbHashCacheTests: XCTestCase {
     func testADecodeIsCheap() throws {
         let image = try XCTUnwrap(ThumbHash.decode(base64: Self.square))
         XCTAssertEqual(image.rgba.reduce(0) { $0 + Int($1) }, 646_841)
-        let start = ContinuousClock.now
+        let start = threadCPUNanoseconds()
         for _ in 0..<50 { _ = ThumbHash.decode(base64: Self.square) }
-        let each = (ContinuousClock.now - start) / 50
+        let each = Duration.nanoseconds(threadCPUNanoseconds() - start) / 50
         // Optimised it is tens of microseconds; this ceiling also holds
-        // for unoptimised test builds.
+        // for unoptimised test builds. Its own CPU time, so a loaded
+        // machine's waits don't count.
         XCTAssertLessThan(each, .milliseconds(4), "one decode took \(each)")
     }
 }

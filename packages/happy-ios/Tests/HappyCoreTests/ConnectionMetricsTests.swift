@@ -215,14 +215,15 @@ final class ConnectionMetricsTests: XCTestCase {
     }
 
     /// A report is a lock and a few adds: far under a microsecond each, so
-    /// a page of requests costs nothing anyone could see.
+    /// a page of requests costs nothing anyone could see. Its own CPU time,
+    /// so a loaded machine's waits don't count.
     func testAReportIsCheap() {
         let metrics = ConnectionMetrics()
-        let start = DispatchTime.now().uptimeNanoseconds
+        let start = threadCPUNanoseconds()
         for _ in 0..<100_000 {
             metrics.received(1_200, on: .tailcat)
         }
-        let perReport = Double(DispatchTime.now().uptimeNanoseconds - start) / 100_000
+        let perReport = Double(threadCPUNanoseconds() - start) / 100_000
         XCTAssertLessThan(perReport, 2_000, "\(perReport) ns a report")
     }
 }
