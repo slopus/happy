@@ -6,8 +6,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasParent
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isNotEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
@@ -188,7 +189,8 @@ class ChatJourneyTest {
             putJsonObject("requests") { putJsonObject("c4") { put("tool", "AskUserQuestion"); put("arguments", question); put("createdAt", System.currentTimeMillis()) } }
         })
         rule.waitFor(QuestionTags.FORM)
-        rule.onNodeWithText("Settings").performClick()
+        // The answer's, not the Settings of the phone's drawer parked off the start edge.
+        rule.onNode(hasText("Settings") and hasAnyAncestor(hasTestTag(QuestionTags.FORM))).performClick()
         rule.node(QuestionTags.SUBMIT).performClick()
         rule.waitUntil(10_000) { permissions.size == 2 }
         assertEquals(

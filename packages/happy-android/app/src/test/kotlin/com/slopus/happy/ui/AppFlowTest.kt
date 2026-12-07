@@ -79,7 +79,11 @@ class AppFlowTest {
         rule.waitUntilAtLeastOneExists(hasTestTag(HomeTags.LINK), 5_000)
         assertTrue(graph.auth.state.value is AuthState.SignedIn)
 
-        rule.onNodeWithContentDescription("Settings").performClick()
+        // A phone's Settings is its drawer's, behind home's ☰: the bar has no gear.
+        rule.onNodeWithTag(HomeTags.SETTINGS).assertDoesNotExist()
+        rule.onNodeWithTag(com.slopus.happy.ui.tablet.MainPanelTags.DRAWER).performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag(com.slopus.happy.ui.connection.AgentDrawerTags.SETTINGS), 5_000)
+        rule.onNodeWithTag(com.slopus.happy.ui.connection.AgentDrawerTags.SETTINGS).performClick()
         rule.onNodeWithTag(com.slopus.happy.ui.settings.SettingsPageTags.REMOVE).performScrollTo().performClick()
         rule.onNode(hasText("Logout") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
 
