@@ -12,7 +12,7 @@ The rules for every platform are in [docs/full-screen-steps.md](../../../docs/fu
 | Desktop migration | `DesktopMigrationViewController` | `MigrationScreenLayout` | Hero |
 | Sign in with email, Check your email | `CloudEmailViewController`, `CloudEmailCodeViewController` | `CloudStageLayout` (centered) | Form |
 | Sign in (test account) | `CloudTestSignInViewController` | `CloudStageLayout` (centered, `keepsActionRoom = false`) | Form |
-| Reserve server handle | `CloudWaitlistViewController` | `CloudStageLayout` (`letter`, `keepsArt`, `headnote` once joined) | Form, Letter variant |
+| Reserve server handle | `CloudWaitlistViewController` | `CloudStageLayout` (`letter`, `keepsArt`) + `CloudWaitlistLayout` | Form, Letter variant |
 | Create your server, Create your profile | `CloudCreateViewController`, `CloudProfileViewController` | `CloudStageLayout` (centered) | Form |
 | Connecting, Invite, Server access | `CloudConnectingViewController`, `CloudInviteViewController`, `CloudServerAccessViewController` | `CloudStageLayout` (centered) | Status |
 | Your servers | `CloudServersViewController` | `CloudStageLayout` (`pinsActions`, compact header) | List |

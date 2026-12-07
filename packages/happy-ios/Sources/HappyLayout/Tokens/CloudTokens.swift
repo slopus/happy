@@ -41,8 +41,11 @@ extension Palette {
 extension TextStyles {
     /// The "Last used" badge's words.
     public static let cloudBadge = TextStyle(.semiBold, size: 12, lineHeight: 16)
-    /// The waitlist's sign-off beside Kirill's picture, and the line under its action.
+    /// The waitlist's sign-off beside Kirill's picture.
     public static let cloudWaitlistNote = TextStyle(.regular, size: 15, lineHeight: 20)
-    /// What the name check says under the handle.
+    /// What the name check says under the handle, and the joined line
+    /// over Email me.
     public static let cloudWaitlistStatus = TextStyle(.regular, size: 14, lineHeight: 18)
+    /// Email me's words, and "Secured" at the joined field's end.
+    public static let cloudWaitlistButton = TextStyle(.semiBold, size: 15, lineHeight: 20)
 }
