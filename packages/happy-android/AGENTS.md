@@ -1614,7 +1614,8 @@ change its wire behaviour on Android alone.
   address, in bold, when it is their turn, or holds the handle till then),
   his sign-off 8 under it ("[picture] Kirill, Happy co-founder", nothing
   else), and 20 under that the handle's field with its name check 8 under
-  it. Reserve and join waitlist is Create: `POST /v1/servers` with
+  it. Its bar has no back and no ⋮: one ✕ at the end does what back did
+  (signs out on the way in, closes when opened over home). Reserve and join waitlist is Create: `POST /v1/servers` with
   the handle, then the server sign-in as Create's, but run on the page
   itself (`CloudReserveSignIn`, no new screen): it spins, and when it
   lands `ServerSignInState.Restricted(..., Waitlisted)` the page turns

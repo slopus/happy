@@ -58,7 +58,6 @@ import com.slopus.happy.R
 import com.slopus.happy.connection.CloudName
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
-import com.slopus.happy.ui.onboarding.GetHelpAlert
 import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.theme.HappyTheme
@@ -185,8 +184,8 @@ internal fun CloudWaitlistScreen(
     message: String? = null,
     /** The phone already has a usable connection: joined, it offers no setup meanwhile. */
     connected: Boolean = false,
-    /** Opened over home (the account menu's row): a ✕ at the top instead of back. */
-    closes: Boolean = false,
+    /** Opened over home (the account menu's row): [onBack] closes the page. The bar's ✕ is the same either way. */
+    @Suppress("UNUSED_PARAMETER") closes: Boolean = false,
     /** [handle] is still being typed: nothing is said of it until the person pauses. */
     typing: Boolean = false,
     /** Joined, Email me: a mail to this address. Null sends it from here ([emailTo]). */
@@ -204,17 +203,14 @@ internal fun CloudWaitlistScreen(
     val at = "@$handle"
     val context = LocalContext.current
     val email = onEmail ?: { address: String -> emailTo(context, address) }
-    var help by remember { mutableStateOf(false) }
-    if (help) GetHelpAlert(onDismiss = { help = false })
     val ready = !joined && !joining && availability == CloudName.Available && CloudNames.valid(handle)
     CloudFrame(
         title = stringResource(if (joined) R.string.cloud_account_waitlist_joined_title else R.string.cloud_account_waitlist_title),
         body = body,
         richBody = richBody,
-        onBack = onBack.takeUnless { closes },
-        closeAction = if (closes) CloudAction(stringResource(R.string.start_close), onBack, tag = CloudWaitlistTags.CLOSE) else null,
-        // The bar its neighbours have: back (or ✕), and the ⋮ with Get help.
-        menu = listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline)),
+        // One ✕ at the bar's end, nothing at its start: it does what back did (signs out on the way in, or closes).
+        onBack = null,
+        closeAction = CloudAction(stringResource(R.string.start_close), onBack, tag = CloudWaitlistTags.CLOSE),
         // The ticket stub over the words, staying with the keyboard up where it fits.
         top = { Ticket() },
         // While asking, never hidden: with the keyboard up it scrolls up with the words. Joined with the keyboard

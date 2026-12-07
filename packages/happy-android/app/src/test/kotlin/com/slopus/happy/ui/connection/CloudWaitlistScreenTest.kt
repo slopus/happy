@@ -87,7 +87,9 @@ class CloudWaitlistScreenTest {
         rule.node(CloudWaitlistTags.EMAIL).assertDoesNotExist()
         rule.node(CloudWaitlistTags.X).assertDoesNotExist()
         rule.node(CloudWaitlistTags.DISCORD).assertDoesNotExist()
-        rule.node(HeaderTags.LEFT).performClick()
+        // No back: the ✕ at the bar's end does what it did.
+        rule.node(HeaderTags.LEFT).assertDoesNotExist()
+        rule.node(CloudWaitlistTags.CLOSE).performClick()
         assertEquals(1, backs.size)
     }
 
