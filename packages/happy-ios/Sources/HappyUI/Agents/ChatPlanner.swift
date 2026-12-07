@@ -4,6 +4,19 @@ import HappyIcons
 import HappyLayout
 import UIKit
 
+/// The people of a channel, as its transcript shows them: the reader, and
+/// each person's name and face by user ID.
+struct ChatPeople: Equatable, Sendable {
+    var me: String?
+    var names: [String: String] = [:]
+    var marks: [String: Row.Mark] = [:]
+
+    func name(_ userId: String?) -> String {
+        guard let userId else { return "" }
+        return MessagingRules.name(of: userId, in: names)
+    }
+}
+
 /// Plans a V2 conversation's rows off the main thread, with the
 /// chat's own pieces: a person's message in its bubble on the right with
 /// its photos, the agent's markdown and the pictures and recordings it
@@ -33,6 +46,9 @@ actor ChatPlanner {
         /// The conversation's agent: a Gen UI's `message` is sent only
         /// into its origin agent's own.
         var agentId: String?
+        /// A channel's people: nil in an agent's conversation, where every
+        /// person's message is the reader's own bubble.
+        var people: ChatPeople?
     }
 
     /// A row as it was planned, and what from.
@@ -220,6 +236,7 @@ actor ChatPlanner {
         case .question(let ask): return Self.question(ask, id: item.id, key: key)
         case .section(let section): return Self.section(section, id: item.id, key: key)
         case .thinking: return Self.thinking(item, key: key, syntax: syntax)
+        case .divider(let label): return Self.divider(label, id: item.id, key: key)
         default: break
         }
         guard !item.pieces.isEmpty else { return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: []) }
@@ -249,7 +266,13 @@ actor ChatPlanner {
             // Its links read as desktop's: under what they name now.
             var segments = text.isEmpty ? [] : HappyReferences.segments(item.text, instanceId: key.references.instanceId, view: key.references.view)
             if !named.isEmpty { segments.append(.text((text.isEmpty ? "" : "\n\n") + named.joined(separator: "\n\n"))) }
-            let string = ChatSpans.plain(segments, style: ChatTextStyles.text, color: Palette.userMessageText, in: environment, links: key.references)
+            // In a channel another person's message is at the left, under
+            // their name and beside their face, on the quieter bubble.
+            let people = key.people
+            let other = people != nil && item.author != nil && item.author != people?.me
+            let ground = other ? Palette.otherBubble : Palette.userBubble
+            let words = item.deleted ? Palette.textSecondary : other ? Palette.text : Palette.userMessageText
+            let string = Self.mentioning(ChatSpans.plain(segments, style: ChatTextStyles.text, color: words, in: environment, links: key.references), item: item, people: people, in: environment)
             let body = written.isEmpty ? nil : MeasuredText(string)
             let preview = MeasuredText(string, maxLines: M.foldLines)
             let toggles = opened ? Strings.showLess : Strings.showFull
@@ -278,32 +301,43 @@ actor ChatPlanner {
             case .failed: .failed
             }
             let onMedia = body == nil
-            let ink = onMedia ? Palette.deliveryOnMedia : Palette.deliveryInk
-            let time = MessageTime.text(item.time, ink: ink, in: environment)
-            let status = MessageTime.status(time, in: environment)
+            let ink = onMedia ? Palette.deliveryOnMedia : other ? Palette.textSecondary : Palette.deliveryInk
+            let time = item.edited ? MessageTime.edited(item.time, ink: ink, in: environment) : MessageTime.text(item.time, ink: ink, in: environment)
+            // Another person's time has no mark after it.
+            let status = other ? MessageStatusLayout(time: MessageTime.status(time, in: environment).time.size, marks: false) : MessageTime.status(time, in: environment)
+            let name = other && !item.continues
+                ? MeasuredText(ChatTextStyles.userAuthor.string(people?.name(item.author) ?? "", color: Palette.textSecondary, lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
+                : nil
             let layout = MessageLayout.user(
                 width: width, maxContentWidth: key.maxContentWidth, text: body?.measurable,
                 fold: body.map { _ in .init(preview: preview.measurable, control: control.measurable, opened: opened, lineHeight: ChatTextStyles.text.lineHeight ?? 24) },
                 // A refusal is the red mark in the slot, as Telegram's: no
                 // line under the bubble, so the row never grows when a send fails.
                 pictures: pictures.map(\.image), cards: files.count, showsStatus: false,
-                delivery: status, trailing: body?.trailing
+                delivery: status, trailing: body?.trailing,
+                author: other ? .init(name: name?.measurable) : nil,
+                // A message going on from the one before by the same person sits closer to it.
+                top: people != nil && item.continues ? M.continuedTop : M.marginV
             )
             var items: [ChatDrawItem] = []
             var hits: [ChatHit] = []
             if let bubble = layout.bubble {
-                items.append(.box(ChatBox(frame: bubble, fill: Palette.userBubble, radius: M.bubbleRadius)))
+                items.append(.box(ChatBox(frame: bubble, fill: ground, radius: M.bubbleRadius)))
                 if layout.foldControl != nil { hits.append(ChatHit(frame: bubble, action: .toggleTool(item.id))) }
                 else if failure { hits.append(ChatHit(frame: bubble, action: .retry(localId: item.id))) }
                 // Copied exactly as written: as the computer has it, its
                 // indentation and line breaks kept.
                 hits.append(ChatHit(frame: bubble, action: .copyMenu(item.source ?? item.text), hold: true))
             }
+            if let name, let frame = layout.name { items.append(.text(name.layout(for: frame), frame)) }
+            if let author = item.author, let frame = layout.face {
+                items.append(.face(ChatPersonFace(userId: author, mark: people?.marks[author] ?? .placeholder(seed: author)), frame: frame))
+            }
             var selectable: [ChatSelectable.Text] = []
             if let body, let frame = layout.text {
                 let drawn = (layout.cut ? preview : body).layout(for: frame)
                 items.append(.text(drawn, frame))
-                items += ChatSheen.items(drawn, frame: frame, ground: Palette.userBubble)
+                items += ChatSheen.items(drawn, frame: frame, ground: ground)
                 selectable.append(.init(layout: drawn, frame: frame))
             }
             if let frame = layout.foldControl { items.append(.text(control.layout(for: frame), frame)) }
@@ -342,22 +376,62 @@ actor ChatPlanner {
                 if let pill = layout.deliveryPill {
                     items.append(.box(ChatBox(frame: pill, fill: Palette.deliveryPill, radius: pill.height / 2)))
                 }
-                let placed = ChatDeliveryMark.items(status, box: box, time: time, state: delivery, tint: ink, message: item.id)
-                items += placed.items
-                if failure { hits.insert(ChatHit(frame: placed.mark.insetBy(dx: -8, dy: -8), action: .retry(localId: item.id)), at: 0) }
+                if other {
+                    if let time { items.append(.text(time, status.time.offsetBy(dx: box.minX, dy: box.minY))) }
+                } else {
+                    let placed = ChatDeliveryMark.items(status, box: box, time: time, state: delivery, tint: ink, message: item.id)
+                    items += placed.items
+                    if failure { hits.insert(ChatHit(frame: placed.mark.insetBy(dx: -8, dy: -8), action: .retry(localId: item.id)), at: 0) }
+                }
             }
-            let label = ([text] + files.map(\.item.name) + [failure ? Strings.sendFailed : ""]).filter { !$0.isEmpty }.joined(separator: ", ")
-            let shape = layout.bubble.map { ChatBox(frame: $0, fill: Palette.userBubble, radius: M.bubbleRadius) }
+            // In a channel a message of only pictures or files is held too, for its actions.
+            if people != nil, layout.bubble == nil, !(layout.pictures + layout.cards).isEmpty {
+                hits.append(ChatHit(frame: (layout.pictures + layout.cards).reduce(CGRect.null) { $0.union($1) }, action: .copyMenu(item.text), hold: true))
+            }
+            let label = ([other ? people?.name(item.author) ?? "" : "", text] + files.map(\.item.name) + [failure ? Strings.sendFailed : ""]).filter { !$0.isEmpty }.joined(separator: ", ")
+            let shape = layout.bubble.map { ChatBox(frame: $0, fill: ground, radius: M.bubbleRadius) }
                 ?? ChatBox(frame: (layout.pictures + layout.cards).reduce(CGRect.null) { $0.union($1) })
             let flight = ChatRowFlight(bubble: shape, text: layout.text, status: layout.delivery, media: !pictures.isEmpty)
             let selection = layout.bubble.flatMap { bubble in
                 selectable.isEmpty ? nil : ChatSelectable(texts: selectable, whole: item.source ?? item.text, frame: bubble, card: false, source: item.source ?? item.text)
             }
             return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, selection: selection)
-        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .thinking:
+        case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .thinking, .divider:
             // Planned above.
             return ChatRowPlan(id: item.id, size: CGSize(width: width, height: 0), items: [])
         }
+    }
+
+    /// "New messages" across a channel's transcript, over the first
+    /// message the reader hadn't read: its words on a rule from side to side.
+    static func divider(_ label: String, id: String, key: Key) -> ChatRowPlan {
+        let environment = key.environment
+        let style = ChatTextStyle(.system(.semibold), size: MessagingMetrics.dividerSize)
+        let words = MeasuredText(style.string(label, color: Palette.newMessages, in: environment), maxLines: 1)
+        let hairline = 1 / max(1, environment?.displayScale ?? 2)
+        let layout = NewMessagesDividerLayout(width: key.width, maxWidth: key.maxContentWidth, label: words.layout(width: key.width).size, hairline: hairline)
+        let items: [ChatDrawItem] = [
+            .box(ChatBox(frame: layout.leftRule, fill: Palette.newMessages)),
+            .box(ChatBox(frame: layout.rightRule, fill: Palette.newMessages)),
+            .text(words.layout(for: layout.label), layout.label),
+        ]
+        return ChatRowPlan(id: id, size: layout.size, items: items, accessibilityLabel: label)
+    }
+
+    /// `string` with the people `item` mentions lit as the agent chat
+    /// lights a mention: the strong face in the mention's ink, and the
+    /// reader's own on its tint.
+    static func mentioning(_ string: NSAttributedString, item: ChatItem, people: ChatPeople?, in environment: TextEnvironment?) -> NSAttributedString {
+        guard let people, !item.deleted, !item.mentions.isEmpty else { return string }
+        let ranges = MessagingRules.mentionRanges(in: string.string, mentions: item.mentions, names: people.names)
+        guard !ranges.isEmpty else { return string }
+        let lit = NSMutableAttributedString(attributedString: string)
+        let strong = ChatTextStyles.text.with(ChatTextStyles.text.strongFace).font(in: environment)
+        for (range, userId) in ranges where NSMaxRange(range) <= lit.length {
+            lit.addAttributes([.foregroundColor: UIColor(Palette.mention), .font: strong], range: range)
+            if userId == people.me { lit.addAttribute(.backgroundColor, value: UIColor(Palette.mentionMe), range: range) }
+        }
+        return lit
     }
 
     /// An agent message's pieces in the parts `layout` places: desktop's

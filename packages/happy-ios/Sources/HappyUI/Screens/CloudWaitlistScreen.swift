@@ -36,8 +36,9 @@ import UIKit
 /// (`CloudScreens.keepWaitlisted`): never opened, listed as Waitlist in
 /// the switcher, kept through a restart, and ready the moment it is let
 /// in. Such a kept server opens this screen joined on its own
-/// (`CloudScreens.waitlist(for:)`: from Start's Sign up, or full screen
-/// from the switcher's row with Close), asking the server itself; then
+/// (`CloudScreens.waitlist(for:)`: full screen from the switcher's row
+/// with Close; never from Start's Sign up, which is Happy Cloud's sign-in
+/// whatever is kept), asking the server itself; then
 /// `answered` hears what it says.
 ///
 /// Joined on a phone that already has a connection it can use

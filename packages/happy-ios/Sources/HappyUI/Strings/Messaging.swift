@@ -1,0 +1,108 @@
+import Foundation
+import HappyCore
+import HappyWire
+
+// Happy Messaging, in desktop's words. happy-app has no messaging, so
+// en.ts has none of these; they stay English in every language, as the
+// agent screens' others do.
+extension Strings {
+    enum Messaging {
+        static let channels = "Channels"
+        static let directMessages = "Direct messages"
+        static let addChannels = "Add channels"
+        static let newMessage = "New message"
+        static let createChannel = "Create a channel"
+        static let browseChannels = "Browse channels"
+        static let markedUnread = "Marked unread"
+        static let markAsUnread = "Mark as unread"
+        static let markAsRead = "Mark as read"
+        static let markUnreadFromHere = "Mark unread from here"
+        static let leave = "Leave"
+        static let leaveChannel = "Leave channel"
+        static let notifications = "Notifications"
+        static let notifyAll = "All new messages"
+        static let notifyMentions = "Mentions only"
+        static let notifyNone = "Nothing"
+        static let newMessages = "New messages"
+        static let edit = "Edit"
+        static let delete = "Delete"
+        static let copy = "Copy"
+        static let retry = "Send again"
+        static let discard = "Discard"
+        static let editMessage = "Edit message"
+        static let deleteMessage = "Delete message?"
+        static let deleteMessageBody = "It is deleted for everyone in the conversation."
+        static let save = "Save"
+        static let edited = "(edited)"
+        static let deleted = "This message was deleted."
+        static let sending = "Sending…"
+        static let notSent = "Not sent. Hold it to send again."
+        static let loading = "Loading messages…"
+        static let empty = "No messages yet. Say hello."
+        static let loadingPeople = "Loading people…"
+        static let loadingChannels = "Loading channels…"
+        static let loadFailed = "Messages couldn’t be loaded."
+        static let loadingOlder = "Loading earlier messages…"
+        static let you = "You"
+        static let someone = "Someone"
+        static let members = "Members"
+        static let addPeople = "Add people"
+        static let remove = "Remove"
+        static let settings = "Channel settings"
+        static let name = "Name"
+        static let topic = "Topic"
+        static let topicPlaceholder = "What it’s about (optional)"
+        static let namePlaceholder = "e.g. design-review"
+        static let nameHelp = "Lowercase letters, numbers, - and _, up to 80 characters."
+        static let privateChannel = "Private"
+        static let privateHelp = "Only the people in it can find and read a private channel."
+        static let people = "People"
+        static let create = "Create"
+        static let start = "Start"
+        static let done = "Done"
+        static let join = "Join"
+        static let archive = "Archive channel"
+        static let archiveConfirm = "Archive this channel?"
+        static let archiveBody = "It leaves everyone’s list. Its messages are kept."
+        static let rename = "Rename"
+        static let visibility = "Visibility"
+        static let publicChannel = "Public"
+        static let browseEmpty = "There are no public channels you aren’t in."
+        static let browseFailed = "Channels couldn’t be loaded."
+        static let peopleEmpty = "Nobody else is on this server yet."
+        static let pickPeople = "Who to message"
+        static let failed = "That didn’t work"
+        static let admin = "Admin"
+        static let searchPeople = "Search people"
+        static let attach = "Attach files"
+        static let files = "Files"
+        static let attachmentFailed = "One or more files couldn’t be added. Photos can be up to 50 MB. Videos and documents can be up to 1 GB."
+        static let attachmentOpenFailed = "This attachment couldn’t be opened."
+        static let share = "Share"
+
+        static func pageCount(_ count: Int) -> String { count == 1 ? "1 page" : "\(count) pages" }
+
+        static func placeholder(_ channel: MessagingWire.Channel, title: String) -> String {
+            channel.kind == .channel ? "Message #\(channel.name ?? "")" : "Message \(title)"
+        }
+
+        static func notify(_ notify: MessagingWire.Notify) -> String {
+            switch notify {
+            case .all: notifyAll
+            case .mentions: notifyMentions
+            case .none: notifyNone
+            }
+        }
+
+        nonisolated static func unreadCount(_ count: Int, mentions: Bool) -> String {
+            let words = count == 1 ? "1 unread message" : "\(MessagingRules.countText(count)) unread messages"
+            return mentions ? words + ", mentioning you" : words
+        }
+
+        static func memberCount(_ count: Int) -> String { count == 1 ? "1 member" : "\(count) members" }
+
+        static func leaveConfirm(_ name: String) -> String { "Leave #\(name)?" }
+
+        static let leaveBody = "You can join again from Browse channels if it is public."
+    }
+}

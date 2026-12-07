@@ -54,6 +54,10 @@ struct MessageLiftSource {
     /// code as Copy Command. Anything else lifts with Copy and Select.
     var response = false
     var heldFrame: CGRect?
+    /// The screen's own actions on the message, a group under Copy and
+    /// Select (a channel's Mark unread, Edit, Delete); each runs once the
+    /// message is put back.
+    var actions: [MenuItem] = []
 }
 
 /// A held message lifted out of the chat, as Telegram lifts one into its
@@ -128,7 +132,10 @@ final class MessageLiftOverlay: UIView, UIScrollViewDelegate {
             })
         }
         items.append(MenuItem(title: Strings.MessageSelection.select, icon: "text-outline") { target.overlay?.selection.selectAll() })
-        menu = HoldMenuView(items: [items])
+        let actions = source.actions.map { action in
+            MenuItem(title: action.title, icon: action.icon, destructive: action.destructive) { target.overlay?.dismiss(then: action.run) }
+        }
+        menu = HoldMenuView(items: [items] + (actions.isEmpty ? [] : [actions]))
         let selectionView = MessageTextSelectionView(selectable: selection, size: source.plan.size, commandIndex: commandIndex)
         if source.response { selectionView.copyTitle = Strings.MessageSelection.copySelection }
         self.selection = selectionView

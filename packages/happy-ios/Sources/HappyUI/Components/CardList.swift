@@ -491,8 +491,10 @@ final class CardListView: UIView {
 
     /// Shows `next`, worked out off the main thread at this list's width.
     /// Rows whose revision didn't move are kept as they are. `replan` makes
-    /// the same items at another width, off the main thread.
-    func apply(_ next: [CardItem], animated: Bool, replan: (@Sendable (CGFloat) -> [CardItem])? = nil) {
+    /// the same items at another width, off the main thread. `scrollTo`
+    /// brings that row to the top in the same change, so a list that waits
+    /// for its rows to draw lands there rather than where it would open.
+    func apply(_ next: [CardItem], animated: Bool, replan: (@Sendable (CGFloat) -> [CardItem])? = nil, scrollTo id: String? = nil) {
         self.replan = replan.map { replan in
             ListReplan { width in Dictionary(replan(width).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
         }
@@ -515,7 +517,8 @@ final class CardListView: UIView {
         let moves = animated && structural && !previousIDs.isEmpty && window != nil && !UIAccessibility.isReduceMotionEnabled
         resizeList()
         ApplyPerf.measure(.screen) {
-            list.applyChanges(items: shown, newSize: listSize, anchorMode: .automatic, transition: moves ? .easeInOut(0.25) : .none)
+            let target = id.flatMap { id in next.firstIndex { $0.id == id }.map { ListScrollTarget(index: $0, identity: id) } }
+            list.applyChanges(items: shown, newSize: listSize, scrollTo: target, anchorMode: .automatic, transition: moves ? .easeInOut(0.25) : .none)
             return touched
         }
         edge.contentSize = CGSize(width: contentWidth, height: y)
@@ -536,19 +539,25 @@ final class CardListView: UIView {
     // MARK: Place
 
     /// Room under the bar and above the bottom; the indicator's the same.
-    func setInsets(_ insets: UIEdgeInsets) {
-        guard insets != contentInsets else { return }
+    func setInsets(_ insets: UIEdgeInsets, keyboard: ChatUltraKeyboard.Change? = nil) {
+        guard insets != contentInsets else {
+            if keyboard?.finishes == true { list.finishViewportTransition() }
+            return
+        }
         let atTop = isAtTop
+        let atFoot = (list.distanceFromBottom ?? .infinity) <= 24
         contentInsets = insets
         edge.verticalScrollIndicatorInsets = insets
-        applyInsets(keepsTop: atTop)
+        applyInsets(keepsTop: atTop, followsFoot: keyboard != nil && atFoot, keyboard: keyboard)
     }
 
-    private func applyInsets(keepsTop: Bool) {
+    private func applyInsets(keepsTop: Bool, followsFoot: Bool = false, keyboard: ChatUltraKeyboard.Change? = nil) {
         let top = contentInsets.top
         edge.contentInset = UIEdgeInsets(top: top, left: 0, bottom: contentInsets.bottom, right: 0)
         resizeList()
-        list.applyChanges(newSize: listSize, newInsets: .init(top: top, bottom: contentInsets.bottom), anchorMode: keepsTop ? .automatic : .preserveVisibleContent, compensatesInsetChange: keepsTop, transition: .none)
+        list.applyChanges(newSize: listSize, newInsets: .init(top: top, bottom: contentInsets.bottom),
+                          anchorMode: keepsTop || followsFoot ? .automatic : .preserveVisibleContent,
+                          compensatesInsetChange: keyboard?.compensates ?? (keepsTop || followsFoot), transition: keyboard?.transition ?? .none)
         mirror()
     }
 

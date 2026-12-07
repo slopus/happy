@@ -63,6 +63,7 @@ public struct Permissions: Decodable, Equatable, Sendable {
         /// Invites, taking people off the server; an owner also gives and
         /// takes the owner flag.
         case membersManage = "members.manage"
+        case messagingChannelsCreate = "messaging.channels.create"
     }
 
     public static let refreshEvents = ["team.", "member.updated", "member.removed", "role."]

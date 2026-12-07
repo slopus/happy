@@ -1,0 +1,261 @@
+import Foundation
+import HappyWire
+
+/// Happy Messaging's wire types (happy-cluster `/v0/messaging`): people's
+/// own channels and DMs, apart from agents' conversations. Agents are never
+/// in them. Times are milliseconds since 1970; a `version` goes back as
+/// `If-Match`.
+public enum MessagingWire {
+    public struct Channel: Codable, Equatable, Sendable, Identifiable {
+        public enum Kind: String, Codable, Sendable { case channel, dm }
+        public enum Visibility: String, Codable, Sendable { case `public`, `private` }
+
+        public var id: String
+        public var kind: Kind
+        /// A channel's, `[a-z0-9_-]` 1–80; nil for a DM.
+        public var name: String?
+        public var topic: String
+        public var visibility: Visibility
+        /// A DM's participants, sorted, 2–9; nil for a channel.
+        public var dmUserIds: [String]?
+        public var createdBy: String
+        public var createdAt: Double
+        public var updatedAt: Double
+        public var archivedAt: Double?
+        public var lastSeq: Int
+        public var lastMessageAt: Double?
+        public var memberCount: Int
+        public var version: String
+        /// The server's own public channel (`#humans`), which everyone
+        /// joins; it leads the Channels section.
+        public var isDefault: Bool
+
+        public init(id: String, kind: Kind, name: String?, topic: String = "", visibility: Visibility, dmUserIds: [String]? = nil, createdBy: String,
+                    createdAt: Double = 0, updatedAt: Double = 0, archivedAt: Double? = nil, lastSeq: Int = 0, lastMessageAt: Double? = nil,
+                    memberCount: Int = 0, version: String = "", isDefault: Bool = false) {
+            self.id = id
+            self.kind = kind
+            self.name = name
+            self.topic = topic
+            self.visibility = visibility
+            self.dmUserIds = dmUserIds
+            self.createdBy = createdBy
+            self.createdAt = createdAt
+            self.updatedAt = updatedAt
+            self.archivedAt = archivedAt
+            self.lastSeq = lastSeq
+            self.lastMessageAt = lastMessageAt
+            self.memberCount = memberCount
+            self.version = version
+            self.isDefault = isDefault
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case id, kind, name, topic, visibility, dmUserIds, createdBy, createdAt, updatedAt, archivedAt, lastSeq, lastMessageAt, memberCount, version, isDefault
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            kind = try c.decode(Kind.self, forKey: .kind)
+            name = try c.decodeIfPresent(String.self, forKey: .name)
+            topic = (try? c.decodeIfPresent(String.self, forKey: .topic)) ?? ""
+            visibility = (try? c.decodeIfPresent(Visibility.self, forKey: .visibility)) ?? (kind == .dm ? .private : .public)
+            dmUserIds = try? c.decodeIfPresent([String].self, forKey: .dmUserIds)
+            createdBy = (try? c.decodeIfPresent(String.self, forKey: .createdBy)) ?? ""
+            createdAt = (try? c.decodeIfPresent(Double.self, forKey: .createdAt)) ?? 0
+            updatedAt = (try? c.decodeIfPresent(Double.self, forKey: .updatedAt)) ?? 0
+            archivedAt = try? c.decodeIfPresent(Double.self, forKey: .archivedAt)
+            lastSeq = (try? c.decodeIfPresent(Int.self, forKey: .lastSeq)) ?? 0
+            lastMessageAt = try? c.decodeIfPresent(Double.self, forKey: .lastMessageAt)
+            memberCount = (try? c.decodeIfPresent(Int.self, forKey: .memberCount)) ?? 0
+            version = MessagingWire.version(c, .version)
+            isDefault = (try? c.decodeIfPresent(Bool.self, forKey: .isDefault)) ?? false
+        }
+    }
+
+    public enum Role: String, Codable, Sendable { case admin, member }
+
+    public struct Member: Codable, Equatable, Sendable {
+        public var userId: String
+        public var role: Role
+        public var joinedAt: Double
+
+        public init(userId: String, role: Role = .member, joinedAt: Double = 0) {
+            self.userId = userId
+            self.role = role
+            self.joinedAt = joinedAt
+        }
+    }
+
+    /// Which new messages notify: all, those mentioning the person, none.
+    public enum Notify: String, Codable, CaseIterable, Sendable { case all, mentions, none }
+
+    /// The caller's own membership.
+    public struct Membership: Codable, Equatable, Sendable {
+        public var role: Role
+        public var joinedAt: Double
+        public var notify: Notify
+
+        public init(role: Role = .member, joinedAt: Double = 0, notify: Notify) {
+            self.role = role
+            self.joinedAt = joinedAt
+            self.notify = notify
+        }
+
+        enum CodingKeys: String, CodingKey { case role, joinedAt, notify }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            role = (try? c.decodeIfPresent(Role.self, forKey: .role)) ?? .member
+            joinedAt = (try? c.decodeIfPresent(Double.self, forKey: .joinedAt)) ?? 0
+            notify = (try? c.decodeIfPresent(Notify.self, forKey: .notify)) ?? .mentions
+        }
+    }
+
+    /// The caller's place in a channel: unread when `unread > 0` or
+    /// `markedUnread`; a count is shown over the dot.
+    public struct ReadState: Codable, Equatable, Sendable {
+        public var readSeq: Int
+        public var lastSeq: Int
+        /// Others' active messages past `readSeq`, at most 100.
+        public var unread: Int
+        /// Of those, the ones mentioning the caller, at most 100.
+        public var mentions: Int
+        public var markedUnread: Bool
+        public var updatedAt: Double
+
+        public init(readSeq: Int, lastSeq: Int, unread: Int = 0, mentions: Int = 0, markedUnread: Bool = false, updatedAt: Double = 0) {
+            self.readSeq = readSeq
+            self.lastSeq = lastSeq
+            self.unread = unread
+            self.mentions = mentions
+            self.markedUnread = markedUnread
+            self.updatedAt = updatedAt
+        }
+
+        enum CodingKeys: String, CodingKey { case readSeq, lastSeq, unread, mentions, markedUnread, updatedAt }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            readSeq = (try? c.decodeIfPresent(Int.self, forKey: .readSeq)) ?? 0
+            lastSeq = (try? c.decodeIfPresent(Int.self, forKey: .lastSeq)) ?? readSeq
+            unread = (try? c.decodeIfPresent(Int.self, forKey: .unread)) ?? 0
+            mentions = (try? c.decodeIfPresent(Int.self, forKey: .mentions)) ?? 0
+            markedUnread = (try? c.decodeIfPresent(Bool.self, forKey: .markedUnread)) ?? false
+            updatedAt = (try? c.decodeIfPresent(Double.self, forKey: .updatedAt)) ?? 0
+        }
+
+        public var isUnread: Bool { unread > 0 || markedUnread }
+    }
+
+    public struct JoinedChannel: Codable, Equatable, Sendable, Identifiable {
+        public var channel: Channel
+        public var membership: Membership
+        public var read: ReadState
+        public var id: String { channel.id }
+
+        public init(channel: Channel, membership: Membership, read: ReadState) {
+            self.channel = channel
+            self.membership = membership
+            self.read = read
+        }
+    }
+
+    public struct Message: Codable, Equatable, Sendable, Identifiable {
+        public enum Status: String, Codable, Sendable { case active, deleted }
+
+        public var id: String
+        public var channelId: String
+        public var seq: Int
+        public var authorUserId: String
+        /// "" once deleted.
+        public var text: String
+        /// Explicit user IDs, deduped and sorted, at most 50; never read
+        /// out of the text.
+        public var mentions: [String]
+        public var attachments: [File]
+        public var status: Status
+        public var createdAt: Double
+        public var editedAt: Double?
+        public var deletedAt: Double?
+        public var version: String
+
+        public init(id: String, channelId: String, seq: Int, authorUserId: String, text: String, mentions: [String] = [], attachments: [File] = [], status: Status = .active,
+                    createdAt: Double, editedAt: Double? = nil, deletedAt: Double? = nil, version: String = "") {
+            self.id = id
+            self.channelId = channelId
+            self.seq = seq
+            self.authorUserId = authorUserId
+            self.text = text
+            self.mentions = mentions
+            self.attachments = attachments
+            self.status = status
+            self.createdAt = createdAt
+            self.editedAt = editedAt
+            self.deletedAt = deletedAt
+            self.version = version
+        }
+
+        enum CodingKeys: String, CodingKey { case id, channelId, seq, authorUserId, text, mentions, attachments, status, createdAt, editedAt, deletedAt, version }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            channelId = try c.decode(String.self, forKey: .channelId)
+            seq = try c.decode(Int.self, forKey: .seq)
+            authorUserId = (try? c.decodeIfPresent(String.self, forKey: .authorUserId)) ?? ""
+            text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? ""
+            mentions = (try? c.decodeIfPresent([String].self, forKey: .mentions)) ?? []
+            attachments = ((try? c.decodeIfPresent([Lossy<File>].self, forKey: .attachments)) ?? []).compactMap(\.value)
+            status = (try? c.decodeIfPresent(Status.self, forKey: .status)) ?? .active
+            createdAt = (try? c.decodeIfPresent(Double.self, forKey: .createdAt)) ?? 0
+            editedAt = try? c.decodeIfPresent(Double.self, forKey: .editedAt)
+            deletedAt = try? c.decodeIfPresent(Double.self, forKey: .deletedAt)
+            version = MessagingWire.version(c, .version)
+        }
+    }
+
+    /// A page of `GET /channels/:id/messages`, oldest first.
+    public struct ChannelList: Decodable, Equatable, Sendable {
+        public var channels: [JoinedChannel]
+        /// The journal's watermark at the start of the read, not a next page.
+        public var cursor: String?
+
+        public init(channels: [JoinedChannel], cursor: String? = nil) {
+            self.channels = channels
+            self.cursor = cursor
+        }
+    }
+
+    public struct MessagePage: Decodable, Equatable, Sendable {
+        public var messages: [Message]
+        public var nextBeforeSeq: Int?
+        public var nextAfterSeq: Int?
+        public var cursor: String?
+
+        public init(messages: [Message], nextBeforeSeq: Int? = nil, nextAfterSeq: Int? = nil, cursor: String? = nil) {
+            self.messages = messages
+            self.nextBeforeSeq = nextBeforeSeq
+            self.nextAfterSeq = nextAfterSeq
+            self.cursor = cursor
+        }
+
+        enum CodingKeys: String, CodingKey { case messages, nextBeforeSeq, nextAfterSeq, cursor }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            messages = ((try? c.decodeIfPresent([Lossy<Message>].self, forKey: .messages)) ?? []).compactMap(\.value)
+            nextBeforeSeq = try? c.decodeIfPresent(Int.self, forKey: .nextBeforeSeq)
+            nextAfterSeq = try? c.decodeIfPresent(Int.self, forKey: .nextAfterSeq)
+            cursor = try c.decodeIfPresent(String.self, forKey: .cursor)
+        }
+    }
+
+    /// A version sent as a string or a number, as a string.
+    static func version<K: CodingKey>(_ container: KeyedDecodingContainer<K>, _ key: K) -> String {
+        if let text = try? container.decodeIfPresent(String.self, forKey: key) { return text }
+        if let number = try? container.decodeIfPresent(Int.self, forKey: key) { return String(number) }
+        return ""
+    }
+}

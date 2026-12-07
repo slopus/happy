@@ -14,9 +14,11 @@ import UIKit
 /// First launch (nothing kept): the waitlist, a handle typed and Reserve
 /// tapped with the keyboard up; once the server is kept it says `KEPT`.
 /// A launch with it kept: the app itself (`AppCoordinator`), on the first
-/// screen with Happy Cloud's tag, then Sign up (`WAITLIST`); with
-/// `-letIn` the server says active, the app is brought back to the front,
-/// and the server opens (`OPENED`). `-reset` forgets everything first.
+/// screen with Happy Cloud's tag, then Sign up, which is Happy Cloud's
+/// sign-in and never the waitlist (`SIGN IN`), then the kept server's
+/// waitlist as the switcher's row opens it (`WAITLIST`); with `-letIn` the
+/// server says active, the app is brought back to the front, and the
+/// server opens (`OPENED`). `-reset` forgets everything first.
 /// Each step is said on stdout (`TOUR <step>`).
 @MainActor
 final class WaitlistHarness {
@@ -70,6 +72,12 @@ final class WaitlistHarness {
             try? await Task.sleep(for: .seconds(1))
             say("cloud")
             (find("start-button", in: window) as? UIControl)?.sendActions(for: .touchUpInside)
+            try? await Task.sleep(for: .seconds(3))
+            say("SIGN IN waitlistShown=\(top() is CloudWaitlistViewController) top=\(String(describing: type(of: top() ?? UIViewController())))")
+            if let phone = (window.rootViewController as? ShellViewController)?.phone, let id = kept.first?.id {
+                phone.popToRootViewController(animated: false)
+                CloudScreens.presentWaitlist(for: id, context: context, over: phone)
+            }
             try? await Task.sleep(for: .seconds(3))
             let waitlist = top() as? CloudWaitlistViewController
             say("WAITLIST shown=\(waitlist != nil) cloudRequests=\(await cloud.accountsRequests)")

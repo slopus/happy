@@ -309,7 +309,7 @@ final class SidebarView: UIScrollView {
             case .widget: .widget
             default: .row
             }
-            return SidebarLayout.Row(kind: kind, depth: row.depth, hasMark: row.mark != .none, hasTrailing: row.hasTrailingMark, hasWorkingSignal: row.status == .working, hasFold: (row.kind == .space || row.kind == .session) && row.collapsed != nil, foldClosed: row.collapsed == true || row.hasHiddenSessions, lineChangesWidth: row.isDraft ? SidebarLineChanges.draftWidth : row.count.map(SidebarLineChanges.width(count:)) ?? SidebarLineChanges.width(row.lineChanges), trailingInk: SidebarTypography.trailingInk(row, scale: scale), hasDetail: row.detail != nil)
+            return SidebarLayout.Row(kind: kind, depth: row.depth, hasMark: row.mark != .none, hasTrailing: row.hasTrailingMark, hasWorkingSignal: row.status == .working, hasFold: (row.kind == .space || row.kind == .session) && row.collapsed != nil, foldClosed: row.collapsed == true || row.hasHiddenSessions, lineChangesWidth: row.isDraft ? SidebarLineChanges.draftWidth : row.badge != .none && row.badge != .dot ? MessagingBadge.laneWidth(row.badge) : row.count.map(SidebarLineChanges.width(count:)) ?? SidebarLineChanges.width(row.lineChanges), trailingInk: SidebarTypography.trailingInk(row, scale: scale), hasDetail: row.detail != nil)
         }
     }
 

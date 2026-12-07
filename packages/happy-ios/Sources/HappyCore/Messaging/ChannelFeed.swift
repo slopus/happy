@@ -1,0 +1,412 @@
+import Foundation
+import HappyWire
+
+/// One channel's or DM's transcript and members while its screen is open
+/// (`MessagingLibrary.feed(for:)`): the newest page read on start, older
+/// pages on demand, events laid over it, and what was missed read after a
+/// gap. Sends show at once under the client's own message ID and go one
+/// at a time in order, each retried under the same ID and `mutationId`
+/// until the server answers; a refused one stays, failed, until retried or
+/// discarded. Off the main thread.
+public actor ChannelFeed {
+    /// A message on its way, shown where it will land.
+    public struct Pending: Codable, Equatable, Sendable, Identifiable {
+        public var id: String
+        public var mutationId: String
+        public var text: String
+        public var mentions: [String]
+        public var files: [MessagingDraftFile]?
+        public var createdAt: Double
+        /// Refused, or out of retries: it waits for the person.
+        public var failed = false
+    }
+
+    public struct State: Equatable, Sendable {
+        /// The first page answered.
+        public var loaded = false
+        public var failed = false
+        /// Oldest first.
+        public var messages: [MessagingWire.Message] = []
+        public var pending: [Pending] = []
+        /// Progress is UI-only; the server's range probe restores it.
+        public var uploads: [String: Double] = [:]
+        /// Older messages are there to read.
+        public var hasOlder = false
+        public var loadingOlder = false
+        public var members: [MessagingWire.Member] = []
+        public var membersLoaded = false
+
+        public init() {}
+
+        public func member(_ userId: String?) -> MessagingWire.Member? { members.first { $0.userId == userId } }
+    }
+
+    public nonisolated let channelId: String
+    private let routes: any MessagingRoutes
+    private let keep: (any MessagingKeep)?
+    private weak var library: MessagingLibrary?
+    private var state = State()
+    private var listeners: [UUID: AsyncStream<State>.Continuation] = [:]
+    private var started = false
+    private var sending: Task<Void, Never>?
+    private var olderCursor: Int?
+    private var newestLoaded = false
+    private var catchingUp = false
+    private var catchUpAgain = false
+    private var through: Int?
+    private var restoring = false
+    private var online = false
+    private var cacheSave: Task<Void, Never>?
+    private var saved: Cached?
+    static let pageSize = 50
+
+    private struct Cached: Codable, Equatable {
+        var messages: [MessagingWire.Message]
+        var members: [MessagingWire.Member]
+        var pending: [Pending]
+        var before: Int?
+    }
+
+    private var cacheKey: String { "messaging.channel.\(channelId)" }
+
+    init(channelId: String, routes: any MessagingRoutes, library: MessagingLibrary?, keep: (any MessagingKeep)? = nil) {
+        self.channelId = channelId
+        self.routes = routes
+        self.library = library
+        self.keep = keep
+        self.online = library == nil
+    }
+
+    /// A feed of its own, for the harness and tests.
+    public static func standalone(channelId: String, routes: any MessagingRoutes) -> ChannelFeed {
+        ChannelFeed(channelId: channelId, routes: routes, library: nil)
+    }
+
+    public func states() -> AsyncStream<State> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream.makeStream(of: State.self, bufferingPolicy: .bufferingNewest(1))
+        listeners[id] = continuation
+        continuation.yield(state)
+        continuation.onTermination = { [weak self] _ in Task { await self?.unlisten(id) } }
+        return stream
+    }
+
+    public var current: State { state }
+
+    private func unlisten(_ id: UUID) { listeners[id] = nil }
+
+    private func publish() {
+        save()
+        publishState()
+    }
+
+    private func publishState() {
+        for listener in listeners.values { listener.yield(state) }
+    }
+
+    public func start() async {
+        guard !started else { resync(); return }
+        started = true
+        restoring = true
+        if let value = await keep?.read(cacheKey),
+           let cached = try? JSONDecoder().decode(Cached.self, from: JSONEncoder().encode(value)) {
+            saved = cached
+            let live = state.messages
+            state.messages = MessagingRules.merge(live, into: cached.messages) ?? cached.messages
+            if state.members.isEmpty { state.members = cached.members }
+            let draftIds = Set(state.pending.map(\.id))
+            state.pending = cached.pending.filter { !draftIds.contains($0.id) } + state.pending
+            settlePending()
+            olderCursor = cached.before
+            state.hasOlder = cached.before != nil
+            state.loaded = true
+            through = cached.messages.last?.seq
+            newestLoaded = through != nil
+        }
+        restoring = false
+        publish()
+        if let library { setOnline(await library.isOnline()) }
+        if through != nil, !listeners.isEmpty {
+            resync()
+        } else {
+            readNewest()
+            readMembers()
+        }
+    }
+
+    func setOnline(_ online: Bool) {
+        self.online = online
+        if online { deliver() }
+        else { sending?.cancel() }
+    }
+
+    private func save() {
+        guard let keep, !restoring else { return }
+        let transcript = Array(state.messages.suffix(200))
+        let before = state.messages.count > transcript.count ? transcript.first?.seq : olderCursor
+        let cache = Cached(messages: transcript, members: state.members, pending: state.pending, before: before)
+        guard saved != cache, let value = try? JSONValue.decode(JSONEncoder().encode(cache)) else { return }
+        saved = cache
+        let (old, key, id, library) = (cacheSave, cacheKey, channelId, library)
+        cacheSave = Task {
+            await old?.value
+            await keep.write(key, value)
+            await library?.keepQueuedChannel(id, pending: !cache.pending.isEmpty)
+        }
+    }
+
+    // MARK: Reading
+
+    private func readNewest() {
+        let (routes, id) = (routes, channelId)
+        Task {
+            let page: MessagingWire.MessagePage?
+            do { page = try await routes.channelMessages(id, beforeSeq: nil, afterSeq: nil, limit: Self.pageSize) } catch { page = nil }
+            self.landedNewest(page)
+        }
+    }
+
+    private func landedNewest(_ page: MessagingWire.MessagePage?) {
+        guard let page else {
+            state.failed = true
+            state.loaded = true
+            return publish()
+        }
+        let first = !newestLoaded
+        newestLoaded = true
+        if let merged = MessagingRules.merge(page.messages, into: state.messages) { state.messages = merged }
+        settlePending()
+        if first {
+            olderCursor = page.nextBeforeSeq
+            state.hasOlder = page.nextBeforeSeq != nil
+        }
+        if let last = page.messages.last?.seq, first || through == nil { through = last }
+        state.loaded = true
+        state.failed = false
+        requestAuthors(page.messages)
+        publish()
+    }
+
+    /// The next older page.
+    public func older() {
+        guard state.hasOlder, !state.loadingOlder else { return }
+        let before = olderCursor ?? state.messages.first?.seq
+        guard let before else { return }
+        state.loadingOlder = true
+        publish()
+        let (routes, id) = (routes, channelId)
+        Task {
+            let page = try? await routes.channelMessages(id, beforeSeq: before, afterSeq: nil, limit: Self.pageSize)
+            self.landedOlder(page)
+        }
+    }
+
+    private func landedOlder(_ page: MessagingWire.MessagePage?) {
+        state.loadingOlder = false
+        if let page {
+            if let merged = MessagingRules.merge(page.messages, into: state.messages) { state.messages = merged }
+            olderCursor = page.nextBeforeSeq
+            state.hasOlder = page.nextBeforeSeq != nil && !page.messages.isEmpty
+            requestAuthors(page.messages)
+        }
+        publish()
+    }
+
+    /// After a gap in the stream: what came after the newest held, page
+    /// by page, and the newest page again for edits and deletions.
+    public func resync() {
+        guard started, !restoring, !listeners.isEmpty else { return }
+        guard !catchingUp else { catchUpAgain = true; return }
+        catchingUp = true
+        let (routes, id) = (routes, channelId)
+        var after = through
+        Task {
+            var batch: [MessagingWire.Message] = []
+            while let cursor = after, !Task.isCancelled {
+                guard let page = try? await routes.channelMessages(id, beforeSeq: nil, afterSeq: cursor, limit: Self.pageSize) else { break }
+                batch.append(contentsOf: page.messages)
+                if let readThrough = page.messages.last?.seq { through = max(through ?? 0, readThrough) }
+                after = page.nextAfterSeq.flatMap { $0 > cursor ? $0 : nil }
+                if batch.count >= 250 { self.merged(batch); batch = [] }
+            }
+            self.merged(batch)
+            self.readNewest()
+            self.readMembers()
+            catchingUp = false
+            if catchUpAgain { catchUpAgain = false; self.resync() }
+        }
+    }
+
+    private func merged(_ messages: [MessagingWire.Message]) {
+        guard let next = MessagingRules.merge(messages, into: state.messages) else { return }
+        state.messages = next
+        settlePending()
+        requestAuthors(messages)
+        publish()
+    }
+
+    private func readMembers() {
+        let (routes, id) = (routes, channelId)
+        Task {
+            guard let members = try? await routes.channelMembers(id) else { return }
+            self.tookMembers(members)
+        }
+    }
+
+    private func tookMembers(_ members: [MessagingWire.Member]) {
+        state.members = members
+        state.membersLoaded = true
+        Task { [library] in await library?.requestPeople(members.map(\.userId)) }
+        publish()
+    }
+
+    private func requestAuthors(_ messages: [MessagingWire.Message]) {
+        let ids = Array(Set(messages.map(\.authorUserId) + messages.flatMap(\.mentions)))
+        Task { [library] in await library?.requestPeople(ids) }
+    }
+
+    /// Sent messages the server now holds are no longer pending.
+    private func settlePending() {
+        let held = Set(state.messages.map(\.id))
+        for pending in state.pending where held.contains(pending.id) { removeFiles(pending) }
+        state.pending.removeAll { held.contains($0.id) }
+    }
+
+    // MARK: Events
+
+    public func receive(_ envelope: JSONValue) {
+        let payload = envelope["payload"] ?? .null
+        func decode<T: Decodable>(_ value: JSONValue?, _: T.Type) -> T? {
+            guard let value, value != .null, let data = try? JSONEncoder().encode(value) else { return nil }
+            return try? JSONDecoder().decode(T.self, from: data)
+        }
+        switch envelope["type"]?.stringValue {
+        case "messaging.message.created", "messaging.message.updated":
+            guard let message = decode(payload["message"], MessagingWire.Message.self), message.channelId == channelId else { return }
+            // A message past a gap: what's between is read.
+            if let through, envelope["type"]?.stringValue == "messaging.message.created" {
+                if message.seq == through + 1 {
+                    self.through = message.seq
+                } else if message.seq > through + 1 {
+                    // Keep the gap's lower bound even when showing the live message.
+                    resync()
+                }
+            }
+            merged([message])
+        case "messaging.member.updated":
+            guard let userId = payload["userId"]?.stringValue else { return }
+            var members = state.members.filter { $0.userId != userId }
+            if let member = decode(payload["member"], MessagingWire.Member.self) { members.append(member) }
+            members.sort { $0.joinedAt != $1.joinedAt ? $0.joinedAt < $1.joinedAt : $0.userId < $1.userId }
+            guard members != state.members else { return }
+            state.members = members
+            Task { [library] in await library?.requestPeople([userId]) }
+            publish()
+        default:
+            break
+        }
+    }
+
+    // MARK: Writing
+
+    /// Shows the message at once and sends it.
+    @discardableResult
+    /// `id` is the message's, pending and once posted.
+    public func send(id: String = ClientID.make(), text: String, mentions: [String], files: [MessagingDraftFile] = [], now: Double = Date().timeIntervalSince1970 * 1000) -> String {
+        let pending = Pending(id: id, mutationId: ClientID.make(), text: text, mentions: mentions, files: files, createdAt: now)
+        state.pending.append(pending)
+        publish()
+        deliver()
+        return pending.id
+    }
+
+    public func retry(_ id: String) {
+        guard let index = state.pending.firstIndex(where: { $0.id == id }) else { return }
+        // The ones it held back go again after it, in order.
+        for i in index..<state.pending.count { state.pending[i].failed = false }
+        publish()
+        deliver()
+    }
+
+    public func discard(_ id: String) {
+        if let pending = state.pending.first(where: { $0.id == id }) { removeFiles(pending) }
+        state.pending.removeAll { $0.id == id }
+        publish()
+    }
+
+    private func removeFiles(_ pending: Pending) {
+        for file in pending.files ?? [] { state.uploads.removeValue(forKey: file.id); file.remove() }
+    }
+
+    private func progress(_ fraction: Double, fileId: String, messageId: String) {
+        guard state.pending.contains(where: { $0.id == messageId }) else { return }
+        let steps = (fraction * 100).rounded(.down) / 100
+        guard steps > state.uploads[fileId, default: -1] else { return }
+        state.uploads[fileId] = steps
+        publishState()
+    }
+
+    /// Sends what waits, oldest first, one at a time.
+    private func deliver() {
+        guard sending == nil, online, !restoring, let pending = state.pending.first, !pending.failed else { return }
+        sending = Task {
+            await self.deliverAll()
+            self.sending = nil
+            self.deliver()
+        }
+    }
+
+    private func deliverAll() async {
+        var attempt = 0
+        while online, !Task.isCancelled, let next = state.pending.first, !next.failed {
+            await cacheSave?.value
+            guard online, !Task.isCancelled, state.pending.first?.id == next.id else { return }
+            do {
+                var attachments: [MessagingWire.AttachmentRef] = []
+                for file in next.files ?? [] {
+                    let stored = try await routes.uploadMessagingFile(channelId, file: file) { [weak self] fraction in
+                        Task { await self?.progress(fraction, fileId: file.id, messageId: next.id) }
+                    }
+                    progress(1, fileId: file.id, messageId: next.id)
+                    attachments.append(.init(digest: stored.digest, name: file.name))
+                }
+                try Task.checkCancellation()
+                let message = try await routes.postMessage(channelId, id: next.id, text: next.text, mentions: next.mentions, attachments: attachments, mutationId: next.mutationId)
+                attempt = 0
+                removeFiles(next)
+                state.pending.removeAll { $0.id == next.id }
+                if let merged = MessagingRules.merge([message], into: state.messages) { state.messages = merged }
+                publish()
+            } catch let error as AgentClientError where error.status.map({ (400..<500).contains($0) && $0 != 408 && $0 != 429 }) == true || error == .revoked {
+                // Refused: it waits, failed, and so do the ones after it.
+                markFailed(from: next.id)
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                attempt += 1
+                if attempt > 5 { markFailed(from: next.id); return }
+                try? await Task.sleep(for: .seconds(min(30, 1 << min(attempt, 5))))
+                if Task.isCancelled { return }
+            }
+        }
+    }
+
+    /// `id` and every message after it wait for the person, in order.
+    private func markFailed(from id: String) {
+        guard let index = state.pending.firstIndex(where: { $0.id == id }) else { return }
+        for i in index..<state.pending.count { state.pending[i].failed = true }
+        publish()
+    }
+
+    public func edit(_ messageId: String, text: String, mentions: [String]) async throws {
+        guard let held = state.messages.first(where: { $0.id == messageId }) else { return }
+        let message = try await routes.editMessage(channelId, messageId: messageId, text: text, mentions: mentions, version: held.version, mutationId: ClientID.make())
+        merged([message])
+    }
+
+    public func delete(_ messageId: String) async throws {
+        guard let held = state.messages.first(where: { $0.id == messageId }) else { return }
+        let message = try await routes.deleteMessage(channelId, messageId: messageId, version: held.version)
+        merged([message])
+    }
+}

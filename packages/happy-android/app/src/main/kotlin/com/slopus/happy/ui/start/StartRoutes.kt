@@ -36,7 +36,8 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
     ReportDrawn()
 
     val cloud = LocalCloudConnect.current
-    // A Happy Cloud server keeping this phone waiting: Sign up is its waitlist, already joined.
+    // A Happy Cloud server keeping this phone waiting tags Happy Cloud "Waitlist", but Sign up is still the sign-in:
+    // the account may be let in to another server, and the waitlist opens only from its own server.
     val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val waiting = agents.firstOrNull { it.waitlisted }
     StartScreen(
@@ -50,7 +51,6 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
                 ),
             )
             when {
-                way == StartWay.Cloud && waiting != null -> nav.navigate(com.slopus.happy.ui.connection.CloudWaitlistRoute(waiting.id))
                 way == StartWay.Cloud && cloud != null -> cloud()
                 else -> nav.navigate(InstallDesktopRoute)
             }

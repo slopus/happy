@@ -237,18 +237,11 @@ final class StartViewController: UIViewController {
     }
 
     /// The chosen way's next step: Happy Cloud's sign-in, or getting Happy
-    /// for the computer, then its code.
+    /// for the computer, then its code. Never a waitlisted server's page,
+    /// even with one on this phone: the sign-in leads to every server the
+    /// account may join, and the waitlist opens only from its own server.
     private func next() {
         Analytics.shared.onboardingWayChosen(cloud: way == .cloud)
-        // A server of this phone's on the waitlist: its joined screen, whose
-        // Back comes back here; let in, it opens.
-        if way == .cloud, let id = context.account.agentConnections.waitlisted.first?.id,
-           let waitlist = CloudScreens.waitlist(for: id, context: context, answered: { [context] _, access in
-               guard access == .active else { return }
-               Task { try? await context.account.switchAccount(to: id) }
-           }) {
-            return navigationController?.pushViewController(waitlist, animated: true) ?? ()
-        }
         let next: UIViewController = way == .cloud ? CloudScreens.first(context: context) : InstallDesktopViewController(context: context)
         navigationController?.pushViewController(next, animated: true)
     }

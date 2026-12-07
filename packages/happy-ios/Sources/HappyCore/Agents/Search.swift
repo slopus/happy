@@ -126,7 +126,7 @@ public enum Search {
     /// while the phone shows them (`SurfaceKinds`): one that only points at
     /// an artifact, a bot or a task is found under that thing's name, and a
     /// kind this build doesn't know isn't found.
-    static var surfaceKinds: Set<String> { Set(["chat", "vault"].filter(SurfaceKinds.shown)) }
+    static var surfaceKinds: Set<String> { Set(["vault"].filter(SurfaceKinds.shown)) }
 
     /// What the phone finds for `query` in what it holds, as desktop's
     /// palette finds its own (`localFound`): the sidebar's bots, tasks and

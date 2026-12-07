@@ -84,5 +84,7 @@ public enum NotificationTap: Equatable, Sendable {
     case session(String)
     /// An agent's chat, on the server and member its push names.
     case agent(CloudPushNotification)
+    /// A Happy Messaging channel or DM (`happy.cloud.messaging.v1`).
+    case channel(NotificationRouting.MessagingTarget)
     case nothing
 }

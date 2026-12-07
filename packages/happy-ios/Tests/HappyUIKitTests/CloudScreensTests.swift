@@ -937,6 +937,57 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(listed, 1, "the list was read twice")
     }
 
+    /// Signed in with one server, on Happy Cloud's waitlist: still the list,
+    /// never the waitlist in its place, so a server the account was let in
+    /// to can still be joined. Its own row says it waits.
+    func testSignedInWithOnlyAWaitlistedServerShowsTheList() async throws {
+        let origin = HappyCloud.server(named: "hello")
+        let http = CloudHTTP()
+        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"hello","url":"\#(origin)/","role":"owner"}]}"#)
+        await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(token(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
+        await http.answer("GET /v0/server/access", 200, #"{"access":"waitlisted"}"#)
+        let welcome = CloudWelcomeViewController(context: context())
+        let navigation = UINavigationController(rootViewController: UIViewController())
+        navigation.pushViewController(welcome, animated: false)
+        show(navigation)
+        await CloudScreens.signedIn(CloudAccount.preview(token: "account", http: http), method: nil, context: context(), from: welcome)
+        defer { CloudScreens.account = nil }
+        await settle { navigation.topViewController is CloudServersViewController && navigation.transitionCoordinator == nil }
+        let screen = try XCTUnwrap(navigation.topViewController as? CloudServersViewController, "\(navigation.viewControllers)")
+        XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudWaitlistViewController }, "the waitlist took the list's place")
+        await settle { Self.find("cloud-server-hello", in: screen.view) != nil }
+        XCTAssertNotNil(Self.find("cloud-server-hello", in: screen.view))
+    }
+
+    /// A waitlisted server's row in Your servers opens its reservation,
+    /// joined (the ticket, "@name is secured"), over the list: never the
+    /// generic waitlist screen. Back returns to the list, still signed in.
+    func testAWaitlistedRowOpensItsReservation() async throws {
+        let origin = HappyCloud.server(named: "hello")
+        let http = CloudHTTP()
+        await http.answer("POST /v1/servers/hello/token", 200, #"{"access_token":"\#(token(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
+        await http.answer("GET /v0/server/access", 200, #"{"access":"waitlisted"}"#)
+        let account = CloudAccount.preview(token: "account", http: http)
+        CloudScreens.account = account
+        defer { CloudScreens.account = nil }
+        let target = CloudServer(id: "hello", name: "hello", url: origin + "/", role: .owner)
+        let screen = CloudServersViewController(context: context(), account: account, load: { [target] })
+        screen.makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in CloudDaemon() }) }
+        let navigation = UINavigationController(rootViewController: screen)
+        show(navigation)
+        await settle { Self.find("cloud-server-hello", in: screen.view) != nil }
+        let row = try XCTUnwrap(Self.find("cloud-server-hello", in: screen.view) as? CloudServerRow)
+        row.tapped()
+        await settle { navigation.topViewController is CloudWaitlistViewController && navigation.transitionCoordinator == nil }
+        let reservation = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController, "\(navigation.viewControllers)")
+        XCTAssertEqual(reservation.reserved?.name, "hello")
+        XCTAssertEqual(reservation.titleLabel.string, Strings.CloudWaitlist.joinedTitle)
+        XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudServerAccessViewController }, "the generic waitlist screen showed")
+        navigation.popViewController(animated: false)
+        XCTAssertTrue(navigation.topViewController === screen, "Back doesn't return to the list")
+        XCTAssertTrue(CloudScreens.account === account, "Back from the reservation signed out")
+    }
+
     /// Your servers opened again, or back from the browser, with none any
     /// more: the waitlist takes its place.
     func testAListThatLoadsEmptyGivesWayToTheWaitlist() async throws {
