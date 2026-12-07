@@ -162,6 +162,9 @@ final class HomeReorderArchiveUITests: XCTestCase {
         shot("3-archived")
 
         // Swiped across there: Restore, and it is among the tasks again.
+        // The projects sit between the tasks and Archived, so the archived
+        // task may be under the bottom bar: up the screen first.
+        if onboarding.frame.maxY > app.frame.height - 160 { scrollToTasks(list) }
         across(onboarding)
         XCTAssertTrue(wait { !archived.exists }, "Restore left the Archived section")
         XCTAssertTrue(wait { onboarding.exists && onboarding.frame.minY > landing.frame.minY }, "the task didn't come back among the tasks")
