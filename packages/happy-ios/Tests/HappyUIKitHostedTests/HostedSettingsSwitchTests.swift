@@ -421,9 +421,9 @@ final class HostedSettingsSwitchTests: XCTestCase {
         var whole: Bool { switcher && picture && settings && search && content }
     }
 
-    /// Settings in home's bar, or, on an iPhone's agent home, its drawer's.
+    /// Settings in home's bar, or, on an iPhone, its drawer's.
     private static func hasSettings(_ home: UIViewController) -> Bool {
-        if home is AgentHomeViewController, UIDevice.current.userInterfaceIdiom == .phone { return true }
+        if UIDevice.current.userInterfaceIdiom == .phone { return home.navigationItem.leftBarButtonItem?.accessibilityIdentifier == "drawer-menu" }
         return home.navigationItem.rightBarButtonItems?.contains { $0.accessibilityIdentifier == "settings" } ?? false
     }
 

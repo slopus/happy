@@ -80,6 +80,20 @@ private final class DrawerCloud: AgentTransport, @unchecked Sendable {
 /// Agents group; Home comes back as it was. Pictures go to
 /// `.context/evidence/todos`.
 @MainActor
+/// A Happy CLI account's relay, out of reach: its home shows what it has.
+private struct NoNetwork: HTTPTransport {
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        throw URLError(.notConnectedToInternet)
+    }
+}
+
+private struct ForeverConnecting: WebSocketConnector {
+    func connect(to url: URL) async throws -> WebSocketConnection {
+        try await Task.sleep(for: .seconds(3_600))
+        throw URLError(.timedOut)
+    }
+}
+
 final class HostedPhoneDrawerTests: HostedTodoCase {
     private struct Rig {
         let context: AppContext
@@ -429,6 +443,66 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         rig.shell.setStack([UIViewController()], animated: false)
         XCTAssertNil(PhoneDrawer.of(rig.navigation))
         XCTAssertNil(rig.shell.agentHome)
+    }
+
+    /// A Happy CLI account's home on an iPhone has the drawer too: ☰ at the
+    /// left and no gear, no places, Settings at the foot as the root with
+    /// ☰, and Home back to the same home, which the shell still finds
+    /// behind Settings (a notification's chat opens over it).
+    func testALegacyHomeHasTheDrawerWithSettingsAndNoPlaces() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "an iPad keeps its sidebar")
+        NetworkPath.shared.force(true)
+        let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
+            credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
+            rnServerImport: { .confirmed(ServerConfig.defaultServerURL) },
+            transport: NoNetwork(), connector: ForeverConnecting())
+        try await account.signIn(Credentials(token: "t", secret: Data(repeating: 7, count: 32)))
+        let session = try XCTUnwrap(account.session)
+        let store = session.store
+        try await Task.detached { try SeededAccount.seed(store) }.value
+        let context = AppContext(account: account, variant: .preview, version: "test")
+        let home = LegacyHomeViewController(context: context, session: session)
+        let navigation = UINavigationController(rootViewController: home)
+        AppCoordinator.applyAppearance(to: navigation.navigationBar)
+        let shell = ShellViewController(context: context, phone: navigation, splits: false)
+        let scene = try await hostedActiveScene()
+        let previous = scene.keyWindow
+        let window = hostedKeyWindow(in: scene, root: shell)
+        addTeardownBlock { @MainActor in
+            window.isHidden = true
+            previous?.makeKey()
+            await account.signOut()
+        }
+        shell.view.layoutIfNeeded()
+        try await wait("the drawer") { PhoneDrawer.of(navigation) != nil }
+        try await settled(navigation)
+        let drawer = try XCTUnwrap(PhoneDrawer.of(navigation))
+        XCTAssertTrue(drawer.home === home)
+        XCTAssertEqual(home.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "drawer-menu")
+        XCTAssertTrue(home.navigationItem.titleView === home.navigationItem.accountSwitcher)
+        XCTAssertFalse((home.navigationItem.rightBarButtonItems ?? []).contains { $0.accessibilityIdentifier == "settings" })
+        XCTAssertTrue(shell.legacyHome === home)
+        XCTAssertTrue(drawer.canOpen)
+
+        drawer.open(animated: false)
+        XCTAssertTrue(drawer.isOut)
+        XCTAssertEqual(drawn(drawer.list), [Drawer.homeId], "a Happy CLI home has no places")
+        XCTAssertEqual(drawer.list.selectedRowId, Drawer.homeId)
+        drawer.select(try XCTUnwrap(drawer.foot.rows.first))
+        try await settled(navigation)
+        let settings = try XCTUnwrap(navigation.topViewController as? SettingsViewController)
+        XCTAssertEqual(navigation.viewControllers.count, 1)
+        XCTAssertEqual(settings.navigationItem.leftBarButtonItem?.accessibilityIdentifier, "drawer-menu")
+        XCTAssertTrue(shell.legacyHome === home, "the home behind Settings")
+        XCTAssertTrue(drawer.canOpen)
+
+        drawer.open(animated: false)
+        drawer.select(try XCTUnwrap(drawer.list.rows.first { $0.id == Drawer.homeId }))
+        try await settled(navigation)
+        XCTAssertEqual(navigation.viewControllers.count, 1)
+        XCTAssertTrue(navigation.viewControllers.first === home)
+        XCTAssertEqual(drawer.shownId, Drawer.homeId)
+        capture(window, "drawer-legacy-home")
     }
 }
 #endif
