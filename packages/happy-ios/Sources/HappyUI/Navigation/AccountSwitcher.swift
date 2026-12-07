@@ -337,7 +337,7 @@ final class AccountSwitcher: NSObject {
 /// chevron. The name and the status are each in a lane of their own, as
 /// wide as the button, so one can slide and fade over the other while
 /// their frames stay the layout's. Its glass is the bar's, round it.
-final class AccountSwitcherButton: GlassMenuButton {
+final class AccountSwitcherButton: UIButton {
     private let pictureView = UIImageView()
     private let titleLane = UIView()
     private let titleText = StyledLabel(style: TextStyles.headerTitle, color: Palette.headerTint, lines: 1)
@@ -376,7 +376,27 @@ final class AccountSwitcherButton: GlassMenuButton {
         }
     }
     private var glass: GlassCapsuleView?
-    override var onOwnGlass: Bool { ownsGlass }
+
+    /// The menu grows out of the face and goes back into it, as a preview
+    /// UIKit draws of the button. Its own is the button's bounds with
+    /// barely round corners, and the capsule stands 4 out of them: the
+    /// capsule's ends came out as faint square corners until the menu had
+    /// closed. With its own glass the preview is the capsule.
+    private func capsulePreview() -> UITargetedPreview? {
+        guard let glass, window != nil else { return nil }
+        let parameters = UIPreviewParameters()
+        parameters.backgroundColor = .clear
+        parameters.visiblePath = UIBezierPath(roundedRect: glass.frame, cornerRadius: glass.frame.height / 2)
+        return UITargetedPreview(view: self, parameters: parameters)
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
+        capsulePreview() ?? super.contextMenuInteraction(interaction, previewForHighlightingMenuWithConfiguration: configuration)
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, previewForDismissingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
+        capsulePreview() ?? super.contextMenuInteraction(interaction, previewForDismissingMenuWithConfiguration: configuration)
+    }
 
     var maximumWidth: CGFloat = .greatestFiniteMagnitude {
         didSet {

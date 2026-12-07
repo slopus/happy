@@ -113,20 +113,20 @@ and fixtures remain. Preserve credential and push compatibility on upgrades.
     keys and analytics keep `legacy`.
 11. **No data migrations (not live)**; the only exception is importing the
     RN app's credentials.
-12. **Native menus on our glass close in place.** On iOS 26 a menu
-    (`UIButton.menu`, a context menu) morphs out of its source and back
-    into it, and only the system's own glass takes that morph: a bar item
-    on the bar's shared glass, or `UIButton.Configuration.glass()`. A menu
-    whose source sits on glass of our own (`GlassCapsuleView`, any
-    `UIGlassEffect` view we add: a title capsule, a floating header button,
-    a toolbar strip) warps on the way back into a blank blob over the
-    button and can leave its glass broken. Such a button is a
-    `GlassMenuButton` (its menu closes in place, no dismissing preview);
-    a context menu over our glass returns nil from
-    `previewForDismissingMenuWithConfiguration` the same way. Prefer the
-    bar's or the system's glass when the design allows, and record any new
-    custom-glass control with a menu opening and closing (light and dark)
-    before calling it done.
+12. **Native menus keep their morph; over our own glass, its preview is
+    our glass's shape.** On iOS 26 a menu (`UIButton.menu`, a context
+    menu) grows out of a preview of its source and goes back into it. The
+    default preview is the button's bounds, nearly square. When the
+    button sits on glass we draw (`GlassCapsuleView`, wider than the
+    button), the glass's round ends show as faint square corners until
+    the morph ends. Return a `UITargetedPreview` whose `visiblePath` is
+    the glass's shape, with a clear background, for both highlighting
+    and dismissing (`AccountSwitcherButton.capsulePreview`). Never return
+    nil for the dismissing preview to dodge the morph: UIKit then fades
+    the source out and only restores it when its close ends, so the
+    button goes missing for up to a second (`359395d`, reverted). Check
+    with `xcrun simctl io recordVideo` and real taps, light and dark;
+    in-app frame capture (`drawHierarchy`) does not draw glass truly.
 
 ## Full-screen steps
 

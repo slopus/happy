@@ -73,8 +73,7 @@ final class DocumentToolbar: UIView {
         addSubview(strip)
         strip.contentView.addSubview(scroll)
         for tool in DocumentTool.allCases {
-            // On the strip's glass, so the style menu closes in place.
-            let button: UIButton = tool == .style ? GlassMenuButton(type: .system) : UIButton(type: .system)
+            let button = UIButton(type: .system)
             var configuration = UIButton.Configuration.plain()
             configuration.image = UIImage(systemName: tool.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))
             configuration.baseForegroundColor = UIColor(Palette.documentTool)
