@@ -119,6 +119,8 @@
     <string name="cloud_account_waitlist_secured">確保済み</string>
     <string name="cloud_account_waitlist_message">順番を待ちたくない？気軽にメッセージしてください :D</string>
     <string name="cloud_account_waitlist_email">メールする</string>
+    <string name="cloud_account_waitlist_email_subject">早めに使わせてください: %1$s</string>
+    <string name="cloud_account_waitlist_email_body">Kirill さん、%1$s を予約しました。ぜひ早めに使い始めたいです。Happy Cloud を使いたい用途は：</string>
     <string name="cloud_account_waitlist_row">ウェイトリスト</string>
     <string name="cloud_account_waitlist_handle_checking">%1$s を確認中…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s は利用できます</string>

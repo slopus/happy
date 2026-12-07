@@ -119,6 +119,8 @@
     <string name="cloud_account_waitlist_secured">已保留</string>
     <string name="cloud_account_waitlist_message">不想排隊等？直接傳訊息給我吧 :D</string>
     <string name="cloud_account_waitlist_email">寄信給我</string>
+    <string name="cloud_account_waitlist_email_subject">讓我進來：%1$s</string>
+    <string name="cloud_account_waitlist_email_body">Kirill 你好，我已保留 %1$s，很想提前用上。我想用 Happy Cloud 來：</string>
     <string name="cloud_account_waitlist_row">候補名單</string>
     <string name="cloud_account_waitlist_handle_checking">正在檢查 %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s 可用</string>

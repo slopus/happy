@@ -1625,7 +1625,8 @@ change its wire behaviour on Android alone.
   room kept empty while asking (`CloudFrame` `after`), "Don’t want to wait
   your turn? Just message me :D" 28 under the status's room and 10 under it
   one centred glass row: Email me (a `mailto:` `ACTION_SENDTO` to
-  `CloudWaitlistSpec.EMAIL`), X and Discord, 44 tall, kept 24 over the
+  `CloudWaitlistSpec.EMAIL`, its subject "Let me in: @name" and opening
+  line prefilled in the URI, `cloudWaitlistMailto`), X and Discord, 44 tall, kept 24 over the
   button on a short screen. In the button's very place, Set up Happy on my
   machine (`InstallDesktopRoute`, the start screen's Pair my computer, over
   the page; its back returns here, still signed in). It is asked again

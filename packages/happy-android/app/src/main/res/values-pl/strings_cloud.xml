@@ -119,6 +119,8 @@
     <string name="cloud_account_waitlist_secured">Zarezerwowano</string>
     <string name="cloud_account_waitlist_message">Nie chcesz czekać na swoją kolej? Po prostu napisz do mnie :D</string>
     <string name="cloud_account_waitlist_email">Napisz e-mail</string>
+    <string name="cloud_account_waitlist_email_subject">Wpuść mnie: %1$s</string>
+    <string name="cloud_account_waitlist_email_body">Cześć Kirill, zarezerwowałem %1$s i chętnie dołączę wcześniej. Do czego użyłbym Happy Cloud:\u0020</string>
     <string name="cloud_account_waitlist_row">Lista oczekujących</string>
     <string name="cloud_account_waitlist_handle_checking">Sprawdzam %1$s…</string>
     <string name="cloud_account_waitlist_handle_available">%1$s jest dostępna</string>

@@ -157,7 +157,8 @@ object CloudWaitlistSpec {
  * note, the field read-only, its handle and `@` faded, "Secured" and a green check at its end,
  * nothing said under it; then, in room that was empty, "Don’t want to wait your turn? Just
  * message me :D" 28 under the status's room, and 10 under that one centred row: Email me
- * ([onEmail], a mail to [CloudWaitlistSpec.EMAIL]) and X and Discord ([onOpen]), glass, 44
+ * ([onEmail], a mail to [CloudWaitlistSpec.EMAIL] asking in, its subject and opening line written for them
+ * ([cloudWaitlistMailto])) and X and Discord ([onOpen]), glass, 44
  * tall, kept 24 over the button on a short screen (`CloudFrame`'s `after`). The button, in the
  * same place, is Set up Happy on my machine ([onPair], the start screen's Pair my computer
  * screen); with a connection already on the phone there is none, and the row stays where it is.
@@ -188,7 +189,7 @@ internal fun CloudWaitlistScreen(
     @Suppress("UNUSED_PARAMETER") closes: Boolean = false,
     /** [handle] is still being typed: nothing is said of it until the person pauses. */
     typing: Boolean = false,
-    /** Joined, Email me: a mail to this address. Null sends it from here ([emailTo]). */
+    /** Joined, Email me: the `mailto:` URI to open ([cloudWaitlistMailto]). Null opens it from here ([emailTo]). */
     onEmail: ((String) -> Unit)? = null,
 ) {
     // Kept on one line: no break at its @ or dots.
@@ -202,7 +203,12 @@ internal fun CloudWaitlistScreen(
     val joined = waitlist == CloudWaitlist.Joined
     val at = "@$handle"
     val context = LocalContext.current
-    val email = onEmail ?: { address: String -> emailTo(context, address) }
+    val email = onEmail ?: { mailto: String -> emailTo(context, mailto) }
+    val mailto = cloudWaitlistMailto(
+        CloudWaitlistSpec.EMAIL,
+        stringResource(R.string.cloud_account_waitlist_email_subject, at),
+        stringResource(R.string.cloud_account_waitlist_email_body, at),
+    )
     val ready = !joined && !joining && availability == CloudName.Available && CloudNames.valid(handle)
     CloudFrame(
         title = stringResource(if (joined) R.string.cloud_account_waitlist_joined_title else R.string.cloud_account_waitlist_title),
@@ -229,7 +235,7 @@ internal fun CloudWaitlistScreen(
         },
         // Joined, the ways to reach him, in room kept empty while asking (with the keyboard down), so nothing moves.
         after = if (joined || !WindowInsets.isImeVisible) {
-            { if (joined) Reach(email, onOpen) else Unseen { Reach({}, {}) } }
+            { if (joined) Reach({ email(mailto) }, onOpen) else Unseen { Reach({}, {}) } }
         } else null,
         notice = if (failed) CloudNotice(message ?: stringResource(R.string.cloud_account_waitlist_join_failed, at), onCloseFailure) else null,
         columnMaxWidth = CloudProfileSpec.columnMaxWidth,
@@ -261,10 +267,14 @@ internal fun CloudWaitlistScreen(
     }
 }
 
-/** Opens the phone's mail app to write to [address]. */
-internal fun emailTo(context: Context, address: String) {
+/** A `mailto:` to [address] with its [subject] and [body] in the URI itself, which every ACTION_SENDTO app reads. */
+internal fun cloudWaitlistMailto(address: String, subject: String, body: String) =
+    "mailto:$address?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}"
+
+/** Opens the phone's mail app on [mailto] ([cloudWaitlistMailto]). */
+internal fun emailTo(context: Context, mailto: String) {
     try {
-        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$address")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse(mailto)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {
     }
 }
@@ -291,7 +301,7 @@ private fun Unseen(content: @Composable () -> Unit) {
  * ([onEmail]), then X and Discord ([onOpen]).
  */
 @Composable
-private fun Reach(onEmail: (String) -> Unit, onOpen: (String) -> Unit) {
+private fun Reach(onEmail: () -> Unit, onOpen: (String) -> Unit) {
     val dark = HappyTheme.colors.dark
     val ink = if (dark) StartSpec.darkText else StartSpec.lightText
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -309,7 +319,7 @@ private fun Reach(onEmail: (String) -> Unit, onOpen: (String) -> Unit) {
                     .heightIn(min = CloudWaitlistSpec.reach)
                     .widthIn(min = CloudWaitlistSpec.emailMinWidth)
                     .glass(RoundedCornerShape(percent = 50))
-                    .clickable(role = Role.Button) { onEmail(CloudWaitlistSpec.EMAIL) }
+                    .clickable(role = Role.Button, onClick = onEmail)
                     .testTag(CloudWaitlistTags.EMAIL)
                     .padding(horizontal = CloudWaitlistSpec.emailPadding),
                 horizontalArrangement = Arrangement.spacedBy(CloudWaitlistSpec.reachGap, Alignment.CenterHorizontally),

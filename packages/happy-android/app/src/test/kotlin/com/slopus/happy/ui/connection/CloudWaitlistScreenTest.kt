@@ -134,7 +134,10 @@ class CloudWaitlistScreenTest {
         rule.node(CloudTags.PRIMARY).assertIsEnabled().performClick()
         assertEquals(1, pairs.size)
         rule.node(CloudWaitlistTags.EMAIL).performClick()
-        assertEquals(listOf(CloudWaitlistSpec.EMAIL), emails)
+        // Asking in, written for them: the subject and the opening line, ending where theirs starts.
+        val subject = "Let%20me%20in%3A%20%40acme"
+        val body = "Hey%20Kirill%2C%20I%20reserved%20%40acme%20and%20would%20love%20to%20get%20in%20early.%20Here's%20what%20I'd%20use%20Happy%20Cloud%20for%3A%20"
+        assertEquals(listOf("mailto:${CloudWaitlistSpec.EMAIL}?subject=$subject&body=$body"), emails)
         rule.node(CloudWaitlistTags.X).performClick()
         rule.node(CloudWaitlistTags.DISCORD).performClick()
         assertEquals(listOf(CloudWaitlistSpec.X_URL, CloudWaitlistSpec.DISCORD_URL), opened)
