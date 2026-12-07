@@ -24,10 +24,13 @@ import com.slopus.happy.ui.assertActionsLabelled
 import com.slopus.happy.ui.chat.ChatScreenTags
 import com.slopus.happy.ui.chat.ComposerTags
 import com.slopus.happy.ui.components.HeaderTags
+import com.slopus.happy.ui.connection.AgentDrawerItems
+import com.slopus.happy.ui.connection.AgentDrawerTags
 import com.slopus.happy.ui.home.FlatRowTags
 import com.slopus.happy.ui.home.HomeTags
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.settings.SettingsTags
+import com.slopus.happy.ui.tablet.MainPanelTags
 import com.slopus.happy.ui.theme.ThemePreference
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
@@ -72,6 +75,14 @@ class SettingsJourneyTest {
 
     private fun back() = rule.node(HeaderTags.LEFT).performClick()
 
+    /** A phone's Settings is its drawer's, behind home's ☰. */
+    private fun openSettingsFromTheDrawer() {
+        rule.waitFor(MainPanelTags.DRAWER)
+        rule.node(MainPanelTags.DRAWER).performClick()
+        rule.waitFor(AgentDrawerTags.SETTINGS)
+        rule.node(AgentDrawerTags.SETTINGS).performClick()
+    }
+
     @Test
     fun themeLanguageAvatarsAndDevModeHoldEverywhere_thenLogoutWipes() {
         journey.machine()
@@ -89,7 +100,7 @@ class SettingsJourneyTest {
         assertEquals(false, dark)
 
         // Settings › Appearance: Dark (Adaptive → Light → Dark), black-and-white avatars.
-        rule.node(HomeTags.SETTINGS).performClick()
+        openSettingsFromTheDrawer()
         rule.waitFor(SettingsTags.VERSION)
         rule.assertActionsLabelled()
         clickable("Appearance").performScrollTo().performClick()
@@ -121,9 +132,14 @@ class SettingsJourneyTest {
         assertTrue(graph.localSettings.values.value.devModeEnabled)
 
         // Home and the chat, in Russian and dark; the session's row and settings unchanged.
-        back()
-        rule.waitFor(HomeTags.SETTINGS)
-        rule.onNode(androidx.compose.ui.test.hasContentDescription("Настройки"), useUnmergedTree = true).assertExists()
+        // Settings is the drawer's root: ☰ stands where its back would, and the drawer's Home goes home.
+        rule.node(HeaderTags.LEFT).assertDoesNotExist()
+        rule.node(MainPanelTags.DRAWER).performClick()
+        rule.waitFor(AgentDrawerTags.item(AgentDrawerItems.HOME))
+        rule.node(AgentDrawerTags.item(AgentDrawerItems.HOME)).performClick()
+        // A phone's home has no gear: Settings is the drawer's, behind ☰.
+        rule.waitFor(MainPanelTags.DRAWER)
+        rule.node(HomeTags.SETTINGS).assertDoesNotExist()
         assertEquals(true, dark)
         rule.node(FlatRowTags.ROW).performClick()
         rule.waitFor(ChatScreenTags.SCREEN)
@@ -135,7 +151,7 @@ class SettingsJourneyTest {
         rule.waitFor(FlatRowTags.ROW)
 
         // Logout, Settings' last row, confirmed.
-        rule.node(HomeTags.SETTINGS).performClick()
+        openSettingsFromTheDrawer()
         rule.node(com.slopus.happy.ui.settings.SettingsPageTags.REMOVE).performScrollTo().performClick()
         dialogButton("Выйти").performClick()
         // The language was the account's setting: the first screen is back in the device's, as after happy-app's reload.
