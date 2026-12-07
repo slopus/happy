@@ -160,6 +160,41 @@ object MessagingFixtures {
         hasOlder = false,
     )
 
+    val document = com.slopus.happy.messaging.MessagingFile("sha256:pdf", "Release notes.pdf", "application/pdf", 104_000, com.slopus.happy.messaging.MessagingFileKind.Document, pages = 8)
+
+    /**
+     * The reader's own messages of every kind after one of another's, in
+     * [base]'s conversation: what their end edge is judged on. [attached],
+     * the ones with pictures and files; else the ones of words alone, the
+     * last still being sent.
+     */
+    fun ownEdge(base: ChannelView, attached: Boolean): ChannelView {
+        val id = base.channel!!.id
+        val own = photo.copy(digest = "sha256:own", width = 640, height = 400)
+        val messages = if (attached) listOf(
+            line(id, 1, "u-grace", "Send them over.", 40),
+            line(id, 2, ME, "Ok", 30),
+            line(id, 3, ME, "", 29).copy(attachments = listOf(own)),
+            line(id, 4, ME, "", 28).copy(attachments = listOf(document)),
+            line(id, 5, ME, "The board, and the notes:", 27).copy(attachments = listOf(own.copy(digest = "sha256:own2"), document)),
+            line(id, 6, ME, "Done.", 26),
+        ) else listOf(
+            line(id, 1, "u-grace", "Notes by noon?", 40),
+            line(id, 2, ME, "Ok", 30),
+            line(id, 3, ME, "\uD83D\uDC4D", 29),
+            line(id, 4, ME, "I'll write the notes after stand-up.", 28),
+            line(id, 5, ME, "I'll write them up after stand-up and post the draft here for everyone to read.", 27),
+            line(id, 6, ME, LONG, 26),
+            message(7, ME, "Moved it to three.", 25, edited = true).copy(channelId = id),
+            line(id, 8, ME, "Still to do:\n\n- the notes\n- the changelog", 24),
+            line(id, 9, ME, "Draft: https://example.com/release/notes", 23),
+        )
+        return base.copy(
+            messages = messages, dividerSeq = null,
+            pending = if (attached) emptyList() else listOf(OutgoingMessage("o1", "mu1", "On it!", emptyList(), NOW)),
+        )
+    }
+
     /** A picture [width] by [height], painted so it reads as one. */
     fun picture(width: Int, height: Int): ByteArray {
         val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)

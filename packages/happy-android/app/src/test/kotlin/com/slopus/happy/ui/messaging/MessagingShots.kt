@@ -154,9 +154,29 @@ class MessagingShots {
     @Test fun bubblesPhotosLight() { show(content = screen(MessagingFixtures.photos, media = true)); settle(); save("bubbles-photos-light") }
     @Test fun bubblesPhotosDark() { show(dark = true, content = screen(MessagingFixtures.photos, media = true)); settle(); save("bubbles-photos-dark") }
 
+    private fun edge(base: com.slopus.happy.messaging.ChannelView, attached: Boolean, rtl: Boolean = false): @Composable () -> Unit {
+        val view = MessagingFixtures.ownEdge(base, attached)
+        return {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
+                content = screen(view, media = attached),
+            )
+        }
+    }
+
+    @Test fun ownEdgeChannel() { show(content = edge(MessagingFixtures.general, false)); save("own-edge-channel") }
+    @Test fun ownEdgeChannelDark() { show(dark = true, content = edge(MessagingFixtures.general, false)); save("own-edge-channel-dark") }
+    @Test fun ownEdgeChannelFiles() { show(content = edge(MessagingFixtures.general, true)); settle(); save("own-edge-channel-files") }
+    @Test fun ownEdgeGroup() { show(content = edge(MessagingFixtures.groupDm, false)); save("own-edge-group") }
+    @Test fun ownEdgeGroupFiles() { show(content = edge(MessagingFixtures.groupDm, true)); settle(); save("own-edge-group-files") }
+    @Test fun ownEdgeDirect() { show(content = edge(MessagingFixtures.direct, false)); save("own-edge-dm") }
+    @Test fun ownEdgeDirectFiles() { show(content = edge(MessagingFixtures.direct, true)); settle(); save("own-edge-dm-files") }
+    @Test fun ownEdgeRtl() { show(content = edge(MessagingFixtures.general, false, rtl = true)); save("own-edge-rtl") }
+    @Test fun ownEdgeRtlFiles() { show(content = edge(MessagingFixtures.general, true, rtl = true)); settle(); save("own-edge-rtl-files") }
+
     /** Lets what is read off the main thread (a tile's bytes, a decode) come in. */
     private fun settle() {
-        repeat(20) {
+        repeat(60) {
             rule.waitForIdle()
             Thread.sleep(50)
             org.robolectric.shadows.ShadowLooper.idleMainLooper()

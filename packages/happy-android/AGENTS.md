@@ -3647,9 +3647,21 @@ way.
   together. Telegram's groups without the tails.
   - *Sides*: where names and faces show (a channel, a group DM) another
     person's bubble starts 48 in, after the face's lane (12, the 28 face,
-    8), and the reader's own ends 48 in. In a DM with one person
-    (`Person.named` false) both are 20 and nobody has a name or a face.
-  - *Width*: at most 76% of the row and never past 480. `ProseKind.Peer`
+    8); in a DM with one person (`Person.named` false) theirs starts 20 in
+    and nobody has a name or a face. The reader's own ends 12 in
+    (`PeerSpec.far`) in every conversation: every own bubble, picture and
+    file ends on that one line, and no face lane is kept at that side
+    (`theReadersOwnEndOnOneLineInEveryConversationWhateverTheyHold`
+    measures each, right to left too).
+  - *Width*: at most 76% of the row and never past 480, and no wider than
+    the longest line and the padding: a wrapped paragraph is laid out
+    again at its longest line's width (`Prose.tightened`, which keeps the
+    first layout if a word would move) and a list is as wide as it draws,
+    so a bubble never fills its share with the words short of its end.
+    The time takes no room from the words: they break as they would
+    alone, and `BubbleFoot` puts it on their last line where that line,
+    12 (`PeerSpec.timeGap`) and the time fit the widest bubble, else
+    on a line of its own under them. `ProseKind.Peer`
     lays the words out for that; since a share of the column can't be
     turned back into the column to the pixel, the row itself reports the
     column to the typesetter (`ProseKind.reportsColumn`).

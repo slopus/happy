@@ -308,7 +308,10 @@ fun UserMessage(
                 val ink = if (peer != null && bubble.filled) Color.White.copy(alpha = PeerSpec.OWN_TIME) else colors.textSecondary
                 BubbleFoot(
                     slot,
-                    status = { DisableSelection { if (delivery != null) MessageStatus(time, delivery, ink, deliveryScale()) else PeerTime(time, ink) } },
+                    status = {
+                        val before = if (peer != null) PeerSpec.timeGap else DeliverySpec.gap
+                        DisableSelection { if (delivery != null) MessageStatus(time, delivery, ink, deliveryScale(), before = before) else PeerTime(time, ink, before = before) }
+                    },
                     modifier = if (selectable) Modifier else lands,
                     trimTop = trimTop,
                     trimBottom = trimBottom,
@@ -334,16 +337,13 @@ fun UserMessage(
                         peer == null -> Modifier.padding(horizontal = MessageSpec.userPaddingHorizontal).padding(top = MessageSpec.userPaddingTop)
                         // Each row has its gap above it and none under: no gap is counted twice.
                         else -> Modifier.padding(
+                            // The reader's own end on one line everywhere, [PeerSpec.far] in; another's start where their side is.
                             start = when {
-                                !peer.named -> PeerSpec.sideDirect
                                 peer.own -> PeerSpec.far
+                                !peer.named -> PeerSpec.sideDirect
                                 else -> PeerSpec.lane
                             },
-                            end = when {
-                                !peer.named -> PeerSpec.sideDirect
-                                peer.own -> PeerSpec.side
-                                else -> PeerSpec.far
-                            },
+                            end = PeerSpec.far,
                             top = if (peer.startsRun) PeerSpec.runGap else PeerSpec.lineGap,
                         )
                     },

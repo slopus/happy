@@ -205,7 +205,7 @@ fun BubbleFoot(
  * [DeliverySpec.overhang], into the bubble's padding.
  */
 @Composable
-fun MessageStatus(time: String, delivery: MessageDelivery, ink: Color, scale: Float, modifier: Modifier = Modifier) {
+fun MessageStatus(time: String, delivery: MessageDelivery, ink: Color, scale: Float, modifier: Modifier = Modifier, before: Dp = DeliverySpec.gap) {
     Layout(
         content = {
             Text(
@@ -221,7 +221,7 @@ fun MessageStatus(time: String, delivery: MessageDelivery, ink: Color, scale: Fl
         modifier = modifier.testTag(DeliveryTags.STATUS),
     ) { (text, mark), constraints ->
         val t = text.measure(Constraints())
-        val gap = DeliverySpec.gap.roundToPx()
+        val gap = before.roundToPx()
         val reachPx = DeliverySpec.reach(scale).roundToPx()
         val m = mark.measure(Constraints())
         layout(gap + t.width + reachPx, t.height) {
