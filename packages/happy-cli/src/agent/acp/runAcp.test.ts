@@ -37,6 +37,8 @@ const mocks = vi.hoisted(() => {
     // When set, sendPrompt stays open until its resolver (by prompt order) is called.
     holdPrompts: false,
     promptResolvers: [] as Array<() => void>,
+    // Prompt text -> how many more times the agent refuses it (a JSON-RPC error answer).
+    refusals: new Map<string, number>(),
     startSessionCalls: 0,
     cancelCalls: [] as string[],
     disposeCalls: 0,
@@ -151,6 +153,11 @@ vi.mock('./AcpBackend', () => ({
       if (mocks.backendState.sendPromptError) {
         throw mocks.backendState.sendPromptError;
       }
+      const refusalsLeft = mocks.backendState.refusals.get(prompt) ?? 0;
+      if (refusalsLeft > 0) {
+        mocks.backendState.refusals.set(prompt, refusalsLeft - 1);
+        throw Object.assign(new Error('the running prompt is waiting for a permission or question answer'), { code: -32603 });
+      }
       if (mocks.backendState.holdPrompts) {
         await new Promise<void>((resolve) => mocks.backendState.promptResolvers.push(resolve));
         return;
@@ -215,6 +222,7 @@ describe('runAcp', () => {
     mocks.backendState.sendPromptError = null;
     mocks.backendState.holdPrompts = false;
     mocks.backendState.promptResolvers = [];
+    mocks.backendState.refusals = new Map();
     mocks.backendState.startSessionCalls = 0;
     mocks.backendState.cancelCalls = [];
     mocks.backendState.disposeCalls = 0;
@@ -866,6 +874,93 @@ describe('runAcp', () => {
     mocks.backendState.promptResolvers[1]();
     await vi.waitFor(() => {
       expect(envelopeTypes()).toEqual(['turn-start', 'turn-end']);
+    });
+
+    await mocks.getKillHandler()!();
+    await runPromise;
+  });
+  it('steers: a prompt refused while the running one waits on a permission is retried, and the session stays up', async () => {
+    mocks.backendState.holdPrompts = true;
+    mocks.backendState.refusals.set('also push rust', 1);
+    const runPromise = runAcp({
+      credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+      agentName: 'agy',
+      command: 'agy',
+      args: ['acp'],
+      flavor: 'agy',
+      steerOnMessage: true,
+      steerRetryDelaysMs: [10],
+    });
+    await vi.waitFor(() => {
+      expect(mocks.getUserMessageHandler()).toBeTypeOf('function');
+    });
+    const envelopeTypes = () => mocks.mockSession.sendSessionProtocolMessage.mock.calls.map(([envelope]) => envelope.ev.t);
+
+    mocks.getUserMessageHandler()!({ role: 'user', content: { type: 'text', text: 'start the lanes' } });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.prompts).toHaveLength(1);
+    });
+    mocks.getUserMessageHandler()!({ role: 'user', content: { type: 'text', text: 'also push rust' } });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.prompts.map((p) => p.prompt)).toEqual(['start the lanes', 'also push rust', 'also push rust']);
+    });
+    expect(mocks.backendState.disposeCalls).toBe(0);
+    expect(envelopeTypes()).toEqual(['turn-start']);
+
+    // The retried prompt took the turn over: the first one resolving leaves it open.
+    mocks.backendState.promptResolvers[0]();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(envelopeTypes()).toEqual(['turn-start']);
+
+    mocks.backendState.promptResolvers[1]();
+    await vi.waitFor(() => {
+      expect(envelopeTypes()).toEqual(['turn-start', 'turn-end']);
+    });
+
+    await mocks.getKillHandler()!();
+    await runPromise;
+  });
+
+  it('steers: a prompt still refused after its retries goes when the turn ends', async () => {
+    mocks.backendState.holdPrompts = true;
+    mocks.backendState.refusals.set('also push rust', 1);
+    const runPromise = runAcp({
+      credentials: { token: 'token', encryption: { type: 'legacy', secret: new Uint8Array(32) } },
+      agentName: 'agy',
+      command: 'agy',
+      args: ['acp'],
+      flavor: 'agy',
+      steerOnMessage: true,
+      steerRetryDelaysMs: [],
+    });
+    await vi.waitFor(() => {
+      expect(mocks.getUserMessageHandler()).toBeTypeOf('function');
+    });
+    const envelopeTypes = () => mocks.mockSession.sendSessionProtocolMessage.mock.calls.map(([envelope]) => envelope.ev.t);
+
+    mocks.getUserMessageHandler()!({ role: 'user', content: { type: 'text', text: 'start the lanes' } });
+    await vi.waitFor(() => {
+      expect(mocks.backendState.prompts).toHaveLength(1);
+    });
+    mocks.getUserMessageHandler()!({ role: 'user', content: { type: 'text', text: 'also push rust' } });
+    await vi.waitFor(() => {
+      expect(mocks.mockSession.sendSessionEvent).toHaveBeenCalledWith(expect.objectContaining({
+        type: 'message',
+        message: expect.stringContaining('It will be sent when this turn ends'),
+      }));
+    });
+    expect(mocks.backendState.disposeCalls).toBe(0);
+
+    // The running prompt still carries the turn; when it ends, the message goes next.
+    mocks.backendState.promptResolvers[0]();
+    await vi.waitFor(() => {
+      expect(mocks.backendState.prompts.map((p) => p.prompt)).toEqual(['start the lanes', 'also push rust', 'also push rust']);
+    });
+    expect(envelopeTypes()).toEqual(['turn-start', 'turn-end', 'turn-start']);
+
+    mocks.backendState.promptResolvers[1]();
+    await vi.waitFor(() => {
+      expect(envelopeTypes()).toEqual(['turn-start', 'turn-end', 'turn-start', 'turn-end']);
     });
 
     await mocks.getKillHandler()!();

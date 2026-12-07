@@ -16,6 +16,7 @@ import { initialMachineMetadata } from '@/daemon/run';
 import { createSessionMetadata, type BackendFlavor } from '@/utils/createSessionMetadata';
 import { setupOfflineReconnection } from '@/utils/setupOfflineReconnection';
 import { notifyDaemonSessionStarted } from '@/daemon/controlClient';
+import { isPromptRefusal } from './promptRefusal';
 import { decodeBase64, encodeBase64 } from '@/api/encryption';
 import { registerKillSessionHandler } from '@/claude/registerKillSessionHandler';
 import { startHappyServer } from '@/claude/utils/startHappyServer';
@@ -530,6 +531,13 @@ export async function runAcp(opts: {
    * interruptOnMessage.
    */
   steerOnMessage?: boolean;
+  /**
+   * Waits between retries of a steering prompt the agent refused (agy refuses
+   * one while the running prompt waits on a permission answer, which in
+   * bypass mode clears within milliseconds). Once they run out the message
+   * waits for the turn to end.
+   */
+  steerRetryDelaysMs?: readonly number[];
 }): Promise<void> {
   const verbose = opts.verbose === true;
   const sessionTag = randomUUID();
@@ -624,9 +632,12 @@ export async function runAcp(opts: {
   let thoughtLevelSelector: AcpConfigSelector | null = null;
   /** True from sending a prompt until the agent answers it: the ACP turn. */
   let promptInFlight = false;
-  // Each prompt sent gets a number; only the latest one's resolution ends the
-  // turn (an earlier one resolves early when a steering prompt replaces it).
+  // Each prompt sent gets a number. The one carrying the turn (the latest
+  // sent, unless the agent refused it) ends the turn when it resolves; an
+  // earlier one resolves early when a steering prompt replaces it.
   let promptGeneration = 0;
+  let turnCarrier = 0;
+  const openPrompts = new Set<number>();
   let legacyModes: SessionModeState | null = null;
   let legacyModels: SessionModelState | null = null;
   let sawSlashCommands = false;
@@ -682,26 +693,87 @@ export async function runAcp(opts: {
   });
 
   // Send a prompt; when it resolves, end the turn unless a later prompt
-  // (steering) has been sent since.
-  const startPrompt = (sessionId: string, text: string) => {
+  // (steering) has taken it over. With onRefused, a prompt the agent refuses
+  // (isPromptRefusal) leaves the turn to the prompt still running and goes to
+  // onRefused instead of failing the turn.
+  const startPrompt = (sessionId: string, text: string, onRefused?: (refusal: Error) => void) => {
     const generation = ++promptGeneration;
-    backend.sendPrompt(sessionId, text).then(
+    turnCarrier = generation;
+    openPrompts.add(generation);
+    backend.sendPrompt(sessionId, text, { quietRefusal: onRefused !== undefined }).then(
       () => {
-        if (generation === promptGeneration) {
+        openPrompts.delete(generation);
+        if (generation === turnCarrier) {
           clearPendingTurn();
         } else {
-          logger.debug(`[${opts.agentName}] Prompt ${generation} resolved; prompt ${promptGeneration} carries the turn on`);
+          logger.debug(`[${opts.agentName}] Prompt ${generation} resolved; prompt ${turnCarrier} carries the turn on`);
         }
       },
       (error) => {
+        openPrompts.delete(generation);
         const failure = error instanceof Error ? error : new Error(String(error));
-        if (generation === promptGeneration) {
+        if (onRefused && isPromptRefusal(error)) {
+          if (generation === turnCarrier) {
+            // The latest prompt still open carries the turn; none left means
+            // the turn finished while this one was being refused.
+            const stillOpen = Math.max(0, ...openPrompts);
+            if (stillOpen > 0) {
+              turnCarrier = stillOpen;
+            } else {
+              clearPendingTurn();
+            }
+          }
+          onRefused(failure);
+          return;
+        }
+        if (generation === turnCarrier) {
           clearPendingTurn(failure);
         } else {
           logger.debug(`[${opts.agentName}] Superseded prompt ${generation} failed:`, failure);
         }
       },
     );
+  };
+
+  const queueUserMessage = (text: string) => {
+    messageQueue.push(text, {
+      permissionMode: currentPermissionMode,
+      model: currentModel,
+      effort: currentEffort,
+    });
+  };
+
+  // A mid-turn message as steering. agy refuses it while the running prompt
+  // waits on a permission or question answer: retry a few times, then let it
+  // wait for the turn to end.
+  const steerRetryDelaysMs = opts.steerRetryDelaysMs ?? [250, 1_000, 3_000];
+  const steer = (sessionId: string, text: string, attempt: number) => {
+    startPrompt(sessionId, text, (refusal) => {
+      if (shouldExit) {
+        return;
+      }
+      const delayMs = steerRetryDelaysMs[attempt];
+      if (delayMs === undefined) {
+        logger.debug(`[${opts.agentName}] Steering prompt refused ${attempt + 1} times (${refusal.message}); it goes when the turn ends`);
+        session.sendSessionEvent({
+          type: 'message',
+          message: `${opts.agentName} can't take your message mid-turn right now (${refusal.message}). It will be sent when this turn ends.`,
+        });
+        queueUserMessage(text);
+        return;
+      }
+      logger.debug(`[${opts.agentName}] Steering prompt refused (${refusal.message}); retrying in ${delayMs} ms`);
+      setTimeout(() => {
+        if (shouldExit) {
+          return;
+        }
+        if (promptInFlight && acpSessionId) {
+          steer(acpSessionId, text, attempt + 1);
+        } else {
+          queueUserMessage(text);
+        }
+      }, delayMs);
+    });
   };
 
   const setThinking = (next: boolean) => {
@@ -1049,15 +1121,11 @@ export async function runAcp(opts: {
     if (opts.steerOnMessage && promptInFlight && acpSessionId) {
       logger.debug(`[${opts.agentName}] Message arrived mid-turn; sending it now as steering`);
       logAcp('incoming', `Incoming steering prompt: ${formatUnknownForConsole(message.content.text, ACP_EVENT_PREVIEW_CHARS)}`);
-      startPrompt(acpSessionId, message.content.text);
+      steer(acpSessionId, message.content.text, 0);
       return;
     }
 
-    messageQueue.push(message.content.text, {
-      permissionMode: currentPermissionMode,
-      model: currentModel,
-      effort: currentEffort,
-    });
+    queueUserMessage(message.content.text);
 
     if (opts.interruptOnMessage && promptInFlight && acpSessionId) {
       logger.debug(`[${opts.agentName}] Message arrived mid-turn; cancelling the turn so it goes next`);

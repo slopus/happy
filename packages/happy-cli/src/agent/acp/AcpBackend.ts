@@ -32,6 +32,7 @@ import type {
   McpServerConfig,
 } from '../core';
 import { logger } from '@/ui/logger';
+import { isPromptRefusal } from './promptRefusal';
 import { delay } from '@/utils/time';
 import packageJson from '../../../package.json';
 
@@ -1054,7 +1055,13 @@ export class AcpBackend implements AgentBackend {
   private idleResolver: (() => void) | null = null;
   private waitingForResponse = false;
 
-  async sendPrompt(sessionId: SessionId, prompt: string): Promise<void> {
+  /**
+   * @param options.quietRefusal - A prompt the agent refuses (a JSON-RPC error
+   *   answer, see isPromptRefusal) is thrown without the 'error' status, which
+   *   listeners read as the agent having failed. For prompts sent while another
+   *   is running (steering): the running one goes on.
+   */
+  async sendPrompt(sessionId: SessionId, prompt: string, options: { quietRefusal?: boolean } = {}): Promise<void> {
     // Check if prompt contains change_title instruction (via optional callback)
     const promptHasChangeTitle = this.options.hasChangeTitleInstruction?.(prompt) ?? false;
 
@@ -1100,6 +1107,9 @@ export class AcpBackend implements AgentBackend {
     } catch (error) {
       logger.debug('[AcpBackend] Error sending prompt:', error);
       this.waitingForResponse = false;
+      if (options.quietRefusal && isPromptRefusal(error)) {
+        throw error;
+      }
       
       // Extract error details for better error handling
       let errorDetail: string;
