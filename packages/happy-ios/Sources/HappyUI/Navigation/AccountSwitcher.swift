@@ -337,7 +337,7 @@ final class AccountSwitcher: NSObject {
 /// chevron. The name and the status are each in a lane of their own, as
 /// wide as the button, so one can slide and fade over the other while
 /// their frames stay the layout's. Its glass is the bar's, round it.
-final class AccountSwitcherButton: UIButton {
+final class AccountSwitcherButton: GlassMenuButton {
     private let pictureView = UIImageView()
     private let titleLane = UIView()
     private let titleText = StyledLabel(style: TextStyles.headerTitle, color: Palette.headerTint, lines: 1)
@@ -376,6 +376,7 @@ final class AccountSwitcherButton: UIButton {
         }
     }
     private var glass: GlassCapsuleView?
+    override var onOwnGlass: Bool { ownsGlass }
 
     var maximumWidth: CGFloat = .greatestFiniteMagnitude {
         didSet {

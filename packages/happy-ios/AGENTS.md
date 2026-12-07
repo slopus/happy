@@ -113,6 +113,20 @@ and fixtures remain. Preserve credential and push compatibility on upgrades.
     keys and analytics keep `legacy`.
 11. **No data migrations (not live)**; the only exception is importing the
     RN app's credentials.
+12. **Native menus on our glass close in place.** On iOS 26 a menu
+    (`UIButton.menu`, a context menu) morphs out of its source and back
+    into it, and only the system's own glass takes that morph: a bar item
+    on the bar's shared glass, or `UIButton.Configuration.glass()`. A menu
+    whose source sits on glass of our own (`GlassCapsuleView`, any
+    `UIGlassEffect` view we add: a title capsule, a floating header button,
+    a toolbar strip) warps on the way back into a blank blob over the
+    button and can leave its glass broken. Such a button is a
+    `GlassMenuButton` (its menu closes in place, no dismissing preview);
+    a context menu over our glass returns nil from
+    `previewForDismissingMenuWithConfiguration` the same way. Prefer the
+    bar's or the system's glass when the design allows, and record any new
+    custom-glass control with a menu opening and closing (light and dark)
+    before calling it done.
 
 ## Full-screen steps
 
