@@ -240,7 +240,9 @@ final class HomeRendererUITests: XCTestCase {
         // it opens Settings at once. Settings' bar has no title; its root
         // is "settings".
         for _ in 0..<4 { list.swipeUp(velocity: .fast) }
-        app.buttons["Settings"].tap()
+        // Settings is the drawer's, behind ☰.
+        app.buttons["drawer-menu"].firstMatch.tap()
+        app.descendants(matching: .any)["row:space:Settings"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["settings"].waitForExistence(timeout: 5))
     }
 

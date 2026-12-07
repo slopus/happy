@@ -300,3 +300,36 @@ fun AgentDrawerHost(
         onSessions = { close(); panel.drawerOpener.open(MainPanelKey.SESSIONS) { nav.navigate(AgentSessionsRoute(id)) } },
     )
 }
+
+/**
+ * [AgentDrawer] for an open Happy account over [nav], as an agent
+ * connection's drawer is on a phone: the account's switcher, Home and
+ * Settings at the foot, the item for the stack's root lit. It has no
+ * places, so it lists none.
+ */
+@Composable
+fun HappyDrawerHost(
+    graph: AppGraph,
+    nav: NavHostController,
+    panel: MainPanel,
+    close: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    val stack by nav.backStackEntries.collectAsState()
+    val root = MainPanel.root(stack.filter { it.destination !is NavGraph })?.let(MainPanelKey::of)
+    val accounts = rememberAccountMenu(graph)
+    val connect = rememberConnectAction()
+    val switchAccount = rememberHomeAccountSwitch(graph)
+    AgentDrawer(
+        // Named as its kind until it has a name of its own, as home's bar names it.
+        name = accounts.active?.name ?: stringResource(R.string.account_kind_cli),
+        accounts = accounts,
+        items = AgentDrawerItems(emptyList()),
+        selected = if (root == MainPanelKey.SETTINGS) MainPanelKey.SETTINGS else AgentDrawerItems.HOME,
+        onSwitchAccount = { close(); switchAccount(it) },
+        onConnect = { close(); connect() },
+        onHome = { close(); panel.showHome() },
+        onPlace = {},
+        onSettings = { close(); panel.drawerOpener.open(MainPanelKey.SETTINGS, onSettings) },
+    )
+}

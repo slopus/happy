@@ -279,7 +279,13 @@ public final class ShellViewController: UIViewController {
     /// iPhone, the one behind the place its drawer made the root.
     var agentHome: AgentHomeViewController? {
         if let home = stack.first as? AgentHomeViewController { return home }
-        return isExpanded ? nil : PhoneDrawer.home(of: phone)
+        return isExpanded ? nil : PhoneDrawer.home(of: phone) as? AgentHomeViewController
+    }
+
+    /// A Happy CLI account's home the stack is over, as `agentHome`.
+    var legacyHome: LegacyHomeViewController? {
+        if let home = stack.first as? LegacyHomeViewController { return home }
+        return isExpanded ? nil : PhoneDrawer.home(of: phone) as? LegacyHomeViewController
     }
 
     /// The screen on top: the main panel's (its placeholder, with nothing
