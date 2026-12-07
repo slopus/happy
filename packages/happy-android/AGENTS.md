@@ -3648,8 +3648,18 @@ way.
   the divider (`channelRows`). The reader's own bubbles have neither name
   nor face, and are filled so the two sides tell apart (`OwnPeerBubble`:
   #006EE6 in both themes, as on desktop and iOS, words white, time and mark white at 90%, drawn
-  through `OnFillColors`); everyone else's stay gray. The agent chat's are
-  unchanged. A DM with one other person has no names, faces or face's room
+  through `OnFillColors`); everyone else's are neutral
+  (`peerBubblePalette`: the page's surface with a hairline in light, the
+  gray preset in dark). The agent chat's are unchanged.
+- **Wallpaper** (`ChannelWallpaper.kt`): one tile,
+  `drawable/messaging_wallpaper_light` or `_dark` by the app's theme,
+  repeated over the whole page under the bar, the messages and the dock, and
+  fixed while they scroll; the bar's glass draws it as its backdrop, and the
+  glass tints with `ChannelWallpaperSpec.ground`, which must be the tile's
+  own ground colour. The tile is the one every platform uses (320dp,
+  seamless line doodles, vectors made from the design's SVG): ground
+  `#EEF0F3` and ink `#DCE0E8` in light, `#181818` and `#272727` in dark;
+  change it on every platform together. The agent chat has no wallpaper. A DM with one other person has no names, faces or face's room
   (`Person.named`); a group DM is a channel's. Every bubble says its time in
   its foot as the agent chat's own do (`BubbleFoot`), "(edited)" before it;
   a deleted message is one line.

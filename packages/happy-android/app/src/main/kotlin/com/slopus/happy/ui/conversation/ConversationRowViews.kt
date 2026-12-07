@@ -89,7 +89,7 @@ import com.slopus.happy.ui.chat.deliveryScale
 import com.slopus.happy.ui.chat.peerTime
 import com.slopus.happy.ui.chat.rememberMessageTime
 import com.slopus.happy.ui.chat.UserMessage
-import com.slopus.happy.ui.chat.userMessageBubblePalette
+import com.slopus.happy.ui.chat.peerBubblePalette
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.onSeen
@@ -418,8 +418,8 @@ internal fun framed(live: LiveText): LiveText.Content {
 private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: ConversationRowActions, modifier: Modifier) {
     val failed = row.delivery is Delivery.Failed
     val person = row.person
-    // Between people the reader's own bubbles wear the page's tint and everyone else's the neutral gray.
-    val bubble = if (person != null && !person.own) userMessageBubblePalette("gray", HappyTheme.colors.dark) else own
+    // Between people the reader's own bubbles are filled and everyone else's neutral.
+    val bubble = if (person != null && !person.own) peerBubblePalette(HappyTheme.colors) else own
     // The mark says where it stands (iOS 3c24acf5c): the clock on its way, one check
     // taken by the agent's API, two once a run took it, a red mark if refused.
     val delivery = when (row.delivery) {

@@ -330,10 +330,28 @@ class MessagingLayoutTest {
             val b = inMessage(id, MessageTags.USER_BUBBLE).bounds
             return shot.getPixel(((b.left.value + 4) * density).toInt(), ((b.top.value + b.height.value / 2) * density).toInt())
         }
-        val gray = com.slopus.happy.ui.chat.userMessageBubblePalette("gray", false).background.toArgb()
+        val gray = com.slopus.happy.ui.chat.peerBubblePalette(com.slopus.happy.ui.theme.LightColors).background.toArgb()
         val blue = com.slopus.happy.ui.chat.OwnPeerBubble.background.toArgb()
-        assertEquals("another's bubble is gray", gray, ground("m1"))
+        assertEquals("another's bubble is neutral", gray, ground("m1"))
         assertEquals("the reader's own is filled", blue, ground("m3"))
+        // The wallpaper is the whole page, under the bar and the composer; its tile repeats, so the page isn't one colour.
+        assertEquals(rule.node(ConversationScreenTags.SCREEN).bounds, rule.node(ChannelTags.WALLPAPER).bounds)
+        val tones = HashSet<Int>()
+        for (dp in 100..196) for (x in 0 until shot.width) tones += shot.getPixel(x, (dp * density).toInt())
+        assertTrue("the tile's pattern shows between the bar and the first row", tones.size > 1)
+    }
+
+    @Test
+    fun theAgentChatHasNoWallpaper() {
+        val agent = com.slopus.happy.conversation.AgentInfo("a1", "w1", null, "general", "idle", null, null, 1_755_300_000_000, 1_755_400_000_000, 0, 2)
+        val rows = listOf(ConversationRow.Text("m:0", "Hello", com.slopus.happy.chat.markdown.parseMarkdown("Hello")))
+        rule.setHappyContent {
+            com.slopus.happy.ui.conversation.ConversationScreen(
+                com.slopus.happy.conversation.ConversationState(created = true, loaded = true, rows = rows, agent = agent),
+                com.slopus.happy.ui.conversation.ConversationScreenActions(),
+            )
+        }
+        rule.onAllNodesWithTag(ChannelTags.WALLPAPER, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test

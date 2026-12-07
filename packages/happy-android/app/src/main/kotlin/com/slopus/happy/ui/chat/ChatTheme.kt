@@ -113,6 +113,14 @@ data class BubblePalette(
  */
 val OwnPeerBubble = BubblePalette(c(0x006EE6), c(0x006EE6), c(0x64B5FF), filled = true)
 
+/**
+ * Everyone else's bubble between people, on the page's wallpaper: the
+ * page's own surface with a divider hairline in the light theme (the gray
+ * preset is the wallpaper's own tone there), the gray preset in the dark.
+ */
+fun peerBubblePalette(colors: com.slopus.happy.ui.theme.HappyColors): BubblePalette =
+    if (colors.dark) userMessageBubblePalette("gray", dark = true) else BubblePalette(colors.surface, colors.divider, c(0x8E8E93))
+
 fun userMessageBubblePalette(name: String?, dark: Boolean): BubblePalette {
     val light = mapOf(
         "blue" to BubblePalette(c(0xE8F2FF), c(0x9CC9FF), c(0x0A84FF)),

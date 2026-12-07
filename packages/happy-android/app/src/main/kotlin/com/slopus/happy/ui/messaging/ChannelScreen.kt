@@ -88,6 +88,7 @@ object ChannelTags {
     const val MENU_DELETE = "channel.menu.delete"
     const val MENU_UNREAD = "channel.menu.unread"
     const val START = "channel.start"
+    const val WALLPAPER = "channel.wallpaper"
 }
 
 /** The editing banner over the composer. The bar, the messages and the composer are the agent chat's. */
@@ -135,7 +136,9 @@ private enum class ChannelPhase { Missing, Failed, Loading, Rows }
  *   the transcript on glass, riding the keyboard, there while the messages
  *   load so nothing moves when they come; `@` offers the members.
  * - **Bubbles**: the reader's own filled blue with white words
- *   ([OwnPeerBubble]); everyone else's gray ([PeerSpec]).
+ *   ([OwnPeerBubble]); everyone else's neutral ([peerBubblePalette]).
+ * - **Wallpaper**: a tile repeated over the whole page under the bar, the
+ *   messages and the dock, fixed while they scroll ([ChannelWallpaperSpec]).
  * - Loading, a failed load and a missing channel are held under the bar's
  *   foot, as the agent chat's are; the last two have no composer.
  *
@@ -185,7 +188,10 @@ internal fun ChannelScreen(
     val draft = rememberChannelDraft(editing, people, draftText, onDraftChange)
     // The agent chat's page: the dock floats over the transcript, which scrolls on under its glass and the bar's.
     val keyboard = rememberKeyboardLift()
-    val glass = rememberGlassSource(colors.surface)
+    // Everything here is a bubble, so the page has a wallpaper under them ([ChannelWallpaperSpec]); the glass tints with its ground.
+    val ground = ChannelWallpaperSpec.ground(colors)
+    val wallpaper = rememberChannelWallpaper(colors.dark)
+    val glass = rememberGlassSource(ground)
     val blurs = rememberGlassBlur()
     glass.travel = keyboard.travel
     var dock by remember { mutableIntStateOf(0) }
@@ -207,10 +213,12 @@ internal fun ChannelScreen(
         CompositionLocalProvider(LocalMessageLift provides lift) {
             GlassBarLayout(
                 // Under the editor, TalkBack has the editor alone.
-                modifier = Modifier.testTag(ConversationScreenTags.SCREEN).fillMaxSize().background(colors.surface)
+                modifier = Modifier.testTag(ConversationScreenTags.SCREEN).fillMaxSize().background(ground)
                     .then(if (draft.caret != null) Modifier.clearAndSetSemantics {} else Modifier),
-                ground = colors.surface,
+                ground = ground,
                 source = glass,
+                // Under the bar the wallpaper goes on, as see-through as the bar's ground would be.
+                backdrop = { drawRect(wallpaper) },
                 // Only the transcript runs under the bar; the other states are held below the bar's foot.
                 feathered = phase == ChannelPhase.Rows,
                 bar = {
@@ -229,6 +237,7 @@ internal fun ChannelScreen(
                 },
             ) { top ->
                 Box(Modifier.fillMaxSize()) {
+                    ChannelWallpaper(wallpaper, Modifier.matchParentSize())
                     val barFoot = top - GlassSpec.feather
                     // The chat blurs behind a held message; the composer stays sharp ([liftClear]).
                     Crossfade(phase, Modifier.liftBackdrop(lift, blur), label = "transcript") { shown ->
@@ -261,7 +270,7 @@ internal fun ChannelScreen(
                                 .aboveKeyboard(keyboard)
                                 .fillMaxWidth()
                                 .height(dockHeight)
-                                .glassFade(glass, colors.surface, blurs)
+                                .glassFade(glass, ground, blurs)
                                 .testTag(ConversationScreenTags.FADE),
                         )
                         if (phase == ChannelPhase.Rows) Box(Modifier.matchParentSize().aboveKeyboard(keyboard)) { ConversationJump(listState, activity = null, dock = dockHeight) }

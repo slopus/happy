@@ -135,6 +135,8 @@ class MessagingShots {
 
     @Test fun directDm() { show { ChannelScreen(MessagingFixtures.direct, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }; save("dm-direct") }
 
+    @Test fun directDmDark() { show(dark = true) { ChannelScreen(MessagingFixtures.direct, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }; save("dm-direct-dark") }
+
     /** The agent chat, for the channel's page to be held against. */
     @Test fun agentChat() {
         val agent = com.slopus.happy.conversation.AgentInfo("a1", "w1", null, "general", "idle", null, null, 1_755_300_000_000, 1_755_400_000_000, 0, 2)
