@@ -310,7 +310,7 @@ class MessagingLayoutTest {
         val bubble = inMessage("m1", MessageTags.USER_BUBBLE).bounds
         val name = inMessage("m1", MessageTags.USER_AUTHOR).bounds
         assertTrue("the name is inside the bubble", name.top >= bubble.top && name.bottom <= bubble.bottom && name.left >= bubble.left && name.right <= bubble.right)
-        assertDp("the name's top is 5 under the bubble's", 5, name.top - bubble.top)
+        assertEquals("the name's box is 5 and its 2.5 drop under the bubble's top, its capitals where the words' would be", 7.5f, (name.top - bubble.top).value, 0.5f)
         assertDp("the name is 11 in, on the words' edge", 11, name.left - bubble.left)
         assertDp("the bubble starts after the face's lane: 12, 28 and 8", 48, bubble.left)
         assertDp("a named bubble: 5, the name's 18, 2, a line's 25 and 5", 55, inMessage("m7", MessageTags.USER_BUBBLE).bounds.height)
@@ -380,6 +380,27 @@ class MessagingLayoutTest {
         assertEquals((0x811C9DC5L % 7).toInt(), com.slopus.happy.ui.chat.PersonColors.index(""))
         assertEquals((0xE40C292CL % 7).toInt(), com.slopus.happy.ui.chat.PersonColors.index("a"))
         assertEquals((0xBF9CF968L % 7).toInt(), com.slopus.happy.ui.chat.PersonColors.index("foobar"))
+        // The vectors every platform checks.
+        val vectors = mapOf("a" to 5, "ab" to 2, "kirill" to 5, "user1" to 2, "user2" to 1, "u01a21f69ba9e7102" to 1, "zz9" to 1, "h\u00e9llo" to 4)
+        for ((id, index) in vectors) assertEquals("the colour of $id", index, com.slopus.happy.ui.chat.PersonColors.index(id))
+        // The colours themselves, in the palette's order, light and dark.
+        val ids = (0 until 7).map { index -> (1..200).map { "u-author-$it" }.first { com.slopus.happy.ui.chat.PersonColors.index(it) == index } }
+        fun hex(dark: Boolean) = ids.map { "%06X".format(com.slopus.happy.ui.chat.PersonColors.of(it, dark).toArgb() and 0xFFFFFF) }
+        assertEquals(listOf("B93A32", "9C530F", "7A4FC0", "26763A", "17748A", "2768B3", "B03C78"), hex(false))
+        assertEquals(listOf("FF8A80", "FFB067", "B79CFF", "7BD88F", "5FD4E3", "7DBBFF", "FF8FCB"), hex(true))
+        // A row's name is coloured by its author's user ID, as the server gave it: not by their name, and not by a constant.
+        val rows = channelRows(MessagingFixtures.general, MessagingFixtures.ME, { MessagingFixtures.people[it]?.name.orEmpty() }).rows.filterIsInstance<ConversationRow.User>()
+        assertEquals(MessagingFixtures.general.messages.map { it.authorUserId }.toSet(), rows.filter { it.delivery == Delivery.Sent }.map { it.person!!.id }.toSet())
+        // On the screen: each named bubble's name is drawn in its author's own colour.
+        showChannel()
+        val shot = rule.onRoot().captureToImage().asAndroidBitmap()
+        for ((id, author) in listOf("m1" to "u-grace", "m4" to "u-linus", "m7" to "u-margaret")) {
+            val box = inMessage(id, MessageTags.USER_AUTHOR).fetchSemanticsNode().boundsInRoot
+            val want = com.slopus.happy.ui.chat.PersonColors.of(author, dark = false).toArgb()
+            var found = false
+            for (y in box.top.toInt() until box.bottom.toInt()) for (x in box.left.toInt() until box.right.toInt()) if (shot.getPixel(x, y) == want) found = true
+            assertTrue("$author's name is in their colour, ${"%06X".format(want and 0xFFFFFF)}", found)
+        }
     }
 
     @Test
@@ -495,9 +516,9 @@ class MessagingLayoutTest {
                 val list = edges.first { it.first.startsWith("m8 ") }
                 assertTrue("a list is as wide as its longest item (${list.third - list.second})", list.third - list.second < 160f)
                 // The time takes no room from the words: they stay on their two lines, and the time,
-                // which the second has no room for, goes under them (5 + 25 + 25 + 14 + 5) instead of pushing a word down.
+                // which the second has no room for, goes under them, its baseline 16 under theirs, instead of pushing a word down.
                 val bubble = inMessage("m5", MessageTags.USER_BUBBLE).bounds
-                assertDp("the wrapped message keeps its two lines, the time under them", 74, bubble.height)
+                assertDp("the wrapped message keeps its two lines, the time under them", 76, bubble.height)
                 if (!mirrored) {
                     // The hug: from the words' ink to the bubble's edges, over the two lines.
                     val shot = rule.onRoot().captureToImage().asAndroidBitmap()

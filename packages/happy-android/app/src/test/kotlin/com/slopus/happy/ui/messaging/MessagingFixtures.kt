@@ -195,6 +195,29 @@ object MessagingFixtures {
         )
     }
 
+    /** One-bubble specimens the words' place in a bubble is judged on ([BubbleInkTest]), by what each is. */
+    val inkSpecimens = listOf(
+        "Ok" to "Ok",
+        "hello" to "hello",
+        "descenders" to "gypsy jumped",
+        "caps" to "HELLO",
+        "two lines" to "The release branch is cut and the tests are green on CI.",
+        "five lines" to "The upload test fails only when the runner is cold: the first chunk times out after thirty seconds, the retry lands on a second worker, and the two halves never meet. I can reproduce it locally.",
+        "emoji" to "\uD83D\uDC4D",
+        "edited" to "Moved it to three.",
+        "time on its own line" to "I'll write them up after stand-up and post the draft here for everyone to read.",
+    )
+
+    /** [inkSpecimens], each a run of its own in a DM with one person: the reader's [own], or the other's. */
+    fun ink(own: Boolean): ChannelView = direct.copy(
+        messages = inkSpecimens.mapIndexed { i, (what, text) ->
+            message(i + 1L, if (own) ME else "u-grace", text, 200L - i * 10, edited = what == "edited").copy(channelId = "d-grace")
+        },
+    )
+
+    /** A bubble that opens with its author's name. */
+    val inkNamed: ChannelView = general.copy(messages = listOf(message(1, "u-grace", "hello", 30)), pending = emptyList(), dividerSeq = null)
+
     /** A picture [width] by [height], painted so it reads as one. */
     fun picture(width: Int, height: Int): ByteArray {
         val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)

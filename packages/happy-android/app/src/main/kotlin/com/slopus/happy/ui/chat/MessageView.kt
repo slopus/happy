@@ -305,7 +305,7 @@ fun UserMessage(
                 val carded = cards != null && !selectable
                 val trimTop = if (peer != null && !named && (deleted || !carded && paragraph.isInstance(blocks.firstOrNull()))) MarkdownSpec.textMarginTop else 0.dp
                 val trimBottom = if (peer != null && (deleted || onTap == null && paragraph.isInstance(blocks.lastOrNull()))) MarkdownSpec.textMarginBottom else 0.dp
-                val ink = if (peer != null && bubble.filled) Color.White.copy(alpha = PeerSpec.OWN_TIME) else colors.textSecondary
+                val ink = if (bubble.filled) Color.White.copy(alpha = PeerSpec.OWN_TIME) else colors.textSecondary
                 BubbleFoot(
                     slot,
                     status = {
@@ -315,7 +315,8 @@ fun UserMessage(
                     modifier = if (selectable) Modifier else lands,
                     trimTop = trimTop,
                     trimBottom = trimBottom,
-                    drop = if (peer != null) -PeerSpec.timeLift else 1.dp,
+                    foot = if (peer != null) PeerSpec.footBaseline else null,
+                    end = if (peer != null && delivery != null) PeerSpec.markInset else 0.dp,
                 ) {
                     CompositionLocalProvider(LocalTrailingSlot provides slot) { words() }
                 }
@@ -435,7 +436,7 @@ fun UserMessage(
                             .border(1.dp, colors.divider, chipShape)
                             .padding(horizontal = MessageSpec.chipPaddingHorizontal, vertical = MessageSpec.chipPaddingVertical),
                     ) {
-                        Text("/${display.commandName}", style = MessageSpec.chipText, color = colors.input.text)
+                        Text("/${display.commandName}", style = MessageSpec.chipText, color = if (bubble.filled) Color.White else colors.input.text)
                     }
                 }
             }

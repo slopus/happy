@@ -73,6 +73,14 @@ object PeerTags {
  *   the bubble's widest ([BubbleFoot]), else on a line of its own under
  *   them. The reader's own is white at 75% with the
  *   delivery mark after it; an edited message says so before it.
+ * - **Ink.** The words stand evenly in the bubble by their ink, not their
+ *   boxes (`BubbleInkTest` measures the pixels): the first line's
+ *   capitals are 11.6 under the bubble's top and the last baseline 12 over
+ *   its foot, the words' ink starts 11 to 12.3 in (the first letter's own
+ *   side bearing) and the time's, or the mark's after it, ends 12 short of
+ *   the end. A time on the words' line stands on their baseline; on a line
+ *   of its own its baseline is 16 under theirs and 12 over the foot. A
+ *   name's capitals are as far under the top as the words' would be.
  * - **Pictures alone** are their own bubble ([PeerMediaBubble]).
  *
  * The reader's own bubbles have no name and no face. A DM with one other
@@ -98,8 +106,14 @@ object PeerSpec {
     val depth = 1.dp
     const val DEPTH_LIGHT = 0.08f
     const val DEPTH_DARK = 0.35f
-    /** The time's foot is 7 over the bubble's: 2 over the words' foot. */
-    val timeLift = 3.dp
+    /** A baseline, the words' last or the time's, over the bubble's padding: with it, 12 over the bubble's foot. */
+    val footBaseline = 7.dp
+    /** A time on a line of its own: its baseline this far under the words' last. */
+    val timeLine = 16.dp
+    /** After the reader's own mark, which draws past its box into the padding: its ink ends where a time's does. */
+    val markInset = 3.dp
+    /** A name's line stands this far down its box, its capitals as far under the bubble's top as the words' are. */
+    val nameDrop = 2.5.dp
     /** Between a bubble's last word and the time on its line. */
     val timeGap = 12.dp
     const val OWN_TIME = 0.75f
@@ -192,7 +206,7 @@ internal fun PeerName(name: String, color: Color, tight: Boolean) {
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
                 val under = if (tight) (MarkdownSpec.textMarginTop - PeerSpec.nameGap).roundToPx() else -PeerSpec.nameGap.roundToPx()
-                layout(placeable.width, (placeable.height - under).coerceAtLeast(0)) { placeable.place(0, 0) }
+                layout(placeable.width, (placeable.height - under).coerceAtLeast(0)) { placeable.place(0, PeerSpec.nameDrop.roundToPx()) }
             }
             .testTag(MessageTags.USER_AUTHOR),
     )

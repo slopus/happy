@@ -226,24 +226,45 @@ class MessagingShots {
     }
 
     /** The agent chat, for the channel's page to be held against. */
-    @Test fun agentChat() {
+    /** The reader's own messages in an agent chat: plain, a link, code and a mention, one taken and waiting its turn, one on its way. */
+    private val agentChatScreen: @Composable () -> Unit = {
         val agent = com.slopus.happy.conversation.AgentInfo("a1", "w1", null, "general", "idle", null, null, 1_755_300_000_000, 1_755_400_000_000, 0, 2)
-        fun mine(id: String, text: String) = com.slopus.happy.conversation.ConversationRow.User("$id:user", id, text, com.slopus.happy.chat.markdown.parseMarkdown(text), emptyList(), com.slopus.happy.conversation.Delivery.Sent, createdAt = MessagingFixtures.NOW)
+        fun mine(id: String, text: String, delivery: com.slopus.happy.conversation.Delivery = com.slopus.happy.conversation.Delivery.Sent) =
+            com.slopus.happy.conversation.ConversationRow.User("$id:user", id, text, com.slopus.happy.chat.markdown.parseMarkdown(text), emptyList(), delivery, createdAt = MessagingFixtures.NOW)
         fun answer(id: String, text: String) = com.slopus.happy.conversation.ConversationRow.Text(id, text, com.slopus.happy.chat.markdown.parseMarkdown(text))
         val rows = listOf(
             mine("u1", "Great, I'll write the notes."),
             answer("a1", "The release branch is cut and the tests are green on CI."),
-            mine("u2", "Can someone look at the flaky upload test?"),
-            mine("u3", "On it!"),
+            mine("u2", "See https://example.com/notes and run `./gradlew test`, **then** ping @Grace Hopper."),
+            mine("u3", "Can someone look at the flaky upload test?"),
+            mine("u4", "Queued behind the run.", com.slopus.happy.conversation.Delivery.Pending),
+            mine("u5", "On it!", com.slopus.happy.conversation.Delivery.Sending),
         ).asReversed()
-        show {
-            com.slopus.happy.ui.conversation.ConversationScreen(
-                com.slopus.happy.conversation.ConversationState(created = true, loaded = true, rows = rows, agent = agent),
-                com.slopus.happy.ui.conversation.ConversationScreenActions(),
-            )
-        }
-        save("agent-chat")
+        com.slopus.happy.ui.conversation.ConversationScreen(
+            com.slopus.happy.conversation.ConversationState(created = true, loaded = true, rows = rows, agent = agent),
+            com.slopus.happy.ui.conversation.ConversationScreenActions(),
+        )
     }
+
+    @Test fun agentChat() { show(content = agentChatScreen); save("agent-chat") }
+    @Test fun agentChatDark() { show(dark = true, content = agentChatScreen); save("agent-chat-dark") }
+
+    /** Seven people whose IDs take the seven name colours, in the palette's order. */
+    private val sevenAuthors: @Composable () -> Unit = {
+        val ids = (0 until 7).map { index -> (1..200).map { "u-author-$it" }.first { com.slopus.happy.ui.chat.PersonColors.index(it) == index } }
+        val names = listOf("Grace Hopper", "Linus Torvalds", "Margaret Hamilton", "Alan Turing", "Barbara Liskov", "Donald Knuth", "Katherine Johnson")
+        val people = MessagingFixtures.people + ids.mapIndexed { i, id -> id to com.slopus.happy.agent.TeamUser(id, names[i]) }
+        val base = MessagingFixtures.general
+        val view = base.copy(
+            messages = ids.mapIndexed { i, id -> base.messages.first().copy(id = "m${i + 1}", seq = i + 1L, authorUserId = id, text = "Colour ${i + 1} of 7", createdAt = MessagingFixtures.NOW - (60 - i * 7) * 60_000L) },
+            pending = emptyList(), dividerSeq = null,
+            members = people.keys.map { ChannelMember(it, ChannelRole.Member, MessagingFixtures.NOW) },
+        )
+        ChannelScreen(view, MessagingFixtures.ME, people, ChannelScreenActions())
+    }
+
+    @Test fun sevenAuthorsLight() { show(content = sevenAuthors); save("authors-light") }
+    @Test fun sevenAuthorsDark() { show(dark = true, content = sevenAuthors); save("authors-dark") }
 
     @Test fun groupDm() { show { ChannelScreen(MessagingFixtures.groupDm, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }; save("dm") }
 

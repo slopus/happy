@@ -3645,6 +3645,20 @@ way.
 - **Bubbles between people** (`ui/chat/PeerBubble.kt`, `PeerSpec`): the
   numbers are the desktop's and iOS's too, so change them on every platform
   together. Telegram's groups without the tails.
+  - *Ink*: the words stand evenly in the bubble by their ink in the
+    pixels, not by their boxes; `BubbleInkTest` measures it (L, R, T, B)
+    and fails outside the spec. The first line's capitals are 11.6 under
+    the top and the last baseline 12 over the foot; the ink starts 11 to
+    12.3 in and the time's or the mark's ends 12 short of the end. A time
+    on the words' line stands on their baseline (`TrailingLine.baseline`,
+    `BubbleFoot`'s `foot`); on its own line its baseline is 16 under theirs
+    (`PeerSpec.timeLine`). A name's line is dropped 2.5 (`nameDrop`) so its
+    capitals are where the words' would be.
+  - *Colours*: a name is `PersonColors.of(authorUserId)` (FNV-1a over the
+    ID's UTF-8, mod 7; vectors in `aPersonsNameColourIsTheSameOnEveryPlatform`).
+    The reader's own bubble is `OwnPeerBubble` (#006EE6, white on it) in
+    channels, DMs and agent chats alike; the agent chat keeps its own
+    geometry and ignores the bubble colour setting.
   - *Sides*: where names and faces show (a channel, a group DM) another
     person's bubble starts 48 in, after the face's lane (12, the 28 face,
     8); in a DM with one person (`Person.named` false) theirs starts 20 in

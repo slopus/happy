@@ -72,7 +72,6 @@ import com.slopus.happy.ui.chat.MessageCallbacks
 import com.slopus.happy.ui.chat.SessionStatusColors
 import com.slopus.happy.ui.chat.PrimaryAction
 import com.slopus.happy.ui.chat.resolvePrimaryAction
-import com.slopus.happy.ui.chat.userMessageBubblePalette
 import com.slopus.happy.ui.components.GlassBarLayout
 import com.slopus.happy.ui.components.GlassSpec
 import com.slopus.happy.ui.components.Ionicon
@@ -259,7 +258,8 @@ fun ConversationScreen(
         arrivals = state.draftArrivals
         text = state.draft
     }
-    val bubble = userMessageBubblePalette(bubbleColor, colors.dark)
+    // The reader's own bubble is the filled accent a channel's is ([OwnPeerBubble]), in both themes: [bubbleColor] no longer colours it.
+    val bubble = com.slopus.happy.ui.chat.OwnPeerBubble
     val workspaceId = state.agent?.workspaceId
     val workspace = remember(actions, workspaceId) { workspaceId?.let { id -> actions.workspace?.invoke(id) } }
     // "/" opens the agent's commands over the composer, as desktop's palette does; a new chat's, the computer's skills.
@@ -572,7 +572,7 @@ fun ConversationScreen(
                             )
                         }
                     }
-                    SendFlightOverlay(flight, bubble, remember(colors) { ProsePalette.of(colors) })
+                    SendFlightOverlay(flight, bubble, remember { ProsePalette.of(com.slopus.happy.ui.theme.OnFillColors) })
                     PictureViewerHost(pictures, store)
                     MediaPreview(media)
                 }
