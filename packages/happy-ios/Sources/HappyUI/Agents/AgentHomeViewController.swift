@@ -15,8 +15,8 @@ import UIKit
 ///
 /// On an iPhone the face is the bar's title, centred, ☰ is at the left and
 /// opens the drawer (`PhoneDrawer`), as a swipe in from the edge does; the drawer holds the
-/// accounts too, the places and Settings, and home lists the bots and tasks
-/// alone (`Drawer.home`).
+/// accounts too, the places and Settings, and home lists the bots, tasks
+/// and projects (`Drawer.home`).
 ///
 /// As the iPad's sidebar (`SidebarColumnTrait`) the header keeps the
 /// switcher alone: search is a field at the top of the list
@@ -166,7 +166,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         }
         v2.onListScroll = { [weak self] in self?.placeSearchField() }
         switcher = AccountSwitcher(context: context, controller: self)
-        if usesDrawer { v2.botsAndTasksOnly = true }
+        if usesDrawer { v2.placesInDrawer = true }
         headerWatch = Session.session(for: id, context: context)?.watchHeader { [weak self] in self?.headerState = $0 }
         accessWatch = Session.session(for: id, context: context)?.watchAccess { [weak self] in
             guard let self, shownMayWrite != mayWrite else { return }
@@ -339,7 +339,6 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
 
     /// Home's rows, for the drawer's places, and their changes.
     var rows: [Row] { v2.rows }
-    var sessions: [Row] { v2.sessions }
     var onRows: (([Row]) -> Void)? {
         get { v2.onRows }
         set { v2.onRows = newValue }
