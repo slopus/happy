@@ -11,11 +11,13 @@ extension AgentWire {
         public var subtask: Bool?
         public var createdAt: Double?
         public var archivedAt: Double?
+        /// On Happy Cloud, when its archive began while it cleans up first.
+        public var archivingAt: Double?
         /// Its own lifetime input and output tokens; only children carry it.
         public var totalTokens: Int?
         public var subagents: AgentSubagents?
 
-        public init(id: String, title: String? = nil, status: String = "idle", parentAgentId: String? = nil, subtask: Bool? = nil, createdAt: Double? = nil, archivedAt: Double? = nil, totalTokens: Int? = nil, subagents: AgentSubagents? = nil) {
+        public init(id: String, title: String? = nil, status: String = "idle", parentAgentId: String? = nil, subtask: Bool? = nil, createdAt: Double? = nil, archivedAt: Double? = nil, totalTokens: Int? = nil, subagents: AgentSubagents? = nil, archivingAt: Double? = nil) {
             self.id = id
             self.title = title
             self.status = status
@@ -23,6 +25,7 @@ extension AgentWire {
             self.subtask = subtask
             self.createdAt = createdAt
             self.archivedAt = archivedAt
+            self.archivingAt = archivingAt
             self.totalTokens = totalTokens
             self.subagents = subagents
         }
@@ -122,7 +125,7 @@ public struct SessionDetail: Equatable, Sendable {
         subagentsTotal = detail.agent.subagents?.total ?? (detail.subagents?.count ?? 0)
         mode = detail.mode
         let children = (detail.subagents ?? []).map {
-            Child(id: $0.id, title: $0.title, status: $0.status, archived: $0.archivedAt != nil, tokens: $0.totalTokens)
+            Child(id: $0.id, title: $0.title, status: $0.status, archived: $0.archivedAt != nil || $0.archivingAt != nil, tokens: $0.totalTokens)
         }
         running = children.filter(\.running)
         completed = children.filter { !$0.running }

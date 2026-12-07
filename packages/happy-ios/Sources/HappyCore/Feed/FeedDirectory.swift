@@ -94,9 +94,9 @@ public struct FeedDirectory: Equatable, Sendable {
         for (key, todo) in found.todos { directory.todos[key] = todo }
         for (id, title) in found.agents { directory.agents[id] = Agent(name: title, mark: .placeholder(seed: id)) }
         for (id, place) in found.projects {
-            directory.projects[id] = Place(name: place.name, mark: SidebarRows.projectMark(id: id, avatar: place.avatar), archived: place.status == "archived")
+            directory.projects[id] = Place(name: place.name, mark: SidebarRows.projectMark(id: id, avatar: place.avatar), archived: place.status == "archived" || place.status == "archiving")
         }
-        for (id, place) in found.workspaces { directory.workspaces[id] = Place(name: place.name, archived: place.status == "archived") }
+        for (id, place) in found.workspaces { directory.workspaces[id] = Place(name: place.name, archived: place.status == "archived" || place.status == "archiving") }
         guard let desktop else { return directory }
         directory.loaded = true
         directory.userId = desktop.profile?.userId
@@ -113,7 +113,7 @@ public struct FeedDirectory: Equatable, Sendable {
             project.agents.forEach(agents)
         }
         for workspace in desktop.workspaces {
-            directory.workspaces[workspace.id] = Place(name: workspace.name, archived: workspace.status == "archived")
+            directory.workspaces[workspace.id] = Place(name: workspace.name, archived: workspace.status == "archived" || workspace.status == "archiving")
             workspace.agents.forEach(agents)
         }
         for surface in desktop.surfaces ?? [] {
@@ -125,7 +125,7 @@ public struct FeedDirectory: Equatable, Sendable {
             for owner in owners {
                 let mark = SidebarRows.ownerMark(kind: kind, owner, profile: desktop.profile, users: directory.people)
                 let name = titles[owner.id] ?? owner.name ?? owner.agent?.title ?? ""
-                let place = Place(name: name, mark: mark, agentId: owner.agent?.id, archived: owner.status == "archived", owner: kind == "task" ? owner.ownerUserId : nil)
+                let place = Place(name: name, mark: mark, agentId: owner.agent?.id, archived: owner.isArchived, owner: kind == "task" ? owner.ownerUserId : nil)
                 if kind == "bot" { directory.bots[owner.id] = place } else { directory.tasks[owner.id] = place }
                 guard let agent = owner.agent else { continue }
                 agents(agent)

@@ -20,7 +20,7 @@ enum HomeEvent {
     static let types: Set<String> = ["task.created", "task.updated", "task.removed", "task.joined", "task.reordered", "task.left", "task.membership.updated", "agent.created", "task_pins.updated"]
 
     /// What of a task `task.updated` may change for it to be applied here.
-    static let ownFields: Set<String> = ["name", "shortName", "status", "archivedAt", "updatedAt", "version", "draft"]
+    static let ownFields: Set<String> = ["name", "shortName", "status", "archivedAt", "archivingAt", "updatedAt", "version", "draft"]
 
     static func apply(_ event: JSONValue, to desktop: inout DesktopSnapshot) -> Outcome {
         guard let type = event["type"]?.stringValue else { return .reread }
@@ -60,6 +60,13 @@ enum HomeEvent {
             if let status = changes["status"] {
                 guard let status = status.stringValue else { return .reread }
                 tasks[index].status = status
+            }
+            // Happy Cloud's archive cleanup: begun (a time), then over (null).
+            if let archivingAt = changes["archivingAt"] {
+                if archivingAt == .null { tasks[index].archivingAt = nil } else {
+                    guard let at = archivingAt.numberValue else { return .reread }
+                    tasks[index].archivingAt = at
+                }
             }
             // A draft's first message published it.
             if let draft = changes["draft"] {

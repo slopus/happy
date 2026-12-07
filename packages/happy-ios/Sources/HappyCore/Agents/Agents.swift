@@ -20,8 +20,8 @@ struct Agents: Equatable, Sendable {
         let subtasks = object.removeValue(forKey: "subtasks")?.arrayValue
         if Self.version(records[id]) <= Self.version(agent) { records[id] = .object(object) }
         if let subtasks {
-            // An archived subtask is no longer under its parent, as `update` has it.
-            children[id] = subtasks.filter { $0["archivedAt"] == nil || $0["archivedAt"] == .null }.compactMap { $0["id"]?.stringValue }
+            // An archived (or archiving) subtask is no longer under its parent, as `update` has it.
+            children[id] = subtasks.filter { !Self.archived($0) }.compactMap { $0["id"]?.stringValue }
             subtasks.forEach { absorb($0) }
         }
     }
@@ -30,7 +30,7 @@ struct Agents: Equatable, Sendable {
     mutating func created(_ agent: JSONValue) {
         absorb(agent)
         guard let id = agent["id"]?.stringValue, let parent = agent["parentAgentId"]?.stringValue,
-              agent["subtask"]?.boolValue == true, agent["archivedAt"] == nil || agent["archivedAt"] == .null,
+              agent["subtask"]?.boolValue == true, !Self.archived(agent),
               records[parent] != nil, !(children[parent] ?? []).contains(id) else { return }
         children[parent, default: []].append(id)
     }
@@ -50,11 +50,18 @@ struct Agents: Equatable, Sendable {
         for (key, value) in changes { object[key] = value }
         if let version { object["version"] = .string(version) }
         records[agentId] = .object(object)
-        // An archived subtask leaves its parent's list.
-        if let archived = changes["archivedAt"], archived != .null, let parent = object["parentAgentId"]?.stringValue {
+        // An archived subtask leaves its parent's list, and so does one
+        // whose archive began: its cleanup run never brings it back.
+        if Self.archived(.object(changes)), let parent = object["parentAgentId"]?.stringValue {
             children[parent]?.removeAll { $0 == agentId }
         }
         return true
+    }
+
+    /// Archived, or on Happy Cloud cleaning up before it is
+    /// (`AgentWire.Agent.isArchived`).
+    static func archived(_ agent: JSONValue) -> Bool {
+        ["archivedAt", "archivingAt"].contains { agent[$0] != nil && agent[$0] != .null }
     }
 
     func holds(_ id: String) -> Bool { records[id] != nil }

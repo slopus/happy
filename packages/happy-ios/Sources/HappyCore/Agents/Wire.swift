@@ -219,6 +219,10 @@ extension AgentWire {
         public let unread: AgentUnread?
         public let canSendMessages: Bool?
         public let archivedAt: Double?
+        /// When its archive began on Happy Cloud, while it cleans up after
+        /// itself before `archivedAt` is set; nil once archived, or from a
+        /// server without that cleanup (API.md).
+        public let archivingAt: Double?
         public let version: String?
         public let retrying: AgentRetrying?
         public let subagents: AgentSubagents?
@@ -228,7 +232,7 @@ extension AgentWire {
         public let lastActivityAt: Double?
         public let updatedAt: Double?
 
-        public init(id: String, workspaceId: String?, parentAgentId: String? = nil, title: String? = nil, status: String = "idle", wait: AgentWait? = nil, subtasks: [Agent]? = nil, pendingQuestionId: String? = nil, unread: AgentUnread? = nil, canSendMessages: Bool? = nil, archivedAt: Double? = nil, version: String? = nil, retrying: AgentRetrying? = nil, subagents: AgentSubagents? = nil, statusLine: AgentStatusLine? = nil, lastActivityAt: Double? = nil, updatedAt: Double? = nil, rootAgentId: String? = nil) {
+        public init(id: String, workspaceId: String?, parentAgentId: String? = nil, title: String? = nil, status: String = "idle", wait: AgentWait? = nil, subtasks: [Agent]? = nil, pendingQuestionId: String? = nil, unread: AgentUnread? = nil, canSendMessages: Bool? = nil, archivedAt: Double? = nil, version: String? = nil, retrying: AgentRetrying? = nil, subagents: AgentSubagents? = nil, statusLine: AgentStatusLine? = nil, lastActivityAt: Double? = nil, updatedAt: Double? = nil, rootAgentId: String? = nil, archivingAt: Double? = nil) {
             self.id = id
             self.workspaceId = workspaceId
             self.rootAgentId = rootAgentId
@@ -241,6 +245,7 @@ extension AgentWire {
             self.unread = unread
             self.canSendMessages = canSendMessages
             self.archivedAt = archivedAt
+            self.archivingAt = archivingAt
             self.version = version
             self.retrying = retrying
             self.subagents = subagents
@@ -253,7 +258,7 @@ extension AgentWire {
             lhs.id == rhs.id && lhs.workspaceId == rhs.workspaceId && lhs.title == rhs.title && lhs.status == rhs.status
                 && lhs.wait == rhs.wait && lhs.subtasks == rhs.subtasks && lhs.pendingQuestionId == rhs.pendingQuestionId
                 && lhs.unread == rhs.unread && lhs.canSendMessages == rhs.canSendMessages && lhs.archivedAt == rhs.archivedAt
-                && lhs.parentAgentId == rhs.parentAgentId && lhs.version == rhs.version
+                && lhs.archivingAt == rhs.archivingAt && lhs.parentAgentId == rhs.parentAgentId && lhs.version == rhs.version
                 && lhs.retrying == rhs.retrying && lhs.subagents == rhs.subagents && lhs.statusLine == rhs.statusLine
                 && lhs.lastActivityAt == rhs.lastActivityAt && lhs.updatedAt == rhs.updatedAt && lhs.rootAgentId == rhs.rootAgentId
         }
@@ -268,6 +273,11 @@ extension AgentWire {
         }
 
         public var isWorking: Bool { status != "idle" }
+
+        /// Archived, or on Happy Cloud cleaning up before it is: either
+        /// way it is off every list and the subtask tree, and its cleanup
+        /// run never brings it back.
+        public var isArchived: Bool { archivedAt != nil || archivingAt != nil }
     }
 
     public struct Avatar: Equatable, Sendable, Codable {

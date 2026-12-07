@@ -309,7 +309,7 @@ public enum Rows {
     static func minute(_ ms: Double) -> Double { (ms / 60_000).rounded(.down) * 60_000 }
 
     static func sessionTree(_ agents: [AgentWire.Agent]) -> [SidebarDocumentEdits.SessionTree] {
-        agents.filter { $0.archivedAt == nil }.map { SidebarDocumentEdits.SessionTree(id: $0.id, children: sessionTree($0.subtasks ?? [])) }
+        agents.filter { !$0.isArchived }.map { SidebarDocumentEdits.SessionTree(id: $0.id, children: sessionTree($0.subtasks ?? [])) }
     }
 
     /// Whether showing `node`'s sessions would bring any, as
@@ -419,7 +419,7 @@ public enum Rows {
     /// scheduled wait is the low modifier, so a session waiting while its
     /// subtasks work is working.
     static func activity(_ agent: AgentWire.Agent) -> Row.Status {
-        let children = (agent.subtasks ?? []).filter { $0.archivedAt == nil }
+        let children = (agent.subtasks ?? []).filter { !$0.isArchived }
         let below = children.map(activity)
         if agent.pendingQuestionId != nil || below.contains(.awaitingInput) { return .awaitingInput }
         // The host's count takes in the subtasks; only hidden children need it.

@@ -156,19 +156,20 @@ extension AgentWire.Agent {
         guard let title = value("title", title), let wait = value("wait", wait),
               let pendingQuestionId = value("pendingQuestionId", pendingQuestionId), let unread = value("unread", unread),
               let canSendMessages = value("canSendMessages", canSendMessages), let archivedAt = value("archivedAt", archivedAt),
+              let archivingAt = value("archivingAt", archivingAt),
               let retrying = value("retrying", retrying), let subagents = value("subagents", subagents),
               let statusLine = value("statusLine", statusLine), let lastActivityAt = value("lastActivityAt", lastActivityAt),
               let updatedAt = value("updatedAt", updatedAt) else { return nil }
         return AgentWire.Agent(id: id, workspaceId: workspaceId, parentAgentId: parentAgentId, title: title, status: status, wait: wait,
                                subtasks: subtasks, pendingQuestionId: pendingQuestionId, unread: unread, canSendMessages: canSendMessages,
                                archivedAt: archivedAt, version: version, retrying: retrying, subagents: subagents, statusLine: statusLine,
-                               lastActivityAt: lastActivityAt, updatedAt: updatedAt, rootAgentId: rootAgentId)
+                               lastActivityAt: lastActivityAt, updatedAt: updatedAt, rootAgentId: rootAgentId, archivingAt: archivingAt)
     }
 
     func with(subtasks: [AgentWire.Agent]?) -> AgentWire.Agent {
         AgentWire.Agent(id: id, workspaceId: workspaceId, parentAgentId: parentAgentId, title: title, status: status, wait: wait,
                         subtasks: subtasks, pendingQuestionId: pendingQuestionId, unread: unread, canSendMessages: canSendMessages,
                         archivedAt: archivedAt, version: version, retrying: retrying, subagents: subagents, statusLine: statusLine,
-                        lastActivityAt: lastActivityAt, updatedAt: updatedAt, rootAgentId: rootAgentId)
+                        lastActivityAt: lastActivityAt, updatedAt: updatedAt, rootAgentId: rootAgentId, archivingAt: archivingAt)
     }
 }
