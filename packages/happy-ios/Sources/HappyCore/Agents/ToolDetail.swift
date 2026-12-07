@@ -162,6 +162,19 @@ public struct ToolDetail: Equatable, Sendable {
             && (tool.arguments == nil || ToolRaw.isCut(tool.arguments) || ToolRaw.isCut(tool.result) || tool.result == nil)
     }
 
+    /// The command a terminal call ran, exactly as the agent wrote it, its
+    /// spaces and line breaks kept, when the call carries all of it: what a
+    /// hold on its line in the chat copies. Nil for any other call, and for
+    /// one whose arguments were cut short on their way.
+    public static func command(_ tool: ChatItem.Tool) -> String? {
+        if let presentation = tool.presentation, presentation.type == "exec_command" {
+            return presentation.command.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        guard ["Bash", "exec_command", "run_terminal_command", "monitor"].contains(tool.name), !ToolRaw.isCut(tool.arguments),
+              let arguments = tool.arguments?.objectValue else { return nil }
+        return ["command", "cmd"].lazy.compactMap { arguments[$0]?.stringValue }.first { !$0.isEmpty }
+    }
+
     // MARK: Names
 
     /// desktop's `humanize`: `run_terminal_command` → "Run terminal

@@ -100,12 +100,12 @@ private actor GroupedHomeTransport: AgentTransport {
 
     static var tasks: [[String: Any]] { [
         ["id": "landing", "name": "Landing page copy", "agent": agent("landing-agent", "Landing page copy", unread: true, line: "Drafted three headlines", ago: 5)],
-        ["id": "crash", "name": "Fix login crash", "agent": agent("crash-agent", "Fix login crash", status: "working", line: "Bisecting the keychain change", subtasks: [
-            agent("crash-sub1", "Reproduce on iOS 26", parent: "crash-agent"),
-            agent("crash-sub2", "Write the regression test", status: "working", parent: "crash-agent", ago: 2),
+        ["id": "crash", "name": "Fix login crash", "agent": agent("crashagent", "Fix login crash", status: "working", line: "Bisecting the keychain change", subtasks: [
+            agent("crash-sub1", "Reproduce on iOS 26", parent: "crashagent"),
+            agent("crash-sub2", "Write the regression test", status: "working", parent: "crashagent", ago: 2),
         ], ago: 1)],
         ["id": "report", "name": "Quarterly report", "agent": agent("report-agent", "Quarterly report", line: "Charts are in the doc", ago: 40)],
-        ["id": "onboarding", "name": "Onboarding emails", "agent": agent("onboarding-agent", "Onboarding emails")],
+        ["id": "onboarding", "name": "Onboarding emails", "agent": agent("onboardingagent", "Onboarding emails")],
     ] }
 
     static var surfaces: [[String: Any]] { [
@@ -122,7 +122,7 @@ private actor GroupedHomeTransport: AgentTransport {
     }
 
     private func desktop() -> [String: Any] {
-        [
+        var snapshot: [String: Any] = [
             "cursor": "c1", "health": health(), "profile": ["userId": NSNull()],
             "userSettings": [],
             "bots": lengthened(bots), "tasks": lengthened(marked(tasks)),
@@ -140,6 +140,8 @@ private actor GroupedHomeTransport: AgentTransport {
                 ["id": "w1", "projectId": "p1", "parentId": "p1", "name": "ios-grouped-home", "kind": "worktree", "status": "active", "orderKey": "a", "agents": [Self.agent("w1-agent", "Grouped home", ago: 18)]],
             ]),
         ]
+        if listArchiveDevice { snapshot.removeValue(forKey: "userSettings") }
+        return snapshot
     }
 
     private var tasks: [[String: Any]] { arranged(made + base, taskOrder) }
@@ -186,7 +188,7 @@ private actor GroupedHomeTransport: AgentTransport {
     static let instanceId = "k3x9q2m7p0a4b8c1d5e6f7g2"
     private static var shareLinksRuns: Data {
         let page = "https://link.happy.page/#1/\(instanceId)/agents"
-        let reply = "Ask [](\(page)/happy-agent?as=bot) about the tone, and read [the crash](\(page)/crash-agent?as=task) first. "
+        let reply = "Ask [](\(page)/happy-agent?as=bot) about the tone, and read [the crash](\(page)/crashagent?as=task) first. "
             + "Theirs: https://link.happy.page/#1/m1n2b3v4c5x6z7l8k9j0h1g2/agents/t7bgxjt05aexj73frl6ul37e?as=task"
         let run: [String: Any] = ["id": "r1", "status": "completed", "startedAt": now - 60_000, "endedAt": now - 50_000, "reason": "completed", "messages": [
             ["id": "u1", "role": "user", "createdAt": now - 60_000, "metadata": [:], "status": "accepted", "delivery": "queue", "runId": "r1", "mode": ["providerId": "claude", "modelId": "opus", "effort": "medium", "serviceTier": NSNull(), "permissionMode": "auto"], "content": [["type": "text", "text": "Who should I ask about the headlines?"]]],
@@ -210,12 +212,12 @@ private actor GroupedHomeTransport: AgentTransport {
             + "- Task: [](\(page)/report-agent?as=task) has its charts.\n"
             + "- Bot: [a stale name](happy://agents/research-agent) is reading the papers.\n"
             + "- Artifact: [](happy://artifacts/brief) is ready.\n"
-            + "- Bold: **[](\(page)/onboarding-agent?as=task)** go out Monday.\n"
+            + "- Bold: **[](\(page)/onboardingagent?as=task)** go out Monday.\n"
             + "- Archived: [](\(page)/gone-agent?as=session)\n"
             + "- Bare: \(page)/report-agent?as=task\n"
             + "- Theirs: [](https://link.happy.page/#1/m1n2b3v4c5x6z7l8k9j0h1g2/agents/t7bgxjt05aexj73frl6ul37e?as=task)"
         let run: [String: Any] = ["id": "r1", "status": "completed", "startedAt": now - 60_000, "endedAt": now - 50_000, "reason": "completed", "messages": [
-            ["id": "u1", "role": "user", "createdAt": now - 60_000, "metadata": [:], "status": "accepted", "delivery": "queue", "runId": "r1", "mode": ["providerId": "claude", "modelId": "opus", "effort": "medium", "serviceTier": NSNull(), "permissionMode": "auto"], "content": [["type": "text", "text": "How is [](\(page)/crash-agent?as=task) going?"]]],
+            ["id": "u1", "role": "user", "createdAt": now - 60_000, "metadata": [:], "status": "accepted", "delivery": "queue", "runId": "r1", "mode": ["providerId": "claude", "modelId": "opus", "effort": "medium", "serviceTier": NSNull(), "permissionMode": "auto"], "content": [["type": "text", "text": "How is [](\(page)/crashagent?as=task) going?"]]],
             ["id": "m1", "role": "agent", "createdAt": now - 55_000, "metadata": [:], "content": [["type": "text", "text": reply]]],
         ]]
         return (try? JSONSerialization.data(withJSONObject: ["runs": [run], "hasMore": false])) ?? Data()
@@ -223,7 +225,7 @@ private actor GroupedHomeTransport: AgentTransport {
     static let brief = """
         # Launch brief
 
-        Owner: [](https://link.happy.page/#1/\(instanceId)/agents/crash-agent?as=task)
+        Owner: [](https://link.happy.page/#1/\(instanceId)/agents/crashagent?as=task)
 
         Ask [the researcher](happy://agents/research-agent) for sources, and tick off [the list](happy://\(instanceId)/surfaces/groceries).
 
@@ -278,10 +280,12 @@ private actor GroupedHomeTransport: AgentTransport {
 
     /// The person's pins, as the server keeps them; nil: a server without them.
     private var pins: TaskPins?
+    private var listArchiveDevice = false
     private var returnedAt: [String: Double] = [:]
     private var groupImages: [String: Data] = [:]
     func setPins(_ on: Bool) { pins = on ? Self.startPins : nil }
     func setTaskDrafts(_ on: Bool) { taskDrafts = on }
+    func setListArchiveDevice(_ on: Bool) { listArchiveDevice = on }
 
     static var pinTasks: [[String: Any]] { [
         ["id": "pricing", "name": "Pricing experiment", "agent": agent("pricing-agent", "Pricing experiment", line: "Two variants live", ago: 90)],
@@ -373,10 +377,10 @@ private actor GroupedHomeTransport: AgentTransport {
             var samples: [String: (Int, Int, Bool)] = lineCounts ? [
                 "w-happy-sub1": (42, 7, true), "w-research-agent": (1250, 0, true),
                 "w-release-agent": (0, 18, true), "w-landing-agent": (128, 34, true),
-                "w-crash-agent": (309, 324, true), "w-crash-sub1": (1, 0, true),
+                "w-crashagent": (309, 324, true), "w-crash-sub1": (1, 0, true),
                 "w-crash-sub2": (12345, 1234, false), "p1": (76, 9, true), "w1": (25, 4, true),
             ] : [:]
-            if lineCounts, statusMarks { samples["w-onboarding-agent"] = (64, 3, true) }
+            if lineCounts, statusMarks { samples["w-onboardingagent"] = (64, 3, true) }
             var snapshots: [String: Any] = [:]
             for id in sent["workspaceIds"] as? [String] ?? [] {
                 let counts = samples[id] ?? (0, 0, true)
@@ -763,6 +767,7 @@ final class GroupedHomeHarness {
         await transport.setLinkChips(linkChips)
         await transport.setPins(ProcessInfo.processInfo.arguments.contains("-pins"))
         await transport.setTaskDrafts(ProcessInfo.processInfo.arguments.contains("-taskDrafts"))
+        await transport.setListArchiveDevice(ProcessInfo.processInfo.arguments.contains("-listArchiveDevice"))
         self.transport = transport
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/grouped-home",

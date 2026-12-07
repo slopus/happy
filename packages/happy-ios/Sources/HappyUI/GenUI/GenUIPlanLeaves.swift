@@ -143,8 +143,8 @@ final class GenUITextElement: GenUIElement {
     }
 
     override func baseline(_ width: CGFloat) -> CGFloat {
-        let style = environment.map { style.scaled($0.scale) } ?? style
-        guard let line = style.lineHeight else { return ceil(font.ascender) }
+        let scaledStyle = environment.map { style.scaled($0.scale) } ?? style
+        guard let line = scaledStyle.lineHeight else { return ceil(font.ascender) }
         return line - abs(font.descender) - (line - font.lineHeight) / 4
     }
 

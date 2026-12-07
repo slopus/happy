@@ -372,8 +372,9 @@ actor ChatPlanner {
                 items.append(.box(bubbleBox(bubble, block: 0)))
                 if layout.foldControl != nil { hits.append(ChatHit(frame: bubble, action: .toggleTool(item.id))) }
                 else if failure { hits.append(ChatHit(frame: bubble, action: .retry(localId: item.id))) }
-                // Copied exactly as written.
-                hits.append(ChatHit(frame: bubble, action: .copyMenu(item.text), hold: true))
+                // Copied exactly as written: as the computer has it, its
+                // indentation and line breaks kept.
+                hits.append(ChatHit(frame: bubble, action: .copyMenu(item.source ?? item.text), hold: true))
             }
             if let name, let frame = layout.name { items.append(.text(name.layout(for: frame), frame)) }
             if let author = item.author, let frame = layout.face {
@@ -449,7 +450,7 @@ actor ChatPlanner {
                 ?? ChatBox(frame: (layout.pictures + layout.cards).reduce(CGRect.null) { $0.union($1) })
             let flight = ChatRowFlight(bubble: shape, text: layout.text, status: layout.delivery, media: !pictures.isEmpty)
             let selection = layout.bubble.flatMap { bubble in
-                selectable.isEmpty ? nil : ChatSelectable(texts: selectable, whole: item.text, frame: bubble, card: false)
+                selectable.isEmpty ? nil : ChatSelectable(texts: selectable, whole: item.source ?? item.text, frame: bubble, card: false, source: item.source ?? item.text)
             }
             return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: label, toggles: layout.foldControl == nil ? nil : toggles, flight: flight, mine: true, selection: selection)
         case .collaborator, .own, .failure, .unreadable, .tool, .turnEnd, .trace, .question, .section, .actionResult, .thinking, .divider, .configuration:
@@ -661,7 +662,10 @@ actor ChatPlanner {
         // Each picture and recording reads as itself (`ChatMediaView`).
         return ChatRowPlan(
             id: item.id, size: layout.size, items: items, hits: hits, accessibilityLabel: spoken.joined(separator: "\n\n"), proposals: proposals,
-            revealable: revealable, selection: .covering(items, texts: selectable, whole: item.text)
+            // Copied whole as it came, its spaces and line breaks, no line
+            // added; a selection copies that too, from its first character
+            // to its last (`ExactCopy`).
+            revealable: revealable, selection: .covering(items, texts: selectable, whole: item.source ?? item.text, source: item.source ?? item.text)
         )
     }
 

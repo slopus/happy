@@ -97,7 +97,9 @@ public enum LegacyMarkdown {
 
     // MARK: Blocks (parseMarkdownBlock.ts)
 
-    static func parseBlocks(_ markdown: String, frontmatter: Bool = false, chatFences: Bool = false) -> [MarkdownBlock] {
+    static func parseBlocks(
+        _ markdown: String, frontmatter: Bool = false, chatFences: Bool = false, preservingCodeBreaks: Bool = false
+    ) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         let lines = markdown.jsSplit("\n")
         var index = 0
@@ -126,6 +128,11 @@ public enum LegacyMarkdown {
                 while index < lines.count {
                     let next = lines[index]
                     if fence?.closes(trim(next)) ?? (trim(next) == "```") {
+                        // `jsSplit` leaves the CR of a CRLF on its line. The
+                        // last one here belongs to the closing fence's break.
+                        if preservingCodeBreaks, let last = content.last, last.hasSuffix("\r") {
+                            content[content.count - 1] = String(last.dropLast())
+                        }
                         index += 1
                         break
                     }

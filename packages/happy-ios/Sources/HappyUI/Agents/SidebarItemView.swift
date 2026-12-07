@@ -173,6 +173,7 @@ final class SidebarItemView: ListRowView, UIGestureRecognizerDelegate {
         picture.tintColor = picture.contentMode == .center ? tint.map { UIColor($0.ink) } ?? quiet ?? UIColor(ink(row)) : nil
         signal.apply(working: row.status == .working)
         signal.accessibilityIdentifier = "corner:\(row.label)"
+        action.show(next.owner?.swipeAction?(row))
         applyFill()
         applyAccessibility()
         if row.isNew, !previous.isNew || previous.id != row.id, window != nil { pulse() }

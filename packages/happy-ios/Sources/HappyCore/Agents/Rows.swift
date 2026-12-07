@@ -148,6 +148,11 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var isSubtask = false
     /// A line under the title: what a search found in the content.
     public var detail: String?
+    /// In the list archive's section (`ListArchive.home`), and whether it is
+    /// archived itself, so it can come back on its own, rather than only
+    /// under one that is.
+    public var inArchive = false
+    public var listArchived = false
     /// The pin group a task's row stands in, or a group's heading heads;
     /// nil for anything else.
     public var pinGroupId: String?

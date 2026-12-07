@@ -14,6 +14,22 @@ public enum ChatMarkdown {
         return LegacyMarkdown.parseBlocks(input, chatFences: true).flatMap(masked.restore)
     }
 
+    /// Finds a displayed command by its order among chat code blocks. The
+    /// chat's fence grammar keeps inner fences literal, and the source parse
+    /// keeps mixed line endings without depending on the surrounding text.
+    public static func originalCommand(in markdown: String, at index: Int, displayed: String) -> String? {
+        let masked = MaskedMath(markdown)
+        let blocks = LegacyMarkdown.parseBlocks(masked.text, chatFences: true, preservingCodeBreaks: true)
+        let commands = blocks.compactMap { block -> String? in
+            guard case .codeBlock(_, let content) = block else { return nil }
+            return content
+        }
+        guard commands.indices.contains(index) else { return nil }
+        let command = commands[index]
+        let normalized = command.replacingOccurrences(of: "\r\n", with: "\n")
+        return normalized == displayed ? command : nil
+    }
+
     struct Fence {
         let marker: Character
         let count: Int
