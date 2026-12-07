@@ -1609,21 +1609,25 @@ change its wire behaviour on Android alone.
   (first)'s place (`createFirstServer`, `CloudCreateRoute(first = true)`,
   `CloudReserve`), the waitlist page (`CloudWaitlistScreen`, a
   `CloudFrame` `spread`: the ticket right under the bar, the title close
-  under it, the room left shared between the rest): the ticket stub,
-  Kirill's two-line note (the beta; then reserve and he emails the
+  under it, the rest stacked from the top): the ticket stub,
+  Kirill's note in one paragraph (the beta; then reserve and he emails the
   address, in bold, when it is their turn, or holds the handle till then),
-  his sign-off with X and Discord, and the handle's field with its name
-  check. Reserve and join waitlist is Create: `POST /v1/servers` with
+  his sign-off 8 under it ("[picture] Kirill, Happy co-founder", nothing
+  else), and 20 under that the handle's field with its name check 8 under
+  it. Reserve and join waitlist is Create: `POST /v1/servers` with
   the handle, then the server sign-in as Create's, but run on the page
   itself (`CloudReserveSignIn`, no new screen): it spins, and when it
   lands `ServerSignInState.Restricted(..., Waitlisted)` the page turns
-  joined in place, as iOS's and desktop's: "You’re on the waitlist!", the
-  same note, the field read-only with a green check at its end and
-  "@name is secured" under it in the secondary text, and in the button's
-  very place Set up Happy on my machine (`InstallDesktopRoute`, the start
-  screen's Pair my computer, over the page; its back returns here, still
-  signed in) with "Cloud is great, but why wait? …" straight over it
-  (`CloudFrame` `lead`). It is asked again
+  joined in place, as iOS's and desktop's, nothing moving: "You’re on the
+  waitlist!", the same note, the field read-only, its handle and `@` faded
+  (55%), "Secured" and a green check at its end, nothing under it; then, in
+  room kept empty while asking (`CloudFrame` `after`), "Don’t want to wait
+  your turn? Just message me :D" 28 under the status's room and 10 under it
+  one centred glass row: Email me (a `mailto:` `ACTION_SENDTO` to
+  `CloudWaitlistSpec.EMAIL`), X and Discord, 44 tall, kept 24 over the
+  button on a short screen. In the button's very place, Set up Happy on my
+  machine (`InstallDesktopRoute`, the start screen's Pair my computer, over
+  the page; its back returns here, still signed in). It is asked again
   every 15 s while shown (`PollWhileShown`, `ServerSignInFlow.recheck`),
   and at once on coming back; let in, the server opens into onboarding.
   A name to give, a ban or a failure hands the sign-in to
@@ -1652,8 +1656,8 @@ change its wire behaviour on Android alone.
   `CloudWaitlistRoute(closes = true)`). The page asks again at once, every
   15 s while shown and on coming back (`AgentConnections.recheckAccess`);
   let in, it closes and the server opens, through its onboarding. With a
-  usable connection already on the phone it offers no setup (no "Cloud is
-  great…", no Set up Happy on my machine). The page's words are
+  usable connection already on the phone it offers no setup (no Set up
+  Happy on my machine; the message row stays where it is). The page's words are
   `cloud_account_waitlist_*` (a server's own waitlist screen keeps
   `cloud_waitlist_*`). Let in, Happy Cloud skips the welcome and shows "Your servers"
   (`GET /v1/servers`; Steve's layout, drawn as iOS's `CloudServersViewController`

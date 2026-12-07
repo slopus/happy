@@ -83,6 +83,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -289,6 +290,10 @@ object CloudSpec {
     val spreadLead = 8.dp
     /** Under an [CloudFrame] `endWithKeyboard` step's end, over the keyboard. */
     val overKeyboard = 16.dp
+    /** [CloudFrame]'s `after`: under the content where there is room. */
+    val afterGap = 28.dp
+    /** [CloudFrame]'s `after`: the least it keeps over the actions. */
+    val afterActionsGap = 24.dp
 
     /** [CloudFrame]'s footnote, under the actions. */
     val footnoteGap = 12.dp
@@ -375,6 +380,13 @@ internal fun CloudFrame(
     pinActions: Boolean = false,
     /** Without [primary], its room is kept: a step whose action comes and goes in place. */
     keepsPrimaryRoom: Boolean = false,
+    /**
+     * Under [content], in the room over the actions: [CloudSpec.afterGap]
+     * under it where the room allows, rising toward it on a short screen to
+     * stay [CloudSpec.afterActionsGap] over the actions. Its least room is
+     * kept in the column, so the actions never move for it. Not with [pinActions].
+     */
+    after: (@Composable () -> Unit)? = null,
     /**
      * With [pinActions], onboarding's steps: the scene ([CloudSpec.raisedArt])
      * [CloudSpec.raisedLead] under the bar, the title and body at their gaps,
@@ -524,8 +536,9 @@ internal fun CloudFrame(
             ) {
                 header(deck)
                 content()
+                if (after != null) AfterRoom(after)
             }
-            Spacer(Modifier.weight(1f))
+            if (after != null) After(after, column.weight(1f)) else Spacer(Modifier.weight(1f))
         }
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets.ime))) {
             val viewport = maxHeight
@@ -642,6 +655,33 @@ internal fun CloudFrame(
         }
         // Over everything, the bar too, and in nobody's way: it takes no room.
         Toast(notice?.text, notice?.onClose ?: {}, tone = notice?.tone ?: ToastTone.Warning)
+    }
+}
+
+/** [CloudFrame]'s `after` measured and never placed: the least room it needs in the column, its gap over the actions with it. */
+@Composable
+private fun AfterRoom(after: @Composable () -> Unit) {
+    Layout({ Box(Modifier.clearAndSetSemantics { hideFromAccessibility() }) { after() } }, Modifier.fillMaxWidth()) { measurables, constraints ->
+        val height = measurables.single().measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)).height
+        layout(constraints.maxWidth, height + (CloudSpec.afterActionsGap - StartGallerySpec.margin).roundToPx()) {}
+    }
+}
+
+/**
+ * [CloudFrame]'s `after` in the room left over the actions ([modifier]
+ * weighs it), drawn up over its kept room ([AfterRoom]): its top
+ * [CloudSpec.afterGap] under the content where that fits, else as low as
+ * keeps it [CloudSpec.afterActionsGap] over the actions.
+ */
+@Composable
+private fun After(after: @Composable () -> Unit, modifier: Modifier) {
+    Layout(after, modifier) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)) }
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        val kept = height + (CloudSpec.afterActionsGap - StartGallerySpec.margin).roundToPx()
+        // The kept room starts the column's gap under the content: from there, the rest of afterGap, or less on a short screen.
+        val top = -kept + minOf((CloudSpec.afterGap - CloudSpec.gap).roundToPx(), constraints.maxHeight)
+        layout(constraints.maxWidth, constraints.maxHeight) { placeables.forEach { it.place(0, top) } }
     }
 }
 
@@ -1061,7 +1101,7 @@ internal fun CloudBarMenu(menu: List<CloudAction>, ink: Color) {
 
 /** iOS's glass under a bar control: the theme's surface see-through, with a light edge. */
 @Composable
-private fun Modifier.glass(shape: Shape): Modifier {
+internal fun Modifier.glass(shape: Shape): Modifier {
     val colors = HappyTheme.colors
     return clip(shape)
         .background(colors.surface.copy(alpha = CloudServersSpec.BAR_ALPHA))
@@ -2217,6 +2257,8 @@ internal fun CloudField(
     prefix: String? = null,
     /** Inside the field at its end ([HappyTextField]'s trailing): a handle reserved's check. */
     trailing: (@Composable () -> Unit)? = null,
+    /** [HappyTextField]'s textColor: a reserved handle, faded. */
+    textColor: Color = Color.Unspecified,
 ) {
     Box(Modifier.fillMaxWidth().clearOfFades(statusBelow).clip(RoundedCornerShape(CloudSpec.fieldRadius)).background(HappyTheme.colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))) {
         HappyTextField(
@@ -2233,6 +2275,7 @@ internal fun CloudField(
             visualTransformation = transformation,
             prefix = prefix,
             trailing = trailing,
+            textColor = textColor,
             keyboardActions = KeyboardActions(onAny = { onIme?.invoke() }),
             modifier = modifier.testTag(tag).then(if (autofill == null) Modifier else Modifier.semantics { contentType = autofill }),
         )

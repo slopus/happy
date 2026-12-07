@@ -18,8 +18,9 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * Happy Cloud's waitlist, written only when HAPPY_SHOTS_DIR is set: a phone,
- * asked to join and joined.
+ * Happy Cloud's waitlist, written only when HAPPY_SHOTS_DIR is set: a phone
+ * and a small one (360 × 640), light and dark, asked to join, typed, joined,
+ * and joined with a connection already on the phone (no setup).
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -32,15 +33,25 @@ class CloudWaitlistShots {
         dir!!.mkdirs()
         var waitlist by androidx.compose.runtime.mutableStateOf(CloudWaitlist.Pending)
         var handle by androidx.compose.runtime.mutableStateOf("")
+        var connected by androidx.compose.runtime.mutableStateOf(false)
         rule.setHappyContent(dark) {
             CloudWaitlistScreen(
                 waitlist, "alex@example.com", handle, if (handle.isEmpty()) null else com.slopus.happy.connection.CloudName.Available, false, {},
                 joining = false, failed = false, {}, {}, {}, {}, {},
+                connected = connected,
             )
         }
         // The ticket's scene loads off the main thread: in by the second frame shot.
-        for ((name, state) in listOf("warm" to { }, "1-empty" to { }, "2-typed" to { handle = "acme" }, "3-joined" to { waitlist = CloudWaitlist.Joined })) {
-            state()
+        val states = listOf(
+            "warm" to { },
+            "1-empty" to { },
+            "2-typed" to { handle = "acme" },
+            "3-joined" to { waitlist = CloudWaitlist.Joined },
+            "4-joined-connected" to { connected = true },
+        )
+        for ((state, change) in states) {
+            val name = if (state == "warm") state else "$device-$state"
+            change()
             rule.waitForIdle()
             rule.mainClock.advanceTimeBy(4_000)
             if (name == "warm") continue
@@ -51,4 +62,13 @@ class CloudWaitlistShots {
 
     @Test @Config(qualifiers = "w393dp-h852dp-xxhdpi")
     fun phoneLight() = shots("phone-light")
+
+    @Test @Config(qualifiers = "w393dp-h852dp-xxhdpi")
+    fun phoneDark() = shots("phone-dark", dark = true)
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+    fun smallLight() = shots("small-light")
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+    fun smallDark() = shots("small-dark", dark = true)
 }
