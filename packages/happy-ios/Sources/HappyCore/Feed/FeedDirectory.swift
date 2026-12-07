@@ -295,9 +295,15 @@ public enum FeedRows {
     /// says which carry the dot. An entry whose subject the directory
     /// doesn't hold is left out, never shown with a stand-in. With
     /// `covers` (the computer's `artifactCovers`), an artifact with a
-    /// cover or a summary carries its post.
+    /// cover or a summary carries its post. An artifact shows once, as its
+    /// newest entry: `items` come newest `cursor` first, and an older entry
+    /// for an artifact already shown is left out, as desktop's Feed does.
     public static func make(_ items: [FeedItem], unread: (FeedItem) -> Bool, directory: FeedDirectory, personSeed: String, covers: Bool = false) -> [FeedRow] {
-        items.compactMap { row($0, unread: unread($0), directory: directory, personSeed: personSeed, covers: covers) }
+        var artifacts: Set<String> = []
+        return items.compactMap { item in
+            if item.subject.type == "artifact", !artifacts.insert(item.subject.id).inserted { return nil }
+            return row(item, unread: unread(item), directory: directory, personSeed: personSeed, covers: covers)
+        }
     }
 
     public static func row(_ item: FeedItem, unread: Bool, directory: FeedDirectory, personSeed: String, covers: Bool = false) -> FeedRow? {
