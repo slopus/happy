@@ -396,6 +396,8 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         mentions.onStart = { [weak self] in self?.readTeammates() }
         view.addSubview(mentions.list)
         readTeammates()
+        // A member's name and face, once known, are drawn on their messages.
+        session.viewerPeople.watch(self) { [weak self] in self?.replan() }
         meter.isHidden = true
         view.addSubview(meter)
         header.onOpen = { [weak self] in self?.openDetail() }
@@ -1268,7 +1270,31 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if chat.items.contains(where: { if case .configuration = $0.role { true } else { false } }) {
             key.catalog = session.models.catalog
         }
+        key.people = teammates
         return key
+    }
+
+    /// On a team's computer, the people whose messages are another
+    /// member's: each drawn as desktop draws it, at the left under their
+    /// name and beside their face. Nil when every message is the
+    /// reader's own (or outside a team), so the key stays the warm chat's.
+    private var teammates: ChatPeople? {
+        guard let me = session.home.userId else { return nil }
+        var others: Set<String> = []
+        for item in chat.items where item.role == .user {
+            if let author = item.author, author != me { others.insert(author) }
+        }
+        guard !others.isEmpty else { return nil }
+        let people = session.viewerPeople
+        people.want(Array(others))
+        var names: [String: String] = [:]
+        var marks: [String: Row.Mark] = [:]
+        for id in others {
+            let user = people.user(id)
+            if let name = user?.name { names[id] = name }
+            marks[id] = ChannelChat.mark(id, photo: user?.photo?.thumbhash, has: user?.photo != nil)
+        }
+        return ChatPeople(me: me, names: names, marks: marks)
     }
 
     /// The composer's model, named as its picker names it.
@@ -2426,8 +2452,9 @@ extension ChatViewController: AgentInputCardDelegate {
     }
 }
 
-extension ChatViewController: ChatMediaProviding {
+extension ChatViewController: ChatMediaProviding, ChatFaceProviding {
     var chatMedia: ChatMediaSource? { media }
+    var faceImages: Images? { session.images }
 }
 
 extension ChatViewController: PageHosting {

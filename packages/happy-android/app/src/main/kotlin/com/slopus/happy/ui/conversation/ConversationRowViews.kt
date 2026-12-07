@@ -440,11 +440,13 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
             val sending = row.delivery == Delivery.Sending
             Column(verticalArrangement = Arrangement.spacedBy(MediaFlow.GAP.dp)) {
                 if (row.pictures.isNotEmpty()) InlinePictures(
-                    row.key, row.pictures, actions, MediaFlow.message, alignEnd = true, measure = MediaFlow::messageMeasure, limit = true,
+                    row.key, row.pictures, actions, MediaFlow.message, alignEnd = row.person?.own != false, measure = MediaFlow::messageMeasure, limit = true,
                     upload = { index -> if (sending) actions.uploads?.phase(UploadBoard.pictureKey(row.messageId, index)) ?: UploadPhase.Preparing else null },
                     onCancel = { index -> actions.onRemovePicture(row.messageId, index) },
                 )
-                if (row.files.isNotEmpty()) AttachedFiles(row.files, actions, alignEnd = row.person?.own != false)
+                // Between people the documents are rows in the bubble; only the pictures and recordings are here.
+                val files = if (row.person == null) row.files else row.files.filter { it.item.isVisual }
+                if (files.isNotEmpty()) AttachedFiles(files, actions, alignEnd = row.person?.own != false)
             }
         }
     }
@@ -498,8 +500,8 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                             },
                         ) { CompositionLocalProvider(LocalMediaBare provides true) { AttachedFiles(visual, actions, alignEnd = false) } }
                     } }
-                    visual.isEmpty() -> null
-                    else -> { { Box(Modifier.padding(top = PeerSpec.attachmentsGap)) { AttachedFiles(visual, actions, alignEnd = person.own) } } }
+                    visual.isEmpty() && row.pictures.isEmpty() -> null
+                    else -> { { Box(Modifier.padding(top = PeerSpec.attachmentsGap)) { photos(row, actions) } } }
                 },
                 cards = if (docs.isEmpty() || person?.deleted == true) null else {
                     { Column { docs.forEach { ref -> PresentedFile(ref, actions, bare = true) } } }

@@ -48,8 +48,8 @@ actor ChatPlanner {
         /// The conversation's agent: a Gen UI's `message` is sent only
         /// into its origin agent's own.
         var agentId: String?
-        /// A channel's people: nil in an agent's conversation, where every
-        /// person's message is the reader's own bubble.
+        /// A channel's people, or a team conversation's members other than
+        /// the reader: nil where every person's message is the reader's own bubble.
         var people: ChatPeople?
     }
 
@@ -270,7 +270,7 @@ actor ChatPlanner {
             // Its links read as desktop's: under what they name now.
             var segments = text.isEmpty ? [] : HappyReferences.segments(item.text, instanceId: key.references.instanceId, view: key.references.view)
             if !named.isEmpty { segments.append(.text((text.isEmpty ? "" : "\n\n") + named.joined(separator: "\n\n"))) }
-            // In a channel another person's message is at the left, under
+            // In a channel or a team's conversation another person's message is at the left, under
             // their name and beside their face, on the quieter bubble.
             let people = key.people
             let other = people != nil && item.author != nil && item.author != people?.me

@@ -294,7 +294,11 @@ fun ConversationScreen(
     val media = rememberMediaOpener()
     val store = rememberConversationMediaStore(actions.loadMedia, actions.loadMediaRange, actions.kept)
     // The viewer pages through what the transcript holds when it opens.
-    val rows by rememberUpdatedState(state.rows)
+    // On a team's computer another member's message is theirs, as desktop draws it: at the
+    // start, under their name and beside their face ([teammateRows]).
+    val someone = stringResource(R.string.messaging_someone)
+    val shownRows = remember(state.rows, self, people, someone) { teammateRows(state.rows, self, people, someone) }
+    val rows by rememberUpdatedState(shownRows)
     val pictureLabel = stringResource(R.string.conversation_picture)
     val videoLabel = stringResource(R.string.artifact_video)
     val folds = remember(listState) { FoldHold(listState) }
@@ -328,6 +332,7 @@ fun ConversationScreen(
             genUi = actions.genUi,
             onOpenPipelineRun = actions.onOpenPipelineRun,
             onReportUndisplayable = actions.onReportUndisplayable,
+            personFace = { person -> com.slopus.happy.ui.messaging.PersonFace(team.firstOrNull { it.id == person.id }, person.id, 28.dp) },
         )
     }
     val atNewest by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
@@ -455,7 +460,7 @@ fun ConversationScreen(
                             } else {
                                 Box(Modifier.fillMaxSize())
                             }
-                            TranscriptPhase.Rows -> ConversationTranscript(state.rows, state.hasMore, state.loadingOlder, state.olderFailed, listState, bubble, rowActions, actions.onLoadOlder, top, dockHeight, glass, keyboard, flight, folds, place)
+                            TranscriptPhase.Rows -> ConversationTranscript(shownRows, state.hasMore, state.loadingOlder, state.olderFailed, listState, bubble, rowActions, actions.onLoadOlder, top, dockHeight, glass, keyboard, flight, folds, place)
                         }
                     }
                     // New work: Task or Bot and a name under the kind's picture, centred between the bar and the
@@ -805,3 +810,21 @@ internal fun activityLabel(activity: Activity?): String? = activity?.let {
 /** The send/stop button the composer shows; kept beside the screen for its tests. */
 internal fun primaryActionOf(hasContent: Boolean, state: ConversationState): PrimaryAction =
     resolvePrimaryAction(hasContent = hasContent, showAbort = state.working, canAbort = state.created, blocked = false, disabled = false)
+
+/**
+ * [rows] with each message another member wrote ([ConversationRow.User.author] not [self])
+ * drawn as theirs ([ConversationRow.Person]): at the start, on the gray bubble, under their
+ * name and beside their face, each one its own run as the agent answers between. The
+ * reader's own keep the agent chat's bubble; outside a team ([self] null) nothing changes.
+ */
+internal fun teammateRows(rows: List<ConversationRow>, self: String?, people: List<com.slopus.happy.agent.TeamUser>, someone: String): List<ConversationRow> {
+    fun other(row: ConversationRow) = row is ConversationRow.User && row.person == null && row.author != null && row.author != self
+    if (self == null || rows.none(::other)) return rows
+    val names = people.associate { it.id to it.name }
+    return rows.map { row ->
+        if (!other(row)) return@map row
+        val user = row as ConversationRow.User
+        val author = user.author!!
+        user.copy(person = ConversationRow.Person(author, names[author]?.takeIf(String::isNotBlank) ?: someone, own = false, startsGroup = true))
+    }
+}
