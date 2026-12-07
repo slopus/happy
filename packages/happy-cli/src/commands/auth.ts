@@ -128,7 +128,7 @@ async function startDaemonAfterLogin(): Promise<void> {
     logger.debug('[AUTH] Could not start the daemon after login', error);
   }
   if (running) {
-    console.log(chalk.green('✓ Daemon running, this machine can start sessions from the app'));
+    console.log(chalk.green('✓ Daemon running; this machine appears in the app once it connects to the server'));
   } else {
     console.log(chalk.yellow('⚠️  Daemon did not start. Run "happy daemon start" to start sessions from the app'));
   }
