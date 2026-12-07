@@ -65,7 +65,7 @@ public struct Shared: Equatable, Sendable {
     static func of(item: ChatItem) -> Shared {
         var shared = Shared()
         switch item.role {
-        case .collaborator, .own, .failure, .turnEnd, .question, .trace, .section, .unreadable, .actionResult, .thinking, .divider: return shared
+        case .collaborator, .own, .failure, .turnEnd, .question, .trace, .section, .unreadable, .actionResult, .thinking, .divider, .configuration: return shared
         // A tool call's pieces are what it showed.
         case .user, .agent, .tool: break
         }
@@ -128,7 +128,7 @@ public struct Shared: Equatable, Sendable {
                     media += (presentation.items ?? []).enumerated().map { .tool(HappyCore.Media(toolCallId: id, index: $0.offset, item: $0.element)) }
                 case .file(let file):
                     media.append(.tool(HappyCore.Media(file: file)))
-                case .reasoning, .compaction, .unknown:
+                case .reasoning, .compaction, .configuration, .unknown:
                     continue
                 }
             }

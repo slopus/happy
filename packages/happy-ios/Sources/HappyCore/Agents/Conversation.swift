@@ -46,6 +46,10 @@ public struct ChatItem: Equatable, Sendable, Identifiable {
         /// A line across the transcript with these words on it: a channel's
         /// "New messages" over the first the reader hadn't read.
         case divider(String)
+        /// One setting of the run changed (a `configuration` service
+        /// message): desktop's muted notice line, standalone where it was
+        /// written.
+        case configuration(ConfigurationChange)
     }
 
     /// The message that failed and why, for its bug report.
@@ -2549,6 +2553,15 @@ public actor Conversation {
                 ChatItem(id: index == 0 ? message.id : "\(message.id)/\(index)", role: .tool(Self.compactionTool(compaction)), pieces: [], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped()
             }
             if !compactions.isEmpty { made.items = compactions; return }
+            // A configuration change is a line per setting that changed.
+            let changes = message.content.flatMap { block -> [ConfigurationChange] in
+                guard case .configuration(let configuration) = block else { return [] }
+                return ConfigurationChange.of(configuration)
+            }
+            if !changes.isEmpty {
+                made.items = changes.map { ChatItem(id: $0.id(messageId: message.id), role: .configuration($0), pieces: [], delivery: .sent, turn: turn, madeAt: message.createdAt).stamped() }
+                return
+            }
             // Only a failure is shown, as desktop's card; other service
             // messages are the daemon's housekeeping.
             guard let failure = Failure.of(message) else { return }
@@ -2739,7 +2752,7 @@ public actor Conversation {
                 flush(next: "\(message.id)/\(index + 1)")
                 if let item = row(&thought, showing: thought.pieces, make: { .thinking }) { made.items.append(item) }
                 made.blocks[index] = thought
-            case .compaction, .unknown:
+            case .compaction, .configuration, .unknown:
                 continue
             }
         }

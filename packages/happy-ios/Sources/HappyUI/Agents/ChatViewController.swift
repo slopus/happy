@@ -1264,6 +1264,10 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             key.actionable = mayWrite == true
             key.modelNames = Dictionary((session.models.catalog?.models ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         }
+        // Likewise only a configuration change names the computer's models.
+        if chat.items.contains(where: { if case .configuration = $0.role { true } else { false } }) {
+            key.catalog = session.models.catalog
+        }
         return key
     }
 

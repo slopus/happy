@@ -583,6 +583,9 @@ extension AgentWire {
         case toolCall(id: String, name: String, status: String, presentation: Presentation?, arguments: JSONValue? = nil, output: String? = nil, result: JSONValue? = nil, review: ToolReview? = nil)
         /// One context compaction, inside a service message.
         case compaction(Compaction)
+        /// A run's model, provider, effort, speed or permissions changing,
+        /// inside a service message.
+        case configuration(Configuration)
         case unknown(String)
 
         enum CodingKeys: String, CodingKey { case type, text, mimeType, data, id, name, status, presentation, arguments, result, elevated, review }
@@ -626,6 +629,7 @@ extension AgentWire {
                     review: review ?? nil
                 )
             case "compaction": self = .compaction(try Compaction(from: decoder))
+            case "configuration": self = (try? Configuration(from: decoder)).map(Block.configuration) ?? .unknown(type)
             default: self = .unknown(type)
             }
         }
@@ -656,6 +660,9 @@ extension AgentWire {
             case .compaction(let compaction):
                 try container.encode("compaction", forKey: .type)
                 try compaction.encode(to: encoder)
+            case .configuration(let configuration):
+                try container.encode("configuration", forKey: .type)
+                try configuration.encode(to: encoder)
             case .unknown(let type): try container.encode(type, forKey: .type)
             }
         }
@@ -673,6 +680,39 @@ extension AgentWire {
         public init(status: String, trigger: String? = nil, tokensBefore: Double? = nil, tokensAfter: Double? = nil, failureReason: String? = nil) {
             self.status = status; self.trigger = trigger; self.tokensBefore = tokensBefore; self.tokensAfter = tokensAfter; self.failureReason = failureReason
         }
+    }
+
+    /// A `configuration` block: the run's setup before and after a change.
+    /// `before` is nil on the first, the baseline, which shows nothing.
+    /// `beforeMessageId` is not read: the change shows where it was written.
+    public struct Configuration: Equatable, Sendable, Codable {
+        public struct Setup: Equatable, Sendable, Codable {
+            public struct Account: Equatable, Sendable, Codable {
+                public var id: String
+                public var label: String?
+
+                public init(id: String, label: String? = nil) { self.id = id; self.label = label }
+            }
+
+            public var providerId: String
+            /// The service the provider is an account of; the cluster omits it.
+            public var providerType: String?
+            public var account: Account?
+            public var modelId: String
+            public var effort: String?
+            public var serviceTier: String?
+            public var permissionMode: String?
+
+            public init(providerId: String, providerType: String? = nil, account: Account? = nil, modelId: String, effort: String? = nil, serviceTier: String? = nil, permissionMode: String? = nil) {
+                self.providerId = providerId; self.providerType = providerType; self.account = account; self.modelId = modelId
+                self.effort = effort; self.serviceTier = serviceTier; self.permissionMode = permissionMode
+            }
+        }
+
+        public var before: Setup?
+        public var after: Setup?
+
+        public init(before: Setup?, after: Setup?) { self.before = before; self.after = after }
     }
 
     /// What the automatic reviewer decided about a call (`review`), with
