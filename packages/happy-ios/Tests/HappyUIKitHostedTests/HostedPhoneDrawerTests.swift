@@ -349,18 +349,17 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         XCTAssertTrue(rig.navigation.viewControllers.first is SettingsViewController)
     }
 
-    /// A swipe from inside opens the drawer over a screen pushed on home
-    /// too (Steve, as Android's): from 40 in, and not on text or a list
-    /// that scrolls sideways. The edge stays back's, iOS 26's back swipe
-    /// from anywhere waits for the drawer's, and the drawer's waits for a
-    /// row's own swipe. Home picked over the pushed screen is home alone.
-    func testASwipeFromInsideOpensOverAPushedScreen() async throws {
+    /// A swipe from inside opens the drawer over a root: from 40 in, and
+    /// not on text or a list that scrolls sideways. Over a screen pushed on
+    /// home (a chat) it does not: every swipe there is back's, the edge's
+    /// and iOS 26's from anywhere alike. Home picked over the pushed screen
+    /// is home alone.
+    func testASwipeOverAPushedScreenGoesBack() async throws {
         let rig = try await rig()
         try await settled(rig.navigation)
         let drawer = try XCTUnwrap(PhoneDrawer.of(rig.navigation))
         let host = try XCTUnwrap(rig.navigation.view)
         XCTAssertTrue(drawer.canOpen)
-        XCTAssertTrue(drawer.canSwipeOpen)
 
         let pushed = UIViewController()
         pushed.view.backgroundColor = .systemBackground
@@ -375,8 +374,8 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         [text, sideways, plain].forEach(pushed.view.addSubview)
         rig.navigation.pushViewController(pushed, animated: false)
         try await settled(rig.navigation)
-        XCTAssertFalse(drawer.canOpen, "☰ and the edge are the root's")
-        XCTAssertTrue(drawer.canSwipeOpen, "no swipe from inside over a pushed screen")
+        XCTAssertFalse(drawer.canOpen, "a swipe over a pushed screen is back's")
+        XCTAssertFalse(drawer.gestureRecognizerShouldBegin(drawer.inside), "no swipe from inside over a pushed screen")
 
         func point(_ x: CGFloat, on view: UIView) -> CGPoint {
             CGPoint(x: x, y: view.convert(view.bounds, to: host).midY)
@@ -404,7 +403,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         // Something presented over it: no drawer.
         let sheet = UIViewController()
         rig.navigation.present(sheet, animated: false)
-        XCTAssertFalse(drawer.canSwipeOpen)
+        XCTAssertFalse(drawer.canOpen)
         sheet.dismiss(animated: false)
         try await settled(rig.navigation)
 

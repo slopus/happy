@@ -11,13 +11,12 @@ import UIKit
 /// person is in, and Settings at its foot (`Drawer`).
 ///
 /// It opens from ☰ in the bar (home's, beside its account, which switches;
-/// a place's, where back would be), and from a swipe on any screen of the
-/// stack (Steve, as Android's): from the edge over a root, and from 40 in
-/// (`DrawerLayout.startsInside`) over a root or a screen pushed on one. A
-/// pushed screen's edge stays the system's back swipe; the swipe from
-/// inside takes the place of iOS 26's back swipe from anywhere there, and
-/// yields to what moves sideways under the finger: a list that scrolls
-/// sideways, text, a row's own swipe (`swipeStarts`). Picking a place,
+/// a place's, where back would be), and from a swipe over a root: from the
+/// edge, and from 40 in (`DrawerLayout.startsInside`). Over a pushed screen
+/// (a chat) every swipe is back's, the edge's and iOS 26's from anywhere
+/// alike, and the drawer waits for its root. The swipe from inside yields
+/// to what moves sideways under the finger: a list that scrolls sideways,
+/// text, a row's own swipe (`swipeStarts`). Picking a place,
 /// Settings among them, makes its screen the stack's root in home's place
 /// (no push), whatever was pushed going with it, and closes the drawer;
 /// what that screen opens is pushed over it, and back returns to it. Home
@@ -179,17 +178,12 @@ final class PhoneDrawer: NSObject {
 
     // MARK: Opening and closing
 
-    /// Over a root only (☰, the edge), with nothing presented and nothing
-    /// moving.
-    var canOpen: Bool { canOpen(pushed: false) }
-
-    /// Over the root or a screen pushed on it (the swipe from inside).
-    var canSwipeOpen: Bool { canOpen(pushed: true) }
-
-    private func canOpen(pushed: Bool) -> Bool {
+    /// Over a root only (☰, the edge, the swipe from inside), with nothing
+    /// presented and nothing moving: over a pushed screen a swipe goes back.
+    var canOpen: Bool {
         guard let navigation, navigation.presentedViewController == nil, navigation.transitionCoordinator == nil,
-              let root = navigation.viewControllers.first, root === home || root === shownRoot else { return false }
-        if navigation.viewControllers.count > 1 { return pushed }
+              let root = navigation.viewControllers.first, root === home || root === shownRoot,
+              navigation.viewControllers.count == 1 else { return false }
         return root !== home || agentHome?.isSearching != true
     }
 
@@ -306,8 +300,9 @@ final class PhoneDrawer: NSObject {
 
     @objc private func dimTapped() { close() }
 
-    /// A swipe in from the edge opens it, one across the open panel shuts
-    /// it; either follows the finger and settles where it is let go.
+    /// A swipe in from the edge opens it, one across the open panel or the
+    /// dimmed screen beside it shuts it; either follows the finger and
+    /// settles where it is let go.
     @objc private func swiped(_ gesture: UIPanGestureRecognizer) {
         guard let view = navigation?.view else { return }
         let width = layout?.panel.width ?? DrawerLayout.width(for: view.bounds.width)
@@ -415,7 +410,7 @@ extension PhoneDrawer: UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         if gesture === edge { return container.isHidden && canOpen }
         if gesture === inside {
-            guard container.isHidden, canSwipeOpen, let view = navigation?.view else { return false }
+            guard container.isHidden, canOpen, let view = navigation?.view else { return false }
             // Only a swipe toward the open side; up and down is the screen's.
             let velocity = inside.velocity(in: view)
             let opening = rightToLeft ? -velocity.x : velocity.x
@@ -434,6 +429,12 @@ extension PhoneDrawer: UIGestureRecognizerDelegate {
     /// the drawer can't open the edge fails at once and they go on.
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
         guard let navigation, let under = other.view, other !== pan, other !== edge, other !== inside else { return false }
+        if gesture === pan {
+            // The list's own pan would take a sideways swipe across the
+            // panel: it waits, and goes on at once when the swipe is up or
+            // down (the drawer's fails to begin).
+            return other is UIPanGestureRecognizer && under.isDescendant(of: panel)
+        }
         if gesture === inside {
             // iOS 26's back swipe from anywhere, and the lists' scrolling,
             // wait for it, as they wait for back's.
