@@ -102,6 +102,34 @@ class MediaOpener internal constructor(
             }
         }
     }
+
+    /** Hands [item], staged as a file by [stage] (under the cache directory it is given), to the share sheet; tapped again while it reads, it stops. */
+    fun share(key: String, item: MediaItem, stage: suspend (java.io.File) -> java.io.File) {
+        running.remove(key)?.let {
+            it.cancel()
+            states.remove(key)
+            return
+        }
+        states[key] = MediaOpening.Reading
+        running[key] = scope.launch {
+            try {
+                val file = stage(context.cacheDir)
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.conversation.media", file)
+                val send = Intent(Intent.ACTION_SEND).setType(item.mimeType).putExtra(Intent.EXTRA_STREAM, uri)
+                    .also { it.clipData = android.content.ClipData.newUri(context.contentResolver, item.name, uri) }
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                states.remove(key)
+            } catch (e: CancellationException) {
+                states.remove(key)
+                throw e
+            } catch (_: Exception) {
+                states[key] = MediaOpening.Failed(text.failed)
+            } finally {
+                running.remove(key)
+            }
+        }
+    }
 }
 
 /** A presented file read whole and shown in the app's file viewer. */

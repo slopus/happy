@@ -13,6 +13,10 @@ import com.slopus.happy.ui.artifacts.artifactCardGlyph
 import com.slopus.happy.conversation.InlinePicture
 import com.slopus.happy.conversation.pictureSize
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,6 +87,7 @@ import com.slopus.happy.ui.chat.MessageStatus
 import com.slopus.happy.ui.chat.PeerBubble
 import com.slopus.happy.ui.chat.PeerMediaBubble
 import com.slopus.happy.ui.chat.PeerSpec
+import com.slopus.happy.ui.chat.peerWidth
 import com.slopus.happy.ui.chat.PeerTime
 import com.slopus.happy.ui.chat.PersonColors
 import com.slopus.happy.ui.chat.deliveryScale
@@ -184,6 +189,8 @@ class ConversationRowActions(
     val personFace: (@Composable (ConversationRow.Person) -> Unit)? = null,
     val personMenu: @Composable (ConversationRow.User) -> List<com.slopus.happy.ui.chat.CopyMenuAction> = { emptyList() },
     val fileDetail: @Composable (MediaRef) -> String? = { null },
+    /** The page has a wallpaper under its messages (a channel, a DM): bubbles between people stand on it with depth and no outline. */
+    val wallpaper: Boolean = false,
 )
 
 /** Plays the recording [ref] whose tile is [key]: in the viewer, once it can ([VideoOpening]). */
@@ -251,15 +258,15 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
     Box(modifier.fillMaxWidth().testTag(ConversationRowTags.ROW)) {
         when (row) {
             is ConversationRow.User -> UserRow(row, bubble, actions, content)
-            ConversationRow.UnreadDivider -> Row(
-                content.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag("channel.divider"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val red = HappyTheme.colors.textDestructive
-                androidx.compose.material3.HorizontalDivider(Modifier.weight(1f), color = red.copy(alpha = .6f))
-                Text(stringResource(R.string.messaging_new_messages), style = ConversationRowSpec.notice, color = red, modifier = Modifier.padding(horizontal = 8.dp))
-                androidx.compose.material3.HorizontalDivider(Modifier.weight(1f), color = red.copy(alpha = .6f))
-            }
+            ConversationRow.UnreadDivider -> SeparatorRow(
+                stringResource(R.string.messaging_new_messages), SeparatorSpec.unread(HappyTheme.colors.dark), SeparatorTags.UNREAD, SeparatorTags.UNREAD_PILL, content,
+            )
+            is ConversationRow.Day -> SeparatorRow(
+                dayLabel(row.epochDay), HappyTheme.colors.textSecondary, SeparatorTags.DAY, SeparatorTags.DAY_PILL, content,
+                under = if (row.tight) 0.dp else SeparatorSpec.under,
+                // Stuck under the bar, the sticky pill is drawn in its place.
+                pill = LocalStuckDay.current?.let { stuck -> Modifier.graphicsLayer { alpha = if (stuck.value == row.epochDay) 0f else 1f } } ?: Modifier,
+            )
             is ConversationRow.Beginning -> Text(
                 row.channelName?.let { stringResource(R.string.messaging_start_channel, it) } ?: stringResource(R.string.messaging_start_dm),
                 style = ConversationRowSpec.notice, color = HappyTheme.colors.textSecondary, textAlign = TextAlign.Center,
@@ -419,7 +426,12 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     val failed = row.delivery is Delivery.Failed
     val person = row.person
     // Between people the reader's own bubbles are filled and everyone else's neutral.
-    val bubble = if (person != null && !person.own) peerBubblePalette(HappyTheme.colors) else own
+    val bubble = when {
+        person == null || person.own -> own
+        actions.wallpaper -> peerBubblePalette(HappyTheme.colors)
+        // On the agent chat's plain page another member's bubble is the gray one, outlined.
+        else -> com.slopus.happy.ui.chat.userMessageBubblePalette("gray", HappyTheme.colors.dark)
+    }
     // The mark says where it stands (iOS 3c24acf5c): the clock on its way, one check
     // taken by the agent's API, two once a run took it, a red mark if refused.
     val delivery = when (row.delivery) {
@@ -457,6 +469,11 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     val mediaOnly = person != null && !person.deleted && row.text.isEmpty() && docs.isEmpty() && visual.isNotEmpty()
     val named = person != null && person.faced && person.startsGroup
     val colors = HappyTheme.colors
+    // A bubble between people is a share of the column wide: this row tells the typesetter the column ([ProseKind.reportsColumn]).
+    val typesetter = Typesetter.of(LocalContext.current)
+    val geometry = rememberProseGeometry(typesetter)
+    val density = LocalDensity.current
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val nameColor = if (person != null) PersonColors.of(person.id, colors.dark) else colors.text
     val peer = person?.let {
         PeerBubble(
@@ -466,6 +483,10 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
             face = if (it.faced && it.endsGroup) actions.personFace?.let { face -> { face(it) } } else null,
             startsRun = it.startsGroup,
             endsRun = it.endsGroup,
+            own = it.own,
+            named = it.named,
+            maxWidth = PeerSpec.bubbleWidth(geometry.column, geometry.density),
+            outlined = !actions.wallpaper,
             edited = it.edited,
             deleted = it.deleted,
             mediaOnly = mediaOnly,
@@ -476,7 +497,11 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     val cut = remember(prose) { prose?.cut(UserFold.FOLD_LINES) }
     val toggle = stringResource(if (row.opened) R.string.machine_launcher_show_less else R.string.conversation_show_full)
     if (row.text.isNotEmpty() || failed || person?.deleted == true || person != null && media) {
-        val rowTag = if (person == null) Modifier else Modifier.testTag("channel.message.${row.messageId}")
+        val rowTag = if (person == null) Modifier else Modifier.testTag("channel.message.${row.messageId}").layout { measurable, constraints ->
+            if (constraints.hasBoundedWidth) typesetter.reportColumn(constraints.maxWidth, density, rtl)
+            val placeable = measurable.measure(constraints)
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }
         Column(modifier.fillMaxWidth().then(rowTag)) {
             UserMessage(
                 ChatRow.User(message, UserDisplay.Text(row.text, row.blocks), delivery = delivery, time = row.createdAt),
@@ -495,13 +520,15 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                             name = peer?.name,
                             nameColor = nameColor,
                             bubble = bubble,
+                            shape = peer?.shape ?: androidx.compose.foundation.shape.RoundedCornerShape(PeerSpec.radius),
+                            modifier = Modifier.peerWidth(peer?.maxWidth ?: Int.MAX_VALUE),
                             status = {
                                 if (person.own) MessageStatus(time, delivery, Color.White, deliveryScale()) else PeerTime(time, Color.White)
                             },
                         ) { CompositionLocalProvider(LocalMediaBare provides true) { AttachedFiles(visual, actions, alignEnd = false) } }
                     } }
                     visual.isEmpty() && row.pictures.isEmpty() -> null
-                    else -> { { Box(Modifier.padding(top = PeerSpec.attachmentsGap)) { photos(row, actions) } } }
+                    else -> { { Box(Modifier.padding(top = PeerSpec.attachmentsGap).peerWidth(peer?.maxWidth ?: Int.MAX_VALUE)) { photos(row, actions) } } }
                 },
                 cards = if (docs.isEmpty() || person?.deleted == true) null else {
                     { Column { docs.forEach { ref -> PresentedFile(ref, actions, bare = true) } } }

@@ -3638,25 +3638,58 @@ way.
 - **Page**: the transcript runs under the bar and the dock; the dock (the
   agent composer, `ChannelComposerDock`) floats on glass and rides the
   keyboard, and is there while the messages load, so nothing moves when they
-  come. Opened on unread messages, "New messages" is put a third of the way
+  come. Opened on unread messages, the unread pill is put a third of the way
   down with `requestScrollToItem` during composition, once the messages are
   read and before their rows are first laid out (`ChannelTranscript`); never
   place it from an effect after a layout.
-- **Bubbles between people** (`ui/chat/PeerBubble.kt`, `PeerSpec`), as
-  Telegram's and WhatsApp's groups: another person's name is inside the
-  first bubble of their run (13/18 semibold in their own colour,
-  `PersonColors`: FNV-1a of the user ID's UTF-8 modulo seven, a light and a
-  dark seven, the same rule and colours as desktop and iOS),
-  never above it; their face (28) stands at the row's start beside the run's
-  last bubble, foot to foot, and every bubble of theirs starts 36 further in
-  (`ProseKind.Peer` lays their words out for that width). 3 between a run's
-  bubbles, 12 between runs; a run breaks on another author, five minutes, or
-  the divider (`channelRows`). The reader's own bubbles have neither name
-  nor face, and are filled so the two sides tell apart (`OwnPeerBubble`:
-  #006EE6 in both themes, as on desktop and iOS, words white, time and mark white at 90%, drawn
-  through `OnFillColors`); everyone else's are neutral
-  (`peerBubblePalette`: the page's surface with a hairline in light, the
-  gray preset in dark). The agent chat's are unchanged.
+- **Bubbles between people** (`ui/chat/PeerBubble.kt`, `PeerSpec`): the
+  numbers are the desktop's and iOS's too, so change them on every platform
+  together. Telegram's groups without the tails.
+  - *Sides*: where names and faces show (a channel, a group DM) another
+    person's bubble starts 48 in, after the face's lane (12, the 28 face,
+    8), and the reader's own ends 48 in. In a DM with one person
+    (`Person.named` false) both are 20 and nobody has a name or a face.
+  - *Width*: at most 76% of the row and never past 480. `ProseKind.Peer`
+    lays the words out for that; since a share of the column can't be
+    turned back into the column to the pixel, the row itself reports the
+    column to the typesetter (`ProseKind.reportsColumn`).
+  - *Box*: the agent chat's text (16/25), 5 above and below, 11 at the
+    sides, and none of a paragraph's own margins (`BubbleFoot`'s `trimTop`
+    and `trimBottom`): one line is 35 high.
+  - *Corners*: 16; inside a run the corners facing a neighbour of the run
+    are 6 on the author's side only (`PeerSpec.shape`). Alone, 16 all round.
+  - *Depth*: no outline; the shape again 1 lower in black at 8% (35% in
+    the dark) (`peerDepth`).
+  - *Gaps*: 2 inside a run, 8 between runs, 16 around a day's or the
+    unread pill. Every row has its gap above it and none under, so none is
+    counted twice. A run breaks on another author, five minutes, a new day
+    or the unread pill (`channelRows`).
+  - *Name and face*: another person's name is inside the first bubble of
+    their run (13/18 semibold in their own colour, `PersonColors`: FNV-1a
+    of the user ID's UTF-8 modulo seven, a light and a dark seven), never
+    above it; their face (28) is in the lane beside the run's last bubble,
+    foot to foot.
+  - *Time*: in every bubble, 11, at its bottom end, 11 in and 7 up; on the
+    last line where it fits, which keeps room for it (`BubbleFoot`), else
+    on a line of its own; "(edited)" before it. The reader's own bubbles
+    are filled (`OwnPeerBubble`: #006EE6 in both themes, words white, time
+    and mark white at 75%, drawn through `OnFillColors`); everyone else's
+    are white, #2C2C2E in the dark (`peerBubblePalette`). A deleted message
+    is one line. The agent chat's own bubbles are unchanged; another
+    member's message there is this bubble on the plain page: the gray
+    preset with its hairline and no depth (`PeerBubble.outlined`,
+    `ConversationRowActions.wallpaper`).
+- **Separators** (`ui/conversation/SeparatorPill.kt`, `SeparatorSpec`): a
+  day's pill where its messages begin ("Today", "Yesterday", the weekday
+  within a week, else the month and day, with the year when it isn't this
+  one; `DayLabels`), and the unread pill ("Unread messages" in #006EE6,
+  #6CB4FF in the dark, no line). A pill is 24 high, fully rounded, 12/16
+  semibold, 10 at the sides, white at 80% (black at 40% in the dark); its
+  row is 48 (16 over it, 8 under). The day at the top sticks 8 under the
+  bar while its messages scroll (`StickyDay`, an overlay read from the
+  list's layout): it takes over from its own pill exactly where that one
+  reaches the line (which is then not drawn, `LocalStuckDay`), and the next
+  day's pill pushes it out. Never move it from an effect.
 - **Wallpaper** (`ChannelWallpaper.kt`): one tile,
   `drawable/messaging_wallpaper_light` or `_dark` by the app's theme,
   repeated over the whole page under the bar, the messages and the dock, and
@@ -3665,16 +3698,24 @@ way.
   own ground colour. The tile is the one every platform uses (320dp,
   seamless line doodles, vectors made from the design's SVG): ground
   `#EEF0F3` and ink `#DCE0E8` in light, `#181818` and `#272727` in dark;
-  change it on every platform together. The agent chat has no wallpaper. A DM with one other person has no names, faces or face's room
-  (`Person.named`); a group DM is a channel's. Every bubble says its time in
-  its foot as the agent chat's own do (`BubbleFoot`), "(edited)" before it;
-  a deleted message is one line.
-- **Attachments**: files are rows inside the bubble over its words.
-  Pictures and recordings with words go under the bubble as the agent
-  chat's do. With no words they are the bubble (`PeerMediaBubble`): edge to
-  edge, clipped to its corners, tiles square and unlined
-  (`LocalMediaBare`), the time in a dark pill 6 in from the bottom end, and
-  on the first of another person's run their name in a bar over the picture.
+  change it on every platform together. The agent chat has no wallpaper.
+- **Attachments are the agent chat's.** A channel has no tile, viewer,
+  player or file card of its own, and must not grow one.
+  `MessagingMediaAccess` is the boundary: it turns a message's files into
+  `MediaRef`s and reads their bytes on the authenticated file lane; from
+  there `ChannelTranscript` uses the conversation's own
+  `ConversationMediaStore`, `PictureViewerHost` (zoom, paging through the
+  channel's pictures and recordings, dismissal, Share), the viewer's video
+  page, and `MediaOpener` with `MediaPreview` (a file opens in the app
+  where it reads as text, else in whatever on the phone opens it; a
+  message's menu shares it). Tiles show the server's preview or poster;
+  the viewer reads the file itself. Files are rows inside the bubble over
+  its words. Pictures and recordings with words go under the bubble as the
+  agent chat's do. With no words they are the bubble (`PeerMediaBubble`):
+  edge to edge, clipped to the bubble's own run corners, tiles square and
+  unlined (`LocalMediaBare`), the time in a dark pill 6 in from the bottom
+  end, a recording's length at its top start, and on the first of another
+  person's run their name in a bar over the picture, square where they meet.
 - `MessagingLayoutTest` pins all of this, the bar against the agent chat's
   included; `MessagingShots` (with `HAPPY_SHOTS_DIR`) writes the pages and
   an agent chat to hold them against.

@@ -240,7 +240,7 @@ fun UserMessage(
         else -> ""
     }
     val hairline = with(LocalDensity.current) { 1f.toDp() }
-    val bubbleShape = RoundedCornerShape(MessageSpec.bubbleRadius)
+    val bubbleShape = peer?.shape ?: RoundedCornerShape(MessageSpec.bubbleRadius)
     // Held, it lifts over the chat (iOS 8c2a92172); its words are laid out again there to select.
     val lift = rememberLiftSource(row.key)
     val haptics = LocalHapticFeedback.current
@@ -255,9 +255,12 @@ fun UserMessage(
             modifier = Modifier
                 .padding(bottom = marginBottom)
                 .then(if (selectable) Modifier else Modifier.testTag(MessageTags.USER_BUBBLE))
+                // Between people a bubble has its depth and no outline, and is only so wide ([PeerSpec]).
+                .then(if (peer != null) Modifier.peerWidth(peer.maxWidth) else Modifier)
+                .then(if (peer != null && !peer.outlined) Modifier.peerDepth(bubbleShape, colors.dark) else Modifier)
                 .clip(bubbleShape)
                 .background(bubble.background)
-                .border(hairline, bubble.border, bubbleShape)
+                .then(if (peer != null && !peer.outlined) Modifier else Modifier.border(hairline, bubble.border, bubbleShape))
                 .then(
                     if ((onTap ?: onRetry) != null && !selectable) {
                         Modifier.combinedClickable(
@@ -271,7 +274,10 @@ fun UserMessage(
                         Modifier
                     },
                 )
-                .padding(horizontal = MessageSpec.bubblePaddingHorizontal, vertical = MessageSpec.bubblePaddingVertical),
+                .then(
+                    if (peer != null) Modifier.padding(horizontal = PeerSpec.paddingHorizontal, vertical = PeerSpec.paddingVertical)
+                    else Modifier.padding(horizontal = MessageSpec.bubblePaddingHorizontal, vertical = MessageSpec.bubblePaddingVertical),
+                ),
         ) {
             com.slopus.happy.ui.theme.WithHappyColors(if (bubble.filled) com.slopus.happy.ui.theme.OnFillColors else colors) {
             val colors = HappyTheme.colors
@@ -293,10 +299,20 @@ fun UserMessage(
                 // A message just sent flies here from the composer (SendFlight); a conversation's words say where themselves.
                 val flight = com.slopus.happy.ui.conversation.LocalSendFlight.current
                 val lands = if (flight != null && body == null) Modifier.onPlaced { flight.place(row.key, it, prose = null) } else Modifier
+                // Between people the bubble has none of a paragraph's margins: its words start and end at its padding.
+                val paragraph = com.slopus.happy.chat.markdown.MarkdownBlock.Text::class
+                val named = peer?.name != null && !selectable
+                val carded = cards != null && !selectable
+                val trimTop = if (peer != null && !named && (deleted || !carded && paragraph.isInstance(blocks.firstOrNull()))) MarkdownSpec.textMarginTop else 0.dp
+                val trimBottom = if (peer != null && (deleted || onTap == null && paragraph.isInstance(blocks.lastOrNull()))) MarkdownSpec.textMarginBottom else 0.dp
+                val ink = if (peer != null && bubble.filled) Color.White.copy(alpha = PeerSpec.OWN_TIME) else colors.textSecondary
                 BubbleFoot(
                     slot,
-                    status = { DisableSelection { if (delivery != null) MessageStatus(time, delivery, colors.textSecondary, deliveryScale()) else PeerTime(time, colors.textSecondary) } },
+                    status = { DisableSelection { if (delivery != null) MessageStatus(time, delivery, ink, deliveryScale()) else PeerTime(time, ink) } },
                     modifier = if (selectable) Modifier else lands,
+                    trimTop = trimTop,
+                    trimBottom = trimBottom,
+                    drop = if (peer != null) -PeerSpec.timeLift else 1.dp,
                 ) {
                     CompositionLocalProvider(LocalTrailingSlot provides slot) { words() }
                 }
@@ -313,17 +329,23 @@ fun UserMessage(
             modifier = modifier
                 .testTag(MessageTags.USER)
                 .fillMaxWidth()
-                .padding(horizontal = MessageSpec.userPaddingHorizontal)
-                .padding(
-                    top = when {
-                        peer == null -> MessageSpec.userPaddingTop
-                        peer.startsRun -> PeerSpec.runTop
-                        else -> PeerSpec.lineTop
-                    },
-                    bottom = when {
-                        peer == null -> 0.dp
-                        peer.endsRun -> PeerSpec.runBottom
-                        else -> PeerSpec.lineBottom
+                .then(
+                    when {
+                        peer == null -> Modifier.padding(horizontal = MessageSpec.userPaddingHorizontal).padding(top = MessageSpec.userPaddingTop)
+                        // Each row has its gap above it and none under: no gap is counted twice.
+                        else -> Modifier.padding(
+                            start = when {
+                                !peer.named -> PeerSpec.sideDirect
+                                peer.own -> PeerSpec.far
+                                else -> PeerSpec.lane
+                            },
+                            end = when {
+                                !peer.named -> PeerSpec.sideDirect
+                                peer.own -> PeerSpec.side
+                                else -> PeerSpec.far
+                            },
+                            top = if (peer.startsRun) PeerSpec.runGap else PeerSpec.lineGap,
+                        )
                     },
                 ),
             horizontalAlignment = alignment,

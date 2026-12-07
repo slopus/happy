@@ -5,7 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -50,7 +53,10 @@ class MessagingShots {
     private fun show(dark: Boolean = false, content: @Composable () -> Unit) {
         assumeTrue(dir != null)
         dir!!.mkdirs()
-        rule.setHappyContent(dark, content)
+        // "Today" is the fixtures' own day.
+        rule.setHappyContent(dark) {
+            androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalNow provides { MessagingFixtures.NOW }, content = content)
+        }
     }
 
     private fun save(name: String) {
@@ -136,6 +142,68 @@ class MessagingShots {
     @Test fun directDm() { show { ChannelScreen(MessagingFixtures.direct, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }; save("dm-direct") }
 
     @Test fun directDmDark() { show(dark = true) { ChannelScreen(MessagingFixtures.direct, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions()) }; save("dm-direct-dark") }
+
+    private fun screen(view: com.slopus.happy.messaging.ChannelView, media: Boolean = false): @Composable () -> Unit = {
+        ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(), media = if (media) MessagingFixtures.media(view) else null)
+    }
+
+    @Test fun bubblesLight() { show(content = screen(MessagingFixtures.bubbles)); save("bubbles-light") }
+    @Test fun bubblesDark() { show(dark = true, content = screen(MessagingFixtures.bubbles)); save("bubbles-dark") }
+    @Test fun bubblesDmLight() { show(content = screen(MessagingFixtures.directRuns)); save("bubbles-dm-light") }
+    @Test fun bubblesDmDark() { show(dark = true, content = screen(MessagingFixtures.directRuns)); save("bubbles-dm-dark") }
+    @Test fun bubblesPhotosLight() { show(content = screen(MessagingFixtures.photos, media = true)); settle(); save("bubbles-photos-light") }
+    @Test fun bubblesPhotosDark() { show(dark = true, content = screen(MessagingFixtures.photos, media = true)); settle(); save("bubbles-photos-dark") }
+
+    /** Lets what is read off the main thread (a tile's bytes, a decode) come in. */
+    private fun settle() {
+        repeat(20) {
+            rule.waitForIdle()
+            Thread.sleep(50)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+    }
+
+    /** A picture opened from a channel: the agent chat's own viewer, reading the channel's file. */
+    @Test fun viewerFromChannel() {
+        show(content = screen(MessagingFixtures.photos, media = true))
+        settle()
+        rule.onAllNodes(androidx.compose.ui.test.hasTestTag(com.slopus.happy.ui.conversation.ConversationMediaTags.TILE), useUnmergedTree = true)[0].performTouchInput { click() }
+        settle()
+        rule.node(com.slopus.happy.ui.conversation.PictureViewerTags.IMAGE).assertExists()
+        saveViewer("viewer-channel")
+    }
+
+    /** The same picture opened from an agent chat. */
+    @Test fun viewerFromAgentChat() {
+        val agent = com.slopus.happy.conversation.AgentInfo("a1", "w1", null, "general", "idle", null, null, 1_755_300_000_000, 1_755_400_000_000, 0, 2)
+        val data = android.util.Base64.encodeToString(MessagingFixtures.picture(800, 400), android.util.Base64.NO_WRAP)
+        val rows = listOf<com.slopus.happy.conversation.ConversationRow>(
+            com.slopus.happy.conversation.ConversationRow.User("u1:user", "u1", "", emptyList(), listOf(com.slopus.happy.conversation.Block.Image("image/png", data)), com.slopus.happy.conversation.Delivery.Sent, createdAt = MessagingFixtures.NOW),
+        )
+        show {
+            com.slopus.happy.ui.conversation.ConversationScreen(
+                com.slopus.happy.conversation.ConversationState(created = true, loaded = true, rows = rows, agent = agent),
+                com.slopus.happy.ui.conversation.ConversationScreenActions(),
+            )
+        }
+        settle()
+        rule.onAllNodes(androidx.compose.ui.test.hasTestTag(com.slopus.happy.ui.conversation.ConversationMediaTags.TILE), useUnmergedTree = true)[0].performTouchInput { click() }
+        settle()
+        rule.node(com.slopus.happy.ui.conversation.PictureViewerTags.IMAGE).assertExists()
+        saveViewer("viewer-agent-chat")
+    }
+
+    private fun saveViewer(name: String) {
+        val bitmap = rule.node(com.slopus.happy.ui.conversation.PictureViewerTags.VIEWER).captureToImage().asAndroidBitmap()
+        File(dir, "messaging-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** The day at the top sticks under the bar once its own pill has scrolled away. */
+    @Test fun stickyDay() {
+        show(content = screen(MessagingFixtures.bubbles))
+        rule.node(ChannelTags.TRANSCRIPT).performTouchInput { swipeDown(startY = centerY, endY = centerY + 120.dp.toPx()) }
+        save("sticky-day")
+    }
 
     /** The agent chat, for the channel's page to be held against. */
     @Test fun agentChat() {

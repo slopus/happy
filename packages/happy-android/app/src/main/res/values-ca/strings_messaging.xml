@@ -19,7 +19,7 @@
     <string name="messaging_private_channel">Canal privat</string>
     <string name="messaging_message_placeholder">Missatge a #%1$s</string>
     <string name="messaging_message_dm_placeholder">Missatge per a %1$s</string>
-    <string name="messaging_new_messages">Missatges nous</string>
+    <string name="messaging_new_messages">Missatges no llegits</string>
     <string name="messaging_edited">(editat)</string>
     <string name="messaging_deleted">Aquest missatge s’ha suprimit.</string>
     <string name="messaging_you">Tu</string>

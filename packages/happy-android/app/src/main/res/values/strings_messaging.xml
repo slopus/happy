@@ -24,7 +24,7 @@
     <string name="messaging_private_channel">Private channel</string>
     <string name="messaging_message_placeholder">Message #%1$s</string>
     <string name="messaging_message_dm_placeholder">Message %1$s</string>
-    <string name="messaging_new_messages">New messages</string>
+    <string name="messaging_new_messages">Unread messages</string>
     <string name="messaging_edited">(edited)</string>
     <string name="messaging_deleted">This message was deleted.</string>
     <string name="messaging_you">You</string>

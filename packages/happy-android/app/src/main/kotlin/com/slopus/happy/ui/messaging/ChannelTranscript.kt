@@ -27,7 +27,6 @@ import com.slopus.happy.chat.markdown.parseMessageMarkdown
 import com.slopus.happy.conversation.ConversationRow
 import com.slopus.happy.conversation.ConversationViewing
 import com.slopus.happy.conversation.Delivery
-import com.slopus.happy.conversation.MediaItem
 import com.slopus.happy.conversation.MediaRef
 import com.slopus.happy.conversation.Problem
 import com.slopus.happy.messaging.ChannelMessage
@@ -46,27 +45,42 @@ import com.slopus.happy.ui.conversation.ConversationRowActions
 import com.slopus.happy.ui.conversation.ConversationTranscript
 import com.slopus.happy.ui.conversation.FoldHold
 import com.slopus.happy.ui.conversation.KeyboardLift
-import com.slopus.happy.ui.conversation.PictureViewer
+import com.slopus.happy.ui.conversation.DayLabels
+import com.slopus.happy.ui.conversation.LocalStuckDay
+import com.slopus.happy.ui.conversation.MediaPreview
+import com.slopus.happy.ui.conversation.PictureViewerHost
+import com.slopus.happy.ui.conversation.StickyDay
+import com.slopus.happy.ui.conversation.rememberConversationMediaStore
+import com.slopus.happy.ui.conversation.rememberMediaOpener
+import com.slopus.happy.ui.conversation.rememberPictureViewer
+import com.slopus.happy.ui.conversation.rememberStickyDays
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberUpdatedState
 import com.slopus.happy.ui.conversation.SendFlight
 
 /** The shared transcript's rows and the channel's authenticated files, indexed by their shared media keys. */
 internal data class ChannelRows(val rows: List<ConversationRow>, val files: Map<MediaRef, MessagingFile>)
 
-internal fun channelRows(view: ChannelView, me: String?, nameOf: (String) -> String, mediaPrefix: String = view.channel?.id.orEmpty()): ChannelRows {
+internal fun channelRows(
+    view: ChannelView, me: String?, nameOf: (String) -> String, mediaPrefix: String = view.channel?.id.orEmpty(),
+    zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+): ChannelRows {
     val rows = ArrayList<ConversationRow>()
     val files = LinkedHashMap<MediaRef, MessagingFile>()
     val namespace = mediaPrefix.ifBlank { "channel" }
     if (view.loaded && !view.hasOlder) rows += ConversationRow.Beginning(view.channel?.takeUnless { it.isDm }?.name)
+    // Where a message's files become the agent chat's media ([MessagingMediaAccess]).
     fun refs(id: String, attachments: List<MessagingFile>) = attachments.mapIndexed { index, file ->
-        MediaRef("messaging/$namespace/$id/${file.digest}", index, MediaItem(
-            kind = when (file.kind) {
-                MessagingFileKind.Photo -> "image"
-                MessagingFileKind.Video -> "video"
-                MessagingFileKind.Document -> "file"
-            },
-            name = file.name, mimeType = file.mime, width = file.width?.toDouble(), height = file.height?.toDouble(),
-            thumbhash = file.preview?.thumbhash ?: file.poster?.thumbhash ?: file.thumbhash, size = file.size.toDouble(),
-        )).also { files[it] = file }
+        MessagingMediaAccess.ref(namespace, id, index, file).also { files[it] = file }
+    }
+    // Each day's messages begin under its pill, and begin a run.
+    var day: Long? = null
+    fun dayOf(createdAt: Long, divided: Boolean): Boolean {
+        val its = DayLabels.epochDay(createdAt, zone)
+        if (its == day) return false
+        day = its
+        rows += ConversationRow.Day(its, tight = divided)
+        return true
     }
     // A DM with one other person names nobody: there is only one other to be.
     val named = view.channel?.let { !it.isDm || it.others(me).size > 1 } ?: true
@@ -75,11 +89,12 @@ internal fun channelRows(view: ChannelView, me: String?, nameOf: (String) -> Str
     for (message in view.messages) {
         val own = message.authorUserId == me
         val divider = !divided && !message.deleted && view.dividerSeq?.let { message.seq >= it } == true && !own
+        val dawned = dayOf(message.createdAt, divider)
         if (divider) {
             rows += ConversationRow.UnreadDivider
             divided = true
         }
-        val first = divider || previous == null || previous.authorUserId != message.authorUserId || message.createdAt - previous.createdAt > 300_000L
+        val first = dawned || divider || previous == null || previous.authorUserId != message.authorUserId || message.createdAt - previous.createdAt > 300_000L
         val words = message.text.takeUnless { message.deleted }.orEmpty()
         rows += ConversationRow.User(
             key = "message:${message.id}", messageId = message.id, text = words,
@@ -94,6 +109,7 @@ internal fun channelRows(view: ChannelView, me: String?, nameOf: (String) -> Str
     // What the reader is sending goes on under their own last, in its run.
     var mine = previous?.authorUserId == me
     for (pending in view.pending) if (pending.id !in received) {
+        if (dayOf(pending.createdAt, false)) mine = false
         rows += ConversationRow.User(
             key = "message:${pending.id}", messageId = pending.id, text = pending.text,
             blocks = channelMarkdown(pending.text, pending.mentions, me, nameOf), pictures = emptyList(),
@@ -186,19 +202,31 @@ internal fun ChannelTranscript(
     }
     val resources = LocalResources.current
     val messages = remember(view.messages) { view.messages.associateBy { it.id } }
-    val openMedia = rememberChannelFileOpening(media, onAttachmentError)
-    var picture by remember { mutableStateOf<String?>(null) }
+    // A channel's files are read as the agent chat's media, and shown, played and opened by its own
+    // tiles, viewer, player and file cards ([MessagingMediaAccess] is where one becomes the other).
+    val files by rememberUpdatedState(projected.files)
+    val store = rememberConversationMediaStore(
+        load = remember(media) { { ref: MediaRef -> media?.whole(files.getValue(ref)) ?: throw IllegalStateException("No file") } },
+        range = remember(media) { media?.let { access -> { ref: MediaRef, range: LongRange -> access.range(files.getValue(ref), range) } } },
+    )
+    val pictures = rememberPictureViewer()
+    val opener = rememberMediaOpener()
+    val shown by rememberUpdatedState(rows)
+    val pictureLabel = stringResource(R.string.conversation_picture)
+    val videoLabel = stringResource(R.string.artifact_video)
     var deleting by remember { mutableStateOf<ChannelMessage?>(null) }
     val admin = view.channel?.isDm == false && view.joined?.membership?.isAdmin == true
     val rowActions = ConversationRowActions(
         legacy = MessageCallbacks(onRetry = actions.onRetry, onDiscard = actions.onDiscard),
         onRetryFailure = {},
+        // A tile shows the server's preview; the viewer reads the picture itself through the store.
         loadMedia = { ref -> media?.thumbnail(projected.files.getValue(ref)) ?: throw IllegalStateException("No preview") },
         loadVideo = { ref -> media?.poster(projected.files.getValue(ref)) },
-        onOpenPicture = { picture = it },
-        onOpenMedia = media?.let { { ref -> projected.files[ref]?.let(openMedia::open) } },
-        mediaOpening = { ref -> projected.files[ref]?.let(openMedia::state) },
+        onOpenPicture = { key -> pictures.show(ConversationViewing.entries(shown, pictureLabel, videoLabel), key) },
+        onOpenMedia = media?.let { { ref -> opener.open(ref.key, ref.item, inApp = true) { store.file(ref) } } },
+        mediaOpening = { ref -> opener.state(ref.key) },
         fileDetail = { ref -> projected.files[ref]?.let { channelFileDetail(it) } },
+        wallpaper = true,
         onToggleMessage = { key ->
             folded.toggleMessage(key, rows)
             opened = ArrayList(if (key in opened) opened - key else opened + key)
@@ -212,23 +240,25 @@ internal fun ChannelTranscript(
                 if (row.person?.own == false) add(CopyMenuAction(resources.getString(R.string.messaging_mark_unread_here), Ionicon.ChatbubbleEllipsesOutline, ChannelTags.MENU_UNREAD) { actions.onMarkUnread(message) })
                 if (!message.deleted && row.person?.own == true) add(CopyMenuAction(resources.getString(R.string.messaging_edit), Ionicon.CreateOutline, ChannelTags.MENU_EDIT) { onEdit(message) })
                 if (!message.deleted && (row.person?.own == true || admin)) add(CopyMenuAction(resources.getString(R.string.messaging_delete), Ionicon.TrashOutline, ChannelTags.MENU_DELETE) { deleting = message })
-                projected.files.filter { it.key in row.files && it.value.kind == MessagingFileKind.Document }.values.forEach { file ->
-                    add(CopyMenuAction("${resources.getString(R.string.messaging_attachment_share)} ${file.name}", Ionicon.ShareOutline, "channel.share.${file.digest}") { openMedia.share(file) })
+                if (media != null) row.files.filter { !it.item.isVisual }.forEach { ref ->
+                    add(CopyMenuAction("${resources.getString(R.string.messaging_attachment_share)} ${ref.item.name}", Ionicon.ShareOutline, "channel.share.${projected.files[ref]?.digest}") {
+                        opener.share(ref.key, ref.item) { cache -> store.stage(ref, cache) }
+                    })
                 }
             }
         },
     )
-    ConversationTranscript(
-        rows, view.hasOlder && placed, view.loadingOlder, view.olderFailed, listState, bubble, rowActions,
-        { actions.onLoadOlder() }, bar, dock, glass, keyboard, flight, folded, place = null,
-        modifier = modifier.testTag(ChannelTags.TRANSCRIPT),
-    )
-    val selected = picture
-    if (selected != null && media != null) {
-        val items = remember(projected) { projected.files.filterKeys { it.item.isVisual }.map { (ref, file) -> MessagingMediaItem(ConversationViewing.presentedKey(ref), file) } }
-        val index = items.indexOfFirst { it.key == selected }
-        if (index >= 0) PictureViewer(items.map { it.viewerItem() }, index, remember(media, items) { media.viewer(items) }, onClose = { picture = null })
+    val days = rememberStickyDays()
+    CompositionLocalProvider(LocalStuckDay provides days.stuck) {
+        ConversationTranscript(
+            rows, view.hasOlder && placed, view.loadingOlder, view.olderFailed, listState, bubble, rowActions,
+            { actions.onLoadOlder() }, bar, dock, glass, keyboard, flight, folded, place = null,
+            modifier = modifier.testTag(ChannelTags.TRANSCRIPT),
+        )
     }
+    StickyDay(days, rows, listState, bar - com.slopus.happy.ui.components.GlassSpec.feather, keyboard, modifier)
+    PictureViewerHost(pictures, store)
+    MediaPreview(opener)
     deleting?.let { message ->
         HappyAlert(Alert(stringResource(R.string.messaging_delete_title), stringResource(R.string.messaging_delete_body), buttons = listOf(
             AlertButton(stringResource(R.string.common_cancel)),

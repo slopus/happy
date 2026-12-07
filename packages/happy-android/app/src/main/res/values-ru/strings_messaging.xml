@@ -19,7 +19,7 @@
     <string name="messaging_private_channel">Закрытый канал</string>
     <string name="messaging_message_placeholder">Сообщение в #%1$s</string>
     <string name="messaging_message_dm_placeholder">Сообщение для %1$s</string>
-    <string name="messaging_new_messages">Новые сообщения</string>
+    <string name="messaging_new_messages">Непрочитанные сообщения</string>
     <string name="messaging_edited">(изменено)</string>
     <string name="messaging_deleted">Сообщение удалено.</string>
     <string name="messaging_you">Вы</string>

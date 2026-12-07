@@ -72,20 +72,29 @@ enum class ProseKind {
     Collaborator,
     /** The model's thinking, opened: plain 14/20 text in the secondary colour, 4 under its line. */
     Reasoning,
-    /** Another person's bubble where faces show (a channel, a group DM): [User]'s, its start the face's room further in ([PeerSpec]). */
+    /** A bubble between people (a channel, a DM), anybody's: the Markdown in a bubble a share of the column wide ([PeerSpec.bubbleWidth]). */
     Peer,
     ;
 
     /** Between the column's edges and the text, both sides together. */
     fun margins(geometry: ProseGeometry): Int = when (this) {
         User -> 2 * (geometry.px(MessageSpec.userPaddingHorizontal) + geometry.px(MessageSpec.bubblePaddingHorizontal))
-        Peer -> 2 * (geometry.px(MessageSpec.userPaddingHorizontal) + geometry.px(MessageSpec.bubblePaddingHorizontal)) +
-            geometry.px(PeerSpec.face) + geometry.px(PeerSpec.faceGap)
+        Peer -> geometry.column - available(geometry)
         else -> 2 * geometry.px(MessageSpec.agentMarginHorizontal)
     }
 
     /** How wide this kind's text may run in [geometry]'s column. */
-    fun available(geometry: ProseGeometry): Int = (geometry.column - margins(geometry)).coerceAtLeast(1)
+    fun available(geometry: ProseGeometry): Int = when (this) {
+        Peer -> (PeerSpec.bubbleWidth(geometry.column, geometry.density) - 2 * geometry.px(PeerSpec.paddingHorizontal)).coerceAtLeast(1)
+        else -> (geometry.column - margins(geometry)).coerceAtLeast(1)
+    }
+
+    /**
+     * Whether a text of this kind tells the typesetter the column from its
+     * own width. A bubble between people is a share of the column, which its
+     * width doesn't give back to the pixel: its row reports the column itself.
+     */
+    val reportsColumn: Boolean get() = this != Peer
 }
 
 /**

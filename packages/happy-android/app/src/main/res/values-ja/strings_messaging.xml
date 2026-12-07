@@ -19,7 +19,7 @@
     <string name="messaging_private_channel">プライベートチャンネル</string>
     <string name="messaging_message_placeholder">#%1$s へのメッセージ</string>
     <string name="messaging_message_dm_placeholder">%1$s へのメッセージ</string>
-    <string name="messaging_new_messages">新着メッセージ</string>
+    <string name="messaging_new_messages">未読メッセージ</string>
     <string name="messaging_edited">(編集済み)</string>
     <string name="messaging_deleted">このメッセージは削除されました。</string>
     <string name="messaging_you">あなた</string>

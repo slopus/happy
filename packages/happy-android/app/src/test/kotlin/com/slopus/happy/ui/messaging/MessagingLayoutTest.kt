@@ -15,6 +15,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -187,8 +191,14 @@ class MessagingLayoutTest {
 
     private var details = 0
 
-    private fun showChannel(view: com.slopus.happy.messaging.ChannelView = MessagingFixtures.general) = rule.setHappyContent {
-        ChannelScreen(view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onDetails = { details++ }, onSend = { text, mentions -> sent += text to mentions }), onAddAttachments = {})
+    private fun showChannel(view: com.slopus.happy.messaging.ChannelView = MessagingFixtures.general, media: Boolean = false) = rule.setHappyContent {
+        // "Today" is the fixtures' own day.
+        androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalNow provides { MessagingFixtures.NOW }) {
+            ChannelScreen(
+                view, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(onDetails = { details++ }, onSend = { text, mentions -> sent += text to mentions }),
+                onAddAttachments = {}, media = if (media) MessagingFixtures.media(view) else null,
+            )
+        }
     }
 
     private fun inMessage(id: String, tag: String) = rule.onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag(ChannelTags.message(id))), useUnmergedTree = true)
@@ -218,10 +228,12 @@ class MessagingLayoutTest {
         assertEquals("a deleted message stays in its author's run", false, runs["m5"])
         assertEquals("the line after the divider starts a run", true, runs["m6"])
         assertTrue(items.first() is ConversationRow.Beginning)
+        assertTrue("the day's pill stands over its first message", items[1] is ConversationRow.Day && (items[2] as ConversationRow.User).messageId == "m1")
+        assertEquals("one day, one pill", 1, items.count { it is ConversationRow.Day })
         assertEquals(Delivery.Sending, (items.last() as ConversationRow.User).delivery)
         showChannel()
         rule.node(ChannelTags.DIVIDER).assertExists()
-        rule.onNodeWithText("New messages", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Unread messages", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("This message was deleted.", useUnmergedTree = true).assertExists()
         rule.onNode(hasTestTag(MessageTags.USER_BUBBLE) and hasAnyAncestor(hasTestTag(ChannelTags.message("m7"))), useUnmergedTree = true).assertExists()
         rule.onNode(hasTestTag(MessageTags.USER_AUTHOR) and hasAnyAncestor(hasTestTag(ChannelTags.message("m7"))), useUnmergedTree = true).assertExists()
@@ -295,30 +307,35 @@ class MessagingLayoutTest {
         val bubble = inMessage("m1", MessageTags.USER_BUBBLE).bounds
         val name = inMessage("m1", MessageTags.USER_AUTHOR).bounds
         assertTrue("the name is inside the bubble", name.top >= bubble.top && name.bottom <= bubble.bottom && name.left >= bubble.left && name.right <= bubble.right)
-        assertDp("the name's top is 8 under the bubble's", 8, name.top - bubble.top)
-        assertDp("the name is 12 in, on the words' edge", 12, name.left - bubble.left)
-        assertDp("the bubble starts after the face's room: 16, 28 and 8", 52, bubble.left)
+        assertDp("the name's top is 5 under the bubble's", 5, name.top - bubble.top)
+        assertDp("the name is 11 in, on the words' edge", 11, name.left - bubble.left)
+        assertDp("the bubble starts after the face's lane: 12, 28 and 8", 48, bubble.left)
+        assertDp("a named bubble: 5, the name's 18, 2, a line's 25 and 5", 55, inMessage("m7", MessageTags.USER_BUBBLE).bounds.height)
         rule.onNode(hasTestTag(ChannelTags.FACE) and hasAnyAncestor(hasTestTag(ChannelTags.message("m1"))), useUnmergedTree = true).assertDoesNotExist()
         // The last of the run: no name, the face 16 in and foot to foot with the bubble.
         inMessage("m2", MessageTags.USER_AUTHOR).assertDoesNotExist()
         val last = inMessage("m2", MessageTags.USER_BUBBLE).bounds
         val face = inMessage("m2", ChannelTags.FACE).bounds
-        assertDp("the face is 16 in", 16, face.left)
+        assertDp("the face is 12 in", 12, face.left)
         assertDp("the face is 28", 28, face.width)
         assertEquals("the face's foot is the bubble's", last.bottom, face.bottom)
-        assertDp("every bubble of the run starts on the same edge", 52, last.left)
-        assertDp("3 between a run's bubbles", 3, last.top - bubble.bottom)
-        // Runs are 12 apart; the reader's own have no name and no face, and end at the far edge.
+        assertDp("every bubble of the run starts on the same edge", 48, last.left)
+        assertDp("2 between a run's bubbles", 2, last.top - bubble.bottom)
+        // Runs are 8 apart; the reader's own have no name and no face, and end as far in as the others start.
         val mine = inMessage("m3", MessageTags.USER_BUBBLE).bounds
-        assertDp("12 between runs", 12, mine.top - last.bottom)
+        assertDp("8 between runs", 8, mine.top - last.bottom)
+        assertDp("the reader's own ends 48 in", 48, rule.node(ConversationScreenTags.SCREEN).bounds.right - mine.right)
         inMessage("m3", MessageTags.USER_AUTHOR).assertDoesNotExist()
         inMessage("m3", ChannelTags.FACE).assertDoesNotExist()
         // Every bubble says its time; an edited one says so on the same line, a deleted one stays one line high.
         inMessage("m1", com.slopus.happy.ui.chat.DeliveryTags.TIME).assertExists()
         rule.onNode(hasText("(edited)", substring = true) and hasTestTag(com.slopus.happy.ui.chat.DeliveryTags.TIME) and hasAnyAncestor(hasTestTag(ChannelTags.message("m4"))), useUnmergedTree = true).assertExists()
         assertEquals("a deleted message's bubble is a one line bubble's", inMessage("m2", MessageTags.USER_BUBBLE).bounds.height, inMessage("m5", MessageTags.USER_BUBBLE).bounds.height)
-        // One line: the time is on the words' line, so the bubble is no taller than its paragraph (4 + 8 + 25 + 10 + 4).
-        assertDp("a one line bubble's height", 51, last.height)
+        // One line: the time is on the words' line, and the bubble has none of a paragraph's margins (5 + 25 + 5).
+        assertDp("a one line bubble's height", 35, last.height)
+        val time = inMessage("m2", com.slopus.happy.ui.chat.DeliveryTags.TIME).bounds
+        assertDp("the time ends 11 in from the bubble's end", 11, last.right - time.right)
+        assertTrue("the time is on the words' line, over the bubble's foot", time.bottom <= last.bottom - 5.dp && time.top >= last.top + 5.dp)
     }
 
     @Test
@@ -369,7 +386,8 @@ class MessagingLayoutTest {
         showChannel(MessagingFixtures.direct)
         rule.onAllNodesWithTag(MessageTags.USER_AUTHOR, useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag(ChannelTags.FACE, useUnmergedTree = true).assertCountEquals(0)
-        assertDp("their bubble starts on the page's edge, with no room for a face", 16, inMessage("m1", MessageTags.USER_BUBBLE).bounds.left)
+        assertDp("their bubble starts 20 in, with no lane for a face", 20, inMessage("m1", MessageTags.USER_BUBBLE).bounds.left)
+        assertDp("the reader's own ends 20 in", 20, rule.node(ConversationScreenTags.SCREEN).bounds.right - inMessage("m3", MessageTags.USER_BUBBLE).bounds.right)
         // A group DM is a channel's.
         showGroup()
     }
@@ -397,6 +415,152 @@ class MessagingLayoutTest {
         assertDp("the time is 6 in from the picture's end", 6, bubble.right - pill.right)
         assertDp("the time is 6 over the picture's foot", 6, bubble.bottom - pill.bottom)
         assertEquals("the face's foot is the picture's", bubble.bottom, inMessage("m7", ChannelTags.FACE).bounds.bottom)
+        assertDp("the picture's bubble starts where every bubble does", 48, bubble.left)
+        assertDp("the name is 11 in", 11, name.left - bubble.left)
+    }
+
+    @Test
+    fun aPictureOpensInTheAgentChatsOwnViewer() {
+        showChannel(MessagingFixtures.photos, media = true)
+        val tile = rule.onAllNodes(hasTestTag(com.slopus.happy.ui.conversation.ConversationMediaTags.TILE), useUnmergedTree = true)[0]
+        rule.waitUntil(5_000) {
+            Thread.sleep(20)
+            runCatching { tile.assertHasClickAction() }.isSuccess
+        }
+        tile.performTouchInput { click() }
+        rule.waitForIdle()
+        // The conversation's viewer, paging through every picture of the channel, with its close and share.
+        rule.node(com.slopus.happy.ui.conversation.PictureViewerTags.VIEWER).assertExists()
+        rule.node(com.slopus.happy.ui.conversation.PictureViewerTags.CLOSE).assertExists()
+        rule.node(com.slopus.happy.ui.conversation.PictureViewerTags.SHARE).assertExists()
+        assertTrue(rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("one of the channel's three") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.StateDescription)?.endsWith(" of 3") == true }, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        rule.node(com.slopus.happy.ui.conversation.PictureViewerTags.CLOSE).performClick()
+        rule.waitForIdle()
+        rule.node(com.slopus.happy.ui.conversation.PictureViewerTags.VIEWER).assertDoesNotExist()
+    }
+
+    /** Whether the bubble's own colour is 3 in from each of its corners: there under a 6 corner, not under a 16 one. */
+    private fun tight(id: String, tag: String = MessageTags.USER_BUBBLE): List<Boolean> {
+        val shot = rule.onRoot().captureToImage().asAndroidBitmap()
+        val density = rule.density.density
+        val b = inMessage(id, tag).bounds
+        fun at(x: Float, y: Float) = shot.getPixel((x * density).toInt(), (y * density).toInt())
+        val fill = at(b.left.value + b.width.value / 2, b.top.value + 2)
+        return listOf(
+            at(b.left.value + 3, b.top.value + 3), at(b.right.value - 3, b.top.value + 3),
+            at(b.right.value - 3, b.bottom.value - 3), at(b.left.value + 3, b.bottom.value - 3),
+        ).map { it == fill }
+    }
+
+    @Test
+    fun aRunsBubblesTightenTheirCornersOnTheirAuthorsSideOnly() {
+        // The reader's three, Linus's two, then Margaret, the reader, Margaret.
+        showChannel(MessagingFixtures.bubbles.let { it.copy(messages = it.messages.drop(3)) })
+        // Top start, top end, bottom end, bottom start.
+        assertEquals("the reader's first: its bottom end alone", listOf(false, false, true, false), tight("m4"))
+        assertEquals("the reader's middle: both its end corners", listOf(false, true, true, false), tight("m5"))
+        assertEquals("the reader's last: its top end alone", listOf(false, true, false, false), tight("m6"))
+        assertEquals("another's first: its bottom start alone", listOf(false, false, false, true), tight("m7"))
+        assertEquals("another's last: its top start alone", listOf(true, false, false, false), tight("m8"))
+        assertEquals("alone: 16 all round", listOf(false, false, false, false), tight("m9"))
+        assertEquals("the reader's own, alone", listOf(false, false, false, false), tight("m10"))
+        // A long message wraps inside 76% of the row, its time clear of its words.
+        val long = inMessage("m5", MessageTags.USER_BUBBLE).bounds
+        val row = rule.node(ConversationScreenTags.SCREEN).bounds.width
+        assertTrue("no wider than 76% of the row (${long.width})", long.width <= row * 0.76f + 1.dp && long.width > row * 0.6f)
+        // Every gap is a row's own top: 2 inside a run, 8 between runs, whoever wrote them.
+        assertDp("2 inside the reader's run", 2, inMessage("m5", MessageTags.USER_BUBBLE).bounds.top - inMessage("m4", MessageTags.USER_BUBBLE).bounds.bottom)
+        assertDp("2 inside the reader's run", 2, inMessage("m6", MessageTags.USER_BUBBLE).bounds.top - inMessage("m5", MessageTags.USER_BUBBLE).bounds.bottom)
+        assertDp("8 between the reader's run and another's", 8, inMessage("m7", MessageTags.USER_BUBBLE).bounds.top - inMessage("m6", MessageTags.USER_BUBBLE).bounds.bottom)
+    }
+
+    @Test
+    fun aDaysPillStandsOverItsMessagesAndTheUnreadPillHasNoLine() {
+        val items = channelRows(MessagingFixtures.bubbles, MessagingFixtures.ME, { it }).rows.asReversed()
+        assertEquals("two days, two pills", 2, items.count { it is ConversationRow.Day })
+        val second = items.indexOfLast { it is ConversationRow.Day }
+        assertEquals("the reader's run starts again under the new day", "m4", (items[second + 1] as ConversationRow.User).messageId)
+        assertEquals(true, (items[second + 1] as ConversationRow.User).person?.startsGroup)
+        showChannel(MessagingFixtures.bubbles)
+        rule.onNodeWithText("Today", useUnmergedTree = true).assertExists()
+        // Its row is 48: 16 over the pill, the pill's 24, 8 under; with the run's own 8 that is 16 around it.
+        rule.node(ChannelTags.TRANSCRIPT).performTouchInput { swipeDown(startY = centerY, endY = centerY + 200.dp.toPx()) }
+        rule.waitForIdle()
+        val pill = rule.onNode(hasTestTag(com.slopus.happy.ui.conversation.SeparatorTags.DAY_PILL) and hasAnyDescendant(hasText("Today")), useUnmergedTree = true).bounds
+        assertDp("the pill is 24 high", 24, pill.height)
+        assertDp("16 under the pill", 16, inMessage("m4", MessageTags.USER_BUBBLE).bounds.top - pill.bottom)
+        assertDp("16 over the pill", 16, pill.top - inMessage("m3", MessageTags.USER_BUBBLE).bounds.bottom)
+        val screen = rule.node(ConversationScreenTags.SCREEN).bounds
+        assertTrue("centred", ((pill.left - screen.left) - (screen.right - pill.right)).value.let { it > -1.5f && it < 1.5f })
+    }
+
+    @Test
+    fun aDaysPillSaysTodayYesterdayTheWeekdayOrTheDate() {
+        val labels = com.slopus.happy.ui.conversation.DayLabels
+        val today = java.time.LocalDate.of(2026, 12, 7)
+        fun say(day: java.time.LocalDate) = labels.label(day, today, java.util.Locale.US, "Today", "Yesterday")
+        assertEquals("Today", say(today))
+        assertEquals("Yesterday", say(today.minusDays(1)))
+        assertEquals("Thursday", say(today.minusDays(4)))
+        assertEquals("November 30", say(today.minusDays(7)))
+        assertEquals("December 3, 2025", say(java.time.LocalDate.of(2025, 12, 3)))
+        assertEquals(com.slopus.happy.ui.conversation.SeparatorSpec.unreadLight, com.slopus.happy.ui.conversation.SeparatorSpec.unread(false))
+    }
+
+    @Test
+    fun theUnreadPillIsAPillAndTheDayAtTheTopSticksUnderTheBar() {
+        showChannel()
+        val pill = rule.node(com.slopus.happy.ui.conversation.SeparatorTags.UNREAD_PILL).bounds
+        assertDp("the unread pill is 24 high", 24, pill.height)
+        assertTrue("a pill, not a line across the page", pill.width < 200.dp)
+        assertDp("16 under it", 16, inMessage("m6", MessageTags.USER_BUBBLE).bounds.top - pill.bottom)
+        assertDp("16 over it", 16, pill.top - inMessage("m5", MessageTags.USER_BUBBLE).bounds.bottom)
+        // Everything fits under the bar: the day's pill is in the list, and nothing sticks over it.
+        rule.onAllNodesWithTag(com.slopus.happy.ui.conversation.SeparatorTags.STICKY, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun theDayAtTheTopSticksEightUnderTheBarAndTheNextDayPushesItOut() {
+        val tags = com.slopus.happy.ui.conversation.SeparatorTags
+        val long = MessagingFixtures.bubbles.let { view -> view.copy(messages = view.messages + (20L..40L).map { MessagingFixtures.messages[0].copy(id = "x$it", seq = it, text = "Line $it", createdAt = MessagingFixtures.NOW - 1000 + it) }) }
+        val list = androidx.compose.foundation.lazy.LazyListState()
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalNow provides { MessagingFixtures.NOW }) {
+                ChannelScreen(long, MessagingFixtures.ME, MessagingFixtures.people, ChannelScreenActions(), listState = list)
+            }
+        }
+        rule.waitForIdle()
+        fun sticky() = rule.onAllNodesWithTag(tags.STICKY, useUnmergedTree = true).fetchSemanticsNodes().singleOrNull()
+        fun says(word: String) = rule.onAllNodes(hasTestTag(tags.STICKY) and hasAnyDescendant(hasText(word)), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        // Deep in today's messages: "Today" holds 8 under the bar's foot.
+        val rest = rule.node(tags.STICKY).bounds
+        assertTrue(says("Today"))
+        val bar = rule.node(ConversationScreenTags.BAR).bounds
+        assertTrue("8 under the bar's foot (${rest.top} under ${bar.bottom})", rest.top >= bar.bottom - 24.dp && rest.top <= bar.bottom + 12.dp)
+        assertDp("24 high", 24, rest.height)
+        // At the top of the history every day's pill is in the list and none sticks over them.
+        rule.runOnIdle { kotlinx.coroutines.runBlocking { list.scrollToItem(1000) } }
+        rule.waitForIdle()
+        assertNull(sticky())
+        rule.onNodeWithText("Yesterday", useUnmergedTree = true).assertExists()
+        // Scrolled back down: yesterday sticks at the same place, today's pill pushes it up and out, and today sticks there in its turn.
+        val step = 6 * rule.density.density
+        var pushed = false
+        var after = false
+        repeat(260) {
+            rule.runOnIdle { list.dispatchRawDelta(-step) }
+            rule.waitForIdle()
+            val node = sticky() ?: return@repeat
+            val top = node.boundsInRoot.top / rule.density.density
+            assertTrue("never under its place ($top)", top <= rest.top.value + 0.5f)
+            if (says("Yesterday") && top < rest.top.value - 1f) pushed = true
+            if (says("Today")) {
+                assertEquals("today's holds its place", rest.top.value, top, 0.5f)
+                after = pushed
+            }
+        }
+        assertTrue("today's pill pushed yesterday's out", pushed)
+        assertTrue("and today's stuck after it", after)
     }
 
     @Test

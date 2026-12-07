@@ -78,7 +78,7 @@ object ChannelTags {
     const val DETAILS = "channel.details"
     const val FIELD = com.slopus.happy.ui.conversation.ConversationComposerTags.INPUT
     const val SEND = com.slopus.happy.ui.conversation.ConversationComposerTags.PRIMARY
-    const val DIVIDER = "channel.divider"
+    const val DIVIDER = com.slopus.happy.ui.conversation.SeparatorTags.UNREAD
     const val EDITING = "channel.editing"
     const val EDIT_CANCEL = "channel.editCancel"
     const val MENTIONS = com.slopus.happy.ui.autocomplete.AutocompleteTags.LIST
@@ -319,7 +319,11 @@ internal fun ChannelScreen(
                             )
                         }
                     }
-                    SendFlightOverlay(flight, bubble, remember { ProsePalette.of(com.slopus.happy.ui.theme.OnFillColors) })
+                    SendFlightOverlay(
+                        flight, bubble, remember { ProsePalette.of(com.slopus.happy.ui.theme.OnFillColors) },
+                        paddingHorizontal = com.slopus.happy.ui.chat.PeerSpec.paddingHorizontal, paddingVertical = com.slopus.happy.ui.chat.PeerSpec.paddingVertical,
+                        corner = com.slopus.happy.ui.chat.PeerSpec.radius,
+                    )
                     Toast(notice, actions.onNoticeClosed)
                 }
             }

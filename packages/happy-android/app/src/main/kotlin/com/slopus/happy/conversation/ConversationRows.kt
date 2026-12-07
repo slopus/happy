@@ -112,6 +112,12 @@ sealed interface ConversationRow {
 
     data object UnreadDivider : ConversationRow { override val key = "chat:unread" }
 
+    /**
+     * Where a day's messages begin between people: [epochDay] in the
+     * reader's own zone. [tight], another separator follows it at once.
+     */
+    data class Day(val epochDay: Long, val tight: Boolean = false) : ConversationRow { override val key = "chat:day:$epochDay" }
+
     data class Beginning(val channelName: String?) : ConversationRow { override val key = "chat:beginning" }
 
     /**
