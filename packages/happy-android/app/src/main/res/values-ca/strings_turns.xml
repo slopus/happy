@@ -109,4 +109,7 @@
     <string name="agent_settings_highlight_subtasks_footer">La fila d’una subtasca a l’inici mostra el punt de no llegit, com la d’una tasca. Desactivat, només el mostren les tasques i els bots.</string>
     <string name="agent_settings_show_thinking">Mostra el raonament</string>
     <string name="agent_settings_show_thinking_footer">El raonament de l’agent es mostra com una cita sota «Pensant», sempre obert. Desactivat, els xats no el mostren.</string>
+    <string name="agent_settings_message_sound">So de missatge</string>
+    <string name="agent_settings_message_sound_footer">Un so quan una persona escriu en un canal o missatge directe que et notifica. No és l’avís de l’agent, i no sona a la conversa oberta ni amb el telèfon en silenci.</string>
+    <string name="notification_channel_humans">Missatges de persones</string>
 </resources>

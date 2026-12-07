@@ -3642,6 +3642,17 @@ way.
   down with `requestScrollToItem` during composition, once the messages are
   read and before their rows are first laid out (`ChannelTranscript`); never
   place it from an effect after a layout.
+- **The sound of a person's message** (`messaging/HumanSound.kt`):
+  `res/raw/human.wav`, rendered by `app/src/main/sounds/render_human.py`
+  from the recipe every platform shares (run it again rather than edit the
+  file; `HumanSoundTest.theFileIsTheRecipe` compares them). In the app
+  `HumanSoundWatch` decides (someone else's, where the reader is told of
+  it, not the conversation on the screen, not a replay, once in 2 s) and it
+  plays only in the foreground, in the normal ringer mode, with Appearance's
+  Message sound on (`MessageSoundSetting`, this phone's). In the background
+  the push is heard instead, on the `humans` notification channel, which
+  has this sound. The agent's completion chime is another thing and is not
+  touched.
 - **Bubbles between people** (`ui/chat/PeerBubble.kt`, `PeerSpec`): the
   numbers are the desktop's and iOS's too, so change them on every platform
   together. Telegram's groups without the tails.
@@ -3659,6 +3670,20 @@ way.
     The reader's own bubble is `OwnPeerBubble` (#006EE6, white on it) in
     channels, DMs and agent chats alike; the agent chat keeps its own
     geometry and ignores the bubble colour setting.
+  - *Pictures and recordings never move anything*: a tile's box is what
+    the message says of it and nothing read later (`MediaFlow`, the agent
+    chat's own rule): its stated size (a recording's poster's or a photo's
+    preview's where it states none, `MessagingMediaAccess.ref`), else its
+    thumbhash's shape, else the fallback (4:3 for a photo, 380 by 214 for
+    a recording). The thumbhash is drawn at once and the picture or the
+    poster dissolves in over it; a recording's length is the message's own
+    (`MediaItem.seconds`). A message's files are uploaded before it is
+    sent, so what is being sent already has the server's metadata and its
+    box is the one the server's copy takes. A recording is never posted
+    without a poster (`MessagingAttachmentDraft`: a frame of it, upright,
+    or a plain one of its shape). `MediaStabilityTest` holds the bytes
+    back and reads every row's and tile's bounds each frame until they
+    come: the most anything may move is 0.
   - *Sides*: where names and faces show (a channel, a group DM) another
     person's bubble starts 48 in, after the face's lane (12, the 28 face,
     8); in a DM with one person (`Person.named` false) theirs starts 20 in

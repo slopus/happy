@@ -112,4 +112,7 @@
     <string name="agent_settings_highlight_subtasks_footer">Строка подзадачи на главном экране показывает точку непрочитанного, как строка задачи. Если выключено — только задачи и боты.</string>
     <string name="agent_settings_show_thinking">Показывать размышления</string>
     <string name="agent_settings_show_thinking_footer">Размышления агента показываются цитатой под «Думает», всегда раскрытыми. Если выключено, в чатах их нет.</string>
+    <string name="agent_settings_message_sound">Звук сообщения</string>
+    <string name="agent_settings_message_sound_footer">Звук, когда человек пишет в канале или личном сообщении, о которых вас уведомляют. Это не сигнал агента; он молчит для открытого разговора и в беззвучном режиме.</string>
+    <string name="notification_channel_humans">Сообщения от людей</string>
 </resources>

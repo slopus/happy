@@ -233,6 +233,11 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     val context = LocalContext.current
     val onAttachmentError: (Int) -> Unit = { work.notice = resources.getString(it) }
     val media = remember(source, route.channelId) { source.files?.let { MessagingMediaAccess(it, route.channelId, session.connectionId) } }
+    // On the screen it is read, not heard ([com.slopus.happy.messaging.HumanSoundWatch]).
+    androidx.lifecycle.compose.LifecycleResumeEffect(source, route.channelId) {
+        source.onScreen = route.channelId
+        onPauseOrDispose { if (source.onScreen == route.channelId) source.onScreen = null }
+    }
     // Left, archived or removed elsewhere while open: the page goes.
     val list by source.list.collectAsStateWithLifecycle()
     val listed = list[route.channelId] != null

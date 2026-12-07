@@ -109,4 +109,7 @@
     <string name="agent_settings_highlight_subtasks_footer">A linha de uma subtarefa no início mostra o ponto de não lido, como a de uma tarefa. Desligado, só tarefas e bots o mostram.</string>
     <string name="agent_settings_show_thinking">Mostrar raciocínio</string>
     <string name="agent_settings_show_thinking_footer">O raciocínio do agente aparece como uma citação sob “Pensando”, sempre aberto. Desligado, os chats não o mostram.</string>
+    <string name="agent_settings_message_sound">Som de mensagem</string>
+    <string name="agent_settings_message_sound_footer">Um som quando uma pessoa escreve num canal ou mensagem direta que notifica você. Não é o aviso do agente, e fica em silêncio na conversa aberta e com o telefone no silencioso.</string>
+    <string name="notification_channel_humans">Mensagens de pessoas</string>
 </resources>

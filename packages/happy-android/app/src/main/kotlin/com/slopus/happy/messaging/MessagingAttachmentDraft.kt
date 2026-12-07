@@ -125,8 +125,9 @@ internal class MessagingAttachmentDraft(
                         change(id) { it.copy(fraction = (sent.toFloat() / size).coerceIn(0f, 1f)) }
                     }
                     if (file.kind == MessagingFileKind.Video && file.poster == null) {
-                        // Unreadable frames don't stop an otherwise valid video. A failed poster PUT can be retried.
-                        videoPoster(local.file)?.let { file = uploads.poster(channel, digest, it) }
+                        // The server takes no recording without its poster: a frame of it, upright, or a plain one
+                        // of its shape where no frame can be read. A failed poster PUT fails the pick, which can be retried.
+                        file = uploads.poster(channel, digest, videoPoster(local.file) ?: plainPoster(local.file))
                     }
                     change(id) { it.copy(uploaded = file, fraction = 1f) }
                 }
@@ -184,17 +185,39 @@ internal class MessagingAttachmentDraft(
         }
     }
 
+    /** A dark frame of [file]'s upright shape (16:9 where it states none), for a recording no frame can be read from. */
+    private fun plainPoster(file: File): ByteArray {
+        val (width, height) = runCatching {
+            val reader = MediaMetadataRetriever()
+            try {
+                reader.setDataSource(file.absolutePath)
+                posterSize(
+                    reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull(),
+                    reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull(),
+                    reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull(),
+                )
+            } finally {
+                reader.release()
+            }
+        }.getOrElse { posterSize(null, null, null) }
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.eraseColor(0xFF1C1C1E.toInt())
+            return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     private fun videoPoster(file: File): ByteArray? = runCatching {
         val reader = MediaMetadataRetriever()
         try {
             reader.setDataSource(file.absolutePath)
-            val w = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 960
-            val h = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 540
-            val angle = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-            val (width, height) = if (angle % 180 == 0) w to h else h to w
-            val scale = minOf(1.0, 960.0 / maxOf(width, height, 1))
-            val targetW = (width * scale).toInt().coerceAtLeast(1)
-            val targetH = (height * scale).toInt().coerceAtLeast(1)
+            val (targetW, targetH) = posterSize(
+                reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull(),
+                reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull(),
+                reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull(),
+            )
             val bitmap = if (Build.VERSION.SDK_INT >= 27) {
                 reader.getScaledFrameAtTime(-1L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, targetW, targetH)
             } else {
@@ -213,4 +236,18 @@ internal class MessagingAttachmentDraft(
             reader.release()
         }
     }.getOrNull()
+}
+
+/**
+ * A poster's pixels for a recording [width] by [height] as stored, turned
+ * [rotation] degrees when played: upright (a phone's portrait recording is
+ * stored on its side), its longer side 960 at most; 960 by 540 where no size
+ * is stated.
+ */
+internal fun posterSize(width: Int?, height: Int?, rotation: Int?): Pair<Int, Int> {
+    val w = width?.takeIf { it > 0 } ?: 960
+    val h = height?.takeIf { it > 0 } ?: 540
+    val (uprightW, uprightH) = if ((rotation ?: 0) % 180 == 0) w to h else h to w
+    val scale = minOf(1.0, 960.0 / maxOf(uprightW, uprightH, 1))
+    return (uprightW * scale).toInt().coerceAtLeast(1) to (uprightH * scale).toInt().coerceAtLeast(1)
 }

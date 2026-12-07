@@ -63,7 +63,17 @@ class MessagingSource(
     fileClient: AgentClient? = null,
     keptDrafts: suspend () -> JsonObject? = { null },
     keepDrafts: suspend (JsonObject) -> Unit = {},
+    /** Plays the sound of a person's message ([HumanSound]); [sounds] decides which are heard. */
+    private val humanSound: () -> Unit = {},
+    private val sounds: HumanSoundWatch = HumanSoundWatch(),
 ) {
+    /** The channel or DM on the screen, which is read there and not heard; null where none is. */
+    @Volatile var onScreen: String? = null
+
+    private fun hear(message: ChannelMessage) {
+        if (sounds.heard(message, state.value[message.channelId], me(), onScreen)) humanSound()
+    }
+
     internal val drafts = MessagingTextDrafts(scope, keptDrafts, keepDrafts)
     internal val files = fileClient?.let(::MessagingFiles)
     private val attachmentDrafts = HashMap<String, MessagingAttachmentDraft>()
@@ -192,10 +202,14 @@ class MessagingSource(
         val joined = state.value[message.channelId]
         if (joined == null) {
             // Joined somewhere else (a DM someone started): read it in.
-            scope.launch { fetch(message.channelId) }
+            scope.launch {
+                fetch(message.channelId)
+                hear(message)
+            }
             return
         }
         if (message.seq <= joined.channel.lastSeq && message.seq <= joined.read.readSeq) return
+        if (message.seq > joined.channel.lastSeq) hear(message)
         val channel = joined.channel.copy(lastSeq = maxOf(joined.channel.lastSeq, message.seq), lastMessageAt = maxOf(joined.channel.lastMessageAt ?: 0, message.createdAt))
         val read = when {
             message.authorUserId == me() -> joined.read.copy(readSeq = maxOf(joined.read.readSeq, message.seq), lastSeq = channel.lastSeq, unread = 0, mentions = 0, markedUnread = false)
