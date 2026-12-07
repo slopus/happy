@@ -275,8 +275,7 @@ data class AgentFeed(
             val shown = HashSet<String>()
             val owners = catalog.rootOwners()
 
-            fun active(resource: JsonObject) = resource["archivedAt"].isNullish() &&
-                (resource.string("status") ?: "active") == "active"
+            fun active(resource: JsonObject) = !resource.isArchived() && (resource.string("status") ?: "active") == "active"
 
             /** Adds the conversation's row and its subtasks'; whether it is running. */
             fun agentRows(
@@ -289,7 +288,7 @@ data class AgentFeed(
                 if (agentId in removed) return false
                 val agent = catalog.agents[agentId] ?: return false
                 val wire = AgentCatalog.decodeAgent(agent) ?: return false
-                if (wire.archivedAt != null || !wire.visible || !shown.add(agentId)) return false
+                if (wire.archived || !wire.visible || !shown.add(agentId)) return false
                 val at = rows.size
                 rows += AgentFeedRow.Conversation(
                     agentId = agentId,

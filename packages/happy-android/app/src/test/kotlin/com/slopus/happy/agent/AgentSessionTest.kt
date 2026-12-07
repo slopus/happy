@@ -1665,6 +1665,49 @@ class AgentSessionTest {
         assertTrue("POST /v0/tasks/t1/archive" in agent.calls)
     }
 
+    /**
+     * Happy Cloud answers an archive with the task `archiving` while its
+     * agent cleans up (API.md, "Archiving"): the archive settles on that
+     * answer, and the task stays gone through the cleanup's events and the
+     * read they cause.
+     */
+    @Test
+    fun anArchiveAnsweredArchivingSettlesAndTheTaskNeverComesBack(): Unit = runBlocking {
+        val archiving = Wire.task("t1", "Fix login", Wire.agent("at1", status = "working").with("archivingAt", 5L))
+            .with("status", "archiving").with("archivingAt", 5L).with("version", "02")
+        val transport = { _: AgentConnectionCredentials ->
+            object : Transport by agent {
+                override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+                    agent.calls += "$method $path"
+                    val task = buildJsonObject { put("task", archiving) }.toString().toByteArray()
+                    return when {
+                        method == "GET" && path == "/v0/tasks/t1" -> TransportResponse(200, body = task)
+                        path == "/v0/tasks/t1/archive" -> TransportResponse(200, body = task)
+                        else -> agent.request(method, path, credential, body, headers)
+                    }
+                }
+            }
+        }
+        val session = sessions(transport = transport).session(id)!!
+        agent.frames.send(Wire.hello("c0"))
+        eventually({ session.feed.value.conversations.map { it.agentId } }) { "at1" in it }
+        session.archive("task", "t1")
+        eventually({ session.intents.pending.value }) { it.isEmpty() }
+        assertTrue("POST /v0/tasks/t1/archive" in agent.calls)
+        assertFalse("at1" in session.feed.value.conversations.map { it.agentId })
+        agent.frames.send(Wire.frame("c1", "task.updated", Wire.updated("taskId", "t1", "01", "02", buildJsonObject {
+            put("status", "archiving"); put("archivingAt", 5L)
+        })))
+        agent.frames.send(Wire.frame("c2", "agent.updated", Wire.updated("agentId", "at1", "01", "02", buildJsonObject {
+            put("archivingAt", 5L); put("canSendMessages", false); put("status", "working")
+        })))
+        eventually({ session.catalog.value.cursor }) { it == "c2" }
+        eventually({ agent.calls }) { "GET /v0/tasks/t1" in it }
+        eventually({ session.catalog.value.tasks["t1"] }) { it != null }
+        assertFalse("at1" in session.feed.value.conversations.map { it.agentId })
+        assertNull(session.notice.value)
+    }
+
     @Test
     fun hidingProjectsOnTheDesktopHidesThemHereLiveAndAChangeHereIsSent(): Unit = runBlocking {
         agent.bootstrap = Wire.bootstrap(

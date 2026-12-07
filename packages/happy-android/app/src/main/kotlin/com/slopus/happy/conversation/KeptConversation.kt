@@ -296,6 +296,7 @@ data class KeptConversation(
             put("status", agent.status)
             agent.pendingQuestionId?.let { put("pendingQuestionId", it) }
             agent.archivedAt?.let { put("archivedAt", it) }
+            agent.archivingAt?.let { put("archivingAt", it) }
             agent.createdAt?.let { put("createdAt", it) }
             agent.updatedAt?.let { put("updatedAt", it) }
             putJsonObject("subagents") { put("running", agent.subagentsRunning); put("total", agent.subagentsTotal) }

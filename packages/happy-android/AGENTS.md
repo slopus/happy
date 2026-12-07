@@ -1102,6 +1102,12 @@ Lean in `proofs/` (see its README for the theorems). Change the model with the c
   when lower (after the cluster's cutover a quiet tenant's head is `00000000-0000-7000-8000-…`);
   an empty snapshot cursor keeps the stream's; within the stream events only move it forward.
   The Feed's unread cursor forgets itself on such a hello too.
+- **Archiving** (API.md, "Archiving"): a task archives in two phases, its agent's cleanup run
+  first. Meanwhile the task is `status: "archiving"` and its agent (or a subtask being archived)
+  has `archivingAt`. Both read as archived (`JsonObject.isArchived()`, `WireAgent.archived`,
+  `WireTask.archived`, `AgentInfo.archived`). They leave every list, the subtask tree, search and
+  references at once, and stay out while the cleanup runs. An archive settles on the answer,
+  whether it says `archiving` or `archived` (`ArchivingTest`).
 - **A snapshot read mid-stream** (`withBootstrap(bootstrap, since)`) replays the events applied
   while it was read whose cursor is past its own, so it never undoes a newer change.
 - `lake exe vectors` (in `proofs/`) writes `app/src/test/resources/sync/*.json`;

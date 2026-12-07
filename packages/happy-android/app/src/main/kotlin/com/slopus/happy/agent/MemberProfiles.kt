@@ -116,7 +116,7 @@ object MemberProfiles {
             agentId = agentId,
             name = task.string("name")?.takeIf { it.isNotBlank() } ?: agent.string("title").orEmpty(),
             activityAt = agent.long("lastActivityAt") ?: wire?.updatedAt ?: 0,
-            archived = task.string("status") == "archived" || !task["archivedAt"].isNullish(),
+            archived = task.isArchived(),
             working = wire?.working == true,
         )
     }

@@ -78,7 +78,7 @@ data class AgentDetail(
                     id = c["id"].str ?: return@mapNotNull null,
                     title = c["title"].str?.takeIf { it.isNotBlank() },
                     status = c["status"].str ?: "idle",
-                    archived = c["archivedAt"].long != null,
+                    archived = c["archivedAt"].long != null || c["archivingAt"].long != null,
                     tokens = c["totalTokens"].long,
                     subtask = c["subtask"].bool == true,
                 )

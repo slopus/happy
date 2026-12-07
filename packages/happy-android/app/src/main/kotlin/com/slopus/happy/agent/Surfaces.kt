@@ -156,7 +156,7 @@ data class SurfaceCatalog(
 
         fun of(catalog: AgentCatalog): SurfaceCatalog = SurfaceCatalog(
             surfaces = catalog.surfaces.values
-                .filter { it.string("status") != "archived" && it["archivedAt"].isNullish() }
+                .filter { !it.isArchived() }
                 .mapNotNull(Surface::parse),
             userId = catalog.userId,
             loaded = catalog.loaded,

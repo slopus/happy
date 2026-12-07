@@ -610,8 +610,12 @@ data class AgentInfo(
     val canSendMessages: Boolean? = null,
     /** A user-interactive subtask its parent manages; absent (false) on older daemons. */
     val subtask: Boolean? = null,
+    /** Set while its cleanup runs before it is archived (API.md, "Archiving"). */
+    val archivingAt: Long? = null,
 ) {
     val isWorking: Boolean get() = status != "idle"
+    /** Archived, or being archived: either way it reads as archived ([com.slopus.happy.agent.isArchived]). */
+    val archived: Boolean get() = archivedAt != null || archivingAt != null
     val isSubagent: Boolean get() = parentAgentId != null
 
     /**
@@ -620,7 +624,7 @@ data class AgentInfo(
      * user-interactive subtask, not archived. An internal subagent, driven
      * by its parent, takes none.
      */
-    val sendable: Boolean get() = canSendMessages ?: ((parentAgentId == null || subtask == true) && archivedAt == null)
+    val sendable: Boolean get() = canSendMessages ?: ((parentAgentId == null || subtask == true) && !archived)
 
     /** `agent.updated` `changes` laid over this copy: present and null clears, absent leaves it. */
     fun merge(changes: JsonObject): AgentInfo = copy(
@@ -628,13 +632,14 @@ data class AgentInfo(
         status = changes["status"].str ?: status,
         pendingQuestionId = if ("pendingQuestionId" in changes) changes["pendingQuestionId"].str else pendingQuestionId,
         archivedAt = if ("archivedAt" in changes) changes["archivedAt"].long else archivedAt,
+        archivingAt = if ("archivingAt" in changes) changes["archivingAt"].long else archivingAt,
         updatedAt = changes["updatedAt"].long ?: updatedAt,
         subagentsRunning = changes["subagents"].obj?.get("running")?.num?.toInt() ?: subagentsRunning,
         subagentsTotal = changes["subagents"].obj?.get("total")?.num?.toInt() ?: subagentsTotal,
         // Sent with every archive and restore; from a daemon that doesn't, the fallback answers again.
         canSendMessages = when {
             "canSendMessages" in changes -> changes["canSendMessages"].bool
-            "archivedAt" in changes -> null
+            "archivedAt" in changes || "archivingAt" in changes -> null
             else -> canSendMessages
         },
     )
@@ -656,6 +661,7 @@ data class AgentInfo(
                 subagentsTotal = o["subagents"].obj?.get("total")?.num?.toInt() ?: 0,
                 canSendMessages = o["canSendMessages"].bool,
                 subtask = o["subtask"].bool,
+                archivingAt = o["archivingAt"].long,
             )
         }
     }

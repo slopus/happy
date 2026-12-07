@@ -509,7 +509,7 @@ fun ConversationScreen(
                             Text(
                                 stringResource(
                                     when {
-                                        state.created && state.agent?.archivedAt != null -> R.string.conversation_archived
+                                        state.created && state.agent?.archived == true -> R.string.conversation_archived
                                         state.created && !state.canSend -> R.string.conversation_read_only
                                         else -> R.string.conversation_role_read_only
                                     },
