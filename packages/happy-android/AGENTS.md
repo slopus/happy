@@ -3736,10 +3736,21 @@ way.
     are filled (`OwnPeerBubble`: #006EE6 in both themes, words white, time
     and mark white at 75%, drawn through `OnFillColors`); everyone else's
     are white, #2C2C2E in the dark (`peerBubblePalette`). A deleted message
-    is one line. The agent chat's own bubbles are unchanged; another
-    member's message there is this bubble on the plain page: the gray
-    preset with its hairline and no depth (`PeerBubble.outlined`,
-    `ConversationRowActions.wallpaper`).
+    is one line.
+  - *Agent chats*: every person's bubble there is this one, through the
+    same code and not a copy of its numbers (`peopleRows` in
+    `ConversationScreen.kt` gives every `ConversationRow.User` its
+    `Person`, and `UserRow` draws it as a channel's): the reader's own
+    ends 12 in, filled, its time and mark inside it; another member's
+    starts 48 in with their name in their colour and their face in the
+    lane. Consecutive messages of one author are a run (2 between them, 8
+    before a run); an answer between ends it. Pictures sent with no words
+    are the bubble (`PeerMediaBubble`). Only the ground differs: the page
+    is plain (white in the light), so another member's bubble keeps the
+    gray preset's fill there, with the same shape and depth
+    (`ConversationRowActions.wallpaper`). `BubbleParityTest` shows the
+    same messages in a channel and in an agent chat and holds every
+    bubble's, time's, mark's, name's and face's bounds equal.
 - **Separators** (`ui/conversation/SeparatorPill.kt`, `SeparatorSpec`): a
   day's pill where its messages begin ("Today", "Yesterday", the weekday
   within a week, else the month and day, with the year when it isn't this

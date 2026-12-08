@@ -257,10 +257,10 @@ fun UserMessage(
                 .then(if (selectable) Modifier else Modifier.testTag(MessageTags.USER_BUBBLE))
                 // Between people a bubble has its depth and no outline, and is only so wide ([PeerSpec]).
                 .then(if (peer != null) Modifier.peerWidth(peer.maxWidth) else Modifier)
-                .then(if (peer != null && !peer.outlined) Modifier.peerDepth(bubbleShape, colors.dark) else Modifier)
+                .then(if (peer != null) Modifier.peerDepth(bubbleShape, colors.dark) else Modifier)
                 .clip(bubbleShape)
                 .background(bubble.background)
-                .then(if (peer != null && !peer.outlined) Modifier else Modifier.border(hairline, bubble.border, bubbleShape))
+                .then(if (peer != null) Modifier else Modifier.border(hairline, bubble.border, bubbleShape))
                 .then(
                     if ((onTap ?: onRetry) != null && !selectable) {
                         Modifier.combinedClickable(

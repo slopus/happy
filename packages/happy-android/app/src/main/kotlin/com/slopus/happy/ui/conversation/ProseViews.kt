@@ -730,7 +730,8 @@ internal fun UserProse(row: ConversationRow.User, prose: Prose, cut: ProseCut?, 
         val control = controls.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
         val top = text.height + UserFold.gap.roundToPx()
         // The last line is the control's: the time rides on it.
-        trailing?.line = TrailingLine(control.width.toFloat(), 0f)
+        val base = control[androidx.compose.ui.layout.LastBaseline]
+        trailing?.line = TrailingLine(control.width.toFloat(), 0f, if (base == androidx.compose.ui.layout.AlignmentLine.Unspecified) null else (control.height - base).toFloat())
         layout(maxOf(text.width, control.width), top + control.height) {
             text.place(0, 0)
             control.place(0, top)

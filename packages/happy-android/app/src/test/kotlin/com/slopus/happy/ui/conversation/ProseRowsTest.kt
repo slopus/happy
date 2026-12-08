@@ -289,15 +289,8 @@ class ProseRowsTest {
             if (drawn) {
                 ConversationRowView(user, bubble, actions)
             } else {
-                Box(Modifier.fillMaxWidth().testTag(ConversationRowTags.ROW)) {
-                    UserMessage(
-                        ChatRow.User(
-                            ChatMessage.UserText(id = user.key, localId = user.messageId, createdAt = 0, text = text), UserDisplay.Text(text, user.blocks),
-                            delivery = com.slopus.happy.chat.MessageDelivery.Accepted, time = 0,
-                        ),
-                        bubble, MessageCallbacks(), Modifier.contentMaxWidth(LocalWindowLayout.current).fillMaxWidth(), statusLine = false,
-                    )
-                }
+                // A person's message nobody placed in a run is the reader's own, alone, as it stands between people.
+                ConversationRowView(user.copy(person = ConversationRow.Person("", "", own = true, startsGroup = true)), bubble, actions)
             }
         }
         val bubbleOurs = rule.node(MessageTags.USER_BUBBLE).captureToImage().asAndroidBitmap()
@@ -309,7 +302,7 @@ class ProseRowsTest {
         assertEquals(bubbleToday.height, bubbleOurs.height)
         var different = 0
         for (y in 0 until bubbleOurs.height) for (x in 0 until bubbleOurs.width) if (bubbleOurs.getPixel(x, y) != bubbleToday.getPixel(x, y)) different++
-        assertEquals("pixels that differ from the bubble's MarkdownView", 0, different)
+        assertEquals("pixels that differ from the bubble between people", 0, different)
     }
 
     @Test fun `the words are in semantics, a row's paragraphs found by their text`() {

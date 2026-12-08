@@ -421,15 +421,18 @@ internal fun framed(live: LiveText): LiveText.Content {
     return shown.value
 }
 
+private val OwnAlone = ConversationRow.Person("", "", own = true, startsGroup = true)
+
 @Composable
 private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: ConversationRowActions, modifier: Modifier) {
     val failed = row.delivery is Delivery.Failed
-    val person = row.person
+    // A person's message is a bubble between people everywhere ([PeerSpec]); one nobody placed in a run is the reader's own, alone.
+    val person: ConversationRow.Person? = row.person ?: OwnAlone
     // Between people the reader's own bubbles are filled and everyone else's neutral.
     val bubble = when {
         person == null || person.own -> own
         actions.wallpaper -> peerBubblePalette(HappyTheme.colors)
-        // On the agent chat's plain page another member's bubble is the gray one, outlined.
+        // On the agent chat's plain page, white in the light, another member's bubble is the gray one: a DM's shape and depth on it.
         else -> com.slopus.happy.ui.chat.userMessageBubblePalette("gray", HappyTheme.colors.dark)
     }
     // The mark says where it stands (iOS 3c24acf5c): the clock on its way, one check
@@ -448,17 +451,17 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     // going to the computer under its ring (iOS 5ac4296c2). Movable: a message of pictures
     // alone comes back captioned ("Attached images."), and its rings fill on in the bubble.
     val photos = remember {
-        movableContentOf { row: ConversationRow.User, actions: ConversationRowActions ->
+        movableContentOf { row: ConversationRow.User, actions: ConversationRowActions, bare: Boolean ->
             val sending = row.delivery == Delivery.Sending
             Column(verticalArrangement = Arrangement.spacedBy(MediaFlow.GAP.dp)) {
                 if (row.pictures.isNotEmpty()) InlinePictures(
-                    row.key, row.pictures, actions, MediaFlow.message, alignEnd = row.person?.own != false, measure = MediaFlow::messageMeasure, limit = true,
+                    row.key, row.pictures, actions, MediaFlow.message, alignEnd = !bare && row.person?.own != false, measure = MediaFlow::messageMeasure, limit = true,
                     upload = { index -> if (sending) actions.uploads?.phase(UploadBoard.pictureKey(row.messageId, index)) ?: UploadPhase.Preparing else null },
                     onCancel = { index -> actions.onRemovePicture(row.messageId, index) },
                 )
                 // Between people the documents are rows in the bubble; only the pictures and recordings are here.
-                val files = if (row.person == null) row.files else row.files.filter { it.item.isVisual }
-                if (files.isNotEmpty()) AttachedFiles(files, actions, alignEnd = row.person?.own != false)
+                val files = row.files.filter { it.item.isVisual }
+                if (files.isNotEmpty()) AttachedFiles(files, actions, alignEnd = !bare && row.person?.own != false)
             }
         }
     }
@@ -466,7 +469,8 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     // Between people ([PeerSpec]): files are rows in the bubble, and pictures alone are the bubble.
     val docs = if (person == null) emptyList() else row.files.filter { !it.item.isVisual }
     val visual = if (person == null) emptyList() else row.files.filter { it.item.isVisual }
-    val mediaOnly = person != null && !person.deleted && row.text.isEmpty() && docs.isEmpty() && visual.isNotEmpty()
+    // A refused one keeps a bubble to say so and be sent again.
+    val mediaOnly = person != null && !person.deleted && !failed && row.text.isEmpty() && docs.isEmpty() && (visual.isNotEmpty() || row.pictures.isNotEmpty())
     val named = person != null && person.faced && person.startsGroup
     val colors = HappyTheme.colors
     // A bubble between people is a share of the column wide: this row tells the typesetter the column ([ProseKind.reportsColumn]).
@@ -486,7 +490,6 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
             own = it.own,
             named = it.named,
             maxWidth = PeerSpec.bubbleWidth(geometry.column, geometry.density),
-            outlined = !actions.wallpaper,
             edited = it.edited,
             deleted = it.deleted,
             mediaOnly = mediaOnly,
@@ -497,7 +500,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
     val cut = remember(prose) { prose?.cut(UserFold.FOLD_LINES) }
     val toggle = stringResource(if (row.opened) R.string.machine_launcher_show_less else R.string.conversation_show_full)
     if (row.text.isNotEmpty() || failed || person?.deleted == true || person != null && media) {
-        val rowTag = if (person == null) Modifier else Modifier.testTag("channel.message.${row.messageId}").layout { measurable, constraints ->
+        val rowTag = Modifier.testTag("channel.message.${row.messageId}").layout { measurable, constraints ->
             if (constraints.hasBoundedWidth) typesetter.reportColumn(constraints.maxWidth, density, rtl)
             val placeable = measurable.measure(constraints)
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
@@ -513,7 +516,6 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                 onDiscard = if (failed) ({ actions.legacy.onDiscard(row.messageId) }) else null,
                 attachments = when {
                     !media -> null
-                    person == null -> { { Box(Modifier.padding(top = ConversationRowSpec.photosGap)) { photos(row, actions) } } }
                     mediaOnly -> { {
                         val time = peerTime(rememberMessageTime(row.createdAt), peer)
                         PeerMediaBubble(
@@ -525,10 +527,10 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
                             status = {
                                 if (person.own) MessageStatus(time, delivery, Color.White, deliveryScale()) else PeerTime(time, Color.White)
                             },
-                        ) { CompositionLocalProvider(LocalMediaBare provides true) { AttachedFiles(visual, actions, alignEnd = false) } }
+                        ) { CompositionLocalProvider(LocalMediaBare provides true) { photos(row, actions, true) } }
                     } }
                     visual.isEmpty() && row.pictures.isEmpty() -> null
-                    else -> { { Box(Modifier.padding(top = PeerSpec.attachmentsGap).peerWidth(peer?.maxWidth ?: Int.MAX_VALUE)) { photos(row, actions) } } }
+                    else -> { { Box(Modifier.padding(top = PeerSpec.attachmentsGap).peerWidth(peer?.maxWidth ?: Int.MAX_VALUE)) { photos(row, actions, false) } } }
                 },
                 cards = if (docs.isEmpty() || person?.deleted == true) null else {
                     { Column { docs.forEach { ref -> PresentedFile(ref, actions, bare = true) } } }
@@ -545,7 +547,7 @@ private fun UserRow(row: ConversationRow.User, own: BubblePalette, actions: Conv
             modifier
                 .fillMaxWidth()
                 .padding(horizontal = ConversationRowSpec.marginHorizontal, vertical = ConversationRowSpec.marginVertical),
-        ) { photos(row, actions) }
+        ) { photos(row, actions, false) }
     }
 }
 

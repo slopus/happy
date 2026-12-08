@@ -294,10 +294,10 @@ fun ConversationScreen(
     val media = rememberMediaOpener()
     val store = rememberConversationMediaStore(actions.loadMedia, actions.loadMediaRange, actions.kept)
     // The viewer pages through what the transcript holds when it opens.
-    // On a team's computer another member's message is theirs, as desktop draws it: at the
-    // start, under their name and beside their face ([teammateRows]).
+    // Every person's bubble here is a DM's ([peopleRows]): the reader's own at the end, another
+    // member's at the start with their name and face.
     val someone = stringResource(R.string.messaging_someone)
-    val shownRows = remember(state.rows, self, people, someone) { teammateRows(state.rows, self, people, someone) }
+    val shownRows = remember(state.rows, self, people, someone) { peopleRows(state.rows, self, people, someone) }
     val rows by rememberUpdatedState(shownRows)
     val pictureLabel = stringResource(R.string.conversation_picture)
     val videoLabel = stringResource(R.string.artifact_video)
@@ -572,7 +572,11 @@ fun ConversationScreen(
                             )
                         }
                     }
-                    SendFlightOverlay(flight, bubble, remember { ProsePalette.of(com.slopus.happy.ui.theme.OnFillColors) })
+                    SendFlightOverlay(
+                        flight, bubble, remember { ProsePalette.of(com.slopus.happy.ui.theme.OnFillColors) },
+                        paddingHorizontal = com.slopus.happy.ui.chat.PeerSpec.paddingHorizontal, paddingVertical = com.slopus.happy.ui.chat.PeerSpec.paddingVertical,
+                        corner = com.slopus.happy.ui.chat.PeerSpec.radius,
+                    )
                     PictureViewerHost(pictures, store)
                     MediaPreview(media)
                 }
@@ -812,19 +816,26 @@ internal fun primaryActionOf(hasContent: Boolean, state: ConversationState): Pri
     resolvePrimaryAction(hasContent = hasContent, showAbort = state.working, canAbort = state.created, blocked = false, disabled = false)
 
 /**
- * [rows] with each message another member wrote ([ConversationRow.User.author] not [self])
- * drawn as theirs ([ConversationRow.Person]): at the start, on the gray bubble, under their
- * name and beside their face, each one its own run as the agent answers between. The
- * reader's own keep the agent chat's bubble; outside a team ([self] null) nothing changes.
+ * [rows] with every person's message standing as it does in a DM ([ConversationRow.Person],
+ * [com.slopus.happy.ui.chat.PeerSpec]): the reader's own at the end, another member's
+ * ([ConversationRow.User.author] not [self]) at the start with their name and face.
+ * Consecutive messages of one author are a run; an answer or anything else between ends it.
  */
-internal fun teammateRows(rows: List<ConversationRow>, self: String?, people: List<com.slopus.happy.agent.TeamUser>, someone: String): List<ConversationRow> {
-    fun other(row: ConversationRow) = row is ConversationRow.User && row.person == null && row.author != null && row.author != self
-    if (self == null || rows.none(::other)) return rows
+internal fun peopleRows(rows: List<ConversationRow>, self: String?, people: List<com.slopus.happy.agent.TeamUser>, someone: String): List<ConversationRow> {
+    if (rows.none { it is ConversationRow.User }) return rows
     val names = people.associate { it.id to it.name }
-    return rows.map { row ->
-        if (!other(row)) return@map row
-        val user = row as ConversationRow.User
-        val author = user.author!!
-        user.copy(person = ConversationRow.Person(author, names[author]?.takeIf(String::isNotBlank) ?: someone, own = false, startsGroup = true))
+    /** Whose message a row is: null for none, "" for the reader's own. */
+    fun author(row: ConversationRow?): String? = (row as? ConversationRow.User)?.let { user ->
+        if (self == null || user.author == null || user.author == self) "" else user.author
+    }
+    return rows.mapIndexed { index, row ->
+        val user = row as? ConversationRow.User ?: return@mapIndexed row
+        val who = author(user)!!
+        // The newest row is the first.
+        val starts = author(rows.getOrNull(index + 1)) != who
+        val ends = author(rows.getOrNull(index - 1)) != who
+        val person = if (who.isEmpty()) ConversationRow.Person(self.orEmpty(), "", own = true, startsGroup = starts, endsGroup = ends)
+        else ConversationRow.Person(who, names[who]?.takeIf(String::isNotBlank) ?: someone, own = false, startsGroup = starts, endsGroup = ends)
+        if (user.person == person) user else user.copy(person = person)
     }
 }

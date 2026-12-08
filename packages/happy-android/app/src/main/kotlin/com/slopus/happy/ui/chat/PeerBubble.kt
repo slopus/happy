@@ -198,8 +198,6 @@ class PeerBubble(
     val named: Boolean = true,
     /** The widest a bubble may be here, in pixels ([PeerSpec.bubbleWidth]). */
     val maxWidth: Int = Int.MAX_VALUE,
-    /** On a plain page (another member's message in an agent chat): the bubble's hairline, and no depth. */
-    val outlined: Boolean = false,
     val edited: Boolean = false,
     val deleted: Boolean = false,
     /** Pictures and recordings with no words: they are the bubble. */

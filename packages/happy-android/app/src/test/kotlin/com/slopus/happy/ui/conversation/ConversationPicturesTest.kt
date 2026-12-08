@@ -130,9 +130,9 @@ class ConversationPicturesTest {
         show(450, 800, rows(portraitMessage()))
         val bubble = rule.node(MessageTags.USER_BUBBLE).bounds()
         val tile = tiles().single()
-        assertDp("bubble against the right margin", 411 - 16, bubble.right)
+        assertDp("bubble against the right margin", 411 - 12, bubble.right)
         assertDp("photo flush with the bubble", bubble.right, tile.right)
-        assertDp("8 under the bubble", bubble.bottom + 8.dp, tile.top)
+        assertDp("2 under the bubble", bubble.bottom + 2.dp, tile.top)
         // 450 × 800 at the message's 360 cap: 202.5 wide, its own shape.
         assertDp("height", 360, tile.height)
         assertDp("width", 202.5.dp, tile.width)
@@ -144,11 +144,12 @@ class ConversationPicturesTest {
         val photos = Message("u2", "user", 1, listOf(Block.Image("image/png", base64(png(200, 300))), Block.Image("image/png", base64(png(200, 300)))))
         show(200, 300, rows(photos))
         val (first, second) = tiles()
-        assertDp("the last against the right margin", 411 - 16, second.right)
+        assertDp("the last against the right margin", 411 - 12, second.right)
         assertDp("8 apart", first.right + 8.dp, second.left)
         assertDp("one height", first.height, second.height)
         assertDp("their own shape", first.height * (200f / 300f), first.width)
-        assertWholeAndRounded(second)
+        // They are the bubble: its corners are theirs, and none between them.
+        assertWholeAndRounded(first)
         shot("pictures-user-alone")
     }
 
@@ -205,7 +206,7 @@ class ConversationPicturesTest {
         // Two rows of two 4:3 photos in a bubble's width, flush right.
         assertDp("first row's top", shown[0].top, shown[1].top)
         assertDp("second row 8 under", shown[0].bottom + 8.dp, shown[2].top)
-        assertDp("flush right", 411 - 16, shown[3].right)
+        assertDp("flush right", 411 - 12, shown[3].right)
         assertDp("one size", shown[2].width, shown[3].width)
         assertDp("8 apart", shown[2].right + 8.dp, shown[3].left)
         val more = rule.node(ConversationMediaTags.MORE).bounds()
@@ -271,11 +272,11 @@ class ConversationPicturesTest {
         val bubble = rule.node(MessageTags.USER_BUBBLE).bounds()
         val tile = tiles().single()
         // Medium: the 640 measure centred, so the keyline is 55 in.
-        assertDp("bubble right", 750 - 55, bubble.right)
+        assertDp("bubble right", 750 - 51, bubble.right)
         assertDp("photo flush right", bubble.right, tile.right)
-        // 640 between the keylines, 620 for photos; a 1008 × 756 photo at the 360 cap: 480 wide.
-        assertDp("height", 360, tile.height)
-        assertDp("width", 480, tile.width)
+        // A bubble's width at most (76% of the column), the photo's own shape.
+        assertDp("width", 460, tile.width)
+        assertDp("height", 345, tile.height)
         shot("pictures-fold-inner")
     }
 
@@ -285,7 +286,7 @@ class ConversationPicturesTest {
         show(450, 800, rows(portraitMessage()) + rows(Message("g2", "agent", 2, listOf(Block.Image("image/png", base64(png(600, 400)))))))
         val (user, agent) = tiles()
         val bubble = rule.node(MessageTags.USER_BUBBLE).bounds()
-        assertDp("bubble at the column's right margin", 240 + 800 - 16, bubble.right)
+        assertDp("bubble at the column's right margin", 240 + 800 - 12, bubble.right)
         assertDp("photo flush with it", bubble.right, user.right)
         assertDp("agent picture at the column's left margin", 240 + 16, agent.left)
         assertDp("under the person's row, 6 in", rule.node(MessageTags.USER).bounds().bottom + 6.dp, agent.top)

@@ -101,7 +101,7 @@ object MessagingFixtures {
         loaded = true,
     )
 
-    private fun line(view: String, seq: Long, author: String, text: String, minutes: Long) = message(seq, author, text, minutes).copy(channelId = view)
+    fun line(view: String, seq: Long, author: String, text: String, minutes: Long) = message(seq, author, text, minutes).copy(channelId = view)
 
     private const val LONG = "The upload test fails only when the runner is cold: the first chunk times out after thirty seconds, the retry lands on a second worker, and the two halves never meet. I can reproduce it locally by throttling the disk."
 

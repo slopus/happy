@@ -93,11 +93,11 @@ class UserFoldTest {
         control.assertTextEquals("Show full")
         val bubble = rule.node(MessageTags.USER_BUBBLE).bounds
         val fold = control.bounds
-        // Seventy lines, each its own paragraph (8 over, 25 tall, 10 under), over the 8 gap and the 16 line, in the bubble's padding.
-        val top = bubble.top + MessageSpec.bubblePaddingVertical
-        near("cut at the seventieth line's foot, 8 over the control", (8 + 69 * 43 + 25 + 8).dp, fold.top - top)
+        // Seventy lines, each its own paragraph (24 tall, 10 under and 8 over the next; the bubble has none of the first's 8), over the 8 gap and the 16 line, in the bubble's padding.
+        val top = bubble.top + com.slopus.happy.ui.chat.PeerSpec.paddingVertical
+        near("cut at the seventieth line's foot, 8 over the control", (69 * 42 + 24 + 8).dp, fold.top - top)
         assertDp("control line", 16, fold.height)
-        near("bubble foot", fold.bottom + MessageSpec.bubblePaddingVertical, bubble.bottom)
+        near("bubble foot", fold.bottom + com.slopus.happy.ui.chat.PeerSpec.paddingVertical, bubble.bottom)
         // Step 30 is not drawn, but read: a screen reader has it whole.
         rule.onNodeWithText("Step 100 of the plan", substring = true, useUnmergedTree = true).assertExists()
         // The time rides on the control's line.
