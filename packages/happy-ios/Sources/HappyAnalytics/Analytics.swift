@@ -104,6 +104,7 @@ public final class Analytics {
     var cloudFlowSurface: AnalyticsEvent.OnboardingSurface?
     /// The screens on a getting-in step now, each until it leaves.
     var stepsShown: [ShownStep] = []
+    var stepArrivals = 0
     /// When each screen last sent `screen_viewed`.
     var screensShown: [AnalyticsEvent.Screen: Date] = [:]
 

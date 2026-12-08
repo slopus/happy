@@ -269,14 +269,10 @@ enum StartMenu {
         let enabled: UIMenuElement.Attributes = busy ? .disabled : []
         let ways = AccountAdding.otherWays(context: context, from: controller, busy: setBusy).map { way in
             let action = UIAction(title: way.title, image: UIImage(systemName: way.symbol), attributes: enabled) { [weak controller] _ in
-                // Enter link is Scan QR code's other half: on Start a way
-                // chosen, and wherever it is, the pair step. Restore and
-                // the relay server are neither clearly a team server nor
-                // self-hosted, so they choose no way.
-                if way.symbol == "link" {
-                    if controller is StartViewController { Analytics.shared.onboardingWayChosen(.scanCode) }
-                    Analytics.shared.onboardingStepViewed(.pair)
-                }
+                // Enter link is Scan QR code's other half, a way chosen on
+                // Start. Restore and the relay server are neither clearly
+                // a team server nor self-hosted, so they choose no way.
+                if way.symbol == "link", controller is StartViewController { Analytics.shared.onboardingWayChosen(.scanCode) }
                 way.run()
             }
             if way.symbol == "server.rack" { action.subtitle = context.customServerHost ?? Strings.Onboarding.settingsServerDefault }

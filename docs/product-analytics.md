@@ -327,12 +327,16 @@ Definitions:
   steps, `servers` Your servers, `create_server` Create your server and
   `waitlist` the waitlist (the switcher's too). `pair` has no screen of
   its own: it is sent as the scanner opens to add (`AccountAdding.begin`:
-  Start, install desktop, home's Connect and Settings), and as Enter link's
-  prompt opens from Start's or install desktop's ⋯ (not from the
-  scanner's own ⋯, still the same step). Start's, install desktop's and
-  `pair`'s surface is a way chosen's, on no account; Happy Cloud's steps'
-  is the flow's sign-in's, read as it opens, on the Happy Cloud account
-  (a waitlist opened outside a flow reads the last flow's, else its own);
+  Start, install desktop, home's Connect and Settings; Your servers' Scan
+  QR code) and as Enter link's prompt opens (`AccountAdding.enterLink`,
+  Your servers' paste). A prompt over a step that never left (an alert):
+  cancelled, or the code it took going nowhere, the step under it is a new
+  arrival. Start's, install desktop's and `pair`'s surface is a way
+  chosen's, on no account; Happy Cloud's steps' is the flow's sign-in's,
+  read as it opens (Use another account offers a new one), on the Happy
+  Cloud account, or a kept waitlisted server's connection on its
+  waitlist; a waitlist opened from the switcher, outside a flow, reads
+  its own;
   `server_sign_in`'s is its sign-in's (`sign_in_again` when the server is
   here already), on the server's kind.
 - What iOS doesn't send, as it has no such step: `onboarding_way_chosen`

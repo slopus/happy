@@ -24,14 +24,16 @@ extension Analytics {
     /// surface and account are read as its sign-in's will be: Start's,
     /// install desktop's and the scanner's as a way chosen on Start, on no
     /// account; Happy Cloud's steps as the flow's sign-in, read when it was
-    /// offered, on the Happy Cloud account. A server's sign-in is
+    /// offered, on the Happy Cloud account, or on `connection` where the
+    /// step is a kept server's (a waitlisted one's). A server's sign-in is
     /// `serverSignInViewed`'s.
-    public func onboardingStepViewed(_ step: AnalyticsEvent.OnboardingStep, on screen: AnyObject? = nil) {
+    public func onboardingStepViewed(_ step: AnalyticsEvent.OnboardingStep, on screen: AnyObject? = nil, connection: String? = nil) {
         switch step {
         case .welcome, .installDesktop, .pair:
             stepViewed(step, surface: { $0.surface(.none) }, in: .none, on: screen)
         case .signIn, .email, .emailCode, .servers, .createServer, .waitlist:
-            stepViewed(step, surface: { $0.cloudFlowSurface ?? $0.surface(.cloudAccount) }, in: .cloudAccount, on: screen)
+            let account = connection.map(EventAccount.connection) ?? .cloudAccount
+            stepViewed(step, surface: { $0.cloudFlowSurface ?? $0.surface(account) }, in: account, on: screen)
         // A server's sign-in names its server; the rest aren't a phone's.
         case .serverSignIn, .setup, .sandbox, .subscriptions, .getApp, .connectPhone, .notifications, .done:
             break
@@ -46,7 +48,7 @@ extension Analytics {
                    in: HappyCloud.isCloud(server) ? .cloudAccount : .flow(.teamServer), on: screen)
     }
 
-    private func stepViewed(_ step: AnalyticsEvent.OnboardingStep, surface: (Analytics) -> AnalyticsEvent.OnboardingSurface,
+    private func stepViewed(_ step: AnalyticsEvent.OnboardingStep, surface: @escaping (Analytics) -> AnalyticsEvent.OnboardingSurface,
                             in account: EventAccount, on screen: AnyObject?) {
         guard isRecording else { return }
         stepsShown.removeAll { $0.screen == nil }
@@ -55,10 +57,36 @@ extension Analytics {
                 guard stepsShown[at].step != step else { return }
                 stepsShown[at].step = step
             } else {
-                stepsShown.append(ShownStep(screen: screen, step: step))
+                stepArrivals += 1
+                stepsShown.append(ShownStep(screen: screen, step: step, arrival: stepArrivals, resume: { [weak self, weak screen] in
+                    guard let screen else { return }
+                    self?.stepViewed(step, surface: surface, in: account, on: screen)
+                }))
             }
         }
         log(.onboardingStepViewed(step: step, surface: surface(self)), in: account)
+    }
+
+    /// `screen`'s arrival on its step now, for `onboardingStepResumed`;
+    /// nil when it shows none.
+    public func onboardingStepArrival(_ screen: AnyObject) -> Int? {
+        stepsShown.first { $0.screen === screen }?.arrival
+    }
+
+    /// A step with no screen of its own (Enter link's prompt) went from
+    /// over `screen`, which never left: its step, the same `arrival`,
+    /// comes back on top, a new arrival. A screen that left and came back
+    /// meanwhile has said so already.
+    public func onboardingStepResumed(_ screen: AnyObject, arrival: Int?) {
+        guard let arrival, let at = stepsShown.firstIndex(where: { $0.screen === screen && $0.arrival == arrival }) else { return }
+        let shown = stepsShown.remove(at: at)
+        shown.resume()
+    }
+
+    /// Happy Cloud's steps shown outside a flow (a kept server's waitlist,
+    /// from the switcher): none of them is any sign-in's.
+    public func cloudStepsOutsideFlow() {
+        cloudFlowSurface = nil
     }
 
     /// `screen` left the screen (covered or gone): its step's next
@@ -241,6 +269,10 @@ public struct ServerSignInReport {
 struct ShownStep {
     weak var screen: AnyObject?
     var step: AnalyticsEvent.OnboardingStep
+    /// Which arrival this is, counted this launch.
+    var arrival = 0
+    /// The step arriving again on the same screen, read as it was.
+    var resume: @MainActor () -> Void = {}
 }
 
 /// One server's onboarding walked on this phone (catalog

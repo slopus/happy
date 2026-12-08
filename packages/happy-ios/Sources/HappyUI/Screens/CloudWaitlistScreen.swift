@@ -53,6 +53,7 @@ import UIKit
 /// desktop do the same.
 final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDelegate {
     override var onboardingStep: AnalyticsEvent.OnboardingStep? { .waitlist }
+    override var onboardingConnection: String? { connection }
     private enum Check: Equatable {
         /// Still being typed: nothing is said until the person pauses.
         case typing

@@ -341,6 +341,8 @@ enum CloudScreens {
     static func waitlist(for id: String, context: AppContext, answered: @escaping (CloudWaitlistViewController, CloudServer.Access) -> Void) -> CloudWaitlistViewController? {
         let connections = context.account.agentConnections
         guard connections.isWaitlisted(id), let name = HappyCloud.serverName(connections.server(for: id)) else { return nil }
+        // No sign-in brought it here.
+        Analytics.shared.cloudStepsOutsideFlow()
         let server = CloudServer(id: id, name: name, url: "", role: .owner)
         let live = account.flatMap { $0.isLive() ? $0 : nil }
         let screen = CloudWaitlistViewController(context: context, account: live, email: CloudLastSignIn.load()?.email, reserved: server, connection: id)
@@ -551,6 +553,8 @@ class CloudFullscreenViewController: UIViewController {
     let toast = WarningToastView()
     /// The getting-in step this screen is (`onboarding_step_viewed`), if any.
     var onboardingStep: AnalyticsEvent.OnboardingStep? { nil }
+    /// The kept connection the step is about, if any.
+    var onboardingConnection: String? { nil }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -574,7 +578,7 @@ class CloudFullscreenViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if let step = onboardingStep { Analytics.shared.onboardingStepViewed(step, on: self) }
+        if let step = onboardingStep { Analytics.shared.onboardingStepViewed(step, on: self, connection: onboardingConnection) }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -1957,6 +1961,8 @@ final class CloudServersViewController: CloudStageViewController {
     private func useAnotherAccount() {
         guard joining.isEmpty, CloudScreens.isCurrent(self) else { return }
         CloudScreens.account = nil
+        // A new sign-in, offered as the welcome comes back.
+        Analytics.shared.cloudSignInOffered(again: false)
         CloudScreens.replace(from: self, with: CloudWelcomeViewController(context: context))
     }
 
@@ -2109,6 +2115,7 @@ final class CloudServersViewController: CloudStageViewController {
     /// The app's scanner; its ⋯ takes a pasted link instead.
     private func scanCode() {
         guard joining.isEmpty else { return }
+        Analytics.shared.onboardingStepViewed(.pair)
         let paste = ScannerWay(title: Strings.Start.enterLink, symbol: "link") { [weak self] in self?.pasteLink() }
         Task { [weak self] in
             guard let self else { return }
@@ -2120,10 +2127,17 @@ final class CloudServersViewController: CloudStageViewController {
     private func pasteLink() {
         Task { [weak self] in
             guard let self else { return }
+            // As Enter link's (`AccountAdding.enterLink`).
+            let under = Analytics.shared.onboardingStepArrival(self)
+            Analytics.shared.onboardingStepViewed(.pair)
             let text = await Alerts.prompt(Strings.Start.enterLinkTitle, Strings.CloudConnect.pasteLinkMessage, placeholder: "https://…",
                                            confirmTitle: Strings.Common.continueAction, on: self)
-            guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
-            await opened(text, start: .pasteLink)
+            guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+                return Analytics.shared.onboardingStepResumed(self, arrival: under)
+            }
+            if await HappyScan.open(text, intent: .addAccount, context: context, on: self, start: .pasteLink, invite: { [weak self] in self?.openInvite($0) }) == .ended {
+                Analytics.shared.onboardingStepResumed(self, arrival: under)
+            }
         }
     }
 

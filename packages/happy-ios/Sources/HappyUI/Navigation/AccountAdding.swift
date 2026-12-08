@@ -110,9 +110,17 @@ enum AccountAdding {
     /// A pasted link, routed as a scanned code is.
     static func enterLink(context: AppContext, from controller: UIViewController, intent: ScanIntent = .addAccount, busy: @escaping (Bool) -> Void = { _ in }) {
         Task {
+            // The pair step, over the step it came from, which comes back
+            // when the prompt or the code's answer leaves it on top.
+            let under = Analytics.shared.onboardingStepArrival(controller)
+            if intent == .addAccount { Analytics.shared.onboardingStepViewed(.pair) }
             let text = await Alerts.prompt(Strings.Start.enterLinkTitle, Strings.Start.enterLinkMessage, placeholder: "happy://…", confirmTitle: Strings.Common.continueAction, on: controller)
-            guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
-            await HappyScan.open(text, intent: intent, context: context, on: controller, start: .pasteLink, busy: busy)
+            guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+                return Analytics.shared.onboardingStepResumed(controller, arrival: under)
+            }
+            if await HappyScan.open(text, intent: intent, context: context, on: controller, start: .pasteLink, busy: busy) == .ended {
+                Analytics.shared.onboardingStepResumed(controller, arrival: under)
+            }
         }
     }
 
