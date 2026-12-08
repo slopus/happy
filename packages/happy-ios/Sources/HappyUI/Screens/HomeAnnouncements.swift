@@ -20,8 +20,6 @@ enum HomeAnnouncements {
     /// Posted whenever what home shows may have changed.
     static let changed = Notification.Name("HomeAnnouncements.changed")
     private static var rechecking = false
-    /// The servers whose notice was shown since launch: one event each.
-    private static var reported: Set<String> = []
 
     /// Asks every kept waitlisted server whether it lets the account in
     /// (`AgentConnections.recheckWaitlisted`): one let in is a normal
@@ -81,13 +79,6 @@ enum HomeAnnouncements {
         return (id, Strings.HomeAnnouncements.letInTitle(handle), Strings.HomeAnnouncements.letInBody)
     }
 
-    /// The notice of `id` is on a home: counted once per server a launch,
-    /// however many homes show it.
-    static func shown(_ id: String) {
-        guard reported.insert(id).inserted else { return }
-        Analytics.shared.cloudWaitlistNoticeShown()
-    }
-
     /// Switches to the kept server `id`: its home opens on its onboarding's next step.
     static func open(_ id: String, context: AppContext) {
         opened(id)
@@ -143,8 +134,9 @@ final class HomeAnnouncementSlot {
             shown = nil
             return card.hide()
         }
+        // Counted once per server a home shows it, not on each update.
+        if shown != notice.id { Analytics.shared.cloudWaitlistNoticeShown() }
         shown = notice.id
-        HomeAnnouncements.shown(notice.id)
         card.show(title: notice.title, body: notice.body)
         card.superview?.bringSubviewToFront(card)
     }
