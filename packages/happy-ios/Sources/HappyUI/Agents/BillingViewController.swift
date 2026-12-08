@@ -47,20 +47,31 @@ final class BillingViewController: SettingsPageViewController {
                 account = try await session.client.payments()
             } catch let error where PaymentsRefusal.hides(error) {
                 guard let controller, let context = session.context else { return }
-                return SettingsViewController.open(context: context, computer: session.accountID, from: controller)
+                return show(SettingsViewController(context: context, computer: session.accountID), from: controller)
             } catch {}
             guard let controller else { return }
-            let page = BillingViewController(session: session, account: account)
-            if let navigation = controller.navigationController ?? (controller as? UINavigationController) {
-                return navigation.pushViewController(page, animated: true)
-            }
-            page.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak page] _ in
-                page?.dismiss(animated: true)
-            })
-            let navigation = UINavigationController(rootViewController: page)
-            AppCoordinator.applyAppearance(to: navigation.navigationBar)
-            controller.present(navigation, animated: true)
+            show(BillingViewController(session: session, account: account), from: controller)
         }
+    }
+
+    /// Pushes `page` on `controller`'s stack, or where it has none, shows it
+    /// in a sheet with its own bar and Close. Only while `controller` is
+    /// still on top: a second tap during the read, or a screen left
+    /// meanwhile, opens nothing more.
+    private static func show(_ page: UIViewController, from controller: UIViewController) {
+        if let navigation = controller.navigationController ?? (controller as? UINavigationController) {
+            var shown = controller
+            while let parent = shown.parent, shown !== navigation, parent !== navigation { shown = parent }
+            guard shown === navigation || navigation.topViewController === shown, navigation.presentedViewController == nil else { return }
+            return navigation.pushViewController(page, animated: true)
+        }
+        guard controller.presentedViewController == nil else { return }
+        page.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak page] _ in
+            page?.dismiss(animated: true)
+        })
+        let navigation = UINavigationController(rootViewController: page)
+        AppCoordinator.applyAppearance(to: navigation.navigationBar)
+        controller.present(navigation, animated: true)
     }
 
     deinit {
