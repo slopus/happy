@@ -858,11 +858,13 @@ final class CallContextTests: XCTestCase {
         var newer = try XCTUnwrap(current)
         newer.turns = (1...5).map { CallTurn(id: "l\($0)", user: thousandWords, reply: thousandWords) }
         newer.unanswered = nil
-        await targets.setRefresh("a", .to(newer, after: .milliseconds(100)))
+        // Exercise the delayed update, not whether a large read finishes in 100 ms.
+        await targets.setRefresh("a", .heldTo(newer))
         let context = CallContext(targets: targets, refresh: .seconds(2), freshWait: .milliseconds(20))
         let readings = await reading(context)
         _ = await context.initial()
         _ = await tool(context, "readConversation", #"{"ref":"s1","words":5000}"#)
+        await targets.releaseRefreshes()
         await waitFor { await !readings.all.isEmpty }
         let first = await readings.all.first
         let text = try XCTUnwrap(first)
@@ -2425,7 +2427,7 @@ actor FakeCallTargets: CallTargets {
     /// default), current after a wait (as it is then, or as `to` has it),
     /// or never current within its limit; `held`, current as it is once
     /// `releaseRefreshes` lets it go (at once, after that).
-    enum Refresh: Sendable { case after(Duration), to(CallTargetState, after: Duration), never, held }
+    enum Refresh: Sendable { case after(Duration), to(CallTargetState, after: Duration), never, held, heldTo(CallTargetState) }
     private var refreshing: [String: Refresh] = [:]
     private(set) var refreshes: [String] = []
     private var held: [CheckedContinuation<Void, Never>] = []
@@ -2455,6 +2457,11 @@ actor FakeCallTargets: CallTargets {
             try? await Task.sleep(for: limit)
             var state = states[agentId]
             state?.fresh = false
+            return state
+        case .heldTo(var state):
+            if !released { await withCheckedContinuation { held.append($0) } }
+            state.fresh = true
+            states[agentId] = state
             return state
         case .held:
             if !released { await withCheckedContinuation { held.append($0) } }
