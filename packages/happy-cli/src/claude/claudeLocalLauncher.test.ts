@@ -53,6 +53,7 @@ function createDeferred<T>() {
 describe('claudeLocalLauncher', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        mockClaudeLocal.mockReset();
         mockCreateSessionScanner.mockResolvedValue({
             onNewSession: vi.fn(),
             cleanup: vi.fn(async () => {}),
@@ -394,5 +395,140 @@ describe('claudeLocalLauncher', () => {
             type: 'message',
             message: `Process exited unexpectedly: ${sdkFailure.message}`,
         });
+    });
+
+    function failingLaunchSession() {
+        return {
+            sessionId: 'claude-session-4',
+            path: '/tmp/project',
+            client: {
+                sendClaudeSessionMessage: vi.fn(),
+                sendClaudeSessionMessageFromLocalTranscript: vi.fn(async () => {}),
+                closeClaudeSessionTurn: vi.fn(),
+                sendSessionEvent: vi.fn(),
+                rpcHandlerManager: {
+                    registerHandler: vi.fn(),
+                },
+            },
+            queue: {
+                reset: vi.fn(),
+                setOnMessage: vi.fn(),
+                size: vi.fn(() => 0),
+            },
+            addSessionFoundCallback: vi.fn(),
+            removeSessionFoundCallback: vi.fn(),
+            onAbort: vi.fn(),
+            onSessionFound: vi.fn(),
+            onThinkingChange: vi.fn(),
+            consumeOneTimeFlags: vi.fn(),
+            claudeEnvVars: undefined,
+            claudeArgs: undefined,
+            mcpServers: {},
+            allowedTools: [],
+            hookSettingsPath: '/tmp/hook-settings.json',
+            sandboxConfig: undefined,
+        };
+    }
+
+    it('gives up after repeated launch failures instead of respawning forever', async () => {
+        // A launch killed by a signal fails identically on every attempt.
+        mockClaudeLocal.mockRejectedValue(new Error('Process terminated with signal: SIGKILL'));
+        const session = failingLaunchSession();
+        vi.useFakeTimers();
+        try {
+            const launcher = claudeLocalLauncher(session as any);
+            await vi.advanceTimersByTimeAsync(10_000);
+            await expect(launcher).resolves.toEqual({ type: 'exit', code: 1 });
+        } finally {
+            vi.useRealTimers();
+        }
+
+        expect(mockClaudeLocal).toHaveBeenCalledTimes(3);
+        expect(session.client.closeClaudeSessionTurn).toHaveBeenCalledWith('failed');
+        expect(session.client.sendSessionEvent).toHaveBeenLastCalledWith({
+            type: 'message',
+            message: 'Claude Code failed to start 3 times in a row; giving up.',
+        });
+    });
+
+    it('waits before retrying a failed launch', async () => {
+        mockClaudeLocal
+            .mockRejectedValueOnce(new Error('Process terminated with signal: SIGKILL'))
+            .mockResolvedValueOnce(undefined);
+        const session = failingLaunchSession();
+        vi.useFakeTimers();
+        try {
+            const launcher = claudeLocalLauncher(session as any);
+            await vi.advanceTimersByTimeAsync(999);
+            expect(mockClaudeLocal).toHaveBeenCalledTimes(1);
+            await vi.advanceTimersByTimeAsync(1);
+            await expect(launcher).resolves.toEqual({ type: 'exit', code: 0 });
+        } finally {
+            vi.useRealTimers();
+        }
+
+        expect(mockClaudeLocal).toHaveBeenCalledTimes(2);
+    });
+
+    it('hands control to the app when it asks for it while a failed launch waits to retry', async () => {
+        mockClaudeLocal.mockRejectedValue(new Error('Process terminated with signal: SIGKILL'));
+        const session = failingLaunchSession();
+        let queueHandler: QueueHandler | undefined;
+        session.queue.setOnMessage = vi.fn((handler: QueueHandler | null) => {
+            queueHandler = handler ?? undefined;
+        });
+        vi.useFakeTimers();
+        try {
+            const launcher = claudeLocalLauncher(session as any);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(mockClaudeLocal).toHaveBeenCalledTimes(1);
+            queueHandler!('from app', { permissionMode: 'default' });
+            await expect(launcher).resolves.toEqual({ type: 'switch' });
+        } finally {
+            vi.useRealTimers();
+        }
+
+        expect(mockClaudeLocal).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not count a crash after a long run as a failed start', async () => {
+        // Claude ran for a while each time before it was killed, so every respawn is a fresh start.
+        let calls = 0;
+        mockClaudeLocal.mockImplementation(async () => {
+            calls++;
+            if (calls === 5) {
+                return;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 20_000));
+            throw new Error('Process terminated with signal: SIGKILL');
+        });
+        const session = failingLaunchSession();
+        vi.useFakeTimers();
+        try {
+            const launcher = claudeLocalLauncher(session as any);
+            await vi.advanceTimersByTimeAsync(200_000);
+            await expect(launcher).resolves.toEqual({ type: 'exit', code: 0 });
+        } finally {
+            vi.useRealTimers();
+        }
+
+        expect(calls).toBe(5);
+    });
+
+    it('hands control to the app when a launch fails after the app asked for it', async () => {
+        const session = failingLaunchSession();
+        let queueHandler: QueueHandler | undefined;
+        session.queue.setOnMessage = vi.fn((handler: QueueHandler | null) => {
+            queueHandler = handler ?? undefined;
+        });
+        mockClaudeLocal.mockImplementation(async () => {
+            queueHandler!('from app', { permissionMode: 'default' });
+            throw new Error('Process terminated with signal: SIGKILL');
+        });
+
+        await expect(claudeLocalLauncher(session as any)).resolves.toEqual({ type: 'switch' });
+
+        expect(mockClaudeLocal).toHaveBeenCalledTimes(1);
+        expect(session.client.sendSessionEvent).not.toHaveBeenCalled();
     });
 });
