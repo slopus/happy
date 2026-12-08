@@ -124,6 +124,9 @@ public enum AnalyticsSchema {
             ],
             "cloud_server_created": created.merging(["duration": .words(E.DurationBucket.self)]) { $1 },
             "cloud_server_joined": ["via": .words(E.JoinVia.self)],
+            "cloud_waitlist_notice_shown": [:],
+            "cloud_waitlist_notice_opened": [:],
+            "cloud_waitlist_notice_dismissed": [:],
             "onboarding_gate_viewed": [
                 "gate": .words(E.OnboardingGate.self), "part": .words(E.OnboardingPart.self), "requirement": .words(E.GateRequirement.self),
             ],

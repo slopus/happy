@@ -343,7 +343,9 @@ Definitions:
   for a team server or self-hosted (Start's ⋯ has Restore Happy CLI
   account and Happy CLI server, which are neither clearly);
   `onboarding_step_viewed`'s `setup`, `sandbox`, `subscriptions`,
-  `get_app`, `connect_phone`, `notifications` and `done`; `cloud_server_joined` by `invite_code`;
+  `get_app`, `connect_phone`, `notifications` and `done`;
+  `cloud_waitlist_notice_shown`, `_opened` and `_dismissed` (Home has no
+  Happy Cloud admission notice; they are typed for the contract only); `cloud_server_joined` by `invite_code`;
   `task_created` from chat, Chief of Staff or the sidebar (a phone
   starts tasks from home's compose, or by voice).
 - A debug run can send to a capture endpoint on the same machine instead

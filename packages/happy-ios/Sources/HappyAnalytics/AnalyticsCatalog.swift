@@ -40,6 +40,9 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case signInCompleted(method: SignInCompletedMethod, isNewAccount: Bool?, surface: OnboardingSurface, provider: SignInProvider? = nil)
     case cloudServerCreated(result: CreateResult, errorCode: CreateErrorCode?, duration: DurationBucket)
     case cloudServerJoined(via: JoinVia)
+    /// Home's Happy Cloud admission notice. A phone has none yet, so these
+    /// are never sent; they are typed for the catalog alone.
+    case cloudWaitlistNoticeShown, cloudWaitlistNoticeOpened, cloudWaitlistNoticeDismissed
     case onboardingGateViewed(gate: OnboardingGate, part: OnboardingPart, requirement: GateRequirement)
     case onboardingGateCompleted(gate: OnboardingGate, part: OnboardingPart, outcome: GateOutcome, duration: DurationBucket, providerKind: ProviderKind?)
     case inviteCreated(method: InviteMethod, role: InviteRole, surface: InviteSurface)
@@ -77,6 +80,9 @@ public enum AnalyticsEvent: Equatable, Sendable {
         case .signInCompleted: "sign_in_completed"
         case .cloudServerCreated: "cloud_server_created"
         case .cloudServerJoined: "cloud_server_joined"
+        case .cloudWaitlistNoticeShown: "cloud_waitlist_notice_shown"
+        case .cloudWaitlistNoticeOpened: "cloud_waitlist_notice_opened"
+        case .cloudWaitlistNoticeDismissed: "cloud_waitlist_notice_dismissed"
         case .onboardingGateViewed: "onboarding_gate_viewed"
         case .onboardingGateCompleted: "onboarding_gate_completed"
         case .inviteCreated: "invite_created"
@@ -125,7 +131,7 @@ public enum AnalyticsEvent: Equatable, Sendable {
             ["duration": .word(duration)]
         case .paywallPresented(let product), .paywallPurchased(let product), .paywallRestored(let product), .paywallCancelled(let product):
             ["product": .word(product)]
-        case .teamServerSignedIn:
+        case .teamServerSignedIn, .cloudWaitlistNoticeShown, .cloudWaitlistNoticeOpened, .cloudWaitlistNoticeDismissed:
             [:]
         case .onboardingCompleted(let part, let landsOn, let duration):
             ["part": .word(part), "lands_on": .word(landsOn)].merging(duration.map { ["duration": .word($0)] } ?? [:]) { $1 }
