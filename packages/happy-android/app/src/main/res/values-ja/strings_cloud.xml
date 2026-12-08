@@ -115,7 +115,7 @@
     <string name="cloud_account_waitlist_body_no_email">ハンドルを予約すると、順番が来るまで確保しておきます。</string>
     <string name="cloud_account_waitlist_join">予約してウェイトリストに登録</string>
     <string name="cloud_account_waitlist_joined_title">ウェイトリストに登録されました！</string>
-    <string name="cloud_waitlist_admitted_title">Happy Cloud サーバー %1$s が利用できるようになりました</string>
+    <string name="cloud_waitlist_admitted_title">Happy Cloud サーバー %1$s が利用できるようになりました！</string>
     <string name="cloud_waitlist_admitted_body">順番が来ました。タップして設定を完了してください。</string>
     <string name="cloud_account_waitlist_pair">このマシンに Happy をセットアップ</string>
     <string name="cloud_account_waitlist_secured">確保済み</string>

@@ -1251,6 +1251,24 @@
         }
       }
     },
+    "cloud_waitlist_notice_shown": {
+      "tier": "usage",
+      "clients": ["desktop", "ios", "android"],
+      "fires": "A Happy Cloud admission notice becomes visible on Home, once per server per showing. Re-renders and a return from the background on the same Home visit do not count again. Uses Happy Cloud install attribution (identity.flow_accounts), with no server or member identifier.",
+      "properties": {}
+    },
+    "cloud_waitlist_notice_opened": {
+      "tier": "usage",
+      "clients": ["desktop", "ios", "android"],
+      "fires": "The person taps a Happy Cloud admission notice to continue setup. Uses Happy Cloud install attribution (identity.flow_accounts), with no server or member identifier.",
+      "properties": {}
+    },
+    "cloud_waitlist_notice_dismissed": {
+      "tier": "usage",
+      "clients": ["desktop", "ios", "android"],
+      "fires": "The person dismisses a Happy Cloud admission notice with its close button; opening the server or leaving Home does not count. Uses Happy Cloud install attribution (identity.flow_accounts), with no server or member identifier.",
+      "properties": {}
+    },
     "onboarding_gate_viewed": {
       "tier": "usage",
       "clients": [
@@ -1622,7 +1640,7 @@
     "member_role": "happy_cloud only: owner when the server's GET /v0/permissions says owner: true, member when it says false; null while not read yet and for an event with no server. null for every other account_kind.",
     "flow_accounts": {
       "about": "The account of an account-making flow's events, where event_account alone doesn't say. The flow's origin decides the kind, never the account on screen.",
-      "happy_cloud_serverless": "A Happy Cloud event that belongs to no server: the Happy Cloud account's sign-in (sign_in_completed or sign_in_failed with method happy_cloud), cloud_server_created with result failed, and cloud_server_created or cloud_server_joined while the destination server's connection isn't known yet. account_kind happy_cloud, happy_identity the install ID, connection_hash null, member_role null.",
+      "happy_cloud_serverless": "A Happy Cloud event attributed to the install rather than a server: the Happy Cloud account's sign-in (sign_in_completed or sign_in_failed with method happy_cloud), cloud_server_created with result failed, cloud_server_created or cloud_server_joined while the destination server's connection isn't known yet, and the cloud_waitlist_notice_* events. account_kind happy_cloud, happy_identity the install ID, connection_hash null, member_role null.",
       "cloud_server_created_ok_and_joined": "The destination server's connection, once it is known (its server_id read); until then happy_cloud_serverless.",
       "happy_relay": "sign_in_completed with happy_relay_create or happy_relay_restore: happy_relay with the new account's anon_id. sign_in_failed with relay_create or relay_restore: happy_relay with the install ID (there is no account).",
       "team_server": "sign_in_completed and sign_in_failed with team_server, and team_server_signed_in: team_server.",

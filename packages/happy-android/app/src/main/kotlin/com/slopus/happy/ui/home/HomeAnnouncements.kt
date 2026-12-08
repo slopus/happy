@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -20,9 +21,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
+import com.slopus.happy.analytics.Analytics
+import com.slopus.happy.analytics.AnalyticsAccount
+import com.slopus.happy.analytics.AnalyticsEvent
 import com.slopus.happy.ui.components.AnnouncementCard
 import com.slopus.happy.ui.components.GlassSpec
 import com.slopus.happy.ui.components.HomeCardSpec
+import com.slopus.happy.ui.components.onSeen
 import com.slopus.happy.ui.connection.AgentHomeSpec
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.layout.contentMaxWidth
@@ -36,14 +41,25 @@ internal data class HomeAnnouncement(
     val open: () -> Unit,
     val dismiss: () -> Unit,
     val mark: (@Composable () -> Unit)? = null,
+    val shown: (() -> Unit)? = null,
 )
 
 internal val LocalHomeAnnouncements = compositionLocalOf { emptyList<HomeAnnouncement>() }
 
 @Composable
-internal fun waitlistAnnouncement(id: String, handle: String, open: () -> Unit, dismiss: () -> Unit) = HomeAnnouncement(
-    id, stringResource(R.string.cloud_waitlist_admitted_title, handle), stringResource(R.string.cloud_waitlist_admitted_body), open, dismiss,
+internal fun waitlistAnnouncement(
+    id: String,
+    handle: String,
+    open: () -> Unit,
+    dismiss: () -> Unit,
+    // The row is keyed locally by connection, but the notice sends only install attribution.
+    record: (AnalyticsEvent) -> Unit = { Analytics.record(it, AnalyticsAccount.HappyCloud(null, null, null)) },
+) = HomeAnnouncement(
+    id, stringResource(R.string.cloud_waitlist_admitted_title, handle), stringResource(R.string.cloud_waitlist_admitted_body),
+    open = { record(AnalyticsEvent.CloudWaitlistNoticeOpened); open() },
+    dismiss = { record(AnalyticsEvent.CloudWaitlistNoticeDismissed); dismiss() },
     mark = { LiquidMetalMark(Modifier.size(AgentHomeSpec.mark * 2), fallbackColor = HappyTheme.colors.textSecondary) },
+    shown = { record(AnalyticsEvent.CloudWaitlistNoticeShown) },
 )
 
 /** Notices stay at the top of home, including above the empty and loading states. */
@@ -71,12 +87,29 @@ private fun HomeAnnouncements(modifier: Modifier = Modifier) {
         ) {
             notices.forEach { notice ->
                 key(notice.key) {
+                    val card = Modifier.testTag("home.announcement.${notice.key}")
+                    val shown = notice.shown
+                    val modifier = if (shown == null) card else {
+                        // The card can scroll or the window can pause without starting another Home visit.
+                        // Returning to Home after leaving it mounts a fresh card for this server.
+                        val impression = remember { Impression() }
+                        card.onSeen(notice.key) { impression.record(shown) }
+                    }
                     AnnouncementCard(
                         notice.title, notice.body, notice.open, notice.dismiss,
-                        Modifier.testTag("home.announcement.${notice.key}"), mark = notice.mark,
+                        modifier, mark = notice.mark,
                     )
                 }
             }
         }
+    }
+}
+
+private class Impression {
+    private var recorded = false
+    fun record(shown: () -> Unit) {
+        if (recorded) return
+        recorded = true
+        shown()
     }
 }

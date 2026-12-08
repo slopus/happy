@@ -1681,7 +1681,10 @@ change its wire behaviour on Android alone.
   and the server opens, through its onboarding. Launch and each resume
   quietly check every kept waitlisted server too, without opening it.
   Admission leaves an inline notice only while Home is the current screen:
-  “@name Happy Cloud server is ready for you” / “You're off the waitlist. Tap to finish setting it up.”
+  “@name Happy Cloud server is ready for you!” / “You're off the waitlist. Tap to finish setting it up.”
+  The three `cloud_waitlist_notice_*` events use Happy Cloud install attribution
+  with no event properties: shown once per visible card on each Home visit,
+  opened on tap, and dismissed only with ×.
   The flat card matches Home's row fill and pushes the list down. The welcome's
   liquid-metal cloud plays at twice a row mark's size. Dismissal with its plain
   × (48 dp target) is remembered on this

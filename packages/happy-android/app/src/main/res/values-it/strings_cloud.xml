@@ -115,7 +115,7 @@
     <string name="cloud_account_waitlist_body_no_email">Prenota il tuo nome e te lo terrò fino al tuo turno.</string>
     <string name="cloud_account_waitlist_join">Prenota e unisciti alla lista</string>
     <string name="cloud_account_waitlist_joined_title">Sei in lista d’attesa!</string>
-    <string name="cloud_waitlist_admitted_title">Il server Happy Cloud %1$s è pronto per te</string>
+    <string name="cloud_waitlist_admitted_title">Il server Happy Cloud %1$s è pronto per te!</string>
     <string name="cloud_waitlist_admitted_body">Non sei più in lista d’attesa. Tocca per completare la configurazione.</string>
     <string name="cloud_account_waitlist_pair">Configura Happy sul mio computer</string>
     <string name="cloud_account_waitlist_secured">Riservato</string>

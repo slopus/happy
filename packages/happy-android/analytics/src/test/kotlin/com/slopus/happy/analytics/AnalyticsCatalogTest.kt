@@ -233,6 +233,9 @@ class AnalyticsCatalogTest {
             }
             DurationBucket.entries.forEach { add(AnalyticsEvent.CloudServerCreated(null, it)) }
             CloudJoinVia.entries.forEach { add(AnalyticsEvent.CloudServerJoined(it)) }
+            add(AnalyticsEvent.CloudWaitlistNoticeShown)
+            add(AnalyticsEvent.CloudWaitlistNoticeOpened)
+            add(AnalyticsEvent.CloudWaitlistNoticeDismissed)
             OnboardingGateId.entries.forEach { gate ->
                 OnboardingPart.entries.forEach { part ->
                     add(AnalyticsEvent.OnboardingGateViewed(gate, part, required = true))

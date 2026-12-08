@@ -24,6 +24,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.analytics.AnalyticsEvent
 import com.slopus.happy.connection.AgentConnection
 import com.slopus.happy.connection.AgentConnections
 import com.slopus.happy.connection.CloudName
@@ -59,7 +60,7 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CloudAdmissionShots {
     @get:Rule val rule = createComposeRule()
-    private val title = "@acme Happy Cloud server is ready for you"
+    private val title = "@acme Happy Cloud server is ready for you!"
 
     private fun save(name: String) {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
@@ -68,11 +69,14 @@ class CloudAdmissionShots {
         File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test fun admitNoticeIsInlineAndDismissesIndependentlyOfItsAction() {
         var visible by mutableStateOf(true)
+        var handle by mutableStateOf("@acme")
         var opens = 0
+        val events = mutableListOf<AnalyticsEvent>()
         rule.setHappyContent {
-            val notice = waitlistAnnouncement("acme", "@acme", open = { opens++ }, dismiss = { visible = false })
+            val notice = waitlistAnnouncement("acme", handle, open = { opens++ }, dismiss = { visible = false }, record = { events += it })
             CompositionLocalProvider(LocalHomeAnnouncements provides listOf(notice).filter { visible }) {
                 AgentHomeScreen(
                     "Studio", AgentFeed.derive(AgentHomeLayoutTest.catalog(AgentHomeLayoutTest.sample)),
@@ -83,6 +87,7 @@ class CloudAdmissionShots {
         }
         val body = "You're off the waitlist. Tap to finish setting it up."
         rule.onNodeWithText(title).assertIsDisplayed()
+        rule.waitUntil(5_000) { events == listOf(AnalyticsEvent.CloudWaitlistNoticeShown) }
         val card = rule.node("home.announcement.acme").bounds
         val mark = rule.onNode(hasTestTag(LiquidMetalTags.SHADER) or hasTestTag(LiquidMetalTags.FALLBACK), useUnmergedTree = true).bounds
         assertEquals(AgentHomeSpec.mark * 2, mark.right - mark.left)
@@ -95,12 +100,29 @@ class CloudAdmissionShots {
         val bounds = dismiss.bounds
         assertTrue(bounds.right - bounds.left >= 48.dp && bounds.bottom - bounds.top >= 48.dp)
         save("01-home-admission-notice")
+        // A recomposition with the same local key isn't another impression.
+        rule.runOnIdle { handle = "@changed" }
+        rule.onNodeWithText(title.replace("@acme", "@changed")).assertIsDisplayed()
+        rule.runOnIdle { assertEquals(listOf(AnalyticsEvent.CloudWaitlistNoticeShown), events) }
+        // Removing the cards and coming back to Home makes a new showing.
+        rule.runOnIdle { visible = false }
+        rule.onNodeWithText(body).assertDoesNotExist()
+        rule.runOnIdle { handle = "@acme"; visible = true }
+        rule.onNodeWithText(title).assertIsDisplayed()
+        rule.waitUntil(5_000) { events.size == 2 }
         rule.onNodeWithText(body).performClick()
-        rule.runOnIdle { assertEquals(1, opens) }
+        rule.runOnIdle { assertEquals(AnalyticsEvent.CloudWaitlistNoticeOpened, events.last()) }
         dismiss.performClick()
         rule.onNodeWithText(title).assertDoesNotExist()
         assertTrue(firstRow.bounds.top < withNotice)
-        rule.runOnIdle { assertEquals(1, opens) }
+        rule.runOnIdle {
+            assertEquals(1, opens)
+            assertEquals(listOf(
+                AnalyticsEvent.CloudWaitlistNoticeShown, AnalyticsEvent.CloudWaitlistNoticeShown,
+                AnalyticsEvent.CloudWaitlistNoticeOpened, AnalyticsEvent.CloudWaitlistNoticeDismissed,
+            ), events)
+            assertTrue(events.all { it.properties.isEmpty() })
+        }
     }
 
     @Test fun aVisibleWaitlistContinuesToProfileAfterAdmission() {

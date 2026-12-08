@@ -115,7 +115,7 @@
     <string name="cloud_account_waitlist_body_no_email">預留你的名稱，我會一直為你保留到輪到你。</string>
     <string name="cloud_account_waitlist_join">預留並加入候補名單</string>
     <string name="cloud_account_waitlist_joined_title">你已加入候補名單！</string>
-    <string name="cloud_waitlist_admitted_title">Happy Cloud 伺服器 %1$s 已為你準備就緒</string>
+    <string name="cloud_waitlist_admitted_title">Happy Cloud 伺服器 %1$s 已為你準備就緒！</string>
     <string name="cloud_waitlist_admitted_body">你已不必再候補。點一下即可完成設定。</string>
     <string name="cloud_account_waitlist_pair">在我的電腦上設定 Happy</string>
     <string name="cloud_account_waitlist_secured">已保留</string>

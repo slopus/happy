@@ -266,6 +266,10 @@ sealed interface AnalyticsEvent {
         override val properties get() = mapOf("via" to via.wire)
     }
 
+    data object CloudWaitlistNoticeShown : Bare("cloud_waitlist_notice_shown")
+    data object CloudWaitlistNoticeOpened : Bare("cloud_waitlist_notice_opened")
+    data object CloudWaitlistNoticeDismissed : Bare("cloud_waitlist_notice_dismissed")
+
     data class OnboardingGateViewed(val gate: OnboardingGateId, val part: OnboardingPart, val required: Boolean) : AnalyticsEvent {
         override val name get() = "onboarding_gate_viewed"
         override val properties get() = mapOf("gate" to gate.wire, "part" to part.wire, "requirement" to if (required) "required" else "optional")
