@@ -96,6 +96,8 @@ extension Strings {
     public static let proposalDeclined = "You kept your own sidebar."
     public static let proposalLoading = "Loading the proposed sidebar…"
     public static let proposalMissing = "This proposal is no longer available."
+    /// After the words of a layout block whose pictures aren't here.
+    public static let mediaUnavailable = "Images aren’t available on this device."
     public static let proposalFailed = "That didn't reach your computer. Try again."
 
 
