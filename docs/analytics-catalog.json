@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "about": "Happy product analytics catalog shared by Happy Desktop, happy-ios and happy-android. Every event and property a client may send. Values are closed enums, counts, booleans, versions, the model rule, app_crashed's code identifiers (class_name, frame_list, signal), or the identity values the identity section defines (happy_identity, connection_hash); nothing else may leave a client. Clients send only the events listed for them. Optional properties may be omitted; nullable properties may be null.",
   "types": {
     "count": "integer 0..1000000",
@@ -645,7 +645,7 @@
         "ios",
         "android"
       ],
-      "fires": "Creating, restoring, or signing in to an account failed. Leaving the flow sends nothing. method is the flow's origin (the Happy Cloud sign-in, a relay flow, a team server's sign-in), never the account on screen; its account is identity.flow_accounts'. Desktop sends happy_cloud and team_server only; relay_create and relay_restore are the phones' Happy relay accounts.",
+      "fires": "Creating, restoring, or signing in to an account failed. Leaving the flow sends nothing. method is the flow's origin (the Happy Cloud sign-in, a relay flow, a team server's sign-in), never the account on screen; its account is identity.flow_accounts'. Desktop sends happy_cloud and team_server only; relay_create and relay_restore are the phones' Happy relay accounts. sign_in_provider: Happy Cloud only: the way the person signed in (apple, google, github, or email for a code sent by email); omitted for every other method and for a sign-in with none of these (a test account, an invite's sign-in that didn't say).",
       "properties": {
         "method": {
           "enum": [
@@ -673,6 +673,16 @@
             "storage_failed",
             "unknown"
           ]
+        },
+        "sign_in_provider": {
+          "enum": [
+            "apple",
+            "google",
+            "github",
+            "email"
+          ],
+          "optional": true,
+          "note": "Happy Cloud only: the way the person signed in (apple, google, github, or email for a code sent by email); omitted for every other method and for a sign-in with none of these (a test account, an invite's sign-in that didn't say)."
         }
       }
     },
@@ -1069,9 +1079,11 @@
     "onboarding_step_viewed": {
       "tier": "usage",
       "clients": [
-        "desktop"
+        "desktop",
+        "ios",
+        "android"
       ],
-      "fires": "The onboarding step changes.",
+      "fires": "An onboarding step became the top visible screen: once per arrival, not again while the person stays on it, on a re-render, or on coming back from the background; leaving the step and coming back is a new arrival. A server's own gates are onboarding_gate_viewed, never this. Desktop local setup: setup, sandbox (Windows), subscriptions, get_app (the one page for the phone: download, pair or skip), sent only after the welcome is acknowledged. Getting in, on every client: welcome (desktop's welcome with its two ways, the phones' Start), sign_in (Happy Cloud's sign-in, its providers), email (the address a code goes to), email_code (the code typed in), servers (the Happy Cloud account's servers to join), create_server, waitlist (a server waiting its turn, shown in place of the app or the next step). Phones only: install_desktop (getting Happy for the computer), pair (the scanner or link entry opened from Start or adding an account), server_sign_in (a team server's address and sign-in). surface is sent with every getting-in step and with nothing else, read as sign_in_completed reads it: first_launch with no account on this device, add_account with one, sign_in_again for a session that ended being signed in to again. connect_phone, notifications and done are never sent.",
       "properties": {
         "step": {
           "enum": [
@@ -1083,8 +1095,21 @@
             "pair",
             "sign_in",
             "notifications",
-            "done"
+            "done",
+            "sandbox",
+            "email",
+            "email_code",
+            "servers",
+            "create_server",
+            "waitlist",
+            "install_desktop",
+            "server_sign_in"
           ]
+        },
+        "surface": {
+          "enum": "onboarding_surface",
+          "optional": true,
+          "note": "getting-in steps only"
         }
       }
     },
@@ -1119,7 +1144,7 @@
       "clients": [
         "desktop"
       ],
-      "fires": "Unchanged from the existing desktop catalog.",
+      "fires": "Once per assistant per pass through Subscriptions, when its check settles (not still checking), whether or not the person goes on; again each time that assistant's status changes while the step stays shown (the person signs it in).",
       "properties": {
         "assistant": {
           "enum": [
@@ -1164,14 +1189,15 @@
         "ios",
         "android"
       ],
-      "fires": "The person continues from Start (mobile) or the welcome choice (desktop) with a way to use Happy. self_hosted is a server the person runs themselves; team_server is one someone else runs for their team. surface first_launch: no account on this device yet; add_account: adding another.",
+      "fires": "The person continues from Start (mobile) or the welcome choice (desktop, at first launch or from the sidebar's +) with a way to use Happy. self_hosted is a server the person runs themselves; team_server is one someone else runs for their team. scan_code (phones): Scan QR code or Enter link on Start, where what is read decides the rest (mobile_pairing_*, sign_in_*). surface first_launch: no account on this device yet; add_account: adding another, including a welcome shown again because no account on the device is usable.",
       "properties": {
         "way": {
           "enum": [
             "happy_cloud",
             "my_computer",
             "team_server",
-            "self_hosted"
+            "self_hosted",
+            "scan_code"
           ]
         },
         "surface": {
@@ -1189,7 +1215,7 @@
         "ios",
         "android"
       ],
-      "fires": "A sign-in or account creation succeeded: the account or connection is saved on this device. happy_cloud: the Happy Cloud account's session began (POST /v1/session); it has no server (identity.flow_accounts). happy_relay_create and happy_relay_restore: a Happy relay account was made or restored. team_server: a self-hosted team server's sign-in succeeded, and only then is team_server_signed_in sent with it (for one release). computer_code: this app was linked to a computer with the code it showed (QR code or link), sent with mobile_pairing_completed. is_new_account: true for happy_relay_create. For happy_cloud, true when the product's own unfiltered GET /v1/servers result right after the sign-in is empty, false when it lists a server, and omitted when the flow didn't list servers; no request is made for analytics. For team_server, true when GET /v0/authentication had no userId (no profile there yet). false for happy_relay_restore and computer_code. surface: sign_in_again for any re-authentication of an account already on this device whose session ended (Happy Cloud or team server); else first_launch when this device had no account, add_account when it had one.",
+      "fires": "A sign-in or account creation succeeded: the account or connection is saved on this device. happy_cloud: the Happy Cloud account's session began (POST /v1/session); it has no server (identity.flow_accounts). happy_relay_create and happy_relay_restore: a Happy relay account was made or restored. team_server: a self-hosted team server's sign-in succeeded, and only then is team_server_signed_in sent with it (for one release). computer_code: this app was linked to a computer with the code it showed (QR code or link), sent with mobile_pairing_completed. is_new_account: true for happy_relay_create. For happy_cloud, true when the product's own unfiltered GET /v1/servers result right after the sign-in is empty, false when it lists a server, and omitted when the flow didn't list servers; no request is made for analytics. For team_server, true when GET /v0/authentication had no userId (no profile there yet). false for happy_relay_restore and computer_code. surface: sign_in_again for any re-authentication of an account already on this device whose session ended (Happy Cloud or team server); else first_launch when this device had no account, add_account when it had one. sign_in_provider: Happy Cloud only: the way the person signed in (apple, google, github, or email for a code sent by email); omitted for every other method and for a sign-in with none of these (a test account, an invite's sign-in that didn't say).",
       "properties": {
         "method": {
           "enum": [
@@ -1206,6 +1232,16 @@
         },
         "surface": {
           "enum": "onboarding_surface"
+        },
+        "sign_in_provider": {
+          "enum": [
+            "apple",
+            "google",
+            "github",
+            "email"
+          ],
+          "optional": true,
+          "note": "Happy Cloud only: the way the person signed in (apple, google, github, or email for a code sent by email); omitted for every other method and for a sign-in with none of these (a test account, an invite's sign-in that didn't say)."
         }
       }
     },
@@ -1444,7 +1480,7 @@
     "message_sent": "Fires when the person presses send, including when an offline-first client only queues it locally. Conversation creation also sends conversation_created; steering is message_sent with is_steering.",
     "model use": "Which model family, provider kind and effort people use comes from message_sent. There are no picker events and no raw model ids.",
     "no aggregates": "An event describes one action by one person. It never carries a count or total of state: accounts on the device, agents connected, members, tasks and so on. Count events in PostHog instead.",
-    "screen views": "Screens are recorded through screen_viewed. The exceptions are onboarding's own steps: onboarding_gate_viewed, and desktop's onboarding_step_viewed. No other event fires for opening a screen, viewing something or navigating.",
+    "screen views": "Screens are recorded through screen_viewed. The exceptions are onboarding's own steps: onboarding_gate_viewed (a server's gates), and onboarding_step_viewed (desktop's local setup, and getting in on every client). No other event fires for opening a screen, viewing something or navigating.",
     "chief_of_staff": "The bot whose systemKey is \"chief_of_staff\": each person's own on Happy Cloud.",
     "walk": "One run through a server's onboarding on this device: it begins when this device shows that connection a gate, and ends with onboarding_completed, the onboarding having nothing left, the connection being removed, or the app quitting. Its state (arrivals, timers, gates shown and completed) is in memory only."
   },
