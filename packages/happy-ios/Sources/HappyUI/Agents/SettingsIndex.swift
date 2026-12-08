@@ -32,6 +32,10 @@ enum SettingsIndex {
     /// A Happy Cloud server's people and its teams.
     static var members: Entry { Entry(id: "members", title: Strings.Members.title, glyph: "people-outline", tile: .blue) }
     static var teams: Entry { Entry(id: "teams", title: Strings.Teams.title, glyph: "layers-outline", tile: .teal) }
+    /// A server's credit, card, cap and ledger, where the reader may
+    /// manage payments (`BillingViewController`). Not in `computer`:
+    /// search would find it where the server refuses it.
+    static var billing: Entry { Entry(id: "billing", title: Strings.Billing.title, glyph: "card-outline", tile: .green) }
     static var account: Entry { Entry(id: "account", title: Strings.Settings.account, glyph: "person-circle-outline", tile: .blue) }
     static var backupRestore: Entry { Entry(id: "backup-restore", title: Strings.BackupRestore.title, glyph: "key-outline", tile: .green) }
     static var language: Entry { Entry(id: "language", title: Strings.SettingsLanguage.title, glyph: "language-outline", tile: .green) }
