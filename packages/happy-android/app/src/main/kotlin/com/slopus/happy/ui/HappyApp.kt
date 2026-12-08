@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.OpenAccount
@@ -214,7 +215,10 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                 // The account's home, sending what it opens through [go]: the stack's own pushes on its page, the
                 // main panel's new root from the tablet's sidebar. A switch made in Settings changes the covered home too.
                 val home: @Composable (MainPanelOpener) -> Unit = { go ->
-                    CompositionLocalProvider(LocalHomeAnnouncements provides announcements) { key(open.key) {
+                    // Retained Home (including the tablet sidebar) can still be composed under another screen.
+                    val entry by nav.currentBackStackEntryAsState()
+                    val homeAnnouncements = announcements.takeIf { entry?.destination?.hasRoute<HomeRoute>() == true }.orEmpty()
+                    CompositionLocalProvider(LocalHomeAnnouncements provides homeAnnouncements) { key(open.key) {
                         when (val account = open) {
                             is OpenAccount.Agent -> AgentHome(
                                 graph,
@@ -288,9 +292,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                             var last by remember { mutableStateOf(locked) }
                             LaunchedEffect(locked) { if (locked != null) last = locked }
                             val unlock = locked ?: last.takeIf { unlocking }
-                            if (unlock != null) UnlockFailed(graph, nav, add, unlock, unlocking) else {
-                                CompositionLocalProvider(LocalHomeAnnouncements provides announcements) { Start(graph, nav, add) }
-                            }
+                            if (unlock != null) UnlockFailed(graph, nav, add, unlock, unlocking) else Start(graph, nav, add)
                         }
                         page<UnlockAccountRoute> { entry -> UnlockAccount(graph, nav, entry.toRoute<UnlockAccountRoute>().id) }
                         page<InstallDesktopRoute> { InstallDesktop(graph, nav, add) }

@@ -347,6 +347,8 @@ internal fun CloudFrame(
      * shows for it without [onBack].
      */
     closeAction: CloudAction? = null,
+    /** A round ✕ in place of Back, for a step whose only navigation is to close it. */
+    leadingClose: CloudAction? = null,
     /** Over the title in [art]'s place, and staying while the keyboard is up: a picture to choose. */
     top: (@Composable () -> Unit)? = null,
     /** [top] kept with the keyboard up even where it doesn't fit: it scrolls up with the words instead. */
@@ -639,10 +641,11 @@ internal fun CloudFrame(
         }
         // One bar for every Happy Cloud step, Your servers' (iOS's): back in a round glass control, and at the end
         // one glass capsule of the step's ✕ and ⋮, over the gradient.
-        if (onBack != null || closeAction != null || menu.isNotEmpty()) Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+        if (onBack != null || leadingClose != null || closeAction != null || menu.isNotEmpty()) Box(Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             CloudBar(
                 ink = text,
                 onBack = onBack,
+                leadingClose = leadingClose,
                 end = if (closeAction == null && menu.isEmpty()) null else {
                     {
                         if (closeAction != null) {
@@ -1058,19 +1061,23 @@ private fun ServersBar(
 }
 
 /**
- * Every Happy Cloud step's bar (iOS's CloudStage bar): [onBack] in a round
+ * Every Happy Cloud step's bar (iOS's CloudStage bar): [onBack] or [leadingClose] in a round
  * glass control at the start, and at the end one glass capsule holding
  * [end]'s controls; Material's 64 tall, 16 in from the edges.
  */
 @Composable
-internal fun CloudBar(ink: Color, onBack: (() -> Unit)?, end: (@Composable RowScope.() -> Unit)?) {
+internal fun CloudBar(ink: Color, onBack: (() -> Unit)?, leadingClose: CloudAction? = null, end: (@Composable RowScope.() -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().height(CloudServersSpec.barHeight).padding(horizontal = CloudServersSpec.barInset).testTag(HeaderTags.BAR),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) {
+        if (leadingClose != null || onBack != null) {
             Box(Modifier.glass(CircleShape)) {
-                BarControl(Ionicon.ArrowBack, stringResource(R.string.common_back), ink, onClick = onBack, modifier = Modifier.testTag(HeaderTags.LEFT))
+                if (leadingClose != null) {
+                    BarControl(Ionicon.Close, leadingClose.title, ink, enabled = leadingClose.enabled, onClick = leadingClose.onClick, modifier = Modifier.testTag(leadingClose.tag ?: CloudTags.CLOSE))
+                } else if (onBack != null) {
+                    BarControl(Ionicon.ArrowBack, stringResource(R.string.common_back), ink, onClick = onBack, modifier = Modifier.testTag(HeaderTags.LEFT))
+                }
             }
         }
         Spacer(Modifier.weight(1f))

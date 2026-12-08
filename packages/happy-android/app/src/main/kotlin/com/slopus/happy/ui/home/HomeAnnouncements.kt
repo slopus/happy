@@ -27,7 +27,7 @@ internal val LocalHomeAnnouncements = compositionLocalOf { emptyList<HomeAnnounc
 
 @Composable
 internal fun waitlistAnnouncement(id: String, handle: String, open: () -> Unit, dismiss: () -> Unit) = HomeAnnouncement(
-    id, stringResource(R.string.cloud_waitlist_admitted_title), stringResource(R.string.cloud_waitlist_admitted_body, handle), open, dismiss,
+    id, stringResource(R.string.cloud_waitlist_admitted_title, handle), stringResource(R.string.cloud_waitlist_admitted_body), open, dismiss,
 )
 
 /** Notices stay at the top of home, including above the empty and loading states. */
@@ -44,7 +44,7 @@ internal fun HomeAnnouncementArea(top: Dp, enabled: Boolean = true, content: @Co
 }
 
 @Composable
-internal fun HomeAnnouncements(modifier: Modifier = Modifier) {
+private fun HomeAnnouncements(modifier: Modifier = Modifier) {
     val notices = LocalHomeAnnouncements.current
     if (notices.isEmpty()) return
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

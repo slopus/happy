@@ -115,8 +115,8 @@
     <string name="cloud_account_waitlist_body_no_email">Reserve seu nome e eu o guardo até a sua vez.</string>
     <string name="cloud_account_waitlist_join">Reservar e entrar na lista</string>
     <string name="cloud_account_waitlist_joined_title">Você está na lista de espera!</string>
-    <string name="cloud_waitlist_admitted_title">Seu acesso foi liberado!</string>
-    <string name="cloud_waitlist_admitted_body">Continue configurando %1$s</string>
+    <string name="cloud_waitlist_admitted_title">%1$s está pronto para você</string>
+    <string name="cloud_waitlist_admitted_body">Você saiu da lista de espera. Toque para concluir a configuração.</string>
     <string name="cloud_account_waitlist_pair">Configurar o Happy na minha máquina</string>
     <string name="cloud_account_waitlist_secured">Garantido</string>
     <string name="cloud_account_waitlist_message">Não quer esperar a sua vez? É só me mandar uma mensagem :D</string>

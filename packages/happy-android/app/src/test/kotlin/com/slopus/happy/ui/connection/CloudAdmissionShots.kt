@@ -1,29 +1,50 @@
 package com.slopus.happy.ui.connection
 
 import android.graphics.Bitmap
+import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.AppGraph
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.AgentLinkStatus
+import com.slopus.happy.connection.AgentConnection
+import com.slopus.happy.connection.AgentConnections
 import com.slopus.happy.connection.CloudName
+import com.slopus.happy.connection.HappyCloud
+import com.slopus.happy.connection.ServerAccess
+import com.slopus.happy.testing.FakeHappyServer
+import com.slopus.happy.testing.SoftwareKeys
+import com.slopus.happy.ui.HappyApp
 import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.bounds
 import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.AccountMenuEntry
 import com.slopus.happy.ui.home.LocalHomeAnnouncements
 import com.slopus.happy.ui.home.waitlistAnnouncement
+import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
+import com.slopus.happy.ui.start.StartTags
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,12 +79,17 @@ class CloudAdmissionShots {
                 )
             }
         }
-        rule.onNodeWithText("You're in!", substring = true).assertIsDisplayed()
+        val title = "@acme is ready for you"
+        val body = "You're off the waitlist. Tap to finish setting it up."
+        rule.onNodeWithText(title).assertIsDisplayed()
+        val dismiss = rule.onNodeWithContentDescription("Dismiss")
+        val bounds = dismiss.bounds
+        assertTrue(bounds.right - bounds.left >= 48.dp && bounds.bottom - bounds.top >= 48.dp)
         save("01-home-admission-notice")
-        rule.onNodeWithText("Continue setting up @acme", substring = true).performClick()
+        rule.onNodeWithText(body).performClick()
         rule.runOnIdle { assertEquals(1, opens) }
-        rule.onNodeWithContentDescription("Dismiss").performClick()
-        rule.onNodeWithText("Continue setting up @acme", substring = true).assertDoesNotExist()
+        dismiss.performClick()
+        rule.onNodeWithText(title).assertDoesNotExist()
         rule.runOnIdle { assertEquals(1, opens) }
     }
 
@@ -91,5 +117,43 @@ class CloudAdmissionShots {
         rule.mainClock.advanceTimeBy(ServerAccessSpec.POLL_MILLIS)
         rule.onNodeWithText("Create your profile").assertIsDisplayed()
         save("03-profile-after-admission")
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun theNoticeStaysOffStartAndOffTheTabletSidebarWhileTheWaitlistIsOpen() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val registry = context.getSharedPreferences(AgentConnections.REGISTRY_PREFS, Context.MODE_PRIVATE)
+        val base = checkNotNull(HappyCloud.base)
+        registry.edit().putString("accounts", Json.encodeToString(listOf(
+            AgentConnection("acme", "Acme", addedAt = 1, server = "https://acme.$base", waitlistNotice = true),
+            AgentConnection("beta", "Beta", addedAt = 2, server = "https://beta.$base", access = ServerAccess.Waitlisted),
+        ))).commit()
+        val server = FakeHappyServer().start()
+        val graph = AppGraph(context, clientId = "android/test", defaultServerUrl = server.url, secureStoreKeys = SoftwareKeys(), databaseName = null)
+        try {
+            lateinit var nav: NavHostController
+            val title = "@acme is ready for you"
+            rule.setContent { HappyApp(graph, onNavigationReady = { nav = it }) }
+            rule.node(StartTags.CONTENT).assertIsDisplayed()
+            rule.onNodeWithText(title, useUnmergedTree = true).assertDoesNotExist()
+
+            runBlocking { graph.auth.createAccount() }
+            rule.waitUntilAtLeastOneExists(hasText(title), 5_000)
+            rule.onNodeWithText(title).assertIsDisplayed()
+
+            rule.runOnIdle { nav.navigate(CloudWaitlistRoute("beta", closes = true)) }
+            rule.waitUntilAtLeastOneExists(hasTestTag(CloudWaitlistTags.CLOSE), 5_000)
+            rule.node(CloudWaitlistTags.CLOSE).assertIsDisplayed()
+            rule.onNodeWithText(title, useUnmergedTree = true).assertDoesNotExist()
+
+            rule.node(CloudWaitlistTags.CLOSE).performClick()
+            rule.waitUntilAtLeastOneExists(hasText(title), 5_000)
+            rule.onNodeWithText(title).assertIsDisplayed()
+        } finally {
+            graph.close()
+            server.close()
+            registry.edit().clear().commit()
+        }
     }
 }

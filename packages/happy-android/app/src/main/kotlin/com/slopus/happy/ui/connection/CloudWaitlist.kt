@@ -214,9 +214,9 @@ internal fun CloudWaitlistScreen(
         title = stringResource(if (joined) R.string.cloud_account_waitlist_joined_title else R.string.cloud_account_waitlist_title),
         body = body,
         richBody = richBody,
-        // One ✕ at the bar's end, nothing at its start: it does what back did (signs out on the way in, or closes).
+        // One ✕ in the Back slot, as on iOS: it signs out on the way in, or closes.
         onBack = null,
-        closeAction = CloudAction(stringResource(R.string.start_close), onBack, tag = CloudWaitlistTags.CLOSE),
+        leadingClose = CloudAction(stringResource(R.string.start_close), onBack, tag = CloudWaitlistTags.CLOSE),
         // The ticket stub over the words, staying with the keyboard up where it fits.
         top = { Ticket() },
         // While asking, never hidden: with the keyboard up it scrolls up with the words. Joined with the keyboard

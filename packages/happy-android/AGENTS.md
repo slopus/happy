@@ -1633,7 +1633,7 @@ change its wire behaviour on Android alone.
   address, in bold, when it is their turn, or holds the handle till then),
   his sign-off 8 under it ("[picture] Kirill, Happy co-founder", nothing
   else), and 20 under that the handle's field with its name check 8 under
-  it. Its bar has no back and no ⋮: one ✕ at the end does what back did
+  it. Its bar has no back and no ⋮: one ✕ at the start does what back did
   (signs out on the way in, closes when opened over home). Reserve and join waitlist is Create: `POST /v1/servers` with
   the handle, then the server sign-in as Create's, but run on the page
   itself (`CloudReserveSignIn`, no new screen): it spins, and when it
@@ -1680,8 +1680,9 @@ change its wire behaviour on Android alone.
   5 s while resumed (`AgentConnections.recheckAccess`); let in, it closes
   and the server opens, through its onboarding. Launch and each resume
   quietly check every kept waitlisted server too, without opening it.
-  Admission leaves an inline home notice (on Start if no account is open),
-  “You're in! Continue setting up @name”. Its × is remembered on this
+  Admission leaves an inline notice only while Home is the current screen:
+  “@name is ready for you” / “You're off the waitlist. Tap to finish setting it up.”
+  Dismissal with its 48 dp × is remembered on this
   device; opening onboarding clears it too. The handle was reserved, so
   a new member continues at Profile, not the handle form. With a
   usable connection already on the phone it offers no setup (no Set up

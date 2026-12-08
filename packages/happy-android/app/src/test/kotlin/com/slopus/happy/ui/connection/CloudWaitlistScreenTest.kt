@@ -87,9 +87,11 @@ class CloudWaitlistScreenTest {
         rule.node(CloudWaitlistTags.EMAIL).assertDoesNotExist()
         rule.node(CloudWaitlistTags.X).assertDoesNotExist()
         rule.node(CloudWaitlistTags.DISCORD).assertDoesNotExist()
-        // No back: the ✕ at the bar's end does what it did.
+        // No back arrow: the ✕ is in the leading slot and does what Back did.
         rule.node(HeaderTags.LEFT).assertDoesNotExist()
-        rule.node(CloudWaitlistTags.CLOSE).performClick()
+        val close = rule.node(CloudWaitlistTags.CLOSE)
+        assertDp("close in the leading slot", CloudServersSpec.barInset, close.bounds.left)
+        close.performClick()
         assertEquals(1, backs.size)
     }
 
