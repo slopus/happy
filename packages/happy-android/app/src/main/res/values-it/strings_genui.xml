@@ -44,8 +44,8 @@
     <string name="genui_cluster_missing">Questo segreto non esiste più o non puoi vederlo.</string>
     <string name="genui_cluster_unchangeable">Non puoi modificare questo segreto.</string>
     <string name="genui_cluster_owner">Di chi è</string>
-    <string name="genui_cluster_owner_me">Mio</string>
-    <string name="genui_cluster_owner_team">Del server</string>
+    <string name="genui_cluster_owner_me">Personale</string>
+    <string name="genui_cluster_owner_team">Team</string>
     <string name="genui_cluster_owner_problem">Non hai il permesso di aggiungere questi segreti.</string>
     <string name="genui_cluster_name_placeholder">Come chiamarlo</string>
     <string name="genui_cluster_name_problem">Un nome ha da 1 a 100 caratteri.</string>

@@ -59,7 +59,7 @@ class CloudMetadataScreenTest {
         rule.setHappyContent {
             CloudMetadataScreen(CloudMetadataPage.Secrets, CloudMetadataState.Secrets(listOf(mine, servers), moves), {}, {}, onMove = { secret, owner -> asked += secret.id to owner })
         }
-        rule.onNodeWithText("Move to server").assertIsDisplayed()
+        rule.onNodeWithText("Move to Team").assertIsDisplayed()
         rule.onNodeWithTag("secret.deploy").assertHasNoClickAction()
         rule.onNodeWithTag("secret.own").performClick()
         assertEquals(listOf("own" to "team"), asked)

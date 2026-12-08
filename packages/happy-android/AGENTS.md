@@ -2888,7 +2888,7 @@ prefilled public metadata it doesn't show (ports, methods) sent as it came.
 With `secret.id` it changes that secret: words and values only, its public
 metadata (where values go, their names) read-only, so a blank value is a
 kept `null` and `version` stands for `If-Match`. Same route, `grant: true`;
-a 400 or 403 shows the server's `error`. Making one, Whose is one switch that is always
+a 400 or 403 shows the server's `error`. Making one, Whose is one Team | Personal switch, always
 shown; an owner the role can't add (`secrets.own`, `secrets.manage`) is
 greyed out with a note saying why. When the version's
 `secret-request.json` says `"change": "owner"` (no file is the ordinary

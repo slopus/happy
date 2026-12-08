@@ -152,7 +152,7 @@ final class GenUIActionsTests: XCTestCase {
     func testEveryLanguageSaysTheSecretFormsWords() async {
         for language in AppLanguage.supported.map(\.code) { _ = await TranslationCatalog.load(language) }
         let alike: Set<String> = [
-            "native.genuiSecret.variables", "native.genuiClusterSecret.use.ssh", "native.genuiClusterSecret.use.git", "native.genuiClusterSecret.team",
+            "native.genuiSecret.variables", "native.genuiClusterSecret.use.ssh", "native.genuiClusterSecret.use.git", "native.genuiClusterSecret.team", "native.genuiClusterSecret.me",
             "native.genuiClusterSecret.server", "native.genuiClusterSecret.sshHosts", "native.genuiClusterSecret.method.password",
             "native.genuiClusterSecret.method.token", "native.genuiClusterSecret.portLabel", "native.genuiClusterSecret.portsLabel",
             "native.genuiClusterSecret.prefixLabel", "native.genuiClusterSecret.reposLabel", "native.genuiClusterSecret.passphraseLabel",
