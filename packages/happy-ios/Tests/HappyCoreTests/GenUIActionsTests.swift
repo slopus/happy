@@ -31,7 +31,7 @@ final class GenUIActionsTests: XCTestCase {
     func testEveryHostEnablesWhatTheConformanceCasesSay() throws {
         let (document, cases) = try conformance()
         let drawn = actions(try XCTUnwrap(document.tree()))
-        XCTAssertEqual(cases.count, 14)
+        XCTAssertEqual(cases.count, 17)
         XCTAssertEqual(drawn.count, cases.count, "nothing is dropped")
         for item in cases {
             let element = try XCTUnwrap(item["element"]?.stringValue)
@@ -50,6 +50,7 @@ final class GenUIActionsTests: XCTestCase {
         XCTAssertFalse(quiet.enables(try XCTUnwrap(drawn["secret"] ?? nil)))
         XCTAssertFalse(quiet.enables(try XCTUnwrap(drawn["plugin"] ?? nil)))
         XCTAssertTrue(quiet.enables(try XCTUnwrap(drawn["message"] ?? nil)))
+        XCTAssertTrue(quiet.enables(try XCTUnwrap(drawn["billing"] ?? nil)), "billing needs no capability")
     }
 
     func testPrefillsAreReadAsTheFormStartsWithThem() throws {
@@ -67,7 +68,9 @@ final class GenUIActionsTests: XCTestCase {
         XCTAssertEqual(key.kind, .sshKey)
         XCTAssertNil(key.owner)
         XCTAssertEqual(drawn["plugin"], .plugin(id: "linear"))
-        for broken in ["unknown", "secret-without-variables", "secret-with-value", "cluster-secret-with-value", "press-unknown"] {
+        XCTAssertEqual(drawn["billing"], .billing)
+        XCTAssertEqual(drawn["press-billing"], .billing)
+        for broken in ["unknown", "secret-without-variables", "secret-with-value", "cluster-secret-with-value", "billing-with-field", "press-unknown"] {
             XCTAssertEqual(drawn[broken], .unsupported, broken)
         }
     }

@@ -722,6 +722,17 @@
               "required": true
             }
           }
+        },
+        {
+          "object": {
+            "type": {
+              "type": {
+                "const": "billing"
+              },
+              "description": "The host opens the connection's Billing settings page; the tap changes nothing.",
+              "required": true
+            }
+          }
         }
       ],
       "description": "What happens when the user activates an interactive element. The renderer reports it; the host decides whether and how to run it, and may ask for confirmation or refuse. An action a host cannot run leaves its element disabled."

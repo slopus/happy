@@ -60,7 +60,7 @@ class GenUiActionsTest {
         assertFalse(GenUiActions.enabled(action("plugin"), GenUiHostKind.HappyAgent, true, GenUiCapabilities(secretActions = true)))
         assertTrue(GenUiActions.enabled(action("plugin"), GenUiHostKind.HappyAgent, true, GenUiCapabilities(plugins = true)))
         // The rest don't depend on them.
-        for (key in listOf("message", "open", "copy")) assertTrue(key, GenUiActions.enabled(action(key), GenUiHostKind.HappyAgent, true, none))
+        for (key in listOf("message", "open", "copy", "billing", "press-billing")) assertTrue(key, GenUiActions.enabled(action(key), GenUiHostKind.HappyAgent, true, none))
     }
 
     @Test
@@ -76,6 +76,15 @@ class GenUiActionsTest {
         assertEquals(Action.Plugin("linear"), action("plugin"))
         assertEquals(ClusterSecretKind.Endpoint, (action("cluster-secret") as Action.ClusterSecret).kind)
         assertEquals(ClusterSecretKind.SshKey, (action("cluster-ssh-key") as Action.ClusterSecret).kind)
+    }
+
+    @Test
+    fun billingHasNoFields() {
+        assertEquals(Action.Billing, action("billing"))
+        assertEquals(Action.Billing, action("press-billing"))
+        // One with a field breaks the closed object.
+        assertEquals(Action.Unsupported("billing"), action("billing-with-field"))
+        assertTrue(GenUiMessage.enables(Action.Billing))
     }
 
     private fun secret(body: String): Action {

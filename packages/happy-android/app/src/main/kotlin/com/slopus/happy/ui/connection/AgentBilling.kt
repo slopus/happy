@@ -37,6 +37,7 @@ import com.slopus.happy.agent.ClusterPayments
 import com.slopus.happy.agent.LedgerEntry
 import com.slopus.happy.agent.PaymentsSource
 import com.slopus.happy.agent.TeamUser
+import com.slopus.happy.ui.SettingsRoute
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.Item
 import com.slopus.happy.ui.components.ItemGroup
@@ -44,6 +45,8 @@ import com.slopus.happy.ui.settings.SettingsTile
 import com.slopus.happy.ui.settings.SettingsTiles
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -51,6 +54,22 @@ import java.util.Locale
 
 /** A Happy Cluster server's Billing: its prepaid credit and what was spent and added, read only. */
 @Serializable data class AgentBillingRoute(val connectionId: String)
+
+/**
+ * Gen UI's `billing`: [connectionId]'s Billing, as Settings offers it, once
+ * `GET /v0/payments` answers (at once where it answered before). Where it is
+ * refused (no `payments.manage`, or no payments on the server) Settings opens
+ * instead, as a settings link to a page the connection lacks (`servers` off
+ * Happy Cloud), and nothing says why. An agent that can't be reached opens
+ * Billing, which says so itself.
+ */
+fun NavHostController.openBilling(graph: AppGraph, connectionId: String, scope: CoroutineScope) {
+    val session = graph.agentSessions.session(connectionId) ?: return
+    if (session.billingAvailable.value) return navigate(AgentBillingRoute(connectionId))
+    scope.launch {
+        if (ClusterPayments.readable(session.client) == false) navigate(SettingsRoute()) else navigate(AgentBillingRoute(connectionId))
+    }
+}
 
 object AgentBillingTags {
     const val ROW = "agentSettings.billing"

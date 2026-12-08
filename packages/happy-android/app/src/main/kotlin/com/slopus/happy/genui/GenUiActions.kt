@@ -61,6 +61,8 @@ object GenUiActions {
         is Action.Message -> origin
         is Action.Open, is Action.Copy -> true
         is Action.Plugin -> capabilities.plugins
+        // Only navigates; where Billing isn't offered it opens Settings.
+        is Action.Billing -> true
         is Action.Secret -> origin && host == GenUiHostKind.HappyAgent && capabilities.secretActions
         is Action.ClusterSecret -> origin && host == GenUiHostKind.Cluster && capabilities.secretActions
         is Action.Tool, is Action.Unsupported -> false
@@ -115,6 +117,9 @@ object GenUiActions {
         val id = (o?.get("id") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() } ?: return null
         return Action.Plugin(id)
     }
+
+    /** `billing`, which has no fields: one with any is no action. */
+    internal fun billing(o: JsonObject): Action.Billing? = Action.Billing.takeIf { o.closed("type") }
 
     private fun JsonObject.closed(vararg allowed: String): Boolean = keys.all { it in allowed }
 

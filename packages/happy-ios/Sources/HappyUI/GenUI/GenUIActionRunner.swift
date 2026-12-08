@@ -10,7 +10,8 @@ protocol GenUIActing: AnyObject {
 }
 
 /// What every screen showing a Gen UI runs the same way: `open` an https
-/// address in the browser, `copy`, and `plugin`, the plugin's page. Only
+/// address in the browser, `copy`, `plugin`, the plugin's page, and
+/// `billing`, the connection's Billing (or Settings, where it isn't). Only
 /// what `GenUIRuns` enabled reaches here; the model wrote these, so each is
 /// checked again before it runs.
 @MainActor
@@ -28,6 +29,8 @@ enum GenUIActionRunner {
             UIAccessibility.post(notification: .announcement, argument: Strings.Common.copied)
         case .plugin(let id):
             PluginScreens.open(pluginId: id, session: session, from: controller)
+        case .billing:
+            BillingViewController.open(session: session, from: controller)
         case .message, .secret, .clusterSecret, .tool, .unsupported:
             return false
         }

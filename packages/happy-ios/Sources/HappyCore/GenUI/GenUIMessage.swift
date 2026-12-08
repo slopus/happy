@@ -26,9 +26,10 @@ public enum GenUIMessage {
 
     /// `plugin` only opens the plugin's page, and only where the server
     /// serves plugins (`GenUIHost.enables`); it never reports a setup here.
+    /// `billing` only opens Billing (or Settings, where it isn't offered).
     public static func enables(_ action: GenUIAction) -> Bool {
         switch action {
-        case .message, .copy, .plugin: true
+        case .message, .copy, .plugin, .billing: true
         case .open(let address): safeURL(address)
         case .tool, .secret, .clusterSecret, .unsupported: false
         }

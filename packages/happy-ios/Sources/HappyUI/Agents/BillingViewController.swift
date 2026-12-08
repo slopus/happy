@@ -34,6 +34,35 @@ final class BillingViewController: SettingsPageViewController {
         super.init(title: Strings.Billing.title)
     }
 
+    /// Opens `session`'s Billing from `controller` (Gen UI's `billing`)
+    /// once `GET /v0/payments` answers, as Settings offers it. Where it is
+    /// refused (no `payments.manage`, or no payments on the server), the
+    /// connection's Settings opens instead, the way a settings link to a
+    /// page this connection lacks does, and nothing says why. A server that
+    /// can't be reached opens Billing, which says so itself.
+    static func open(session: Session, from controller: UIViewController) {
+        Task { @MainActor [weak controller] in
+            var account: PaymentsAccount?
+            do {
+                account = try await session.client.payments()
+            } catch let error where PaymentsRefusal.hides(error) {
+                guard let controller, let context = session.context else { return }
+                return SettingsViewController.open(context: context, computer: session.accountID, from: controller)
+            } catch {}
+            guard let controller else { return }
+            let page = BillingViewController(session: session, account: account)
+            if let navigation = controller.navigationController ?? (controller as? UINavigationController) {
+                return navigation.pushViewController(page, animated: true)
+            }
+            page.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak page] _ in
+                page?.dismiss(animated: true)
+            })
+            let navigation = UINavigationController(rootViewController: page)
+            AppCoordinator.applyAppearance(to: navigation.navigationBar)
+            controller.present(navigation, animated: true)
+        }
+    }
+
     deinit {
         reading?.cancel()
         events?.cancel()

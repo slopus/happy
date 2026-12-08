@@ -15,6 +15,7 @@ import com.slopus.happy.ui.files.workspaceSource
 import com.slopus.happy.ui.chat.rememberShownLinkState
 import com.slopus.happy.ui.page
 import com.slopus.happy.ui.plugins.openPlugin
+import com.slopus.happy.ui.connection.openBilling
 import com.slopus.happy.ui.pipelines.PipelineRunRoute
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -520,6 +521,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
     val computer = computerName(graph, route.connectionId)
     // A name a message wrote, or a Happy URL, opens what it names here.
     val happyLinks = com.slopus.happy.ui.connection.LocalHappyLinks.current
+    val scope = rememberCoroutineScope()
     val references = remember(nav, session, happyLinks) { com.slopus.happy.ui.references.ReferenceOpener(nav, route.connectionId, session.references, happyLinks, session::isHere) }
     val links = remember(nav, computer, conversation.agentId, references) {
         LinkOpener.agent(context, computer, app = references::open, opens = references::opens) { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) }
@@ -583,6 +585,7 @@ private fun ConversationEntry(graph: AppGraph, nav: NavHostController, route: Co
                         onOpenWeb = { url -> nav.openBrowser(route.connectionId, url, conversation.agentId) },
                         plugins = session.pluginsAvailable,
                         onOpenPlugin = { id, submit -> nav.openPlugin(route.connectionId, id, submit) },
+                        onOpenBilling = { nav.openBilling(graph, route.connectionId, scope) },
                         conversations = session.conversations,
                     ),
                     onRetryLoad = conversation::retryLoad,
