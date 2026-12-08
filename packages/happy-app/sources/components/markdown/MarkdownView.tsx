@@ -871,22 +871,22 @@ const style = StyleSheet.create((theme) => ({
         marginBottom: 4,
     },
     header1: {
-        fontSize: 16,
-        lineHeight: 24,  // Reduced from 36 to 24
+        fontSize: 26,
+        lineHeight: 34,
         fontWeight: '900',
         marginTop: 16,
         marginBottom: 8
     },
     header2: {
-        fontSize: 20,
-        lineHeight: 24,  // Reduced from 36 to 32
+        fontSize: 22,
+        lineHeight: 30,
         fontWeight: '600',
         marginTop: 16,
         marginBottom: 8
     },
     header3: {
-        fontSize: 16,
-        lineHeight: 28,  // Reduced from 32 to 28
+        fontSize: 18,
+        lineHeight: 28,
         fontWeight: '600',
         marginTop: 16,
         marginBottom: 8,
