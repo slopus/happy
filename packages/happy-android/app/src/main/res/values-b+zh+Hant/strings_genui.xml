@@ -93,7 +93,7 @@
     <string name="genui_action_set_up">%1$s 已設定</string>
     <string name="genui_action_saved">%1$s 已儲存</string>
     <string name="genui_action_failed">%1$s：失敗</string>
-    <string name="genui_cluster_owner_no_server">只有管理伺服器密鑰的人才能為伺服器新增密鑰。</string>
+    <string name="genui_cluster_owner_no_server">只有管理團隊密鑰的人才能為團隊新增密鑰。</string>
     <string name="genui_cluster_owner_no_mine">你的角色無法在這裡新增個人密鑰。</string>
     <string name="genui_cluster_moved">已移動 %1$s</string>
     <string name="genui_cluster_moved_told">它的值沒有改變。已通知提出請求的智慧體。</string>
