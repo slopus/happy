@@ -171,6 +171,7 @@ internal fun NavGraphBuilder.agentSettingsPages(graph: AppGraph, nav: NavHostCon
     }
     page<AgentDataStorageRoute> { entry -> AgentDataStorage(graph, nav, entry.toRoute<AgentDataStorageRoute>().connectionId) }
     page<AgentUsageRoute> { entry -> AgentUsagePage(graph, nav, entry.toRoute<AgentUsageRoute>().connectionId) }
+    page<AgentBillingRoute> { entry -> AgentBillingPage(graph, nav, entry.toRoute<AgentBillingRoute>().connectionId) }
     providerAccountRoutes(graph, nav)
     page<AgentSharingRoute> { entry ->
         val route = entry.toRoute<AgentSharingRoute>()

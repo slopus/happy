@@ -115,7 +115,7 @@ data class AgentSettingsRow(val id: String, val title: String, val icon: Ionicon
  * connection away. The titles are the page's own (`AgentSettingsIndexTest`).
  */
 @Composable
-fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable: Boolean = false, providerAccountsAvailable: Boolean = false, cloud: Boolean = false): List<AgentSettingsRow> {
+fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable: Boolean = false, providerAccountsAvailable: Boolean = false, cloud: Boolean = false, billingAvailable: Boolean = false): List<AgentSettingsRow> {
     fun row(id: String, title: String, icon: Ionicon, place: AgentSettingsPlace = AgentSettingsPlace.Settings, ask: String? = null) =
         AgentSettingsRow(id, title, icon, place, ask)
     return listOfNotNull(
@@ -140,6 +140,7 @@ fun agentSettingsIndex(projectsAvailable: Boolean = true, notificationsAvailable
         row(ProviderAccountsTags.ROW, stringResource(R.string.provider_accounts_title), Ionicon.KeyOutline).takeIf { providerAccountsAvailable },
         row(AgentSettingsTags.SECRETS, stringResource(R.string.cloud_settings_secrets), Ionicon.LockClosedOutline).takeIf { cloud },
         row(AgentUsageTags.ROW, stringResource(R.string.usage_title), Ionicon.AnalyticsOutline),
+        row(AgentBillingTags.ROW, stringResource(R.string.billing_title), Ionicon.CardOutline).takeIf { billingAvailable },
         row(PrivacyTags.ROW, stringResource(R.string.settings_account_privacy), Ionicon.LockClosedOutline),
         row(SettingsPageTags.ADD_AGENT, stringResource(R.string.settings_add_agent), Ionicon.Add),
         row(SettingsTags.WHATS_NEW, stringResource(R.string.settings_whats_new), Ionicon.SparklesOutline),
@@ -217,6 +218,8 @@ class AgentSettingsActions(
     val onPlugins: (() -> Unit)? = null,
     /** System monitor: the machine the agent runs on, live; null where it serves none. */
     val onSystemMonitor: (() -> Unit)? = null,
+    /** Billing: the server's prepaid credit, card, cap and ledger; null where `GET /v0/payments` doesn't answer (no `payments.manage`). */
+    val onBilling: (() -> Unit)? = null,
     /** A Happy Cloud server: its push settings, on the same Notifications page. Every Cloud member can manage their own, read-only members included. */
     val onNotifications: (() -> Unit)? = null,
     /** Opens Notifications with one of its rows revealed, as search finds it; null where search shouldn't offer them. */
@@ -244,7 +247,8 @@ data class AgentPerson(val name: String = "", val photo: ImageBitmap? = null, va
  * Data and Storage; Notifications, which is Sharing and on a Cloud server
  * its push settings too), Support Happy's boba row under it, Agents
  * (Agents, Inference: a Happy Agent's accounts or Cloud's providers, Compute, Usage, Plugins), Server (Members,
- * Teams, on Cloud; System monitor where the agent serves one); Privacy;
+ * Teams, on Cloud; System monitor where the agent serves one; Billing where
+ * the server answers `GET /v0/payments`); Privacy;
  * the agent's version; About; Disconnect, after a
  * confirm. A device token can't reach
  * the agent's device list (API.md, "Credentials on the connector's
@@ -422,6 +426,15 @@ fun AgentConnectionSettingsScreen(
                         id = SystemMonitorTags.ROW,
                         title = stringResource(R.string.agent_search_kind_system_monitor),
                         icon = { SettingsTile(Ionicon.PulseOutline, SettingsTiles.teal) },
+                        onClick = open,
+                    )
+                },
+                // Desktop's Payments, in its Admin group: here the Server group's last row.
+                actions.onBilling?.let { open ->
+                    SettingsEntry(
+                        id = AgentBillingTags.ROW,
+                        title = stringResource(R.string.billing_title),
+                        icon = { SettingsTile(Ionicon.CardOutline, SettingsTiles.green) },
                         onClick = open,
                     )
                 },
@@ -616,7 +629,10 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
     val providerAccounts = !cloud && session?.providerSignInAvailable?.collectAsStateWithLifecycle()?.value == true
     val plugins = session?.pluginsAvailable?.collectAsStateWithLifecycle()?.value == true
     val monitor = session?.systemMonitorAvailable?.collectAsStateWithLifecycle()?.value == true
-    val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor) {
+    // Asked again each time Settings shows: a team granted or losing `payments.manage` shows or hides the row.
+    LaunchedEffect(session) { session?.checkBilling() }
+    val billing = session?.billingAvailable?.collectAsStateWithLifecycle()?.value == true
+    val actions = remember(graph, nav, connectionId, switcher, cloud, push, askChief, compute, policy, providerAccounts, plugins, monitor, billing) {
         AgentSettingsActions(
             onBack = { nav.popBackStack() },
             onProfile = { nav.navigate(AgentProfileRoute(connectionId)) },
@@ -635,6 +651,7 @@ internal fun AgentConnectionSettings(graph: AppGraph, nav: NavHostController, co
             onUsage = { nav.navigate(AgentUsageRoute(connectionId)) },
             onPlugins = if (plugins) ({ nav.navigate(PluginsRoute(connectionId)) }) else null,
             onSystemMonitor = if (monitor) ({ nav.navigate(SystemMonitorRoute(connectionId)) }) else null,
+            onBilling = if (billing) ({ nav.navigate(AgentBillingRoute(connectionId)) }) else null,
             onNotifications = if (push) ({ nav.navigate(CloudPushSettingsRoute(connectionId)) }) else null,
             onNotificationsRow = { reveal -> nav.navigate(AgentSharingRoute(connectionId, reveal = reveal)) },
             onPrivacy = { nav.navigate(PrivacyRoute) },
