@@ -73,6 +73,9 @@ class MainActivity : ComponentActivity() {
             BackgroundSendNotifications.start(this@MainActivity, built)
             // The platform's night mode is the app's theme setting, kept by the system for the next start.
             launch(Dispatchers.IO) { built.localSettings.themePreference.collect { AppNightMode.apply(applicationContext, it) } }
+            launch {
+                repeatOnLifecycle(Lifecycle.State.RESUMED) { built.agentConnections.recheckWaitlisted() }
+            }
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 built.setForeground(true)
                 built.requestSync()

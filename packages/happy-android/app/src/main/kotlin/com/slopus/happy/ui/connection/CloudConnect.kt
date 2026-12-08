@@ -131,6 +131,21 @@ fun NavController.openCloudServers(account: CloudAccount) {
     navigate(CloudRoute) { popUpTo<CloudRoute> { inclusive = true } }
 }
 
+/** Links open only a kept connection; a new one is chosen from Your servers. */
+internal fun NavHostController.openNamedCloudServer(graph: AppGraph, name: String) {
+    val origin = HappyCloud.base?.let { HappyCloud.serverOf(it, name)?.value }
+    val existing = origin?.let { HappyCloud.connection(graph.agentConnections.accounts.value, it, graph.openAgentId.value) }
+    when {
+        existing == null -> graph.cloudAccount?.let { openCloudServers(it) }
+        // The joined page immediately asks. If let in, it goes into onboarding without a tap.
+        existing.waitlisted -> navigate(CloudWaitlistRoute(existing.id, closes = true)) { launchSingleTop = true }
+        existing.waitlistNotice || existing.needsKeptCloudProfile ->
+            continueCloudWaitlist(graph, existing)
+        graph.openAgentId.value == existing.id -> popBackStack<HomeRoute>(inclusive = false)
+        else -> graph.switchTo(existing.id)
+    }
+}
+
 fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
     val account = graph.cloudAccount ?: return
     page<CloudRoute> { Cloud(graph, account, nav) }
@@ -171,6 +186,8 @@ fun NavHostController.openCloudServer(graph: AppGraph, server: CloudServer, crea
             graph.startServerSignIn(origin, cloudId = server.id, cloudTitle = server.title, joinedVia = CloudJoinVia.SignIn.takeUnless { created })
             openServerSignIn()
         }
+        existing.waitlistNotice || existing.needsKeptCloudProfile ->
+            continueCloudWaitlist(graph, existing)
         existing.signInRequired -> {
             graph.startServerSignIn(origin, replacing = existing.id, cloudId = server.id, cloudTitle = server.title)
             openServerSignIn()

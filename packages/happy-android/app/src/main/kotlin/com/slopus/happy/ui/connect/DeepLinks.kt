@@ -103,6 +103,9 @@ sealed interface DeepLink {
      */
     data object CloudServers : DeepLink
 
+    /** A named Happy Cloud server, on either its App Link or app-scheme URL. */
+    data class CloudServer(val name: String) : DeepLink
+
     /** `/`, and app paths with no screen on Android (excluded features, or none at all): Home. */
     data object Home : DeepLink
 }
@@ -138,12 +141,32 @@ fun parseDeepLink(link: String): DeepLink? {
     } catch (_: URISyntaxException) {
         return null
     }
+    parseCloudServerLink(uri)?.let { return it }
+    // A malformed Cloud URL isn't an app-home link.
+    if (uri.scheme.equals("happy", true) && uri.host.equals("cloud", true) && uri.path.orEmpty().startsWith("/servers/")) return null
     val segments = when (uri.scheme?.lowercase()) {
         SCHEME -> listOfNotNull(uri.host) + uri.rawPath.orEmpty().split('/')
         "https" -> if (uri.host?.lowercase() == APP_LINK_HOST) uri.rawPath.orEmpty().split('/') else return null
         else -> return null
     }.filter { it.isNotEmpty() }.map(::decode)
     return route(segments, uri.rawQuery) ?: DeepLink.Home
+}
+
+private val cloudServerPath = Regex("/servers/([a-z0-9][a-z0-9-]{1,30}[a-z0-9])")
+
+/** The exact destinations allowed in a link push. No encoded paths, ports, user info or other payload. */
+internal fun parseCloudServerLink(url: String): DeepLink.CloudServer? = try {
+    parseCloudServerLink(URI(url))
+} catch (_: URISyntaxException) {
+    null
+}
+
+private fun parseCloudServerLink(uri: URI): DeepLink.CloudServer? {
+    val host = uri.host ?: return null
+    if (uri.rawAuthority != host || uri.rawQuery != null || uri.rawFragment != null) return null
+    if (!(uri.scheme.equals("https", true) && host.equals("happybases.com", true)) &&
+        !(uri.scheme.equals("happy", true) && host.equals("cloud", true))) return null
+    return cloudServerPath.matchEntire(uri.rawPath.orEmpty())?.let { DeepLink.CloudServer(it.groupValues[1]) }
 }
 
 /**
@@ -258,6 +281,11 @@ object DeepLinks {
     /** Takes a VIEW intent's link or a notification tap's session. True if it was one the app handles. */
     fun offer(intent: Intent?): Boolean {
         if (intent?.action == ACTION_OPEN_PUSH) {
+            if (intent.hasExtra(com.slopus.happy.push.EXTRA_PUSH_CLOUD_LINK)) {
+                val notice = com.slopus.happy.push.CloudLinkPush.parse(intent.getStringExtra(com.slopus.happy.push.EXTRA_PUSH_CLOUD_LINK)) ?: return false
+                offer(notice.link)
+                return true
+            }
             if (intent.hasExtra(com.slopus.happy.push.EXTRA_PUSH_CLOUD)) {
                 val notice = com.slopus.happy.push.CloudPushNotification.parse(intent.getStringExtra(com.slopus.happy.push.EXTRA_PUSH_CLOUD)) ?: return false
                 val link = notice.channelId?.let(HappyLink::Channel)

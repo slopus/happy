@@ -118,6 +118,8 @@
     <string name="cloud_account_waitlist_body_no_email">Reserve your handle and I’ll hold it until it’s your turn.</string>
     <string name="cloud_account_waitlist_join">Reserve and join waitlist</string>
     <string name="cloud_account_waitlist_joined_title">You’re on the waitlist!</string>
+    <string name="cloud_waitlist_admitted_title">You\'re in!</string>
+    <string name="cloud_waitlist_admitted_body">Continue setting up %1$s</string>
     <string name="cloud_account_waitlist_pair">Set up Happy on my machine</string>
     <string name="cloud_account_waitlist_secured">Secured</string>
     <string name="cloud_account_waitlist_message">Don’t want to wait your turn? Just message me :D</string>

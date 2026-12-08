@@ -179,7 +179,7 @@ fun HomeScreen(
         bar = {
             HomeHeader(link, accounts, actions, settings = sidebar == null)
         },
-    ) { top ->
+    ) { barTop -> HomeAnnouncementArea(barTop) { top ->
         Box(modifier = Modifier.fillMaxSize()) {
             val showArchived = { callbacks.onSetArchiveHidden(false) }
             // Everything but the list is held below the bar; the list starts under it, clear of its feather.
@@ -228,7 +228,7 @@ fun HomeScreen(
                 ComposeFab(actions.onCompose, HomeTags.COMPOSE, onVoice = actions.onVoice)
             }
         }
-    }
+    } }
 }
 
 /**

@@ -12,6 +12,8 @@ import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.connection.AgentConnection
 import com.slopus.happy.connection.AgentConnections
 import com.slopus.happy.connection.HappyCloud
+import com.slopus.happy.ui.connect.DeepLink
+import com.slopus.happy.ui.connect.parseCloudServerLink
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -60,12 +62,6 @@ data class CloudPushNotification(
         private val fields = setOf("kind", "instanceId", "userId", "agentId", "notificationId")
         private val channelFields = setOf("kind", "instanceId", "userId", "channelId", "messageId", "seq")
         private val agent = Regex("[A-Za-z0-9_-]{1,128}")
-        private fun objectFrom(body: String?): JsonObject? = if (body == null || body.length > 4096) null else try {
-            Json.parseToJsonElement(body) as? JsonObject
-        } catch (_: Exception) { null }
-        private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
-        private fun opaque(value: String) = value.isNotBlank() && value.length <= 256 && value.none { it.isISOControl() }
-
         /** An unsupported or malformed Cloud payload must never fall through to legacy session routing. */
         fun owns(body: String?): Boolean = objectFrom(body)?.let {
             it.text("kind")?.let { kind -> kind.startsWith("happy.cloud.push.") || kind.startsWith("happy.cloud.messaging.") } == true ||
@@ -105,6 +101,45 @@ data class CloudPushNotification(
             return CloudPushNotification(instanceId, userId, agentId, notificationId)
         }
     }
+}
+
+private fun objectFrom(body: String?): JsonObject? = if (body == null || body.length > 4096) null else try {
+    Json.parseToJsonElement(body) as? JsonObject
+} catch (_: IllegalArgumentException) { null }
+private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+private fun opaque(value: String) = value.isNotBlank() && value.length <= 256 && value.none { it.isISOControl() }
+
+/** The operator's visible notification opens only a named Happy Cloud server. */
+internal class CloudLinkPush private constructor(val notificationId: String, val link: DeepLink.CloudServer) {
+    companion object {
+        const val KIND = "happy.cloud.link.v1"
+        private val fields = setOf("kind", "notificationId", "url")
+
+        fun owns(body: String?): Boolean = objectFrom(body)?.text("kind")?.startsWith("happy.cloud.link.") == true
+
+        fun parse(body: String?): CloudLinkPush? {
+            val data = objectFrom(body) ?: return null
+            if (data.keys != fields || data.text("kind") != KIND) return null
+            val id = data.text("notificationId")?.takeIf(::opaque) ?: return null
+            val link = data.text("url")?.let(::parseCloudServerLink) ?: return null
+            return CloudLinkPush(id, link)
+        }
+    }
+}
+
+internal const val EXTRA_PUSH_CLOUD_LINK = "com.slopus.happy.push.cloudLink"
+
+internal fun presentCloudLinkPush(context: Context, push: RemotePush) {
+    val notice = CloudLinkPush.parse(push.body) ?: return
+    if (push.title.isNullOrBlank() || push.message.isNullOrBlank()) return
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+    val seen = CloudPushSeen(context.getSharedPreferences("cloud-push-notifications", Context.MODE_PRIVATE))
+    val key = "${CloudLinkPush.KIND}:${notice.notificationId}"
+    if (!seen.take(key)) return
+    val tap = pushTapIntent(context, null)
+        .putExtra(EXTRA_PUSH_CLOUD_LINK, push.body)
+        .setData(Uri.Builder().scheme("happy-push").authority("link").appendPath(notice.notificationId).build())
+    presentNotification(context, push.copy(tag = key), tap)
 }
 
 /**

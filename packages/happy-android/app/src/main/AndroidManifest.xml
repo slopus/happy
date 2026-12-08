@@ -86,6 +86,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="${happyCloudWebHost}" android:path="/join" />
             </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="happybases.com" android:pathPrefix="/servers/" />
+            </intent-filter>
         </activity>
         <!-- The launcher entry. The React Native app's was com.ex3ndr.happy.MainActivity, and
              home-screen icons store that component: some launchers drop an icon whose

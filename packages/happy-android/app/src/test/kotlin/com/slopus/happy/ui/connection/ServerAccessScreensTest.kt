@@ -58,9 +58,9 @@ class ServerAccessScreensTest {
         rule.onNodeWithText("This Happy Cloud server has been suspended. Contact support if you think this is a mistake.").assertIsDisplayed()
     }
 
-    /** A waitlist is asked again every 15 s while shown, at once on coming back, and not while away; a ban never is. */
+    /** A waitlist is asked on first show and every 5 s while resumed; a ban never is. */
     @Test
-    fun aWaitlistAsksAgainEvery15sAndOnComingBack() {
+    fun aWaitlistAsksOnShowEveryFiveSecondsAndOnComingBack() {
         val owner = object : LifecycleOwner {
             val registry = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
             override val lifecycle: Lifecycle get() = registry
@@ -72,30 +72,29 @@ class ServerAccessScreensTest {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) { CloudAccessScreen(access, onCheck = { checks++ }, onBack = {}) }
         }
         rule.mainClock.advanceTimeByFrame()
-        // Just asked, on the way in: not again at once.
-        assertEquals(0, checks)
-        rule.mainClock.advanceTimeBy(ServerAccessSpec.POLL_MILLIS - 1_000)
-        assertEquals(0, checks)
-        rule.mainClock.advanceTimeBy(1_000)
-        assertEquals(15_000L, ServerAccessSpec.POLL_MILLIS)
         assertEquals(1, checks)
-        rule.mainClock.advanceTimeBy(ServerAccessSpec.POLL_MILLIS)
+        rule.mainClock.advanceTimeBy(ServerAccessSpec.POLL_MILLIS - 1_000)
+        assertEquals(1, checks)
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(5_000L, ServerAccessSpec.POLL_MILLIS)
         assertEquals(2, checks)
+        rule.mainClock.advanceTimeBy(ServerAccessSpec.POLL_MILLIS)
+        assertEquals(3, checks)
         // Away: nothing asked.
         rule.runOnIdle { owner.registry.currentState = Lifecycle.State.CREATED }
         rule.mainClock.advanceTimeBy(ServerAccessSpec.POLL_MILLIS * 3)
-        assertEquals(2, checks)
-        // Back: at once, then every 15 s again.
+        assertEquals(3, checks)
+        // Back: at once, then every 5 s again.
         rule.runOnIdle { owner.registry.currentState = Lifecycle.State.RESUMED }
         rule.mainClock.advanceTimeByFrame()
-        assertEquals(3, checks)
-        rule.mainClock.advanceTimeBy(ServerAccessSpec.POLL_MILLIS)
         assertEquals(4, checks)
+        rule.mainClock.advanceTimeBy(ServerAccessSpec.POLL_MILLIS)
+        assertEquals(5, checks)
         // Banned: never asked again.
         access = ServerAccess.Banned
         rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeBy(ServerAccessSpec.POLL_MILLIS * 3)
-        assertEquals(4, checks)
+        assertEquals(5, checks)
         // No way to ask by hand: no Check again.
         assertEquals(0, rule.onAllNodesWithTag(CloudTags.PRIMARY).fetchSemanticsNodes().size)
     }

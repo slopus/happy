@@ -42,7 +42,7 @@ object ServerAccessTags {
 
 object ServerAccessSpec {
     /** How often a waitlist asks again while it is shown (`GET /v0/server/access`). */
-    const val POLL_MILLIS = 15_000L
+    const val POLL_MILLIS = 5_000L
 }
 
 /**
@@ -53,7 +53,7 @@ object ServerAccessSpec {
  */
 @Composable
 internal fun CloudAccessScreen(access: ServerAccess, onCheck: () -> Unit, onBack: () -> Unit) {
-    if (access == ServerAccess.Waitlisted) PollWhileShown(onCheck)
+    if (access == ServerAccess.Waitlisted) PollWhileShown { onCheck() }
     var help by remember { mutableStateOf(false) }
     val waitlisted = access != ServerAccess.Banned
     Box(Modifier.fillMaxSize().testTag(if (waitlisted) ServerAccessTags.WAITLISTED else ServerAccessTags.BANNED)) {
@@ -86,7 +86,7 @@ fun AgentRestrictedHome(
     onAdd: () -> Unit,
     onCheck: () -> Unit,
 ) {
-    if (access == ServerAccess.Waitlisted) PollWhileShown(onCheck)
+    if (access == ServerAccess.Waitlisted) PollWhileShown { onCheck() }
     val ground = HappyTheme.colors.surface
     val waitlisted = access != ServerAccess.Banned
     GlassBarLayout(
@@ -117,21 +117,18 @@ fun AgentRestrictedHome(
 
 /**
  * [check] every [ServerAccessSpec.POLL_MILLIS] while the screen is
- * resumed, and at once each time it comes back (not on first showing,
- * which was just asked): a waitlist that lets the person in shows it
- * without a tap.
+ * resumed, at once when first shown and on each resume. One request at a
+ * time; leaving the screen cancels its polling.
  */
 @Composable
-internal fun PollWhileShown(check: () -> Unit) {
+internal fun PollWhileShown(check: suspend () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latest by rememberUpdatedState(check)
     LaunchedEffect(lifecycle) {
-        var resumes = 0
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            if (resumes++ > 0) latest()
             while (true) {
-                delay(ServerAccessSpec.POLL_MILLIS)
                 latest()
+                delay(ServerAccessSpec.POLL_MILLIS)
             }
         }
     }

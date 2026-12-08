@@ -115,6 +115,8 @@
     <string name="cloud_account_waitlist_body_no_email">預留你的名稱，我會一直為你保留到輪到你。</string>
     <string name="cloud_account_waitlist_join">預留並加入候補名單</string>
     <string name="cloud_account_waitlist_joined_title">你已加入候補名單！</string>
+    <string name="cloud_waitlist_admitted_title">你現在可以使用了！</string>
+    <string name="cloud_waitlist_admitted_body">繼續設定 %1$s</string>
     <string name="cloud_account_waitlist_pair">在我的電腦上設定 Happy</string>
     <string name="cloud_account_waitlist_secured">已保留</string>
     <string name="cloud_account_waitlist_message">不想排隊等？直接傳訊息給我吧 :D</string>

@@ -130,7 +130,8 @@ class ServerSignInFlow(
     private var added = false
 
     /** The server, waitlisted, is kept on the phone already ([keepWaitlisted]). */
-    private var waitlistKept = false
+    private var waitlistKept: String? = null
+    internal val keptWaitlistId: String? get() = waitlistKept
 
     /** Where [startWith] gets its token, kept for [retry]. */
     private var tokenSource: (suspend (AgentOrigin) -> Pair<OAuthGrant, OAuthCredential>)? = null
@@ -229,6 +230,19 @@ class ServerSignInFlow(
         run(parsed.value, limit = CONNECT_MILLIS) { signedIn(parsed, token(parsed)) }
     }
 
+    /** Resume the admitted server with its kept sign-in, not a second account token or a browser. */
+    fun resumeKept(address: String, id: String) {
+        waitlistKept = id
+        startWith(address) {
+            try {
+                connections.serverGrant(id) ?: throw ServerAuthException(ServerAuthException.Reason.SignInRequired)
+            } catch (e: AgentConnectionException) {
+                if (e.reason == AgentConnectionException.Reason.SignInRequired) throw ServerAuthException(ServerAuthException.Reason.SignInRequired, e)
+                throw e
+            }
+        }
+    }
+
     /**
      * A grant for [origin] in hand: on Happy Cloud, let in first (a server
      * may hold its members on a waitlist); then checked with the server,
@@ -278,7 +292,7 @@ class ServerSignInFlow(
      * can't be kept leaves the waitlist on screen as it was.
      */
     private suspend fun keepWaitlisted(origin: AgentOrigin) {
-        if (waitlistKept) return
+        if (waitlistKept != null) return
         val (granted, credential) = grant ?: return
         try {
             val kept = connections.keepServer(
@@ -287,11 +301,12 @@ class ServerSignInFlow(
                 replacing = replacing,
                 admission = ServerAccess.Waitlisted,
             )
-            waitlistKept = true
+            waitlistKept = kept.account.id
             if (kept.added) added = true
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("ServerSignIn", "Couldn't keep waitlist sign-in: ${e.javaClass.simpleName}")
         }
     }
 
@@ -303,10 +318,26 @@ class ServerSignInFlow(
     fun recheck() {
         val origin = origin ?: return
         val restricted = mutableState.value as? ServerSignInState.Restricted ?: return
-        if (grant == null) return
+        if (grant == null || job?.isActive == true) return
         run(origin.value) {
             val admitted = try {
-                admitted(origin)
+                val kept = waitlistKept
+                if (kept == null) admitted(origin) else when (val access = connections.recheckAccess(kept)) {
+                    null -> {
+                        if (connections.accounts.value.any { it.id == kept && it.sessionEnded }) {
+                            mutableState.value = ServerSignInState.Failed(origin.value, ServerAuthException.Reason.SignInRequired)
+                        }
+                        false
+                    }
+                    ServerAccess.Active -> {
+                        grant = connections.serverGrant(kept) ?: throw ServerAuthException(ServerAuthException.Reason.SignInRequired)
+                        true
+                    }
+                    else -> {
+                        mutableState.value = restricted.copy(access = access)
+                        false
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -387,6 +418,11 @@ class ServerSignInFlow(
 
     /** A newer token than [stale]: the fresh grant's refreshed (and kept, as it rotates), or the connection's. */
     private suspend fun renewed(stale: String): String? {
+        waitlistKept?.let { id ->
+            val token = connections.renew(id, stale)
+            grant = connections.serverGrant(id)
+            return token
+        }
         val (_, credential) = grant ?: return replacing?.let { connections.renew(it, stale) }
         if (!credential.canRefresh) return null
         val (access, next) = auth.refresh(credential, origin ?: return null)

@@ -582,7 +582,18 @@ class AppGraph(
         scope.launch {
             combine(accountStore.registry, agentConnections.accounts) { registry, agents -> registry.activeId?.takeIf { id -> agents.any { it.id == id && it.waitlisted } } }
                 .distinctUntilChanged()
-                .collect { waiting -> if (waiting != null) usableAccount(excluding = waiting)?.let { open(it).join() } }
+                .collect { waiting ->
+                    if (waiting == null) return@collect
+                    val other = usableAccount(excluding = waiting)
+                    if (other != null) open(other).join() else whileSwitching {
+                        accountSelectionLock.withLock {
+                            if (accountStore.registry.value.activeId == waiting) {
+                                withContext(Dispatchers.IO) { accountStore.select(null) }
+                                auth.reload()
+                            }
+                        }
+                    }
+                }
         }
     }
 
@@ -673,6 +684,7 @@ class AppGraph(
         cloudSignIn: Long? = null,
         cloudTitle: String? = null,
         joinedVia: CloudJoinVia? = CloudJoinVia.SignIn,
+        resumeWaitlist: Boolean = false,
     ) {
         // The same invite's join asked for again while it runs (its screen
         // composed twice on the way out) is that one: never a second sign-in
@@ -700,6 +712,7 @@ class AppGraph(
         )
             .also { flow ->
                 when {
+                    resumeWaitlist && existing != null -> flow.resumeKept(address, existing.id)
                     onboarding != null -> flow.onboard(onboarding)
                     cloud != null -> flow.startWith(address) { origin -> cloud.serverToken(origin, cloudId, cloudSignIn) }
                     else -> flow.start(address)

@@ -156,6 +156,24 @@ class DeepLinksTest {
     }
 
     @Test
+    fun aNamedCloudServerLinkOpensOnlyTheExactServer() {
+        val destination = DeepLink.CloudServer("acme-team")
+        for (link in listOf("https://happybases.com/servers/acme-team", "happy://cloud/servers/acme-team")) {
+            assertEquals(destination, parseDeepLink(link))
+            assertTrue(DeepLinks.offer(Intent(Intent.ACTION_VIEW, Uri.parse(link))))
+            assertEquals(destination, DeepLinks.pending.value)
+            DeepLinks.consume(destination)
+        }
+        for (link in listOf(
+            "https://happybases.com.evil.example/servers/acme-team",
+            "https://evil@happybases.com/servers/acme-team", "https://happybases.com:443/servers/acme-team",
+            "http://happybases.com/servers/acme-team", "https://happybases.com/servers/acme-team?next=/settings",
+            "happy://cloud/servers/acme-team/", "happy://cloud/servers/acme%2Fteam", "happy://cloud/servers/../acme-team",
+            "happy://cloud/servers/-acme", "happy://cloud/servers/acme-team#other", "happy://cloud/servers/ACME",
+        )) assertNull(link, parseDeepLink(link))
+    }
+
+    @Test
     fun theTerminalSchemeOpensTheConfirmScreen() {
         assertEquals(DeepLink.Terminal(key), parseDeepLink("happy://terminal?$key"))
         assertEquals(DeepLink.Terminal(key), parseDeepLink("happy:///terminal?$key"))

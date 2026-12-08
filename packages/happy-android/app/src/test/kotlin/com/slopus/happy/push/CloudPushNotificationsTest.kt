@@ -74,6 +74,43 @@ class CloudPushNotificationsTest {
         }
     }
 
+    @Test fun cloudLinkPushPreservesVisibleCopyAndTakesTheNormalLinkRoute() {
+        for ((index, url) in listOf("https://happybases.com/servers/acme", "happy://cloud/servers/acme").withIndex()) {
+            val body = """{"kind":"happy.cloud.link.v1","notificationId":"admit-$index","url":"$url"}"""
+            assertEquals(DeepLink.CloudServer("acme"), CloudLinkPush.parse(body)?.link)
+            val visible = push.copy(title = "You're in!", message = "Continue setting up @acme", body = body)
+            presentCloudLinkPush(context, visible)
+            presentCloudLinkPush(context, visible)
+            val notification = shadowOf(manager).allNotifications.single()
+            assertEquals(visible.title, notification.extras.getCharSequence(Notification.EXTRA_TITLE))
+            assertEquals(visible.message, notification.extras.getCharSequence(Notification.EXTRA_TEXT))
+            val tap = shadowOf(notification.contentIntent).savedIntent
+            assertTrue(DeepLinks.offer(tap))
+            assertEquals(DeepLink.CloudServer("acme"), DeepLinks.pending.value)
+            DeepLinks.consume(DeepLink.CloudServer("acme"))
+            manager.cancelAll()
+        }
+    }
+
+    @Test fun malformedCloudLinkPushesCannotFallbackToLegacyOrOpenAnotherRoute() {
+        val body = """{"kind":"happy.cloud.link.v1","notificationId":"admit","url":"happy://cloud/servers/acme"}"""
+        for (invalid in listOf(
+            body.replace("link.v1", "link.v2"), body.replace("\"admit\"", "42"),
+            body.replace("\"admit\"", "\"\""), body.replace("}", ",\"sessionId\":\"legacy\"}"),
+            body.replace("happy://cloud/servers/acme", "happy://settings"),
+            body.replace("happy://cloud/servers/acme", "https://example.net/servers/acme"),
+            body.replace("happy://cloud/servers/acme", "happy://cloud/servers"),
+        )) {
+            assertTrue(CloudLinkPush.owns(invalid))
+            assertNull(CloudLinkPush.parse(invalid))
+            presentCloudLinkPush(context, push.copy(body = invalid))
+            presentPush(context, push.copy(body = invalid))
+            assertTrue(shadowOf(manager).allNotifications.isEmpty())
+            assertFalse(DeepLinks.offer(pushTapIntent(context, "legacy").putExtra(EXTRA_PUSH_CLOUD_LINK, invalid)))
+            assertNull(DeepLinks.pending.value)
+        }
+    }
+
     @Test fun messagingPushOpensItsChannelForTheSameMember() = runBlocking<Unit> {
         val envelope = """{"kind":"happy.cloud.messaging.v1","instanceId":"${notice.instanceId}","userId":"${notice.userId}","channelId":"channel-one","messageId":"m1","seq":"7"}"""
         val message = CloudPushNotification(notice.instanceId, notice.userId, null, null, channelId = "channel-one", messageId = "m1", seq = "7")

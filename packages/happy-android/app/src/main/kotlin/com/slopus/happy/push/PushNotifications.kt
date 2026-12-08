@@ -136,7 +136,7 @@ fun pushTapIntent(context: Context, sessionId: String?): Intent =
  * tag.
  */
 fun presentPush(context: Context, push: RemotePush) {
-    if (CloudPushNotification.owns(push.body)) return
+    if (CloudPushNotification.owns(push.body) || CloudLinkPush.owns(push.body)) return
     presentNotification(context, push, pushTapIntent(context, push.sessionId))
 }
 

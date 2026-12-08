@@ -192,14 +192,18 @@ class AgentSessions(
                     connectionId = connectionId,
                     connections = connections,
                     cacheFile = cacheFile(connectionId),
-                    active = combine(openId, foreground) { open, front -> open == connectionId && front },
+                    active = combine(openId, foreground, connections.accounts) { open, front, accounts ->
+                        open == connectionId && front && accounts.none { it.id == connectionId && it.needsKeptCloudProfile }
+                    },
                     parent = scope,
                     makeTransport = makeTransport,
                     chime = chime,
                     humanSound = humanSound,
                     openChat = { openChat?.takeIf { it.first == connectionId }?.second },
                     clock = clock,
-                    initiallyActive = openId.value == connectionId && foreground.value && connections.accounts.value.none { it.id == connectionId && it.signInRequired },
+                    initiallyActive = openId.value == connectionId && foreground.value && connections.accounts.value.none {
+                        it.id == connectionId && (it.signInRequired || it.needsKeptCloudProfile)
+                    },
                     toolCallsGrouped = toolCallsGrouped,
                     thinkingShown = thinkingShown,
                     onboardingCache = onboardingCache,

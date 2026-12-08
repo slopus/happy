@@ -28,6 +28,9 @@ import mockwebserver3.MockWebServer
 import java.io.File
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
@@ -831,6 +834,68 @@ class TeamServerTest {
         assertEquals(ServerAccess.Active, connections.accounts.value.single().access)
         val asked = (0 until sso.requestCount).map { sso.takeRequest() }
         assertTrue(asked.all { it.target == "/v0/server/access" && it.headers["Authorization"] == "Bearer $access1" })
+    }
+
+    @Test
+    fun startupChecksKeptWaitlistedServersAndDoesNotReplayDismissedAdmission() = runBlocking {
+        val base = checkNotNull(HappyCloud.base)
+        val server = "https://acme.$base"
+        var admission = "waitlisted"
+        val access = jwt(server, "https://offline.$base", tag = "after-restart")
+        val calls = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String>>())
+        val fake = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            calls += request.url.host to request.url.encodedPath
+            val (code, body) = when (request.url.encodedPath) {
+                "/token" -> 200 to """{"access_token":"$access","token_type":"Bearer","expires_in":600,"refresh_token":"rotated"}"""
+                "/v0/server/access" -> if (request.url.host == "offline.$base") 503 to "{}"
+                    else 200 to """{"access":"$admission"}"""
+                "/v0/authentication" -> 200 to """{"authenticated":true,"userId":null,"methods":[]}"""
+                "/v0/profile" -> 200 to """{"profile":{"name":"Alex","email":"alex@example.com"}}"""
+                else -> error("Unexpected request: ${request.url.encodedPath}")
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("fake")
+                .header("Content-Type", "application/json").body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val cloudAuth = ServerAuthClient(fake, now = { now })
+        fun registry() = AgentConnections(
+            ExpoSecureStore(secretPrefs, keys, keychainService = AgentConnections.KEYCHAIN_SERVICE), registryPrefs,
+            makeTransport = { daemon }, now = { now }, serverAuth = cloudAuth,
+        )
+        val before = registry()
+        suspend fun keep(at: String, state: ServerAccess) = before.keepServer(
+            AgentOrigin.parse(at), OAuthCredential("happy-accounts", "happy", "$server/token", "saved", "$at/"),
+            AccessToken("old", now + 600_000), "Acme", admission = state,
+        ).account
+        val kept = keep(server, ServerAccess.Waitlisted)
+        val offline = keep("https://offline.$base", ServerAccess.Waitlisted)
+        keep("https://already.$base", ServerAccess.Active)
+
+        // The fake operator lets Acme in while the app isn't running. A fresh registry
+        // has the same waitlist entries but no access token, just the saved refresh token.
+        admission = "active"
+        val restarted = registry()
+        assertTrue(restarted.accounts.value.first { it.id == kept.id }.waitlisted)
+        assertTrue(calls.isEmpty())
+        restarted.recheckWaitlisted()
+        assertTrue(calls.contains("acme.$base" to "/v0/server/access"))
+        assertTrue(calls.contains("offline.$base" to "/v0/server/access"))
+        assertTrue(calls.none { it.first == "already.$base" })
+        val admitted = registry().accounts.value.first { it.id == kept.id }
+        assertEquals(ServerAccess.Active, admitted.access)
+        assertTrue(admitted.waitlistNotice)
+        assertTrue(restarted.accounts.value.first { it.id == offline.id }.waitlisted)
+        assertEquals("rotated", restarted.credentials(kept.id)?.oauth?.refreshToken)
+
+        val flow = ServerSignInFlow(scope, restarted, cloudAuth, replacing = kept.id)
+        flow.resumeKept(server, kept.id)
+        val next = withTimeout(5_000) { flow.state.first { it is ServerSignInState.NeedsName || it is ServerSignInState.Failed } }
+        assertEquals(ServerSignInState.NeedsName(server, suggested = "Alex"), next)
+
+        restarted.dismissWaitlistNotice(kept.id)
+        val reopened = registry()
+        reopened.recheckWaitlisted()
+        assertFalse(reopened.accounts.value.first { it.id == kept.id }.waitlistNotice)
     }
 
     private fun discovery(server: String) =

@@ -1649,8 +1649,10 @@ change its wire behaviour on Android alone.
   button on a short screen. In the button's very place, Set up Happy on my
   machine (`InstallDesktopRoute`, the start screen's Pair my computer, over
   the page; its back returns here, still signed in). It is asked again
-  every 15 s while shown (`PollWhileShown`, `ServerSignInFlow.recheck`),
-  and at once on coming back; let in, the server opens into onboarding.
+  at once and every 5 s while resumed (`PollWhileShown`, `ServerSignInFlow.recheck`);
+  let in, the server opens into onboarding. Once kept, both the joined page
+  and background checks share the saved server grant so a refresh cannot
+  strand the other on a spent token.
   A name to give, a ban or a failure hands the sign-in to
   `ServerSignInRoute`, where a server kept in `CloudWaitlistReservations`
   (tried again, or opened from Your servers) draws the same page. The
@@ -1675,8 +1677,13 @@ change its wire behaviour on Android alone.
   `@name` over "Waitlist", never ticked (`AccountMenu.waitlisted`); its row
   opens the page over home with a ✕ (`LocalCloudWaitlist`,
   `CloudWaitlistRoute(closes = true)`). The page asks again at once, every
-  15 s while shown and on coming back (`AgentConnections.recheckAccess`);
-  let in, it closes and the server opens, through its onboarding. With a
+  5 s while resumed (`AgentConnections.recheckAccess`); let in, it closes
+  and the server opens, through its onboarding. Launch and each resume
+  quietly check every kept waitlisted server too, without opening it.
+  Admission leaves an inline home notice (on Start if no account is open),
+  “You're in! Continue setting up @name”. Its × is remembered on this
+  device; opening onboarding clears it too. The handle was reserved, so
+  a new member continues at Profile, not the handle form. With a
   usable connection already on the phone it offers no setup (no Set up
   Happy on my machine; the message row stays where it is). The page's words are
   `cloud_account_waitlist_*` (a server's own waitlist screen keeps
@@ -1854,7 +1861,7 @@ change its wire behaviour on Android alone.
   `ServerSignInState.Restricted` (`CloudAccessScreen`: "You're on the
   waitlist" over the tickets scene, or "This server is unavailable" over
   the closed lock; Back to servers; Get help in the ⋮), the grant held and
-  nothing kept; a waitlist asks again every 15 s while shown and at once on each
+  nothing kept; a waitlist asks again every 5 s while shown and at once on each
   resume (`PollWhileShown`, `ServerSignInFlow.recheck`) and goes on by
   itself once active. Any other route of a kept server may refuse with
   `403 {"code":"server_waitlisted"|"server_banned"}` (websocket upgrades
@@ -2173,6 +2180,14 @@ What happy-app does with expo-notifications, without Expo:
   from notificationRouting.ts's rules (a `/session/<id>` url, else
   `sessionId`); `DeepLinks.offer` turns it into `DeepLink.Session`, which
   `DeepLinkEffect` hands to `onOpenSession` (the chat's).
+- **Happy Cloud link pushes** carry exactly `kind: "happy.cloud.link.v1"`,
+  `notificationId` and `url` in data, plus the visible title and body.
+  Only `https://happybases.com/servers/<name>` or
+  `happy://cloud/servers/<name>` opens, through `DeepLinks`: a kept server
+  opens (its waitlist checks immediately), otherwise Your servers opens.
+  The existing chat push formats are unchanged. A kept waitlisted server
+  registers if the device allows notifications, even without a profile id;
+  the server authorizes registration using the saved sign-in's bearer.
 - **Background sends** (sync.ts's watchdog notifications,
   `push/BackgroundSendNotifications.kt`): MessageSender's watchdog fails
   rows unsent 30 s into the background; this observer of the store's

@@ -1,5 +1,7 @@
 package com.slopus.happy.ui.connection
 
+import com.slopus.happy.ui.home.HomeAnnouncementArea
+
 import com.slopus.happy.ui.conversation.refusalText
 import androidx.compose.ui.platform.LocalResources
 import com.slopus.happy.ui.call.voiceTouch
@@ -412,7 +414,7 @@ fun AgentHomeScreen(
                     )
                 }
             },
-        ) { top ->
+        ) { barTop -> HomeAnnouncementArea(barTop, enabled = !searching) { top ->
             Box(modifier = Modifier.fillMaxSize()) {
                 val barFoot = top - GlassSpec.feather
                 // The sidebar's results start under its search field's rest; the list fades from under them.
@@ -560,7 +562,7 @@ fun AgentHomeScreen(
                     SidebarFootBar(if (feed.loaded && actions.canCompose) stringResource(R.string.agent_search_new_task) else null, actions.onSettings, compose, onVoice = actions.onVoice)
                 }
             }
-        }
+        } }
         // Over the bar too: the whole screen blurs under a held row's preview.
         if (preview != null) ChatPreviewOverlay(chatPreview, actions.onOpenConversation, menu = { row -> pins?.taskActions(row).orEmpty() }, content = preview)
         pins?.Dialogs()
@@ -793,13 +795,14 @@ fun AgentHome(
     val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val connection = agents.firstOrNull { it.id == id } ?: return
     // A team server whose session ended shows its Sign in and nothing else; signed in again, a new session opens.
-    if (connection.sessionEnded) {
+    if (connection.sessionEnded || connection.needsKeptCloudProfile) {
         AgentSignedOutHome(
             name = connection.name.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_kind_agent),
             accounts = rememberAccountMenu(graph),
             onSwitchAccount = rememberHomeAccountSwitch(graph),
             onAdd = com.slopus.happy.ui.home.rememberConnectAction(),
             onSignIn = { connection.server?.let(onSignIn) },
+            needsProfile = connection.needsKeptCloudProfile,
         )
         return
     }
@@ -853,6 +856,7 @@ fun AgentSignedOutHome(
     onSwitchAccount: (String) -> Unit,
     onAdd: () -> Unit,
     onSignIn: () -> Unit,
+    needsProfile: Boolean = false,
 ) {
     val ground = HappyTheme.colors.surface
     GlassBarLayout(
@@ -868,16 +872,16 @@ fun AgentSignedOutHome(
                 inset = HomeCardSpec.inset,
             )
         },
-    ) { top ->
+    ) { barTop -> HomeAnnouncementArea(barTop) { top ->
         StatePage(
             tag = AgentHomeTags.SIGNED_OUT,
             icon = Ionicon.LogIn,
             title = null,
-            body = stringResource(R.string.team_server_error_sign_in_required),
-            action = stringResource(R.string.team_server_sign_in_again) to onSignIn,
+            body = stringResource(if (needsProfile) R.string.team_server_profile_required else R.string.team_server_error_sign_in_required),
+            action = stringResource(if (needsProfile) R.string.team_server_add_name else R.string.team_server_sign_in_again) to onSignIn,
             modifier = Modifier.padding(top = top - GlassSpec.feather),
         )
-    }
+    } }
 }
 
 /**

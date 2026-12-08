@@ -5,6 +5,8 @@ import com.slopus.happy.auth.ExpoSecureStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,6 +61,10 @@ data class AgentConnection(
      * then a pairing has no member at all, and takes no part in push.
      */
     val memberRead: Boolean = false,
+    /** The device's home notice for a server that let this connection in. */
+    val waitlistNotice: Boolean = false,
+    /** This installation has dismissed the notice or already continued into onboarding. */
+    val waitlistNoticeSeen: Boolean = false,
 ) {
     /**
      * A team server's session ended (not just a name owed): the phone shows
@@ -73,6 +79,9 @@ data class AgentConnection(
      * open account, and listed apart in the account menu.
      */
     val waitlisted: Boolean get() = access == ServerAccess.Waitlisted
+
+    /** Kept while on the waitlist; the server hasn't yet given the signed-in member a profile id. */
+    val needsKeptCloudProfile: Boolean get() = access == ServerAccess.Active && userId == null && !sessionEnded && HappyCloud.isServer(server)
 }
 
 /** A server's connection as [AgentConnections.keepServer] kept it: [added] when this phone had no connection of this member there. */
@@ -99,6 +108,7 @@ class AgentConnections(
     /** Team servers' access tokens: in memory only, by connection id. */
     private val tokens = mutableMapOf<String, AccessToken>()
     private val refreshing = mutableMapOf<String, Mutex>()
+    private val checkingAccess = mutableMapOf<String, Mutex>()
     /** Each connection's current grant, counted up by every sign-in: a refresh of an older one is dropped. */
     private val generations = mutableMapOf<String, Long>()
     private val state = MutableStateFlow(read(registry))
@@ -315,6 +325,7 @@ class AgentConnections(
                             protocol = agent?.protocol ?: existing?.protocol,
                             access = admission,
                             pushRegistrations = agent?.pushRegistrations ?: existing?.pushRegistrations ?: false,
+                            waitlistNoticeSeen = existing?.waitlistNoticeSeen ?: false,
                         ),
                         agent?.avatar ?: NodeAvatar.Unchanged,
                     )
@@ -396,10 +407,17 @@ class AgentConnections(
      * no server sign-in.
      */
     suspend fun recheckAccess(id: String): ServerAccess? {
+        val gate = synchronized(checkingAccess) { checkingAccess.getOrPut(id) { Mutex() } }
+        return gate.withLock { checkAccess(id) }
+    }
+
+    private suspend fun checkAccess(id: String): ServerAccess? {
         val auth = serverAuth ?: return null
-        val origin = state.value.firstOrNull { it.id == id }?.server?.let { runCatching { AgentOrigin.parse(it) }.getOrNull() } ?: return null
-        val credentials = credentials(id)?.takeIf { it.oauth != null } ?: return null
+        val origin = state.value.firstOrNull { it.id == id }?.takeUnless { it.sessionEnded }
+            ?.server?.let(HappyCloud::originOf) ?: return null
+        val generation = grant(id)
         val access = try {
+            val credentials = credentials(id)?.takeIf { it.oauth != null } ?: return null
             val token = bearer(id, credentials)
             try {
                 auth.access(origin, token)
@@ -409,11 +427,41 @@ class AgentConnections(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            // Offline, an expired grant, and unreadable local storage must not block the other servers.
+            // No URL, response body or credential belongs in the log.
+            android.util.Log.d("ServerAccess", "Access check failed: ${e.javaClass.simpleName}")
             return null
         }
-        update(id) { it.copy(access = access) }
-        return access
+        return lock.withLock {
+            if (generation != grant(id) || state.value.none { it.id == id && !it.sessionEnded }) return@withLock null
+            change(id) {
+                it.copy(access = access, waitlistNotice = when {
+                    access != ServerAccess.Active -> false
+                    it.waitlisted && HappyCloud.isServer(it.server) -> !it.waitlistNoticeSeen
+                    else -> it.waitlistNotice
+                })
+            }
+            access
+        }
+    }
+
+    /** Startup and resume are quiet: keep every answer, without selecting an account. */
+    suspend fun recheckWaitlisted() = coroutineScope {
+        accounts.value.filter { it.waitlisted }.forEach { account -> launch { recheckAccess(account.id) } }
+    }
+
+    suspend fun dismissWaitlistNotice(id: String) = update(id) { it.copy(waitlistNotice = false, waitlistNoticeSeen = true) }
+
+    /** The sign-in screen and background checks share one refresh token, including after rotation. */
+    internal suspend fun serverGrant(id: String): Pair<OAuthGrant, OAuthCredential>? {
+        val credentials = credentials(id)?.takeIf { it.oauth != null } ?: return null
+        bearer(id, credentials)
+        return lock.withLock {
+            val saved = credentials(id)?.oauth ?: return@withLock null
+            val access = synchronized(tokens) { tokens[id] } ?: return@withLock null
+            OAuthGrant(access, saved.refreshToken) to saved
+        }
     }
 
     private fun fresh(token: AccessToken) = token.expiresAtMillis == null || token.expiresAtMillis - now() > REFRESH_MARGIN_MILLIS

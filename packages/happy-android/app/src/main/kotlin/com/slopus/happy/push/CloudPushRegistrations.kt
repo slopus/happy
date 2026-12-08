@@ -47,7 +47,11 @@ internal val AgentConnection.takesPushes: Boolean get() = !revoked && !signInReq
 internal fun cloudPushAccount(connection: AgentConnection): CloudPushAccount? {
     if (!connection.takesPushes) return null
     if (!HappyCloud.isServer(connection.server) && !connection.pushRegistrations) return null
-    val member = connection.pushMember ?: return null
+    // The waitlisted creator may not have a daemon user id yet. This is only a local ledger key;
+    // the registration API still identifies its owner exclusively from the kept bearer.
+    val member = connection.pushMember ?: "waitlist:${connection.id}".takeIf {
+        connection.waitlisted && HappyCloud.isServer(connection.server)
+    } ?: return null
     // A pairing has no origin: it is bound to the installation it paired with.
     return CloudPushAccount(connection.id, connection.server ?: connection.instanceId ?: return null, member)
 }

@@ -71,6 +71,10 @@ class HappyMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val push = RemotePush.from(message.data, message.messageId, message.notification?.title, message.notification?.body)
+        if (CloudLinkPush.owns(push.body)) {
+            presentCloudLinkPush(this, push)
+            return
+        }
         if (CloudPushNotification.owns(push.body)) {
             // FCM invokes this on its worker thread. Finish the local credential check before returning;
             // launching detached work would let Android end the process before the alert is posted.

@@ -109,6 +109,7 @@ fun DeepLinkEffect(
     openHappyAccount: () -> Boolean = { false },
     cloudInvites: Boolean = false,
     onCloudServers: (() -> Unit)? = null,
+    onCloudServer: ((String) -> Unit)? = null,
 ) {
     val pending by DeepLinks.pending.collectAsStateWithLifecycle()
     val connectAgent = LocalAgentPairing.current
@@ -156,6 +157,10 @@ fun DeepLinkEffect(
             onCloudServers?.invoke()
             return@LaunchedEffect
         }
+        if (link is DeepLink.CloudServer) {
+            onCloudServer?.invoke(link.name)
+            return@LaunchedEffect
+        }
         if (!signedIn) {
             if (link is DeepLink.Screen && link.signedOut) nav.navigate(link.route)
             if (link is DeepLink.Terminal) nav.navigate(TerminalRoute(link.publicKey))
@@ -167,7 +172,7 @@ fun DeepLinkEffect(
             is DeepLink.Session -> onOpenSession?.invoke(link.id)
             is DeepLink.Screen -> nav.navigate(link.route)
             DeepLink.Home -> nav.popBackStack(HomeRoute, inclusive = false)
-            is DeepLink.AgentPairing, is DeepLink.Instance, is DeepLink.OnConnection, is DeepLink.GuestInvite, is DeepLink.CloudServerInvite, DeepLink.CloudServers -> Unit
+            is DeepLink.AgentPairing, is DeepLink.Instance, is DeepLink.OnConnection, is DeepLink.GuestInvite, is DeepLink.CloudServerInvite, is DeepLink.CloudServer, DeepLink.CloudServers -> Unit
         }
     }
 }

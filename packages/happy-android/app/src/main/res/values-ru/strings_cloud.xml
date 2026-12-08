@@ -115,6 +115,8 @@
     <string name="cloud_account_waitlist_body_no_email">Забронируйте имя, и я придержу его до вашей очереди.</string>
     <string name="cloud_account_waitlist_join">Забронировать и встать в очередь</string>
     <string name="cloud_account_waitlist_joined_title">Вы в листе ожидания!</string>
+    <string name="cloud_waitlist_admitted_title">Доступ открыт!</string>
+    <string name="cloud_waitlist_admitted_body">Продолжите настройку %1$s</string>
     <string name="cloud_account_waitlist_pair">Установить Happy на мой компьютер</string>
     <string name="cloud_account_waitlist_secured">Закреплено</string>
     <string name="cloud_account_waitlist_message">Не хотите ждать своей очереди? Просто напишите мне :D</string>

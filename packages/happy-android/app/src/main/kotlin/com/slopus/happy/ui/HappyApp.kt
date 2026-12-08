@@ -9,6 +9,14 @@ import com.slopus.happy.ui.todos.todoRoutes
 
 import com.slopus.happy.ui.connection.openAgentSettingsRow
 import com.slopus.happy.ui.connection.openCloudServers
+import com.slopus.happy.ui.connection.openNamedCloudServer
+import com.slopus.happy.ui.connection.continueCloudWaitlist
+import com.slopus.happy.ui.connection.ServerSignInRoute
+import com.slopus.happy.connection.HappyCloud
+import com.slopus.happy.connection.ServerAccess
+import com.slopus.happy.ui.home.LocalHomeAnnouncements
+import com.slopus.happy.ui.home.waitlistAnnouncement
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -183,10 +191,30 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
               CompositionLocalProvider(LocalAddFlow provides add, LocalCloudConnect provides cloud, com.slopus.happy.ui.connection.LocalConnect provides connect, com.slopus.happy.ui.connection.LocalCloudWaitlist provides openWaitlist) {
                 // Links: through the open agent connection in its browser, or as ever on a Happy account.
                 ProvideLinks(rememberLinks(graph, nav, agent)) {
+                val connections by graph.agentConnections.accounts.collectAsStateWithLifecycle()
+                val announcements = connections.filter { it.waitlistNotice && it.access == ServerAccess.Active && !it.sessionEnded }.mapNotNull { account ->
+                    val handle = HappyCloud.handle(account.server) ?: return@mapNotNull null
+                    waitlistAnnouncement(account.id, handle, open = { nav.continueCloudWaitlist(graph, account) }, dismiss = {
+                        scope.launch { graph.agentConnections.dismissWaitlistNotice(account.id) }
+                    })
+                }
+                val opened = connections.firstOrNull { it.id == agent }
+                val needsProfile = opened?.needsKeptCloudProfile == true
+                LaunchedEffect(nav, agent, needsProfile) {
+                    val account = opened ?: return@LaunchedEffect
+                    if (needsProfile) {
+                        nav.currentBackStackEntryFlow.first { it.destination.hasRoute<HomeRoute>() }
+                        val server = account.server ?: return@LaunchedEffect
+                        graph.startServerSignIn(server, replacing = account.id, resumeWaitlist = true)
+                        nav.navigate(ServerSignInRoute) { launchSingleTop = true }
+                    } else if (!needsProfile && account.waitlistNotice) {
+                        graph.agentConnections.dismissWaitlistNotice(account.id)
+                    }
+                }
                 // The account's home, sending what it opens through [go]: the stack's own pushes on its page, the
                 // main panel's new root from the tablet's sidebar. A switch made in Settings changes the covered home too.
                 val home: @Composable (MainPanelOpener) -> Unit = { go ->
-                    key(open.key) {
+                    CompositionLocalProvider(LocalHomeAnnouncements provides announcements) { key(open.key) {
                         when (val account = open) {
                             is OpenAccount.Agent -> AgentHome(
                                 graph,
@@ -224,7 +252,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                             is OpenAccount.Happy -> LegacyHome(graph, nav, onOpenSession = openSession, onTroubleshoot = troubleshoot, go = go)
                             OpenAccount.None -> Unit
                         }
-                    }
+                    } }
                 }
                 // The tablet shell (home in a sidebar beside the stack) or, on a phone, just the stack.
                 // An agent connection's drawer on a phone: Home, its places and Settings, each the stack's new root.
@@ -238,13 +266,13 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                 } else {
                     null
                 }
-                val onboardingCover = com.slopus.happy.ui.gates.rememberCloudOnboardingCover(graph, agent)
+                val onboardingCover = com.slopus.happy.ui.gates.rememberCloudOnboardingCover(graph, agent.takeUnless { needsProfile })
                 TabletShell(graph, nav, hasHome = open != OpenAccount.None, sidebar = home, drawer = drawer) {
                     // Inside the shell: on the split, what the call opens is the main panel's new root.
                     CallScreenEffect(graph.calls, nav, open)
                     // An account picked that can't be unlocked: its page, not a switch.
                     LaunchedEffect(graph, nav) { graph.unlockRequests.collect { nav.navigate(UnlockAccountRoute(it)) } }
-                    com.slopus.happy.ui.gates.CloudOnboardingEffect(graph, nav, agent, onboardingCover)
+                    if (!needsProfile) com.slopus.happy.ui.gates.CloudOnboardingEffect(graph, nav, agent, onboardingCover)
                     // Happy Cloud asks for notifications in that onboarding; a paired agent or a server of one's own, here.
                     com.slopus.happy.push.PushPermissionPromptEffect(graph, nav, agent)
                     SessionEndedEffect(graph, nav, agent)
@@ -260,7 +288,9 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                             var last by remember { mutableStateOf(locked) }
                             LaunchedEffect(locked) { if (locked != null) last = locked }
                             val unlock = locked ?: last.takeIf { unlocking }
-                            if (unlock != null) UnlockFailed(graph, nav, add, unlock, unlocking) else Start(graph, nav, add)
+                            if (unlock != null) UnlockFailed(graph, nav, add, unlock, unlocking) else {
+                                CompositionLocalProvider(LocalHomeAnnouncements provides announcements) { Start(graph, nav, add) }
+                            }
                         }
                         page<UnlockAccountRoute> { entry -> UnlockAccount(graph, nav, entry.toRoute<UnlockAccountRoute>().id) }
                         page<InstallDesktopRoute> { InstallDesktop(graph, nav, add) }
@@ -292,6 +322,7 @@ fun HappyApp(graph: AppGraph, onNavigationReady: (NavHostController) -> Unit = {
                     nav, signedIn = signedIn, onOpenSession = { id -> nav.navigate(SessionRoute(id)) }, openConnection = agent, onHappyLink = happyLinks::take,
                     cloudInvites = graph.cloudAccount != null,
                     onCloudServers = graph.cloudAccount?.let { account -> { nav.openCloudServers(account) } },
+                    onCloudServer = { name -> nav.openNamedCloudServer(graph, name) },
                     // A terminal link while no Happy account is open: the one it goes to opens, as from home's account menu.
                     openHappyAccount = { graph.accountStore.registry.value.forTerminal(graph.accountStore.unreadable.value::readable)?.id?.also(switcher::fromHome) != null },
                 )

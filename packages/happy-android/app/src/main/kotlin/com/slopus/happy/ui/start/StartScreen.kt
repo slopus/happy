@@ -196,6 +196,8 @@ fun StartScreen(
             ) {
                 // The ⋮'s row, kept clear (no logotype, Steve).
                 Spacer(Modifier.height(StartSpec.controlsPadding + StartSpec.control))
+                // With no selected account, this is where the device's home notices can be seen.
+                com.slopus.happy.ui.home.HomeAnnouncements(Modifier.heightIn(max = 180.dp))
                 Spacer(Modifier.height(StartGallerySpec.margin))
                 Spacer(Modifier.weight(1f))
                 StartGallery(

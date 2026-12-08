@@ -115,6 +115,8 @@
     <string name="cloud_account_waitlist_body_no_email">Reserva el teu nom i te’l guardaré fins que et toqui.</string>
     <string name="cloud_account_waitlist_join">Reserva i uneix-te a la llista</string>
     <string name="cloud_account_waitlist_joined_title">Ets a la llista d’espera!</string>
+    <string name="cloud_waitlist_admitted_title">Ja hi tens accés!</string>
+    <string name="cloud_waitlist_admitted_body">Continua configurant %1$s</string>
     <string name="cloud_account_waitlist_pair">Configura Happy al meu ordinador</string>
     <string name="cloud_account_waitlist_secured">Reservat</string>
     <string name="cloud_account_waitlist_message">No vols esperar el teu torn? Escriu-me :D</string>
