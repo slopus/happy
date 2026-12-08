@@ -2888,7 +2888,16 @@ prefilled public metadata it doesn't show (ports, methods) sent as it came.
 With `secret.id` it changes that secret: words and values only, its public
 metadata (where values go, their names) read-only, so a blank value is a
 kept `null` and `version` stands for `If-Match`. Same route, `grant: true`;
-a 400 or 403 shows the server's `error`.
+a 400 or 403 shows the server's `error`. Making one, Whose is one switch that is always
+shown; an owner the role can't add (`secrets.own`, `secrets.manage`) is
+greyed out with a note saying why. When the version's
+`secret-request.json` says `"change": "owner"` (no file is the ordinary
+terms), a named secret opens owner-only: no field, Save says "Move to
+server" or "Make personal", and the body is `{version, owner}` alone.
+Settings › Secrets (`ui/connection/CloudMetadata`) offers the same move on
+a row where the role lets it (`CloudSecretMoves`), confirms, and `PATCH`es
+`/v0/cluster/secrets/:id` with `owner` and `If-Match`; a refusal shows the
+server's `error`.
 
 Action results are enabled by health's `capabilities.artifactActionResults`.
 The artifact version supplies no results. The card joins the origin agent's

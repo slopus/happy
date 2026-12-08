@@ -93,4 +93,9 @@
     <string name="genui_action_set_up">%1$s を設定済み</string>
     <string name="genui_action_saved">%1$s を保存済み</string>
     <string name="genui_action_failed">%1$s: 失敗</string>
+    <string name="genui_cluster_owner_no_server">サーバーのシークレットを追加できるのは、サーバーのシークレットを管理する人だけです。</string>
+    <string name="genui_cluster_owner_no_mine">あなたのロールでは、ここに自分のシークレットを追加できません。</string>
+    <string name="genui_cluster_moved">%1$s を移しました</string>
+    <string name="genui_cluster_moved_told">値は変わっていません。依頼したエージェントに伝えました。</string>
+    <string name="genui_cluster_move_already">すでにそこにあります。</string>
 </resources>

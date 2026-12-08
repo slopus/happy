@@ -93,4 +93,9 @@
     <string name="genui_action_set_up">%1$s configurado</string>
     <string name="genui_action_saved">%1$s guardado</string>
     <string name="genui_action_failed">%1$s: error</string>
+    <string name="genui_cluster_owner_no_server">Solo quienes gestionan los secretos del servidor pueden añadir uno para el servidor.</string>
+    <string name="genui_cluster_owner_no_mine">Tu rol no puede añadir secretos propios aquí.</string>
+    <string name="genui_cluster_moved">Se movió %1$s</string>
+    <string name="genui_cluster_moved_told">Sus valores no cambian. Se avisó al agente que lo pidió.</string>
+    <string name="genui_cluster_move_already">Ya está ahí.</string>
 </resources>
