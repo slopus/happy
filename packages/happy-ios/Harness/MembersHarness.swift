@@ -101,10 +101,8 @@ private actor MembersServer: AgentTransport {
         return ["team": team, "members": rows]
     }
 
-    /// The monthly cap Billing shows, in cents; nil is none.
-    var capMinor: Int? = 20_000
     private var payments: String {
-        let cap = capMinor.map { #"{"limit":{"minor":\#($0),"currency":"usd"},"period":"month","remaining":{"minor":\#(max(0, $0 - 1550)),"currency":"usd"},"resetsAt":1767225600000}"# } ?? "null"
+        let cap = #"{"limit":{"minor":20000,"currency":"usd"},"period":"month","remaining":{"minor":18450,"currency":"usd"},"resetsAt":1767225600000}"#
         return #"""
         {"enabled":true,"mode":"test","currency":"usd","paymentMethod":null,
          "balance":{"minor":4880,"currency":"usd"},"held":{"minor":350,"currency":"usd"},"available":{"minor":4530,"currency":"usd"},
@@ -147,13 +145,7 @@ private actor MembersServer: AgentTransport {
         // Billing: an owner manages it; a member is refused, and sees no row.
         case _ where parts.first == "v0" && parts.dropFirst().first == "payments":
             guard manager else { return refuse(403, "forbidden", "This needs the payments.manage permission.") }
-            if route("PUT v0/payments/cap") != nil {
-                capMinor = (input["limit"] as? [String: Any])?["minor"] as? Int
-            }
             if route("GET v0/payments/ledger") != nil { return text(Self.ledger) }
-            if route("POST v0/payments/top-ups") != nil || route("POST v0/payments/setup") != nil || route("POST v0/payments/portal") != nil {
-                return ok(["url": "https://checkout.stripe.com/c/pay/harness"], status: route("POST v0/payments/top-ups") != nil ? 201 : 200)
-            }
             return text(payments)
         case _ where route("GET v0/permissions") != nil:
             return manager

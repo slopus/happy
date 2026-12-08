@@ -1,14 +1,12 @@
 import Foundation
 import HappyWire
 
-// Settings › Billing on a Happy Agent server (desktop's Settings ›
-// Payments, `happyAgentPaymentsStore`): the team's prepaid credit, the
-// card it may keep on file, its monthly spending cap and its ledger.
+// Settings › Billing on a Happy Agent server, read-only on the phone:
+// the team's prepaid credit, its monthly spending cap and its ledger
+// (desktop's Settings › Payments reads the same, `happyAgentPaymentsStore`).
 // Every route needs `payments.manage`; anyone else gets 403 and sees no
-// Billing at all. Stripe hosts every page that takes money or a card: the
-// server answers with its address, opened outside the app, and
-// `payments.updated` (or a sync on coming back) brings the result back.
-// A card is never needed: credit is bought without one.
+// Billing at all. Nothing is bought or managed here: the phone only reads
+// `GET /v0/payments` and the ledger.
 
 /// An amount in a currency's smallest unit, as the server counts it.
 public struct Money: Equatable, Sendable {
@@ -24,32 +22,6 @@ public struct Money: Equatable, Sendable {
     static func read(_ value: JSONValue?, currency: String) -> Money {
         Money(minor: value?["minor"]?.numberValue.map { Int64($0) } ?? 0,
               currency: value?["currency"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? currency)
-    }
-
-    var json: JSONValue { .object(["minor": .number(Double(minor)), "currency": .string(currency)]) }
-}
-
-/// What the team pays with, as Stripe last reported it: display fields only.
-public struct PaymentMethod: Equatable, Sendable {
-    public enum Kind: String, Sendable { case card, link }
-    public var kind: Kind
-    public var brand: String?
-    public var last4: String?
-    public var expMonth: Int?
-    public var expYear: Int?
-
-    public init(kind: Kind, brand: String? = nil, last4: String? = nil, expMonth: Int? = nil, expYear: Int? = nil) {
-        self.kind = kind
-        self.brand = brand
-        self.last4 = last4
-        self.expMonth = expMonth
-        self.expYear = expYear
-    }
-
-    static func read(_ value: JSONValue?) -> PaymentMethod? {
-        guard let value, let kind = value["type"]?.stringValue.flatMap(Kind.init(rawValue:)) else { return nil }
-        return PaymentMethod(kind: kind, brand: Payments.text(value["brand"]), last4: Payments.text(value["last4"]),
-                             expMonth: value["expMonth"]?.numberValue.map { Int($0) }, expYear: value["expYear"]?.numberValue.map { Int($0) })
     }
 }
 
@@ -68,14 +40,11 @@ public struct PaymentsAccount: Equatable, Sendable {
         public var createdAt: Date?
     }
 
-    /// Whether the server takes payments now. Off, its balance is shown
-    /// and nothing can be bought, saved or opened (setup, top-ups, the cap
-    /// and the portal answer 503 `payments_unavailable`).
+    /// Whether the server takes payments now; off, what it has is still read.
     public var enabled: Bool
     /// Stripe's test or live mode; nil without Stripe.
     public var mode: String?
     public var currency: String
-    public var paymentMethod: PaymentMethod?
     public var balance: Money
     /// Credit set aside for work under way.
     public var held: Money
@@ -113,7 +82,6 @@ public struct PaymentsAccount: Equatable, Sendable {
             enabled: value["enabled"]?.boolValue ?? false,
             mode: Payments.text(value["mode"]),
             currency: currency,
-            paymentMethod: PaymentMethod.read(value["paymentMethod"]),
             balance: money("balance"),
             held: money("held"),
             available: money("available"),
@@ -179,29 +147,16 @@ public struct PaymentsLedgerPage: Equatable, Sendable {
     public var nextCursor: String?
 }
 
-/// The server's answer to what Billing asked for.
-public enum PaymentsRefusal: Equatable, Sendable {
-    /// No `payments.manage`, or no payments on the server at all: Billing
-    /// is not shown.
-    case hidden
-    /// Payments are off on the server (503 `payments_unavailable`).
-    case unavailable
-
-    public init?(_ error: any Error) {
-        guard case AgentClientError.status(let status, let code, _) = error else { return nil }
-        if status == 403 || status == 404 { self = .hidden }
-        else if status == 503, code == "payments_unavailable" { self = .unavailable }
-        else { return nil }
+/// No `payments.manage`, or no payments on the server at all: Billing is
+/// not shown.
+public enum PaymentsRefusal {
+    public static func hides(_ error: any Error) -> Bool {
+        guard case AgentClientError.status(let status, _, _) = error else { return false }
+        return status == 403 || status == 404
     }
 }
 
 public enum Payments {
-    /// Top-ups the server accepts, in minor units.
-    public static let topUpRange: ClosedRange<Int64> = 500...100_000
-    /// The amount picked first, in minor units.
-    public static let defaultTopUp: Int64 = 2_500
-    /// Top-up presets, in major units of the team's currency, as desktop's.
-    public static let presets: [Int64] = [10, 25, 50, 100]
     public static let ledgerPage = 50
     /// What says the account changed: read it again.
     public static let refreshEvents = ["payments.updated"]
@@ -231,22 +186,6 @@ public enum Payments {
         return formatter.maximumFractionDigits
     }
 
-    /// An amount typed in major units ("25", "12.50", "1,000"), in minor
-    /// units; nil when it is not one.
-    public static func parse(_ text: String, currency: String) -> Int64? {
-        let trimmed = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "")
-        let parts = trimmed.split(separator: ".", omittingEmptySubsequences: false)
-        guard (1...2).contains(parts.count), let whole = parts.first, !whole.isEmpty, whole.allSatisfy(\.isASCII), whole.allSatisfy(\.isNumber),
-              whole.count <= 12 else { return nil }
-        let exponent = exponent(currency)
-        let fraction = parts.count == 2 ? String(parts[1]) : ""
-        guard parts.count == 1 || (!fraction.isEmpty && fraction.allSatisfy { $0.isASCII && $0.isNumber }), fraction.count <= exponent else { return nil }
-        var scale: Int64 = 1
-        for _ in 0..<exponent { scale *= 10 }
-        let padded = fraction.padding(toLength: exponent, withPad: "0", startingAt: 0)
-        return (Int64(whole) ?? 0) * scale + (Int64(padded) ?? 0)
-    }
-
     /// An amount as money is read, for example "$25.00", or "$25" `whole`.
     public static func text(_ money: Money, whole: Bool = false, locale: Locale = .current) -> String {
         let formatter = NumberFormatter()
@@ -266,45 +205,9 @@ public enum Payments {
         return money.minor < 0 ? "−" + text : "+" + text
     }
 
-    /// The amount typed for a cap's field: "200", "12.5".
-    public static func editable(_ money: Money) -> String {
-        let exponent = exponent(money.currency)
-        var scale: Int64 = 1
-        for _ in 0..<exponent { scale *= 10 }
-        let whole = money.minor / scale, fraction = money.minor % scale
-        guard fraction != 0 else { return String(whole) }
-        var digits = String(fraction)
-        digits = String(repeating: "0", count: exponent - digits.count) + digits
-        while digits.hasSuffix("0") { digits.removeLast() }
-        return "\(whole).\(digits)"
-    }
-
-    /// "Visa ending 4242 · expires 04/30", or "Link".
-    public static func methodText(_ method: PaymentMethod) -> String {
-        guard method.kind == .card else { return "Link" }
-        let brand = method.brand.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "Card"
-        let ending = method.last4.map { " ending \($0)" } ?? ""
-        let expires = method.expMonth.flatMap { month in
-            method.expYear.map { String(format: " · expires %02d/%02d", month, $0 % 100) }
-        } ?? ""
-        return brand + ending + expires
-    }
-
-    /// What is paid at Stripe and not in the balance yet, in minor units.
+    /// What is paid and not in the balance yet, in minor units.
     public static func pending(_ account: PaymentsAccount) -> Int64 {
         account.pendingTopUps.reduce(0) { $0 + $1.amount.minor }
-    }
-
-    /// Whether Stripe's billing portal has anything to show: a card, a
-    /// payment or a ledger entry. Before any, it is empty.
-    public static func portalOffered(_ account: PaymentsAccount, ledger: [PaymentsEntry]) -> Bool {
-        account.paymentMethod != nil || !ledger.isEmpty || pending(account) > 0
-    }
-
-    /// How much of the cap is spent and held, 0 and up; nil with no cap.
-    public static func capUsed(_ account: PaymentsAccount) -> Double? {
-        guard let cap = account.cap else { return nil }
-        return Double(account.spentThisPeriod.minor + account.held.minor) / Double(max(1, cap.limit.minor))
     }
 }
 
@@ -315,13 +218,6 @@ extension AgentClient {
         return account
     }
 
-    /// `POST /v0/payments/sync`: the server reads Stripe again, as when
-    /// the person comes back from it.
-    public func syncPayments() async throws -> PaymentsAccount {
-        guard let account = PaymentsAccount.read(try await decode(JSONValue.self, "POST", "/v0/payments/sync", json: .object([:]))) else { throw AgentClientError.invalidResponse }
-        return account
-    }
-
     /// `GET /v0/payments/ledger`, `limit` entries older than `before`.
     public func paymentsLedger(before: String? = nil, limit: Int = Payments.ledgerPage, currency: String) async throws -> PaymentsLedgerPage {
         var path = "/v0/payments/ledger?limit=\(limit)"
@@ -329,33 +225,5 @@ extension AgentClient {
         let page = try await decode(JSONValue.self, "GET", path)
         return PaymentsLedgerPage(entries: (page["entries"]?.arrayValue ?? []).compactMap { PaymentsEntry.read($0, currency: currency) },
                                   nextCursor: Payments.text(page["nextCursor"]))
-    }
-
-    /// `PUT /v0/payments/cap`; nil removes the cap.
-    public func setPaymentsCap(_ limit: Money?) async throws -> PaymentsAccount {
-        guard let account = PaymentsAccount.read(try await decode(JSONValue.self, "PUT", "/v0/payments/cap", json: .object(["limit": limit?.json ?? .null]))) else { throw AgentClientError.invalidResponse }
-        return account
-    }
-
-    /// `POST /v0/payments/top-ups`: Stripe Checkout for `amount` of credit.
-    /// One `idempotencyKey` for every attempt at the same top-up.
-    public func paymentsTopUp(_ amount: Money, idempotencyKey: String) async throws -> URL {
-        try Self.stripe(await decode(JSONValue.self, "POST", "/v0/payments/top-ups", json: .object(["amount": amount.json, "idempotencyKey": .string(idempotencyKey)])))
-    }
-
-    /// `POST /v0/payments/setup`: Stripe Checkout to save a card.
-    public func paymentsSetup() async throws -> URL {
-        try Self.stripe(await decode(JSONValue.self, "POST", "/v0/payments/setup", json: .object([:])))
-    }
-
-    /// `POST /v0/payments/portal`: Stripe's Customer Portal.
-    public func paymentsPortal() async throws -> URL {
-        try Self.stripe(await decode(JSONValue.self, "POST", "/v0/payments/portal", json: .object([:])))
-    }
-
-    /// Only an https address is opened.
-    private static func stripe(_ answer: JSONValue) throws -> URL {
-        guard let text = answer["url"]?.stringValue, let url = URL(string: text), url.scheme == "https", url.host != nil else { throw AgentClientError.invalidResponse }
-        return url
     }
 }
