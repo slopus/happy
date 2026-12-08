@@ -103,7 +103,7 @@ final class WaitlistHarness {
             if let index = arguments.firstIndex(of: "-tapLinkAfter"), let seconds = Double(arguments[index + 1]) {
                 Task {
                     try? await Task.sleep(for: .seconds(seconds))
-                    let info: [AnyHashable: Any] = ["aps": ["alert": ["title": "@hello is ready for you"]],
+                    let info: [AnyHashable: Any] = ["aps": ["alert": ["title": "@hello is ready for you!"]],
                                                     "body": ["kind": "happy.cloud.link.v1", "notificationId": "n1", "url": "https://happybases.com/servers/hello"]]
                     let tap = NotificationRouting.link(userInfo: info) ?? NotificationRouting.tap(fromData: NotificationRouting.data(userInfo: info, isRemote: true))
                     self.say("TAP \(tap)")
