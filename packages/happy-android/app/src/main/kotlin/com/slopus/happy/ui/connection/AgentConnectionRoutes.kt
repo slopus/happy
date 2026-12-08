@@ -23,6 +23,9 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
+import com.slopus.happy.analytics.AnalyticsAccounts
+import com.slopus.happy.analytics.OnboardingStep
+import com.slopus.happy.analytics.OnboardingStepShown
 import com.slopus.happy.connection.PairingStart
 import com.slopus.happy.connection.AgentConnection
 import com.slopus.happy.connection.ServerAccess
@@ -113,6 +116,7 @@ private fun CloudWaitlistPage(graph: AppGraph, nav: NavHostController, route: Cl
             if (connection?.access == ServerAccess.Active) nav.continueCloudWaitlist(graph, connection)
         }
     }
+    OnboardingStepShown(OnboardingStep.Waitlist.takeIf { connection?.waitlisted == true }, surface = { graph.signInSurface() }, account = { graph.analyticsAccount(route.connectionId) })
     if (connection?.waitlisted == true) PollWhileShown { graph.agentConnections.recheckAccess(route.connectionId) }
     val server = shown?.server ?: return
     val label by graph.cloudLastSignIn.label.collectAsStateWithLifecycle()
@@ -282,6 +286,18 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
     // waitlist is, Pair my computer over it meanwhile; in, its onboarding. Banned is its own.
     val reserved = holder.reserved
     val banned = (state as? ServerSignInState.Restricted)?.access == com.slopus.happy.connection.ServerAccess.Banned
+    // A team server's sign-in; a Happy Cloud server's is no step of its own, but its waitlist is.
+    OnboardingStepShown(
+        when {
+            cloud != null && state is ServerSignInState.NeedsName -> null
+            reserved != null && !banned && state !is ServerSignInState.Failed -> OnboardingStep.Waitlist
+            state is ServerSignInState.Restricted -> OnboardingStep.Waitlist.takeIf { waitlisted }
+            cloud != null -> null
+            else -> OnboardingStep.ServerSignIn
+        },
+        surface = { flow?.began ?: graph.signInSurface() },
+        account = { AnalyticsAccounts.server(reserved ?: state.server) },
+    )
     if (reserved != null && !banned && state !is ServerSignInState.Failed) {
         val joined = state is ServerSignInState.Restricted
         if (joined) PollWhileShown { flow?.recheck() }

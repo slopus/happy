@@ -62,6 +62,10 @@ object AnalyticsSchema {
     private val duration = oneOf<DurationBucket>()
     private val gate = oneOf<OnboardingGateId>()
     private val part = oneOf<OnboardingPart>()
+    private val provider = oneOf<SignInProvider>(optional = true)
+
+    /** `onboarding_step_viewed`'s steps Android never shows: desktop's local setup, and the walk's end. */
+    internal val stepsNotSent = setOf("setup", "subscriptions", "get_app", "sandbox", "connect_phone", "notifications", "done")
 
     val events: Map<String, Map<String, Field>> = mapOf(
         "chat_failure_shown" to mapOf(
@@ -106,6 +110,7 @@ object AnalyticsSchema {
         "sign_in_failed" to mapOf(
             "method" to oneOf<SignInMethod>(),
             "error_code" to oneOf<SignInError>(),
+            "sign_in_provider" to provider,
         ),
         "voice_session_error" to mapOf(
             "error_code" to oneOf<VoiceError>(),
@@ -143,6 +148,11 @@ object AnalyticsSchema {
             "method" to oneOf<SignedInWith>(),
             "is_new_account" to Field(Rule.Bool, optional = true),
             "surface" to oneOf<OnboardingSurface>(),
+            "sign_in_provider" to provider,
+        ),
+        "onboarding_step_viewed" to mapOf(
+            "step" to Field(Rule.OneOf(OnboardingStep.entries.map { it.wire }.toSet() + stepsNotSent)),
+            "surface" to oneOf<OnboardingSurface>(optional = true),
         ),
         "cloud_server_created" to created + ("duration" to duration),
         "cloud_server_joined" to mapOf("via" to oneOf<CloudJoinVia>()),

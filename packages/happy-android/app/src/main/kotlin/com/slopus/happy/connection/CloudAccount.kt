@@ -134,10 +134,12 @@ sealed interface EmailSignIn {
  * answers what tells its `sign_in_completed`, given whether the app's own
  * first list of servers after it was empty (null: none was listed); or
  * null while analytics is off, and then nothing waits. [failed] with why.
+ * Each with the way it was made (`way`), null for none of them (a test
+ * account's password).
  */
 class CloudSignInReport(
-    val signedIn: (again: Boolean) -> ((isNewAccount: Boolean?) -> Unit)?,
-    val failed: (SignInError) -> Unit,
+    val signedIn: (again: Boolean, way: CloudLastSignIn.Method?) -> ((isNewAccount: Boolean?) -> Unit)?,
+    val failed: (SignInError, way: CloudLastSignIn.Method?) -> Unit,
 )
 
 /** Where the Happy Cloud account stands. */
@@ -238,6 +240,9 @@ class CloudAccount(
     /** The last session ended on its own ([expire]): the next sign-in is that account signed in again. */
     @Volatile private var ended = false
 
+    /** The next sign-in is the account whose session ended signing in again ([ended]), for analytics' `surface`. */
+    val signsInAgain: Boolean get() = ended
+
     /** The first list of servers read in a sign-in, by its number: whether it was empty. */
     private val listed = MutableStateFlow<Pair<Long, Boolean>?>(null)
 
@@ -293,6 +298,7 @@ class CloudAccount(
         if (!pending.isCallback(uri) || ServerAuthClient.query(uri)?.get("state") != pending.state || mutableState.value != CloudAccountState.InBrowser) return
         this.pending = null
         val attempt = pendingAttempt
+        val way = methods[attempt]
         mutableState.value = CloudAccountState.Finishing
         scope.launch {
             mutableState.value = try {
@@ -303,7 +309,7 @@ class CloudAccount(
                 CloudAccountState.Failed(e.reason)
             } catch (_: Exception) {
                 CloudAccountState.Failed(ServerAuthException.Reason.Unreachable)
-            }.also(::told)
+            }.also { told(it, way) }
         }
     }
 
@@ -318,7 +324,7 @@ class CloudAccount(
         val (status, body) = try {
             send("POST", origin, "/v2/auth/password", JsonObject(mapOf("login" to JsonPrimitive(login), "password" to JsonPrimitive(password))), token = null)
         } catch (e: CloudException) {
-            told(e.reason)
+            told(e.reason, null)
             return PasswordSignIn.Failed(e.reason)
         }
         return when {
@@ -329,9 +335,9 @@ class CloudAccount(
             else -> PasswordSignIn.Failed(CloudException.Reason.Failed)
         }.also { result ->
             when (result) {
-                is PasswordSignIn.Failed -> told(result.reason)
-                is PasswordSignIn.Locked -> report?.failed(SignInError.RateLimited)
-                PasswordSignIn.Wrong -> report?.failed(SignInError.Rejected)
+                is PasswordSignIn.Failed -> told(result.reason, null)
+                is PasswordSignIn.Locked -> report?.failed(SignInError.RateLimited, null)
+                PasswordSignIn.Wrong -> report?.failed(SignInError.Rejected, null)
                 PasswordSignIn.SignedIn -> Unit
             }
         }
@@ -361,7 +367,7 @@ class CloudAccount(
                 is GoogleCredential.Token -> signInNatively(CloudProvider.Google, got.idToken, nonce, attempt)
                 GoogleCredential.Cancelled, GoogleCredential.Unavailable -> CloudAccountState.SignedOut()
                 GoogleCredential.Failed -> CloudAccountState.Failed(ServerAuthException.Reason.Denied)
-            }.also(::told)
+            }.also { told(it, CloudLastSignIn.Method.Google) }
             return got != GoogleCredential.Unavailable
         } finally {
             // Left before an answer (the screen went): not waiting any more.
@@ -490,7 +496,7 @@ class CloudAccount(
         val report = report ?: return
         val again = ended
         ended = false
-        val tell = report.signedIn(again) ?: return
+        val tell = report.signedIn(again, signInMethod) ?: return
         scope.launch {
             val empty = withTimeoutOrNull(LIST_WAIT_MILLIS) { listed.first { it?.first == attempt } }?.second
             // Signed out or in again since: that one tells its own.
@@ -498,12 +504,12 @@ class CloudAccount(
         }
     }
 
-    /** A sign-in's failure, as `sign_in_failed`; anything else tells nothing. */
-    private fun told(state: CloudAccountState) {
-        if (state is CloudAccountState.Failed) report?.failed(AnalyticsReasons.signIn(state.reason))
+    /** A sign-in's failure, made [way], as `sign_in_failed`; anything else tells nothing. */
+    private fun told(state: CloudAccountState, way: CloudLastSignIn.Method?) {
+        if (state is CloudAccountState.Failed) report?.failed(AnalyticsReasons.signIn(state.reason), way)
     }
 
-    private fun told(reason: CloudException.Reason) {
+    private fun told(reason: CloudException.Reason, way: CloudLastSignIn.Method?) {
         report?.failed(
             when (reason) {
                 CloudException.Reason.Unreachable -> SignInError.Unreachable
@@ -511,16 +517,19 @@ class CloudAccount(
                 CloudException.Reason.Failed -> SignInError.Unknown
                 CloudException.Reason.Taken, CloudException.Reason.Invalid, CloudException.Reason.NotFound, CloudException.Reason.Limit -> SignInError.Rejected
             },
+            way,
         )
     }
 
+    /** An email sign-in's failure, sending the code or checking it. */
     private fun told(result: EmailSignIn) {
+        val way = CloudLastSignIn.Method.Email
         when (result) {
-            is EmailSignIn.Failed -> told(result.reason)
-            EmailSignIn.InvalidEmail, EmailSignIn.InvalidCode -> report?.failed(SignInError.Rejected)
-            is EmailSignIn.RateLimited -> report?.failed(SignInError.RateLimited)
-            EmailSignIn.Unavailable -> report?.failed(SignInError.ServerError)
-            is EmailSignIn.Unsupported -> report?.failed(SignInError.NoSignIn)
+            is EmailSignIn.Failed -> told(result.reason, way)
+            EmailSignIn.InvalidEmail, EmailSignIn.InvalidCode -> report?.failed(SignInError.Rejected, way)
+            is EmailSignIn.RateLimited -> report?.failed(SignInError.RateLimited, way)
+            EmailSignIn.Unavailable -> report?.failed(SignInError.ServerError, way)
+            is EmailSignIn.Unsupported -> report?.failed(SignInError.NoSignIn, way)
             EmailSignIn.Sent, EmailSignIn.SignedIn -> Unit
         }
     }

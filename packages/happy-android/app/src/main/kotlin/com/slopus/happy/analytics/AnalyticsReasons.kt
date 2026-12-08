@@ -11,6 +11,7 @@ import com.slopus.happy.auth.UnreadableCredentials
 import com.slopus.happy.auth.UnreadableItem
 import com.slopus.happy.connection.AgentConnectionException
 import com.slopus.happy.connection.CloudException
+import com.slopus.happy.connection.CloudLastSignIn
 import com.slopus.happy.connection.ServerAuthException
 import com.slopus.happy.conversation.ConversationApiException
 import com.slopus.happy.net.ConnectionStatus
@@ -60,6 +61,15 @@ object AnalyticsReasons {
         ServerAuthException.Reason.InvalidToken -> SignInError.InvalidToken
         ServerAuthException.Reason.Rejected -> SignInError.Rejected
         ServerAuthException.Reason.WrongServer, ServerAuthException.Reason.CrossOrigin, ServerAuthException.Reason.WrongAudience -> SignInError.WrongServer
+    }
+
+    /** The way the Happy Cloud account was signed in to, as `sign_in_provider`; null for none of them (a test account). */
+    fun provider(way: CloudLastSignIn.Method?): SignInProvider? = when (way) {
+        CloudLastSignIn.Method.Apple -> SignInProvider.Apple
+        CloudLastSignIn.Method.Google -> SignInProvider.Google
+        CloudLastSignIn.Method.GitHub -> SignInProvider.GitHub
+        CloudLastSignIn.Method.Email -> SignInProvider.Email
+        null -> null
     }
 
     /** Why the React Native app's credential item can't be opened. */

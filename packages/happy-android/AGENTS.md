@@ -1245,7 +1245,7 @@ shared one). It knows none of the app's types: the app calls the
 `Analytics` facade (`start` once in `AppGraph`, then `record`, `errorShown`,
 `failureShown`) with the typed events, and maps its own reasons to the
 catalog's sets in `app/…/analytics/` (`AnalyticsReasons`, `ChatAddress`,
-`AnalyticsAccounts`, `OnboardingWalks`, `ScreenViews`,
+`AnalyticsAccounts`, `OnboardingWalks`, `OnboardingSteps`, `ScreenViews`,
 `accountsOptedOut`). Deleting the module, that folder and the call sites
 removes analytics; `docs/product-analytics.md` lists every line.
 
@@ -1307,7 +1307,11 @@ navigation, picker change, stop, approval or todo is sent but the catalog's
 (`ScreenViewsEffect`, a back stack entry once; the invites sheet once as
 it shows, the account menu each time it opens), never on a re-render, a
 rotation or a return, and the same screen again within 5 s is dropped
-(`ScreenRepeats`; never the account menu); model and effort ride on
+(`ScreenRepeats`; never the account menu); and `onboarding_step_viewed`
+for the getting-in steps, once per arrival (`OnboardingStepShown` on each
+step's page, keyed by its entry and step, and the same listener's top
+page: `OnboardingSteps`; the scanner and link prompt from Start, Add and
+Pair my computer are `pair` as they open); model and effort ride on
 `message_sent`. Each event goes once its step worked (or failed, for the
 `*_failed`/`_error` ones). The "fires" rules are `AnalyticsRules.kt`:
 `error_shown`'s throttle, `chat_failure_shown`'s fresh-and-unseen check,

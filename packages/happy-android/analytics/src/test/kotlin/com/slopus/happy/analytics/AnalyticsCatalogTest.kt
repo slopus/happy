@@ -201,6 +201,7 @@ class AnalyticsCatalogTest {
             }
             PairingError.entries.forEach { add(AnalyticsEvent.MobilePairingFailed(PairingMethod.Direct, PairingStart.Scan, it)) }
             SignInMethod.entries.forEach { method -> SignInError.entries.forEach { add(AnalyticsEvent.SignInFailed(method, it)) } }
+            SignInProvider.entries.forEach { add(AnalyticsEvent.SignInFailed(SignInMethod.HappyCloud, SignInError.Denied, it)) }
             add(AnalyticsEvent.TeamServerSignedIn)
             PurchaseProduct.entries.forEach { product ->
                 PaywallStep.entries.forEach { add(AnalyticsEvent.Paywall(it, product)) }
@@ -231,6 +232,8 @@ class AnalyticsCatalogTest {
                 OnboardingSurface.entries.forEach { add(AnalyticsEvent.SignInCompleted(method, isNewAccount = true, it)) }
                 add(AnalyticsEvent.SignInCompleted(method, isNewAccount = false, OnboardingSurface.FirstLaunch))
             }
+            SignInProvider.entries.forEach { add(AnalyticsEvent.SignInCompleted(SignedInWith.HappyCloud, isNewAccount = null, OnboardingSurface.SignInAgain, it)) }
+            OnboardingStep.entries.forEach { step -> OnboardingSurface.entries.forEach { add(AnalyticsEvent.OnboardingStepViewed(step, it)) } }
             DurationBucket.entries.forEach { add(AnalyticsEvent.CloudServerCreated(null, it)) }
             CloudJoinVia.entries.forEach { add(AnalyticsEvent.CloudServerJoined(it)) }
             add(AnalyticsEvent.CloudWaitlistNoticeShown)
@@ -264,5 +267,7 @@ class AnalyticsCatalogTest {
         }
         // Every event the schema knows has a typed event.
         assertEquals(AnalyticsSchema.events.keys, samples.map { it.name }.toSet())
+        // The catalog's steps Android doesn't send are named apart from the ones it does.
+        assertEquals(emptySet<String>(), OnboardingStep.entries.map { it.wire }.toSet() intersect AnalyticsSchema.stepsNotSent)
     }
 }

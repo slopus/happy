@@ -1,6 +1,7 @@
 package com.slopus.happy.ui.connect
 
 import com.slopus.happy.analytics.AnalyticsReasons
+import com.slopus.happy.analytics.OnboardingSteps
 import com.slopus.happy.connection.PairingStart
 import android.util.Log
 import androidx.compose.runtime.Composable
@@ -97,7 +98,8 @@ class ConnectFlow internal constructor(
         scope.launch {
             try {
                 when (val result = scanner.scan(request)) {
-                    ScanResult.Cancelled -> Unit
+                    // Back on the screen it opened over, nothing read.
+                    ScanResult.Cancelled -> OnboardingSteps.pairClosed()
                     is ScanResult.Chose -> if (result.way == ScannerWay.EnterLink) enteringLink = true else onWay(result.way)
                     is ScanResult.Failed -> onUnavailable?.invoke() ?: run { alert = errorAlert(messages.failure(result.reason)) }
                     is ScanResult.Scanned -> route(result.value, PairingStart.Scan)
@@ -407,7 +409,7 @@ fun rememberAddConnect(
                 message = stringResource(R.string.account_kind_enter_link_message),
                 placeholder = "happy://…",
                 confirmText = stringResource(R.string.start_connect),
-                onResult = { url -> url?.trim()?.takeIf { it.isNotEmpty() }?.let(flow::connectWithUrl) },
+                onResult = { url -> url?.trim()?.takeIf { it.isNotEmpty() }?.let(flow::connectWithUrl) ?: OnboardingSteps.pairClosed() },
             ),
             onDismiss = { flow.enteringLink = false },
         )

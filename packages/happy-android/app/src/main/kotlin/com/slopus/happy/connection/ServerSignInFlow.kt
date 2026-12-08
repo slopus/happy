@@ -109,6 +109,9 @@ class ServerSignInFlow(
     private val mutableState = MutableStateFlow<ServerSignInState>(ServerSignInState.Checking(""))
     val state: StateFlow<ServerSignInState> = mutableState.asStateFlow()
 
+    /** Where the sign-in began, as analytics reads it: [replacing]'s is that account signed in again. */
+    val began: OnboardingSurface get() = if (replacing != null) OnboardingSurface.SignInAgain else surface
+
     private var origin: AgentOrigin? = null
     private var method: OAuthMethod? = null
     private var pending: PendingOAuth? = null
@@ -452,7 +455,7 @@ class ServerSignInFlow(
             is ServerSignInState.Done -> when {
                 cloud -> listOfNotNull(joinedVia?.takeIf { added }?.let(AnalyticsEvent::CloudServerJoined))
                 else -> listOf(
-                    AnalyticsEvent.SignInCompleted(SignedInWith.TeamServer, isNewAccount = newMember, if (replacing != null) OnboardingSurface.SignInAgain else surface),
+                    AnalyticsEvent.SignInCompleted(SignedInWith.TeamServer, isNewAccount = newMember, began),
                     AnalyticsEvent.TeamServerSignedIn,
                 )
             }

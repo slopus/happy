@@ -184,6 +184,11 @@ Usage:
 - `cloud_server_created` and `cloud_server_joined`: a Happy Cloud server was
   made (with how long it took), or a new connection to one was added by an
   invite link, an invite code or signing in.
+- `cloud_waitlist_notice_shown`, `_opened` and `_dismissed`: the notice
+  that a Happy Cloud server let the account in off its waitlist came on
+  screen (once per server per showing), was pressed to continue setup, or
+  was closed. No properties, and no server or member id: they go with
+  Happy Cloud install attribution (`identity.flow_accounts`).
 - `onboarding_gate_viewed` and `onboarding_gate_completed`: a server
   onboarding gate was shown, once per arrival, and then accepted as done or
   skipped, once per walk, only if it wasn't done before the walk.
@@ -540,15 +545,41 @@ can stay or go:
   analytics is on, and forgotten as it goes off. Android has no Handbook.
 - Onboarding and accounts: `onboarding_way_chosen` from Start's Start
   (Happy Cloud, or Self Hosted's Pair my computer, `my_computer`; Start
-  as Add is `add_account`). `sign_in_completed`: the Happy Cloud
+  as Add is `add_account`), and its Scan QR code or ⋮'s Enter link
+  manually (`scan_code`). `onboarding_step_viewed` (`OnboardingSteps`):
+  each page says which step it shows (`OnboardingStepShown`, keyed by its
+  back stack entry), and `ScreenViewsEffect`'s listener which page is on
+  top, so a step is told once as it comes to the top: a re-render, a
+  rotation or a return from the background tells nothing; another page
+  over it and back, or the page changing step and back, is a new arrival.
+  `welcome` is Start (the first screen and Add), `install_desktop` Pair my
+  computer, `sign_in` Happy Cloud's welcome (`CloudRoute` signed out),
+  `email` and `email_code` its email steps, `servers` Your servers once
+  its list (or why it has none) shows, `create_server` Create your
+  server, `waitlist` the waitlist page (the first server's Create in its
+  place, a kept server's, or a server's sign-in that lands on it),
+  `server_sign_in` a team server's sign-in screen (a Happy Cloud server's
+  connecting, profile and ban are no step). `pair` is the scanner or the
+  link prompt opened from Start, Add or Pair my computer, told as it
+  opens; the page under it is arrived at again only if it closes with
+  nothing read. `surface` is `signInSurface` as each arrival is told:
+  `sign_in_again` for Happy Cloud's sign-in steps after its session ended
+  and for a team server signed in to again
+  (`ServerSignInFlow.began`). Happy Cloud's steps go as the account
+  (`happy_cloud` with no ids), a team server's as `team_server`, a kept
+  server's waitlist as that server. Steps are kept only while analytics
+  is on, and forgotten as it goes off. `sign_in_completed`: the Happy Cloud
   account's session (`CloudAccount`; `is_new_account` from the app's own
   first `GET /v1/servers` after it, Your servers' list, left out when none
-  comes within 10 seconds; nothing is read for analytics), a Happy relay
+  comes within 10 seconds; nothing is read for analytics; `sign_in_provider`
+  the way it was made, `CloudLastSignIn.Method`, left out for a test
+  account's password), a Happy relay
   account made or restored (`AnalyticsReasons.signingIn`), a team server
   (`ServerSignInFlow`, with `team_server_signed_in` for one release;
   new when it asked for a name), a computer's code (`PairingFlow`, with
   `mobile_pairing_completed`). `sign_in_failed` adds `happy_cloud` (the
-  account's sign-in, and a Happy Cloud server's). `cloud_server_created`
+  account's sign-in, with its `sign_in_provider`, `email` for sending the
+  code too; and a Happy Cloud server's, with none). `cloud_server_created`
   times `POST /v1/servers`; `cloud_server_joined` is a Happy Cloud server
   new to the phone (`invite_link`, or `sign_in` from Your servers: only
   when the sign-in added a connection, `AgentConnections.keepServer`),
@@ -570,8 +601,14 @@ can stay or go:
   menu, Settings' accounts, Your servers), once it shows. A task is made
   only from a new chat, opened from home (or the tablet's sidebar, home
   there): `task_created` is `home`, or `voice` for a call's.
+- `cloud_waitlist_notice_*`: Home's admission notice
+  (`ui/home/HomeAnnouncements.kt`), shown once it is seen on screen,
+  opened or closed from it, as Happy Cloud with no ids.
 - Not on Android, so never sent: `onboarding_way_chosen`'s `team_server`
-  and `self_hosted` (Start offers neither), `cloud_server_joined`'s
+  and `self_hosted` (Start offers neither: its ⋮'s Restore Happy CLI
+  account and Happy CLI server are neither way), `onboarding_step_viewed`'s
+  `setup`, `subscriptions`, `get_app`, `sandbox`, `connect_phone`,
+  `notifications` and `done` (`AnalyticsSchema.stepsNotSent`), `cloud_server_joined`'s
   `invite_code` (no typed codes), `task_created`'s `chat`,
   `chief_of_staff` and `sidebar`, an owner's `invite_created` (the phone
   never asks for one), `screen_viewed`'s `handbook`, and `vault` while
@@ -655,7 +692,7 @@ app code calls `Analytics` and its typed events, and maps its own types in
 
 1. Delete `analytics/`, `app/…/analytics/` (`AnalyticsReasons.kt`,
    `ChatAddress.kt`, `AccountsOptedOut.kt`, `AnalyticsAccounts.kt`,
-   `OnboardingWalks.kt`, `ScreenViews.kt`),
+   `OnboardingWalks.kt`, `OnboardingSteps.kt`, `ScreenViews.kt`),
    `app/src/test/kotlin/com/slopus/happy/analytics/` and
    `app/src/test/kotlin/com/slopus/happy/ui/conversation/FailureShownTest.kt`.
 2. In `settings.gradle.kts`, remove `include(":analytics")` and its
@@ -678,16 +715,17 @@ app code calls `Analytics` and its typed events, and maps its own types in
      CallReport(Analytics.span())…` in `start` with its comment,
      `report.observe(state)`, the two `report` lines in `close`, and the
      `CallReport` class.
-   - `connection/CloudAccount.kt`: the `report` parameter, `ended` and
-     `ended = true` in `expire`, `completed(attempt)` with its call,
-     every `.also(::told)` and `told(…)` call (with the `.also { … }`
-     after the password sign-in), the three `told` functions, and the
-     `CloudSignInReport` class.
+   - `connection/CloudAccount.kt`: the `report` parameter, `ended`,
+     `signsInAgain` and `ended = true` in `expire`, `completed(attempt)`
+     with its call, `val way = methods[attempt]` in `callback`, every
+     `.also(::told)`, `.also { told(…) }` and `told(…)` call (with the
+     `.also { … }` after the password sign-in), the three `told`
+     functions, and the `CloudSignInReport` class.
    - `connection/PairingFlow.kt`: the `record` and `surface` parameters, the `mismatch`
      and `reported` fields, `mismatch = true` in `reject`, and `report()`
      with its call in `close`.
    - `connection/ServerSignInFlow.kt`: the `record`, `surface` and
-     `joinedVia` parameters, the `reported` and `newMember` fields with
+     `joinedVia` parameters, `began`, the `reported` and `newMember` fields with
      `newMember = true`, and the end of `close` from `if (reported) return`
      to its `record(…)` calls.
    - `conversation/Conversation.kt`: the `address`, `record` and
@@ -711,14 +749,24 @@ app code calls `Analytics` and its typed events, and maps its own types in
      `AnalyticsReasons.signingIn(…) { … }` calls, keeping their blocks,
      and `createAccountForTerminal`'s `surface` (with its two callers'
      argument, one in `ui/connect/ConnectRoutes.kt`). `ui/HappyApp.kt`
-     also: `ScreenViewsEffect(graph, nav)`.
+     also: `ScreenViewsEffect(graph, nav)`. `ui/connect/ConnectFlows.kt`
+     also: the two `OnboardingSteps.pairClosed()` calls (Cancelled back
+     to `Unit`, with its comment, and the `?: …` after the link prompt's
+     `connectWithUrl`).
    - `ui/home/AccountMenu.kt`: the `ScreenViewedOnce(…AccountSwitcher)`
      line.
    - `ui/start/StartRoutes.kt`: `Analytics.record(…OnboardingWayChosen…)`
-     with its comment in `onStart`.
+     with its comment in `onStart`, `surface`, `scanCode` and `pair` with
+     their comments (`onScan` back to `add::scan`, `onEnterLink` back to
+     `{ add.enteringLink = true }`), and both `OnboardingStepShown(…)`
+     lines.
+   - `ui/connection/AgentConnectionRoutes.kt`: the two
+     `OnboardingStepShown(…)` calls, one with its comment.
    - `ui/connection/CloudConnect.kt`: `openCloudServer`'s `created`, with
      `created = true` and the `joinedVia = …` arguments; unwrap
-     `AnalyticsReasons.creatingCloudServer { … }`.
+     `AnalyticsReasons.creatingCloudServer { … }`; `CloudStepShown` and
+     its four calls (with the comments on `Cloud`'s and on Create's
+     route).
    - `ui/connection/CloudInvites.kt`: `ScreenViewedOnce(…TeamInvites)` and
      the two `AnalyticsReasons.inviteCreated(…)` lines (the link's
      `TeamInvites.invite(…)` back to one expression).

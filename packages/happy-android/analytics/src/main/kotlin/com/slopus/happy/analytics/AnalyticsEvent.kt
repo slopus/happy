@@ -130,9 +130,14 @@ sealed interface AnalyticsEvent {
         override val properties get() = super.properties + ("error_code" to errorCode.wire)
     }
 
-    data class SignInFailed(val method: SignInMethod, val errorCode: SignInError) : AnalyticsEvent {
+    /** [provider] goes only with Happy Cloud's; null (left out) when the way in isn't one of them. */
+    data class SignInFailed(val method: SignInMethod, val errorCode: SignInError, val provider: SignInProvider? = null) : AnalyticsEvent {
         override val name get() = "sign_in_failed"
-        override val properties get() = mapOf("method" to method.wire, "error_code" to errorCode.wire)
+        override val properties: Map<String, Any?> get() = buildMap {
+            put("method", method.wire)
+            put("error_code", errorCode.wire)
+            if (method == SignInMethod.HappyCloud) provider?.let { put("sign_in_provider", it.wire) }
+        }
     }
 
     /** A voice session that failed to start ([duration] null) or dropped. */
@@ -240,15 +245,29 @@ sealed interface AnalyticsEvent {
     /**
      * A sign-in or a new account worked: the account or connection is kept
      * on the phone. [isNewAccount] null (left out) when it isn't known: a
-     * Happy Cloud sign-in after which the app listed no servers.
+     * Happy Cloud sign-in after which the app listed no servers. [provider]
+     * goes only with Happy Cloud's; null (left out) when the way in isn't
+     * one of them (a test account's password).
      */
-    data class SignInCompleted(val method: SignedInWith, val isNewAccount: Boolean?, val surface: OnboardingSurface) : AnalyticsEvent {
+    data class SignInCompleted(
+        val method: SignedInWith,
+        val isNewAccount: Boolean?,
+        val surface: OnboardingSurface,
+        val provider: SignInProvider? = null,
+    ) : AnalyticsEvent {
         override val name get() = "sign_in_completed"
         override val properties: Map<String, Any?> get() = buildMap {
             put("method", method.wire)
             isNewAccount?.let { put("is_new_account", it) }
             put("surface", surface.wire)
+            if (method == SignedInWith.HappyCloud) provider?.let { put("sign_in_provider", it.wire) }
         }
+    }
+
+    /** A getting-in step came to the top of the screen, once per arrival. */
+    data class OnboardingStepViewed(val step: OnboardingStep, val surface: OnboardingSurface) : AnalyticsEvent {
+        override val name get() = "onboarding_step_viewed"
+        override val properties get() = mapOf("step" to step.wire, "surface" to surface.wire)
     }
 
     /** Making a Happy Cloud server ended; [duration] from the request to its answer. */
@@ -502,8 +521,20 @@ enum class OnboardingSurface(override val wire: String) : Wire { FirstLaunch("fi
 enum class StartSurface(override val wire: String) : Wire { FirstLaunch("first_launch"), AddAccount("add_account") }
 
 enum class OnboardingWay(override val wire: String) : Wire {
-    HappyCloud("happy_cloud"), MyComputer("my_computer"), TeamServer("team_server"), SelfHosted("self_hosted"),
+    HappyCloud("happy_cloud"), MyComputer("my_computer"), TeamServer("team_server"), SelfHosted("self_hosted"), ScanCode("scan_code"),
 }
+
+/**
+ * The getting-in steps Android shows, as `onboarding_step_viewed` names
+ * them; desktop's own (its local setup) are [AnalyticsSchema]'s alone.
+ */
+enum class OnboardingStep(override val wire: String) : Wire {
+    Welcome("welcome"), InstallDesktop("install_desktop"), Pair("pair"), ServerSignIn("server_sign_in"),
+    SignIn("sign_in"), Email("email"), EmailCode("email_code"), Servers("servers"), CreateServer("create_server"), Waitlist("waitlist"),
+}
+
+/** How the Happy Cloud account was signed in to: a provider, or a code sent by email. */
+enum class SignInProvider(override val wire: String) : Wire { Apple("apple"), Google("google"), GitHub("github"), Email("email") }
 
 enum class CloudJoinVia(override val wire: String) : Wire { InviteLink("invite_link"), InviteCode("invite_code"), SignIn("sign_in") }
 

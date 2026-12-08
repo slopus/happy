@@ -35,8 +35,11 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.toRoute
+import com.slopus.happy.analytics.AnalyticsAccount
 import com.slopus.happy.analytics.AnalyticsReasons
 import com.slopus.happy.analytics.CloudJoinVia
+import com.slopus.happy.analytics.OnboardingStep
+import com.slopus.happy.analytics.OnboardingStepShown
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
 import com.slopus.happy.agent.PolicyDocument
@@ -149,10 +152,21 @@ internal fun NavHostController.openNamedCloudServer(graph: AppGraph, name: Strin
 fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
     val account = graph.cloudAccount ?: return
     page<CloudRoute> { Cloud(graph, account, nav) }
-    page<CloudCreateRoute> { entry -> CloudCreate(graph, account, nav, entry.toRoute<CloudCreateRoute>().first) }
+    page<CloudCreateRoute> { entry ->
+        val first = entry.toRoute<CloudCreateRoute>().first
+        // The first server's Create is the waitlist page ([CloudReserve]).
+        CloudStepShown(graph, account, if (first) OnboardingStep.Waitlist else OnboardingStep.CreateServer)
+        CloudCreate(graph, account, nav, first)
+    }
     page<CloudInviteRoute> { entry -> CloudInviteEntry(graph, account, nav, entry) }
-    page<CloudEmailRoute> { CloudEmailStart(account, nav, graph.cloudLastSignIn.label.value?.email) }
-    page<CloudEmailCodeRoute> { entry -> CloudEmailCode(account, nav, entry.toRoute<CloudEmailCodeRoute>().email) }
+    page<CloudEmailRoute> {
+        CloudStepShown(graph, account, OnboardingStep.Email)
+        CloudEmailStart(account, nav, graph.cloudLastSignIn.label.value?.email)
+    }
+    page<CloudEmailCodeRoute> { entry ->
+        CloudStepShown(graph, account, OnboardingStep.EmailCode)
+        CloudEmailCode(account, nav, entry.toRoute<CloudEmailCodeRoute>().email)
+    }
     page<CloudMembersRoute> { entry -> CloudMembers(graph, nav, entry.toRoute<CloudMembersRoute>().connectionId) }
     page<CloudTeamsRoute> { entry -> CloudTeams(graph, nav, entry.toRoute<CloudTeamsRoute>().connectionId, entry) }
     page<CloudTeamRoute> { entry ->
@@ -228,6 +242,17 @@ private fun NavController.cloudListed(): Boolean = try {
     false
 }
 
+/**
+ * `onboarding_step_viewed` for a Happy Cloud page, as the account's own
+ * (no server): its sign-in's steps are a sign-in again after its session
+ * ended, the rest where they began.
+ */
+@Composable
+private fun CloudStepShown(graph: AppGraph, account: CloudAccount, step: OnboardingStep?) {
+    val signingIn = step == OnboardingStep.SignIn || step == OnboardingStep.Email || step == OnboardingStep.EmailCode
+    OnboardingStepShown(step, surface = { graph.signInSurface(again = signingIn && account.signsInAgain) }, account = { AnalyticsAccount.HappyCloud(null, null, null) })
+}
+
 @Composable
 private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController) {
     val state by account.state.collectAsStateWithLifecycle()
@@ -264,6 +289,16 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
     }
     val none = state == CloudAccountState.SignedIn && picker.servers?.isEmpty() == true
     LaunchedEffect(none) { if (none) nav.createFirstServer() }
+    // Signed out, the welcome; signed in, Your servers once there is a list (or why there isn't): none is Create in its place.
+    CloudStepShown(
+        graph,
+        account,
+        when {
+            state != CloudAccountState.SignedIn -> OnboardingStep.SignIn
+            picker.failure != null || picker.servers?.isNotEmpty() == true -> OnboardingStep.Servers
+            else -> null
+        },
+    )
     // A join from the list signs in here, without leaving it; what needs the person (a name, a failure) goes to the sign-in screen.
     val flow by graph.serverSignIn.collectAsStateWithLifecycle()
     val signIn = key(flow) { flow?.state?.collectAsStateWithLifecycle()?.value }
