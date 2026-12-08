@@ -122,8 +122,8 @@ extension Strings {
         static var remove: String { localized("native.genuiClusterSecret.remove", "Remove") }
         static var nameProblem: String { localized("native.genuiClusterSecret.nameProblem", "Give the secret a name of at most 100 characters, without spaces around it.") }
         static var owner: String { localized("native.genuiClusterSecret.owner", "Owner") }
-        static var me: String { localized("native.genuiClusterSecret.me", "Me") }
-        static var team: String { localized("native.genuiClusterSecret.team", "Server") }
+        static var me: String { localized("native.genuiClusterSecret.me", "Personal") }
+        static var team: String { localized("native.genuiClusterSecret.team", "Team") }
         static var ownerNote: String { localized("native.genuiClusterSecret.ownerNote", "A server secret can be granted to the server’s agents; yours only to your own.") }
         static var ownerNoServer: String { localized("native.genuiClusterSecret.ownerNoServer", "Only people who manage the server’s secrets can add one for the server.") }
         static var ownerNoMine: String { localized("native.genuiClusterSecret.ownerNoMine", "Your role can’t add secrets of your own here.") }
@@ -131,7 +131,7 @@ extension Strings {
         static var loadFailed: String { localized("native.genuiClusterSecret.loadFailed", "Couldn’t open this form. Close it and try again.") }
         /// Moving a stored secret to `owner`: the action's words and what it means.
         static func move(_ owner: GenUIClusterSecretPrefill.Owner) -> String {
-            owner == .team ? localized("native.genuiClusterSecret.moveTeam", "Move to server") : localized("native.genuiClusterSecret.moveMe", "Make personal")
+            owner == .team ? localized("native.genuiClusterSecret.moveTeam", "Move to Team") : localized("native.genuiClusterSecret.moveMe", "Make personal")
         }
         static func moveAbout(_ owner: GenUIClusterSecretPrefill.Owner) -> String {
             owner == .team

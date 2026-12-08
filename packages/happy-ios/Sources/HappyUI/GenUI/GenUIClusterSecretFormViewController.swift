@@ -147,15 +147,15 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
         cards.append([field("description", header: Text.description, footer: problems.contains(.description) ? Text.descriptionProblem : nil)])
         if !draft.changing {
             // One switch, always shown when making one: an owner the role can't add is greyed out, and the footer says why.
-            let switchView = UISegmentedControl(items: [Text.me, Text.team])
-            switchView.selectedSegmentIndex = draft.owner == .team ? 1 : 0
+            let switchView = UISegmentedControl(items: [Text.team, Text.me])
+            switchView.selectedSegmentIndex = draft.owner == .team ? 0 : 1
             let owners = draft.owners
-            switchView.setEnabled(owners?.contains(.me) ?? true, forSegmentAt: 0)
-            switchView.setEnabled(owners?.contains(.team) ?? true, forSegmentAt: 1)
+            switchView.setEnabled(owners?.contains(.team) ?? true, forSegmentAt: 0)
+            switchView.setEnabled(owners?.contains(.me) ?? true, forSegmentAt: 1)
             switchView.accessibilityIdentifier = "genui-secret-owner"
             switchView.addAction(UIAction { [weak self, weak switchView] _ in
                 guard let index = switchView?.selectedSegmentIndex else { return }
-                self?.edit { $0.owner = index == 1 ? .team : .me }
+                self?.edit { $0.owner = index == 0 ? .team : .me }
             }, for: .valueChanged)
             switchView.sizeToFit()
             var owner = SettingsRow(id: "owner", title: Text.owner, accessory: .none)

@@ -302,10 +302,10 @@ fun GenUiClusterSecretSheet(
                     return@Column
                 }
 
-                // One switch, always shown when making one: an owner the person's role can't add is greyed out, and the note says why.
+                // One Team | Personal switch, always shown when making one: an owner the person's role can't add is greyed out, and the note says why.
                 if (!draft.changing && !loading && unopened == null) {
                     Label(R.string.genui_cluster_owner)
-                    val all = listOf(ClusterOwner.Me, ClusterOwner.Team)
+                    val all = listOf(ClusterOwner.Team, ClusterOwner.Me)
                     SegmentedTabs(
                         all.map { Segment(stringResource(it.words), GenUiClusterTags.OWNER + it.wire, enabled = it in draft.owners) },
                         all.indexOf(draft.owner),

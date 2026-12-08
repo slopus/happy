@@ -214,7 +214,7 @@ class GenUiClusterSecretFormTest {
         terms = """{"ownersOnly":false,"grant":true,"change":"owner","owner":"team"}"""
         open()
         tap()
-        rule.node(GenUiSecretTags.MODE).assertTextContains("Move to server")
+        rule.node(GenUiSecretTags.MODE).assertTextContains("Move to Team")
         shown("It already belongs there.")
         rule.node(GenUiSecretTags.SAVE).assertIsNotEnabled()
     }
