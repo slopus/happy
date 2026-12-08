@@ -1732,6 +1732,10 @@ failedContinueTask: "Continuar tarea pendiente",
         "enable": "Enable"
 },
     agentInput: {
+        configuration: {
+            idleRequired: "La sesión debe estar inactiva para cambiar la configuración.",
+            notConfirmed: "No se pudo confirmar el cambio de configuración. Inténtalo de nuevo.",
+        },
         switchInConversation: "Enviar y cambiar de agente",
         newAgentSessionHint: 'Abre una nueva sesión con el agente seleccionado; se conservan esta conversación y su borrador.',
         switchCodingAgent: 'Cambiar agente de programación',

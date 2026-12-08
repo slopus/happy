@@ -1732,6 +1732,10 @@ failedContinueTask: "Continua la tasca pendent",
         "enable": "Enable"
 },
     agentInput: {
+        configuration: {
+            idleRequired: "La sessió ha d’estar inactiva per canviar la configuració.",
+            notConfirmed: "No s’ha pogut confirmar el canvi de configuració. Torna-ho a provar.",
+        },
         switchInConversation: "Envia i canvia d’agent",
         newAgentSessionHint: 'Opens a new session with the selected Coding Agent; this conversation and its draft are kept.',
         switchCodingAgent: 'Canvia l’agent de programació',

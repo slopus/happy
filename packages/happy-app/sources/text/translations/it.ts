@@ -1730,6 +1730,10 @@ failedContinueTask: "Continua il lavoro in sospeso",
         "enable": "Enable"
 },
     agentInput: {
+        configuration: {
+            idleRequired: "La sessione deve essere inattiva per modificare la configurazione.",
+            notConfirmed: "Impossibile confermare la modifica della configurazione. Riprova.",
+        },
         switchInConversation: "Invia e cambia agente",
         newAgentSessionHint: 'Opens a new session with the selected Coding Agent; this conversation and its draft are kept.',
         switchCodingAgent: 'Cambia agente di programmazione',

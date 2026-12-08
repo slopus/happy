@@ -1748,6 +1748,10 @@ failedContinueTask: "Kontynuuj niedokończone zadanie",
         "enable": "Enable"
 },
     agentInput: {
+        configuration: {
+            idleRequired: "Ustawienia można zmienić tylko wtedy, gdy sesja nie wykonuje zadania.",
+            notConfirmed: "Nie udało się potwierdzić zmiany ustawień. Spróbuj ponownie.",
+        },
         switchInConversation: "Wyślij i zmień agenta",
         newAgentSessionHint: 'Otwiera nową sesję z wybranym agentem. Ta rozmowa i jej szkic zostaną zachowane.',
         switchCodingAgent: 'Zmień agenta programistycznego',

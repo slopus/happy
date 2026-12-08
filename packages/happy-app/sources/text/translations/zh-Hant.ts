@@ -1923,6 +1923,10 @@ failedContinueTask: "繼續未完成的工作",
         "enable": "启用"
 },
     agentInput: {
+        configuration: {
+            idleRequired: "對話必須閒置才能修改設定",
+            notConfirmed: "無法確認設定變更，請重試。",
+        },
         switchInConversation: "傳送並切換 Agent",
         newAgentSessionHint: '將使用所選 Coding Agent 新建會話；目前對話和草稿保留。',
         switchCodingAgent: '切換程式設計智能體',

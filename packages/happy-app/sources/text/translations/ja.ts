@@ -1733,6 +1733,10 @@ failedContinueTask: "未完了の作業を続ける",
         "enable": "Enable"
 },
     agentInput: {
+        configuration: {
+            idleRequired: "設定を変更するには、セッションが待機中である必要があります。",
+            notConfirmed: "設定の変更を確認できませんでした。もう一度お試しください。",
+        },
         switchInConversation: "送信してエージェントを切り替え",
         newAgentSessionHint: '選択した Coding Agent で新しいセッションを開きます。現在の会話と下書きは保持されます。',
         switchCodingAgent: 'コーディングエージェントを切り替える',

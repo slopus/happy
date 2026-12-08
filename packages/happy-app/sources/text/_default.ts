@@ -2271,6 +2271,10 @@ failedContinueTask: "Continue unfinished task",
         "enable": "Enable"
 },
     agentInput: {
+        configuration: {
+            idleRequired: "The session must be idle to change configuration.",
+            notConfirmed: "The configuration change could not be confirmed. Please try again.",
+        },
         switchInConversation: "Send and switch agent",
         newAgentSessionHint: 'Opens a new session with the selected Coding Agent; this conversation and its draft are kept.',
         switchCodingAgent: 'Switch coding agent',

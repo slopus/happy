@@ -908,13 +908,24 @@ const agyConfigResponse = z.object({ configOptions: z.array(z.object({
 })) });
 
 export async function sessionSetAgyConfig(sessionId: string, request: { model?: string; effort?: string }): Promise<{ model: string; effort: string | null }> {
-    const result = agyConfigResponse.parse(await apiSocket.sessionRPC(sessionId, 'setAcpConfig', request, {
+    const response = await apiSocket.sessionRPC<unknown, typeof request>(sessionId, 'setAcpConfig', request, {
         timeoutMs: 30_000, overallTimeoutMs: 30_000,
-    }));
+    });
+    const { t } = await import('@/text');
+    // Worker failures are encrypted business responses even when the RPC transport succeeded.
+    if (response && typeof response === 'object' && 'error' in response) {
+        const message = typeof response.error === 'string' ? response.error.trim() : '';
+        throw new Error(message === 'Session must be idle to change configuration'
+            ? t('agentInput.configuration.idleRequired')
+            : message || t('agentInput.configuration.notConfirmed'));
+    }
+    const parsed = agyConfigResponse.safeParse(response);
+    if (!parsed.success) throw new Error(t('agentInput.configuration.notConfirmed'));
+    const result = parsed.data;
     const model = result.configOptions.find(option => option.type === 'select' && option.category === 'model');
     const effort = result.configOptions.find(option => option.type === 'select' && option.category === 'thought_level');
     if (!model || (request.model && model.currentValue !== request.model)
-        || (request.effort && effort?.currentValue !== request.effort)) throw new Error('agy did not confirm the requested configuration');
+        || (request.effort && effort?.currentValue !== request.effort)) throw new Error(t('agentInput.configuration.notConfirmed'));
     return { model: model.currentValue, effort: effort?.currentValue ?? null };
 }
 
