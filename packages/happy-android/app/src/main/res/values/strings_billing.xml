@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="billing_title">Billing</string>
+    <string name="billing_reading">Reading payments…</string>
+    <string name="billing_refused">You don\'t have permission to manage billing here.</string>
+    <string name="billing_test_mode">Stripe is in test mode, so no real money moves. Use a Stripe test card.</string>
+    <string name="billing_unavailable">This server isn\'t taking payments right now. Your credit is shown as it stands.</string>
+    <string name="billing_credit">Credit</string>
+    <string name="billing_balance">Balance</string>
+    <string name="billing_no_credit">No credit yet</string>
+    <string name="billing_available">%1$s available</string>
+    <string name="billing_available_held">%1$s available · %2$s held for work under way</string>
+    <string name="billing_pending">%1$s on its way from Stripe</string>
+    <string name="billing_add_credit">Add credit</string>
+    <string name="billing_other_amount">Other amount…</string>
+    <string name="billing_amount_bounds">From %1$s to %2$s</string>
+    <string name="billing_add_credit_footer">Paid through Stripe. Agents spend from this credit. No card on file is needed.</string>
+    <string name="billing_payment_method">Payment method</string>
+    <string name="billing_nothing_on_file">Nothing on file yet</string>
+    <string name="billing_method_footer_none">Optional. A card or Link on file lets the server add credit in one step.</string>
+    <string name="billing_method_footer">Top-ups are charged to it.</string>
+    <string name="billing_add_card">Add card</string>
+    <string name="billing_replace_card">Replace card</string>
+    <string name="billing_card">Card</string>
+    <string name="billing_card_ending">%1$s ending %2$s</string>
+    <string name="billing_card_expires">Expires %1$s</string>
+    <string name="billing_history">Billing history</string>
+    <string name="billing_history_detail">Invoices, receipts and billing details, on Stripe.</string>
+    <string name="billing_cap">Monthly spending cap</string>
+    <string name="billing_cap_row">Cap</string>
+    <string name="billing_no_cap">No cap</string>
+    <string name="billing_cap_spent">%1$s of %2$s spent this month</string>
+    <string name="billing_spent">%1$s spent this month</string>
+    <string name="billing_cap_footer">Agents stop spending for the rest of the month once it is reached. Leave it empty for no cap.</string>
+    <string name="billing_cap_invalid">An amount, or empty for no cap</string>
+    <string name="billing_activity">Activity</string>
+    <string name="billing_nothing_yet">Nothing yet</string>
+    <string name="billing_nothing_yet_detail">Top-ups and what agents spend appear here.</string>
+    <string name="billing_show_older">Show older</string>
+    <string name="billing_balance_after">Balance %1$s</string>
+    <string name="billing_entry_top_up">Top-up</string>
+    <string name="billing_entry_charge">Agent work</string>
+    <string name="billing_entry_refund">Refund</string>
+    <string name="billing_entry_adjustment">Adjustment</string>
+    <string name="billing_entry_other">Ledger entry</string>
+    <string name="billing_actor_operator">Operator</string>
+    <string name="billing_actor_agent">An agent</string>
+    <string name="billing_actor_member">A member</string>
+    <string name="billing_problem_title">That didn\'t go through</string>
+    <string name="billing_problem_unavailable">This server isn\'t taking payments right now.</string>
+    <string name="billing_problem_amount">A top-up can\'t be that amount.</string>
+    <string name="billing_actor_stripe" translatable="false">Stripe</string>
+    <string name="billing_link" translatable="false">Link</string>
+</resources>

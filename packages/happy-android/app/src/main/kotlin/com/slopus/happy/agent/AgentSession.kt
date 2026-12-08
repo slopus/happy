@@ -420,6 +420,23 @@ class AgentSession internal constructor(
     private val providerSignInAvailability = keptCapability(PROVIDER_SIGN_IN_AVAILABLE)
     val providerSignInAvailable: StateFlow<Boolean> get() = providerSignInAvailability.available
 
+    /**
+     * Whether Settings lists Billing: `GET /v0/payments` answered (happy-cluster
+     * API.md, "Payments"; a 403 without `payments.manage` hides it, silently).
+     * Kept, so the row doesn't come and go; asked again each time Settings
+     * shows ([checkBilling]), never on connect, so startup asks nothing more.
+     */
+    private val billingAvailability = CapabilityAvailability(
+        probe = { ClusterPayments.readable(client) },
+        kept = { withContext(Dispatchers.IO) { (cachedResource(BILLING_AVAILABLE)?.get("available") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull() } },
+        keep = { value -> withContext(Dispatchers.IO) { keepResource(BILLING_AVAILABLE, JsonObject(mapOf("available" to kotlinx.serialization.json.JsonPrimitive(value)))) } },
+        scope = scope,
+    )
+    val billingAvailable: StateFlow<Boolean> get() = billingAvailability.available
+
+    /** Asks `GET /v0/payments` again: no health flag advertises it, so the probe always runs. */
+    fun checkBilling() = billingAvailability.noteHealth(false)
+
     /** Whether an artifact's page sets and removes its picture: bootstrap health's `capabilities.artifactImages`. */
     private val artifactImagesAvailability = keptCapability(ARTIFACT_IMAGES_AVAILABLE)
     val artifactImagesAvailable: StateFlow<Boolean> get() = artifactImagesAvailability.available
@@ -1671,6 +1688,7 @@ class AgentSession internal constructor(
     private companion object {
         /** Where the connection keeps whether it has pipelines. */
         const val PIPELINES_AVAILABLE = "pipelines-available"
+        const val BILLING_AVAILABLE = "billing-available"
         const val FEATURES_AVAILABLE = "features-available"
         /** Where the connection keeps whether its accounts sign in here. */
         const val PROVIDER_SIGN_IN_AVAILABLE = "provider-sign-in-available"
