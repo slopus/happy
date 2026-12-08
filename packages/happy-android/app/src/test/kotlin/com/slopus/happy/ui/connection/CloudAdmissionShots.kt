@@ -40,6 +40,7 @@ import com.slopus.happy.ui.home.LocalHomeAnnouncements
 import com.slopus.happy.ui.home.waitlistAnnouncement
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
+import com.slopus.happy.ui.start.LiquidMetalTags
 import com.slopus.happy.ui.start.StartTags
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -58,6 +59,7 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CloudAdmissionShots {
     @get:Rule val rule = createComposeRule()
+    private val title = "@acme Happy Cloud server is ready for you"
 
     private fun save(name: String) {
         val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
@@ -79,9 +81,16 @@ class CloudAdmissionShots {
                 )
             }
         }
-        val title = "@acme is ready for you"
         val body = "You're off the waitlist. Tap to finish setting it up."
         rule.onNodeWithText(title).assertIsDisplayed()
+        val card = rule.node("home.announcement.acme").bounds
+        val mark = rule.onNode(hasTestTag(LiquidMetalTags.SHADER) or hasTestTag(LiquidMetalTags.FALLBACK), useUnmergedTree = true).bounds
+        assertEquals(AgentHomeSpec.mark * 2, mark.right - mark.left)
+        assertEquals(AgentHomeSpec.mark * 2, mark.bottom - mark.top)
+        assertTrue(mark.right < rule.onNodeWithText(title, useUnmergedTree = true).bounds.left)
+        val firstRow = rule.onNodeWithText("Artifacts")
+        val withNotice = firstRow.bounds.top
+        assertTrue(withNotice >= card.bottom)
         val dismiss = rule.onNodeWithContentDescription("Dismiss")
         val bounds = dismiss.bounds
         assertTrue(bounds.right - bounds.left >= 48.dp && bounds.bottom - bounds.top >= 48.dp)
@@ -90,6 +99,7 @@ class CloudAdmissionShots {
         rule.runOnIdle { assertEquals(1, opens) }
         dismiss.performClick()
         rule.onNodeWithText(title).assertDoesNotExist()
+        assertTrue(firstRow.bounds.top < withNotice)
         rule.runOnIdle { assertEquals(1, opens) }
     }
 
@@ -133,7 +143,6 @@ class CloudAdmissionShots {
         val graph = AppGraph(context, clientId = "android/test", defaultServerUrl = server.url, secureStoreKeys = SoftwareKeys(), databaseName = null)
         try {
             lateinit var nav: NavHostController
-            val title = "@acme is ready for you"
             rule.setContent { HappyApp(graph, onNavigationReady = { nav = it }) }
             rule.node(StartTags.CONTENT).assertIsDisplayed()
             rule.onNodeWithText(title, useUnmergedTree = true).assertDoesNotExist()

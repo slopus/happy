@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -20,14 +22,28 @@ import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.ui.components.AnnouncementCard
 import com.slopus.happy.ui.components.GlassSpec
+import com.slopus.happy.ui.components.HomeCardSpec
+import com.slopus.happy.ui.connection.AgentHomeSpec
+import com.slopus.happy.ui.layout.LocalWindowLayout
+import com.slopus.happy.ui.layout.contentMaxWidth
+import com.slopus.happy.ui.start.LiquidMetalMark
+import com.slopus.happy.ui.theme.HappyTheme
 
-internal data class HomeAnnouncement(val key: String, val title: String, val body: String, val open: () -> Unit, val dismiss: () -> Unit)
+internal data class HomeAnnouncement(
+    val key: String,
+    val title: String,
+    val body: String,
+    val open: () -> Unit,
+    val dismiss: () -> Unit,
+    val mark: (@Composable () -> Unit)? = null,
+)
 
 internal val LocalHomeAnnouncements = compositionLocalOf { emptyList<HomeAnnouncement>() }
 
 @Composable
 internal fun waitlistAnnouncement(id: String, handle: String, open: () -> Unit, dismiss: () -> Unit) = HomeAnnouncement(
     id, stringResource(R.string.cloud_waitlist_admitted_title, handle), stringResource(R.string.cloud_waitlist_admitted_body), open, dismiss,
+    mark = { LiquidMetalMark(Modifier.size(AgentHomeSpec.mark * 2), fallbackColor = HappyTheme.colors.textSecondary) },
 )
 
 /** Notices stay at the top of home, including above the empty and loading states. */
@@ -47,10 +63,19 @@ internal fun HomeAnnouncementArea(top: Dp, enabled: Boolean = true, content: @Co
 private fun HomeAnnouncements(modifier: Modifier = Modifier) {
     val notices = LocalHomeAnnouncements.current
     if (notices.isEmpty()) return
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        notices.forEach { notice ->
-            key(notice.key) {
-                AnnouncementCard(notice.title, notice.body, notice.open, notice.dismiss, Modifier.testTag("home.announcement.${notice.key}"))
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.contentMaxWidth(LocalWindowLayout.current).verticalScroll(rememberScrollState())
+                .padding(horizontal = HomeCardSpec.inset, vertical = HomeCardSpec.contentTop),
+            verticalArrangement = Arrangement.spacedBy(HomeCardSpec.contentTop),
+        ) {
+            notices.forEach { notice ->
+                key(notice.key) {
+                    AnnouncementCard(
+                        notice.title, notice.body, notice.open, notice.dismiss,
+                        Modifier.testTag("home.announcement.${notice.key}"), mark = notice.mark,
+                    )
+                }
             }
         }
     }
