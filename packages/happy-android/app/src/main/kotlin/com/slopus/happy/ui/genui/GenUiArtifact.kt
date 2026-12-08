@@ -42,7 +42,8 @@ object GenUiArtifactTags {
  * conversation to send it to, `secret` (a Happy Agent computer) and
  * `cluster_secret` (a Happy Cloud one) open [secrets]' form, `plugin`
  * opens [onPlugin], with a token from [results] where the tap is to submit
- * the element once its plugin is set up; [results] also mark the secret
+ * the element once its plugin is set up, `billing` opens [onBilling]
+ * (Billing, or Settings where it isn't offered); [results] also mark the secret
  * and plugin elements. Which may run at all is [GenUiActions.enabled]: message
  * and the secret actions need the version's origin agent, the secret
  * actions a computer that reports `artifactSecretActions`, `plugin` one
@@ -66,15 +67,19 @@ fun rememberGenUiArtifactHost(
     onPlugin: ((pluginId: String, submit: String?) -> Unit)? = null,
     /** The version's action results, and where a tapped `plugin` element begins its submission; null where there is no computer. */
     results: GenUiResults? = null,
+    /** Opens the connection's Billing (or Settings, where it isn't offered); null where there is no connection. */
+    onBilling: (() -> Unit)? = null,
 ): GenUiHost {
     val context = LocalContext.current
     val open by rememberUpdatedState(onOpenWeb)
     val view by rememberUpdatedState(onView)
     val message by rememberUpdatedState(onMessage)
     val plugin by rememberUpdatedState(onPlugin)
+    val billing by rememberUpdatedState(onBilling)
     val sends = onMessage != null
     val plugins = onPlugin != null
-    return remember(ui, media, sends, secrets, plugins, results) {
+    val bills = onBilling != null
+    return remember(ui, media, sends, secrets, plugins, results, bills) {
         GenUiHost(
             onAction = { key, action ->
                 when (action) {
@@ -84,6 +89,7 @@ fun rememberGenUiArtifactHost(
                     is Action.Secret -> secrets?.open(key, action)
                     is Action.Plugin -> plugin?.invoke(action.id, results?.beginPlugin(key, action.id))
                     is Action.ClusterSecret -> secrets?.open(key, action)
+                    is Action.Billing -> billing?.invoke()
                     is Action.Tool, is Action.Unsupported -> Unit
                 }
             },
@@ -100,6 +106,7 @@ fun rememberGenUiArtifactHost(
                     is Action.Open -> isHttps(action.url)
                     is Action.Message -> sends
                     is Action.Secret, is Action.ClusterSecret -> secrets != null
+                    is Action.Billing -> bills
                     else -> true
                 }
             },

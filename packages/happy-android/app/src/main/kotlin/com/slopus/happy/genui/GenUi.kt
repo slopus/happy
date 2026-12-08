@@ -88,6 +88,9 @@ sealed interface Action {
     /** Opens the page of plugin [id], where the person may install it. */
     data class Plugin(val id: String) : Action
 
+    /** Opens the connection's Billing page, or its Settings where Billing isn't offered; the tap changes nothing. */
+    data object Billing : Action
+
     /** An action this build can't run, or one written wrong: its button is drawn, disabled. */
     data class Unsupported(val type: String?) : Action
 }
@@ -397,6 +400,7 @@ object GenUi {
             "secret" -> GenUiActions.secret(a.obj("secret"))
             "cluster_secret" -> GenUiActions.clusterSecret(a.obj("secret"))
             "plugin" -> GenUiActions.plugin(a.obj("plugin"))
+            "billing" -> GenUiActions.billing(a)
             else -> null
         } ?: Action.Unsupported(type)
     }

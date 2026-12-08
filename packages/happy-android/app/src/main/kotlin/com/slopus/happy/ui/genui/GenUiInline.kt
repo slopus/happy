@@ -89,6 +89,8 @@ class GenUiInline(
     val plugins: StateFlow<Boolean> = MutableStateFlow(false),
     /** Opens a plugin's page, with the token its page submits the element with (null: none). */
     val onOpenPlugin: (pluginId: String, submit: String?) -> Unit = { _, _ -> },
+    /** Opens the connection's Billing (or Settings, where it isn't offered); null leaves `billing` disabled. */
+    val onOpenBilling: (() -> Unit)? = null,
     /** The connection's loaded conversations: an action's result shows at once in its origin agent's. */
     conversations: HeldConversations? = null,
 ) {
@@ -169,7 +171,8 @@ object GenUiInlineTags {
  * its group; `message` goes to this conversation when its agent made the
  * version; `secret` opens the secret form, saved for whichever agent made it;
  * `plugin` opens its page where the computer has plugins, and reports the
- * plugin's setup to the version's origin agent once it is.
+ * plugin's setup to the version's origin agent once it is; `billing` opens
+ * Billing, or Settings where it isn't offered.
  */
 @Composable
 fun GenUiInlineBlock(artifactId: String, version: Int, inline: GenUiInline, label: (String) -> String, modifier: Modifier = Modifier) {
@@ -199,6 +202,7 @@ fun GenUiInlineBlock(artifactId: String, version: Int, inline: GenUiInline, labe
         secrets = secrets,
         onPlugin = if (plugins) inline.onOpenPlugin else null,
         results = results,
+        onBilling = inline.onOpenBilling,
     )
     val density = LocalDensity.current
     GenUiView(

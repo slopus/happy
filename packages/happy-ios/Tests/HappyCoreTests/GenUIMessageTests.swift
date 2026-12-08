@@ -40,6 +40,7 @@ final class GenUIMessageTests: XCTestCase {
         XCTAssertFalse(GenUIMessage.enables(.open("javascript:alert(1)")))
         XCTAssertFalse(GenUIMessage.enables(.open("file:///secret")))
         XCTAssertTrue(GenUIMessage.enables(.plugin(id: "p")), "opens the page where the server serves plugins")
+        XCTAssertTrue(GenUIMessage.enables(.billing), "opens Billing, or Settings where it isn't offered")
         XCTAssertFalse(GenUIMessage.enables(.tool(name: "delete", input: .object([:]))))
         XCTAssertFalse(GenUIMessage.enables(.secret(.init(variables: [.init(name: "TOKEN")]))))
         XCTAssertFalse(GenUIMessage.enables(.clusterSecret(.init(kind: .environment, name: "secret"))))

@@ -13,6 +13,7 @@ import com.slopus.happy.artifacts.CollaborativeType
 import com.slopus.happy.chat.str
 import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -53,6 +54,7 @@ import com.slopus.happy.ui.genui.GenUiSecretApi
 import com.slopus.happy.ui.plugins.openPlugin
 import com.slopus.happy.ui.connect.DeepLinks
 import com.slopus.happy.ui.connection.LocalHappyLinks
+import com.slopus.happy.ui.connection.openBilling
 import kotlinx.serialization.Serializable
 
 /** The agent's artifacts, home's Artifacts row. */
@@ -232,6 +234,7 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
     val ui by loader.state.collectAsStateWithLifecycle()
     val title by loader.title.collectAsStateWithLifecycle()
     val plugins = session?.pluginsAvailable?.collectAsStateWithLifecycle()?.value == true
+    val scope = rememberCoroutineScope()
     // What a Happy link names opens in the app, as one in a message does, and shimmers while it works.
     val opener = remember(nav, session, happyLinks) { ReferenceOpener(nav, route.connectionId, session!!.references, happyLinks, session::isHere) }
     ProvideBusyLinks(opener, session!!.references) { ArtifactScreen(
@@ -269,6 +272,7 @@ private fun ArtifactViewerEntry(graph: AppGraph, nav: NavHostController, route: 
                 onDelete = if (route.path == null) ({ ArtifactClient(session.client).delete(route.artifactId) }) else null,
                 genUiSecrets = GenUiSecretApi(session.client),
                 onOpenPlugin = if (plugins) ({ id, submit -> nav.openPlugin(route.connectionId, id, submit) }) else null,
+                onOpenBilling = { nav.openBilling(graph, route.connectionId, scope) },
                 genUiActions = GenUiActionApi(session.client, session.conversations),
                 more = if (route.path != null) null else ({ start, end ->
                     val catalog by session.artifacts.state.collectAsStateWithLifecycle()

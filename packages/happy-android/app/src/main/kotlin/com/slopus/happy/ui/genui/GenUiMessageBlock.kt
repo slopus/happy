@@ -18,7 +18,8 @@ import com.slopus.happy.ui.home.copyToClipboard
  * root (a root card keeps its own frame alone), with no file/image loading or
  * privileged actions. `plugin` opens the plugin's page where the computer
  * reports `capabilities.plugins` and `artifactActionResults`, and reports nothing: direct Gen UI has no
- * artifact version to report from.
+ * artifact version to report from. `billing` opens Billing, or Settings
+ * where it isn't offered.
  */
 @Composable
 fun GenUiMessageBlock(identity: String, document: RenderDocument, inline: GenUiInline?, modifier: Modifier = Modifier) {
@@ -30,12 +31,16 @@ fun GenUiMessageBlock(identity: String, document: RenderDocument, inline: GenUiI
     val plugins = hasPlugins && inline?.actions?.served == true
     val host = remember(context, inline, plugins) {
         GenUiHost(
-            supports = { GenUiMessage.enables(it, plugins) && (it !is Action.Message && it !is Action.Open && it !is Action.Plugin || inline != null) },
+            supports = {
+                GenUiMessage.enables(it, plugins) && (it !is Action.Message && it !is Action.Open && it !is Action.Plugin || inline != null) &&
+                    (it !is Action.Billing || inline?.onOpenBilling != null)
+            },
             onAction = { _, action ->
                 if (GenUiMessage.enables(action, plugins)) when (action) {
                     is Action.Message -> inline?.onMessage?.invoke(action.text)
                     is Action.Open -> inline?.onOpenWeb?.invoke(action.url)
                     is Action.Plugin -> inline?.onOpenPlugin?.invoke(action.id, null)
+                    is Action.Billing -> inline?.onOpenBilling?.invoke()
                     is Action.Copy -> copyToClipboard(context, action.text)
                     else -> Unit
                 }

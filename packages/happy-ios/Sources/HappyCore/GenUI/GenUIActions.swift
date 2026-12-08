@@ -16,6 +16,8 @@ public enum GenUIAction: Equatable, Sendable {
     case clusterSecret(GenUIClusterSecretPrefill)
     /// Open a plugin's page; the tap installs nothing.
     case plugin(id: String)
+    /// Open the connection's Billing page; the tap changes nothing.
+    case billing
     /// A type this client doesn't know, or one that breaks its schema, such
     /// as a secret carrying a value: drawn, never run.
     case unsupported
@@ -42,6 +44,7 @@ public enum GenUIAction: Equatable, Sendable {
             guard json.closed("type", "plugin"), let plugin = json["plugin"], plugin.closed("id"),
                   let id = plugin["id"]?.stringValue, !id.isEmpty else { return nil }
             return .plugin(id: id)
+        case "billing": return json.closed("type") ? .billing : nil
         default: return nil
         }
     }
@@ -209,6 +212,8 @@ public struct GenUIHost: Equatable, Sendable {
         case .open(let url): URL(string: url)?.scheme?.lowercased() == "https"
         case .copy: true
         case .plugin: plugins
+        // Only navigates; where Billing isn't offered it opens Settings.
+        case .billing: true
         case .secret: origin && server == .happyAgent && secretActions
         case .clusterSecret: origin && server == .cluster && secretActions
         case .tool, .unsupported: false
