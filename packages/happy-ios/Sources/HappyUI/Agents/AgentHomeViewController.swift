@@ -103,6 +103,8 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     private var accessWatch: Watch?
     /// A cloud server's onboarding, over home while it isn't complete.
     private var onboardingFlow: OnboardingFlow?
+    /// What home announces at its top (`HomeAnnouncements`).
+    private var announcement: HomeAnnouncementSlot?
     private var accountsWatch: AccountsObservation?
     /// The server's session ended: only the way to sign in again shows
     /// (`ServerSignedOutView`).
@@ -148,6 +150,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         v2.didMove(toParent: self)
         view.addSubview(sidebarSearch)
         view.addSubview(bottomBar)
+        announcement = HomeAnnouncementSlot(in: view, context: context)
         navigationItem.largeTitleDisplayMode = .never
         HeaderBar.edge(v2.list, in: self)
         search.onBegin = { [weak self] in self?.v2.beginSearch() }
@@ -465,7 +468,10 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
         }
         let room = HomeListRoom(size: view.bounds.size, safeArea: safeArea, control: control, standing: standing, kept: room)
         self.room = room
+        announcement?.place(in: view)
         var insets = room.insets
+        // Its announcement over the list's top: the rows start under it.
+        insets.contentTop += announcement?.card.room ?? 0
         var searchInsets = room.insets
         if traitCollection.isSidebarColumn {
             // The list starts under the field; what search finds, under

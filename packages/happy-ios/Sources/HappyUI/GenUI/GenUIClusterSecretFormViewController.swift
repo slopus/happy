@@ -91,7 +91,7 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
                 // The secret this element made, unread, leaves a new form as before; one the action names can't be changed unseen.
                 if prefill.id != nil { self.unopened = Self.loadWords(error) }
             }
-            self.loaded()
+            self?.loaded()
         }
     }
 

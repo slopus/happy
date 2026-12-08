@@ -86,5 +86,7 @@ public enum NotificationTap: Equatable, Sendable {
     case agent(CloudPushNotification)
     /// A Happy Messaging channel or DM (`happy.cloud.messaging.v1`).
     case channel(NotificationRouting.MessagingTarget)
+    /// A link the app opens as one from outside (`happy.cloud.link.v1`).
+    case link(URL)
     case nothing
 }

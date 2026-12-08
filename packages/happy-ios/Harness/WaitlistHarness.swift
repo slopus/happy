@@ -1,8 +1,10 @@
 #if canImport(UIKit) && (DEBUG || HAPPY_FIXTURES)
 import Foundation
 @testable import HappyCore
+import HappyWire
 @testable import HappyUI
 import UIKit
+import UserNotifications
 
 /// Happy Cloud's waitlist end to end, kept on disk between launches
 /// (`-screen waitlistKeep`), against a stand-in for the accounts API and
@@ -36,10 +38,24 @@ final class WaitlistHarness {
     private func say(_ step: String) { print("TOUR \(step)"); fflush(stdout) }
 
     private func open(window: UIWindow, arguments: [String]) async {
-        if arguments.contains("-reset") { try? FileManager.default.removeItem(at: Self.directory) }
+        if arguments.contains("-push") { WaitlistPushTaps.shared.install() }
+        if arguments.contains("-reset") {
+            try? FileManager.default.removeItem(at: Self.directory)
+            UserDefaults(suiteName: "engineering.happy.announcements")?.removePersistentDomain(forName: "engineering.happy.announcements")
+        }
         try? FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
         let cloud = WaitlistCloud(active: arguments.contains("-letIn"))
-        let daemon = ClusterServer()
+        // `-gates`: the server's onboarding, as the cluster harness takes it
+        // (`profile:done,avatar,mobileApp`): its next step opens once let in.
+        let daemon = ClusterServer(gates: arguments.firstIndex(of: "-gates").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil })
+        // Every member route but health refused while waitlisted, as happy-cluster's are.
+        // Health answers any member, as the cluster's does.
+        ClusterServer.gate = { path in
+            func json(_ status: Int, _ body: String) -> HTTP1Response { HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(body.utf8)) }
+            if path == "/v0/health" { return json(200, #"{"ready":true,"version":{"protocol":40},"capabilities":{"vaults":true}}"#) }
+            guard await !cloud.active else { return nil }
+            return json(403, #"{"code":"server_waitlisted","error":"This server is on the wait list."}"#)
+        }
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/waitlist-harness",
             credentialStore: InMemoryCredentialStore(), storeDirectory: Self.directory,
@@ -61,7 +77,45 @@ final class WaitlistHarness {
             return view.subviews.lazy.compactMap { find(identifier, in: $0) }.first
         }
         let kept = account.agentConnections.waitlisted
-        say("launch kept=\(kept.count) usable=\(account.agentConnections.usable.count) active=\(account.agentConnections.activeID ?? "none")")
+        say("launch revoked=\(account.agentConnections.accounts.map(\.revoked)) refresh=\(account.agentConnections.accounts.map { account.agentConnections.credential(for: $0.id)?.signIn?.grant.refreshToken ?? "none" }) kept=\(kept.count) usable=\(account.agentConnections.usable.count) active=\(account.agentConnections.activeID ?? "none")")
+        // `-home`: the app as it opens with the server kept, nothing driven:
+        // home's notice once let in (`-letIn`), and push taps (`-push`).
+        if !kept.isEmpty, arguments.contains("-home") {
+            // `-other`: another server already open, whose home the notice shows on.
+            if arguments.contains("-other") {
+                let origin = HappyCloud.server(named: "acme")
+                let record = ServerSignInRecord(method: HappyCloud.method(server: origin), grant: OAuthGrant(refreshToken: "r2", refreshUrl: HappyCloud.api + "/token", clientId: "happy", audience: origin + "/"), userId: "steve")
+                let signedIn = ServerSignInFlow.SignedIn(origin: try! AgentOrigin(origin), record: record,
+                                                         access: OAuthAccess(token: WaitlistCloud.token(for: origin + "/"), expiresAt: Date().addingTimeInterval(3600)))
+                await account.setShowsAgentConnections(true)
+                _ = try? await account.addServer(signedIn, open: true)
+            }
+            let coordinator = AppCoordinator(window: window, context: context)
+            self.coordinator = coordinator
+            WaitlistPushTaps.shared.coordinator = coordinator
+            coordinator.start()
+            // `-letInAfter <s>`: let in once the app has settled, still waitlisted.
+            if let index = arguments.firstIndex(of: "-letInAfter"), let seconds = Double(arguments[index + 1]) {
+                Task { try? await Task.sleep(for: .seconds(seconds)); await cloud.letIn(); self.say("LET IN") }
+            }
+            // `-tapLinkAfter <s>`: a `happy.cloud.link.v1` push's tap, routed as
+            // `PushNotifications` routes it, without springboard.
+            if let index = arguments.firstIndex(of: "-tapLinkAfter"), let seconds = Double(arguments[index + 1]) {
+                Task {
+                    try? await Task.sleep(for: .seconds(seconds))
+                    let info: [AnyHashable: Any] = ["aps": ["alert": ["title": "@hello is ready for you"]],
+                                                    "body": ["kind": "happy.cloud.link.v1", "notificationId": "n1", "url": "https://happybases.com/servers/hello"]]
+                    let tap = NotificationRouting.link(userInfo: info) ?? NotificationRouting.tap(fromData: NotificationRouting.data(userInfo: info, isRemote: true))
+                    self.say("TAP \(tap)")
+                    if case .link(let url) = tap { coordinator.open(url) }
+                }
+            }
+            for second in 0..<12 {
+                try? await Task.sleep(for: .seconds(1))
+                say("HOME t=\(second) top=\(String(describing: type(of: top() ?? UIViewController()))) waitlisted=\(account.agentConnections.waitlisted.count) notice=\((find("announcement", in: window)?.isHidden == false)) access=\(await cloud.accessRequests)")
+            }
+            return say("done")
+        }
         guard kept.isEmpty else {
             let coordinator = AppCoordinator(window: window, context: context)
             self.coordinator = coordinator
@@ -80,11 +134,23 @@ final class WaitlistHarness {
             }
             try? await Task.sleep(for: .seconds(3))
             let waitlist = top() as? CloudWaitlistViewController
-            say("WAITLIST shown=\(waitlist != nil) cloudRequests=\(await cloud.accountsRequests)")
+            say("WAITLIST shown=\(waitlist != nil) cloudRequests=\(await cloud.accountsRequests) access=\(await cloud.accessRequests)")
+            // `-letInAfter <s>`: let in while the waitlist is in front; it
+            // finds out by itself (every 5 s), no tap and no foreground.
+            if let index = arguments.firstIndex(of: "-letInAfter"), let seconds = Double(arguments[index + 1]) {
+                try? await Task.sleep(for: .seconds(seconds))
+                await cloud.letIn()
+                say("LET IN")
+                for second in 0..<10 {
+                    try? await Task.sleep(for: .seconds(1))
+                    say("AFTER t=\(second) top=\(String(describing: type(of: top() ?? UIViewController()))) active=\(account.agentConnections.activeID ?? "none") waitlisted=\(account.agentConnections.waitlisted.count) access=\(await cloud.accessRequests)")
+                }
+                return say("done")
+            }
             guard arguments.contains("-letIn") else { return say("done") }
             NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
             try? await Task.sleep(for: .seconds(4))
-            say("OPENED active=\(account.agentConnections.activeID ?? "none") waitlisted=\(account.agentConnections.waitlisted.count) top=\(String(describing: type(of: top() ?? UIViewController())))")
+            say("OPENED revoked=\(account.agentConnections.accounts.map(\.revoked)) active=\(account.agentConnections.activeID ?? "none") waitlisted=\(account.agentConnections.waitlisted.count) top=\(String(describing: type(of: top() ?? UIViewController())))")
             try? await Task.sleep(for: .seconds(2))
             return say("done")
         }
@@ -108,9 +174,46 @@ final class WaitlistHarness {
         waitlist.primary.tapped()
         for _ in 0..<40 where account.agentConnections.waitlisted.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
         try? await Task.sleep(for: .seconds(1.5))
-        say("KEPT waitlisted=\(account.agentConnections.waitlisted.map { account.agentConnections.server(for: $0.id) ?? "?" }) active=\(account.agentConnections.activeID ?? "none") accounts=\(account.accounts.count)")
+        try? await Task.sleep(for: .seconds(3))
+        say("KEPT revoked=\(account.agentConnections.accounts.map(\.revoked)) waitlisted=\(account.agentConnections.waitlisted.map { account.agentConnections.server(for: $0.id) ?? "?" }) active=\(account.agentConnections.activeID ?? "none") accounts=\(account.accounts.count)")
         try? await Task.sleep(for: .seconds(1))
         say("done")
+    }
+}
+
+/// Taps on notifications, routed as the app's `PushNotifications` routes
+/// them (the harness has no app delegate of its own): a link push
+/// (`happy.cloud.link.v1`, top level or in Expo's `body`) opens its URL
+/// through the coordinator.
+@MainActor
+final class WaitlistPushTaps: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = WaitlistPushTaps()
+    weak var coordinator: AppCoordinator?
+
+    /// Written when the app goes to the background, for a script to send its push then.
+    static var readyFile: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("ready-for-push") }
+
+    func install() {
+        try? FileManager.default.removeItem(at: Self.readyFile)
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            try? Data().write(to: WaitlistPushTaps.readyFile)
+        }
+        UNUserNotificationCenter.current().delegate = self
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
+            print("TOUR PUSH authorized=\(granted) \(String(describing: error))"); fflush(stdout)
+        }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list]
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let info = response.notification.request.content.userInfo
+        let tap = NotificationRouting.link(userInfo: info) ?? NotificationRouting.tap(fromData: NotificationRouting.data(userInfo: info, isRemote: true))
+        print("TOUR PUSH TAP \(tap)"); fflush(stdout)
+        guard case .link(let url) = tap else { return }
+        await MainActor.run { _ = self.coordinator?.open(url) }
     }
 }
 
@@ -134,11 +237,14 @@ private final class FileAgentCredentialStore: AgentConnectionCredentialStore, @u
 /// The accounts API and the reserved server, answering as happy-cluster
 /// does for a waitlisted server (or, `active`, one let in).
 actor WaitlistCloud: HTTPTransport {
-    let active: Bool
+    private(set) var active: Bool
     private(set) var accountsRequests = 0
+    private(set) var accessRequests = 0
     init(active: Bool) { self.active = active }
+    /// The operator lets the server in (`set_server_access active`).
+    func letIn() { active = true }
 
-    private static func token(for audience: String) -> String {
+    static func token(for audience: String) -> String {
         func encode(_ object: [String: Any]) -> String {
             try! JSONSerialization.data(withJSONObject: object).base64EncodedString()
                 .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
@@ -163,7 +269,7 @@ actor WaitlistCloud: HTTPTransport {
             }
         }
         if url.hasPrefix(origin) {
-            if path == "/v0/server/access" { return json(200, active ? #"{"access":"active"}"# : #"{"access":"waitlisted"}"#) }
+            if path == "/v0/server/access" { accessRequests += 1; return json(200, active ? #"{"access":"active"}"# : #"{"access":"waitlisted"}"#) }
             if !active { return json(403, #"{"code":"server_waitlisted","error":"This server is on the wait list."}"#) }
             if path == "/v0/authentication" { return json(200, #"{"authenticated":true,"userId":"steve","methods":[]}"#) }
         }

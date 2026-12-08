@@ -2,6 +2,7 @@
 import HappyAnalytics
 import HappyCore
 import HappyLayout
+import OSLog
 import UIKit
 
 /// Happy Cloud's waitlist, in Create your server's place for an account
@@ -26,10 +27,10 @@ import UIKit
 /// short phone. The primary, in the same place, is Set up Happy on my
 /// machine now; it opens Start's own (install desktop): someone waiting
 /// for Happy Cloud can pair their computer meanwhile, and Back from there
-/// comes back here, signed in. The X at the top right is Back (or Close),
-/// with nothing at the left. The server is asked (`admission`) every 15
-/// seconds while the screen is up (not while install desktop covers it),
-/// and at once when the app comes back; let in, Connecting takes this
+/// comes back here, signed in. The X at the top left is Back (or Close),
+/// as iOS 26 places Close, with nothing at the right. The server is asked (`admission`) as the
+/// screen appears, then every 5 seconds while it is in front (not while
+/// install desktop covers it), and at once when the app comes back; let in, Connecting takes this
 /// screen's place and signs in as Join does, into onboarding. An account
 /// whose one server is waitlisted signs in to this screen as joined
 /// (`reserved`). A reserve that didn't go through says so over the top,
@@ -93,7 +94,7 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     /// Happy Cloud's welcome, measured and never shown: the ticket and
     /// title go where its art and title are, so nothing jumps between them.
     private let welcome = CloudWelcomeViewController.Reference()
-    /// The X at the top right: Back, or the Close it was presented with.
+    /// The X at the top left: Back, or the Close it was presented with.
     private(set) var close: UIBarButtonItem?
     /// Just reserved: once the keyboard is down, the screen scrolls only as
     /// far as the joined action needs to show (an SE's room).
@@ -135,7 +136,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "cloud-waitlist"
-        // An X at the top right in Back's place, nothing at the left: Back
+        // An X at the top left in Back's place, as iOS 26 places Close
+        // (leading; a confirm goes trailing), nothing at the right: Back
         // (which signs out on the sign-up path), or Close where the screen
         // was presented with one (a kept server from the switcher).
         let closing = navigationItem.leftBarButtonItem
@@ -143,9 +145,9 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
             self?.navigationController?.popViewController(animated: true)
         })
         if closing == nil { close?.accessibilityIdentifier = "cloud-waitlist-back" }
-        navigationItem.leftBarButtonItem = nil
         navigationItem.hidesBackButton = true
-        navigationItem.rightBarButtonItem = close
+        navigationItem.leftBarButtonItem = close
+        navigationItem.rightBarButtonItem = nil
         // The title centred, as every step's; his note under it read as
         // prose, left-aligned (desktop's).
         bodyLabel.alignment = .natural
@@ -366,13 +368,18 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
 
     // MARK: Waiting
 
+    /// How often a joined waitlist asks while it is in front.
+    static let pollInterval: Duration = .seconds(5)
+
+    /// Asks at once, then every `pollInterval` while in front: nothing
+    /// waits a whole interval before the first answer.
     private func startPolling() {
         guard reserved != nil, polling == nil, viewIfLoaded?.window != nil else { return }
         polling = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: CloudServerAccessViewController.pollInterval)
-                guard !Task.isCancelled, let self else { return }
+                guard let self else { return }
                 if UIApplication.shared.applicationState == .active { await self.askAgain() }
+                try? await Task.sleep(for: Self.pollInterval)
             }
         }
     }
@@ -397,6 +404,8 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
         } catch CloudAccountError.signInRequired {
             return CloudScreens.signedOut(context: context, from: self)
         } catch {
+            // Offline, or the server not answering: asked again on the next tick.
+            Logger(subsystem: "engineering.happy", category: "cloud-waitlist").error("asking \(server.name, privacy: .public) failed: \(String(describing: error), privacy: .public)")
             return
         }
         // Covered by install desktop, nothing moves under it: back here,

@@ -321,6 +321,47 @@ final class AgentConnectionsTests: XCTestCase {
         XCTAssertNotNil(manager.credential(for: server.id)?.signIn?.grant.refreshToken)
     }
 
+    /// The kept waitlisted servers asked quietly: the one let in is a
+    /// normal server again and named; one still waiting stays as it was.
+    func testWaitlistedServersAreAskedAgain() async throws {
+        let manager = AgentConnections(credentials: InMemoryAgentConnectionCredentialStore(), directory: nil, makeTransport: { _ in IdentityTransport() })
+        await manager.setForeground(false)
+        let http = AccessHTTP()
+        manager.tokens = OAuthTokenClient(http: http)
+        func keep(_ name: String) async throws -> String {
+            let origin = HappyCloud.server(named: name)
+            let record = ServerSignInRecord(method: HappyCloud.method(server: origin), grant: OAuthGrant(refreshToken: "r", refreshUrl: HappyCloud.api + "/token", clientId: "happy"), userId: nil)
+            return try await manager.addServer(try AgentOrigin(origin), signIn: record, access: OAuthAccess(token: "a", expiresAt: nil), name: name, select: false, waitlisted: true).id
+        }
+        let acme = try await keep("acme")
+        XCTAssertEqual(manager.waitlisted.map(\.id), [acme])
+        let none = await manager.recheckWaitlisted()
+        XCTAssertEqual(none, [])
+        XCTAssertTrue(manager.isWaitlisted(acme))
+        await http.answer(#"{"access":"active"}"#)
+        let admitted = await manager.recheckWaitlisted()
+        XCTAssertEqual(admitted, [acme])
+        XCTAssertFalse(manager.isWaitlisted(acme))
+        XCTAssertTrue(manager.refusals.isEmpty)
+        XCTAssertFalse(manager.signedOut(acme), "its sign-in kept")
+        let after = await manager.recheckWaitlisted()
+        XCTAssertEqual(after, [], "nothing left to ask")
+    }
+
+    /// The waitlist's refusal is never a revocation: the check that read
+    /// `403 server_waitlisted` as revoked ended the kept server's session,
+    /// so it could never be asked again (the bug).
+    func testTheWaitlistsRefusalIsNoRevocation() async throws {
+        let refusing = RefusingTransport()
+        let account = AgentConnection(id: "s", name: "acme")
+        do {
+            _ = try await AgentIdentity.refresh(account, transport: refusing, token: "t")
+            XCTFail("refused")
+        } catch PairingError.revoked {
+            XCTFail("read as revoked")
+        } catch {}
+    }
+
     /// A Happy Cloud server wears the placeholder its name picks, as
     /// desktop's rail draws `@acme`; another server is picked by its origin.
     func testACloudServerIsPickedByItsName() async throws {
@@ -680,4 +721,11 @@ final class ProfileRequiredIdentityTests: XCTestCase {
         XCTAssertEqual(read.status, .connected)
         XCTAssertEqual(read.name, "Acme")
     }
+}
+
+private actor RefusingTransport: AgentTransport {
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        HTTP1Response(status: 403, headers: ["content-type": "application/json"], body: Data(#"{"code":"server_waitlisted","error":"This server is on the wait list."}"#.utf8))
+    }
+    func close() {}
 }

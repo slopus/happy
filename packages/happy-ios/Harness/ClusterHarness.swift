@@ -43,6 +43,9 @@ private struct ClusterNoSocket: WebSocketConnector {
 /// installations, as the server does a member without `mcp.manage`.
 actor ClusterServer: AgentTransport {
     private let servesMessaging = ProcessInfo.processInfo.arguments.contains("-messaging")
+    /// What answers in the server's place first, when anything does: the
+    /// waitlist harness's `403 server_waitlisted` while it is on.
+    nonisolated(unsafe) static var gate: (@Sendable (String) async -> HTTP1Response?)?
 
     /// Read fixtures for `-cluster -messaging`: a counted mention, a plain
     /// count, a dot on a private channel, and a DM; #general holds a photo,
@@ -582,6 +585,7 @@ actor ClusterServer: AgentTransport {
     }
 
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        if let gate = Self.gate, let refused = await gate(path) { return refused }
         func ok(_ text: String, status: Int = 200) -> HTTP1Response { HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(text.utf8)) }
         func refuse(_ status: Int, _ code: String, _ error: String) -> HTTP1Response { ok(#"{"code":"\#(code)","error":"\#(error)"}"#, status: status) }
         let sent = body.flatMap { try? JSONValue.decode($0) }

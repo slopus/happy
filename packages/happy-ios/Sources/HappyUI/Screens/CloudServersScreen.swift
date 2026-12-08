@@ -324,6 +324,8 @@ enum CloudScreens {
             let (access, grant) = admission.token
             let signedIn = try await flow.signedInWaitlisted(access: access, grant: grant)
             OnboardingCache.keepTitle(server.title, for: signedIn.origin.value)
+            // The address its waitlist names: this account's, never the next sign-in's.
+            if let email = try? await account.me().email { waitlistEmails[signedIn.origin.value] = email }
             // The account controller may be busy for a moment (another switch).
             for attempt in 0..<20 {
                 do { return try await context.account.addServer(signedIn, open: false, waitlisted: true).id }
@@ -333,6 +335,13 @@ enum CloudScreens {
             Logger(subsystem: "engineering.happy", category: "cloud-sign-in").error("keeping waitlisted \(server.name, privacy: .public) failed: \(String(describing: error), privacy: .public)")
         }
         return nil
+    }
+
+    /// Each kept waitlisted server's account email, by origin: what its
+    /// waitlist says it will write to. Only on this phone.
+    static var waitlistEmails: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "happy.cloud.waitlistEmails.v1") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "happy.cloud.waitlistEmails.v1") }
     }
 
     /// The joined waitlist for the kept, waitlisted server `id`, asking
@@ -345,7 +354,8 @@ enum CloudScreens {
         Analytics.shared.cloudStepsOutsideFlow()
         let server = CloudServer(id: id, name: name, url: "", role: .owner)
         let live = account.flatMap { $0.isLive() ? $0 : nil }
-        let screen = CloudWaitlistViewController(context: context, account: live, email: CloudLastSignIn.load()?.email, reserved: server, connection: id)
+        let email = connections.server(for: id).flatMap { waitlistEmails[$0] }
+        let screen = CloudWaitlistViewController(context: context, account: live, email: email, reserved: server, connection: id)
         screen.admission = { _ in try await connections.access(id) }
         screen.answered = { [weak screen] access in
             guard let screen else { return }
@@ -358,10 +368,19 @@ enum CloudScreens {
     /// `controller` with Close (the switcher's row). Let in, it goes and
     /// the server opens as any connection; banned, it goes.
     static func presentWaitlist(for id: String, context: AppContext, over controller: UIViewController) {
+        // Its session ended (an earlier build took the waitlist's refusal
+        // for a sign-out): it can't be asked. Happy Cloud's sign-in keeps it
+        // again (`keepWaitlisted`), or lists it to open once let in.
+        if context.account.agentConnections.signedOut(id) {
+            var host = controller
+            while let next = host.presentedViewController, !next.isBeingDismissed { host = next }
+            return AccountAdding.connectToCloud(context: context, from: host)
+        }
         guard let screen = waitlist(for: id, context: context, answered: { screen, access in
             screen.dismiss(animated: true) {
                 guard access == .active else { return }
-                Task { try? await context.account.switchAccount(to: id) }
+                // Let in: straight into its onboarding's next step.
+                HomeAnnouncements.open(id, context: context)
             }
         }) else { return }
         screen.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak screen] _ in

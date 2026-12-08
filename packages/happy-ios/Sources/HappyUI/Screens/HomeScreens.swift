@@ -36,6 +36,8 @@ import UIKit
 /// are when a computer arrives, as they do in happy-app.
 public final class LegacyHomeViewController: UIViewController, ComposeHosting {
     private let context: AppContext
+    /// What home announces at its top (`HomeAnnouncements`).
+    private var announcement: HomeAnnouncementSlot?
     private let session: AccountSession
     /// Home's content worked out off the main thread from the account's
     /// home feed (`HomeDerivation`); only what changed is applied here.
@@ -79,6 +81,7 @@ public final class LegacyHomeViewController: UIViewController, ComposeHosting {
 
     public override func viewDidLoad() {
         super.viewDidLoad()
+        defer { announcement = HomeAnnouncementSlot(in: view, context: context) }
         // No ground as the iPad's sidebar, where the system's sidebar shows.
         applyGround()
         registerForTraitChanges([SidebarColumnTrait.self]) { (self: Self, _) in
@@ -213,6 +216,7 @@ public final class LegacyHomeViewController: UIViewController, ComposeHosting {
 
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        defer { announcement?.place(in: view) }
         switcher?.layout()
         var control: CGRect?
         if !bottomBar.isHidden {

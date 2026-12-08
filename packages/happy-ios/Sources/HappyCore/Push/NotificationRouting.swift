@@ -20,6 +20,16 @@ public enum NotificationRouting {
         return MessagingTarget(instanceId: instanceId, userId: userId, channelId: channelId)
     }
 
+    /// A link push (`happy.cloud.link.v1`) whose `data` sits beside `aps`,
+    /// as native Cloud pushes' may; nil when the top level isn't one, so
+    /// Expo's `body` is read (`tap(fromData:)`). Unreadable opens nothing.
+    public static func link(userInfo: [AnyHashable: Any]) -> NotificationTap? {
+        guard CloudLinkNotification.owns(userInfo) else { return nil }
+        var data = userInfo
+        data["aps"] = nil
+        return CloudLinkNotification(data).map { .link($0.url) } ?? .nothing
+    }
+
     /// expo-notifications' `content.data` (`NotificationRecords.swift`
     /// `serializedNotificationData`): a remote notification's payload sits
     /// under `body`; a local one's is the whole `userInfo`.
@@ -53,6 +63,9 @@ public enum NotificationRouting {
     /// opens its agent, or nothing when this app can't read it; anything
     /// else is read for a session.
     public static func tap(fromData data: Any?) -> NotificationTap {
+        if let object = normalized(data), CloudLinkNotification.owns(object) {
+            return CloudLinkNotification(object).map { .link($0.url) } ?? .nothing
+        }
         if let object = normalized(data), CloudPushNotification.owns(object) {
             return CloudPushNotification(object).map(NotificationTap.agent) ?? .nothing
         }

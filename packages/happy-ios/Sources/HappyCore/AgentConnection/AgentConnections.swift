@@ -154,11 +154,27 @@ public final class AgentConnections {
             markWaitlisted(id, false)
             guard refusals.removeValue(forKey: id) != nil || wasWaitlisted else { return access }
             onChange?()
+            if wasWaitlisted { startConnections() }
             if let engine = engines[id] { await engine.reconnect() }
         } else {
             refused(id, access)
         }
         return access
+    }
+
+    /// Asks every kept waitlisted server its access (`access`), quietly,
+    /// at once: on launch and each return to the foreground. A failure
+    /// leaves that one as it was, for the next time; one whose session
+    /// ended is not asked (it needs signing in again). The ones now let in,
+    /// no longer waitlisted.
+    public func recheckWaitlisted() async -> [String] {
+        if !loaded { try? await restore() }
+        let asks = waitlisted.filter { !signedOut($0.id) }.map { account in
+            (account.id, Task { @MainActor [weak self] in try? await self?.access(account.id) })
+        }
+        var admitted: [String] = []
+        for (id, ask) in asks where await ask.value == .active { admitted.append(id) }
+        return admitted
     }
 
     /// `id`'s bearer: created from its saved grant, with no access token
@@ -418,7 +434,11 @@ public final class AgentConnections {
         let select = select && !waitlisted
         if !loaded { try await restore() }
         let value = AgentConnectionCredentials.server(origin, signIn: signIn)
-        let id = credentials.first { $0.value.signIn != nil && $0.value.publicUrl == origin.value && $0.value.signIn?.userId == signIn.userId }?.key ?? "server-\(UUID().uuidString.lowercased())"
+        // A waitlisted server's sign-in may not have learned the member
+        // (every route but its access refused): signed in again, it is that one.
+        let id = credentials.first { $0.value.signIn != nil && $0.value.publicUrl == origin.value && $0.value.signIn?.userId == signIn.userId }?.key
+            ?? credentials.first { $0.value.signIn != nil && $0.value.publicUrl == origin.value && $0.value.signIn?.userId == nil && isWaitlisted($0.key) }?.key
+            ?? "server-\(UUID().uuidString.lowercased())"
         var account = accounts.first { $0.id == id } ?? AgentConnection(id: id, name: AgentName.friendly(name))
         account.server = origin.value
         if let instanceId { account.instanceId = instanceId }
@@ -679,7 +699,8 @@ public final class AgentConnections {
         guard foreground else { return }
         // The open account's check is started first.
         let ordered = accounts.filter { $0.id == activeID } + accounts.filter { $0.id != activeID }
-        for account in ordered where jobs[account.id] == nil && !account.revoked {
+        // A waitlisted server refuses everything but its access until let in (`access`).
+        for account in ordered where jobs[account.id] == nil && !account.revoked && account.waitlisted != true {
             guard let credential = credentials[account.id] else { continue }
             let make = maker(credential, for: account.id), meter = meter(account.id), endpoint = endpoint(credential, for: account.id); let generation = generation; let interval = refreshInterval
             jobs[account.id] = Task.detached { [weak self] in

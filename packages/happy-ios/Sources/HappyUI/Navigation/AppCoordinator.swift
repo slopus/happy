@@ -104,6 +104,8 @@ public final class AppCoordinator {
             Task { await Analytics.shared.accountsRestored() }
             self?.show(account.state)
             self?.accountRestored = true
+            // Kept waitlisted servers asked, quietly: one let in is announced on home.
+            if let context = self?.context { HomeAnnouncements.recheck(context: context) }
             self?.openPendingLink()
             self?.openPendingInstanceLink()
             self?.openPendingCloudLink()
@@ -266,6 +268,7 @@ public final class AppCoordinator {
     /// Foreground/background, for the server's push suppression.
     public func appStateChanged(active: Bool) {
         Task { await context.account.agentConnections.setForeground(active) }
+        if active, accountRestored { HomeAnnouncements.recheck(context: context) }
         // Back from the background: what the store and RevenueCat say now (launch asks on its own).
         if active, backgrounded { Offers.shared.foreground() }
         backgrounded = !active
@@ -328,7 +331,30 @@ public final class AppCoordinator {
         guard clearedForLink(then: { [weak self] in self?.openPendingCloudLink() }),
               let link = pendingCloudLink, let top = linkHost else { return }
         pendingCloudLink = nil
+        if case .server(let name) = link { return openCloudServer(name, from: top) }
         AccountAdding.connectToCloud(context: context, from: top, invite: link.invite)
+    }
+
+    /// A Happy Cloud server's link (`CloudLink.server`): the server, when
+    /// it is on this phone, switched to. Kept waitlisted, it is asked its
+    /// access first: let in, it opens on its onboarding's next step, else
+    /// its waitlist shows. Not here (or its session ended), Happy Cloud's
+    /// flow opens on the account's servers.
+    private func openCloudServer(_ name: String, from top: UIViewController) {
+        let connections = context.account.agentConnections
+        let origin = HappyCloud.server(named: name)
+        let here = connections.accounts.filter { $0.server == origin && !connections.signedOut($0.id) }
+        guard let id = (here.first { $0.id == connections.activeID } ?? here.first)?.id else {
+            return AccountAdding.connectToCloud(context: context, from: top)
+        }
+        let context = context
+        Task { @MainActor in
+            if connections.isWaitlisted(id), (try? await connections.access(id)) != .active {
+                return CloudScreens.presentWaitlist(for: id, context: context, over: top)
+            }
+            guard connections.activeID != id || !context.account.showsAgentConnections else { return HomeAnnouncements.opened(id) }
+            HomeAnnouncements.open(id, context: context)
+        }
     }
 
     /// An entity or file link from outside: on the connection whose
@@ -439,6 +465,8 @@ public final class AppCoordinator {
         let agentConnectionID = context.account.agentConnections.activeID
         // A call is bound to the connection on screen, else to the signed-in Happy account.
         CallController.shared.connectionDidChange(to: agentConnectionID ?? session.map(CallController.binding))
+        // A let-in server opened, its onboarding with it: its notice is done.
+        if let agentConnectionID { HomeAnnouncements.opened(agentConnectionID) }
         showServerAccess()
         if let shownSession, shownSession == identity, shownServerConfirmationID == pending?.id, shownAgentConnectionID == agentConnectionID { return }
         let animated = shownSession != nil

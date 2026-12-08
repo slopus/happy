@@ -148,6 +148,8 @@ final class PushNotifications: NSObject {
         case .session(let sessionId): coordinator.openSession(fromNotification: sessionId)
         case .agent(let push): coordinator.openAgent(fromNotification: push)
         case .channel(let target): coordinator.openChannel(fromNotification: target)
+        // Through the app's own link handling, which waits for the stored accounts.
+        case .link(let url): coordinator.open(url)
         case .nothing: break
         }
     }
@@ -236,7 +238,8 @@ final class PushNotifications: NSObject {
             identifier: request.identifier,
             delivered: response.notification.date,
             isDefaultAction: response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-            opens: NotificationRouting.messagingTarget(userInfo: info).map(NotificationTap.channel) ?? NotificationRouting.tap(fromData: data)
+            opens: NotificationRouting.messagingTarget(userInfo: info).map(NotificationTap.channel)
+                ?? NotificationRouting.link(userInfo: info) ?? NotificationRouting.tap(fromData: data)
         )
     }
 

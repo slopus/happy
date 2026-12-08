@@ -181,6 +181,9 @@ public struct CloudInviteRefusal: Error, Equatable, Sendable {
 public enum CloudLink: Equatable, Sendable {
     case invite(CloudInviteLink)
     case servers
+    /// One server, by its Happy Cloud handle (without the `@`):
+    /// `https://<web>/servers/<name>` or `happy://cloud/servers/<name>`.
+    case server(String)
 
     public init?(url: URL) {
         self.init(url.absoluteString)
@@ -191,9 +194,27 @@ public enum CloudLink: Equatable, Sendable {
             self = .invite(invite)
         } else if let parts = CloudLinkText(text), parts.scheme == "happy", parts.authority == "cloud", parts.path.utf8.elementsEqual("/servers".utf8) {
             self = .servers
+        } else if let name = Self.serverName(text) {
+            self = .server(name)
         } else {
             return nil
         }
+    }
+
+    /// `/servers/<name>` on the web host or `happy://cloud`, the name as
+    /// written and a name the accounts service could accept
+    /// (`HappyCloud.isValidName`: lowercase, so `/servers/Acme` is none).
+    /// A query or fragment is ignored; anything after the name, a
+    /// trailing `/` included, is no server link.
+    private static func serverName(_ text: String) -> String? {
+        guard let parts = CloudLinkText(text) else { return nil }
+        switch (parts.scheme, parts.authority) {
+        case ("https", HappyCloud.web.lowercased()), ("happy", "cloud"): break
+        default: return nil
+        }
+        guard parts.path.hasPrefix("/servers/") else { return nil }
+        let name = String(parts.path.dropFirst("/servers/".count))
+        return HappyCloud.isValidName(name) ? name : nil
     }
 
     /// The invite to open on; nil for the servers.
