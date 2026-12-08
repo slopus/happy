@@ -481,25 +481,17 @@ win:
   `UsageFixtures` is the test and shot data (`UsageShots`).
 - **Settings › Billing** (`ui/connection/AgentBilling.kt`, `agent/Payments.kt`,
   `agent/PaymentsSource.kt`) is desktop's Payments
-  (HappyAgentPaymentsSettings) over happy-cluster's `/v0/payments`, every
-  route behind `payments.manage`. The row is the Server group's last, shown
-  only while `GET /v0/payments` answers (`AgentSession.billingAvailable`,
-  kept per connection, asked each time Settings shows, never on connect;
-  any refusal, 403 included, hides it silently). Credit is prepaid: a card on
-  file is never needed, and Add credit's presets ($10, $25, $50, $100) and
-  Other amount (500..100000 minor units, checked before sending) go straight
-  to Stripe Checkout with one idempotency key per attempt until Stripe opens.
-  Add card / Replace card (Checkout setup, optional) and Billing history
-  (the Customer Portal, once there is a card, a payment or a ledger line)
-  open Stripe too. Every Stripe page opens in a Custom Tab
-  (`openCustomTab`); the app never takes card details. The page reads again
-  on `payments.updated` and `hello`, and on each resume after the first it
-  asks `POST /v0/payments/sync` first. `enabled: false` shows the balance,
-  cap and ledger read-only and says payments are off. The cap is asked for in
-  a prompt (empty removes it), with a meter of spent and held over the cap.
-  **Play policy:** these are digital goods (agent compute credit) bought
-  outside Play Billing. Google Play's Payments policy may reject that in the
-  Play build; it is not decided here, so check before a store release.
+  (HappyAgentPaymentsSettings) over happy-cluster's `/v0/payments`, **read
+  only** (the user's call, for Play's Payments policy): the balance with
+  what is available and held, pending top-ups, a read-only cap line with its
+  meter, and the ledger with Show older (`GET /v0/payments/ledger`). No
+  buying credit, no card, no Stripe portal, no cap editing, no Custom Tab,
+  and no words pointing anywhere to buy: the phone sends only GETs. The row
+  is the Server group's last, shown only while `GET /v0/payments` answers
+  (`AgentSession.billingAvailable`, kept per connection, asked each time
+  Settings shows, never on connect; any refusal, 403 included, hides it
+  silently). The page reads again on `payments.updated`, `hello` and each
+  resume after the first.
 - **Settings › System monitor** (`ui/monitor/SystemMonitorSettings.kt`;
   desktop ce24ec454) is the machine the agent runs on, live, in Server after
   Members (`SystemMonitorTags.ROW`), listed where health says
