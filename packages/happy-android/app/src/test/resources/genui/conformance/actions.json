@@ -297,7 +297,7 @@
       "billing-with-field": {
         "type": "button",
         "props": {
-          "label": "Open billing",
+          "label": "Open billing with a field",
           "action": {
             "type": "billing",
             "x": 1
