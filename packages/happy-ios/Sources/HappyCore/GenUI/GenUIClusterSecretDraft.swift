@@ -66,6 +66,10 @@ public struct GenUIClusterSecretDraft: Equatable, Sendable {
     /// What stops a save, said by the field it is about.
     public enum Problem: Hashable, Sendable {
         case name, description, uses, targets, headers, hosts, server, port, variables, value
+        /// The owner the person's role can't add a secret for.
+        case owner
+        /// An owner-only card for the owner the secret already has.
+        case alreadyOwned
     }
 
     public let kind: Kind
@@ -75,6 +79,13 @@ public struct GenUIClusterSecretDraft: Equatable, Sendable {
     public var description: String
     /// `me` unless the action said `team`; a change keeps the stored owner.
     public var owner: GenUIClusterSecretPrefill.Owner
+    /// Whose secrets the person may add, once read (`Permissions.secretOwners`);
+    /// nil until then, when no owner is refused.
+    public private(set) var owners: [GenUIClusterSecretPrefill.Owner]?
+    /// The card asks only to give the stored secret to `owner` (its
+    /// version's `secret-request.json` says `"change": "owner"`): no field
+    /// shows, and a save sends the owner alone, the values staying.
+    public private(set) var ownerOnly = false
     public var uses: Set<String>
     // endpoint
     public var targets: [Target] = []
@@ -114,6 +125,31 @@ public struct GenUIClusterSecretDraft: Equatable, Sendable {
     }
 
     public var changing: Bool { stored != nil }
+
+    /// The owners the person may choose, once read: the action's if allowed,
+    /// otherwise the first that is.
+    public mutating func allow(_ allowed: [GenUIClusterSecretPrefill.Owner]) {
+        owners = allowed
+        if !allowed.contains(owner), let first = allowed.first { owner = first }
+    }
+
+    /// Opens the form on `secret` to give it to the action's owner, nothing
+    /// else changing.
+    public mutating func move(_ secret: ClusterSecret) {
+        stored = secret
+        name = secret.name
+        description = secret.description ?? ""
+        ownerOnly = true
+    }
+
+    /// The stored secret's owner as the form's choice.
+    public var storedOwner: GenUIClusterSecretPrefill.Owner? {
+        switch stored?.owner {
+        case "team", "server": .team
+        case "me": .me
+        default: nil
+        }
+    }
     /// Opened on the secret this element saved before: a save makes the
     /// cluster change it (a create body, every value again).
     public private(set) var resaving = false
@@ -243,6 +279,8 @@ public struct GenUIClusterSecretDraft: Equatable, Sendable {
 
     public var problems: Set<Problem> {
         var problems = Set<Problem>()
+        if ownerOnly { return storedOwner == owner ? [.alreadyOwned] : [] }
+        if !changing, let owners, !owners.contains(owner) { problems.insert(.owner) }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty || trimmed.count > 100 || trimmed != name { problems.insert(.name) }
         if description.count > GenUISecretPrefill.maxDescription { problems.insert(.description) }
@@ -358,8 +396,10 @@ public struct GenUIClusterSecretDraft: Equatable, Sendable {
     /// The form as the actions route takes it. Making a secret, a create
     /// body of the action's type. Changing the stored one the action names,
     /// a change body and the `version` it changes: its public metadata only
-    /// when it changed, which then needs every value again.
+    /// when it changed, which then needs every value again. Moving it, only
+    /// the `owner` and that `version`.
     public func body() -> JSONValue {
+        if ownerOnly, let stored { return .object(["version": .string(stored.version), "owner": .string(owner.rawValue)]) }
         var secret: [String: JSONValue] = [
             "name": .string(name),
             "description": .string(description.trimmingCharacters(in: .whitespacesAndNewlines)),
@@ -399,6 +439,18 @@ extension AgentClient {
             return try await decode(Answer.self, "GET", "/v0/cluster/secrets/\(Self.escape(id))").secret
         } catch AgentClientError.status(404, _, _) {
             return nil
+        }
+    }
+
+    /// Whether a card's version asks only to change a stored secret's owner:
+    /// its `secret-request.json` says `"change": "owner"`. No such file
+    /// (`404`) is the ordinary terms.
+    public func clusterSecretOwnerOnly(artifactId: String, version: Int) async throws -> Bool {
+        do {
+            let terms = try await decode(JSONValue.self, "GET", "/v0/artifacts/\(Self.escape(artifactId))/versions/\(version)/files/secret-request.json")
+            return terms["change"]?.stringValue == "owner"
+        } catch AgentClientError.status(404, _, _) {
+            return false
         }
     }
 

@@ -3,8 +3,9 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Settings › Secrets, read-only. Reuses settings' standard rows, wrapping
-/// descriptions in the existing measured subtitle slot.
+/// Settings › Secrets, read-only but for moving a secret between the server
+/// and the person, where their role lets them. Reuses settings' standard
+/// rows, wrapping descriptions in the existing measured subtitle slot.
 final class CloudMetadataViewController: SettingsPageViewController {
     enum Page: Sendable {
         case secrets
@@ -17,7 +18,8 @@ final class CloudMetadataViewController: SettingsPageViewController {
     }
 
     private enum Snapshot: Sendable {
-        case secrets([CloudSecretMetadata])
+        /// `permissions`: what may be moved where; nil offers no move.
+        case secrets([CloudSecretMetadata], permissions: Permissions?)
     }
 
     private let page: Page
@@ -71,7 +73,9 @@ final class CloudMetadataViewController: SettingsPageViewController {
     private nonisolated static func fetch(_ page: Page, client: AgentClient) async throws -> Snapshot {
         switch page {
         case .secrets:
-            return .secrets(try await client.cloudSecretMetadata())
+            async let permissions = try? client.permissions()
+            // Without permissions read, the list still shows; it only offers no moves.
+            return .secrets(try await client.cloudSecretMetadata(), permissions: await permissions)
         }
     }
 
@@ -83,17 +87,45 @@ final class CloudMetadataViewController: SettingsPageViewController {
         switch snapshot {
         case nil:
             return [[SettingsRow(id: "loading", title: Text.loading, accessory: .none)]]
-        case .secrets(let secrets):
+        case .secrets(let secrets, let permissions):
             if secrets.isEmpty { return [[SettingsRow(id: "no-secrets", title: Text.noSecrets, accessory: .none)]] }
-            let groups = Dictionary(grouping: secrets) { ["team", "me", "agent"].contains($0.owner ?? "") ? $0.owner : nil }
+            // The server's own: the cluster still says `team`, and will say `server` (docs/teams.md §10).
+            let groups = Dictionary(grouping: secrets, by: \.group)
             return ["team", "me", "agent", nil].compactMap { owner in
                 guard let group = groups[owner] else { return nil }
                 var rows = group.map { secret in
-                    SettingsRow(id: "secret-\(secret.id)", title: secret.name, icon: ("key-outline", .indigo), accessory: .none,
-                                subtitle: secret.description.flatMap { $0.isEmpty ? nil : $0 }, subtitleLines: 0)
+                    var row = SettingsRow(id: "secret-\(secret.id)", title: secret.name, icon: ("key-outline", .indigo), accessory: .none,
+                                          subtitle: secret.description.flatMap { $0.isEmpty ? nil : $0 }, subtitleLines: 0)
+                    if let target = secret.move(permissions) {
+                        row.value = Strings.GenUIClusterSecret.move(target)
+                        row.action = { [weak self] in self?.confirmMove(secret, to: target) }
+                    }
+                    return row
                 }
                 rows[0].header = Text.owner(owner)
                 return rows
+            }
+        }
+    }
+
+    /// Asks first, then moves it, keeping its values; a refusal is said in
+    /// the server's words.
+    private func confirmMove(_ secret: CloudSecretMetadata, to owner: GenUIClusterSecretPrefill.Owner) {
+        typealias Text = Strings.GenUIClusterSecret
+        Task { [weak self, client] in
+            guard let self else { return }
+            let title = Text.move(owner)
+            guard await Alerts.confirm("\(title): \(secret.name)", Text.moveAbout(owner), confirmTitle: title, on: self) else { return }
+            do {
+                let moved = try await client.moveCloudSecret(secret, to: owner)
+                if case .secrets(let secrets, let permissions) = self.snapshot {
+                    self.snapshot = .secrets(secrets.map { $0.id == moved.id ? moved : $0 }, permissions: permissions)
+                    self.reload()
+                }
+            } catch {
+                Alerts.show(Text.moveFailed, GenUIClusterSecretFormViewController.words(error), on: self)
+                // A stale version: the list again, as it now stands.
+                if case .status(409, _, _) = error as? AgentClientError { self.refresh() }
             }
         }
     }

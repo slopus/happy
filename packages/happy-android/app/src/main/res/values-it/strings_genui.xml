@@ -93,4 +93,9 @@
     <string name="genui_action_set_up">%1$s configurato</string>
     <string name="genui_action_saved">%1$s salvato</string>
     <string name="genui_action_failed">%1$s: non riuscito</string>
+    <string name="genui_cluster_owner_no_server">Solo chi gestisce i segreti del server può aggiungerne uno per il server.</string>
+    <string name="genui_cluster_owner_no_mine">Il tuo ruolo non può aggiungere qui segreti personali.</string>
+    <string name="genui_cluster_moved">%1$s spostato</string>
+    <string name="genui_cluster_moved_told">I suoi valori sono invariati. L’agente che l’ha chiesto è stato avvisato.</string>
+    <string name="genui_cluster_move_already">È già lì.</string>
 </resources>

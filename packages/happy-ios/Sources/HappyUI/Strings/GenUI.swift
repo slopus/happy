@@ -125,6 +125,24 @@ extension Strings {
         static var me: String { localized("native.genuiClusterSecret.me", "Me") }
         static var team: String { localized("native.genuiClusterSecret.team", "Server") }
         static var ownerNote: String { localized("native.genuiClusterSecret.ownerNote", "A server secret can be granted to the server’s agents; yours only to your own.") }
+        static var ownerNoServer: String { localized("native.genuiClusterSecret.ownerNoServer", "Only people who manage the server’s secrets can add one for the server.") }
+        static var ownerNoMine: String { localized("native.genuiClusterSecret.ownerNoMine", "Your role can’t add secrets of your own here.") }
+        static var ownerProblem: String { localized("native.genuiClusterSecret.ownerProblem", "You don’t have permission to add these secrets.") }
+        static var loadFailed: String { localized("native.genuiClusterSecret.loadFailed", "Couldn’t open this form. Close it and try again.") }
+        /// Moving a stored secret to `owner`: the action's words and what it means.
+        static func move(_ owner: GenUIClusterSecretPrefill.Owner) -> String {
+            owner == .team ? localized("native.genuiClusterSecret.moveTeam", "Move to server") : localized("native.genuiClusterSecret.moveMe", "Make personal")
+        }
+        static func moveAbout(_ owner: GenUIClusterSecretPrefill.Owner) -> String {
+            owner == .team
+                ? localized("native.genuiClusterSecret.moveTeamAbout", "The server’s agents can be granted it, and people who manage the server’s secrets can change it. Its values stay as they are.")
+                : localized("native.genuiClusterSecret.moveMeAbout", "It becomes yours: only your own agents can be granted it. Its values stay as they are.")
+        }
+        static var moveFailed: String { localized("native.genuiClusterSecret.moveFailed", "Couldn’t move this secret") }
+        static func moved(_ name: String) -> String { localized("native.genuiClusterSecret.moved", ["name": .text(name)], "Moved \(name)") }
+        static var movedTold: String { localized("native.genuiClusterSecret.movedTold", "Its values are unchanged. The agent that asked has been told.") }
+        static var missing: String { localized("native.genuiClusterSecret.missing", "This secret is gone, or you can’t see it.") }
+        static var alreadyOwned: String { localized("native.genuiClusterSecret.alreadyOwned", "It already belongs there.") }
         static var uses: String { localized("native.genuiClusterSecret.uses", "Used for") }
         static func use(_ use: String) -> String {
             switch use {

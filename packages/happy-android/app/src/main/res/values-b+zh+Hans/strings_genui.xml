@@ -93,4 +93,9 @@
     <string name="genui_action_set_up">%1$s 已设置</string>
     <string name="genui_action_saved">%1$s 已保存</string>
     <string name="genui_action_failed">%1$s：失败</string>
+    <string name="genui_cluster_owner_no_server">只有管理服务器密钥的人才能为服务器添加密钥。</string>
+    <string name="genui_cluster_owner_no_mine">你的角色无法在这里添加个人密钥。</string>
+    <string name="genui_cluster_moved">已移动 %1$s</string>
+    <string name="genui_cluster_moved_told">它的值没有改变。已通知提出请求的智能体。</string>
+    <string name="genui_cluster_move_already">它已经在那里了。</string>
 </resources>

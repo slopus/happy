@@ -158,7 +158,7 @@ final class GenUIActionsTests: XCTestCase {
             "native.genuiClusterSecret.prefixLabel", "native.genuiClusterSecret.reposLabel", "native.genuiClusterSecret.passphraseLabel",
         ]
         func values(_ text: String) -> [String] { text.matches(of: /\$\{\w+\}/).map { String($0.output) }.sorted() }
-        for (sources, count) in [(TranslationCatalog.genUISecretSources, 36), (TranslationCatalog.genUIClusterSecretSources, 66)] {
+        for (sources, count) in [(TranslationCatalog.genUISecretSources, 36), (TranslationCatalog.genUIClusterSecretSources, 79)] {
             let english = sources["en"] ?? [:]
             XCTAssertEqual(Set(sources.keys), Set(AppLanguage.supported.map(\.code)))
             XCTAssertEqual(english.count, count)

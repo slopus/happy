@@ -32,8 +32,8 @@ import com.slopus.happy.ui.theme.HappyTheme
  */
 fun HappyColors.segmentThumb(light: Color = surfaceHighest): Color = if (dark) Color(0xFF636366) else light
 
-/** One segment of [SegmentedTabs]: what it says and its test tag. */
-data class Segment(val label: String, val tag: String)
+/** One segment of [SegmentedTabs]: what it says and its test tag; a disabled one is dimmed and can't be picked. */
+data class Segment(val label: String, val tag: String, val enabled: Boolean = true)
 
 /**
  * A few views of one thing, as the app's segmented control draws them
@@ -65,7 +65,7 @@ fun SegmentedTabs(segments: List<Segment>, selected: Int, onPick: (Int) -> Unit,
                     .heightIn(min = BotKindSpec.segmentHeight - BotKindSpec.segmentPadding * 2)
                     .clip(RoundedCornerShape(BotKindSpec.segmentItemRadius))
                     .background(if (picked) colors.segmentThumb(light = Color.White) else Color.Transparent)
-                    .clickable(role = Role.Tab) {
+                    .clickable(enabled = segment.enabled, role = Role.Tab) {
                         if (!picked) {
                             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             onPick(index)
@@ -75,7 +75,12 @@ fun SegmentedTabs(segments: List<Segment>, selected: Int, onPick: (Int) -> Unit,
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(segment.label, style = BotKindSpec.segmentLabel, color = if (picked) colors.text else colors.textSecondary, maxLines = 1)
+                Text(
+                    segment.label,
+                    style = BotKindSpec.segmentLabel,
+                    color = (if (picked) colors.text else colors.textSecondary).let { if (segment.enabled) it else it.copy(alpha = 0.4f) },
+                    maxLines = 1,
+                )
             }
         }
     }
