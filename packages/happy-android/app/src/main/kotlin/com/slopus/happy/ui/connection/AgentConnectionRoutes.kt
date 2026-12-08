@@ -205,6 +205,8 @@ private class PairingHolder(private val graph: AppGraph) : ViewModel() {
 fun NavHostController.signInToServer(graph: AppGraph, invite: ServerInvite): Boolean {
     val known = graph.agentConnections.accounts.value.firstOrNull { it.instanceId == invite.instanceId }
     if (known != null) {
+        // Already the open one: nothing opens over the scanner's screen, which is back on top.
+        if (graph.openAgentId.value == known.id) com.slopus.happy.analytics.OnboardingSteps.pairClosed()
         graph.open(known.id)
         return true
     }

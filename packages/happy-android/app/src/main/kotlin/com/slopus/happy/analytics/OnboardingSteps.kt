@@ -40,9 +40,10 @@ fun OnboardingStepShown(step: OnboardingStep?, surface: () -> OnboardingSurface,
  * arrival. The scanner and the link prompt opened from Start or Add are no
  * pages: they tell `pair` as they open ([pairOpened]), and the page under
  * them is arrived at again when they close with nothing opened over it
- * ([pairClosed]: cancelled, or an error alert closed). Steps and arrivals
- * are kept only while analytics is on, and forgotten as it goes off; which
- * entry is on top is navigation's, and is followed either way.
+ * ([pairClosed]: cancelled, or an error alert closed). Arrivals are kept
+ * only while analytics is on, and forgotten as it goes off; which entry is
+ * on top and the step it shows are navigation's, followed either way, but
+ * a step shown while analytics was off is never told late.
  */
 internal object OnboardingSteps {
     class Shown(val step: OnboardingStep, val surface: () -> OnboardingSurface, val account: () -> AnalyticsAccount?)
@@ -60,10 +61,9 @@ internal object OnboardingSteps {
     private var pairing = false
     private var pairs = 0
 
-    /** Analytics went off: every step and arrival is forgotten. */
+    /** Analytics went off: every arrival is forgotten. */
     @Synchronized
     fun forget() {
-        shown = null
         told = null
         pairing = false
     }
@@ -73,6 +73,7 @@ internal object OnboardingSteps {
     fun top(entry: String) {
         if (entry == top) return
         top = entry
+        shown = null
         forget()
     }
 
@@ -80,15 +81,17 @@ internal object OnboardingSteps {
     @Synchronized
     fun page(entry: String, step: Shown?) {
         if (entry != top) return
-        if (Analytics.generation() == null) return forget()
+        // Followed while off too, as navigation's: a scan cancelled after analytics goes on returns to it.
         shown = step
+        if (Analytics.generation() == null) return forget()
         if (step == null) told = null else if (!pairing) arrive(entry, step)
     }
 
-    /** The scanner or the link prompt opened from Start or Add, over the top page. */
+    /** The scanner or the link prompt opened from Start or Add, over the top page; once until it closes, however often it is pressed. */
     @Synchronized
     fun pairOpened(surface: OnboardingSurface) {
         if (Analytics.generation() == null) return forget()
+        if (pairing) return
         pairing = true
         pairs++
         arrive("pair-$pairs", Shown(OnboardingStep.Pair, { surface }, { null }))
