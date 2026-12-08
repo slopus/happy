@@ -48,7 +48,7 @@ object PromptTags {
     const val CONFIRM = "prompt.confirm"
 }
 
-enum class PromptInputType { Default, SecureText, EmailAddress, Numeric, Decimal }
+enum class PromptInputType { Default, SecureText, EmailAddress, Numeric }
 
 /**
  * What `Modal.prompt(title, message, { placeholder, defaultValue,
@@ -130,7 +130,6 @@ fun PromptModal(prompt: Prompt, onDismiss: () -> Unit) {
                         keyboardType = when (prompt.inputType) {
                             PromptInputType.EmailAddress -> KeyboardType.Email
                             PromptInputType.Numeric -> KeyboardType.Number
-                            PromptInputType.Decimal -> KeyboardType.Decimal
                             PromptInputType.SecureText -> KeyboardType.Password
                             PromptInputType.Default -> KeyboardType.Text
                         },

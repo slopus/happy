@@ -4,12 +4,9 @@ import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.put
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Currency
@@ -21,13 +18,12 @@ data class Money(val minor: Long, val currency: String) {
     /** The currency's own digits after the point (2 for usd, 0 for jpy), 2 where Java doesn't know it. */
     val exponent: Int get() = exponentOf(currency)
 
-    /** As the reader reads money, "$25.00"; [whole] drops the cents, "$25". */
-    fun text(locale: Locale = Locale.getDefault(), whole: Boolean = false): String {
+    /** As the reader reads money, "$25.00". */
+    fun text(locale: Locale = Locale.getDefault()): String {
         val format = NumberFormat.getCurrencyInstance(locale)
         currencyOf(currency)?.let { format.currency = it }
-        val digits = if (whole) 0 else exponent
-        format.minimumFractionDigits = digits
-        format.maximumFractionDigits = digits
+        format.minimumFractionDigits = exponent
+        format.maximumFractionDigits = exponent
         return format.format(BigDecimal.valueOf(minor, exponent))
     }
 
@@ -35,36 +31,10 @@ data class Money(val minor: Long, val currency: String) {
     fun signed(locale: Locale = Locale.getDefault()): String =
         (if (minor < 0) "\u2212" else "+") + copy(minor = kotlin.math.abs(minor)).text(locale)
 
-    fun toJson(): JsonObject = buildJsonObject {
-        put("minor", minor)
-        put("currency", currency)
-    }
-
     companion object {
         private fun currencyOf(code: String): Currency? = runCatching { Currency.getInstance(code.uppercase(Locale.ROOT)) }.getOrNull()
 
         fun exponentOf(currency: String): Int = currencyOf(currency)?.defaultFractionDigits?.takeIf { it >= 0 } ?: 2
-
-        /** The currency's symbol in [locale], "$"; its code where it has none. */
-        fun symbol(currency: String, locale: Locale = Locale.getDefault()): String =
-            currencyOf(currency)?.getSymbol(locale) ?: currency.uppercase(Locale.ROOT)
-
-        /**
-         * An amount typed in major units ("25", "12.5", "1,000"), in minor
-         * units; null when it isn't one or has more decimals than the
-         * currency (desktop's `happyAgentMoneyParse`).
-         */
-        fun parse(text: String, currency: String): Long? {
-            val trimmed = text.trim().replace(",", "")
-            if (!Regex("^\\d+(\\.\\d+)?$").matches(trimmed)) return null
-            val exponent = exponentOf(currency)
-            val whole = trimmed.substringBefore('.')
-            val fraction = trimmed.substringAfter('.', "")
-            if (fraction.length > exponent) return null
-            return runCatching {
-                BigDecimal(whole).movePointRight(exponent).add(BigDecimal(fraction.padEnd(exponent, '0').ifEmpty { "0" })).longValueExact()
-            }.getOrNull()
-        }
 
         internal fun of(element: JsonElement?, currency: String): Money {
             val money = element as? JsonObject
@@ -223,41 +193,15 @@ data class LedgerEntry(
 @Immutable
 data class LedgerPage(val entries: List<LedgerEntry>, val nextCursor: String?)
 
-/** Which page Stripe hosts the reader is sent to. */
-enum class PaymentsRedirect { Setup, TopUp, Portal }
-
-/**
- * Why a payments request didn't go through: the server's own [code]
- * (`payments_unavailable` and the like) where it sent one; [NoAddress] is a
- * Stripe page with no `https` address.
- */
-class PaymentsRefusal(val code: String?, val status: Int?, message: String? = null) : Exception(message) {
-    companion object {
-        const val UNAVAILABLE = "payments_unavailable"
-        const val NO_ADDRESS = "no_address"
-        const val BAD_AMOUNT = "bad_amount"
-    }
-}
-
 /**
  * The payments routes of a Happy Cluster server (happy-cluster API.md,
- * "Payments"), every one behind `payments.manage`. Stripe hosts every page
- * that takes a card or money; these only ask for its addresses.
+ * "Payments"), every one behind `payments.manage`. The phone only reads:
+ * buying credit and managing the card are not offered on mobile.
  */
 interface PaymentsBackend {
     suspend fun account(): PaymentsAccount
     /** A page of the ledger older than [before] (the newest without); [currency] stands in for an amount that names none. */
     suspend fun ledger(before: String?, limit: Int, currency: String): LedgerPage
-    /** Stripe Checkout to save a card. */
-    suspend fun setup(): String
-    /** Stripe Checkout to buy [amount] of credit; the same [idempotencyKey] for every attempt at the same top-up. */
-    suspend fun topUp(amount: Money, idempotencyKey: String): String
-    /** Stripe's Customer Portal: the card on file, invoices and receipts. */
-    suspend fun portal(): String
-    /** Sets the monthly cap; null removes it. */
-    suspend fun cap(limit: Money?): PaymentsAccount
-    /** Asks the server to read Stripe again, as when the reader comes back from it. */
-    suspend fun sync(): PaymentsAccount
 }
 
 class ClusterPayments(private val client: AgentClient) : PaymentsBackend {
@@ -271,31 +215,6 @@ class ClusterPayments(private val client: AgentClient) : PaymentsBackend {
             body.string("nextCursor")?.takeIf(String::isNotEmpty),
         )
     }
-
-    override suspend fun setup(): String = url(client.decode<JsonObject>("POST", "/v0/payments/setup", JsonObject(emptyMap())))
-
-    override suspend fun topUp(amount: Money, idempotencyKey: String): String = url(
-        client.decode<JsonObject>(
-            "POST",
-            "/v0/payments/top-ups",
-            buildJsonObject {
-                put("amount", amount.toJson())
-                put("idempotencyKey", idempotencyKey)
-            },
-        ),
-    )
-
-    override suspend fun portal(): String = url(client.decode<JsonObject>("POST", "/v0/payments/portal", JsonObject(emptyMap())))
-
-    override suspend fun cap(limit: Money?): PaymentsAccount = PaymentsAccount.parse(
-        client.decode<JsonObject>("PUT", "/v0/payments/cap", buildJsonObject { put("limit", limit?.toJson() ?: JsonNull) }),
-    )
-
-    override suspend fun sync(): PaymentsAccount = PaymentsAccount.parse(client.decode<JsonObject>("POST", "/v0/payments/sync", JsonObject(emptyMap())))
-
-    /** Only an `https` address is opened: anything else is no Stripe page. */
-    private fun url(body: JsonObject): String =
-        body.string("url")?.takeIf { it.startsWith("https://") } ?: throw PaymentsRefusal(PaymentsRefusal.NO_ADDRESS, null)
 
     companion object {
         /**

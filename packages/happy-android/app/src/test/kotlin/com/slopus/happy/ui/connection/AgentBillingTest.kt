@@ -2,7 +2,7 @@ package com.slopus.happy.ui.connection
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -13,8 +13,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentEvent
-import com.slopus.happy.agent.BillingBusy
-import com.slopus.happy.agent.BillingProblem
 import com.slopus.happy.agent.BillingState
 import com.slopus.happy.agent.LedgerEntry
 import com.slopus.happy.agent.LedgerPage
@@ -39,7 +37,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -98,48 +95,25 @@ class AgentBillingTest {
     }
 
     @Test
-    fun moneyIsTypedAndReadInTheCurrencysOwnUnits() {
-        assertEquals(2500L, Money.parse("25", "usd"))
-        assertEquals(1250L, Money.parse("12.5", "usd"))
-        assertEquals(100_000L, Money.parse("1,000", "usd"))
-        assertNull(Money.parse("1.234", "usd"))
-        assertNull(Money.parse("-5", "usd"))
-        assertNull(Money.parse("abc", "usd"))
-        // Yen has no minor unit.
-        assertEquals(500L, Money.parse("500", "jpy"))
-        assertNull(Money.parse("5.5", "jpy"))
+    fun moneyIsReadInTheCurrencysOwnUnits() {
         assertEquals("$48.80", Money(4880, "usd").text(Locale.US))
-        assertEquals("$25", Money(2500, "usd").text(Locale.US, whole = true))
         assertEquals("\u2212$1.20", Money(-120, "usd").signed(Locale.US))
         assertEquals("+$25.00", Money(2500, "usd").signed(Locale.US))
-        assertEquals("200", plainAmount(Money(20000, "usd")))
-        assertEquals("12.5", plainAmount(Money(1250, "usd")))
+        // Yen has no minor unit.
+        assertEquals("500", Money(500, "jpy").text(Locale.JAPAN).filter(Char::isDigit))
     }
 
     /** A backend in memory: what it was asked, in order. */
     private class FakeBackend(var account: PaymentsAccount, var refuse: Exception? = null) : PaymentsBackend {
         val asked = mutableListOf<String>()
-        val keys = mutableListOf<String>()
-        var topUpRefusal: Exception? = null
+        var pages = mapOf<String?, LedgerPage>()
         override suspend fun account(): PaymentsAccount {
             asked += "account"
             refuse?.let { throw it }
             return account
         }
-        override suspend fun ledger(before: String?, limit: Int, currency: String) = LedgerPage(emptyList(), null).also { asked += "ledger" }
-        override suspend fun setup() = "https://checkout.stripe.com/setup".also { asked += "setup" }
-        override suspend fun topUp(amount: Money, idempotencyKey: String): String {
-            asked += "topUp ${amount.minor}"
-            keys += idempotencyKey
-            topUpRefusal?.let { topUpRefusal = null; throw it }
-            return "https://checkout.stripe.com/pay"
-        }
-        override suspend fun portal() = "https://billing.stripe.com/p".also { asked += "portal" }
-        override suspend fun cap(limit: Money?): PaymentsAccount {
-            asked += "cap ${limit?.minor}"
-            return account
-        }
-        override suspend fun sync(): PaymentsAccount = account.also { asked += "sync" }
+        override suspend fun ledger(before: String?, limit: Int, currency: String) =
+            (pages[before] ?: LedgerPage(emptyList(), null)).also { asked += "ledger $before" }
     }
 
     private fun <T> withSource(backend: FakeBackend, block: suspend (PaymentsSource, MutableSharedFlow<AgentEvent>) -> T): T = runBlocking {
@@ -154,7 +128,6 @@ class AgentBillingTest {
 
     private suspend fun PaymentsSource.ready() = withTimeout(5_000) { state.first { it is BillingState.Ready } as BillingState.Ready }
 
-    private suspend fun until(check: () -> Boolean) = withTimeout(5_000) { while (!check()) yield() }
 
     @Test
     fun aRefusalIsNothingToShowAndOtherFailuresSayTryAgain() {
@@ -178,75 +151,23 @@ class AgentBillingTest {
     }
 
     @Test
-    fun aTopUpKeepsItsKeyUntilStripeOpensAndNeedsNoCard() {
-        val backend = FakeBackend(account.copy(paymentMethod = null))
-        withSource(backend) { source, _ ->
-            source.ready()
-            val opened = mutableListOf<String>()
-            backend.topUpRefusal = IllegalStateException()
-            source.topUp(2500) { opened += it }
-            until { source.problem.value != null && source.busy.value == null }
-            source.dismissProblem()
-            // Retried, the same attempt: the same key.
-            source.topUp(2500) { opened += it }
-            until { opened.isNotEmpty() && source.busy.value == null }
-            assertEquals(listOf("https://checkout.stripe.com/pay"), opened)
-            assertEquals(2, backend.keys.size)
-            assertEquals(backend.keys[0], backend.keys[1])
-            // The next top-up is a new attempt.
-            source.topUp(2500) { opened += it }
-            until { opened.size == 2 && source.busy.value == null }
-            assertTrue(backend.keys[2] != backend.keys[1])
-        }
-    }
-
-    @Test
-    fun aTopUpOutsideTheServersBoundsIsNeverSent() {
+    fun showOlderAddsTheNextPage() {
         val backend = FakeBackend(account)
+        backend.pages = mapOf(
+            null to LedgerPage(listOf(entry("e1", LedgerEntry.Kind.Charge, -120, 4880)), "c1"),
+            "c1" to LedgerPage(listOf(entry("e1", LedgerEntry.Kind.Charge, -120, 4880), entry("e0", LedgerEntry.Kind.TopUp, 5000, 5000)), null),
+        )
         withSource(backend) { source, _ ->
-            source.ready()
-            source.topUp(499) {}
-            assertEquals(BillingProblem.BadAmount, source.problem.value)
-            source.topUp(100_001) {}
-            source.topUp(null) {}
-            assertTrue(backend.asked.none { it.startsWith("topUp") })
+            assertEquals("c1", source.ready().nextCursor)
+            source.more()
+            val done = withTimeout(5_000) { source.state.first { (it as? BillingState.Ready)?.nextCursor == null } as BillingState.Ready }
+            assertEquals(listOf("e1", "e0"), done.ledger.map { it.id })
+            assertFalse(done.loadingMore)
         }
     }
 
-    @Test
-    fun paymentsUnavailableIsSaidInItsOwnWords() {
-        assertEquals(BillingProblem.Unavailable, BillingProblem.of(AgentApiException(503, "payments_unavailable", "x")))
-        assertEquals(BillingProblem.Forbidden, BillingProblem.of(AgentApiException(403, "forbidden", null)))
-    }
-
-    @Test
-    fun theCapIsSavedAndEmptyRemovesIt() {
-        val backend = FakeBackend(account)
-        withSource(backend) { source, _ ->
-            source.ready()
-            assertTrue(source.saveCap("150"))
-            until { source.busy.value == null && "cap 15000" in backend.asked }
-            assertTrue(source.saveCap(" "))
-            until { source.busy.value == null && "cap null" in backend.asked }
-            assertFalse(source.saveCap("lots"))
-            assertEquals(BillingProblem.BadAmount, source.problem.value)
-        }
-    }
-
-    @Test
-    fun syncAsksTheServerToReadStripeThenReads() {
-        val backend = FakeBackend(account)
-        withSource(backend) { source, _ ->
-            source.ready()
-            val reads = backend.asked.count { it == "account" }
-            source.sync()
-            until { backend.asked.count { it == "account" } > reads }
-            assertTrue(backend.asked.indexOf("sync") in 0 until backend.asked.lastIndexOf("account"))
-        }
-    }
-
-    private fun show(state: BillingState, busy: BillingBusy? = null, actions: BillingActions = BillingActions()) = rule.setHappyContent {
-        AgentBillingScreen(state, busy, actions, names = mapOf("u1" to TeamUser("u1", "Olga Petrova")), locale = Locale.US)
+    private fun show(state: BillingState, actions: BillingActions = BillingActions()) = rule.setHappyContent {
+        AgentBillingScreen(state, actions, names = mapOf("u1" to TeamUser("u1", "Olga Petrova")), locale = Locale.US)
     }
 
     private val ledger = listOf(
@@ -255,26 +176,23 @@ class AgentBillingTest {
     )
 
     @Test
-    fun theCardsSayWhereThingsStand() {
-        var topUp = 0L
-        var portal = 0
-        show(BillingState.Ready(account, ledger, nextCursor = "c"), actions = BillingActions(onTopUp = { topUp = it }, onPortal = { portal++ }))
-        rule.onNode(hasTestTag(AgentBillingTags.TEST_MODE), useUnmergedTree = true).assertExists()
+    fun theCardsSayWhereThingsStandAndOfferNothingToBuy() {
+        var more = 0
+        show(BillingState.Ready(account, ledger, nextCursor = "c"), actions = BillingActions(onMore = { more++ }))
         rule.onNode(hasTestTag(AgentBillingTags.BALANCE) and hasAnyDescendant(hasText("$48.80")), useUnmergedTree = true).assertExists()
         rule.onNode(hasTestTag(AgentBillingTags.BALANCE) and hasAnyDescendant(hasText("$45.30 available · $3.50 held for work under way")), useUnmergedTree = true).assertExists()
         rule.onNode(hasTestTag(AgentBillingTags.PENDING) and hasAnyDescendant(hasText("$25.00 on its way from Stripe")), useUnmergedTree = true).assertExists()
-        rule.onNode(hasTestTag(AgentBillingTags.METHOD) and hasAnyDescendant(hasText("Visa ending 4242")), useUnmergedTree = true).assertExists()
-        rule.onNode(hasTestTag(AgentBillingTags.METHOD) and hasAnyDescendant(hasText("Expires 04/30")), useUnmergedTree = true).assertExists()
-        rule.onNode(hasTestTag(AgentBillingTags.SETUP) and hasAnyDescendant(hasText("Replace card")), useUnmergedTree = true).assertExists()
         rule.onNode(hasTestTag(AgentBillingTags.CAP) and hasAnyDescendant(hasText("$12.00 of $200.00 spent this month")), useUnmergedTree = true).assertExists()
         rule.onNode(hasTestTag(AgentBillingTags.entry("e1")) and hasAnyDescendant(hasText("Agent work on deploy")) and hasAnyDescendant(hasText("\u2212$1.20")), useUnmergedTree = true).assertExists()
         rule.onNode(hasTestTag(AgentBillingTags.entry("e2")) and hasAnyDescendant(hasText("Top-up")) and hasAnyDescendant(hasText("Balance $50.00")), useUnmergedTree = true).assertExists()
         rule.onNode(hasTestTag(AgentBillingTags.entry("e2")) and hasAnyDescendant(hasText("Olga Petrova", substring = true)), useUnmergedTree = true).assertExists()
-        rule.node(AgentBillingTags.MORE).assertExists()
-        rule.node(AgentBillingTags.preset(2500)).performScrollTo().performClick()
-        assertEquals(2500L, topUp)
-        rule.node(AgentBillingTags.PORTAL).performScrollTo().performClick()
-        assertEquals(1, portal)
+        // Read only: the cap row opens nothing, and no row buys or manages anything.
+        rule.onNode(hasTestTag(AgentBillingTags.CAP), useUnmergedTree = true).assertHasNoClickAction()
+        for (words in listOf("Add credit", "Add card", "Replace card", "Billing history", "Stripe test card")) {
+            rule.onNode(hasText(words, substring = true), useUnmergedTree = true).assertDoesNotExist()
+        }
+        rule.node(AgentBillingTags.MORE).performScrollTo().performClick()
+        assertEquals(1, more)
     }
 
     /** The cap's meter: 6 high, 16 in from the card's sides, filled to what is spent and held ($15.50 of $200). */
@@ -291,34 +209,6 @@ class AgentBillingTest {
         assertDp("bar start", 16.dp, fill.left - card.left)
         val track = (card.right - card.left) - 32.dp
         assertDp("fill", track * (1550f / 20000f), fill.right - fill.left)
-    }
-
-    @Test
-    fun withoutACardCreditIsStillBoughtAndThePortalWaitsForSomething() {
-        show(BillingState.Ready(account.copy(paymentMethod = null, pendingTopUps = emptyList()), emptyList(), null))
-        rule.onNode(hasTestTag(AgentBillingTags.METHOD) and hasAnyDescendant(hasText("Nothing on file yet")), useUnmergedTree = true).assertExists()
-        rule.onNode(hasTestTag(AgentBillingTags.SETUP) and hasAnyDescendant(hasText("Add card")), useUnmergedTree = true).assertExists()
-        rule.node(AgentBillingTags.preset(1000)).assertExists()
-        rule.node(AgentBillingTags.PORTAL).assertDoesNotExist()
-        rule.node(AgentBillingTags.NOTHING_YET).assertExists()
-    }
-
-    @Test
-    fun paymentsOffShowTheBalanceReadOnly() {
-        show(BillingState.Ready(account.copy(enabled = false, mode = null), ledger, null))
-        rule.node(AgentBillingTags.UNAVAILABLE).assertExists()
-        rule.node(AgentBillingTags.BALANCE).assertExists()
-        rule.node(AgentBillingTags.preset(2500)).assertDoesNotExist()
-        rule.node(AgentBillingTags.SETUP).assertDoesNotExist()
-        rule.node(AgentBillingTags.PORTAL).assertDoesNotExist()
-        rule.node(AgentBillingTags.TEST_MODE).assertDoesNotExist()
-        rule.node(AgentBillingTags.entry("e1")).assertExists()
-    }
-
-    @Test
-    fun whileStripeIsAskedForNothingElseCanBe() {
-        show(BillingState.Ready(account, ledger, null), busy = BillingBusy.Setup)
-        rule.onNode(hasTestTag(AgentBillingTags.preset(2500)), useUnmergedTree = false).assertIsNotEnabled()
     }
 
     /** The row is in Server, last, and only where `GET /v0/payments` answered. */
