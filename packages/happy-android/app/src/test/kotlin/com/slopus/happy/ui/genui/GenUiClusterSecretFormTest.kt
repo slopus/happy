@@ -154,7 +154,7 @@ class GenUiClusterSecretFormTest {
         tap()
         // The switch still shows the server's, greyed out, and says why.
         rule.node(GenUiClusterTags.OWNER + "team").assertIsNotEnabled()
-        rule.onNodeWithText("Only people who manage the server’s secrets can add one for the server.").assertExists()
+        rule.onNodeWithText("Only people who manage the team’s secrets can add one for the team.").assertExists()
         rule.node(GenUiSecretTags.VALUE).performTextInput("sk_live_0123456789abcdef")
         rule.node(GenUiSecretTags.SAVE).performClick()
         rule.waitUntil(5_000) { saves().isNotEmpty() }

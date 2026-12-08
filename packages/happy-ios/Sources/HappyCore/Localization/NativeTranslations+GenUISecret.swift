@@ -387,7 +387,7 @@ extension TranslationCatalog {
     static let genUIClusterSecretSources: [String: [String: String]] = [
         "en": [
             "native.genuiClusterSecret.missing": "This secret is gone, or you can’t see it.",
-            "native.genuiClusterSecret.ownerNoServer": "Only people who manage the server’s secrets can add one for the server.",
+            "native.genuiClusterSecret.ownerNoServer": "Only people who manage the team’s secrets can add one for the team.",
             "native.genuiClusterSecret.ownerNoMine": "Your role can’t add secrets of your own here.",
             "native.genuiClusterSecret.ownerProblem": "You don’t have permission to add these secrets.",
             "native.genuiClusterSecret.loadFailed": "Couldn’t open this form. Close it and try again.",
@@ -468,7 +468,7 @@ extension TranslationCatalog {
         ],
         "ru": [
             "native.genuiClusterSecret.missing": "Этого секрета больше нет, или у вас нет к нему доступа.",
-            "native.genuiClusterSecret.ownerNoServer": "Добавить секрет сервера могут только те, кто управляет секретами сервера.",
+            "native.genuiClusterSecret.ownerNoServer": "Добавить секрет команды могут только те, кто управляет секретами команды.",
             "native.genuiClusterSecret.ownerNoMine": "Ваша роль не позволяет добавлять здесь личные секреты.",
             "native.genuiClusterSecret.ownerProblem": "У вас нет права добавлять такие секреты.",
             "native.genuiClusterSecret.loadFailed": "Не удалось открыть форму. Закройте её и попробуйте снова.",
@@ -549,7 +549,7 @@ extension TranslationCatalog {
         ],
         "pl": [
             "native.genuiClusterSecret.missing": "Ten sekret już nie istnieje albo nie możesz go zobaczyć.",
-            "native.genuiClusterSecret.ownerNoServer": "Tylko osoby zarządzające sekretami serwera mogą dodać sekret serwera.",
+            "native.genuiClusterSecret.ownerNoServer": "Tylko osoby zarządzające sekretami zespołu mogą dodać sekret zespołu.",
             "native.genuiClusterSecret.ownerNoMine": "Twoja rola nie pozwala tu dodawać własnych sekretów.",
             "native.genuiClusterSecret.ownerProblem": "Nie masz uprawnień do dodawania takich sekretów.",
             "native.genuiClusterSecret.loadFailed": "Nie udało się otworzyć formularza. Zamknij go i spróbuj ponownie.",
@@ -630,7 +630,7 @@ extension TranslationCatalog {
         ],
         "es": [
             "native.genuiClusterSecret.missing": "Este secreto ya no existe o no puedes verlo.",
-            "native.genuiClusterSecret.ownerNoServer": "Solo quienes gestionan los secretos del servidor pueden añadir uno para el servidor.",
+            "native.genuiClusterSecret.ownerNoServer": "Solo quienes gestionan los secretos del equipo pueden añadir uno para el equipo.",
             "native.genuiClusterSecret.ownerNoMine": "Tu rol no puede añadir secretos propios aquí.",
             "native.genuiClusterSecret.ownerProblem": "No tienes permiso para añadir estos secretos.",
             "native.genuiClusterSecret.loadFailed": "No se pudo abrir este formulario. Ciérralo y vuelve a intentarlo.",
@@ -711,7 +711,7 @@ extension TranslationCatalog {
         ],
         "it": [
             "native.genuiClusterSecret.missing": "Questo segreto non esiste più o non puoi vederlo.",
-            "native.genuiClusterSecret.ownerNoServer": "Solo chi gestisce i segreti del server può aggiungerne uno per il server.",
+            "native.genuiClusterSecret.ownerNoServer": "Solo chi gestisce i segreti del team può aggiungerne uno per il team.",
             "native.genuiClusterSecret.ownerNoMine": "Il tuo ruolo non può aggiungere qui segreti personali.",
             "native.genuiClusterSecret.ownerProblem": "Non hai il permesso di aggiungere questi segreti.",
             "native.genuiClusterSecret.loadFailed": "Impossibile aprire questo modulo. Chiudilo e riprova.",
@@ -792,7 +792,7 @@ extension TranslationCatalog {
         ],
         "pt": [
             "native.genuiClusterSecret.missing": "Este segredo não existe mais ou você não pode vê-lo.",
-            "native.genuiClusterSecret.ownerNoServer": "Só quem gerencia os segredos do servidor pode adicionar um para o servidor.",
+            "native.genuiClusterSecret.ownerNoServer": "Só quem gerencia os segredos da equipe pode adicionar um para a equipe.",
             "native.genuiClusterSecret.ownerNoMine": "Sua função não permite adicionar segredos próprios aqui.",
             "native.genuiClusterSecret.ownerProblem": "Você não tem permissão para adicionar estes segredos.",
             "native.genuiClusterSecret.loadFailed": "Não foi possível abrir este formulário. Feche e tente de novo.",
@@ -873,7 +873,7 @@ extension TranslationCatalog {
         ],
         "ca": [
             "native.genuiClusterSecret.missing": "Aquest secret ja no existeix o no el pots veure.",
-            "native.genuiClusterSecret.ownerNoServer": "Només qui gestiona els secrets del servidor en pot afegir un per al servidor.",
+            "native.genuiClusterSecret.ownerNoServer": "Només qui gestiona els secrets de l’equip en pot afegir un per a l’equip.",
             "native.genuiClusterSecret.ownerNoMine": "El teu rol no pot afegir secrets propis aquí.",
             "native.genuiClusterSecret.ownerProblem": "No tens permís per afegir aquests secrets.",
             "native.genuiClusterSecret.loadFailed": "No s’ha pogut obrir aquest formulari. Tanca’l i torna-ho a provar.",
@@ -954,7 +954,7 @@ extension TranslationCatalog {
         ],
         "zh-Hans": [
             "native.genuiClusterSecret.missing": "此密钥已不存在，或你无权查看。",
-            "native.genuiClusterSecret.ownerNoServer": "只有管理服务器密钥的人才能为服务器添加密钥。",
+            "native.genuiClusterSecret.ownerNoServer": "只有管理团队密钥的人才能为团队添加密钥。",
             "native.genuiClusterSecret.ownerNoMine": "你的角色无法在这里添加个人密钥。",
             "native.genuiClusterSecret.ownerProblem": "你没有添加这些密钥的权限。",
             "native.genuiClusterSecret.loadFailed": "无法打开此表单。请关闭后重试。",
@@ -1035,7 +1035,7 @@ extension TranslationCatalog {
         ],
         "zh-Hant": [
             "native.genuiClusterSecret.missing": "此密鑰已不存在，或你無權查看。",
-            "native.genuiClusterSecret.ownerNoServer": "只有管理伺服器密鑰的人才能為伺服器新增密鑰。",
+            "native.genuiClusterSecret.ownerNoServer": "只有管理團隊密鑰的人才能為團隊新增密鑰。",
             "native.genuiClusterSecret.ownerNoMine": "你的角色無法在這裡新增個人密鑰。",
             "native.genuiClusterSecret.ownerProblem": "你沒有新增這些密鑰的權限。",
             "native.genuiClusterSecret.loadFailed": "無法開啟此表單。請關閉後再試一次。",
@@ -1116,7 +1116,7 @@ extension TranslationCatalog {
         ],
         "ja": [
             "native.genuiClusterSecret.missing": "このシークレットは削除されたか、表示する権限がありません。",
-            "native.genuiClusterSecret.ownerNoServer": "サーバーのシークレットを追加できるのは、サーバーのシークレットを管理する人だけです。",
+            "native.genuiClusterSecret.ownerNoServer": "チームのシークレットを追加できるのは、チームのシークレットを管理する人だけです。",
             "native.genuiClusterSecret.ownerNoMine": "あなたのロールでは、ここに自分のシークレットを追加できません。",
             "native.genuiClusterSecret.ownerProblem": "このシークレットを追加する権限がありません。",
             "native.genuiClusterSecret.loadFailed": "このフォームを開けませんでした。閉じてもう一度お試しください。",
