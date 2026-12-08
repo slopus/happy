@@ -154,8 +154,8 @@ fun NavGraphBuilder.cloudRoutes(graph: AppGraph, nav: NavHostController) {
     page<CloudRoute> { Cloud(graph, account, nav) }
     page<CloudCreateRoute> { entry ->
         val first = entry.toRoute<CloudCreateRoute>().first
-        // The first server's Create is the waitlist page ([CloudReserve]).
-        CloudStepShown(graph, account, if (first) OnboardingStep.Waitlist else OnboardingStep.CreateServer)
+        // The first server's Create is the waitlist page, which tells its own ([CloudReserve]).
+        if (!first) CloudStepShown(graph, account, OnboardingStep.CreateServer)
         CloudCreate(graph, account, nav, first)
     }
     page<CloudInviteRoute> { entry -> CloudInviteEntry(graph, account, nav, entry) }
@@ -566,6 +566,12 @@ private fun CloudReserve(graph: AppGraph, account: CloudAccount, nav: NavHostCon
     val scope = rememberCoroutineScope()
     val signIn = viewModel { CloudReserveSignIn(graph) }
     val flow = signIn.flow
+    // The account's until the server keeps it on its waitlist; then that server's connection.
+    OnboardingStepShown(
+        OnboardingStep.Waitlist,
+        surface = { graph.signInSurface() },
+        account = { signIn.flow?.keptWaitlistId?.let(graph::analyticsAccount) ?: AnalyticsAccount.HappyCloud(null, null, null) },
+    )
     val state = key(flow) { flow?.state?.collectAsStateWithLifecycle()?.value }
     // On the waitlist: joined, and kept so through the let-in that follows, until the server opens.
     if ((state as? ServerSignInState.Restricted)?.access == com.slopus.happy.connection.ServerAccess.Waitlisted) signIn.joined = true

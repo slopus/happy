@@ -262,6 +262,24 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
     // Reserved here, or any Happy Cloud server that keeps its member waiting: its waitlist page, joined.
     val waitlisted = (state as? ServerSignInState.Restricted)?.access == com.slopus.happy.connection.ServerAccess.Waitlisted
     state.server?.takeIf { it in CloudWaitlistReservations || (waitlisted && HappyCloud.isServer(it)) }?.let { holder.reserved = it }
+    // A server reserved on the waitlist page, signed in to here (tried again, or opened from Your servers): that
+    // page, spinning, then joined while the server keeps its creator waiting, asked again as Happy Cloud's
+    // waitlist is, Pair my computer over it meanwhile; in, its onboarding. Banned is its own.
+    val reserved = holder.reserved
+    val banned = (state as? ServerSignInState.Restricted)?.access == com.slopus.happy.connection.ServerAccess.Banned
+    // A team server's sign-in; a Happy Cloud server's is no step of its own, but its waitlist is.
+    OnboardingStepShown(
+        when {
+            cloud != null && state is ServerSignInState.NeedsName -> null
+            reserved != null && !banned && state !is ServerSignInState.Failed -> OnboardingStep.Waitlist
+            state is ServerSignInState.Restricted -> OnboardingStep.Waitlist.takeIf { waitlisted }
+            cloud != null -> null
+            else -> OnboardingStep.ServerSignIn
+        },
+        surface = { flow?.began ?: graph.signInSurface() },
+        // Once kept on its waitlist, the server's own connection; before, its kind with no ids.
+        account = { flow?.keptWaitlistId?.let(graph::analyticsAccount) ?: AnalyticsAccounts.server(reserved ?: state.server) },
+    )
     if (cloud != null && state is ServerSignInState.NeedsName) {
         val unreadable = androidx.compose.ui.res.stringResource(R.string.settings_could_not_change_photo)
         val choosePhoto = rememberProfilePhotoPicker(
@@ -281,23 +299,6 @@ private fun ServerSignIn(graph: AppGraph, nav: NavHostController) {
         )
         return
     }
-    // A server reserved on the waitlist page, signed in to here (tried again, or opened from Your servers): that
-    // page, spinning, then joined while the server keeps its creator waiting, asked again as Happy Cloud's
-    // waitlist is, Pair my computer over it meanwhile; in, its onboarding. Banned is its own.
-    val reserved = holder.reserved
-    val banned = (state as? ServerSignInState.Restricted)?.access == com.slopus.happy.connection.ServerAccess.Banned
-    // A team server's sign-in; a Happy Cloud server's is no step of its own, but its waitlist is.
-    OnboardingStepShown(
-        when {
-            cloud != null && state is ServerSignInState.NeedsName -> null
-            reserved != null && !banned && state !is ServerSignInState.Failed -> OnboardingStep.Waitlist
-            state is ServerSignInState.Restricted -> OnboardingStep.Waitlist.takeIf { waitlisted }
-            cloud != null -> null
-            else -> OnboardingStep.ServerSignIn
-        },
-        surface = { flow?.began ?: graph.signInSurface() },
-        account = { AnalyticsAccounts.server(reserved ?: state.server) },
-    )
     if (reserved != null && !banned && state !is ServerSignInState.Failed) {
         val joined = state is ServerSignInState.Restricted
         if (joined) PollWhileShown { flow?.recheck() }

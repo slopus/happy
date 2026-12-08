@@ -14,7 +14,6 @@ import androidx.navigation.toRoute
 import com.slopus.happy.AppGraph
 import com.slopus.happy.ui.HomeRoute
 import com.slopus.happy.ui.SettingsRoute
-import com.slopus.happy.ui.backStackEntries
 import com.slopus.happy.ui.artifacts.AgentArtifactsRoute
 import com.slopus.happy.ui.artifacts.ArtifactRoute
 import com.slopus.happy.ui.chat.SessionRoute
@@ -45,8 +44,7 @@ fun ScreenViewsEffect(graph: AppGraph, nav: NavController) {
         val listener = NavController.OnDestinationChangedListener { controller, _, _ ->
             controller.currentBackStackEntry?.let { entry ->
                 ScreenViews.arrived(graph, entry)
-                // The stack as a listener reads it is one step behind: the top itself is kept too.
-                OnboardingSteps.top(entry.id, controller.backStackEntries.value.mapTo(hashSetOf(entry.id)) { it.id })
+                OnboardingSteps.top(entry.id)
             }
         }
         nav.addOnDestinationChangedListener(listener)

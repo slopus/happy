@@ -341,7 +341,16 @@ private fun rememberConnectFlow(
             flow.isLoading = false
         }
     }
-    flow.alert?.let { HappyAlert(it, onDismiss = { flow.alert = null }) }
+    flow.alert?.let {
+        HappyAlert(
+            it,
+            onDismiss = {
+                flow.alert = null
+                // A code that opened nothing: back on the screen the scanner or prompt opened over.
+                OnboardingSteps.pairClosed()
+            },
+        )
+    }
     return flow
 }
 

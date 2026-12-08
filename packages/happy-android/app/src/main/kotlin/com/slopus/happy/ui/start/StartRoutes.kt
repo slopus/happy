@@ -5,6 +5,7 @@ import com.slopus.happy.analytics.AnalyticsEvent
 import com.slopus.happy.analytics.OnboardingStep
 import com.slopus.happy.analytics.OnboardingStepShown
 import com.slopus.happy.analytics.OnboardingSteps
+import com.slopus.happy.analytics.OnboardingSurface
 import com.slopus.happy.analytics.OnboardingWay
 import com.slopus.happy.analytics.StartSurface
 import com.slopus.happy.ui.connection.LocalCloudConnect
@@ -44,10 +45,11 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
     val agents by graph.agentConnections.accounts.collectAsStateWithLifecycle()
     val waiting = agents.firstOrNull { it.waitlisted }
     OnboardingStepShown(OnboardingStep.Welcome, surface = { graph.signInSurface() })
-    val surface = if (onClose != null) StartSurface.AddAccount else StartSurface.FirstLaunch
     // Scan QR code and Enter link manually: what is read decides the rest. Restore and Happy CLI server are no way of the catalog's.
+    // Read as the person chooses: a phone whose only account can't be used is adding one, even with no ✕.
+    val surface = { if (graph.signInSurface() == OnboardingSurface.FirstLaunch) StartSurface.FirstLaunch else StartSurface.AddAccount }
     val scanCode = { open: () -> Unit ->
-        Analytics.record(AnalyticsEvent.OnboardingWayChosen(OnboardingWay.ScanCode, surface))
+        Analytics.record(AnalyticsEvent.OnboardingWayChosen(OnboardingWay.ScanCode, surface()))
         OnboardingSteps.pairOpened(graph.signInSurface())
         open()
     }
@@ -56,7 +58,7 @@ fun Start(graph: AppGraph, nav: NavHostController, add: ConnectFlow, onClose: ((
         onStart = { way ->
             // Self Hosted's Start is Pair my computer.
             Analytics.record(
-                AnalyticsEvent.OnboardingWayChosen(if (way == StartWay.Cloud) OnboardingWay.HappyCloud else OnboardingWay.MyComputer, surface),
+                AnalyticsEvent.OnboardingWayChosen(if (way == StartWay.Cloud) OnboardingWay.HappyCloud else OnboardingWay.MyComputer, surface()),
             )
             when {
                 way == StartWay.Cloud && cloud != null -> cloud()

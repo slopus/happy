@@ -546,12 +546,13 @@ can stay or go:
 - Onboarding and accounts: `onboarding_way_chosen` from Start's Start
   (Happy Cloud, or Self Hosted's Pair my computer, `my_computer`; Start
   as Add is `add_account`), and its Scan QR code or ⋮'s Enter link
-  manually (`scan_code`). `onboarding_step_viewed` (`OnboardingSteps`):
-  each page says which step it shows (`OnboardingStepShown`, keyed by its
-  back stack entry), and `ScreenViewsEffect`'s listener which page is on
-  top, so a step is told once as it comes to the top: a re-render, a
-  rotation or a return from the background tells nothing; another page
-  over it and back, or the page changing step and back, is a new arrival.
+  manually (`scan_code`), its surface read as the person chooses.
+  `onboarding_step_viewed` (`OnboardingSteps`): `ScreenViewsEffect`'s
+  listener says which page is on top, and that page, while resumed, which
+  step it shows now (`OnboardingStepShown`, keyed by its back stack entry),
+  so a step is told once as it comes to the top: a re-render, a rotation
+  or a return from the background tells nothing; another page over it and
+  back, or the page changing step (or to none) and back, is a new arrival.
   `welcome` is Start (the first screen and Add), `install_desktop` Pair my
   computer, `sign_in` Happy Cloud's welcome (`CloudRoute` signed out),
   `email` and `email_code` its email steps, `servers` Your servers once
@@ -561,13 +562,14 @@ can stay or go:
   `server_sign_in` a team server's sign-in screen (a Happy Cloud server's
   connecting, profile and ban are no step). `pair` is the scanner or the
   link prompt opened from Start, Add or Pair my computer, told as it
-  opens; the page under it is arrived at again only if it closes with
-  nothing read. `surface` is `signInSurface` as each arrival is told:
+  opens; the page under it is arrived at again when it closes with
+  nothing opened over the page (cancelled, or an error alert closed). `surface` is `signInSurface` as each arrival is told:
   `sign_in_again` for Happy Cloud's sign-in steps after its session ended
   and for a team server signed in to again
   (`ServerSignInFlow.began`). Happy Cloud's steps go as the account
-  (`happy_cloud` with no ids), a team server's as `team_server`, a kept
-  server's waitlist as that server. Steps are kept only while analytics
+  (`happy_cloud` with no ids), a team server's as `team_server`, a
+  waitlist as that server's connection once it is kept, before that as
+  Happy Cloud with no ids. Steps are kept only while analytics
   is on, and forgotten as it goes off. `sign_in_completed`: the Happy Cloud
   account's session (`CloudAccount`; `is_new_account` from the app's own
   first `GET /v1/servers` after it, Your servers' list, left out when none
@@ -750,23 +752,26 @@ app code calls `Analytics` and its typed events, and maps its own types in
      and `createAccountForTerminal`'s `surface` (with its two callers'
      argument, one in `ui/connect/ConnectRoutes.kt`). `ui/HappyApp.kt`
      also: `ScreenViewsEffect(graph, nav)`. `ui/connect/ConnectFlows.kt`
-     also: the two `OnboardingSteps.pairClosed()` calls (Cancelled back
-     to `Unit`, with its comment, and the `?: …` after the link prompt's
-     `connectWithUrl`).
+     also: the three `OnboardingSteps.pairClosed()` calls (Cancelled back
+     to `Unit`, with its comment; the `?: …` after the link prompt's
+     `connectWithUrl`; and the one in the alert's `onDismiss`, with its
+     comment).
    - `ui/home/AccountMenu.kt`: the `ScreenViewedOnce(…AccountSwitcher)`
      line.
    - `ui/start/StartRoutes.kt`: `Analytics.record(…OnboardingWayChosen…)`
      with its comment in `onStart`, `surface`, `scanCode` and `pair` with
-     their comments (`onScan` back to `add::scan`, `onEnterLink` back to
+     their comments, and `surface()` back to `if (onClose != null)
+     StartSurface.AddAccount else StartSurface.FirstLaunch` (`onScan` back to `add::scan`, `onEnterLink` back to
      `{ add.enteringLink = true }`), and both `OnboardingStepShown(…)`
      lines.
    - `ui/connection/AgentConnectionRoutes.kt`: the two
-     `OnboardingStepShown(…)` calls, one with its comment.
+     `OnboardingStepShown(…)` calls, with their comments.
    - `ui/connection/CloudConnect.kt`: `openCloudServer`'s `created`, with
      `created = true` and the `joinedVia = …` arguments; unwrap
      `AnalyticsReasons.creatingCloudServer { … }`; `CloudStepShown` and
      its four calls (with the comments on `Cloud`'s and on Create's
-     route).
+     route), and `OnboardingStepShown(…)` in `CloudReserve` with its
+     comment.
    - `ui/connection/CloudInvites.kt`: `ScreenViewedOnce(…TeamInvites)` and
      the two `AnalyticsReasons.inviteCreated(…)` lines (the link's
      `TeamInvites.invite(…)` back to one expression).
