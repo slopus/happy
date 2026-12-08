@@ -101,6 +101,26 @@ private actor MembersServer: AgentTransport {
         return ["team": team, "members": rows]
     }
 
+    /// The monthly cap Billing shows, in cents; nil is none.
+    var capMinor: Int? = 20_000
+    private var payments: String {
+        let cap = capMinor.map { #"{"limit":{"minor":\#($0),"currency":"usd"},"period":"month","remaining":{"minor":\#(max(0, $0 - 1550)),"currency":"usd"},"resetsAt":1767225600000}"# } ?? "null"
+        return #"""
+        {"enabled":true,"mode":"test","currency":"usd","paymentMethod":null,
+         "balance":{"minor":4880,"currency":"usd"},"held":{"minor":350,"currency":"usd"},"available":{"minor":4530,"currency":"usd"},
+         "spentThisPeriod":{"minor":1200,"currency":"usd"},"period":{"startsAt":1764547200000,"endsAt":1767225600000},"cap":\#(cap),
+         "standing":{"hasPaymentMethod":false,"paidUp":true,"hasCredit":true},
+         "pendingTopUps":[{"id":"p1","amount":{"minor":2500,"currency":"usd"},"createdAt":1765000000000}],"updatedAt":1765000000000}
+        """#
+    }
+    static let ledger = #"""
+    {"entries":[
+      {"id":"e1","kind":"top_up","amount":{"minor":5000,"currency":"usd"},"balanceAfter":{"minor":6080,"currency":"usd"},"memo":"","actor":{"kind":"user","id":"ada"},"createdAt":1765000000000},
+      {"id":"e2","kind":"charge","amount":{"minor":-120,"currency":"usd"},"balanceAfter":{"minor":1080,"currency":"usd"},"memo":"Claude Opus · Ship the iOS profile","actor":{"kind":"agent","id":"a1"},"createdAt":1764990000000},
+      {"id":"e3","kind":"refund","amount":{"minor":200,"currency":"usd"},"balanceAfter":{"minor":1200,"currency":"usd"},"memo":"","actor":{"kind":"stripe","id":null},"createdAt":1764980000000}],
+     "nextCursor":null}
+    """#
+
     func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
         func ok(_ value: Any, status: Int = 200) -> HTTP1Response {
             HTTP1Response(status: status, body: (try? JSONSerialization.data(withJSONObject: value)) ?? Data())
@@ -124,6 +144,17 @@ private actor MembersServer: AgentTransport {
         switch any {
         case _ where route("GET v0/bootstrap/desktop") != nil: return text(Self.bootstrap)
         case _ where route("GET v0/health") != nil: return text(#"{"ok":true,"capabilities":{"search":true}}"#)
+        // Billing: an owner manages it; a member is refused, and sees no row.
+        case _ where parts.first == "v0" && parts.dropFirst().first == "payments":
+            guard manager else { return refuse(403, "forbidden", "This needs the payments.manage permission.") }
+            if route("PUT v0/payments/cap") != nil {
+                capMinor = (input["limit"] as? [String: Any])?["minor"] as? Int
+            }
+            if route("GET v0/payments/ledger") != nil { return text(Self.ledger) }
+            if route("POST v0/payments/top-ups") != nil || route("POST v0/payments/setup") != nil || route("POST v0/payments/portal") != nil {
+                return ok(["url": "https://checkout.stripe.com/c/pay/harness"], status: route("POST v0/payments/top-ups") != nil ? 201 : 200)
+            }
+            return text(payments)
         case _ where route("GET v0/permissions") != nil:
             return manager
                 ? text(#"{"owner":true,"teams":["owners","members"],"granted":["content.write","teams.manage","members.manage","config.manage","compute.use"],"role":"owner"}"#)
@@ -254,7 +285,7 @@ private actor MembersServer: AgentTransport {
 /// Members, Teams and the invites sheet on a Happy Cloud server
 /// (`-screen members`), for screenshots: `-open members` (the default),
 /// `member` (Grace's page), `teams`, `team` (Design), `invites`, `grant`
-/// (Joins As), `addPeople` or `settings`; `-member` reads as someone who
+/// (Joins As), `addPeople`, `settings`, `billing` or `settings-billing`; `-member` reads as someone who
 /// may manage nothing, `-dark` in dark mode; `-snapshot <name>` also draws
 /// the window into the app's Documents/members/<name>.png, for a device.
 @MainActor
@@ -296,6 +327,17 @@ final class MembersHarness {
             case "settings":
                 // Scrolled to the Server group, as home's search finds it.
                 SettingsViewController.open(context: context, computer: connection.id, reveal: SettingsIndex.members.id, from: navigation.viewControllers[0])
+            case "billing":
+                let billing = BillingViewController(session: session)
+                navigation.pushViewController(billing, animated: false)
+                // `-bottom`: scrolled to its end, the ledger.
+                if arguments.contains("-bottom") {
+                    try? await Task.sleep(for: .seconds(2))
+                    let scroll = billing.scroll
+                    scroll.setContentOffset(CGPoint(x: 0, y: max(-scroll.adjustedContentInset.top, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)), animated: false)
+                }
+            case "settings-billing":
+                SettingsViewController.open(context: context, computer: connection.id, reveal: SettingsIndex.billing.id, from: navigation.viewControllers[0])
             case "members": navigation.pushViewController(members, animated: false)
             case "member":
                 navigation.pushViewController(members, animated: false)

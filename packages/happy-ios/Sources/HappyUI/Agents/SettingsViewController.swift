@@ -113,6 +113,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
     /// other where its health says `capabilities.pushRegistrations`.
     private var pushServed = false
     private var pushServedRead: Task<Void, Never>?
+    /// The shown server's billing, where the reader may manage it
+    /// (`payments.manage`): Billing shows only once `GET /v0/payments`
+    /// has answered, and never after a refusal.
+    private var billing: PaymentsAccount?
+    private var billingRead: Task<Void, Never>?
     private var providerSignInRead: Task<Void, Never>?
     /// What the shown computer's new sessions start on, and its models
     /// followed while its page shows, for New Sessions.
@@ -393,6 +398,8 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         pluginsServed = false
         pushServed = false
         pushServedRead?.cancel(); pushServedRead = nil
+        billing = nil
+        billingRead?.cancel(); billingRead = nil
         providerSignIn = false
         providerSignInRead?.cancel(); providerSignInRead = nil
         modelPreferences = ModelPreferences()
@@ -433,6 +440,11 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         }
         modelsWatch = session.models.watch { [weak self] in self?.rebuild() }
         session.models.load()
+        billingRead = Task { [weak self, client = session.client] in
+            guard let account = try? await client.payments(), !Task.isCancelled, let self else { return }
+            billing = account
+            rebuild()
+        }
         if session.isCloud {
             pushServed = true
         } else {
@@ -591,13 +603,19 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
                 [supportRow()],
                 ([Row(Index.agents, action: { [weak self] in self?.open(.agents) })] + providersRows(id) + providerAccountRows(id) + computeRows + metadataRows + usageRows + monitorRows + pluginRows).withHeader(Strings.SettingsGroups.agents),
             ]
-            // Members and Teams, desktop's Server group, on Happy Cloud.
-            let serverGroup: [SettingsRow] = session.flatMap { session in
-                guard session.isCloud else { return nil }
-                return [
+            // Members and Teams, desktop's Server group, on Happy Cloud;
+            // then Billing, wherever the server lets the reader manage it.
+            let serverGroup: [SettingsRow] = session.map { session in
+                let people = session.isCloud ? [
                     Row(Index.members, action: { [weak self] in self?.navigationController?.pushViewController(MembersViewController(session: session), animated: true) }),
                     Row(Index.teams, action: { [weak self] in self?.navigationController?.pushViewController(TeamsViewController(session: session), animated: true) }),
-                ].withHeader(Strings.SettingsGroups.team)
+                ] : []
+                let billingRows = billing.map { account in
+                    [Row(Index.billing, action: { [weak self] in
+                        self?.navigationController?.pushViewController(BillingViewController(session: session, account: account), animated: true)
+                    })]
+                } ?? []
+                return (people + billingRows).withHeader(Strings.SettingsGroups.team)
             } ?? []
             return ([
                 accountRows(),
