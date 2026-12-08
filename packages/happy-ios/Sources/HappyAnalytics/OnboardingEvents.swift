@@ -8,9 +8,63 @@ import HappyCore
 extension Analytics {
     // MARK: Start
 
-    /// Start's button: Happy Cloud, or the person's own computer.
-    public func onboardingWayChosen(cloud: Bool) {
-        log(.onboardingWayChosen(way: cloud ? .happyCloud : .myComputer, surface: hasOtherAccounts(.none) ? .addAccount : .firstLaunch), in: .none)
+    /// Start's way on: its button (Happy Cloud, or the person's own
+    /// computer), or Scan QR code or Enter link (`scanCode`).
+    public func onboardingWayChosen(_ way: AnalyticsEvent.OnboardingWay) {
+        log(.onboardingWayChosen(way: way, surface: hasOtherAccounts(.none) ? .addAccount : .firstLaunch), in: .none)
+    }
+
+    // MARK: Getting in's steps
+
+    /// `step` came on top in `screen`: `onboarding_step_viewed` once per
+    /// arrival. The same step again in the same screen, before it left
+    /// (`onboardingStepLeft`), is no new one: a re-render, an edge swipe
+    /// let go of halfway, a sheet over it. A step with no screen of its own
+    /// (the scanner, Enter link's prompt) arrives each time it opens. Its
+    /// surface and account are read as its sign-in's will be: Start's,
+    /// install desktop's and the scanner's as a way chosen on Start, on no
+    /// account; Happy Cloud's steps as the flow's sign-in, read when it was
+    /// offered, on the Happy Cloud account. A server's sign-in is
+    /// `serverSignInViewed`'s.
+    public func onboardingStepViewed(_ step: AnalyticsEvent.OnboardingStep, on screen: AnyObject? = nil) {
+        switch step {
+        case .welcome, .installDesktop, .pair:
+            stepViewed(step, surface: { $0.surface(.none) }, in: .none, on: screen)
+        case .signIn, .email, .emailCode, .servers, .createServer, .waitlist:
+            stepViewed(step, surface: { $0.cloudFlowSurface ?? $0.surface(.cloudAccount) }, in: .cloudAccount, on: screen)
+        // A server's sign-in names its server; the rest aren't a phone's.
+        case .serverSignIn, .setup, .sandbox, .subscriptions, .getApp, .connectPhone, .notifications, .done:
+            break
+        }
+    }
+
+    /// The sign-in to `server` came on top in `screen`, `again` when this
+    /// phone has it already (its sign-in renewed): read as `serverSignIn`
+    /// reads its sign-in, a Happy Cloud server's on the Happy Cloud account.
+    public func serverSignInViewed(server: String, again: Bool, on screen: AnyObject) {
+        stepViewed(.serverSignIn, surface: { $0.surface(.none, again: again) },
+                   in: HappyCloud.isCloud(server) ? .cloudAccount : .flow(.teamServer), on: screen)
+    }
+
+    private func stepViewed(_ step: AnalyticsEvent.OnboardingStep, surface: (Analytics) -> AnalyticsEvent.OnboardingSurface,
+                            in account: EventAccount, on screen: AnyObject?) {
+        guard isRecording else { return }
+        stepsShown.removeAll { $0.screen == nil }
+        if let screen {
+            if let at = stepsShown.firstIndex(where: { $0.screen === screen }) {
+                guard stepsShown[at].step != step else { return }
+                stepsShown[at].step = step
+            } else {
+                stepsShown.append(ShownStep(screen: screen, step: step))
+            }
+        }
+        log(.onboardingStepViewed(step: step, surface: surface(self)), in: account)
+    }
+
+    /// `screen` left the screen (covered or gone): its step's next
+    /// appearance is a new arrival.
+    public func onboardingStepLeft(_ screen: AnyObject) {
+        stepsShown.removeAll { $0.screen == nil || $0.screen === screen }
     }
 
     // MARK: Signing in
@@ -27,21 +81,24 @@ extension Analytics {
     /// read now.
     public func cloudSignInOffered(again: Bool) {
         cloudSurface = isRecording ? surface(.cloudAccount, again: again) : nil
+        cloudFlowSurface = cloudSurface
     }
 
-    /// The Happy Cloud account's session began. `listed`: how many servers
-    /// the flow's own `GET /v1/servers` listed right after, unfiltered;
-    /// nil when the flow didn't list them (an invite's sign-in), which
-    /// leaves `is_new_account` out.
-    public func cloudSignedIn(listed: Int?) {
+    /// The Happy Cloud account's session began, by `provider` (nil for a
+    /// test account's). `listed`: how many servers the flow's own
+    /// `GET /v1/servers` listed right after, unfiltered; nil when the flow
+    /// didn't list them (an invite's sign-in), which leaves
+    /// `is_new_account` out.
+    public func cloudSignedIn(listed: Int?, provider: CloudLastSignIn.Method?) {
         let surface = cloudSurface ?? surface(.cloudAccount)
         cloudSurface = nil
-        log(.signInCompleted(method: .happyCloud, isNewAccount: listed.map { $0 == 0 }, surface: surface), in: .cloudAccount)
+        log(.signInCompleted(method: .happyCloud, isNewAccount: listed.map { $0 == 0 }, surface: surface, provider: provider.map(AnalyticsEvent.SignInProvider.init)),
+            in: .cloudAccount)
     }
 
-    /// A Happy Cloud sign-in that failed; leaving it is not one.
-    public func cloudSignInFailed(_ error: Error) {
-        log(.signInFailed(method: .happyCloud, errorCode: .init(cloud: error)), in: .cloudAccount)
+    /// A Happy Cloud sign-in by `provider` that failed; leaving it is not one.
+    public func cloudSignInFailed(_ error: Error, provider: CloudLastSignIn.Method?) {
+        log(.signInFailed(method: .happyCloud, errorCode: .init(cloud: error), provider: provider.map(AnalyticsEvent.SignInProvider.init)), in: .cloudAccount)
     }
 
     /// A Happy relay account restored here, by its secret key or a QR code.
@@ -177,6 +234,13 @@ public struct ServerSignInReport {
     @MainActor public func failed(_ error: Error) {
         analytics?.log(.signInFailed(method: cloud ? .happyCloud : .teamServer, errorCode: .init(error)), in: cloud ? .cloudAccount : .flow(.teamServer))
     }
+}
+
+/// A screen showing a getting-in step (`Analytics.onboardingStepViewed`),
+/// in memory: it arrived there, and hasn't left.
+struct ShownStep {
+    weak var screen: AnyObject?
+    var step: AnalyticsEvent.OnboardingStep
 }
 
 /// One server's onboarding walked on this phone (catalog

@@ -66,9 +66,15 @@ final class ServerSignInViewController: UIViewController, ASWebAuthenticationPre
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        Analytics.shared.serverSignInViewed(server: server, again: context.account.agentConnections.accounts.contains { $0.server == server }, on: self)
         guard startsAtOnce else { return }
         startsAtOnce = false
         Task { await signIn() }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        Analytics.shared.onboardingStepLeft(self)
     }
 
     private var footer: String { HappyCloud.isCloud(server) ? Strings.ServerSignIn.cloudMessage : Strings.ServerSignIn.footer }

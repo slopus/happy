@@ -153,6 +153,7 @@ final class StartViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if onClose != nil { Analytics.shared.screenViewed(.accountAdd) }
+        Analytics.shared.onboardingStepViewed(.welcome, on: self)
         gallery.isRunning = true
         // Happy Cloud's sign-in opens on the liquid metal cloud.
         LiquidMetalView.prepare()
@@ -166,6 +167,11 @@ final class StartViewController: UIViewController {
         if let stack = hidingBar, stack.topViewController !== self {
             stack.setNavigationBarHidden(false, animated: animated)
         }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        Analytics.shared.onboardingStepLeft(self)
     }
 
     override func viewDidLayoutSubviews() {
@@ -241,7 +247,7 @@ final class StartViewController: UIViewController {
     /// even with one on this phone: the sign-in leads to every server the
     /// account may join, and the waitlist opens only from its own server.
     private func next() {
-        Analytics.shared.onboardingWayChosen(cloud: way == .cloud)
+        Analytics.shared.onboardingWayChosen(way == .cloud ? .happyCloud : .myComputer)
         let next: UIViewController = way == .cloud ? CloudScreens.first(context: context) : InstallDesktopViewController(context: context)
         navigationController?.pushViewController(next, animated: true)
     }
@@ -250,6 +256,7 @@ final class StartViewController: UIViewController {
     /// `HappyScan` routes.
     private func startScan() {
         guard !busy else { return }
+        Analytics.shared.onboardingWayChosen(.scanCode)
         AccountAdding.begin(context: context, from: self) { [weak self] in self?.busy = $0 }
     }
 }
@@ -261,7 +268,17 @@ enum StartMenu {
     static func items(context: AppContext, from controller: UIViewController, busy: Bool, setBusy: @escaping (Bool) -> Void) -> [UIMenuElement] {
         let enabled: UIMenuElement.Attributes = busy ? .disabled : []
         let ways = AccountAdding.otherWays(context: context, from: controller, busy: setBusy).map { way in
-            let action = UIAction(title: way.title, image: UIImage(systemName: way.symbol), attributes: enabled) { _ in way.run() }
+            let action = UIAction(title: way.title, image: UIImage(systemName: way.symbol), attributes: enabled) { [weak controller] _ in
+                // Enter link is Scan QR code's other half: on Start a way
+                // chosen, and wherever it is, the pair step. Restore and
+                // the relay server are neither clearly a team server nor
+                // self-hosted, so they choose no way.
+                if way.symbol == "link" {
+                    if controller is StartViewController { Analytics.shared.onboardingWayChosen(.scanCode) }
+                    Analytics.shared.onboardingStepViewed(.pair)
+                }
+                way.run()
+            }
             if way.symbol == "server.rack" { action.subtitle = context.customServerHost ?? Strings.Onboarding.settingsServerDefault }
             return action
         }

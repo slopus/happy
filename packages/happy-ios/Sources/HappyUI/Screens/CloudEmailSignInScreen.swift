@@ -87,6 +87,7 @@ class CloudEmailStepViewController: CloudStageViewController, CloudSignInStep, U
 /// asks the accounts service to email a one-time code
 /// (`POST /v1/auth/email/start`), then the code step.
 final class CloudEmailViewController: CloudEmailStepViewController {
+    override var onboardingStep: AnalyticsEvent.OnboardingStep? { .email }
     /// When Send code can be used again after a `429`.
     private(set) var sendAt: Date?
 
@@ -153,6 +154,7 @@ final class CloudEmailViewController: CloudEmailStepViewController {
 /// code, which waits a minute after each code sent, its title counting
 /// down; then Change email, the way out of the step, back to the address.
 final class CloudEmailCodeViewController: CloudEmailStepViewController {
+    override var onboardingStep: AnalyticsEvent.OnboardingStep? { .emailCode }
     static let length = EmailCode.length
     /// Between codes sent.
     static let resendInterval: TimeInterval = 60
@@ -232,7 +234,7 @@ final class CloudEmailCodeViewController: CloudEmailStepViewController {
             // The keyboard stays while the servers are read, and goes down with the push.
             await CloudScreens.signedIn(account, method: .email, context: context, from: self)
         } catch {
-            Analytics.shared.cloudSignInFailed(error)
+            Analytics.shared.cloudSignInFailed(error, provider: .email)
             say(Strings.CloudEmail.failure(error))
             if let ends = waitEnds(error) { verifyAt = ends } else { clear() }
             tick()

@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import UIKit
 
@@ -14,6 +15,7 @@ enum AccountAdding {
     /// the network work after a code is read. The migration screen scans
     /// with `.migrate`.
     static func begin(context: AppContext, from controller: UIViewController, intent: ScanIntent = .addAccount, busy: @escaping (Bool) -> Void = { _ in }) {
+        if intent == .addAccount { Analytics.shared.onboardingStepViewed(.pair) }
         Task {
             await HappyScan.scan(intent: intent, context: context, on: controller, otherWays: otherWays(context: context, from: controller, intent: intent, busy: busy), busy: busy)
         }

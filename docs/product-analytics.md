@@ -293,7 +293,11 @@ Definitions:
   (`CloudScreens.first`), `sign_in_again` when the account's session ended
   here (`signedOut`, or a kept account no longer live); `is_new_account`
   is whether the flow's own `GET /v1/servers` listed none, left out when
-  the flow didn't list them (an invite's sign-in). A server's own sign-in
+  the flow didn't list them (an invite's sign-in). `sign_in_provider` is
+  the welcome's pill (Apple, Google, GitHub) or `email` for the email
+  code, on `sign_in_completed` and `sign_in_failed` alike, invite or not;
+  a test account's sign-in and a Happy Cloud server's own sign-in leave it
+  out. A server's own sign-in
   (`ServerSignInScreen`) reads its kind from the server's address and its
   surface as it starts: a team server's is `team_server` with
   `team_server_signed_in`; a Happy Cloud server's (its sign-in renewed) is
@@ -311,9 +315,31 @@ Definitions:
   its type), settings, account_add (Start opened over an account), team
   members, team invites, teams, computers, model providers, plugins and
   vault. There is no handbook screen on iOS.
+- Getting in: `onboarding_way_chosen` from Start's Start (`happy_cloud`
+  or `my_computer`), and `scan_code` from its Scan QR code or its ⋯'s
+  Enter link. `onboarding_step_viewed` from each step's `viewDidAppear`,
+  once per arrival: the same screen showing the same step again before
+  its `viewDidDisappear` (an edge swipe let go of halfway, a sheet over
+  it) is none; covered by a full-screen one (the scanner) and back is a
+  new arrival. `welcome` is Start (Connect's too), `install_desktop`
+  Pair my computer's page, `server_sign_in` `ServerSignInScreen`,
+  `sign_in` Happy Cloud's welcome, `email` and `email_code` its email
+  steps, `servers` Your servers, `create_server` Create your server and
+  `waitlist` the waitlist (the switcher's too). `pair` has no screen of
+  its own: it is sent as the scanner opens to add (`AccountAdding.begin`:
+  Start, install desktop, home's Connect and Settings), and as Enter link's
+  prompt opens from Start's or install desktop's ⋯ (not from the
+  scanner's own ⋯, still the same step). Start's, install desktop's and
+  `pair`'s surface is a way chosen's, on no account; Happy Cloud's steps'
+  is the flow's sign-in's, read as it opens, on the Happy Cloud account
+  (a waitlist opened outside a flow reads the last flow's, else its own);
+  `server_sign_in`'s is its sign-in's (`sign_in_again` when the server is
+  here already), on the server's kind.
 - What iOS doesn't send, as it has no such step: `onboarding_way_chosen`
-  for a team server or self-hosted (Start offers Happy Cloud and My
-  computer, and the scanner); `cloud_server_joined` by `invite_code`;
+  for a team server or self-hosted (Start's ⋯ has Restore Happy CLI
+  account and Happy CLI server, which are neither clearly);
+  `onboarding_step_viewed`'s `setup`, `sandbox`, `subscriptions`,
+  `get_app`, `connect_phone`, `notifications` and `done`; `cloud_server_joined` by `invite_code`;
   `task_created` from chat, Chief of Staff or the sidebar (a phone
   starts tasks from home's compose, or by voice).
 - A debug run can send to a capture endpoint on the same machine instead

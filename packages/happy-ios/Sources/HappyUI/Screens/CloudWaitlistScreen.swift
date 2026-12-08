@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyAnalytics
 import HappyCore
 import HappyLayout
 import UIKit
@@ -51,6 +52,7 @@ import UIKit
 /// its room kept empty, and the group stays where it is. Android and
 /// desktop do the same.
 final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDelegate {
+    override var onboardingStep: AnalyticsEvent.OnboardingStep? { .waitlist }
     private enum Check: Equatable {
         /// Still being typed: nothing is said until the person pauses.
         case typing

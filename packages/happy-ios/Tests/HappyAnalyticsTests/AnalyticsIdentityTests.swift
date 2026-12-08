@@ -200,11 +200,11 @@ final class AnalyticsIdentityTests: XCTestCase {
         // The surface is read as the sign-in is offered, not as it ends.
         analytics.cloudSignInOffered(again: false)
         others = true
-        analytics.cloudSignedIn(listed: 0)
-        analytics.cloudSignedIn(listed: 2)
+        analytics.cloudSignedIn(listed: 0, provider: nil)
+        analytics.cloudSignedIn(listed: 2, provider: nil)
         // Its session ended here, and an invite's sign-in lists no servers.
         analytics.cloudSignInOffered(again: true)
-        analytics.cloudSignedIn(listed: nil)
+        analytics.cloudSignedIn(listed: nil, provider: nil)
         analytics.serverSignIn(server: "https://happy.acme.example", again: false).completed(newMember: true)
         // A Happy Cloud server's sign-in renewed is the Happy Cloud account's, with no team event.
         analytics.serverSignIn(server: HappyCloud.server(named: "acme"), again: true).completed(newMember: false)

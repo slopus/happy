@@ -100,6 +100,10 @@ public final class Analytics {
     var walks: [String: OnboardingWalk] = [:]
     /// The surface Happy Cloud's sign-in will say, read as it was offered.
     var cloudSurface: AnalyticsEvent.OnboardingSurface?
+    /// The same, kept for the flow's steps after the sign-in.
+    var cloudFlowSurface: AnalyticsEvent.OnboardingSurface?
+    /// The screens on a getting-in step now, each until it leaves.
+    var stepsShown: [ShownStep] = []
     /// When each screen last sent `screen_viewed`.
     var screensShown: [AnalyticsEvent.Screen: Date] = [:]
 
@@ -282,6 +286,8 @@ public final class Analytics {
         owners = [:]
         walks = [:]
         cloudSurface = nil
+        cloudFlowSurface = nil
+        stepsShown = []
         screensShown = [:]
         flagAsking?.cancel()
         flagAsking = nil

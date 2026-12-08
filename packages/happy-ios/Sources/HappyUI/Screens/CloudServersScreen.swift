@@ -162,7 +162,7 @@ enum CloudScreens {
         pendingJoin = nil
         if let join {
             // An invite's sign-in doesn't list the servers: it says nothing of a new account.
-            Analytics.shared.cloudSignedIn(listed: nil)
+            Analytics.shared.cloudSignedIn(listed: nil, provider: method)
             Task { CloudLastSignIn.remember(email: (try? await account.me())?.email, method: method) }
             return replace(from: controller, with: CloudInviteViewController(context: context, link: .invite(join.invite), joining: join.offer))
         }
@@ -174,7 +174,7 @@ enum CloudScreens {
         guard isShown(controller), self.account === account else { return }
         // A list that can't be read now is the servers' to say so, with Try Again.
         let listed = try? await account.servers()
-        Analytics.shared.cloudSignedIn(listed: listed?.count)
+        Analytics.shared.cloudSignedIn(listed: listed?.count, provider: method)
         // Left meanwhile (Close, a link's flow), or signed out: nothing moves.
         guard isShown(controller), self.account === account else { return }
         // Your servers even when the account's one server is on Happy Cloud's
@@ -549,6 +549,8 @@ enum CloudScreens {
 class CloudFullscreenViewController: UIViewController {
     private let gradient = GrainGradientView(palette: StartViewController.Colors.grain)
     let toast = WarningToastView()
+    /// The getting-in step this screen is (`onboarding_step_viewed`), if any.
+    var onboardingStep: AnalyticsEvent.OnboardingStep? { nil }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -570,9 +572,15 @@ class CloudFullscreenViewController: UIViewController {
         toast.place(in: view.bounds, safeArea: view.safeAreaInsets)
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if let step = onboardingStep { Analytics.shared.onboardingStepViewed(step, on: self) }
+    }
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         toast.hide(animated: false)
+        Analytics.shared.onboardingStepLeft(self)
     }
 
     /// Errors and warnings overlay the screen, without participating in its layout.
@@ -651,6 +659,8 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
     /// Where the test account's and email's sign-ins go; the tests' fake
     /// accounts.
     var http: any HTTPTransport = NoRedirectURLSessionTransport()
+
+    override var onboardingStep: AnalyticsEvent.OnboardingStep? { .signIn }
 
     init(context: AppContext, expired: Bool = false) {
         self.context = context
@@ -865,11 +875,11 @@ final class CloudWelcomeViewController: CloudFullscreenViewController, CloudFlow
         } catch let error as ASAuthorizationError where provider == .apple {
             if error.code != .canceled {
                 Self.log.error("Sign in with Apple failed: \(error.code.rawValue, privacy: .public)")
-                Analytics.shared.cloudSignInFailed(error)
+                Analytics.shared.cloudSignInFailed(error, provider: provider.method)
                 warn(Strings.CloudConnect.appleFailed)
             }
         } catch {
-            Analytics.shared.cloudSignInFailed(error)
+            Analytics.shared.cloudSignInFailed(error, provider: provider.method)
             warn(Strings.HappyCloud.failure(error))
         }
         signingIn = nil
@@ -1499,7 +1509,7 @@ final class CloudTestSignInViewController: CloudStageViewController, CloudSignIn
             view.endEditing(true)
             await CloudScreens.signedIn(account, method: nil, context: context, from: self)
         } catch {
-            Analytics.shared.cloudSignInFailed(error)
+            Analytics.shared.cloudSignInFailed(error, provider: nil)
             warn(Strings.HappyCloud.failure(error))
         }
     }
@@ -1829,6 +1839,7 @@ final class CloudProviderMarkView: UIView {
 /// whenever the app comes back, so a server joined from an invite link in
 /// the browser shows up.
 final class CloudServersViewController: CloudStageViewController {
+    override var onboardingStep: AnalyticsEvent.OnboardingStep? { .servers }
     private let account: CloudAccount
     /// Where the list comes from: the account's; a preview's own.
     private let load: () async throws -> [CloudServer]
@@ -2196,6 +2207,7 @@ final class CloudServersViewController: CloudStageViewController {
 /// profile is saved (`OnboardingFlow.serverPictures`). A server made whose
 /// sign-in fails lands on Your servers, which says why and offers its Join.
 final class CloudCreateViewController: CloudStageViewController, UITextFieldDelegate {
+    override var onboardingStep: AnalyticsEvent.OnboardingStep? { .createServer }
     private let account: CloudAccount
     let picture = CloudPictureSlot(seed: UUID().uuidString, round: false, add: Strings.CloudConnect.setServerPicture,
                                    change: Strings.CloudConnect.changeServerPicture, id: "cloud-create")

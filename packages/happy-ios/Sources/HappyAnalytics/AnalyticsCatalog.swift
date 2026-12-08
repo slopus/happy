@@ -15,7 +15,7 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case errorShown(area: ErrorArea, code: ErrorCode)
     case appCrashed(process: CrashProcess, reason: CrashReason, crashedVersion: String?, signature: CrashSignature? = nil)
     case mobilePairingFailed(method: PairingMethod, start: PairingStart?, errorCode: PairingErrorCode)
-    case signInFailed(method: SignInMethod, errorCode: SignInErrorCode)
+    case signInFailed(method: SignInMethod, errorCode: SignInErrorCode, provider: SignInProvider? = nil)
     case voiceSessionError(errorCode: VoiceErrorCode, duration: DurationBucket?)
     case paywallError(product: Product, errorCode: PaywallErrorCode)
     case onboardingGateBlocked(gate: OnboardingGate, reason: GateBlockReason)
@@ -36,7 +36,8 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case paywallCancelled(product: Product)
     case onboardingCompleted(part: OnboardingPart, landsOn: LandsOn, duration: DurationBucket?)
     case onboardingWayChosen(way: OnboardingWay, surface: WaySurface)
-    case signInCompleted(method: SignInCompletedMethod, isNewAccount: Bool?, surface: OnboardingSurface)
+    case onboardingStepViewed(step: OnboardingStep, surface: OnboardingSurface?)
+    case signInCompleted(method: SignInCompletedMethod, isNewAccount: Bool?, surface: OnboardingSurface, provider: SignInProvider? = nil)
     case cloudServerCreated(result: CreateResult, errorCode: CreateErrorCode?, duration: DurationBucket)
     case cloudServerJoined(via: JoinVia)
     case onboardingGateViewed(gate: OnboardingGate, part: OnboardingPart, requirement: GateRequirement)
@@ -72,6 +73,7 @@ public enum AnalyticsEvent: Equatable, Sendable {
         case .paywallCancelled: "paywall_cancelled"
         case .onboardingCompleted: "onboarding_completed"
         case .onboardingWayChosen: "onboarding_way_chosen"
+        case .onboardingStepViewed: "onboarding_step_viewed"
         case .signInCompleted: "sign_in_completed"
         case .cloudServerCreated: "cloud_server_created"
         case .cloudServerJoined: "cloud_server_joined"
@@ -99,8 +101,8 @@ public enum AnalyticsEvent: Equatable, Sendable {
                 .merging(signature?.properties ?? [:]) { $1 }
         case .mobilePairingFailed(let method, let start, let errorCode):
             Self.pairing(method, start).merging(["error_code": .word(errorCode)]) { $1 }
-        case .signInFailed(let method, let errorCode):
-            ["method": .word(method), "error_code": .word(errorCode)]
+        case .signInFailed(let method, let errorCode, let provider):
+            ["method": .word(method), "error_code": .word(errorCode)].merging(Self.provider(provider, happyCloud: method == .happyCloud)) { $1 }
         case .voiceSessionError(let errorCode, let duration):
             ["error_code": .word(errorCode), "duration": .word(duration)]
         case .paywallError(let product, let errorCode):
@@ -129,8 +131,11 @@ public enum AnalyticsEvent: Equatable, Sendable {
             ["part": .word(part), "lands_on": .word(landsOn)].merging(duration.map { ["duration": .word($0)] } ?? [:]) { $1 }
         case .onboardingWayChosen(let way, let surface):
             ["way": .word(way), "surface": .word(surface)]
-        case .signInCompleted(let method, let isNewAccount, let surface):
+        case .onboardingStepViewed(let step, let surface):
+            ["step": .word(step)].merging(surface.map { ["surface": .word($0)] } ?? [:]) { $1 }
+        case .signInCompleted(let method, let isNewAccount, let surface, let provider):
             ["method": .word(method), "surface": .word(surface)].merging(isNewAccount.map { ["is_new_account": .bool($0)] } ?? [:]) { $1 }
+                .merging(Self.provider(provider, happyCloud: method == .happyCloud)) { $1 }
         case .cloudServerCreated(let result, let errorCode, let duration):
             Self.created(result, errorCode).merging(["duration": .word(duration)]) { $1 }
         case .cloudServerJoined(let via):
@@ -158,6 +163,12 @@ public enum AnalyticsEvent: Equatable, Sendable {
         var out: [String: JSONValue] = ["method": .word(method)]
         if let start { out["start"] = .word(start) }
         return out
+    }
+
+    /// `sign_in_provider`: Happy Cloud's alone, and left out when unknown.
+    private static func provider(_ provider: SignInProvider?, happyCloud: Bool) -> [String: JSONValue] {
+        guard happyCloud, let provider else { return [:] }
+        return ["sign_in_provider": .word(provider)]
     }
 
     /// A create's outcome; `error_code` only for a failed one.
@@ -460,8 +471,36 @@ extension AnalyticsEvent {
 
     // MARK: Onboarding
 
-    /// How the person goes on from Start.
-    public enum OnboardingWay: String, AnalyticsWord { case happyCloud = "happy_cloud", myComputer = "my_computer", teamServer = "team_server", selfHosted = "self_hosted" }
+    /// How the person goes on from Start: `scanCode` is Scan QR code or
+    /// Enter link. A phone sends no `team_server` or `self_hosted`: Start's
+    /// ⋯ has no way in that is clearly either.
+    public enum OnboardingWay: String, AnalyticsWord {
+        case happyCloud = "happy_cloud", myComputer = "my_computer", teamServer = "team_server", selfHosted = "self_hosted", scanCode = "scan_code"
+    }
+    /// An onboarding step, as the catalog lists them for every client. A
+    /// phone sends only getting in's: welcome (Start), install_desktop,
+    /// pair, server_sign_in, and Happy Cloud's sign_in, email, email_code,
+    /// servers, create_server and waitlist; desktop's local setup (setup,
+    /// sandbox, subscriptions, get_app) and connect_phone, notifications
+    /// and done never.
+    public enum OnboardingStep: String, AnalyticsWord {
+        case welcome, installDesktop = "install_desktop", pair, serverSignIn = "server_sign_in"
+        case signIn = "sign_in", email, emailCode = "email_code", servers, createServer = "create_server", waitlist
+        case setup, sandbox, subscriptions, getApp = "get_app", connectPhone = "connect_phone", notifications, done
+    }
+    /// The way a Happy Cloud sign-in went.
+    public enum SignInProvider: String, AnalyticsWord {
+        case apple, google, github, email
+
+        public init(_ method: CloudLastSignIn.Method) {
+            self = switch method {
+            case .apple: .apple
+            case .google: .google
+            case .github: .github
+            case .email: .email
+            }
+        }
+    }
     /// Start with no account on the phone yet, or adding another.
     public enum WaySurface: String, AnalyticsWord { case firstLaunch = "first_launch", addAccount = "add_account" }
     public enum OnboardingSurface: String, AnalyticsWord { case firstLaunch = "first_launch", addAccount = "add_account", signInAgain = "sign_in_again" }

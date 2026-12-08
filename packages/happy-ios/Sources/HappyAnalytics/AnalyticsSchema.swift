@@ -79,7 +79,10 @@ public enum AnalyticsSchema {
                 "binary_id": Property(kind: .buildUUID, nullable: true, optional: true),
             ],
             "mobile_pairing_failed": ["method": .words(E.PairingMethod.self), "start": start, "error_code": .words(E.PairingErrorCode.self)],
-            "sign_in_failed": ["method": .words(E.SignInMethod.self), "error_code": .words(E.SignInErrorCode.self)],
+            "sign_in_failed": [
+                "method": .words(E.SignInMethod.self), "error_code": .words(E.SignInErrorCode.self),
+                "sign_in_provider": .words(E.SignInProvider.self, optional: true),
+            ],
             "voice_session_error": ["error_code": .words(E.VoiceErrorCode.self), "duration": .words(E.DurationBucket.self, nullable: true)],
             "paywall_error": product.merging(["error_code": .words(E.PaywallErrorCode.self)]) { $1 },
             "onboarding_gate_blocked": ["gate": .words(E.OnboardingGate.self), "reason": .words(E.GateBlockReason.self)],
@@ -114,9 +117,10 @@ public enum AnalyticsSchema {
                 "duration": .words(E.DurationBucket.self, optional: true),
             ],
             "onboarding_way_chosen": ["way": .words(E.OnboardingWay.self), "surface": .words(E.WaySurface.self)],
+            "onboarding_step_viewed": ["step": .words(E.OnboardingStep.self), "surface": .words(E.OnboardingSurface.self, optional: true)],
             "sign_in_completed": [
                 "method": .words(E.SignInCompletedMethod.self), "is_new_account": Property(kind: .bool, nullable: false, optional: true),
-                "surface": .words(E.OnboardingSurface.self),
+                "surface": .words(E.OnboardingSurface.self), "sign_in_provider": .words(E.SignInProvider.self, optional: true),
             ],
             "cloud_server_created": created.merging(["duration": .words(E.DurationBucket.self)]) { $1 },
             "cloud_server_joined": ["via": .words(E.JoinVia.self)],
