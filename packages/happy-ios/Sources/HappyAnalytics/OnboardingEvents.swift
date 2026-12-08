@@ -158,6 +158,13 @@ extension Analytics {
         log(.cloudServerJoined(via: invite ? .inviteLink : .signIn), in: .connection(connection))
     }
 
+    /// Home's notice that a kept waitlisted server was let in: shown, tapped
+    /// (`opened`) or put away with its × (`dismissed`). Only the Happy Cloud
+    /// account's: no server, handle or connection.
+    public func cloudWaitlistNoticeShown() { log(.cloudWaitlistNoticeShown, in: .cloudAccount) }
+    public func cloudWaitlistNoticeOpened() { log(.cloudWaitlistNoticeOpened, in: .cloudAccount) }
+    public func cloudWaitlistNoticeDismissed() { log(.cloudWaitlistNoticeDismissed, in: .cloudAccount) }
+
     /// What `GET /v0/permissions` said of the person on `connection`:
     /// `member_role` from now on.
     public func permissionsRead(connection: String, owner: Bool) {

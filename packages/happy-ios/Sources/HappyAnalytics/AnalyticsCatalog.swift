@@ -40,8 +40,7 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case signInCompleted(method: SignInCompletedMethod, isNewAccount: Bool?, surface: OnboardingSurface, provider: SignInProvider? = nil)
     case cloudServerCreated(result: CreateResult, errorCode: CreateErrorCode?, duration: DurationBucket)
     case cloudServerJoined(via: JoinVia)
-    /// Home's Happy Cloud admission notice. A phone has none yet, so these
-    /// are never sent; they are typed for the catalog alone.
+    /// Home's notice that a kept waitlisted Happy Cloud server was let in.
     case cloudWaitlistNoticeShown, cloudWaitlistNoticeOpened, cloudWaitlistNoticeDismissed
     case onboardingGateViewed(gate: OnboardingGate, part: OnboardingPart, requirement: GateRequirement)
     case onboardingGateCompleted(gate: OnboardingGate, part: OnboardingPart, outcome: GateOutcome, duration: DurationBucket, providerKind: ProviderKind?)
