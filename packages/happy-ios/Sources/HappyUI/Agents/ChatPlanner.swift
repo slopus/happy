@@ -13,9 +13,10 @@ struct ChatPeople: Equatable, Sendable {
     /// Whether others' messages carry their name and face: not in a DM
     /// with one other person (`MessagingRules.showsAuthors`).
     var showsAuthors = true
-    /// A channel's or DM's: the reader's own bubbles filled blue, every
-    /// bubble set and rounded as desktop's (`MessageLayout.Bubbles.messaging`),
-    /// a run's close together. A team conversation's keeps the agent chat's.
+    /// A channel's or DM's, whose runs `ChannelChat` marks on its items
+    /// (`ChatItem.continues`, `endsRun`); an agent's conversation has
+    /// them marked as it is planned (`ChatPlanner.runs`). Either way every
+    /// bubble is the people bubble (`MessageLayout.Bubbles.messaging`).
     var messaging = false
 
     func name(_ userId: String?) -> String {
@@ -155,11 +156,13 @@ actor ChatPlanner {
         let othersNumber = number(others)
         var failureNumber: Int?
         var shownTimes: [String: Double?] = [:]
-        for var item in items {
-            if item.role == .user {
-                if let first = times[item.id], item.time != first { item.time = first }
-                shownTimes[item.id] = item.time
-            }
+        var items = items
+        for index in items.indices where items[index].role == .user {
+            if let first = times[items[index].id], items[index].time != first { items[index].time = first }
+            shownTimes[items[index].id] = items[index].time
+        }
+        if key.people?.messaging != true { items = Self.runs(items, me: key.people?.me) }
+        for item in items {
             let isCopied = copied == item.id
             let isOpened = opened.contains(item.id)
             let shown = item.proposalIds.map { proposals[$0] }
@@ -283,9 +286,8 @@ actor ChatPlanner {
             // face beside the last.
             let people = key.people
             let other = people != nil && item.author != nil && item.author != people?.me
-            // The reader's own is filled blue, white on it, in a channel and
-            // an agent's conversation alike; the geometry stays each one's.
-            let messaging = people?.messaging == true
+            // The people bubble, in a channel, a DM and an agent's
+            // conversation alike: the reader's own filled blue, white on it.
             let own = !other
             let ground = other ? Palette.otherBubble : own ? Palette.ownBubble : Palette.userBubble
             let quiet = own ? Palette.ownBubbleQuiet : Palette.textSecondary
@@ -327,16 +329,14 @@ actor ChatPlanner {
             // Another person's time has no mark after it.
             let status = other ? MessageStatusLayout(time: MessageTime.status(time, in: environment).time.size, marks: false) : MessageTime.status(time, in: environment)
             let showsAuthor = other && people?.showsAuthors == true
-            // A channel's run: its name on the first, its face beside the
-            // last. A team conversation's every message stands alone.
-            let (continues, endsRun) = messaging ? (item.continues, item.endsRun) : (false, true)
+            // A run: its name on the first, its face beside the last.
+            let (continues, endsRun) = (item.continues, item.endsRun)
             let name = showsAuthor && !continues
                 ? MeasuredText(ChatTextStyles.personName.string(people?.name(item.author) ?? "", color: Palette.personName(hue: MessagingRules.nameHue(item.author ?? "")),
                                                                 lineBreakMode: .byTruncatingTail, in: environment), maxLines: 1)
                 : nil
-            // A run's bubbles sit close, and runs apart; an agent's
-            // conversation keeps its own room round every message.
-            let margins = messaging ? MessageLayout.runMargins(continues: continues, endsRun: endsRun) : (top: M.marginV, bottom: M.marginV)
+            // A run's bubbles sit close, and runs apart.
+            let margins = MessageLayout.runMargins(continues: continues, endsRun: endsRun)
             let layout = MessageLayout.user(
                 width: width, maxContentWidth: key.maxContentWidth, text: body?.measurable,
                 fold: body.map { _ in .init(preview: preview.measurable, control: control.measurable, opened: opened, lineHeight: ChatTextStyles.text.lineHeight ?? 24) },
@@ -345,21 +345,19 @@ actor ChatPlanner {
                 pictures: pictures.map(\.image), cards: files.count, showsStatus: false,
                 delivery: status, trailing: body?.trailing,
                 author: other ? .init(name: name?.measurable, lane: showsAuthor ? M.face : 0, showsFace: showsAuthor && endsRun) : nil,
-                bubbles: messaging ? .messaging(faces: people?.showsAuthors == true) : .chat,
+                bubbles: .messaging(faces: people?.showsAuthors == true),
                 top: margins.top, bottom: margins.bottom
             )
-            // In a channel each of the message's blocks (its words, its
+            // Each of the message's blocks (its words, its
             // pictures) is rounded as desktop rounds a run's bubbles: the
             // first opens the message, the last closes it.
             let blocks = (layout.bubble == nil ? 0 : 1) + (layout.pictures.isEmpty ? 0 : 1)
-            func corners(_ block: Int) -> MessageLayout.Corners? {
-                guard messaging else { return nil }
+            func corners(_ block: Int) -> MessageLayout.Corners {
                 let last = block == blocks - 1 && layout.cards.isEmpty
                 return .run(own: own, opens: block == 0 && !continues, closes: last && endsRun)
             }
             func bubbleBox(_ frame: CGRect, block: Int) -> ChatBox {
-                guard let radii = corners(block) else { return ChatBox(frame: frame, fill: ground, radius: M.bubbleRadius) }
-                return ChatBox(frame: frame, fill: ground, radius: M.messagingRadius, radii: radii, depth: Palette.bubbleDepth)
+                ChatBox(frame: frame, fill: ground, radius: M.messagingRadius, radii: corners(block), depth: Palette.bubbleDepth)
             }
             var items: [ChatDrawItem] = []
             var hits: [ChatHit] = []
@@ -395,10 +393,10 @@ actor ChatPlanner {
             let pictureCorners = corners(blocks - 1)
             for (picture, frame) in zip(pictures, layout.pictures) {
                 let squareTop = barFoot.map { frame.minY <= $0 + 0.5 } ?? false
-                let tileCorners = squareTop ? pictureCorners?.squareTop : pictureCorners
+                let tileCorners = squareTop ? pictureCorners.squareTop : pictureCorners
                 if let media = picture.attached {
                     items.append(.media(ChatMedia(key: media.key, isVideo: media.isVideo, thumbhash: media.item.thumbhash, label: Strings.media(isVideo: media.isVideo, name: media.item.name),
-                                                  covers: people != nil, squareTop: squareTop, corners: tileCorners), frame: frame))
+                                                  covers: true, squareTop: squareTop, corners: tileCorners), frame: frame))
                     hits.insert(ChatHit(frame: frame, action: .openMedia(media.key)), at: 0)
                     let ring = media.isVideo ? MediaStatusLayout.badgeHit(in: frame) : ChatUpload.ring(in: frame).insetBy(dx: -8, dy: -8)
                     hits.insert(ChatHit(frame: ring, action: .toggleDownload(media.key)), at: 0)
@@ -407,7 +405,7 @@ actor ChatPlanner {
                 let key = MediaLoader.sentKey(picture.id)
                 let upload = uploading ? ChatUpload(key: picture.id, failed: failure) : nil
                 items.append(.media(ChatMedia(key: key, isVideo: picture.isVideo, thumbhash: picture.thumbhash, label: picture.isVideo ? Strings.video : Strings.picture, upload: upload,
-                                              covers: people != nil, squareTop: squareTop, corners: tileCorners), frame: frame))
+                                              covers: true, squareTop: squareTop, corners: tileCorners), frame: frame))
                 if failure {
                     hits.insert(ChatHit(frame: frame, action: .retry(localId: item.id)), at: 0)
                 } else if uploading {
@@ -923,6 +921,32 @@ actor ChatPlanner {
         var items: [ChatDrawItem] = [.icon(tile.icon, size: AgentMessageLayout.Metrics.glyph, frame: layout.glyph, tint: tile.ink)]
         items.append(.text(ChatTextLayout(lineText, width: layout.text.width, maxLines: 1), layout.text))
         return ChatRowPlan(id: item.id, size: layout.size, items: items, hits: [], accessibilityLabel: line)
+    }
+
+    /// An agent's conversation's runs, as a DM's (`MessagingRules.startsGroup`):
+    /// a person's message goes on from the one just before it when that is
+    /// the same person's, written within `groupWindow`, on the same day;
+    /// anything between (the agent's reply, a tool) starts a new run.
+    static func runs(_ items: [ChatItem], me: String?, calendar: Calendar = .current) -> [ChatItem] {
+        var items = items
+        for index in items.indices {
+            guard items[index].role == .user else { continue }
+            let previous = index > 0 ? items[index - 1] : nil
+            var continues = false
+            if let previous, previous.role == .user, (previous.author ?? me) == (items[index].author ?? me) {
+                if let before = previous.time, let now = items[index].time {
+                    continues = now - before <= MessagingRules.groupWindow && MessagingRules.sameDay(before, now, calendar: calendar)
+                } else {
+                    continues = true
+                }
+            }
+            if items[index].continues != continues { items[index].continues = continues }
+        }
+        for index in items.indices where items[index].role == .user {
+            let ends = index + 1 == items.count || items[index + 1].role != .user || !items[index + 1].continues
+            if items[index].endsRun != ends { items[index].endsRun = ends }
+        }
+        return items
     }
 
     /// What the flow knows of a presented item before its bytes arrive.

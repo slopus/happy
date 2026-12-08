@@ -1,0 +1,72 @@
+#if canImport(UIKit)
+import HappyCore
+import HappyLayout
+@testable import HappyUI
+import XCTest
+
+/// An agent's conversation draws its people's messages in the DM's bubble:
+/// the same messages planned there and in a DM give the same frames, the
+/// same corners and the same run gaps, on a phone and an iPad.
+@MainActor
+final class AgentChatBubbleTests: XCTestCase {
+    private static let start: Double = 1_796_413_500_000
+    private static let texts = ["ok", "The release notes are ready, please read them before lunch today so we can ship this afternoon.",
+                                "Notes for Friday:\n- ship the iOS build\n- update the changelog\n- tell support", "Looks good to me, ship it."]
+
+    private func items() -> [ChatItem] {
+        Self.texts.enumerated().map { index, words in
+            ChatItem(id: "m\(index)", role: .user, pieces: [.text(words)], delivery: .sent, time: Self.start + Double(index) * 30_000,
+                     author: index == 3 ? "olga" : "steve")
+        }
+    }
+
+    private func people(messaging: Bool) -> ChatPeople {
+        ChatPeople(me: "steve", names: ["steve": "Steve", "olga": "Olga"], marks: [:], showsAuthors: true, messaging: messaging)
+    }
+
+    /// Each box, picture and face of each row, by row.
+    private func shapes(_ plans: [ChatRowPlan]) -> [[String]] {
+        plans.map { plan in
+            plan.items.compactMap { item -> String? in
+                switch item {
+                case .box(let box) where box.radii != nil: "box \(box.frame) \(box.radii.map { "\($0)" } ?? "") \(String(describing: box.fill))"
+                case .face(_, let frame): "face \(frame)"
+                case .media(_, let frame): "media \(frame)"
+                case .text(_, let frame): "text \(frame)"
+                default: nil
+                }
+            } + ["height \(plan.size.height)"]
+        }
+    }
+
+    func testAnAgentsConversationDrawsTheDMsBubbles() async {
+        for width: CGFloat in [393, 1024] {
+            var chat = ChatPlanner.Key(width: width, maxContentWidth: ContentWidth.maxWidth, environment: nil)
+            chat.people = people(messaging: false)
+            var dm = chat
+            dm.people = people(messaging: true)
+            // The DM's runs as `ChannelChat` marks them: the reader's three, then Olga's.
+            var marked = items()
+            for index in marked.indices {
+                marked[index].continues = index == 1 || index == 2
+                marked[index].endsRun = index == 2 || index == 3
+            }
+            let agent = await ChatPlanner(syntax: CodeSyntaxService()).plans(items(), key: chat, copied: nil)
+            let direct = await ChatPlanner(syntax: CodeSyntaxService()).plans(marked, key: dm, copied: nil)
+            XCTAssertEqual(shapes(agent), shapes(direct), "width \(width)")
+            // The DM's own bubble: 12 from the right, 35 for one line, 2 apart in a run.
+            let boxes = agent.compactMap { plan in plan.items.compactMap { if case .box(let box) = $0, box.radii != nil { box.frame } else { nil } }.first }
+            XCTAssertEqual(width - boxes[0].maxX, 12, accuracy: 0.01)
+            XCTAssertEqual(boxes[0].height, 35, accuracy: 0.01)
+        }
+    }
+
+    func testAnAgentsReplyEndsTheRun() {
+        var items = items()
+        items.insert(ChatItem(id: "a", role: .agent, pieces: [.text("Sure.")], delivery: .sent, time: Self.start + 40_000), at: 2)
+        let runs = ChatPlanner.runs(items, me: "steve")
+        XCTAssertEqual(runs.map(\.continues), [false, true, false, false, false])
+        XCTAssertEqual(runs.filter { $0.role == .user }.map(\.endsRun), [false, true, true, true])
+    }
+}
+#endif

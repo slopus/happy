@@ -65,6 +65,7 @@ actor ClusterServer: AgentTransport {
         let specn = MessagingWire.Channel(id: "specn", kind: .channel, name: "names", visibility: .public, createdBy: "steve", lastSeq: 2, memberCount: 3, version: "preview")
         let mine = MessagingWire.Channel(id: "mine", kind: .channel, name: "notes", visibility: .private, createdBy: "steve", lastSeq: 8, memberCount: 1, version: "preview")
         let trio = MessagingWire.Channel(id: "trio", kind: .dm, name: nil, visibility: .private, dmUserIds: ["steve", "olga", "kirill"], createdBy: "steve", lastSeq: 4, memberCount: 3, version: "preview")
+        let twin = MessagingWire.Channel(id: "twin", kind: .dm, name: nil, visibility: .private, dmUserIds: ["steve", "olga", "kirill"], createdBy: "steve", lastSeq: 5, memberCount: 3, version: "preview")
         let jump = MessagingWire.Channel(id: "jump", kind: .channel, name: "media", visibility: .public, createdBy: "steve", lastSeq: 24, memberCount: 4, version: "preview")
         let bakery = MessagingWire.Channel(id: "bakery", kind: .channel, name: "bakery", topic: "What should we bake next?", visibility: .public, createdBy: "sam", memberCount: 1, version: "preview")
         let items: [MessagingWire.JoinedChannel] = [
@@ -79,6 +80,7 @@ actor ClusterServer: AgentTransport {
             .init(channel: specn, membership: .init(notify: .all), read: .init(readSeq: 2, lastSeq: 2)),
             .init(channel: mine, membership: .init(notify: .all), read: .init(readSeq: 8, lastSeq: 8)),
             .init(channel: jump, membership: .init(notify: .all), read: .init(readSeq: 24, lastSeq: 24)),
+            .init(channel: twin, membership: .init(notify: .all), read: .init(readSeq: 5, lastSeq: 5)),
         ]
         let people = #"{"id":"steve","name":"Steve"},{"id":"olga","name":"Olga"},{"id":"sam","name":"Sam"},{"id":"kirill","name":"Kirill Dubovitskiy"},{"id":"ada","name":"Ada Lovelace"},{"id":"noor","name":"Noor Haddad"},{"id":"member1","name":"Ines Ortega"},{"id":"member6","name":"Tomas Berg"},{"id":"member2","name":"Mira Chen"},{"id":"member7","name":"Leo Park"},{"id":"member3","name":"Ana Souza"},{"id":"member0","name":"Raj Patel"},{"id":"member5","name":"Eva Novak"}"#
         func json<T: Encodable>(_ value: T) -> String { String(decoding: (try? JSONEncoder().encode(value)) ?? Data(), as: UTF8.self) }
@@ -97,7 +99,7 @@ actor ClusterServer: AgentTransport {
             guard parts.count >= 4, let item = items.first(where: { $0.id == parts[3] }) else { return nil }
             if parts.count == 4 { return json(item) }
             if parts[4] == "members" {
-                let members = (["general": ["steve", "olga", "sam"], "humans": ["steve", "kirill", "ada", "noor"], "trio": ["steve", "olga", "kirill"]][item.id] ?? ["steve", "olga"])
+                let members = (["general": ["steve", "olga", "sam"], "humans": ["steve", "kirill", "ada", "noor"], "trio": ["steve", "olga", "kirill"], "twin": ["steve", "olga", "kirill"]][item.id] ?? ["steve", "olga"])
                     .map { MessagingWire.Member(userId: $0, role: $0 == "steve" ? .admin : .member) }
                 return #"{"members":\#(json(members))}"#
             }
@@ -127,6 +129,10 @@ actor ClusterServer: AgentTransport {
                 case "mine": Self.mine(item.id)
                 case "spec": Self.specimens(item.id)
                 case "jump": Self.jumps(item.id) + jumpPosted
+                case "twin": ClusterChat.twinTexts.enumerated().map { index, words in
+                    .init(id: "twin\(index)", channelId: item.id, seq: index + 1, authorUserId: ClusterChat.twinAuthor(index), text: words,
+                          attachments: words.isEmpty ? [Self.previewFile("photo")] : [], createdAt: ClusterChat.twinStart + Double(index) * 30_000, version: "preview")
+                }
                 case "seven": ["member1", "member6", "member2", "member7", "member3", "member0", "member5"].enumerated().map { index, id in
                     .init(id: "seven\(index)", channelId: item.id, seq: index + 1, authorUserId: id, text: "My name's colour is hue \(MessagingRules.nameHue(id)) of seven.",
                           createdAt: 1_796_413_500_000 + Double(index) * 60_000, version: "preview")
@@ -906,9 +912,14 @@ final class ClusterHarness {
                     // `-shell -open chat`: Chief of Staff's conversation there too, for its header beside a channel's.
                     if open == "chat" {
                         shell.setStack([home, ChatViewController(session: session, agentId: ClusterChat.agentId, title: "Chief of Staff", spaceId: nil, intro: nil)], animated: false)
-                        return
+                    } else {
+                        await openMessaging(open, session: session, arguments: arguments) { shell.setStack([home] + $0, animated: false) }
                     }
-                    await openMessaging(open, session: session, arguments: arguments) { shell.setStack([home] + $0, animated: false) }
+                    // `-bubbles`: every bubble's frame, to `bubbles.txt`, for an agent's conversation against a DM.
+                    if arguments.contains("-bubbles") {
+                        try? await Task.sleep(for: .seconds(4))
+                        Self.writeBubbles(in: window)
+                    }
                 }
                 return
             }
@@ -1505,6 +1516,31 @@ private final class JumpRecorder: NSObject {
                 + "seenAt=\(String(format: "%.2f", track.seenAt)) loads=\(track.loads.joined(separator: ",")) screenMaxDelta=\(track.maxDelta) contentMaxDelta=\(track.maxContentDelta)")
         }
         try? lines.joined(separator: "\n").write(to: FileManager.default.temporaryDirectory.appendingPathComponent("jump.txt"), atomically: true, encoding: .utf8)
+    }
+}
+extension ClusterHarness {
+    /// Each bubble, picture and face of the transcript on screen, in the
+    /// window, from the first bubble's top: what an agent's conversation
+    /// and a DM holding the same messages must agree on.
+    static func writeBubbles(in window: UIWindow) {
+        func rows(_ view: UIView) -> [AgentChatRowView] { (view as? AgentChatRowView).map { [$0] } ?? view.subviews.flatMap(rows) }
+        var found: [(String, CGRect)] = []
+        for row in rows(window) where row.window != nil && !row.isHidden {
+            for item in row.row.plan.items {
+                let shape: (String, CGRect)? = switch item {
+                case .box(let box) where box.radii != nil: (box.fill == Palette.ownBubble ? "own" : "other", box.frame)
+                case .media(_, let frame): ("photo", frame)
+                case .face(_, let frame): ("face", frame)
+                default: nil
+                }
+                if let shape { found.append((shape.0, window.convert(shape.1, from: row))) }
+            }
+        }
+        let top = found.filter { $0.0 == "own" || $0.0 == "other" }.map(\.1.minY).min() ?? 0
+        let lines = found.sorted { ($0.1.minY, $0.1.minX) < ($1.1.minY, $1.1.minX) }.map { kind, f in
+            String(format: "%@ x=%.2f y=%.2f w=%.2f h=%.2f fromRight=%.2f", kind, f.minX, f.minY - top, f.width, f.height, window.bounds.width - f.maxX)
+        }
+        try? lines.joined(separator: "\n").write(to: FileManager.default.temporaryDirectory.appendingPathComponent("bubbles.txt"), atomically: true, encoding: .utf8)
     }
 }
 #endif
