@@ -1417,7 +1417,8 @@ final class CloudInviteTests: XCTestCase {
             XCTAssertNil(CloudLink(link)?.invite, link)
             XCTAssertNil(CloudInviteLink(link), link)
         }
-        for link in ["happy://cloud/servers/", "happy://cloud/Servers", "happy://cloud/server", "happy://cloud/servers/acme", "happy://cloud/%73ervers",
+        XCTAssertEqual(CloudLink("happy://cloud/servers/acme"), .server("acme"))
+        for link in ["happy://cloud/servers/", "happy://cloud/Servers", "happy://cloud/server", "happy://cloud/servers/acme/extra", "happy://cloud/%73ervers",
                      "happy://cloud//servers", "happy://cloud", "happy://cloud/", "happy://servers", "happy://cloud:1/servers", "happy://user@cloud/servers",
                      "happy://terminal/servers", "happy:///cloud/servers", "happy:cloud/servers", "other://cloud/servers",
                      "https://happybases.com/servers", "https://happybases.com/", "https://cloud/servers", "", "servers"] {
