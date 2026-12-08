@@ -44,8 +44,8 @@
     <string name="genui_cluster_missing">Questo segreto non esiste più o non puoi vederlo.</string>
     <string name="genui_cluster_unchangeable">Non puoi modificare questo segreto.</string>
     <string name="genui_cluster_owner">Di chi è</string>
-    <string name="genui_cluster_owner_me">Mio</string>
-    <string name="genui_cluster_owner_team">Del server</string>
+    <string name="genui_cluster_owner_me">Personale</string>
+    <string name="genui_cluster_owner_team">Team</string>
     <string name="genui_cluster_owner_problem">Non hai il permesso di aggiungere questi segreti.</string>
     <string name="genui_cluster_name_placeholder">Come chiamarlo</string>
     <string name="genui_cluster_name_problem">Un nome ha da 1 a 100 caratteri.</string>
@@ -93,4 +93,9 @@
     <string name="genui_action_set_up">%1$s configurato</string>
     <string name="genui_action_saved">%1$s salvato</string>
     <string name="genui_action_failed">%1$s: non riuscito</string>
+    <string name="genui_cluster_owner_no_server">Solo chi gestisce i segreti del team può aggiungerne uno per il team.</string>
+    <string name="genui_cluster_owner_no_mine">Il tuo ruolo non può aggiungere qui segreti personali.</string>
+    <string name="genui_cluster_moved">%1$s spostato</string>
+    <string name="genui_cluster_moved_told">I suoi valori sono invariati. L’agente che l’ha chiesto è stato avvisato.</string>
+    <string name="genui_cluster_move_already">È già lì.</string>
 </resources>

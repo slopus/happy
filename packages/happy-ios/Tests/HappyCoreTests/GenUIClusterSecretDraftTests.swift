@@ -120,4 +120,96 @@ final class GenUIClusterSecretDraftTests: XCTestCase {
         draft.uses = ["ssh"]
         XCTAssertEqual(draft.problems, [.uses])
     }
+    func testAnOwnerOnlyCardSendsTheOwnerAndVersionAlone() throws {
+        let suggested = try prefill(#"{"type":"environment","id":"abcdefghijklmnopqrstuvwx","name":"Deploy","owner":"me"}"#)
+        var draft = GenUIClusterSecretDraft(suggested)
+        let stored = ClusterSecret(id: "abcdefghijklmnopqrstuvwx", type: "environment", name: "Deploy env", description: nil,
+                                   public: .object(["variables": .array([.string("TOKEN")])]), uses: ["environment"], owner: "team", version: "v7")
+        draft.move(stored)
+        XCTAssertTrue(draft.ownerOnly)
+        XCTAssertEqual(draft.name, "Deploy env")
+        XCTAssertEqual(draft.problems, [], "no value is asked for: they stay")
+        XCTAssertEqual(draft.body(), .object(["version": .string("v7"), "owner": .string("me")]))
+        draft.owner = .team
+        XCTAssertEqual(draft.problems, [.alreadyOwned])
+    }
+
+    func testTheOwnerSwitchStartsWhereTheRoleAllows() throws {
+        var team = GenUIClusterSecretDraft(try prefill(#"{"type":"environment","name":"Env","owner":"team"}"#))
+        team.variables[0].name = "TOKEN"
+        team.variables[0].value = "v"
+        team.allow([.me, .team])
+        XCTAssertEqual(team.owner, .team, "the card asked for the server's and the role may")
+        team.allow([.me])
+        XCTAssertEqual(team.owner, .me, "otherwise the person's own")
+        XCTAssertEqual(team.problems, [])
+        team.owner = .team
+        XCTAssertEqual(team.problems, [.owner])
+        var none = GenUIClusterSecretDraft(try prefill(#"{"type":"environment","name":"Env"}"#))
+        none.allow([])
+        XCTAssertTrue(none.problems.contains(.owner))
+    }
+
+    func testASecretMovesOnlyWhereTheRoleLetsIt() {
+        let both = Permissions(granted: ["secrets.manage", "secrets.own"])
+        let manage = Permissions(granted: ["secrets.manage"])
+        let mine = CloudSecretMetadata(id: "a", name: "A", owner: "me", version: "v1")
+        let servers = CloudSecretMetadata(id: "b", name: "B", owner: "server", version: "v1")
+        XCTAssertEqual(mine.move(manage), .team)
+        XCTAssertNil(servers.move(manage), "making it personal takes secrets.own too")
+        XCTAssertEqual(servers.move(both), .me)
+        XCTAssertEqual(servers.group, "team")
+        XCTAssertNil(CloudSecretMetadata(id: "c", name: "C", owner: "agent", version: "v1").move(both))
+        XCTAssertNil(CloudSecretMetadata(id: "d", name: "D", owner: "me").move(both), "without a version there is no If-Match")
+        XCTAssertNil(mine.move(nil))
+        XCTAssertEqual(both.secretOwners, [.me, .team])
+    }
+
+    func testMovingPatchesTheOwnerUnderItsVersionAndReadsTheTerms() async throws {
+        let transport = SecretRoutes()
+        let client = AgentClient(transport: transport, token: "x")
+        let moved = try await client.moveCloudSecret(CloudSecretMetadata(id: "s1", name: "A", owner: "me", version: "v1"), to: .team)
+        XCTAssertEqual(moved.owner, "team")
+        XCTAssertEqual(moved.version, "v2")
+        let patch = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(patch.method, "PATCH")
+        XCTAssertEqual(patch.path, "/v0/cluster/secrets/s1")
+        XCTAssertEqual(patch.headers["If-Match"], "v1")
+        XCTAssertEqual(patch.body?["owner"], .string("team"))
+        XCTAssertEqual(patch.body?.objectValue?.keys.sorted(), ["mutationId", "owner"])
+
+        do {
+            _ = try await client.moveCloudSecret(CloudSecretMetadata(id: "refused", name: "B", owner: "team", version: "v1"), to: .me)
+            XCTFail("refused")
+        } catch AgentClientError.status(403, _, let message) {
+            XCTAssertEqual(message, "This needs the secrets.own permission.")
+        }
+
+        let asks = try await client.clusterSecretOwnerOnly(artifactId: "a1", version: 3)
+        XCTAssertTrue(asks)
+        let ordinary = try await client.clusterSecretOwnerOnly(artifactId: "a2", version: 1)
+        XCTAssertFalse(ordinary, "no terms file is the ordinary form")
+    }
+}
+
+/// A cloud server's secret routes: a move, a refused one, and a card's terms.
+private final class SecretRoutes: AgentTransport, @unchecked Sendable {
+    struct Request { var method: String; var path: String; var headers: [String: String]; var body: JSONValue? }
+    private let lock = NSLock()
+    private var asked: [Request] = []
+    var requests: [Request] { lock.withLock { asked } }
+
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        lock.withLock { asked.append(Request(method: method, path: path, headers: headers, body: body.flatMap { try? JSONValue.decode($0) })) }
+        func json(_ status: Int, _ text: String) -> HTTP1Response { HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(text.utf8)) }
+        switch path {
+        case "/v0/cluster/secrets/s1": return json(200, #"{"secret":{"id":"s1","name":"A","owner":"team","version":"v2","reach":{"agents":[],"hidden":0}}}"#)
+        case "/v0/cluster/secrets/refused": return json(403, #"{"error":"This needs the secrets.own permission.","code":"forbidden"}"#)
+        case "/v0/artifacts/a1/versions/3/files/secret-request.json": return json(200, #"{"ownersOnly":false,"grant":true,"change":"owner","owner":"team"}"#)
+        default: return json(404, #"{"error":"Not found","code":"not_found"}"#)
+        }
+    }
+    func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream { throw AgentClientError.invalidResponse }
+    func reset() async {}
+    func close() async {}
 }

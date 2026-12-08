@@ -68,4 +68,9 @@
     <string name="settings_privacy_analytics_never">Never sent: message content, prompts, code, file names or paths, names, emails, and project, bot or account names. Your IP address isn’t used for location (PostHog receives the IP of each request). Turning analytics off stops sending at once and deletes the install ID. Happy Agent, the program that runs agents on your computer, sends no analytics.</string>
     <string name="settings_privacy_analytics_device">This switch is this phone’s own: off, nothing is sent from this phone, whatever its accounts’ settings say.</string>
     <string name="settings_account_analytics_scope">This switch is this Happy account’s, on every device signed in to it: off, none of them sends analytics. Each phone also has its own switch in Settings › Privacy.</string>
+    <string name="cloud_settings_move_server">Move to Team</string>
+    <string name="cloud_settings_move_mine">Make personal</string>
+    <string name="cloud_settings_move_server_about">The server’s agents can be granted it, and people who manage the server’s secrets can change it. Its values stay as they are.</string>
+    <string name="cloud_settings_move_mine_about">It becomes yours: only your own agents can be granted it. Its values stay as they are.</string>
+    <string name="cloud_settings_move_failed">Couldn’t move this secret</string>
 </resources>

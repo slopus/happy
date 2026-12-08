@@ -60,4 +60,9 @@
     <string name="settings_privacy_analytics_never">绝不发送：消息内容、提示词、代码、文件名或路径、姓名、电子邮件，以及项目、机器人或账户的名称。不会用你的 IP 地址来定位（PostHog 会收到每个请求的 IP）。关闭分析后会立即停止发送，并删除安装 ID。Happy Agent（在你的电脑上运行代理的程序）不发送任何分析数据。</string>
     <string name="settings_privacy_analytics_device">此开关属于这台手机：关闭后，无论其账户如何设置，这台手机都不会发送任何内容。</string>
     <string name="settings_account_analytics_scope">此开关属于这个 Happy 账户，适用于登录该账户的每台设备：关闭后，这些设备都不会发送分析数据。每台手机在 设置 › 隐私 中还有自己的开关。</string>
+    <string name="cloud_settings_move_server">移到团队</string>
+    <string name="cloud_settings_move_mine">设为个人</string>
+    <string name="cloud_settings_move_server_about">可授予服务器的智能体，管理服务器密钥的人可以修改它。它的值保持不变。</string>
+    <string name="cloud_settings_move_mine_about">它将归你所有：只能授予你自己的智能体。它的值保持不变。</string>
+    <string name="cloud_settings_move_failed">无法移动此密钥</string>
 </resources>

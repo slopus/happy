@@ -144,6 +144,18 @@ class GenUiSecretApi(private val client: AgentClient) {
         return listOfNotNull(ClusterOwner.Me.takeIf { "secrets.own" in granted }, ClusterOwner.Team.takeIf { "secrets.manage" in granted })
     }
 
+    /**
+     * Whether a card's version asks only to change a stored secret's owner:
+     * its `secret-request.json` says `"change": "owner"`. No such file
+     * (`404`) is the ordinary terms.
+     */
+    suspend fun ownerChangeOnly(artifactId: String, version: Int): Boolean = try {
+        val path = "/v0/artifacts/${AgentClient.escape(artifactId)}/versions/$version/files/secret-request.json"
+        ((AgentClient.json.parseToJsonElement(client.send("GET", path).text) as? JsonObject)?.get("change") as? JsonPrimitive)?.content == "owner"
+    } catch (e: AgentApiException) {
+        if (e.status == 404) false else throw e
+    }
+
     /** The cluster secret [id], or null when the person can't see it. */
     suspend fun clusterSecret(id: String): ClusterStored? = try {
         ClusterStored.parse(AgentClient.json.parseToJsonElement(client.send("GET", "/v0/cluster/secrets/${AgentClient.escape(id)}").text).asObject()?.get("secret"))

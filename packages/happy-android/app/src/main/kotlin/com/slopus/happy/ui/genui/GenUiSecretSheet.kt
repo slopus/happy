@@ -462,7 +462,7 @@ internal fun Problem(words: String) = Text(words, style = SecretSheetSpec.small,
  * one, enabled only once the form [canSave].
  */
 @Composable
-internal fun SheetActions(trouble: String?, canSave: Boolean, saving: Boolean, onCancel: () -> Unit, onSave: () -> Unit) {
+internal fun SheetActions(trouble: String?, canSave: Boolean, saving: Boolean, onCancel: () -> Unit, onSave: () -> Unit, saveText: String? = null) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = SecretSheetSpec.padding, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -478,7 +478,7 @@ internal fun SheetActions(trouble: String?, canSave: Boolean, saving: Boolean, o
                 enabled = !saving,
             )
             RoundButton(
-                stringResource(R.string.common_save),
+                saveText ?: stringResource(R.string.common_save),
                 onSave,
                 Modifier.weight(1f).testTag(GenUiSecretTags.SAVE),
                 size = RoundButtonSize.Normal,

@@ -44,8 +44,8 @@
     <string name="genui_cluster_missing">このシークレットは削除されたか、表示する権限がありません。</string>
     <string name="genui_cluster_unchangeable">このシークレットを変更する権限がありません。</string>
     <string name="genui_cluster_owner">所有者</string>
-    <string name="genui_cluster_owner_me">自分</string>
-    <string name="genui_cluster_owner_team">サーバー</string>
+    <string name="genui_cluster_owner_me">個人</string>
+    <string name="genui_cluster_owner_team">チーム</string>
     <string name="genui_cluster_owner_problem">このシークレットを追加する権限がありません。</string>
     <string name="genui_cluster_name_placeholder">表示する名前</string>
     <string name="genui_cluster_name_problem">名前は 1〜100 文字です。</string>
@@ -93,4 +93,9 @@
     <string name="genui_action_set_up">%1$s を設定済み</string>
     <string name="genui_action_saved">%1$s を保存済み</string>
     <string name="genui_action_failed">%1$s: 失敗</string>
+    <string name="genui_cluster_owner_no_server">チームのシークレットを追加できるのは、チームのシークレットを管理する人だけです。</string>
+    <string name="genui_cluster_owner_no_mine">あなたのロールでは、ここに自分のシークレットを追加できません。</string>
+    <string name="genui_cluster_moved">%1$s を移しました</string>
+    <string name="genui_cluster_moved_told">値は変わっていません。依頼したエージェントに伝えました。</string>
+    <string name="genui_cluster_move_already">すでにそこにあります。</string>
 </resources>

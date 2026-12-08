@@ -60,4 +60,9 @@
     <string name="settings_privacy_analytics_never">Nunca enviado: conteúdo de mensagens, prompts, código, nomes ou caminhos de arquivos, nomes, e-mails, nem nomes de projetos, bots ou contas. Seu endereço IP não é usado para localização (o PostHog recebe o IP de cada requisição). Desativar as análises interrompe o envio na hora e apaga o ID da instalação. O Happy Agent, o programa que executa agentes no seu computador, não envia análises.</string>
     <string name="settings_privacy_analytics_device">Esta chave é deste celular: desativada, nada é enviado deste celular, seja qual for a configuração das contas dele.</string>
     <string name="settings_account_analytics_scope">Esta chave é desta conta do Happy, em todos os dispositivos conectados a ela: desativada, nenhum deles envia análises. Cada celular também tem sua própria chave em Configurações › Privacidade.</string>
+    <string name="cloud_settings_move_server">Mover para Equipe</string>
+    <string name="cloud_settings_move_mine">Tornar pessoal</string>
+    <string name="cloud_settings_move_server_about">Poderá ser concedido aos agentes do servidor, e quem gerencia os segredos do servidor poderá alterá-lo. Os valores continuam os mesmos.</string>
+    <string name="cloud_settings_move_mine_about">Passa a ser seu: só poderá ser concedido aos seus próprios agentes. Os valores continuam os mesmos.</string>
+    <string name="cloud_settings_move_failed">Não foi possível mover este segredo</string>
 </resources>

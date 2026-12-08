@@ -36,6 +36,8 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
     private var retryMessage: String?
     private let tracker: GenUIActionTracker?
     private var saved: GenUIClusterSecretSaved?
+    /// Why the form couldn't open, in the server's words where it gave some.
+    private var unopened: String?
 
     init(client: AgentClient, artifactId: String, version: Int, element: String, prefill: GenUIClusterSecretPrefill, savedId: String?,
          tracker: GenUIActionTracker? = nil, onSaved: @escaping (GenUIClusterSecretSaved) -> Void) {
@@ -58,19 +60,51 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.close() })
         navigationItem.leftBarButtonItem?.accessibilityIdentifier = "genui-secret-cancel"
         showSave()
-        // The stored secret the action names, or the one this element made.
-        guard let id = prefill.id ?? savedId else { return }
         isLoading = true
-        loading = Task { [weak self, client, prefill] in
-            let stored = (try? await client.clusterSecret(id)) ?? nil
-            guard !Task.isCancelled, let self else { return }
-            self.isLoading = false
-            if let stored, stored.type == prefill.kind.rawValue {
-                if prefill.id != nil { self.draft.adopt(stored, suggested: prefill) } else { self.draft.reopen(stored) }
+        loading = Task { [weak self, client, prefill, savedId, artifactId, version] in
+            // A new one needs whose it may be; the stored secret the action
+            // names, or the one this element made, is read to change it.
+            guard let id = prefill.id ?? savedId else {
+                let owners = (try? await client.permissions())?.secretOwners
+                guard !Task.isCancelled, let self else { return }
+                if let owners { self.draft.allow(owners) }
+                self.loaded()
+                return
             }
-            self.reload()
-            self.showSave()
+            do {
+                let stored = try await client.clusterSecret(id)
+                // A card that asks only for a new owner says so in its version's terms; unread, it is the ordinary change.
+                var moving = false
+                if prefill.id != nil, prefill.owner != nil {
+                    moving = (try? await client.clusterSecretOwnerOnly(artifactId: artifactId, version: version)) ?? false
+                }
+                guard !Task.isCancelled, let self else { return }
+                if let stored, stored.type == prefill.kind.rawValue {
+                    if moving { self.draft.move(stored) }
+                    else if prefill.id != nil { self.draft.adopt(stored, suggested: prefill) }
+                    else { self.draft.reopen(stored) }
+                } else if prefill.id != nil {
+                    self.unopened = Text.missing
+                }
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                // The secret this element made, unread, leaves a new form as before; one the action names can't be changed unseen.
+                if prefill.id != nil { self.unopened = Self.loadWords(error) }
+            }
+            self.loaded()
         }
+    }
+
+    private func loaded() {
+        isLoading = false
+        reload()
+        showSave()
+    }
+
+    /// Why the form didn't open: the server's words, or ours where it gave none.
+    static func loadWords(_ error: any Error) -> String {
+        if case .status(_, _, let message?) = error as? AgentClientError, !message.isEmpty { return message }
+        return Text.loadFailed
     }
 
     deinit { loading?.cancel() }
@@ -100,15 +134,39 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
     override func makeRows() -> [[SettingsRow]] {
         if let saved { return completion(saved) }
         if isLoading { return [[SettingsRow(id: "loading", title: Text.loading, accessory: .none)]] }
+        if let unopened {
+            var row = SettingsRow(id: "unopened", title: unopened, accessory: .none)
+            row.destructive = true
+            return [[row]]
+        }
+        if draft.ownerOnly { return moveRows() }
         let problems = tried ? draft.problems : []
         let keeps = draft.keepsEmptyValues
         var cards: [[SettingsRow]] = []
         cards.append([field("name", header: Text.name, footer: problems.contains(.name) ? Text.nameProblem : nil)])
         cards.append([field("description", header: Text.description, footer: problems.contains(.description) ? Text.descriptionProblem : nil)])
         if !draft.changing {
-            var owner = SettingsRow(id: "owner", title: Text.owner, value: draft.owner == .team ? Text.team : Text.me, accessory: .chevron)
-            owner.pullDown = { [weak self] in self?.ownerMenu() }
-            owner.footer = Text.ownerNote
+            // One switch, always shown when making one: an owner the role can't add is greyed out, and the footer says why.
+            let switchView = UISegmentedControl(items: [Text.team, Text.me])
+            switchView.selectedSegmentIndex = draft.owner == .team ? 0 : 1
+            let owners = draft.owners
+            switchView.setEnabled(owners?.contains(.team) ?? true, forSegmentAt: 0)
+            switchView.setEnabled(owners?.contains(.me) ?? true, forSegmentAt: 1)
+            switchView.accessibilityIdentifier = "genui-secret-owner"
+            switchView.addAction(UIAction { [weak self, weak switchView] _ in
+                guard let index = switchView?.selectedSegmentIndex else { return }
+                self?.edit { $0.owner = index == 0 ? .team : .me }
+            }, for: .valueChanged)
+            switchView.sizeToFit()
+            var owner = SettingsRow(id: "owner", title: Text.owner, accessory: .none)
+            owner.valueView = switchView
+            var notes = [Text.ownerNote]
+            if let owners, !owners.isEmpty {
+                if !owners.contains(.team) { notes.insert(Text.ownerNoServer, at: 0) }
+                else if !owners.contains(.me) { notes.insert(Text.ownerNoMine, at: 0) }
+            }
+            if draft.problems.contains(.owner) { notes.insert(Text.ownerProblem, at: 0) }
+            owner.footer = notes.joined(separator: "\n\n")
             cards.append([owner])
         }
         var uses = draft.kind.uses.sorted().map { use in
@@ -198,10 +256,14 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
          field("passphrase", footer: Text.keyNote)]
     }
 
-    private func ownerMenu() -> UIMenu {
-        UIMenu(children: [GenUIClusterSecretPrefill.Owner.me, .team].map { owner in
-            UIAction(title: owner == .team ? Text.team : Text.me, state: draft.owner == owner ? .on : .off) { [weak self] _ in self?.edit { $0.owner = owner } }
-        })
+    /// An owner-only card: which secret moves, from whose to whose, and
+    /// that its values stay.
+    private func moveRows() -> [[SettingsRow]] {
+        var name = SettingsRow(id: "move-name", title: draft.name, icon: ("key-outline", .indigo), accessory: .none)
+        let words = { (owner: GenUIClusterSecretPrefill.Owner) in owner == .team ? Text.team : Text.me }
+        name.value = draft.storedOwner.map { "\(words($0)) → \(words(draft.owner))" }
+        name.footer = draft.problems.contains(.alreadyOwned) ? Text.alreadyOwned : Text.moveAbout(draft.owner)
+        return [[name]]
     }
 
     private func methodMenu() -> UIMenu {
@@ -217,6 +279,11 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
 
     private func completion(_ saved: GenUIClusterSecretSaved) -> [[SettingsRow]] {
         let name = saved.secret?.name ?? draft.name
+        if draft.ownerOnly {
+            var row = SettingsRow(id: "saved", title: Text.moved(name), icon: ("checkmark-circle", .green), accessory: .none)
+            row.footer = Text.movedTold
+            return [[row]]
+        }
         var row = SettingsRow(id: "saved", title: changed ? Text.updated(name) : Text.added(name), icon: ("checkmark-circle", .green), accessory: .none)
         row.footer = saved.granted ? Text.told : Text.toldUngranted
         return [[row]]
@@ -228,7 +295,8 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
     override func reload() {
         super.reload()
         guard isViewLoaded else { return }
-        if let saved { title = changed ? Text.updatedTitle : Text.addedTitle; _ = saved }
+        if let saved { title = draft.ownerOnly ? Text.move(draft.owner) : changed ? Text.updatedTitle : Text.addedTitle; _ = saved }
+        else if draft.ownerOnly { title = Text.move(draft.owner) }
         else { title = draft.changing || draft.resaving ? Text.changeTitle : Text.newTitle }
         syncFields()
     }
@@ -247,7 +315,7 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
     }
 
     private func specs() -> [String: Spec] {
-        guard saved == nil, !isLoading else { return [:] }
+        guard saved == nil, !isLoading, unopened == nil, !draft.ownerOnly else { return [:] }
         let keeps = draft.keepsEmptyValues
         var specs: [String: Spec] = [
             "name": Spec(text: draft.name, placeholder: Text.namePlaceholder, caps: .words),
@@ -441,10 +509,10 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
             navigationItem.rightBarButtonItem = UIBarButtonItem(customView: spinner)
             return
         }
-        let button = UIBarButtonItem(title: Strings.Common.save, primaryAction: UIAction { [weak self] _ in self?.save() })
+        let button = UIBarButtonItem(title: draft.ownerOnly ? Text.move(draft.owner) : Strings.Common.save, primaryAction: UIAction { [weak self] _ in self?.save() })
         button.style = .done
         button.accessibilityIdentifier = "genui-secret-save"
-        button.isEnabled = !isLoading
+        button.isEnabled = !isLoading && unopened == nil && !(draft.ownerOnly && !draft.problems.isEmpty)
         navigationItem.rightBarButtonItem = button
     }
 
@@ -452,7 +520,7 @@ final class GenUIClusterSecretFormViewController: SettingsPageViewController, UI
 
     private func save() {
         tried = true
-        guard draft.problems.isEmpty, !isLoading, !saving else {
+        guard draft.problems.isEmpty, !isLoading, unopened == nil, !saving else {
             reload()
             return
         }

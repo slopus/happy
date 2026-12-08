@@ -60,4 +60,9 @@
     <string name="settings_privacy_analytics_never">Mai inviati: contenuto dei messaggi, prompt, codice, nomi o percorsi di file, nomi, email, né nomi di progetti, bot o account. Il tuo indirizzo IP non viene usato per la posizione (PostHog riceve l’IP di ogni richiesta). Disattivando le analisi, l’invio si ferma subito e l’ID di installazione viene eliminato. Happy Agent, il programma che esegue gli agenti sul tuo computer, non invia analisi.</string>
     <string name="settings_privacy_analytics_device">Questo interruttore è di questo telefono: disattivato, da questo telefono non viene inviato nulla, qualunque cosa dicano le impostazioni dei suoi account.</string>
     <string name="settings_account_analytics_scope">Questo interruttore è di questo account Happy, su ogni dispositivo che vi ha effettuato l’accesso: disattivato, nessuno di essi invia analisi. Ogni telefono ha anche un proprio interruttore in Impostazioni › Privacy.</string>
+    <string name="cloud_settings_move_server">Sposta nel team</string>
+    <string name="cloud_settings_move_mine">Rendi personale</string>
+    <string name="cloud_settings_move_server_about">Potrà essere concesso agli agenti del server e chi gestisce i segreti del server potrà modificarlo. I suoi valori restano invariati.</string>
+    <string name="cloud_settings_move_mine_about">Diventa tuo: potrà essere concesso solo ai tuoi agenti. I suoi valori restano invariati.</string>
+    <string name="cloud_settings_move_failed">Impossibile spostare questo segreto</string>
 </resources>

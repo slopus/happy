@@ -44,8 +44,8 @@
     <string name="genui_cluster_missing">此密鑰已不存在，或你無權查看。</string>
     <string name="genui_cluster_unchangeable">你無法修改此密鑰。</string>
     <string name="genui_cluster_owner">歸屬</string>
-    <string name="genui_cluster_owner_me">我的</string>
-    <string name="genui_cluster_owner_team">伺服器的</string>
+    <string name="genui_cluster_owner_me">個人</string>
+    <string name="genui_cluster_owner_team">團隊</string>
     <string name="genui_cluster_owner_problem">你沒有新增這些密鑰的權限。</string>
     <string name="genui_cluster_name_placeholder">為它取個名字</string>
     <string name="genui_cluster_name_problem">名稱為 1 到 100 個字元。</string>
@@ -93,4 +93,9 @@
     <string name="genui_action_set_up">%1$s 已設定</string>
     <string name="genui_action_saved">%1$s 已儲存</string>
     <string name="genui_action_failed">%1$s：失敗</string>
+    <string name="genui_cluster_owner_no_server">只有管理團隊密鑰的人才能為團隊新增密鑰。</string>
+    <string name="genui_cluster_owner_no_mine">你的角色無法在這裡新增個人密鑰。</string>
+    <string name="genui_cluster_moved">已移動 %1$s</string>
+    <string name="genui_cluster_moved_told">它的值沒有改變。已通知提出請求的智慧體。</string>
+    <string name="genui_cluster_move_already">它已經在那裡了。</string>
 </resources>

@@ -44,8 +44,8 @@
     <string name="genui_cluster_missing">Aquest secret ja no existeix o no el pots veure.</string>
     <string name="genui_cluster_unchangeable">No pots canviar aquest secret.</string>
     <string name="genui_cluster_owner">De qui és</string>
-    <string name="genui_cluster_owner_me">Meu</string>
-    <string name="genui_cluster_owner_team">Del servidor</string>
+    <string name="genui_cluster_owner_me">Personal</string>
+    <string name="genui_cluster_owner_team">Equip</string>
     <string name="genui_cluster_owner_problem">No tens permís per afegir aquests secrets.</string>
     <string name="genui_cluster_name_placeholder">Com s’ha de dir</string>
     <string name="genui_cluster_name_problem">Un nom té d’1 a 100 caràcters.</string>
@@ -93,4 +93,9 @@
     <string name="genui_action_set_up">%1$s configurat</string>
     <string name="genui_action_saved">%1$s desat</string>
     <string name="genui_action_failed">%1$s: error</string>
+    <string name="genui_cluster_owner_no_server">Només qui gestiona els secrets de l’equip en pot afegir un per a l’equip.</string>
+    <string name="genui_cluster_owner_no_mine">El teu rol no pot afegir secrets propis aquí.</string>
+    <string name="genui_cluster_moved">S’ha mogut %1$s</string>
+    <string name="genui_cluster_moved_told">Els seus valors no canvien. S’ha avisat l’agent que ho va demanar.</string>
+    <string name="genui_cluster_move_already">Ja hi és.</string>
 </resources>

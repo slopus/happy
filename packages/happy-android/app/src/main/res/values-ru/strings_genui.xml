@@ -44,8 +44,8 @@
     <string name="genui_cluster_missing">Этого секрета больше нет, или у вас нет к нему доступа.</string>
     <string name="genui_cluster_unchangeable">Вы не можете изменить этот секрет.</string>
     <string name="genui_cluster_owner">Чей</string>
-    <string name="genui_cluster_owner_me">Мой</string>
-    <string name="genui_cluster_owner_team">Сервера</string>
+    <string name="genui_cluster_owner_me">Личный</string>
+    <string name="genui_cluster_owner_team">Команда</string>
     <string name="genui_cluster_owner_problem">У вас нет права добавлять такие секреты.</string>
     <string name="genui_cluster_name_placeholder">Как его назвать</string>
     <string name="genui_cluster_name_problem">Имя — от 1 до 100 символов.</string>
@@ -93,4 +93,9 @@
     <string name="genui_action_set_up">%1$s: настроен</string>
     <string name="genui_action_saved">%1$s: сохранён</string>
     <string name="genui_action_failed">%1$s: ошибка</string>
+    <string name="genui_cluster_owner_no_server">Добавить секрет команды могут только те, кто управляет секретами команды.</string>
+    <string name="genui_cluster_owner_no_mine">Ваша роль не позволяет добавлять здесь личные секреты.</string>
+    <string name="genui_cluster_moved">%1$s перенесён</string>
+    <string name="genui_cluster_moved_told">Значения не изменились. Агент, который просил, получил уведомление.</string>
+    <string name="genui_cluster_move_already">Он уже там.</string>
 </resources>

@@ -64,6 +64,15 @@ public struct Permissions: Decodable, Equatable, Sendable {
         /// takes the owner flag.
         case membersManage = "members.manage"
         case messagingChannelsCreate = "messaging.channels.create"
+        /// The server's secrets: adding one, and moving one to or from it.
+        case secretsManage = "secrets.manage"
+        /// Secrets of one's own.
+        case secretsOwn = "secrets.own"
+    }
+
+    /// Whose cloud secrets the person may add: their own, the server's.
+    public var secretOwners: [GenUIClusterSecretPrefill.Owner] {
+        [allows(.secretsOwn) ? .me : nil, allows(.secretsManage) ? .team : nil].compactMap { $0 }
     }
 
     public static let refreshEvents = ["team.", "member.updated", "member.removed", "role."]

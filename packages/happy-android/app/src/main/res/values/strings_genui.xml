@@ -44,8 +44,8 @@
     <string name="genui_cluster_missing">This secret is gone, or you can’t see it.</string>
     <string name="genui_cluster_unchangeable">You can’t change this secret.</string>
     <string name="genui_cluster_owner">Whose</string>
-    <string name="genui_cluster_owner_me">Mine</string>
-    <string name="genui_cluster_owner_team">The server’s</string>
+    <string name="genui_cluster_owner_me">Personal</string>
+    <string name="genui_cluster_owner_team">Team</string>
     <string name="genui_cluster_owner_problem">You don’t have permission to add these secrets.</string>
     <string name="genui_cluster_name_placeholder">What to call it</string>
     <string name="genui_cluster_name_problem">A name is 1 to 100 characters.</string>
@@ -93,4 +93,10 @@
     <string name="genui_action_set_up">%1$s set up</string>
     <string name="genui_action_saved">%1$s saved</string>
     <string name="genui_action_failed">%1$s failed</string>
+    <string name="genui_cluster_owner_no_server">Only people who manage the team’s secrets can add one for the team.</string>
+    <string name="genui_cluster_owner_no_mine">Your role can’t add secrets of your own here.</string>
+    <string name="genui_cluster_moved">Moved %1$s</string>
+    <string name="genui_cluster_moved_told">Its values are unchanged. The agent that asked has been told.</string>
+    <string name="genui_cluster_move_already">It already belongs there.</string>
+    <string name="genui_cluster_move_from" translatable="false">%1$s → %2$s</string>
 </resources>

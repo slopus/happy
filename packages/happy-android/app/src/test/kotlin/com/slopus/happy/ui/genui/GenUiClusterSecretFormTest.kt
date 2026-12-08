@@ -1,6 +1,10 @@
 package com.slopus.happy.ui.genui
 
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -24,6 +28,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,6 +63,12 @@ class GenUiClusterSecretFormTest {
         """{"id":"$secretId","type":"endpoint","name":"Stripe API","description":"Billing","owner":"team","uses":["egress"],"access":{"use":true,"manage":true,"attach":true},"version":"$version",""" +
             """"public":{"targets":[{"host":"api.stripe.com","pathPrefixes":["/v1"]}],"algorithm":{"kind":"headers","headers":[{"name":"Authorization","prefix":"Bearer "}]}}}"""
 
+    /** The version's `secret-request.json`, or none (`404`). */
+    private var terms: String? = null
+
+    /** The stored secret's answer, changed by a test. */
+    private var storedAnswer: () -> TransportResponse = { json(200, """{"secret":${stored("v3")}}""") }
+
     private var saveAnswer: (JsonObject) -> TransportResponse = { json(201, """{"secret":${stored("v2")},"secretId":"$secretId","granted":true,"messageId":"m1"}""") }
 
     private fun json(status: Int, text: String) = TransportResponse(status, mapOf("content-type" to "application/json"), text.toByteArray())
@@ -69,10 +80,11 @@ class GenUiClusterSecretFormTest {
                 sent += Triple(method, path, parsed)
                 return when {
                     path.endsWith("/files/.genui/render.json") -> TransportResponse(200, body = render.toByteArray())
+                    path.endsWith("/files/secret-request.json") && terms != null -> json(200, terms!!)
                     "/files/" in path -> TransportResponse(404, body = "{}".toByteArray())
                     path == "/v0/health" -> json(200, """{"status":"ok","capabilities":$capabilities}""")
                     path == "/v0/permissions" -> json(200, """{"granted":$granted}""")
-                    path == "/v0/cluster/secrets/$secretId" -> json(200, """{"secret":${stored("v3")}}""")
+                    path == "/v0/cluster/secrets/$secretId" -> storedAnswer()
                     path.endsWith("/actions") -> saveAnswer(parsed!!)
                     else -> json(200, """{"version":{"artifactId":"s1","number":3,"title":"Keys","entry":{"path":"index.genui.json"},"files":[{"path":".genui/render.json","mimeType":"application/json","size":10}],"createdBy":{"kind":"agent","agentId":"a1"}}}""")
                 }
@@ -140,7 +152,9 @@ class GenUiClusterSecretFormTest {
         granted = """["secrets.own"]"""
         open()
         tap()
-        assertTrue(rule.onAllNodesWithTag(GenUiClusterTags.OWNER + "team").fetchSemanticsNodes().isEmpty())
+        // The switch still shows the server's, greyed out, and says why.
+        rule.node(GenUiClusterTags.OWNER + "team").assertIsNotEnabled()
+        rule.onNodeWithText("Only people who manage the team’s secrets can add one for the team.").assertExists()
         rule.node(GenUiSecretTags.VALUE).performTextInput("sk_live_0123456789abcdef")
         rule.node(GenUiSecretTags.SAVE).performClick()
         rule.waitUntil(5_000) { saves().isNotEmpty() }
@@ -178,6 +192,64 @@ class GenUiClusterSecretFormTest {
         rule.node(GenUiSecretTags.SAVE).performClick()
         shown("Saved Stripe API")
         assertEquals("""{"name":"Stripe API","description":"Theirs","version":"v4"}""", saves().last().third!!.getValue("secret").toString())
+    }
+
+    @Test
+    fun anOwnerOnlyCardMovesTheSecretAndNothingElse() {
+        render = render.replace("\"type\": \"endpoint\",", "\"type\": \"endpoint\", \"id\": \"$secretId\",").replace("\"owner\": \"team\"", "\"owner\": \"me\"")
+        terms = """{"ownersOnly":false,"grant":true,"change":"owner","owner":"me"}"""
+        open()
+        tap()
+        rule.node(GenUiSecretTags.MODE).assertTextContains("Make personal")
+        assertTrue("no field shows", rule.onAllNodesWithTag(GenUiSecretTags.VALUE).fetchSemanticsNodes().isEmpty())
+        assertEquals("the title and the button say it", 2, rule.onAllNodesWithText("Make personal").fetchSemanticsNodes().size)
+        rule.node(GenUiSecretTags.SAVE).performClick()
+        shown("Moved Stripe API")
+        assertEquals("""{"version":"v3","owner":"me"}""", saves().single().third!!.getValue("secret").toString())
+    }
+
+    @Test
+    fun anOwnerOnlyCardForTheOwnerItHasSaysSo() {
+        render = render.replace("\"type\": \"endpoint\",", "\"type\": \"endpoint\", \"id\": \"$secretId\",")
+        terms = """{"ownersOnly":false,"grant":true,"change":"owner","owner":"team"}"""
+        open()
+        tap()
+        rule.node(GenUiSecretTags.MODE).assertTextContains("Move to Team")
+        shown("It already belongs there.")
+        rule.node(GenUiSecretTags.SAVE).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aSecretThatWontOpenSaysTheServersWords() {
+        render = render.replace("\"type\": \"endpoint\",", "\"type\": \"endpoint\", \"id\": \"$secretId\",")
+        storedAnswer = { json(403, """{"error":"You can’t see this secret.","code":"forbidden"}""") }
+        open()
+        tap()
+        shown("You can’t see this secret.")
+    }
+
+    /** The sheet for review, written only when HAPPY_SHOTS_DIR is set. */
+    private fun shot(name: String) {
+        val dir = System.getenv("HAPPY_SHOTS_DIR")?.let(::File) ?: return
+        dir.mkdirs()
+        repeat(5) {
+            rule.mainClock.advanceTimeBy(1_000)
+            rule.waitForIdle()
+        }
+        val bitmap = rule.onAllNodesWithTag(GenUiClusterTags.SHEET).onFirst().captureToImage().asAndroidBitmap()
+        File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun ownerShots() {
+        assumeTrue(System.getenv("HAPPY_SHOTS_DIR") != null)
+        open()
+        tap()
+        shot("android-new-secret-owner-switch")
+        rule.node(GenUiSecretTags.CANCEL).performClick()
+        granted = """["secrets.own"]"""
+        tap()
+        shot("android-new-secret-server-disabled")
     }
 
     @Test

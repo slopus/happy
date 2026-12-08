@@ -60,4 +60,9 @@
     <string name="settings_privacy_analytics_never">送信しないもの：メッセージの内容、プロンプト、コード、ファイル名やパス、名前、メールアドレス、プロジェクト・ボット・アカウントの名前。IP アドレスを位置情報には使いません（PostHog は各リクエストの IP を受け取ります）。分析をオフにすると送信はすぐに止まり、インストール ID は削除されます。コンピューターでエージェントを実行するプログラム Happy Agent は分析を送信しません。</string>
     <string name="settings_privacy_analytics_device">このスイッチはこのスマートフォン自体のものです。オフにすると、アカウント側の設定にかかわらず、このスマートフォンからは何も送信されません。</string>
     <string name="settings_account_analytics_scope">このスイッチはこの Happy アカウントのもので、サインインしているすべてのデバイスに適用されます。オフにすると、どのデバイスも分析を送信しません。各スマートフォンには、設定 › プライバシー にも専用のスイッチがあります。</string>
+    <string name="cloud_settings_move_server">チームに移す</string>
+    <string name="cloud_settings_move_mine">個人用にする</string>
+    <string name="cloud_settings_move_server_about">サーバーのエージェントに付与でき、サーバーのシークレットを管理する人が変更できます。値はそのままです。</string>
+    <string name="cloud_settings_move_mine_about">あなたのものになり、自分のエージェントにだけ付与できます。値はそのままです。</string>
+    <string name="cloud_settings_move_failed">このシークレットを移せませんでした</string>
 </resources>

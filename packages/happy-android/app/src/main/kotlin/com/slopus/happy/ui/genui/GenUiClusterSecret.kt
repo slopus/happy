@@ -35,7 +35,17 @@ data class ClusterStored(
     val version: String,
     /** Whether the person may change it (`access.manage`). */
     val manage: Boolean,
+    /** Whose it is: `team` (or `server`), `me`, or another the form doesn't move. */
+    val owner: String? = null,
 ) {
+    /** Its owner as the form's choice, or null for one it doesn't know. */
+    val ownedBy: ClusterOwner?
+        get() = when (owner) {
+            "team", "server" -> ClusterOwner.Team
+            "me" -> ClusterOwner.Me
+            else -> null
+        }
+
     /** An endpoint's header names, in order. */
     val headers: List<Pair<String, String>>
         get() = (public.obj("algorithm")?.get("headers") as? JsonArray).orEmpty().mapNotNull { h ->
@@ -61,6 +71,7 @@ data class ClusterStored(
                 o.obj("public") ?: JsonObject(emptyMap()),
                 o.str("version") ?: return null,
                 (o.obj("access")?.get("manage") as? JsonPrimitive)?.takeIf { !it.isString }?.content == "true",
+                o.str("owner"),
             )
         }
     }
@@ -75,7 +86,7 @@ data class ClusterStored(
 data class ClusterSaved(val secret: ClusterStored?, val secretId: String?, val action: com.slopus.happy.genui.GenUiActionResult? = null)
 
 /** What stops a cluster form from being saved, said under the part it is about. */
-enum class ClusterProblem { Owner, Unchangeable, Name, Description, Targets, Headers, Value, Hosts, Key, Server, Username, Operations, NoVariables, VariableName, VariableTwice }
+enum class ClusterProblem { Owner, Unchangeable, AlreadyOwned, Name, Description, Targets, Headers, Value, Hosts, Key, Server, Username, Operations, NoVariables, VariableName, VariableTwice }
 
 @Stable
 class ClusterRow internal constructor(val key: Int, name: String, prefix: String = "") {
@@ -140,6 +151,14 @@ class ClusterSecretDraft(val kind: ClusterSecretKind, prefill: JsonObject) {
     var token by mutableStateOf("")
 
     var existing by mutableStateOf<ClusterStored?>(null)
+        private set
+
+    /**
+     * The card asks only to give [existing] to [owner] (its version's
+     * `secret-request.json` says `"change": "owner"`): the form shows no
+     * field, and saves the owner alone, the values staying as they are.
+     */
+    var ownerOnly by mutableStateOf(false)
         private set
 
     /** The prefill's public metadata this form doesn't edit (an SSH key's ports, a git server's port), sent as it came. */
@@ -226,6 +245,14 @@ class ClusterSecretDraft(val kind: ClusterSecretKind, prefill: JsonObject) {
         }
     }
 
+    /** Opens the form on [secret] to give it to the prefilled owner, nothing else changing. */
+    fun move(secret: ClusterStored) {
+        existing = secret
+        name = secret.name
+        description = secret.description
+        ownerOnly = true
+    }
+
     val changing: Boolean get() = existing != null
 
     private val keyed: Boolean get() = kind == ClusterSecretKind.SshKey || (kind == ClusterSecretKind.GitCredential && method == GitMethod.SshKey)
@@ -233,6 +260,10 @@ class ClusterSecretDraft(val kind: ClusterSecretKind, prefill: JsonObject) {
     /** Everything that stops a save, or nothing. */
     val problems: Set<ClusterProblem>
         get() = buildSet {
+            if (ownerOnly) {
+                if (existing?.ownedBy == owner) add(ClusterProblem.AlreadyOwned)
+                return@buildSet
+            }
             val changing = existing != null
             if (!changing && owner !in owners) add(ClusterProblem.Owner)
             if (existing?.manage == false) add(ClusterProblem.Unchangeable)
@@ -273,10 +304,15 @@ class ClusterSecretDraft(val kind: ClusterSecretKind, prefill: JsonObject) {
      * The form as the actions route takes it. Creating, a create body of the
      * action's type with its whole value. Changing, a patch: the words, and
      * the value where one was typed (an endpoint's or environment's empty
-     * field is `null`, kept), plus the `version` it changes.
+     * field is `null`, kept), plus the `version` it changes. Moving it,
+     * only the `owner` and that `version`.
      */
     fun form(): JsonObject {
         val stored = existing
+        if (ownerOnly && stored != null) return buildJsonObject {
+            put("version", stored.version)
+            put("owner", owner.wire)
+        }
         return buildJsonObject {
             if (stored == null) {
                 put("type", kind.wire)
