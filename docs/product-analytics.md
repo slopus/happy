@@ -83,8 +83,11 @@ The rules every client follows:
   when the step succeeds. Screens are recorded through `screen_viewed`:
   once when a listed screen becomes the top visible one, not again for the
   same screen within 5 seconds, never on a re-render. The only exceptions
-  are onboarding's own steps, `onboarding_gate_viewed` and desktop's
-  `onboarding_step_viewed`. No other event is sent for opening a screen,
+  are onboarding's own steps: `onboarding_gate_viewed` (a server's gates)
+  and `onboarding_step_viewed` (desktop's local setup, and getting in on
+  every client: the welcome or Start, Happy Cloud's sign-in, email and
+  code, the account's servers, create, the waitlist, and the phones'
+  install, scan and team server sign-in). No other event is sent for opening a screen,
   viewing something or navigating, and
   nothing is counted on the device to be sent later. Names already in
   PostHog are kept.
@@ -165,12 +168,17 @@ Usage:
 - `mobile_pairing_completed` and `mobile_pairing_cancelled`: a phone
   pairing linked, or was left.
 - `onboarding_way_chosen`: the person continues from Start (mobile) or the
-  welcome choice (desktop) with Happy Cloud, My computer, a team server or
-  self-hosted.
+  welcome choice (desktop) with Happy Cloud, My computer, a team server,
+  self-hosted, or (phones) a scanned or entered code.
+- `onboarding_step_viewed`: an onboarding step came on screen, once per
+  arrival, with `surface` (first launch, adding an account, or signing in
+  again) on the getting-in steps, so each funnel can be read step by step.
 - `sign_in_completed`: a sign-in or account creation succeeded, by how
   (Happy Cloud, a Happy relay account made or restored, a team server, a
   computer's code), whether it made a new account (left out when the app
-  doesn't know), and from where (`sign_in_again` for any re-authentication).
+  doesn't know), from where (`sign_in_again` for any re-authentication),
+  and for Happy Cloud, which sign-in it used (`sign_in_provider`: Apple,
+  Google, GitHub or email). `sign_in_failed` carries it too.
 - `team_server_signed_in`: signing in to a team server succeeded. Sent only
   with a team server's `sign_in_completed`, for one release, then removed.
 - `cloud_server_created` and `cloud_server_joined`: a Happy Cloud server was
