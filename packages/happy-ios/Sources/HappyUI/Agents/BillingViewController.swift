@@ -3,19 +3,14 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// Settings › Billing on a Happy Agent server, desktop's Settings ›
-/// Payments card for card: the team's credit and adding to it, the card it
-/// may keep on file and Stripe's billing portal, the monthly spending cap,
-/// and the ledger (`Payments`). Stripe hosts every page that takes money or
-/// a card; this page only says where things stand and opens Stripe in the
-/// system browser, never in the app (no card data and no purchase UI here,
-/// App Store guideline 3.1.1). Read whenever the page shows, again on
-/// `payments.updated`, and synced with Stripe when the app comes back
-/// while it is open, as from Stripe's page. With payments off on the server
-/// it shows the balance read-only.
+/// Settings › Billing on a Happy Agent server, read-only: the team's
+/// credit (available, held, pending), its monthly spending cap and the
+/// ledger, as desktop's Settings › Payments shows them (`Payments`). On the
+/// phone nothing is bought or managed: no amounts, card, cap editor or
+/// Stripe page, and no words that point anywhere to do so (App Store
+/// guideline 3.1.1). Read whenever the page shows, again on
+/// `payments.updated`, and when the app comes back while it is open.
 final class BillingViewController: SettingsPageViewController {
-    private enum Redirect { case setup, topUp, portal }
-
     private let session: Session
     private(set) var account: PaymentsAccount?
     private var readFailed = false
@@ -26,20 +21,11 @@ final class BillingViewController: SettingsPageViewController {
     private var loadingMore = false
     /// Members' names by user ID, for the ledger; nil for one with none.
     private var names: [String: String?] = [:]
-    /// The next top-up in minor units, and whether it was typed.
-    private(set) var topUp: Int64 = Payments.defaultTopUp
-    private var topUpTyped = false
-    /// One key for every attempt at the same top-up, until it goes through.
-    private var topUpKey: (amount: Int64, key: String)?
-    private var redirecting: Redirect?
-    private var capSaving = false
     private var visible = false
     private var reading: Task<Void, Never>?
     private var readAgain = false
     private var events: Task<Void, Never>?
     nonisolated(unsafe) private var activeObserver: NSObjectProtocol?
-    /// Where a Stripe page goes; tests keep it.
-    var openStripe: (URL) -> Void = { UIApplication.shared.open($0) }
 
     /// `account` is what Settings read to offer the page, shown at once.
     init(session: Session, account: PaymentsAccount? = nil) {
@@ -87,7 +73,7 @@ final class BillingViewController: SettingsPageViewController {
     override func makeRows() -> [[SettingsRow]] {
         typealias Row = SettingsRow
         typealias Text = Strings.Billing
-        if refused { return [[Row(id: "billing-refused", title: Text.unavailable, accessory: .none, dimmed: true)]] }
+        if refused { return [[Row(id: "billing-refused", title: Text.refused, accessory: .none, dimmed: true)]] }
         guard let account else {
             let row = readFailed
                 ? Row(id: "billing-retry", title: Text.loadFailed, accessory: .none, action: { [weak self] in self?.retry() })
@@ -98,69 +84,32 @@ final class BillingViewController: SettingsPageViewController {
         if readFailed {
             cards.append([Row(id: "billing-retry", title: Text.loadFailed, accessory: .none, action: { [weak self] in self?.retry() }, footer: Text.stale)])
         }
-        if account.testMode {
-            cards.append([Row(id: "billing-test-mode", title: Text.testMode, icon: ("information-circle-outline", .orange), accessory: .none, footer: Text.testModeFooter)])
-        }
         cards.append(creditRows(account))
-        if account.enabled { cards.append(methodRows(account)) }
         cards.append(capRows(account))
         cards.append(activityRows())
         return cards
     }
 
     private func creditRows(_ account: PaymentsAccount) -> [SettingsRow] {
-        typealias Row = SettingsRow
         typealias Text = Strings.Billing
-        var balance = Row(id: "billing-balance", title: Text.balance, value: Payments.text(account.balance), accessory: .none)
+        var balance = SettingsRow(id: "billing-balance", title: Text.balance, value: Payments.text(account.balance), accessory: .none)
         balance.subtitle = Self.balanceDetail(account)
         balance.subtitleLines = 0
         balance.header = Text.credit
         var rows = [balance]
         let pending = Payments.pending(account)
         if pending > 0 {
-            var row = Row(id: "billing-pending", title: Text.pending(Payments.text(Money(minor: pending, currency: account.currency))), accessory: .none)
-            row.valueView = DirectoryPageViewController.spinner()
-            rows.append(row)
+            rows.append(SettingsRow(id: "billing-pending", title: Text.pending(Payments.text(Money(minor: pending, currency: account.currency))), accessory: .none, dimmed: true))
         }
-        guard account.enabled else {
-            rows[rows.count - 1].footer = Text.unavailable
-            return rows
-        }
-        var amount = Row(id: "billing-amount", title: Text.amount, value: Payments.text(Money(minor: topUp, currency: account.currency), whole: !topUpTyped), accessory: .none)
-        amount.pullDown = { [weak self] in self?.amountMenu() }
-        rows.append(amount)
-        var add = Row(id: "billing-add-credit", title: Text.addCredit, icon: ("add", .action), accessory: .none, action: { [weak self] in self?.submitTopUp() },
-                      footer: Text.creditFooter, dimmed: redirecting != nil)
-        if redirecting == .topUp { add.valueView = DirectoryPageViewController.spinner() }
-        rows.append(add)
         return rows
     }
 
-    private func methodRows(_ account: PaymentsAccount) -> [SettingsRow] {
-        typealias Row = SettingsRow
-        typealias Text = Strings.Billing
-        let method = account.paymentMethod.map(Payments.methodText)
-        var card = Row(id: "billing-method", title: method ?? Text.nothingOnFile, value: method == nil ? Text.addCard : Text.replace, accessory: .none,
-                       action: { [weak self] in self?.redirect(.setup) }, dimmed: redirecting != nil)
-        if redirecting == .setup { card.valueView = DirectoryPageViewController.spinner() }
-        card.header = Text.paymentMethod
-        card.footer = method == nil ? Text.methodNoneFooter : Text.methodFooter
-        guard Payments.portalOffered(account, ledger: ledger) else { return [card] }
-        var portal = Row(id: "billing-portal", title: Text.billingHistory, value: Text.openStripe, accessory: .none,
-                         action: { [weak self] in self?.redirect(.portal) }, footer: Text.billingHistoryFooter, dimmed: redirecting != nil)
-        if redirecting == .portal { portal.valueView = DirectoryPageViewController.spinner() }
-        return [card, portal]
-    }
-
+    /// The cap as the server has it, read-only.
     private func capRows(_ account: PaymentsAccount) -> [SettingsRow] {
         typealias Text = Strings.Billing
         let spent = Payments.text(account.spentThisPeriod)
-        var cap = SettingsRow(id: "billing-cap", title: Text.capRow, value: account.cap.map { Payments.text($0.limit) } ?? Text.noCap,
-                              accessory: account.enabled ? .chevron : .none,
-                              action: account.enabled ? { [weak self] in self?.editCap() } : nil,
-                              footer: Text.capFooter, dimmed: capSaving)
+        var cap = SettingsRow(id: "billing-cap", title: Text.capRow, value: account.cap.map { Payments.text($0.limit) } ?? Text.noCap, accessory: .none)
         cap.subtitle = account.cap.map { Text.spentOf(spent, Payments.text($0.limit)) } ?? Text.spent(spent)
-        if capSaving { cap.valueView = DirectoryPageViewController.spinner() }
         cap.header = Text.cap
         return [cap]
     }
@@ -169,9 +118,7 @@ final class BillingViewController: SettingsPageViewController {
         typealias Text = Strings.Billing
         var rows: [SettingsRow]
         if ledger.isEmpty {
-            var none = SettingsRow(id: "billing-activity-empty", title: Text.nothingYet, accessory: .none, dimmed: true)
-            none.subtitle = Text.nothingYetDetail
-            rows = [none]
+            rows = [SettingsRow(id: "billing-activity-empty", title: Text.nothingYet, accessory: .none, dimmed: true)]
         } else {
             rows = ledger.map { entry in
                 var row = SettingsRow(id: "billing-entry-\(entry.id)", title: Self.entryTitle(entry), value: Payments.signed(entry.amount), accessory: .none)
@@ -248,7 +195,7 @@ final class BillingViewController: SettingsPageViewController {
                 apply(account, head: head)
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                if PaymentsRefusal(error) == .hidden { refused = true } else { readFailed = true }
+                if PaymentsRefusal.hides(error) { refused = true } else { readFailed = true }
                 reload()
             }
             guard let self else { return }
@@ -295,144 +242,20 @@ final class BillingViewController: SettingsPageViewController {
                 ledger += page.entries.filter { !known.contains($0.id) }
                 nextCursor = page.nextCursor
             } catch {
-                self?.fail(error)
+                if let self {
+                    let message: String = if case AgentClientError.status(_, _, let message?) = error { message } else { error.localizedDescription }
+                    Alerts.show(Strings.Billing.failed, message, on: self)
+                }
             }
             self?.loadingMore = false
             self?.reload()
         }
     }
 
-    /// Back in the app while the page is open, as from Stripe: the server
-    /// reads Stripe again, and the page what it answers.
+    /// Back in the app while the page is open: read again.
     private func cameBack() {
         guard visible, viewIfLoaded?.window != nil, !refused else { return }
-        let client = session.client
-        Task { [weak self] in
-            _ = try? await client.syncPayments()
-            self?.read()
-        }
-    }
-
-    // MARK: Actions
-
-    private func amountMenu() -> UIMenu? {
-        guard let currency = account?.currency else { return nil }
-        let scale = Self.scale(currency)
-        let presets = Payments.presets.map { major in
-            UIAction(title: Payments.text(Money(minor: major * scale, currency: currency), whole: true),
-                     state: !topUpTyped && topUp == major * scale ? .on : .off) { [weak self] _ in
-                self?.topUp = major * scale
-                self?.topUpTyped = false
-                self?.reload()
-            }
-        }
-        let other = UIAction(title: Strings.Billing.other, state: topUpTyped ? .on : .off) { [weak self] _ in self?.typeAmount() }
-        return UIMenu(children: presets + [other])
-    }
-
-    private static func scale(_ currency: String) -> Int64 {
-        (0..<Payments.exponent(currency)).reduce(Int64(1)) { value, _ in value * 10 }
-    }
-
-    private var bounds: (min: String, max: String) {
-        let currency = account?.currency ?? "usd"
-        return (Payments.text(Money(minor: Payments.topUpRange.lowerBound, currency: currency), whole: true),
-                Payments.text(Money(minor: Payments.topUpRange.upperBound, currency: currency), whole: true))
-    }
-
-    private func typeAmount() {
-        guard let currency = account?.currency else { return }
-        Task { [weak self] in
-            guard let self else { return }
-            let typed = await Alerts.prompt(Strings.Billing.otherTitle, Strings.Billing.otherMessage(bounds.min, bounds.max),
-                                            placeholder: "0", text: topUpTyped ? Payments.editable(Money(minor: topUp, currency: currency)) : nil,
-                                            keyboard: .decimalPad, confirmTitle: Strings.Billing.save, on: self)
-            guard let typed else { return }
-            guard let minor = Payments.parse(typed, currency: currency), Payments.topUpRange.contains(minor) else {
-                return Alerts.show(Strings.Billing.failed, Strings.Billing.outOfRange(bounds.min, bounds.max), on: self)
-            }
-            topUp = minor
-            topUpTyped = true
-            reload()
-        }
-    }
-
-    /// Stripe Checkout for the amount picked, in the system browser.
-    private func submitTopUp() {
-        guard let account, Payments.topUpRange.contains(topUp) else {
-            return Alerts.show(Strings.Billing.failed, Strings.Billing.outOfRange(bounds.min, bounds.max), on: self)
-        }
-        if topUpKey?.amount != topUp { topUpKey = (topUp, UUID().uuidString.lowercased()) }
-        redirect(.topUp, amount: Money(minor: topUp, currency: account.currency))
-    }
-
-    private func redirect(_ kind: Redirect, amount: Money? = nil) {
-        guard redirecting == nil, account?.enabled == true else { return }
-        redirecting = kind
-        reload()
-        let client = session.client
-        let key = topUpKey?.key
-        Task { [weak self] in
-            do {
-                let url: URL = switch kind {
-                case .setup: try await client.paymentsSetup()
-                case .portal: try await client.paymentsPortal()
-                case .topUp: try await client.paymentsTopUp(amount!, idempotencyKey: key ?? UUID().uuidString.lowercased())
-                }
-                guard let self else { return }
-                if kind == .topUp { topUpKey = nil }
-                openStripe(url)
-            } catch {
-                self?.fail(error)
-            }
-            self?.redirecting = nil
-            self?.reload()
-        }
-    }
-
-    /// The cap in the currency's major units; empty removes it.
-    private func editCap() {
-        guard let account, account.enabled, !capSaving else { return }
-        Task { [weak self] in
-            guard let self else { return }
-            let typed = await Alerts.prompt(Strings.Billing.cap, Strings.Billing.capPrompt, placeholder: Strings.Billing.noCap,
-                                            text: account.cap.map { Payments.editable($0.limit) }, keyboard: .decimalPad,
-                                            confirmTitle: Strings.Billing.save, on: self)
-            guard let typed else { return }
-            let trimmed = typed.trimmingCharacters(in: .whitespaces)
-            let limit: Money?
-            if trimmed.isEmpty { limit = nil } else {
-                guard let minor = Payments.parse(trimmed, currency: account.currency) else {
-                    return Alerts.show(Strings.Billing.failed, Strings.Billing.capInvalid, on: self)
-                }
-                limit = Money(minor: minor, currency: account.currency)
-            }
-            guard limit != account.cap?.limit else { return }
-            capSaving = true
-            reload()
-            do {
-                self.account = try await session.client.setPaymentsCap(limit)
-            } catch {
-                fail(error)
-            }
-            capSaving = false
-            reload()
-        }
-    }
-
-    /// Why an action didn't go through; payments turned off meanwhile
-    /// reads the account again, which then shows it read-only.
-    private func fail(_ error: any Error) {
-        if let refusal = PaymentsRefusal(error) {
-            if refusal == .hidden { refused = true }
-            read()
-        }
-        let message: String = switch error {
-        case AgentClientError.status(_, _, let message?): message
-        case AgentClientError.invalidResponse: Strings.Billing.noAddress
-        default: error.localizedDescription
-        }
-        Alerts.show(Strings.Billing.failed, message, on: self)
+        read()
     }
 }
 #endif
