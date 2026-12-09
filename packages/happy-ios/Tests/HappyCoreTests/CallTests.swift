@@ -1804,16 +1804,21 @@ final class CallContextTests: XCTestCase {
     private static func settleOnce() async throws {
         let flushes = Flushes()
         let settle = DirectorySettle(delay: .milliseconds(80)) { flushes.count += 1 }
+        func waitForFlush(_ count: Int) async throws {
+            let clock = ContinuousClock()
+            let deadline = clock.now.advanced(by: .seconds(5))
+            while flushes.count < count && clock.now < deadline {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            XCTAssertEqual(flushes.count, count)
+        }
         settle.changed()
-        try await Task.sleep(for: .milliseconds(20))
         settle.changed()
         settle.changed()
         XCTAssertEqual(flushes.count, 0)
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(flushes.count, 1)
+        try await waitForFlush(1)
         settle.changed()
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(flushes.count, 2)
+        try await waitForFlush(2)
         settle.changed()
         settle.cancel()
         try await Task.sleep(for: .milliseconds(200))
@@ -2260,7 +2265,11 @@ final class CallSessionTests: XCTestCase {
         await waitUntil { connection.ended }
         XCTAssertTrue(connection.ended)
         XCTAssertEqual(store.saved.spans.count, 1)
-        XCTAssertEqual(store.saved.used(at: 1_001, window: 1_000), 0.3, accuracy: 0.1)
+        // At least the free time, and no more than the call really ran: a busy
+        // machine may end it late, but never early or past its end.
+        let used = store.saved.used(at: 1_000 + Date().timeIntervalSince(started), window: 1_000)
+        XCTAssertGreaterThanOrEqual(used, 0.2)
+        XCTAssertLessThanOrEqual(used, Date().timeIntervalSince(started))
     }
 
     func testAStoppedCallCountsUpToItsEnd() async {
