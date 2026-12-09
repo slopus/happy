@@ -132,7 +132,9 @@ extension ModelCatalog {
     /// the pickers offer the connections, each with the models it serves,
     /// and send its exact ID as `Mode.providerId`. A model the
     /// configuration doesn't define is left out. A list with no connection
-    /// keeps the configuration's own accounts.
+    /// keeps the configuration's own accounts. The team's own endpoints are
+    /// not connections: the configuration's entries for them follow, under
+    /// their own IDs.
     public func connections(_ listed: [CloudProvider]) -> ModelCatalog {
         guard !listed.isEmpty else { return self }
         var catalog = self
@@ -141,8 +143,15 @@ extension ModelCatalog {
             let vendor = connection.vendors.first ?? connection.id.replacingOccurrences(of: "operator:", with: "")
             return Provider(id: connection.id, name: connection.displayName, type: vendor, enabled: connection.enabled, hidden: false, models: offered)
         }
+        let ids = Set(catalog.providers.map(\.id))
+        catalog.providers += providers.filter {
+            Self.endpointTypes.contains($0.type) && !ids.contains($0.id) && !$0.id.hasPrefix("operator:")
+        }
         return catalog
     }
+
+    /// The provider types of an endpoint a team defined itself, which is not a connection.
+    private static let endpointTypes: Set<String> = ["openai_compatible", "anthropic_compatible"]
 }
 
 /// A sign-in the server runs for a subscription (`/v0/provider-clis`,
