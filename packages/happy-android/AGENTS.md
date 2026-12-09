@@ -1659,10 +1659,14 @@ change its wire behaviour on Android alone.
   cancellation of its own, `enter` failing as it is asked too, are all
   `failed`; only the driver ending answers nobody). `enter`'s limit is
   the whole sign-in's, its clock stopped while the person is on their
-  profile. **Every limit counts only the time the page is on top**: a
-  call that answered in time has answered, and a write waiting for the
-  page (a keep's, a sign-in's) is never a timeout for the time a cover
-  lasted. Each limit is measured on a monotonic clock that counts the
+  profile. **One limit for one ticket**: it counts while the ticket's
+  call is out (under a cover too) and while it waits uncovered, never
+  while a request waits for a cover to go before it is sent, or a write
+  (a keep's, a sign-in's connection) waits at its gate (the person's
+  time: covered is not abandoned); asking again (a refused call under the
+  same account's new sign-in) spends what is left of the same limit
+  (`CloudFlowDriver.spent`), and a call that answered in time has
+  answered, however long a cover delays giving it. Each limit is measured on a monotonic clock that counts the
   time that passed (`SystemClock.elapsedRealtime`, a process the system
   held still included), every partial interval of the network's added
   up, never the time a wait asked for. An answer whose ticket no screen waits for is dropped by
@@ -1854,6 +1858,7 @@ change its wire behaviour on Android alone.
   failed flow),
   `TeamServerTest` the two-commit credential (a failed commit, a process
   ending either side of it, an earlier version's entry),
+  `CloudFlowFuzzTest` the driver at random (see below),
   `CloudFlowNavigationTest` the pages following the flow (invites over
   it, an accepted one, one accepted as another account through to its
   server with no Back nobody pressed, the scanner's cover from its
@@ -1861,7 +1866,27 @@ change its wire behaviour on Android alone.
   the process ended, `CloudFlowBackTest` Back and its gesture on the real
   pages in the app's host (and `CloudCreateRouteRestoreTest` the old
   route restored), and `CloudFlowPagesShots` the real pages drawn in each
-  state. Outside the model, around it: the account's sign-in, invites,
+  state. **`CloudFlowFuzzTest`** plays the real driver and `step`, and
+  the network's real rules (`cloudCreate`, `CloudSignIns`), over a world
+  it keeps apart: a server that executes each call against the world as
+  it is then, as the account it was sent as, a response coming back
+  later or lost, a store read back from its text, the server really
+  selected, the pages the navigator would have up, covers, sign-ins of
+  the same account, of another and of one whose `sub` can't be read,
+  heard by the flow a move later, time in steps counted per ticket.
+  Its rules read those records, never the driver's fields, after every
+  move; every run then ends with covers gone and calls succeeding, the
+  person doing only what a person does (Try again, sign in, tap) until a
+  server of theirs is open with the flow's pages gone. 120 seeds of 160
+  moves run in the suite (a few seconds), and fail if any kind of move or
+  branch in its list was reached under 3 times; `-PcloudFlowSeeds=N
+  -PcloudFlowSeed=S -PcloudFlowMoves=M` runs more.
+  It can't reach the back stack itself, the real `AgentConnections` and
+  `CloudAccount` (their IO is on their own threads, so no seed would
+  replay; their own tests hold them), the app's network
+  (`AppCloudFlowNetwork`, which needs the app's graph: the label's email
+  and onboarding marks), a browser sign-in, and the name check's timers.
+  Outside the model, around it: the account's sign-in, invites,
   the scanner, the name check as a handle is typed (`checkCloudName`: a
   check not answered says so on either form, is asked again after 2, 5
   and 15 s or as the network comes back, and on the next edit; one that

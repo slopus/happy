@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 
@@ -390,6 +391,8 @@ class CloudFlowDriver(
         state.value = after
         stepped?.invoke(event, after, effects)
         asked.keys.retainAll { it == after.screen.waits }
+        spent.keys.retainAll { it == after.screen.waits }
+        waits.keys.retainAll { it == after.screen.waits }
         issued.keys.retainAll { it == after.screen.waits }
         // Taken: only now is what it fetched written, or told.
         taken?.accepted?.invoke()
@@ -402,6 +405,8 @@ class CloudFlowDriver(
             ended(left)
             answered(left.t, CloudAnswer(Result.Failed))
         }
+        // Held for another account's sign-in, and the flow is no longer on a page of an account (signed out): let go.
+        if (held.isNotEmpty()) release()
     }
 
     private fun perform(effect: CloudEffect) {
@@ -485,11 +490,12 @@ class CloudFlowDriver(
             }
             if (work.isActive) working[t] = work
             val answer = try {
-                // Its limit counts only the time the page is on top: covered is not abandoned, and work that answered in time
-                // (a keep's server, its write waiting for the page) has answered, however long the cover lasts.
+                // One limit for the ticket: it counts while its call is out and while it waits uncovered, never while its
+                // write waits for a cover to go (the person's time: covered is not abandoned), and a call asked again
+                // spends what is left of it. Work that answered in time has answered, however long a cover delays it.
                 val late = CompletableDeferred<Unit>()
                 // Its own child: an answer there already is taken now, with nothing to wait for.
-                val clock = if (work.isCompleted) null else launch(start = CoroutineStart.UNDISPATCHED) { lapse(limit, coverState, late) }
+                val clock = if (work.isCompleted) null else launch(start = CoroutineStart.UNDISPATCHED) { lapse(t, limit, waiting(t).map { it > 0 }, late) }
                 select {
                     work.onAwait { it }
                     late.onAwait { null }
@@ -518,7 +524,7 @@ class CloudFlowDriver(
         mutableEntry.value = now.entry
         now.job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val answer = try {
-                within(limits.enter, now.entry)
+                within(effect.t, limits.enter, now.entry)
             } catch (e: CancellationException) {
                 // Cancelled by the driver (left, answered there, or the driver ending): nothing more to say.
                 ensureActive()
@@ -541,12 +547,12 @@ class CloudFlowDriver(
      * asked for: a process the system held still meanwhile, or an interval
      * the person's turn cut short, counts for what it was.
      */
-    private suspend fun within(limit: Long, entry: CloudEntry): CloudAnswer = coroutineScope {
+    private suspend fun within(t: Ticket, limit: Long, entry: CloudEntry): CloudAnswer = coroutineScope {
         val end = async(start = CoroutineStart.UNDISPATCHED) { entry.state.first { it is ServerSignInState.Done || it is ServerSignInState.Failed } }
         val late = CompletableDeferred<Unit>()
-        // Stopped on the person's turn, and while the page is covered (its write waits for the page then).
+        // Stopped on the person's turn, and while its write waits for a cover to go.
         val person = entry.state.map { it is ServerSignInState.NeedsName && !it.saving }
-        val clock = launch { lapse(limit, person.combine(coverState) { turn, covered -> turn || covered }, late) }
+        val clock = launch { lapse(t, limit, person.combine(waiting(t)) { turn, gated -> turn || gated > 0 }, late) }
         val answer = select {
             end.onAwait { ended ->
                 when (ended) {
@@ -566,9 +572,9 @@ class CloudFlowDriver(
      * [stopped] said false, the intervals between added up: read again at
      * each look, so a process the system held still counts for what it was.
      */
-    private suspend fun lapse(limit: Long, stopped: kotlinx.coroutines.flow.Flow<Boolean>, late: CompletableDeferred<Unit>) {
-        // The time spent in the turns that are over.
-        var spent = 0L
+    private suspend fun lapse(t: Ticket, limit: Long, stopped: kotlinx.coroutines.flow.Flow<Boolean>, late: CompletableDeferred<Unit>) {
+        // The time spent in the turns that are over: the ticket's, by every attempt at it.
+        var spent = this.spent[t] ?: 0L
         stopped.distinctUntilChanged().collectLatest { stop ->
             if (stop) return@collectLatest
             val began = now()
@@ -581,9 +587,18 @@ class CloudFlowDriver(
                 late.complete(Unit)
             } finally {
                 spent += now() - began
+                this.spent[t] = spent
             }
         }
     }
+
+    /** The time each ticket's limit has spent, by every attempt at it ([lapse]). */
+    private val spent = HashMap<Ticket, Long>()
+
+    /** How many of each ticket's writes wait for a cover to go ([gate]): its clock stops meanwhile. */
+    private val waits = HashMap<Ticket, MutableStateFlow<Int>>()
+
+    private fun waiting(t: Ticket) = waits.getOrPut(t) { MutableStateFlow(0) }
 
     private fun ended(sign: Entering) {
         sign.entry.close()
@@ -599,12 +614,20 @@ class CloudFlowDriver(
      * covered; waiting, while covered, until it is on top again or nobody
      * waits. Read from any thread.
      */
-    internal fun gate(t: Ticket): KeepGate = object : KeepGate {
-        override fun open() = state.value.screen.waits == t && !coverState.value
+    internal fun gate(t: Ticket): KeepGate {
+        val gated = waiting(t)
+        return object : KeepGate {
+            override fun open() = state.value.screen.waits == t && !coverState.value
 
-        override suspend fun await(): Boolean {
-            state.combine(coverState) { flow, covered -> flow.screen.waits != t || !covered }.first { it }
-            return state.value.screen.waits == t
+            override suspend fun await(): Boolean {
+                gated.update { it + 1 }
+                try {
+                    state.combine(coverState) { flow, covered -> flow.screen.waits != t || !covered }.first { it }
+                } finally {
+                    gated.update { it - 1 }
+                }
+                return state.value.screen.waits == t
+            }
         }
     }
 

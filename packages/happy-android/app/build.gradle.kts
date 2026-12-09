@@ -266,6 +266,11 @@ android {
                 // framework's resources, and native text layouts it never frees) is ~400 MB of
                 // the default 512 MB by the end, which left no room for a test's own.
                 it.maxHeapSize = "1g"
+                // The connect flow's randomized test ([CloudFlowFuzzTest]): `-PcloudFlowSeeds=N` runs N seeds from
+                // `-PcloudFlowSeed=S` (default 1) instead of the fixed set, `-PcloudFlowMoves=M` moves each.
+                (project.findProperty("cloudFlowSeeds") as String?)?.let { n -> it.systemProperty("cloudFlowSeeds", n) }
+                (project.findProperty("cloudFlowSeed") as String?)?.let { n -> it.systemProperty("cloudFlowSeed", n) }
+                (project.findProperty("cloudFlowMoves") as String?)?.let { n -> it.systemProperty("cloudFlowMoves", n) }
             }
         }
     }

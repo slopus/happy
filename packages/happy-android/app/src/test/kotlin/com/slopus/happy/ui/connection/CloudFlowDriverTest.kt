@@ -22,6 +22,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -1294,17 +1295,70 @@ class CloudFlowDriverTest {
         assertTrue("$screen", screen is Screen.Reserved)
     }
 
-    /** The same for the device's sign-in: done once its write may go, after a cover longer than its limit, it is in. */
+    /** The same for the device's sign-in: its network done, its write waiting out a cover longer than its limit, it is in. */
     @Test
     fun anEnterWhoseWriteWaitsOutALongCoverIsNoTimeout() = flow {
         listed(home(acme))
         driver.tap("s1")
         admitted(acme, Access.Active)
         driver.cover(true)
+        val gate = net.gates.last()
+        // Signed in; its connection written once the page is on top, as the real sign-in writes it.
+        backgroundScope.launch {
+            while (!gate.open()) if (!gate.await()) return@launch
+            net.entries.single().done()
+        }
+        runCurrent()
+        advanceTimeBy(60_000)
+        assertTrue(net.opened.isEmpty())
+        driver.cover(false)
+        runCurrent()
+        assertEquals(listOf(acme), net.opened)
+    }
+
+    /** One limit for one ticket: a call out under a cover is still out, and runs out its limit. */
+    @Test
+    fun aCallOutUnderACoverStillRunsOutItsLimit() = flow {
+        listed(home(acme))
+        driver.tap("s1")
+        driver.cover(true)
+        advanceTimeBy(31_000)
+        driver.cover(false)
+        assertTrue("$screen", screen is Screen.Failed)
+        assertEquals(ServerAuthException.Reason.TimedOut, driver.notes.value.failure)
+    }
+
+    /** Asking again as the same account's new sign-in spends what is left of the ticket's limit, never a fresh one. */
+    @Test
+    fun askingAgainSpendsTheSameLimit() = flow {
+        listedAs(1, "alex", home(acme))
+        driver.tap("s1")
+        advanceTimeBy(20_000)
+        net.signIn = 2
+        net.subjects[2] = "alex"
+        driver.signedIn(2, kept = false)
+        net.answer("ask acme", Result.Expired)
+        assertEquals(listOf("load", "ask acme", "ask acme"), net.log)
+        advanceTimeBy(11_000)
+        assertTrue("$screen", screen is Screen.Failed)
+    }
+
+    /** The same for an `expired` held from before and asked again once the page is on top. */
+    @Test
+    fun anExpiredAskedAgainAfterACoverSpendsTheSameLimit() = flow {
+        listedAs(1, "alex", home(acme))
+        driver.tap("s1")
+        advanceTimeBy(20_000)
+        driver.cover(true)
+        net.answer("ask acme", Result.Expired)
+        net.signIn = 2
+        net.subjects[2] = "alex"
+        driver.signedIn(2, kept = false)
         advanceTimeBy(60_000)
         driver.cover(false)
-        net.entries.single().done()
-        assertEquals(listOf(acme), net.opened)
+        assertEquals(listOf("load", "ask acme", "ask acme"), net.log)
+        advanceTimeBy(11_000)
+        assertTrue("$screen", screen is Screen.Failed)
     }
 
     /**
@@ -1438,5 +1492,25 @@ class CloudFlowDriverTest {
         assertEquals(listOf("load", "load"), net.log)
         assertTrue(screen is Screen.Loading)
         assertEquals(0, net.signOuts)
+    }
+
+    /**
+     * Found by the randomized test (seed 7): a list for Alex held while
+     * Blake's sign-in isn't heard yet, then Use another account takes the
+     * flow to its welcome. What was held is let go there (nobody waits for
+     * it, so it changes nothing), never left held for ever.
+     */
+    @Test
+    fun whatWasHeldForAnotherAccountIsLetGoOnTheWelcome() = flow {
+        listedAs(1, "alex", home(acme))
+        driver.send(Event.Tick)
+        net.signIn = 2
+        net.subjects[2] = "blake"
+        net.answer("load", Result.Home(home(acme, beta)))
+        val taken = mutableListOf<CloudEvent>()
+        driver.stepped = { event, _, _ -> taken += event }
+        driver.send(Event.AnotherAccount)
+        assertEquals(Screen.SignedOut, screen)
+        assertTrue("$taken", taken.any { it is Event.Answer })
     }
 }
