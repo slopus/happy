@@ -598,16 +598,23 @@ class CloudAccount(
      * Who is signed in: `GET /v1/me`'s account, whose email the sign-in's
      * label keeps ([CloudLastSignIn]) and Your servers names, and whether
      * its new servers wait ([serverWaitlist], kept for the sign-in it was
-     * read in).
+     * read in). A read that fails or times out is false: an earlier true
+     * never outlives it.
      */
     suspend fun me(): CloudMe {
         val attempt = mutableSignIn.value
-        val body = call("GET", "/v1/me").second
-        val account = body["account"] as? JsonObject ?: throw CloudException(CloudException.Reason.Failed)
-        fun text(key: String) = (account[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
-        val waitlist = (body["server_waitlist"] as? JsonPrimitive)?.booleanOrNull == true
-        return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"), waitlist).also {
+        fun keep(waitlist: Boolean) {
             if (attempt != null && mutableSignIn.value == attempt) mutableServerWaitlist.value = waitlist
+        }
+        try {
+            val body = call("GET", "/v1/me").second
+            val account = body["account"] as? JsonObject ?: throw CloudException(CloudException.Reason.Failed)
+            fun text(key: String) = (account[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+            val waitlist = (body["server_waitlist"] as? JsonPrimitive)?.booleanOrNull == true
+            return CloudMe(text("id") ?: throw CloudException(CloudException.Reason.Failed), text("name"), text("email"), waitlist).also { keep(waitlist) }
+        } catch (e: CloudException) {
+            keep(false)
+            throw e
         }
     }
 

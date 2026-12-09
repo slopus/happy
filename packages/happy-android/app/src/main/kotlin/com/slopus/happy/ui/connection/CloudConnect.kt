@@ -74,6 +74,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 
 /** Happy Cloud: the account's sign-in, then its servers. */
@@ -292,9 +293,10 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
         // Back from the browser, where an invite link may have added a server.
         serversOnReturn(graph.isForeground, account::servers).collect(picker::show)
     }
-    // Once `GET /v1/me` has answered or failed, so the waitlist or plain Create is picked before either shows.
-    val none = state == CloudAccountState.SignedIn && picker.servers?.isEmpty() == true && picker.accountRead
-    LaunchedEffect(none) { if (none) nav.createFirstServer(waitlist = account.serverWaitlist.value) }
+    // The waitlist or plain Create, picked as the list's + picks it ([CloudServers.waitlist]) before either shows.
+    val none = state == CloudAccountState.SignedIn && picker.servers?.isEmpty() == true
+    LaunchedEffect(none) { if (none) nav.createFirstServer(waitlist = picker.waitlist()) }
+    var creating by remember { mutableStateOf<Job?>(null) }
     // Signed out, the welcome; signed in, Your servers once there is a list (or why there isn't): none is Create in its place.
     CloudStepShown(
         graph,
@@ -376,7 +378,12 @@ private fun Cloud(graph: AppGraph, account: CloudAccount, nav: NavHostController
         },
         onSignOut = signOut,
         // The same screen an account with no server gets, by the same flag.
-        onCreate = { if (picker.joining == null) nav.navigate(CloudCreateRoute(waitlist = account.serverWaitlist.value)) { launchSingleTop = true } },
+        onCreate = {
+            if (picker.joining == null && creating?.isActive != true) creating = scope.launch {
+                val waitlist = picker.waitlist()
+                if (account.state.value == CloudAccountState.SignedIn) nav.navigate(CloudCreateRoute(waitlist = waitlist)) { launchSingleTop = true }
+            }
+        },
         onBack = { nav.popBackStack() },
     )
 }
@@ -395,6 +402,20 @@ internal fun serversOnReturn(foreground: StateFlow<Boolean>, servers: suspend ()
         }
     }
 
+/**
+ * Whether Create is the waitlist's: [flag] once [read] (this showing's
+ * `GET /v1/me`) has answered or failed, waited for at most [millis].
+ * Slower is false: plain creation never blocks anyone.
+ */
+internal suspend fun waitlistWithin(read: Job?, flag: StateFlow<Boolean>, millis: Long = WAITLIST_READ_MILLIS): Boolean =
+    withTimeoutOrNull(millis) {
+        read?.join()
+        flag.value
+    } ?: false
+
+/** How long Create waits for `GET /v1/me` before it is plain Create. */
+internal const val WAITLIST_READ_MILLIS = 3_000L
+
 /** The account's servers, loaded each time the list shows or the app comes back, and those joined from it. */
 private class CloudServers(private val account: CloudAccount) : ViewModel() {
     var servers by mutableStateOf<List<CloudServer>?>(null)
@@ -411,22 +432,22 @@ private class CloudServers(private val account: CloudAccount) : ViewModel() {
     var me by mutableStateOf<CloudMe?>(null)
         private set
     val email: String? get() = me?.email
-    /** [readAccount] has answered or failed. */
-    var accountRead by mutableStateOf(false)
-        private set
+    /** This showing's [readAccount], in flight or done. */
+    private var accountRead: Job? = null
 
     /** Reads who signed in; null where that can't be read. */
     fun readAccount() {
-        accountRead = false
-        viewModelScope.launch {
+        accountRead = viewModelScope.launch {
             me = try {
                 account.me()
             } catch (_: CloudException) {
                 null
             }
-            accountRead = true
         }
     }
+
+    /** Whether Create is the waitlist's, the same for no server and the list's +: this showing's read, never a stale one. */
+    suspend fun waitlist(): Boolean = waitlistWithin(accountRead, account.serverWaitlist)
 
     fun load() {
         failure = null
@@ -470,7 +491,7 @@ private class CloudServers(private val account: CloudAccount) : ViewModel() {
         joins.clear()
         opening = null
         me = null
-        accountRead = false
+        accountRead = null
     }
 }
 

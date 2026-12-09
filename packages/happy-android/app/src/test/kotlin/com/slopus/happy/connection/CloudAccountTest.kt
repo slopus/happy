@@ -494,6 +494,32 @@ class CloudAccountTest {
         assertEquals("Bearer $access", request.headers["Authorization"])
     }
 
+    /** `server_waitlist` picks Create's screen; a read that fails after a true one leaves false, never the stale true. */
+    @Test
+    fun aFailedAccountReadTurnsTheWaitlistOff() = runBlocking {
+        val account = account()
+        signIn(account, jwt(audience, tag = "a1"))
+        assertEquals(false, account.serverWaitlist.value)
+        server.enqueue(json("""{"account":{"id":"u1","email":"a@b.c"},"server_waitlist":true}"""))
+        assertEquals(true, account.me().serverWaitlist)
+        assertEquals(true, account.serverWaitlist.value)
+        assertEquals("GET /v1/me", server.takeRequest().let { "${it.method} ${it.target}" })
+        server.enqueue(json("""{"error":"down"}""", code = 503))
+        try {
+            account.me()
+            fail("A failed read must throw")
+        } catch (e: CloudException) {
+            assertEquals(CloudException.Reason.Unreachable, e.reason)
+        }
+        assertEquals(false, account.serverWaitlist.value)
+        // Missing is false too.
+        server.enqueue(json("""{"account":{"id":"u1"},"server_waitlist":true}"""))
+        account.me()
+        server.enqueue(json("""{"account":{"id":"u1"}}"""))
+        assertEquals(false, account.me().serverWaitlist)
+        assertEquals(false, account.serverWaitlist.value)
+    }
+
     /** A second server while Happy Cloud has a waitlist: `409 limit`, the service's sentence kept to be said. */
     @Test
     fun aCreateOverTheLimitSaysTheServicesSentence() = runBlocking {

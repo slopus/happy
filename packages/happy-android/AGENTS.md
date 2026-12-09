@@ -1630,10 +1630,12 @@ change its wire behaviour on Android alone.
   Your servers at once. `GET /v1/me` names the email beside it and says
   whether a server the account creates now starts waitlisted
   (`server_waitlist`, `CloudAccount.serverWaitlist`, read at sign-in and
-  each time the list opens; missing, false or unread is not). Every
-  Create picks its screen from that before it shows
+  each time the list opens; missing, false, unread or a read that failed
+  is not). Every Create picks its screen from that before it shows
   (`CloudCreateRoute(waitlist)`), the same for an account with no server
-  (`createFirstServer`, which waits for that read) and the list's +:
+  (`createFirstServer`) and the list's +: both wait for the list's own
+  read, at most 3 s (`waitlistWithin`; slower is plain Create), and the
+  list never waits for it:
   false is plain Create your server, which goes straight in, and never
   waitlist words; true, in its place (`CloudReserve`), the waitlist page (`CloudWaitlistScreen`, a
   `CloudFrame` `spread`: the ticket right under the bar, the title close
