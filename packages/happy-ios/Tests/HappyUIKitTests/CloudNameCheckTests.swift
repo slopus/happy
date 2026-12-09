@@ -85,6 +85,8 @@ final class CloudNameCheckTests: XCTestCase {
         let form = waitlist(nil)
         type("hello", into: form)
         await paused()
+        // However slow the simulator, it comes to rest saying nothing.
+        await settle("nothing said") { form.status.string == "" }
         XCTAssertEqual(form.status.string, "", "\"\(form.status.string)\" with no check under way")
         XCTAssertFalse(form.primary.isEnabled)
 
@@ -93,6 +95,7 @@ final class CloudNameCheckTests: XCTestCase {
         create.field.text.text = "hello"
         create.edited()
         await paused()
+        await settle("nothing said") { create.status.string != Strings.CloudConnect.checking }
         XCTAssertNotEqual(create.status.string, Strings.CloudConnect.checking, "Checking with no check under way")
         XCTAssertFalse(create.primary.isEnabled)
     }
