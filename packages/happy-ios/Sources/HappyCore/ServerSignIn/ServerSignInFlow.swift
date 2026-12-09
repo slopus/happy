@@ -113,6 +113,17 @@ public struct ServerSignInFlow: Sendable {
         return SignedIn(origin: origin, record: ServerSignInRecord(method: method, grant: grant, userId: userId), access: access)
     }
 
+    /// What `signedInWaitlisted` keeps, without asking the server who the
+    /// member is: local, at once. A waitlisted server refuses that read
+    /// anyway (`403 server_waitlisted`), so the member stays unknown until
+    /// the server lets the account in and it signs in for good
+    /// (`AgentConnections.addServer` takes the kept one for that member's).
+    /// The token is the one the server just answered waitlisted to.
+    public func keptWaitlisted(access: OAuthAccess, grant: OAuthGrant) throws -> SignedIn {
+        guard let audience = grant.audience.flatMap(OAuthAudience.init), audience == OAuthAudience(origin: origin), audience.accepts(access.token) else { throw OAuthError.wrongAudience }
+        return SignedIn(origin: origin, record: ServerSignInRecord(method: method, grant: grant, userId: nil), access: access)
+    }
+
     /// The `instanceId` health reports (open to a member still being
     /// onboarded, API.md).
     private func health(token: String) async throws -> String? {

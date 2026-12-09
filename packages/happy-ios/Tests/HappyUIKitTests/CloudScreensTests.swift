@@ -95,7 +95,48 @@ final class CloudScreensTests: XCTestCase {
     override func tearDown() {
         window?.isHidden = true
         window = nil
+        CloudScreens.account = nil
         super.tearDown()
+    }
+
+    /// The connect flow as Happy Cloud opens it, signed in as `account`:
+    /// its first screen (Your servers, being read) in a navigation on
+    /// screen, over `under` where there is one. `load` stands in for the
+    /// list `GET /v1/servers` answers, with `waitlist` and `email` as the
+    /// same answer's setting and account; without it the list is read
+    /// through the account. `http` and `daemon` are where its servers'
+    /// sign-ins go.
+    private func flow(_ account: CloudAccount, context: AppContext? = nil, under: UIViewController? = nil, waitlist: Bool = false, email: String? = nil,
+                      http: CloudHTTP? = nil, daemon: CloudDaemon? = nil,
+                      load: (@MainActor () throws -> [CloudServer])? = nil) -> (driver: CloudFlowDriver, navigation: UINavigationController) {
+        let context = context ?? self.context()
+        CloudScreens.account = account
+        let driver = CloudScreens.driver(for: context)
+        if let http {
+            let daemon = daemon ?? CloudDaemon()
+            driver.makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in daemon }) }
+        }
+        if let load {
+            driver.loads = {
+                do {
+                    let home = CloudFlowDriver.Model.Home(waitlist: waitlist, servers: try load().map { CloudFlowServer($0) }, account: email.map { CloudMe(id: "a1", email: $0) })
+                    return CloudFlowAnswer(.home(home))
+                } catch {
+                    return CloudFlowAnswer(.failed, why: error)
+                }
+            }
+        }
+        let first = CloudScreens.first(context: context)
+        let navigation = UINavigationController(rootViewController: under ?? first)
+        if under != nil { navigation.pushViewController(first, animated: false) }
+        show(navigation)
+        return (driver, navigation)
+    }
+
+    /// Your servers in `flow`'s navigation, once it is there.
+    private func list(in navigation: UINavigationController) async throws -> CloudServersViewController {
+        await settle { navigation.topViewController is CloudServersViewController && navigation.transitionCoordinator == nil }
+        return try XCTUnwrap(navigation.topViewController as? CloudServersViewController, "\(navigation.viewControllers)")
     }
 
     private func settle(until done: () async -> Bool) async {
@@ -107,14 +148,18 @@ final class CloudScreensTests: XCTestCase {
 
     func testTappingCreateCreatesTheServerAndATakenNameSaysSo() async throws {
         let http = CloudHTTP()
+        await http.answer("GET /v1/servers", 200, #"{"servers":[]}"#)
         await http.answer("POST /v1/servers", 409, #"{"code":"taken","error":"That name is taken."}"#)
-        let screen = CloudCreateViewController(context: context(), account: CloudAccount.preview(token: "account", http: http))
-        show(screen)
+        let (_, navigation) = flow(CloudAccount.preview(token: "account", http: http), http: http)
+        // No server yet: Create your server in the list's place.
+        await settle { navigation.topViewController is CloudCreateViewController && navigation.transitionCoordinator == nil }
+        let screen = try XCTUnwrap(navigation.topViewController as? CloudCreateViewController, "\(navigation.viewControllers)")
         screen.field.text.text = "happy"
         screen.primary.tapped()
         await settle { screen.toast.message == "That name is taken." }
         XCTAssertEqual(screen.toast.message, "That name is taken.")
         await settle { !screen.primary.isLoading }
+        XCTAssertTrue(screen.field.text.isEnabled, "the name is the person's again")
 
         // The keyboard's return goes through the same button, once it's on.
         screen.primary.isEnabled = true
@@ -123,6 +168,7 @@ final class CloudScreensTests: XCTestCase {
         await settle { screen.toast.message == "Something broke." }
         XCTAssertEqual(screen.toast.message, "Something broke.")
         await settle { !screen.primary.isLoading }
+        XCTAssertTrue(navigation.topViewController === screen, "a name not taken on stays on its form")
 
         await http.answer("POST /v1/servers", 201, #"{"server":{"id":"s1","name":"happy","url":"https://happy.happy-clusters.com/","role":"owner","createdAt":"2026-11-06T10:00:00Z"}}"#)
         screen.primary.tapped()
@@ -131,42 +177,46 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(created?.url.absoluteString, HappyCloud.api + "/v1/servers")
         XCTAssertEqual(created?.headers["Authorization"], "Bearer account")
         XCTAssertEqual(try created.flatMap { try JSONSerialization.jsonObject(with: $0.body ?? Data()) as? [String: String] }, ["name": "happy"])
-        // Made: marked as created here, then signed in to as a join is.
+        // Made: marked as created here, then asked and signed in to as any server.
         XCTAssertTrue(OnboardingFlow.created.contains("https://happy.happy-clusters.com"))
         OnboardingFlow.created = []
         OnboardingFlow.serverPictures = [:]
-        await settle { !screen.primary.isLoading }
     }
 
     /// An account's first server, made, whose sign-in then fails (offline,
-    /// Back on Create your profile): a new Your servers takes Create's place,
-    /// says why and offers its Join. Create, with no list under it, once
-    /// stayed, and trying again asked for the same name, now taken.
-    func testAFirstServerWhoseSignInFailsLandsOnTheList() async throws {
+    /// Back on Create your profile): Connecting says why over Your
+    /// servers, which now lists it, with Try Again and Back to servers.
+    /// Create, with no list under it, once stayed, and trying again asked
+    /// for the same name, now taken. (It used to land on a new list; the
+    /// flow's model keeps the failure on Connecting, whose Back to servers
+    /// is that list.)
+    func testAFirstServerWhoseSignInFailsSaysSoOverTheList() async throws {
         let origin = HappyCloud.server(named: "happy")
         let http = CloudHTTP()
         await http.answer("POST /v1/servers", 201, #"{"server":{"id":"s1","name":"happy","url":"\#(origin)/","role":"owner"}}"#)
         await http.answer("POST /v1/servers/s1/token", 500, #"{"code":"internal","error":"Something broke."}"#)
-        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"happy","url":"\#(origin)/","role":"owner"}]}"#)
+        await http.answer("GET /v1/servers", 200, #"{"servers":[]}"#)
         let account = CloudAccount.preview(token: "account", http: http)
-        CloudScreens.account = account
-        defer { CloudScreens.account = nil }
         let start = UIViewController()
-        let navigation = UINavigationController(rootViewController: start)
-        let create = CloudCreateViewController(context: context(), account: account, first: true)
-        create.signsOutOnBack = true
-        navigation.pushViewController(create, animated: false)
-        show(navigation)
+        let (_, navigation) = flow(account, under: start, http: http)
+        await settle { navigation.topViewController is CloudCreateViewController && navigation.transitionCoordinator == nil }
+        let create = try XCTUnwrap(navigation.topViewController as? CloudCreateViewController, "\(navigation.viewControllers)")
+        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"happy","url":"\#(origin)/","role":"owner"}]}"#)
         create.field.text.text = "happy"
         create.primary.tapped()
-        await settle { navigation.topViewController is CloudServersViewController && navigation.transitionCoordinator == nil }
-        let list = try XCTUnwrap(navigation.topViewController as? CloudServersViewController, "\(navigation.viewControllers)")
-        XCTAssertEqual(navigation.viewControllers.count, 2, "in Create's place: \(navigation.viewControllers)")
+        await settle { navigation.topViewController is CloudConnectingViewController && navigation.transitionCoordinator == nil }
+        let connecting = try XCTUnwrap(navigation.topViewController as? CloudConnectingViewController, "\(navigation.viewControllers)")
+        XCTAssertEqual(navigation.viewControllers.count, 3, "Connecting over the list, in Create's place: \(navigation.viewControllers)")
         XCTAssertTrue(navigation.viewControllers.first === start)
-        XCTAssertTrue(list.signsOutOnBack)
-        await settle { Self.find("cloud-server-happy", in: list.view) != nil && list.toast.message != nil }
+        XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudCreateViewController }, "never Create again")
+        await settle { connecting.toast.message != nil }
+        XCTAssertEqual(connecting.toast.message, "Something broke.")
+        XCTAssertFalse(connecting.primary.isHidden, "no Try Again")
+        connecting.secondary?.tapped()
+        let list = try await list(in: navigation)
+        XCTAssertEqual(navigation.viewControllers.count, 2)
+        await settle { Self.find("cloud-server-happy", in: list.view) != nil }
         XCTAssertNotNil(Self.find("cloud-server-happy", in: list.view), "the server made is there to join")
-        XCTAssertEqual(list.toast.message, "Something broke.")
         let made = await http.requests.filter { $0.method == "POST" && $0.url.path == "/v1/servers" }.count
         XCTAssertEqual(made, 1, "made once")
         XCTAssertTrue(CloudScreens.account === account)
@@ -175,33 +225,33 @@ final class CloudScreensTests: XCTestCase {
     }
 
     /// Happy Cloud's waitlist after all: a server made on Create your
-    /// server (the flag read before was stale), then asked with its token
-    /// (`GET /v0/server/access`), says waitlisted. Its reservation, joined,
-    /// takes Create's place, the server kept signed in, never the bare
-    /// waitlisted screen that lets the sign-in go. Once the server says
-    /// active Connecting takes its place by itself. Connecting finding it
-    /// banned shows the banned screen.
+    /// server (the list said servers are made straight away), then asked
+    /// with its token (`GET /v0/server/access`), says waitlisted. Its
+    /// reservation, joined, takes Create's place, the server kept signed
+    /// in, never the bare waitlisted screen that lets the sign-in go. Once
+    /// the server says active Connecting takes its place by itself and
+    /// signs in with the token of that answer. A server that says banned
+    /// shows the banned screen.
     func testAWaitlistedServerShowsItsScreenUntilItIsLetIn() async throws {
         let origin = HappyCloud.server(named: "happy")
         let serverToken = token(for: origin + "/")
         let http = CloudHTTP()
+        await http.answer("GET /v1/servers", 200, #"{"servers":[]}"#)
         await http.answer("POST /v1/servers", 201, #"{"server":{"id":"s1","name":"happy","url":"\#(origin)/","role":"owner"}}"#)
         await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(serverToken)","token_type":"Bearer","expires_in":3600}"#)
         await http.answer("GET /v0/server/access", 200, #"{"access":"waitlisted"}"#)
         let account = CloudAccount.preview(token: "account", http: http)
         let context = context()
-        let navigation = UINavigationController(rootViewController: UIViewController())
-        let create = CloudCreateViewController(context: context, account: account)
-        create.makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in CloudDaemon() }) }
-        navigation.pushViewController(create, animated: false)
-        show(navigation)
+        let (_, navigation) = flow(account, context: context, under: UIViewController(), http: http)
+        await settle { navigation.topViewController is CloudCreateViewController && navigation.transitionCoordinator == nil }
+        let create = try XCTUnwrap(navigation.topViewController as? CloudCreateViewController, "\(navigation.viewControllers)")
         create.field.text.text = "happy"
         create.primary.tapped()
         await settle { navigation.topViewController is CloudWaitlistViewController && navigation.transitionCoordinator == nil }
         let reservation = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController, "\(navigation.viewControllers)")
         XCTAssertEqual(reservation.reserved?.name, "happy")
         XCTAssertEqual(reservation.titleLabel.string, Strings.CloudWaitlist.joinedTitle)
-        XCTAssertTrue(reservation.signsOutOnBack, "no list under it: its Back signs out")
+        XCTAssertTrue(navigation.viewControllers.dropLast().last is CloudServersViewController, "over Your servers, which lists it: \(navigation.viewControllers)")
         XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudServerAccessViewController || $0 is CloudCreateViewController },
                        "\(navigation.viewControllers)")
         let asked = await http.requests.first { $0.url.path == "/v0/server/access" }
@@ -211,64 +261,90 @@ final class CloudScreensTests: XCTestCase {
         await settle { reservation.connection != nil }
         let kept = try XCTUnwrap(reservation.connection, "the server made isn't kept")
         XCTAssertTrue(context.account.agentConnections.isWaitlisted(kept))
+        await settle {
+            let tokens = await http.requests.filter { $0.url.path == "/v1/servers/s1/token" }.count
+            let asks = await http.requests.filter { $0.url.path == "/v0/server/access" }.count
+            return tokens == asks
+        }
         let tokens = await http.requests.filter { $0.url.path == "/v1/servers/s1/token" }.count
-        XCTAssertEqual(tokens, 1, "kept with the token it had, not another")
+        let asks = await http.requests.filter { $0.url.path == "/v0/server/access" }.count
+        XCTAssertEqual(tokens, asks, "kept with the token it had, not another")
         OnboardingFlow.created = []
         OnboardingFlow.serverPictures = [:]
 
-        // Let in: Connecting, by itself. It finds the server banned meanwhile.
+        // Let in: Connecting, by itself, as the app comes back.
+        try await Task.sleep(for: .milliseconds(300))
         await http.answer("GET /v0/server/access", 200, #"{"access":"active"}"#)
-        await settle {
-            await reservation.askAgain()
-            return navigation.topViewController is CloudConnectingViewController
-        }
+        await http.hold("GET /v0/authentication")
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        await settle { navigation.topViewController is CloudConnectingViewController }
         XCTAssertTrue(navigation.topViewController is CloudConnectingViewController, "let in, yet no Connecting")
-        await http.answer("GET /v0/server/access", 200, #"{"access":"banned"}"#)
-        await settle { (navigation.topViewController as? CloudServerAccessViewController)?.access == .banned && navigation.transitionCoordinator == nil }
-        let banned = try XCTUnwrap(navigation.topViewController as? CloudServerAccessViewController, "\(navigation.viewControllers)")
-        XCTAssertEqual(banned.access, .banned)
-        XCTAssertEqual(banned.titleLabel.string, "This server is unavailable")
-        XCTAssertEqual(banned.bodyLabel.string, "This Happy Cloud server has been suspended. Contact support if you think this is a mistake.")
-        XCTAssertEqual(banned.primary.title, Strings.CloudConnect.backToServers)
-        XCTAssertNil(banned.secondary)
+        await http.release("GET /v0/authentication")
+
+        // Another account's server, banned: its screen, over the list.
+        let other = CloudHTTP()
+        let banned = HappyCloud.server(named: "acme")
+        await other.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s2","name":"acme","url":"\#(banned)/","role":"member"}]}"#)
+        await other.answer("POST /v1/servers/s2/token", 200, #"{"access_token":"\#(token(for: banned + "/"))","token_type":"Bearer","expires_in":3600}"#)
+        await other.answer("GET /v0/server/access", 200, #"{"access":"banned"}"#)
+        window?.isHidden = true
+        let (_, next) = flow(CloudAccount.preview(token: "other", http: other), context: self.context(), under: UIViewController(), http: other)
+        let list = try await list(in: next)
+        await settle { Self.find("cloud-server-acme", in: list.view) != nil }
+        (Self.find("cloud-server-acme", in: list.view) as? CloudServerRow)?.tapped()
+        await settle { (next.topViewController as? CloudServerAccessViewController)?.access == .banned && next.transitionCoordinator == nil }
+        let screen = try XCTUnwrap(next.topViewController as? CloudServerAccessViewController, "\(next.viewControllers)")
+        XCTAssertEqual(screen.access, .banned)
+        XCTAssertEqual(screen.titleLabel.string, "This server is unavailable")
+        XCTAssertEqual(screen.bodyLabel.string, "This Happy Cloud server has been suspended. Contact support if you think this is a mistake.")
+        XCTAssertEqual(screen.primary.title, Strings.CloudConnect.backToServers)
+        XCTAssertNil(screen.secondary)
     }
 
-    /// A server made waitlisted whose keeping fails the first time (offline,
-    /// say) is tried again as the reservation asks: the sign-in is never
-    /// let go while the screen waits.
-    func testAReservationKeepsTryingToKeepItsServer() async throws {
+    /// A waitlisted server is kept by the flow's `keep`, once for each
+    /// time the server says waitlisted to a fresh ask (the model's rule),
+    /// with the token of that answer and no request of its own: there is
+    /// no keep retried in the background any more, whose late success
+    /// could put a server let in meanwhile back on the waitlist. One whose
+    /// keeping failed is kept the next time its row is opened.
+    func testAWaitlistedServerIsKeptAgainWhenItsRowIsOpened() async throws {
         let origin = HappyCloud.server(named: "happy")
         let http = CloudHTTP()
-        await http.answer("POST /v1/servers", 201, #"{"server":{"id":"s1","name":"happy","url":"\#(origin)/","role":"owner"}}"#)
+        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"happy","url":"\#(origin)/","role":"owner"}]}"#)
         await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(token(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
         await http.answer("GET /v0/server/access", 200, #"{"access":"waitlisted"}"#)
         let account = CloudAccount.preview(token: "account", http: http)
         let context = context()
-        let navigation = UINavigationController(rootViewController: UIViewController())
-        let create = CloudCreateViewController(context: context, account: account)
-        // Create's sign-in, then the first keep, which fails; the next works.
+        let (driver, navigation) = flow(account, context: context, under: UIViewController(), http: http)
+        // The first keep fails (its sign-in can't be made); the next works.
         final class Flows { var made = 0 }
         let flows = Flows()
-        create.makeFlow = { origin in
+        driver.makeFlow = { origin in
             flows.made += 1
-            if flows.made == 2 { throw URLError(.notConnectedToInternet) }
+            if flows.made == 1 { throw URLError(.notConnectedToInternet) }
             return try ServerSignInFlow.cloud(origin, http: http, makeTransport: { _ in CloudDaemon() })
         }
-        navigation.pushViewController(create, animated: false)
-        show(navigation)
-        create.field.text.text = "happy"
-        create.primary.tapped()
+        let list = try await list(in: navigation)
+        await settle { Self.find("cloud-server-happy", in: list.view) != nil }
+        (Self.find("cloud-server-happy", in: list.view) as? CloudServerRow)?.tapped()
         await settle { navigation.topViewController is CloudWaitlistViewController && navigation.transitionCoordinator == nil }
-        let reservation = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController, "\(navigation.viewControllers)")
-        await settle {
-            await reservation.askAgain()
-            return reservation.connection != nil
-        }
-        let kept = try XCTUnwrap(reservation.connection, "not kept after the first try failed")
+        var reservation = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController, "\(navigation.viewControllers)")
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(reservation.connection, "kept, though its sign-in couldn't be made")
+        XCTAssertTrue(context.account.agentConnections.accounts.isEmpty)
+        XCTAssertEqual(flows.made, 1, "a keep that failed was tried again behind the screen")
+
+        // Back, and its row again: kept.
+        navigation.popViewController(animated: false)
+        await settle { navigation.topViewController === list && navigation.transitionCoordinator == nil }
+        try await Task.sleep(for: .milliseconds(100))
+        (Self.find("cloud-server-happy", in: list.view) as? CloudServerRow)?.tapped()
+        await settle { navigation.topViewController is CloudWaitlistViewController && navigation.transitionCoordinator == nil }
+        reservation = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController, "\(navigation.viewControllers)")
+        await settle { reservation.connection != nil }
+        let kept = try XCTUnwrap(reservation.connection, "not kept when its row was opened again")
         XCTAssertTrue(context.account.agentConnections.isWaitlisted(kept))
-        XCTAssertGreaterThanOrEqual(flows.made, 3)
-        OnboardingFlow.created = []
-        OnboardingFlow.serverPictures = [:]
+        XCTAssertEqual(context.account.agentConnections.accounts.count, 1)
     }
 
     /// The waitlist asks at once when the app comes back, not at its next
@@ -799,19 +875,18 @@ final class CloudScreensTests: XCTestCase {
     /// end, the list stops over it.
     func testALongListScrollsUnderScan() async throws {
         let account = CloudAccount.preview(token: "account", http: CloudHTTP())
-        func shown(_ count: Int) async -> CloudServersViewController {
+        func shown(_ count: Int) async throws -> CloudServersViewController {
             let servers = (1...count).map { CloudServer(id: "s\($0)", name: "server-\($0)", url: "", role: .member) }
-            let screen = CloudServersViewController(context: context(), account: account, load: { servers })
-            let navigation = UINavigationController(rootViewController: CloudWelcomeViewController(context: context()))
-            navigation.pushViewController(screen, animated: false)
-            show(navigation)
+            let context = context()
+            let (_, navigation) = flow(account, context: context, under: CloudWelcomeViewController(context: context), load: { servers })
+            let screen = try await list(in: navigation)
             await settle { Self.find("cloud-server-server-\(count)", in: screen.view) != nil }
             screen.view.layoutIfNeeded()
             return screen
         }
-        let short = await shown(1)
+        let short = try await shown(1)
         let title = short.titleLabel.frame
-        let screen = await shown(7)
+        let screen = try await shown(7)
         let view = try XCTUnwrap(screen.view)
         XCTAssertTrue(screen.scan.superview === view, "Scan QR code stays put while the list scrolls")
         XCTAssertTrue(screen.titleLabel.superview === view, "so does the title")
@@ -832,13 +907,15 @@ final class CloudScreensTests: XCTestCase {
     }
 
     /// One tap: every server is a row with a chevron, joined or not, and a
-    /// single tap on it signs in as this account, asks the server whether
-    /// the account may use it (`GET /v0/server/access`; a server from before
-    /// the waitlist answers 404, active) and opens it. While it runs the row
-    /// keeps its chevron, no Join, until a spinner takes the chevron's
-    /// place after `spinnerDelay`, and the others are off; a second tap
-    /// sends nothing more.
-    func testOneOpenJoinsAsksAndOpens() async throws {
+    /// single tap on it does it all. The tap is the flow's: Connecting
+    /// comes over the list, the server is asked once, as this account,
+    /// whether the account may use it (`GET /v0/server/access`; a server
+    /// from before the waitlist answers 404, active), signed in to with
+    /// the token of that answer, and opened. With Connecting over the
+    /// list no second tap can land; one that does sends nothing more.
+    /// (The row used to spin in place with the others off; the flow's
+    /// model has Connecting for it, and Back works there.)
+    func testOneTapConnectsAsksAndOpens() async throws {
         let origin = HappyCloud.server(named: "acme")
         let path = "POST /v1/servers/acme/token"
         let http = CloudHTTP()
@@ -846,13 +923,11 @@ final class CloudScreensTests: XCTestCase {
         await http.hold(path)
         await http.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":"u1","methods":[]}"#)
         let account = CloudAccount.preview(token: "account", http: http)
-        let daemon = CloudDaemon()
         let servers = (1...10).map { CloudServer(id: "s\($0)", name: "server-\($0)", url: "", role: .member) }
         let target = CloudServer(id: "acme", name: "acme", url: "", role: .member)
-        let screen = CloudServersViewController(context: context(), account: account, load: { Array(servers.prefix(5)) + [target] + Array(servers.dropFirst(5)) })
-        screen.makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in daemon }) }
-        let navigation = UINavigationController(rootViewController: screen)
-        show(navigation)
+        let context = context()
+        let (_, navigation) = flow(account, context: context, http: http, load: { Array(servers.prefix(5)) + [target] + Array(servers.dropFirst(5)) })
+        let screen = try await list(in: navigation)
         await settle { Self.find("cloud-server-acme", in: screen.view) != nil }
         let row = try XCTUnwrap(Self.find("cloud-server-acme", in: screen.view) as? CloudServerRow)
         let other = try XCTUnwrap(Self.find("cloud-server-server-1", in: screen.view) as? CloudServerRow)
@@ -862,30 +937,20 @@ final class CloudScreensTests: XCTestCase {
             XCTAssertTrue(shown.join.isHidden, "\(id) has a button of its own")
             XCTAssertTrue(shown.accessibilityTraits.contains(.button), id)
         }
-        let connections = screen.context.account.agentConnections
+        let connections = context.account.agentConnections
         row.tapped()
         row.tapped()
         other.tapped()
-        XCTAssertEqual(row.state, .opening, "the tapped row isn't opening")
-        XCTAssertTrue(row.join.isHidden, "an opening row shows Join")
-        XCTAssertFalse(row.chevron.isHidden, "the chevron left before the spinner's delay")
-        XCTAssertFalse(row.spinner.isAnimating, "a quick open spins")
+        await settle { navigation.topViewController is CloudConnectingViewController && navigation.transitionCoordinator == nil }
+        let connecting = try XCTUnwrap(navigation.topViewController as? CloudConnectingViewController, "\(navigation.viewControllers)")
+        XCTAssertEqual(connecting.titleLabel.string, Strings.HappyCloud.connecting("@acme"))
+        XCTAssertTrue(navigation.viewControllers.first === screen, "Connecting over the list")
+        XCTAssertTrue(connecting.primary.isHidden, "Try Again while it connects")
         await settle { await http.requests.contains { $0.url.path == "/v1/servers/acme/token" } }
         XCTAssertNil(connections.activeID)
-        await settle { row.spinner.isAnimating }
-        XCTAssertTrue(row.spinner.isAnimating, "a slow open doesn't spin")
-        XCTAssertTrue(row.chevron.isHidden, "the spinner shows over the chevron")
-        XCTAssertTrue(row.join.isHidden)
-        XCTAssertTrue(row.isEnabled)
-        XCTAssertFalse(other.isEnabled, "another row stays on while one opens")
-        XCTAssertFalse(screen.scan.isEnabled)
-        XCTAssertFalse(screen.create.isEnabled)
         await http.release(path)
         await settle { connections.activeID != nil }
-        XCTAssertNotNil(connections.activeID, "one Open didn't open the server")
-        await settle { row.state == .opens }
-        XCTAssertFalse(row.spinner.isAnimating, "still spinning once open")
-        XCTAssertFalse(row.chevron.isHidden)
+        XCTAssertNotNil(connections.activeID, "one tap didn't open the server")
         let asked = await http.requests.filter { $0.url.path == "/v0/server/access" }.count
         XCTAssertEqual(asked, 1, "the server wasn't asked whether the account may use it")
         let calls = await http.requests.filter { $0.url.path == "/v1/servers/acme/token" }.count
@@ -906,38 +971,37 @@ final class CloudScreensTests: XCTestCase {
         let account = CloudAccount.preview(token: "account", http: http)
         let server = CloudServer(id: "s1", name: "acme", url: "", role: .member)
         let other = (2...10).map { CloudServer(id: "s\($0)", name: "server-\($0)", url: "", role: .member) }
-        let screen = CloudServersViewController(context: context(), account: account, load: { Array(other.prefix(4)) + [server] + Array(other.dropFirst(4)) })
-        screen.makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in daemon }) }
-        let navigation = UINavigationController(rootViewController: screen)
-        show(navigation)
+        let context = context()
+        let (_, navigation) = flow(account, context: context, http: http, daemon: daemon, load: { Array(other.prefix(4)) + [server] + Array(other.dropFirst(4)) })
+        let screen = try await list(in: navigation)
         await settle { Self.find("cloud-server-acme", in: screen.view) != nil }
         let row = try XCTUnwrap(Self.find("cloud-server-acme", in: screen.view) as? CloudServerRow)
         row.tapped()
         await settle { navigation.topViewController is CloudProfileViewController && navigation.transitionCoordinator == nil }
         let profile = try XCTUnwrap(navigation.topViewController as? CloudProfileViewController)
+        XCTAssertTrue(navigation.viewControllers.dropLast().last is CloudConnectingViewController, "the profile over Connecting: \(navigation.viewControllers)")
         profile.nameField.text.text = "Alex"
         profile.edited()
         await http.answer("GET /v0/authentication", 200, #"{"authenticated":true,"userId":"u1","methods":[]}"#)
         profile.primary.tapped()
-        await settle { screen.context.account.agentConnections.activeID != nil }
-        XCTAssertNotNil(screen.context.account.agentConnections.activeID, "the profile saved, yet the server didn't open")
+        await settle { context.account.agentConnections.activeID != nil }
+        XCTAssertNotNil(context.account.agentConnections.activeID, "the profile saved, yet the server didn't open")
+        let tokens = await http.requests.filter { $0.url.path == "/v1/servers/s1/token" }.count
+        XCTAssertEqual(tokens, 1, "signed in with the token it was asked with")
     }
 
     /// The header is the title and its line alone: no section names, no
     /// one-of-a-kind button in the list. The bar holds + (Create your
-    /// server) and ⋯, which says who is signed in over Use another account
-    /// and Get help; Use another account signs the account out.
+    /// server) and ⋯, which says who is signed in, by the email the list
+    /// came with (never `GET /v1/me`), over Use another account and Get
+    /// help; Use another account signs the account out.
     func testTheHeaderIsTheTitleAndTheBarHoldsCreateAndMore() async throws {
         let http = CloudHTTP()
-        await http.answer("GET /v1/me", 200, #"{"account":{"id":"a1","email":"alex@example.com"}}"#)
+        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"},{"id":"s2","name":"globex","url":"","role":"member"}],"account":{"id":"a1","email":"alex@example.com"}}"#)
         let account = CloudAccount.preview(token: "account", http: http)
-        CloudScreens.account = account
-        defer { CloudScreens.account = nil }
-        let servers = [CloudServer(id: "s1", name: "acme", url: "", role: .owner), CloudServer(id: "s2", name: "globex", url: "", role: .member)]
-        let screen = CloudServersViewController(context: context(), account: account, load: { servers })
-        let navigation = UINavigationController(rootViewController: CloudWelcomeViewController(context: context()))
-        navigation.pushViewController(screen, animated: false)
-        show(navigation)
+        let context = context()
+        let (_, navigation) = flow(account, context: context, under: CloudWelcomeViewController(context: context))
+        let screen = try await list(in: navigation)
         await settle { Self.find("cloud-server-globex", in: screen.view) != nil }
         let words = Self.texts(in: screen.view)
         for gone in ["You can join", "In this app", "Signed in to Happy Cloud", "Use another account", "Create your own", "Open", "Join"] {
@@ -947,7 +1011,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertEqual(screen.navigationItem.rightBarButtonItems?.map(\.accessibilityIdentifier), ["cloud-servers-more", "cloud-create"], "⋯ at the edge, + inside it")
         XCTAssertEqual(screen.create.accessibilityLabel, "Create server")
 
-        await settle { screen.signedInAs == "Signed in as alex@example.com" }
+        XCTAssertEqual(screen.signedInAs, "Signed in as alex@example.com")
         let more = screen.moreItems()
         let who = try XCTUnwrap(more.first as? UIMenu)
         XCTAssertEqual(who.title, "Signed in as alex@example.com")
@@ -958,32 +1022,44 @@ final class CloudScreensTests: XCTestCase {
         another.performWithSender(nil, target: nil)
         await settle { navigation.topViewController is CloudWelcomeViewController && navigation.transitionCoordinator == nil }
         XCTAssertNil(CloudScreens.account, "Use another account kept the account")
+        XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudServersViewController }, "the welcome in the list's place")
+        let asked = await http.requests.map(\.url.path)
+        XCTAssertFalse(asked.contains("/v1/me"), "the email comes with the list: \(asked)")
     }
 
-    /// Signed in with no server, while `GET /v1/me` says servers start on
-    /// the waitlist: no empty list. The servers are read while the sign-in
-    /// still spins, and the waitlist, to reserve the first one's handle,
-    /// takes the welcome's place; its Back goes back to where Happy Cloud
-    /// was opened from (the first screen) and signs out, as the list's does.
+    /// Signed in with no server, while the list's answer says servers
+    /// start on the waitlist (`server_waitlist`, in `GET /v1/servers`
+    /// itself): no empty list. The servers are read while the sign-in
+    /// still spins on the welcome, and the waitlist, to reserve the first
+    /// one's handle, takes the welcome's place, naming the email the same
+    /// answer came with; its Back goes back to where Happy Cloud was
+    /// opened from (the first screen) and signs out, as the list's does.
     func testSignedInWithNoServerGoesStraightToTheWaitlist() async throws {
         let http = CloudHTTP()
-        await http.answer("GET /v1/me", 200, #"{"account":{"id":"a1","email":"alex@example.com"},"server_waitlist":true}"#)
-        await http.answer("GET /v1/servers", 200, #"{"servers":[]}"#)
+        await http.answer("GET /v1/servers", 200, #"{"servers":[],"server_waitlist":true,"account":{"id":"a1","email":"alex@example.com"}}"#)
+        await http.hold("GET /v1/servers")
         let start = UIViewController()
         let navigation = UINavigationController(rootViewController: start)
-        let welcome = CloudWelcomeViewController(context: context())
+        let context = context()
+        CloudScreens.account = nil
+        let welcome = try XCTUnwrap(CloudScreens.first(context: context) as? CloudWelcomeViewController)
         navigation.pushViewController(welcome, animated: false)
         show(navigation)
         let account = CloudAccount.preview(token: "account", http: http)
-        await CloudScreens.signedIn(account, method: nil, context: context(), from: welcome)
+        let signIn = Task { await CloudScreens.signedIn(account, method: nil, context: context, from: welcome) }
+        await settle { await http.requests.contains { $0.url.path == "/v1/servers" } }
+        XCTAssertTrue(navigation.topViewController === welcome, "the welcome stays while the list is read")
+        await http.release("GET /v1/servers")
+        await signIn.value
         await settle { navigation.topViewController is CloudWaitlistViewController && navigation.transitionCoordinator == nil }
         let waitlist = try XCTUnwrap(navigation.topViewController as? CloudWaitlistViewController, "\(navigation.viewControllers)")
         XCTAssertEqual(navigation.viewControllers.count, 2, "in the welcome's place, over where it was opened")
         XCTAssertTrue(navigation.viewControllers.first === start)
         XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudServersViewController }, "an empty list on the way")
         XCTAssertEqual(waitlist.titleLabel.string, Strings.CloudWaitlist.title)
-        let listed = await http.requests.filter { $0.url.path == "/v1/servers" }.count
-        XCTAssertEqual(listed, 1)
+        XCTAssertTrue(waitlist.bodyLabel.string.contains("alex"), "the address the list came with: \(waitlist.bodyLabel.string)")
+        let asked = await http.requests.map(\.url.path)
+        XCTAssertEqual(asked, ["/v1/servers"], "one read says it all: the list, the setting and the email")
         XCTAssertTrue(CloudScreens.account === account)
 
         navigation.popViewController(animated: false)
@@ -997,41 +1073,51 @@ final class CloudScreensTests: XCTestCase {
     func testSignedInWithServersShowsTheListItRead() async throws {
         let http = CloudHTTP()
         await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}]}"#)
-        let welcome = CloudWelcomeViewController(context: context())
+        let context = context()
+        CloudScreens.account = nil
+        let welcome = CloudScreens.first(context: context)
         let navigation = UINavigationController(rootViewController: UIViewController())
         navigation.pushViewController(welcome, animated: false)
         show(navigation)
-        await CloudScreens.signedIn(CloudAccount.preview(token: "account", http: http), method: nil, context: context(), from: welcome)
-        defer { CloudScreens.account = nil }
-        await settle { navigation.topViewController is CloudServersViewController && navigation.transitionCoordinator == nil }
-        let screen = try XCTUnwrap(navigation.topViewController as? CloudServersViewController)
+        await CloudScreens.signedIn(CloudAccount.preview(token: "account", http: http), method: nil, context: context, from: welcome)
+        let screen = try await list(in: navigation)
+        XCTAssertEqual(navigation.viewControllers.count, 2, "in the welcome's place")
         await settle { Self.find("cloud-server-acme", in: screen.view) != nil }
         XCTAssertNotNil(Self.find("cloud-server-acme", in: screen.view))
         try await Task.sleep(for: .milliseconds(300))
-        let listed = await http.requests.filter { $0.url.path == "/v1/servers" }.count
+        var listed = await http.requests.filter { $0.url.path == "/v1/servers" }.count
         XCTAssertEqual(listed, 1, "the list was read twice")
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        await settle { await http.requests.filter { $0.url.path == "/v1/servers" }.count == 2 }
+        listed = await http.requests.filter { $0.url.path == "/v1/servers" }.count
+        XCTAssertEqual(listed, 2, "not read again as the app came back")
     }
 
     /// Signed in with one server, on Happy Cloud's waitlist: still the list,
     /// never the waitlist in its place, so a server the account was let in
-    /// to can still be joined. Its own row says it waits.
+    /// to can still be joined. Signing in asks no server and keeps none:
+    /// that is its row's tap.
     func testSignedInWithOnlyAWaitlistedServerShowsTheList() async throws {
         let origin = HappyCloud.server(named: "hello")
         let http = CloudHTTP()
-        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"hello","url":"\#(origin)/","role":"owner"}]}"#)
+        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"hello","url":"\#(origin)/","role":"owner"}],"server_waitlist":true}"#)
         await http.answer("POST /v1/servers/s1/token", 200, #"{"access_token":"\#(token(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
         await http.answer("GET /v0/server/access", 200, #"{"access":"waitlisted"}"#)
-        let welcome = CloudWelcomeViewController(context: context())
+        let context = context()
+        CloudScreens.account = nil
+        let welcome = CloudScreens.first(context: context)
         let navigation = UINavigationController(rootViewController: UIViewController())
         navigation.pushViewController(welcome, animated: false)
         show(navigation)
-        await CloudScreens.signedIn(CloudAccount.preview(token: "account", http: http), method: nil, context: context(), from: welcome)
-        defer { CloudScreens.account = nil }
-        await settle { navigation.topViewController is CloudServersViewController && navigation.transitionCoordinator == nil }
-        let screen = try XCTUnwrap(navigation.topViewController as? CloudServersViewController, "\(navigation.viewControllers)")
+        await CloudScreens.signedIn(CloudAccount.preview(token: "account", http: http), method: nil, context: context, from: welcome)
+        let screen = try await list(in: navigation)
         XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudWaitlistViewController }, "the waitlist took the list's place")
         await settle { Self.find("cloud-server-hello", in: screen.view) != nil }
         XCTAssertNotNil(Self.find("cloud-server-hello", in: screen.view))
+        try await Task.sleep(for: .milliseconds(200))
+        let asked = await http.requests.map(\.url.path)
+        XCTAssertEqual(asked, ["/v1/servers"], "signing in asked a server, or kept one")
+        XCTAssertTrue(context.account.agentConnections.accounts.isEmpty)
     }
 
     /// Email me writes to Kirill with the handle in the subject and a body
@@ -1052,13 +1138,9 @@ final class CloudScreensTests: XCTestCase {
         await http.answer("POST /v1/servers/hello/token", 200, #"{"access_token":"\#(token(for: origin + "/"))","token_type":"Bearer","expires_in":3600}"#)
         await http.answer("GET /v0/server/access", 200, #"{"access":"waitlisted"}"#)
         let account = CloudAccount.preview(token: "account", http: http)
-        CloudScreens.account = account
-        defer { CloudScreens.account = nil }
         let target = CloudServer(id: "hello", name: "hello", url: origin + "/", role: .owner)
-        let screen = CloudServersViewController(context: context(), account: account, load: { [target] })
-        screen.makeFlow = { try ServerSignInFlow.cloud($0, http: http, makeTransport: { _ in CloudDaemon() }) }
-        let navigation = UINavigationController(rootViewController: screen)
-        show(navigation)
+        let (_, navigation) = flow(account, under: UIViewController(), http: http, load: { [target] })
+        let screen = try await list(in: navigation)
         await settle { Self.find("cloud-server-hello", in: screen.view) != nil }
         let row = try XCTUnwrap(Self.find("cloud-server-hello", in: screen.view) as? CloudServerRow)
         row.tapped()
@@ -1072,61 +1154,60 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertFalse(navigation.viewControllers.contains { $0 is CloudServerAccessViewController }, "the generic waitlist screen showed")
         navigation.popViewController(animated: false)
         XCTAssertTrue(navigation.topViewController === screen, "Back doesn't return to the list")
+        try await Task.sleep(for: .milliseconds(100))
         XCTAssertTrue(CloudScreens.account === account, "Back from the reservation signed out")
     }
 
     /// Your servers opened again, or back from the browser, with none any
-    /// more, while servers start on the waitlist: the waitlist takes its place.
+    /// more, while its answer says servers start on the waitlist: the
+    /// waitlist takes its place, and its Back signs out, as a first
+    /// server's form does.
     func testAListThatLoadsEmptyGivesWayToTheWaitlist() async throws {
-        let http = CloudHTTP()
-        await http.answer("GET /v1/me", 200, #"{"account":{"id":"a1"},"server_waitlist":true}"#)
-        let account = CloudAccount.preview(token: "account", http: http)
+        let account = CloudAccount.preview(token: "account", http: CloudHTTP())
         let start = UIViewController()
-        let navigation = UINavigationController(rootViewController: start)
-        let screen = CloudServersViewController(context: context(), account: account, load: { [] })
-        navigation.pushViewController(screen, animated: false)
-        show(navigation)
+        let (_, navigation) = flow(account, under: start, waitlist: true, load: { [] })
         await settle { navigation.topViewController is CloudWaitlistViewController && navigation.transitionCoordinator == nil }
         XCTAssertTrue(navigation.topViewController is CloudWaitlistViewController, "\(navigation.viewControllers)")
         XCTAssertEqual(navigation.viewControllers.count, 2)
-        XCTAssertTrue((navigation.topViewController as? CloudStageViewController)?.signsOutOnBack == true)
+        navigation.popViewController(animated: false)
+        await settle { CloudScreens.account == nil }
+        XCTAssertNil(CloudScreens.account, "Back from a first server's form keeps the account")
+        XCTAssertTrue(navigation.topViewController === start)
     }
 
-    /// The bar's + picks where a server is made by the list's own
-    /// `GET /v1/me`: a tap before it answers waits for it, + held, never
-    /// the answer before. One that takes longer than the limit is plain
-    /// creation, never held back.
-    func testPlusWaitsForTheListsOwnRead() async throws {
+    /// The bar's + picks where a server is made by the list's own answer
+    /// (`server_waitlist` in `GET /v1/servers`), which it already has: it
+    /// opens the form at once and reads nothing. (It used to wait up to
+    /// three seconds on a `GET /v1/me` of its own, and fall back to plain
+    /// creation; a late tap could then push the form under another
+    /// screen. The flag now comes with the list, so there is nothing to
+    /// wait for.)
+    func testPlusOpensTheFormTheListsAnswerNamesAtOnce() async throws {
         let http = CloudHTTP()
-        await http.answer("GET /v1/me", 200, #"{"account":{"id":"a1"},"server_waitlist":true}"#)
-        await http.hold("GET /v1/me")
+        await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}],"server_waitlist":true}"#)
         let account = CloudAccount.preview(token: "account", http: http)
-        let acme = CloudServer(id: "s1", name: "acme", url: "", role: .owner)
-        let screen = CloudServersViewController(context: context(), account: account, load: { [acme] })
-        let navigation = UINavigationController(rootViewController: screen)
-        show(navigation)
+        let (driver, navigation) = flow(account)
+        let screen = try await list(in: navigation)
         await settle { Self.find("cloud-server-acme", in: screen.view) != nil }
+        XCTAssertTrue(screen.create.isEnabled)
         screen.create.primaryAction?.performWithSender(nil, target: nil)
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertTrue(navigation.topViewController === screen, "picked before the read answered")
-        XCTAssertFalse(screen.create.isEnabled, "+ isn't held while it waits")
-        await http.release("GET /v1/me")
+        guard case .naming = driver.screen else { return XCTFail("+ waited: \(driver.screen)") }
         await settle { navigation.topViewController is CloudWaitlistViewController && navigation.transitionCoordinator == nil }
         XCTAssertTrue(navigation.topViewController is CloudWaitlistViewController, "\(navigation.viewControllers)")
-        XCTAssertTrue(screen.create.isEnabled)
+        XCTAssertTrue(navigation.viewControllers.first === screen, "over the list")
+        let asked = await http.requests.map(\.url.path)
+        XCTAssertEqual(asked, ["/v1/servers"], "+ read something of its own: \(asked)")
 
-        // A read that doesn't answer in time: Create your server.
-        let limit = CloudScreens.serverWaitlistLimit
-        CloudScreens.serverWaitlistLimit = .milliseconds(300)
-        defer { CloudScreens.serverWaitlistLimit = limit }
-        await http.hold("GET /v1/me")
-        let slow = CloudServersViewController(context: context(), account: account, load: { [acme] })
-        navigation.setViewControllers([slow], animated: false)
-        await settle { Self.find("cloud-server-acme", in: slow.view) != nil }
-        slow.create.primaryAction?.performWithSender(nil, target: nil)
-        await settle { navigation.topViewController is CloudCreateViewController && navigation.transitionCoordinator == nil }
-        XCTAssertTrue(navigation.topViewController is CloudCreateViewController, "\(navigation.viewControllers)")
-        await http.release("GET /v1/me")
+        // A list that says nothing of the waitlist (an older API): Create your server.
+        window?.isHidden = true
+        let plain = CloudHTTP()
+        await plain.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"}]}"#)
+        let (_, next) = flow(CloudAccount.preview(token: "account", http: plain), context: self.context())
+        let list = try await list(in: next)
+        await settle { Self.find("cloud-server-acme", in: list.view) != nil }
+        list.create.primaryAction?.performWithSender(nil, target: nil)
+        await settle { next.topViewController is CloudCreateViewController && next.transitionCoordinator == nil }
+        XCTAssertTrue(next.topViewController is CloudCreateViewController, "\(next.viewControllers)")
     }
 
     /// Back in the app after accepting an invite link in the browser: the
@@ -1135,16 +1216,15 @@ final class CloudScreensTests: XCTestCase {
     /// network, says so over Try Again and keeps the account: no sign-out.
     func testAnUnreachableAPIKeepsTheAccountAndSaysSo() async throws {
         let account = CloudAccount.preview(token: "account", http: CloudHTTP())
-        CloudScreens.account = account
-        defer { CloudScreens.account = nil }
         for error: any Error in [OAuthError.network, URLError(.notConnectedToInternet)] {
-            let screen = CloudServersViewController(context: context(), account: account, load: { throw error })
-            let navigation = UINavigationController(rootViewController: screen)
-            show(navigation)
+            let (_, navigation) = flow(account, context: context(), load: { throw error })
+            let screen = try await list(in: navigation)
             await settle { screen.toast.isShowing }
             XCTAssertEqual(screen.toast.message, "Happy Cloud couldn’t be reached. Check your connection and try again.")
+            XCTAssertFalse(screen.primary.isHidden, "no Try Again")
             XCTAssertTrue(navigation.topViewController === screen, "still on the servers, not signed out")
             XCTAssertTrue(CloudScreens.account === account)
+            window?.isHidden = true
         }
     }
 
@@ -1155,8 +1235,8 @@ final class CloudScreensTests: XCTestCase {
         final class List { var value: [CloudServer] = [] }
         let list = List()
         list.value = [acme]
-        let screen = CloudServersViewController(context: context(), account: account, load: { list.value })
-        show(UINavigationController(rootViewController: screen))
+        let (_, navigation) = flow(account, load: { list.value })
+        let screen = try await self.list(in: navigation)
         await settle { Self.find("cloud-server-acme", in: screen.view) != nil }
         XCTAssertNil(Self.find("cloud-server-globex", in: screen.view))
         list.value = [acme, globex]
@@ -1172,9 +1252,8 @@ final class CloudScreensTests: XCTestCase {
     /// its pairing as from any scan.
     func testTheServersScanAnyCodeWithTheAppsScanner() async throws {
         let account = CloudAccount.preview(token: "account", http: CloudHTTP())
-        let screen = CloudServersViewController(context: context(), account: account, load: { [CloudServer(id: "s1", name: "acme", url: "", role: .owner)] })
-        let navigation = UINavigationController(rootViewController: screen)
-        show(navigation)
+        let (_, navigation) = flow(account, load: { [CloudServer(id: "s1", name: "acme", url: "", role: .owner)] })
+        let screen = try await list(in: navigation)
         await settle { Self.find("cloud-server-acme", in: screen.view) != nil }
         let scan = try XCTUnwrap(Self.find("cloud-servers-scan", in: screen.view) as? RoundButton)
         XCTAssertEqual(scan.title, "Scan QR code")
@@ -1915,45 +1994,51 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertTrue(CloudScreens.account === account)
     }
 
-    /// Only Back signs out. A first Bootstrap (Back signs out) giving way
-    /// to Connecting, which then ends the flow over the server as the
-    /// coordinator does, its stack swapped for the new home, keeps the
-    /// account; so does a servers list or an invite's Connecting ending so.
-    /// The next Happy Cloud or invite link opens signed in.
+    /// Only Back signs out. An invite's step giving way to Connecting,
+    /// which then ends the flow over the server as the coordinator does,
+    /// its stack swapped for the new home, keeps the account; so does a
+    /// servers list or an invite's Connecting ending so. The next Happy
+    /// Cloud or invite link opens signed in.
     func testOnlyBackSignsOutNotTheFlowEndingOverTheServer() async throws {
         let http = CloudHTTP()
         let account = CloudAccount.preview(token: "account", http: http)
         CloudScreens.account = account
         defer { CloudScreens.account = nil }
+        let context = context()
         let start = UIViewController()
         let navigation = UINavigationController(rootViewController: start)
-        let create = CloudCreateViewController(context: context(), account: account, first: true)
-        navigation.pushViewController(create, animated: false)
+        let step = CloudInviteViewController(context: context, link: .invalid)
+        navigation.pushViewController(step, animated: false)
         show(navigation)
-        await settle { create.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil }
-        CloudConnectingViewController.replace(create, context: context(), account: account,
+        await settle { step.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil }
+        CloudConnectingViewController.replace(step, context: context, account: account,
                                               server: CloudServer(id: "s1", name: "acme", url: "https://acme.happy-clusters.com/", role: .owner))
         await settle { navigation.topViewController is CloudConnectingViewController && navigation.transitionCoordinator == nil }
-        XCTAssertIdentical(CloudScreens.account, account, "Bootstrap giving way to Connecting isn't Back")
+        XCTAssertIdentical(CloudScreens.account, account, "a step giving way to Connecting isn't Back")
         let connecting = try XCTUnwrap(navigation.topViewController as? CloudConnectingViewController)
         XCTAssertTrue(connecting.signsOutOnBack, "with nothing under it, its Back still signs out")
         navigation.setViewControllers([UIViewController()], animated: false)
         await settle { navigation.transitionCoordinator == nil }
         XCTAssertIdentical(CloudScreens.account, account, "the flow ending over the server isn't Back")
-        XCTAssertTrue(CloudScreens.first(context: context()) is CloudServersViewController, "Happy Cloud again opens signed in")
+        XCTAssertTrue(CloudScreens.first(context: context) is CloudServersViewController, "Happy Cloud again opens signed in")
 
-        let servers = CloudServersViewController(context: context(), account: account, load: { [CloudServer(id: "s1", name: "acme", url: "", role: .owner)] })
+        // The connect flow's list, its stack swapped for the new home: not Back either.
+        let driver = CloudScreens.driver(for: context)
+        driver.loads = { CloudFlowAnswer(.home(.init(waitlist: false, servers: [CloudFlowServer(CloudServer(id: "s1", name: "acme", url: "", role: .owner))]))) }
+        let servers = try XCTUnwrap(CloudScreens.first(context: context) as? CloudServersViewController)
         navigation.setViewControllers([start, servers], animated: false)
-        await settle { servers.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil }
+        await settle { servers.viewIfLoaded?.window != nil && navigation.transitionCoordinator == nil && Self.find("cloud-server-acme", in: servers.view) != nil }
         navigation.setViewControllers([UIViewController()], animated: false)
         await settle { navigation.transitionCoordinator == nil }
+        try await Task.sleep(for: .milliseconds(100))
         XCTAssertIdentical(CloudScreens.account, account, "nor the list's flow ending")
+        guard case .closed = driver.screen else { return XCTFail("the flow is still up behind the new home: \(driver.screen)") }
 
         await http.answer("POST /v1/invites/preview", 200, #"{"server":{"name":"acme","displayName":null,"image":null},"inviter":null,"roleName":"Member","expiresAt":"2026-11-19T09:28:08Z"}"#)
         await http.answer("POST /v1/invites/accept", 200, #"{"server":{"id":"s1","name":"acme","displayName":"acme","url":"https://acme.happy-clusters.com/","image":null}}"#)
-        let invite = CloudInviteViewController(context: context(), link: .invite(Self.invite))
+        let invite = CloudInviteViewController(context: context, link: .invite(Self.invite))
         invite.http = http
-        invite.connecting = { CloudConnectingViewController(context: self.context(), account: $0, server: $1, startsAtOnce: false) }
+        invite.connecting = { CloudConnectingViewController(context: context, account: $0, server: $1, startsAtOnce: false) }
         navigation.setViewControllers([start, invite], animated: false)
         await settle { invite.primary.isEnabled && navigation.transitionCoordinator == nil }
         invite.primary.tapped()
@@ -1963,7 +2048,7 @@ final class CloudScreensTests: XCTestCase {
         XCTAssertIdentical(CloudScreens.account, account, "nor an invite's")
         CloudScreens.inviteHTTP = http
         defer { CloudScreens.inviteHTTP = NoRedirectURLSessionTransport() }
-        let next = try XCTUnwrap(CloudScreens.first(context: context(), invite: .invite(Self.invite)) as? CloudInviteViewController)
+        let next = try XCTUnwrap(CloudScreens.first(context: context, invite: .invite(Self.invite)) as? CloudInviteViewController)
         next.loadViewIfNeeded()
         XCTAssertEqual(next.primary.title, "Join", "the next invite link opens on Join")
     }

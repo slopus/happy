@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreFoundation)
+import CoreFoundation
+#endif
 
 /// How `readConversation` pages through a conversation: backwards, from the
 /// newest turn into older ones, a turn at a time. A turn is an exchange:

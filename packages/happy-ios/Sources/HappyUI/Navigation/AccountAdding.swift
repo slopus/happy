@@ -86,6 +86,8 @@ enum AccountAdding {
         let navigation = CloudNavigationController(rootViewController: first)
         let close = { [weak navigation] in
             context.account.cancelAddingAccount()
+            // The connect flow in it is over with it.
+            if let navigation { CloudScreens.closing(navigation) }
             navigation?.dismiss(animated: true)
         }
         // The first screen has no bar: Close is its own, on ?'s row.

@@ -587,7 +587,7 @@ final class HostedCloudSignInMotionTests: XCTestCase {
     /// Bootstrap a server: Checking…, available, taken, and the rule a
     /// name breaks (two lines) under the field move nothing.
     func testTheServerNamesHintMovesNothing() async throws {
-        let create = CloudCreateViewController(context: context(), account: CloudAccount.preview(token: "account", http: SignInHTTP()), first: true)
+        let create = CloudCreateViewController(context: context(), first: true)
         let (window, navigation) = try await present(create)
         try await settle(navigation)
         var views = stepViews { create }
@@ -662,10 +662,21 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         await http.answer("GET /v1/servers", 200, #"{"servers":[{"id":"s1","name":"acme","url":"","role":"owner"},{"id":"s2","name":"globex","url":"","role":"member"}]}"#)
         let gate = AsyncGate()
         let account = CloudAccount.preview(token: "account", http: http)
-        let servers = CloudServersViewController(context: context(), account: account) {
+        // The connect flow's own list, its read held at the gate.
+        let context = context()
+        CloudScreens.account = account
+        addTeardownBlock { @MainActor in CloudScreens.account = nil }
+        let driver = CloudScreens.driver(for: context)
+        driver.loads = {
             await gate.wait()
-            return try await account.servers()
+            do {
+                let home = try await account.home()
+                return CloudFlowAnswer(.home(.init(waitlist: home.serverWaitlist, servers: home.servers.map { CloudFlowServer($0) }, account: home.account)))
+            } catch {
+                return CloudFlowAnswer(.failed, why: error)
+            }
         }
+        let servers = try XCTUnwrap(CloudScreens.first(context: context) as? CloudServersViewController)
         let (window, navigation) = try await present(servers)
         try await settle(navigation)
         var views = stepViews { servers }

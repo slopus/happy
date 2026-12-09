@@ -1,0 +1,310 @@
+import Foundation
+import XCTest
+@testable import HappyCore
+
+/// `CloudFlow.step` against the model's own traces
+/// (`packages/happy-cloud-flow/vectors/cloud_flow.json`, written by the
+/// Lean model): every named scenario and every random trace, each step's
+/// effects and the whole flow after it, compared exactly. A client that
+/// disagrees with the vectors is wrong; the file is read where it lives,
+/// never copied.
+final class CloudFlowVectorsTests: XCTestCase {
+    /// The model's servers, names and passes are numbers; nothing is said
+    /// of the account.
+    private typealias Model = CloudFlow<Int, Int, Int, Never>
+
+    /// JSON as it is written, a `true` never taken for a `1`.
+    private indirect enum JSON: Decodable, Equatable, CustomStringConvertible, ExpressibleByStringLiteral {
+        case null
+        case bool(Bool)
+        case number(Int)
+        case string(String)
+        case array([JSON])
+        case object([String: JSON])
+
+        init(stringLiteral value: String) { self = .string(value) }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if container.decodeNil() { self = .null }
+            else if let value = try? container.decode(Bool.self) { self = .bool(value) }
+            else if let value = try? container.decode(Int.self) { self = .number(value) }
+            else if let value = try? container.decode(String.self) { self = .string(value) }
+            else if let value = try? container.decode([JSON].self) { self = .array(value) }
+            else { self = .object(try container.decode([String: JSON].self)) }
+        }
+
+        subscript(key: String) -> JSON? {
+            guard case .object(let fields) = self else { return nil }
+            return fields[key]
+        }
+
+        var int: Int? { if case .number(let value) = self { value } else { nil } }
+        var string: String? { if case .string(let value) = self { value } else { nil } }
+        var flag: Bool? { if case .bool(let value) = self { value } else { nil } }
+        var items: [JSON]? { if case .array(let value) = self { value } else { nil } }
+
+        var description: String {
+            switch self {
+            case .null: "null"
+            case .bool(let value): "\(value)"
+            case .number(let value): "\(value)"
+            case .string(let value): "\"\(value)\""
+            case .array(let value): "[" + value.map(\.description).joined(separator: ",") + "]"
+            case .object(let value): "{" + value.keys.sorted().map { "\"\($0)\":\(value[$0]!)" }.joined(separator: ",") + "}"
+            }
+        }
+    }
+
+    private struct Unreadable: Error, CustomStringConvertible {
+        let description: String
+        init(_ what: String, _ json: JSON?) { description = "\(what): \(json?.description ?? "missing")" }
+    }
+
+    private static func vectors() throws -> JSON {
+        // Tests/HappyCoreTests → packages/happy-ios → packages.
+        let packages = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let url = packages.appendingPathComponent("happy-cloud-flow/vectors/cloud_flow.json")
+        return try JSONDecoder().decode(JSON.self, from: Data(contentsOf: url))
+    }
+
+    // MARK: Reading the vectors' events (Vectors.lean's `eventJson`)
+
+    private static func home(_ json: JSON?) throws -> Model.Home {
+        guard let json, case .object(let fields) = json, Set(fields.keys) == ["waitlist", "servers"],
+              let waitlist = json["waitlist"]?.flag, let servers = json["servers"]?.items else { throw Unreadable("home", json) }
+        return Model.Home(waitlist: waitlist, servers: try servers.map { try number($0) })
+    }
+
+    private static func number(_ json: JSON?) throws -> Int {
+        guard let value = json?.int else { throw Unreadable("number", json) }
+        return value
+    }
+
+    private static func problem(_ json: JSON?) throws -> CloudFlowProblem {
+        switch json?.string {
+        case "taken": return .taken
+        case "refused": return .refused
+        case "failed": return .failed
+        default: throw Unreadable("problem", json)
+        }
+    }
+
+    private static func access(_ json: JSON?) throws -> CloudServer.Access {
+        switch json?.string {
+        case "active": return .active
+        case "waitlisted": return .waitlisted
+        case "banned": return .banned
+        default: throw Unreadable("access", json)
+        }
+    }
+
+    /// Every field of `json` is one this reader takes: nothing in a vector
+    /// is skipped.
+    private static func fields(_ json: JSON, _ names: Set<String>) throws {
+        guard case .object(let fields) = json, Set(fields.keys) == names else { throw Unreadable("fields \(names.sorted())", json) }
+    }
+
+    private static func result(_ json: JSON?) throws -> Model.Result {
+        guard let json else { throw Unreadable("result", nil) }
+        switch json["type"]?.string {
+        case "home":
+            try fields(json, ["type", "home"])
+            return .home(try home(json["home"]))
+        case "created":
+            try fields(json, ["type", "server"])
+            return .created(try number(json["server"]))
+        case "rejected":
+            try fields(json, ["type", "problem"])
+            return .rejected(try problem(json["problem"]))
+        case "admitted":
+            try fields(json, ["type", "access", "pass"])
+            return .admitted(try access(json["access"]), try number(json["pass"]))
+        case "ready":
+            try fields(json, ["type"])
+            return .ready
+        case "failed":
+            try fields(json, ["type"])
+            return .failed
+        case "expired":
+            try fields(json, ["type"])
+            return .expired
+        default: throw Unreadable("result", json)
+        }
+    }
+
+    private static func event(_ json: JSON?) throws -> Model.Event {
+        guard let json else { throw Unreadable("event", nil) }
+        switch json["type"]?.string {
+        case "opened":
+            try fields(json, ["type", "account"])
+            guard let account = json["account"]?.flag else { throw Unreadable("opened", json) }
+            return .opened(account: account)
+        case "openedKept":
+            try fields(json, ["type", "server"])
+            return .openedKept(try number(json["server"]))
+        case "serverTapped":
+            try fields(json, ["type", "server"])
+            return .serverTapped(try number(json["server"]))
+        case "submitted":
+            try fields(json, ["type", "name"])
+            return .submitted(try number(json["name"]))
+        case "answer":
+            try fields(json, ["type", "ticket", "result"])
+            return .answer(try number(json["ticket"]), try result(json["result"]))
+        case let type?:
+            try fields(json, ["type"])
+            switch type {
+            case "dismissed": return .dismissed
+            case "signedIn": return .signedIn
+            case "back": return .back
+            case "retry": return .retry
+            case "createTapped": return .createTapped
+            case "anotherAccount": return .anotherAccount
+            case "tick": return .tick
+            default: throw Unreadable("event", json)
+            }
+        default: throw Unreadable("event", json)
+        }
+    }
+
+    // MARK: Writing this port's flow and effects as the vectors do (`flowJson`, `effectJson`)
+
+    private static func json(_ home: Model.Home) -> JSON {
+        // The vectors' homes say nothing of an account, and neither does a
+        // flow replayed from them.
+        precondition(home.account == nil)
+        return .object(["waitlist": .bool(home.waitlist), "servers": .array(home.servers.map { .number($0) })])
+    }
+
+    private static func json(_ home: Model.Home?) -> JSON { home.map { json($0) } ?? .null }
+    private static func json(_ ticket: Int?) -> JSON { ticket.map { .number($0) } ?? .null }
+
+    private static func json(_ problem: CloudFlowProblem?) -> JSON {
+        switch problem {
+        case .taken?: "taken"
+        case .refused?: "refused"
+        case .failed?: "failed"
+        case nil: .null
+        }
+    }
+
+    private static func json(_ form: CloudFlowForm?) -> JSON {
+        switch form {
+        case .reserve?: "reserve"
+        case .create?: "create"
+        case nil: .null
+        }
+    }
+
+    private static func json(_ screen: Model.Screen) -> JSON {
+        let form = json(screen.form)
+        switch screen {
+        case .closed: return .object(["screen": "closed"])
+        case .signedOut: return .object(["screen": "signedOut"])
+        case .loading(let t): return .object(["screen": "loading", "ticket": .number(t)])
+        case .loadFailed: return .object(["screen": "loadFailed"])
+        case .list(let h, let r): return .object(["screen": "list", "home": json(h), "reload": json(r)])
+        case .naming(let h, let p): return .object(["screen": "naming", "home": json(h), "form": form, "problem": json(p)])
+        case .creating(let h, let n, let t):
+            return .object(["screen": "creating", "home": json(h), "form": form, "name": .number(n), "ticket": .number(t)])
+        case .connecting(let h, let s, let t): return .object(["screen": "connecting", "home": json(h), "server": .number(s), "ticket": .number(t)])
+        case .entering(let h, let s, let t): return .object(["screen": "entering", "home": json(h), "server": .number(s), "ticket": .number(t)])
+        case .failed(let h, let s): return .object(["screen": "failed", "home": json(h), "server": .number(s)])
+        case .reserved(let h, let s, let a): return .object(["screen": "reserved", "home": json(h), "server": .number(s), "asking": json(a)])
+        case .banned(let h, let s): return .object(["screen": "banned", "home": json(h), "server": .number(s)])
+        case .entered(let s): return .object(["screen": "entered", "server": .number(s)])
+        }
+    }
+
+    private static func json(_ flow: Model.Flow) -> JSON {
+        .object(["screen": json(flow.screen), "next": .number(flow.next)])
+    }
+
+    private static func json(_ effect: Model.Effect) -> JSON {
+        switch effect {
+        case .load(let t): .object(["type": "load", "ticket": .number(t)])
+        case .create(let n, let t): .object(["type": "create", "name": .number(n), "ticket": .number(t)])
+        case .ask(let s, let t): .object(["type": "ask", "server": .number(s), "ticket": .number(t)])
+        case .enter(let s, let p, let t): .object(["type": "enter", "server": .number(s), "pass": .number(p), "ticket": .number(t)])
+        case .keep(let s, let p): .object(["type": "keep", "server": .number(s), "pass": .number(p)])
+        case .open(let s): .object(["type": "open", "server": .number(s)])
+        case .signOut: .object(["type": "signOut"])
+        case .close: .object(["type": "close"])
+        }
+    }
+
+    /// What a replay met: every kind the model has must be among it.
+    private struct Seen {
+        var screens: Set<String> = []
+        var events: Set<String> = []
+        var results: Set<String> = []
+        var effects: Set<String> = []
+        var steps = 0
+    }
+
+    /// One trace from `Flow.start`: each event given to `step`, its
+    /// effects and the flow after it compared with the vector's, whole.
+    private func replay(_ steps: [JSON], _ name: String, seen: inout Seen) throws {
+        var flow = Model.Flow.start
+        for (index, step) in steps.enumerated() {
+            try Self.fields(step, ["event", "effects", "flow"])
+            let event = try Self.event(step["event"])
+            let (next, effects) = Model.step(flow, event)
+            let at = "\(name), step \(index): \(step["event"]!)"
+            guard JSON.array(effects.map { Self.json($0) }) == step["effects"] else {
+                return XCTFail("\(at)\n  effects \(effects.map { Self.json($0) })\n  model   \(step["effects"]!)")
+            }
+            guard Self.json(next) == step["flow"] else {
+                return XCTFail("\(at)\n  flow  \(Self.json(next))\n  model \(step["flow"]!)")
+            }
+            flow = next
+            seen.steps += 1
+            seen.screens.insert(step["flow"]?["screen"]?["screen"]?.string ?? "")
+            seen.events.insert(step["event"]?["type"]?.string ?? "")
+            if let result = step["event"]?["result"]?["type"]?.string { seen.results.insert(result) }
+            for effect in step["effects"]?.items ?? [] { seen.effects.insert(effect["type"]?.string ?? "") }
+        }
+    }
+
+    func testEveryTraceOfTheModelReplaysExactly() throws {
+        let vectors = try Self.vectors()
+        try Self.fields(vectors, ["scenarios", "random"])
+        let scenarios = try XCTUnwrap(vectors["scenarios"]?.items)
+        let random = try XCTUnwrap(vectors["random"]?.items)
+        XCTAssertEqual(scenarios.count, 25)
+        XCTAssertEqual(random.count, 200)
+        var seen = Seen()
+        var names: Set<String> = []
+        for scenario in scenarios {
+            let name = try XCTUnwrap(scenario["name"]?.string)
+            names.insert(name)
+            try replay(try XCTUnwrap(scenario["steps"]?.items, name), name, seen: &seen)
+        }
+        XCTAssertEqual(names.count, 25, "a scenario is named twice")
+        for (index, trace) in random.enumerated() {
+            let steps = try XCTUnwrap(trace.items, "random \(index)")
+            XCTAssertEqual(steps.count, 50, "random \(index)")
+            try replay(steps, "random \(index)", seen: &seen)
+        }
+        XCTAssertGreaterThan(seen.steps, 200 * 50)
+        // The model's 13 screens, 12 events, 7 results and 8 effects, all met.
+        XCTAssertEqual(seen.screens, ["closed", "signedOut", "loading", "loadFailed", "list", "naming", "creating", "connecting", "entering",
+                                      "failed", "reserved", "banned", "entered"])
+        XCTAssertEqual(seen.events, ["opened", "openedKept", "dismissed", "signedIn", "back", "retry", "serverTapped", "createTapped", "submitted",
+                                     "anotherAccount", "tick", "answer"])
+        XCTAssertEqual(seen.results, ["home", "created", "rejected", "admitted", "ready", "failed", "expired"])
+        XCTAssertEqual(seen.effects, ["load", "create", "ask", "enter", "keep", "open", "signOut", "close"])
+    }
+
+    /// The replay can fail: a `step` that differs from the model in one
+    /// branch is caught (here, a late answer taken as the awaited one).
+    func testAStepThatDiffersIsCaught() throws {
+        let stale = Model.Flow(screen: .loading(1), next: 2)
+        let (after, effects) = Model.step(stale, .answer(0, .home(Model.Home(waitlist: true, servers: [1]))))
+        XCTAssertEqual(after, stale, "a late answer moved the flow")
+        XCTAssertEqual(effects, [])
+        XCTAssertNotEqual(Self.json(Model.Flow(screen: .list(Model.Home(waitlist: true, servers: [1]), reload: nil), next: 2)), Self.json(stale))
+    }
+}

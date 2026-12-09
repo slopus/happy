@@ -3,15 +3,12 @@ import HappyCore
 import UIKit
 
 extension CloudScreens {
-    /// A server the account may not use yet: waitlisted or banned, as the
-    /// server said (`CloudAccount.admission`) when it was joined, and the
-    /// token it said so to, which keeps a waitlisted one signed in
-    /// (`keepWaitlisted`) without asking for another.
+    /// An invite's server the account may not use yet: waitlisted or
+    /// banned, as the server said (`CloudAccount.admission`) when it was
+    /// joined (`CloudScreens.join`).
     struct Unavailable: Error {
-        typealias Token = (access: OAuthAccess, grant: OAuthGrant)
         let access: CloudServer.Access
         let server: CloudServer
-        var token: Token?
     }
 }
 
@@ -26,8 +23,12 @@ final class CloudAccessNavigationController: UINavigationController {
 /// button asks. Banned: "This server is unavailable". Both have Back to
 /// servers. ⋯ in the bar has Get help. Nothing here signs the
 /// account or the server out; `answered` hears an answer that isn't the
-/// one shown (let in, or banned meanwhile). Joining one (`replace`) and a
-/// signed-in server's home (`AppCoordinator`) show the same screen.
+/// one shown (let in, or banned meanwhile). An invite's server that
+/// isn't open to the account yet (`replace`), a signed-in server's home
+/// (`AppCoordinator`), and the connect flow's banned server
+/// (`CloudFlowDriver`, whose Back to servers is the flow's) show the same
+/// screen. The flow never shows the waitlisted one: its waitlisted server
+/// is on its reservation (`CloudWaitlistViewController`).
 /// Android has the same screens and words.
 final class CloudServerAccessViewController: CloudStageViewController {
     let access: CloudServer.Access
@@ -53,9 +54,11 @@ final class CloudServerAccessViewController: CloudStageViewController {
                    primary: Strings.CloudConnect.backToServers)
     }
 
-    /// `unavailable` in `step`'s place, over the servers' list where there
-    /// is one. Let in: Connecting takes its place and signs in as Join
-    /// does. Banned meanwhile: the banned screen does.
+    /// An invite's server, `unavailable`, in `step`'s place, over the
+    /// servers' list where there is one. Let in: Connecting takes its
+    /// place and signs in as the invite's Join does. Banned meanwhile:
+    /// the banned screen does. Back to servers is the list under it, or
+    /// the connect flow in the place of every step.
     static func replace(_ step: UIViewController, context: AppContext, account: CloudAccount, unavailable: CloudScreens.Unavailable) {
         let server = unavailable.server
         let screen = CloudServerAccessViewController(context: context, access: unavailable.access, check: {
@@ -69,9 +72,7 @@ final class CloudServerAccessViewController: CloudStageViewController {
                 navigation.popToViewController(list, animated: true)
                 return
             }
-            let list = CloudServersViewController(context: context, account: account)
-            list.signsOutOnBack = true
-            CloudScreens.replace(from: screen, with: list)
+            CloudScreens.servers(context: context, from: screen)
         })
         let list = step.navigationController?.viewControllers.last { $0 is CloudServersViewController }
         CloudScreens.replace(from: step, with: screen, keeping: list)
