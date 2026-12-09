@@ -23,5 +23,6 @@ export const initialMachineMetadata: MachineMetadata = {
   cliAvailability: detectCLIAvailability(),
   magpieModelCatalog: 1,
   antigravityModelCatalog: 1,
+  tailscaleDirect: 1,
   resumeSupport: { ...detectResumeSupport(), rpcAvailable: true },
 };

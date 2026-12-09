@@ -19,6 +19,7 @@ import { useNavigateToSession } from '@/hooks/useNavigateToSession';
 import { machineSpawnNewSession } from '@/sync/ops';
 import { resolveAbsolutePath } from '@/utils/pathUtils';
 import { MultiTextInput, type MultiTextInputHandle } from '@/components/MultiTextInput';
+import { MachineTailscaleSection } from '@/components/machine/MachineTailscaleSection';
 
 const styles = StyleSheet.create((theme) => ({
     pathInputContainer: {
@@ -593,6 +594,8 @@ export default function MachineDetailScreen() {
                             subtitle={String(machine.daemonStateVersion)}
                         />
                 </ItemGroup>
+
+                <MachineTailscaleSection machine={machine} />
 
                 <ItemGroup title={t('machine.codexUsage')} footer={t('machine.codexUsageFooter')}>
                     {!codexUsage ? (

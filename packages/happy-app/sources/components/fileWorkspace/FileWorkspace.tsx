@@ -23,6 +23,7 @@ import type { MotionWorkbenchHandle } from '@/components/motionWorkbench/types';
 import { MotionNavigationGuard } from '@/components/motionWorkbench/MotionNavigationGuard';
 import { WorkspaceButton as Button } from './WorkspaceButton';
 import { documentBodyStyle, documentScrollStyle, workspaceChatMinWidth, workspaceResizeWidth } from './documentPresentation';
+import { markMachineTailscaleFallback } from '@/sync/tailscaleDirect';
 
 const language = (path: string) => ({ md: 'markdown', mdx: 'markdown', html: 'html', htm: 'html', js: 'javascript', jsx: 'jsx', ts: 'typescript', tsx: 'tsx', css: 'css', json: 'json', yml: 'yaml', yaml: 'yaml', py: 'python', sh: 'bash', svg: 'xml' }[path.split('.').pop()?.toLowerCase() ?? ''] ?? null);
 const reportMotionCloseFailure = (failure: unknown) => Modal.alert(t('motionWorkbench.title'), failure instanceof Error ? failure.message : String(failure));
@@ -169,8 +170,17 @@ export function FileWorkspace({ sessionId, fileTreeExpanded, onToggleFileTree, f
     };
     const download = () => {
         if (!document || (isDirectory && !cachedDraft) || Platform.OS !== 'web') return;
-        const url = URL.createObjectURL(document.media ? new Blob([document.media.bytes as BlobPart], { type: document.media.mime }) : new Blob([isDirectory ? cachedDraft?.draft ?? '' : document.phase === 'ready' ? document.draft : cachedDraft?.draft ?? ''], { type: 'text/plain;charset=utf-8' }));
-        const anchor = globalThis.document.createElement('a'); anchor.href = url; anchor.download = path.split('/').pop() ?? 'file'; anchor.click(); URL.revokeObjectURL(url);
+        const filename = path.split('/').pop() ?? 'file';
+        if (document.media?.downloadUrl) {
+            const anchor = globalThis.document.createElement('a');
+            anchor.href = document.media.downloadUrl;
+            anchor.download = filename;
+            anchor.rel = 'noopener noreferrer';
+            anchor.click();
+            return;
+        }
+        const url = URL.createObjectURL(document.media?.bytes ? new Blob([document.media.bytes as BlobPart], { type: document.media.mime }) : new Blob([isDirectory ? cachedDraft?.draft ?? '' : document.phase === 'ready' ? document.draft : cachedDraft?.draft ?? ''], { type: 'text/plain;charset=utf-8' }));
+        const anchor = globalThis.document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click(); URL.revokeObjectURL(url);
     };
     return <View testID="file-workspace" onLayout={event => setWorkspaceWidth(Math.round(event.nativeEvent.layout.width))} style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: readingSurface === 'inherited' ? 'transparent' : photoSkin ? (reducedTransparency ? theme.colors.desktopSkin.readingSolid : readingSurface === 'compact' ? theme.colors.desktopSkin.readingCompact : theme.colors.desktopSkin.readingWide) : theme.colors.surface, borderRadius: framed ? 13 : 20, borderWidth: framed ? StyleSheet.hairlineWidth : 0, borderColor: theme.colors.divider, overflow: 'hidden' }} {...({ onKeyDown: (event: any) => { if (readOnly || historyPath === path) return; if ((event.metaKey || event.ctrlKey) && event.key === 's') { event.preventDefault(); void controller.save(path); } } } as any)}>
         <MotionNavigationGuard enabled={!!motionPath} prepareLeave={() => motionEditor.current?.prepareClose() ?? Promise.resolve(true)} />
@@ -224,7 +234,10 @@ export function FileWorkspace({ sessionId, fileTreeExpanded, onToggleFileTree, f
             <WorkspaceDirectoryPreview path={path} entries={document.directory} onOpen={child => { void workspace.openReference(child); }} onMotionProject={Platform.OS === 'web' && !!sessionId && !workspace.readOnly && !document.readOnly ? () => openMotion(path.replace(/\/$/, '') + '/mh.json') : undefined} /> : document.phase === 'ready' ? <>
             <View testID="workspace-annotation-layout" style={{ flex: 1, minHeight: 0, position: 'relative', flexDirection: 'row' }}>
             <View testID="workspace-reading-pane" style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
-            {document.media ? <WorkspaceMediaPreview media={document.media} name={path.split('/').pop() ?? path} /> : preview && currentArtifact && !dirty ? <ArtifactPreview sessionId={sessionId} versions={workspace.versions} value={currentArtifact} annotationFile={annotationFile}/> : preview && /\.(html?|svg)$/i.test(path) ? <HtmlFilePreview key={path} sessionId={sessionId} path={path} content={document.draft} root={workspace.root} revision={document.revision} readBytes={workspace.readBytes} /> :
+            {document.media ? <WorkspaceMediaPreview media={document.media} name={path.split('/').pop() ?? path} onStreamError={document.media.transport === 'tailscale-direct' && workspace.machineId ? () => {
+                markMachineTailscaleFallback(workspace.machineId!, undefined, 'Media stream interrupted');
+                void controller.refresh(path);
+            } : undefined} /> : preview && currentArtifact && !dirty ? <ArtifactPreview sessionId={sessionId} versions={workspace.versions} value={currentArtifact} annotationFile={annotationFile}/> : preview && /\.(html?|svg)$/i.test(path) ? <HtmlFilePreview key={path} sessionId={sessionId} machineId={workspace.machineId} path={path} content={document.draft} root={workspace.root} revision={document.revision} readBytes={workspace.readBytes} /> :
                 <ScrollView ref={scrollView} onScroll={event => { scroll.current[path] = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={100} style={{ flex: 1 }} contentContainerStyle={preview ? documentScrollStyle : { padding: 12 }}>
                     <View ref={contentRef} testID={preview ? "workspace-document-body" : undefined} style={preview ? documentBodyStyle : undefined} {...({ onMouseUp: () => {
                         const selected = globalThis.window?.getSelection();
@@ -239,7 +252,10 @@ export function FileWorkspace({ sessionId, fileTreeExpanded, onToggleFileTree, f
             </View>
             {!!sessionId && /\.(md|markdown)$/i.test(path) && <FileAnnotationPanel sessionId={sessionId} compact={workspaceWidth < 900} showPreview={file => setModes(value => ({ ...value, [file]: true }))} />}
             </View>
-            <Text style={{ fontSize: 11, padding: 7, color: theme.colors.textSecondary, borderTopWidth: 1, borderColor: theme.colors.divider }}>{dirty ? t('fileWorkspace.dirty') : t('fileWorkspace.saved')}</Text>
+            <Text style={{ fontSize: 11, padding: 7, color: theme.colors.textSecondary, borderTopWidth: 1, borderColor: theme.colors.divider }}>
+                {dirty ? t('fileWorkspace.dirty') : t('fileWorkspace.saved')}
+                {document.media?.transport === 'tailscale-direct' ? ` · ${t('machine.tailscaleDirectBadge')}` : ''}
+            </Text>
         </> : null}
         </View>
         </View>

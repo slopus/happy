@@ -53,6 +53,7 @@ import { projectPath } from '@/projectPath';
 import { getTmuxUtilities, isTmuxAvailable, parseTmuxSessionIdentifier, formatTmuxSessionIdentifier } from '@/utils/tmux';
 import { expandEnvironmentVariables } from '@/utils/expandEnvVars';
 import { initialMachineMetadata } from './machineMetadata';
+import { TailscaleDirectManager } from '@/tailscale/tailscaleDirectManager';
 import { createDaemonScheduledTaskRunner } from './scheduledTasks/integration';
 import { createDaemonDelegationRuntime } from './delegationRuntime';
 import { artifactAccountScope } from '@/modules/artifacts/runtime';
@@ -1742,8 +1743,28 @@ export async function startDaemon(): Promise<void> {
     }); } catch {
       logger.warn('[CONVERSATION INPUT] Durable journal unavailable; queued-input delivery and candidate cancellation remain disabled.');
     }
+    const tailscaleDirect = new TailscaleDirectManager({
+      machineId,
+      happyHomeDir: configuration.happyHomeDir,
+      resolveSessionWorkingDirectory: (sessionId) =>
+        findTrackedSessionById(sessionId)?.happySessionMetadataFromLocalWebhook?.path,
+      getExcludedPorts: () => [controlPort],
+      onSnapshotChange: async (tailscaleSnapshot) => {
+        try {
+          await apiMachine.updateDaemonState((state: DaemonState | null) => ({
+            ...state,
+            status: state?.status ?? 'running',
+            tailscaleDirect: tailscaleSnapshot,
+          }));
+        } catch (error) {
+          logger.debug('[DAEMON RUN] Failed to publish Tailscale direct snapshot', error);
+        }
+      },
+    });
+
     // Set RPC handlers
     apiMachine.setRPCHandlers({
+      tailscaleDirect,
       resolveMotionSession: motionSessionResolver,
       getMotionSessionAuthority: motionSessionResolver.currentAuthority,
       delegation: request => delegationRuntime!.handle(request),
@@ -1837,6 +1858,9 @@ export async function startDaemon(): Promise<void> {
       },
     }));
     apiMachine.connect();
+    void tailscaleDirect.initialize().catch((error) => {
+      logger.debug('[DAEMON RUN] Tailscale direct initialization failed', error);
+    });
 
     const initialCodexUsageTimer = setTimeout(() => {
       void retryPendingCodexProbeCredentials(api, machineId);
@@ -1909,6 +1933,7 @@ export async function startDaemon(): Promise<void> {
         await nativeHooks.dispose();
         await conversationSubmissions?.dispose();
         delegationRuntime?.dispose();
+        await tailscaleDirect.dispose();
         apiMachine.shutdown();
         await stopControlServer();
         await cleanupDaemonState();
@@ -1994,6 +2019,7 @@ export async function startDaemon(): Promise<void> {
       await nativeHooks.dispose();
       await conversationSubmissions?.dispose();
       delegationRuntime?.dispose();
+      await tailscaleDirect.dispose();
       apiMachine.shutdown();
       await stopControlServer();
       await cleanupDaemonState();

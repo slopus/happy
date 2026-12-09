@@ -34,6 +34,7 @@ vi.mock('@/sync/storage', () => ({
     useSession: () => ({ id: 's1', metadata: {} }),
     useSessionMessages: () => ({ messages: mocks.messages }),
     useSettingMutable: () => [[], vi.fn()],
+    useMachine: () => null,
 }));
 vi.mock('@/sync/sync', () => ({ sync: { sendMessage: vi.fn() } }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));

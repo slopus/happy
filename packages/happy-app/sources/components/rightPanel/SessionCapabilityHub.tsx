@@ -4,7 +4,7 @@ import { Ionicons, Octicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { useSessionQuickActions } from '@/hooks/useSessionQuickActions';
 import { Modal } from '@/modal';
-import { useSession, useSettingMutable } from '@/sync/storage';
+import { useSession, useSettingMutable, useMachine } from '@/sync/storage';
 import { sync } from '@/sync/sync';
 import { t } from '@/text';
 import { hapticsLight } from '../haptics';
@@ -17,14 +17,17 @@ import type { Session } from '@/sync/storageTypes';
 import type { CapabilityKey, QuickPromptCapabilityItem } from './sessionCapabilityHubModel';
 import { formatPathRelativeToHome } from '@/utils/sessionUtils';
 import { SessionFolderBrowserView } from './SessionFolderBrowserView';
+import { TailscalePreviewHubView } from './TailscalePreviewHubView';
+import { getMachineTailscaleSnapshot } from '@/sync/tailscaleDirect';
 import { useFolderRootCount } from './useFolderRootCount';
 import { useSessionCapabilityHub } from './useSessionCapabilityHub';
 import { usePluginSurfaceViews } from '../plugins/usePluginSurfaceViews';
 import { MotionArtifactPanel } from '@/components/motionWorkbench/MotionArtifactPanel';
 
-type CapabilityPanelKey = CapabilityKey | 'sessionActions' | 'folderBrowser';
+type BlockPanelKey = CapabilityKey | 'sessionActions' | 'folderBrowser';
+type CapabilityPanelKey = BlockPanelKey | 'localPreviews';
 
-const BLOCK_ORDER: CapabilityPanelKey[] = ['outputs', 'sources', 'sessionActions', 'skills', 'quickPrompts', 'images', 'folderBrowser', 'files'];
+const BLOCK_ORDER: BlockPanelKey[] = ['outputs', 'sources', 'sessionActions', 'skills', 'quickPrompts', 'images', 'folderBrowser', 'files'];
 
 export const SessionCapabilityHub = React.memo(function SessionCapabilityHub(props: {
     sessionId?: string;
@@ -69,6 +72,9 @@ const SessionCapabilityHubLoaded = React.memo(function SessionCapabilityHubLoade
     // 取会话工作目录与家目录，用于文件夹浏览卡片
     const rootPath = props.session.metadata?.path ?? null;
     const homeDir = props.session.metadata?.homeDir ?? null;
+    const machine = useMachine(props.session.metadata?.machineId ?? '');
+    const tailscaleSupported = Boolean(machine && (machine.metadata?.tailscaleDirect === 1 || machine.daemonState?.tailscaleDirect));
+    const tailscaleSnapshot = React.useMemo(() => getMachineTailscaleSnapshot(machine), [machine]);
     const folderCount = useFolderRootCount(props.sessionId, rootPath);
     const panel = useRightSwipePanel();
     const [quickPrompts, setQuickPrompts] = useSettingMutable('quickPrompts');
@@ -180,6 +186,16 @@ const SessionCapabilityHubLoaded = React.memo(function SessionCapabilityHubLoade
             );
         }
 
+        if (selectedKey === 'localPreviews') {
+            if (!machine) return null;
+            return (
+                <TailscalePreviewHubView
+                    machine={machine}
+                    onBack={returnToSummary}
+                />
+            );
+        }
+
         // 文件夹浏览详情视图：分支必须在通用 return 之前，使 selectedKey narrow 为 CapabilityKey
         if (selectedKey === 'folderBrowser') {
             if (!rootPath || !homeDir) {
@@ -269,6 +285,22 @@ const SessionCapabilityHubLoaded = React.memo(function SessionCapabilityHubLoade
                         />
                     );
                 })}
+                {tailscaleSupported ? (
+                    <CapabilityBlockCard
+                        count={tailscaleSnapshot?.localPreviews.length ?? 0}
+                        icon={<Ionicons color={theme.colors.text} name="globe-outline" size={16} />}
+                        onPress={() => setSelectedKey('localPreviews')}
+                        preview={
+                            tailscaleSnapshot?.status === 'ready'
+                                ? tailscaleSnapshot.localPreviews[0]
+                                    ? `localhost:${tailscaleSnapshot.localPreviews[0].targetPort}`
+                                    : t('machine.tailscaleDirectBadge')
+                                : t('machine.tailscaleStatusDisabled')
+                        }
+                        testID="capability-block-local-previews"
+                        title={t('machine.tailscaleLocalPreviewsGroup')}
+                    />
+                ) : null}
             </View>
         </ScrollView>
         </View>
@@ -346,7 +378,7 @@ function renderBlockIcon(key: CapabilityKey, color: string) {
 }
 
 // 统一图标函数：兼容 sessionActions / folderBrowser 等非 CapabilityKey 的面板 key
-function renderPanelIcon(key: CapabilityPanelKey, color: string) {
+function renderPanelIcon(key: BlockPanelKey, color: string) {
     if (key === 'sessionActions') {
         return <Ionicons color={color} name="ellipsis-horizontal-circle-outline" size={17} />;
     }

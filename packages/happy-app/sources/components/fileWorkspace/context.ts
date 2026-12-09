@@ -6,6 +6,7 @@ export type MotionSelectionIntent = { isCurrent(): boolean; setReference: React.
 export type MotionProjectRequest = { id: number; sessionId: string; projectPath: string };
 export type FileWorkspaceContextValue = {
     sessionId: string;
+    machineId?: string;
     readOnly?: boolean;
     readBytes?: (path: string, signal?: AbortSignal) => Promise<Uint8Array>;
     openRequestId: number;

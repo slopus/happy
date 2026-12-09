@@ -1464,3 +1464,65 @@ export async function machineCancelConversationLaunch(options: {
         timeoutMs: SESSION_START_RPC_TIMEOUT_MS, overallTimeoutMs: SESSION_START_RPC_TIMEOUT_MS,
     });
 }
+
+export async function machineTailscaleStatus(
+    machineId: string,
+    request?: import('@slopus/happy-wire').TailscaleStatusRequest,
+): Promise<import('@slopus/happy-wire').TailscaleStatusResponse> {
+    const { TAILSCALE_DIRECT_RPC_METHODS, TailscaleStatusResponseSchema } = await import('@slopus/happy-wire');
+    const result = await apiSocket.machineRPC(machineId, TAILSCALE_DIRECT_RPC_METHODS.status, request ?? {});
+    return TailscaleStatusResponseSchema.parse(result);
+}
+
+export async function machineTailscaleConfigure(
+    machineId: string,
+    request: import('@slopus/happy-wire').TailscaleConfigureRequest,
+): Promise<import('@slopus/happy-wire').TailscaleConfigureResponse> {
+    const { TAILSCALE_DIRECT_RPC_METHODS, TailscaleConfigureResponseSchema } = await import('@slopus/happy-wire');
+    const result = await apiSocket.machineRPC(machineId, TAILSCALE_DIRECT_RPC_METHODS.configure, request, {
+        timeoutMs: 20_000,
+        overallTimeoutMs: 20_000,
+    });
+    return TailscaleConfigureResponseSchema.parse(result);
+}
+
+export async function machineTailscaleIssueFileGrant(
+    machineId: string,
+    request: import('@slopus/happy-wire').TailscaleIssueFileGrantRequest,
+): Promise<import('@slopus/happy-wire').TailscaleIssueFileGrantResponse> {
+    const { TAILSCALE_DIRECT_RPC_METHODS, TailscaleIssueFileGrantResponseSchema } = await import('@slopus/happy-wire');
+    const result = await apiSocket.machineRPC(machineId, TAILSCALE_DIRECT_RPC_METHODS.issueFileGrant, request);
+    return TailscaleIssueFileGrantResponseSchema.parse(result);
+}
+
+export async function machineTailscaleListLocalPreviews(
+    machineId: string,
+): Promise<import('@slopus/happy-wire').TailscaleLocalPreviewListResponse> {
+    const { TAILSCALE_DIRECT_RPC_METHODS, TailscaleLocalPreviewListResponseSchema } = await import('@slopus/happy-wire');
+    const result = await apiSocket.machineRPC(machineId, TAILSCALE_DIRECT_RPC_METHODS.listLocalPreviews, {});
+    return TailscaleLocalPreviewListResponseSchema.parse(result);
+}
+
+export async function machineTailscaleOpenLocalPreview(
+    machineId: string,
+    request: import('@slopus/happy-wire').TailscaleLocalPreviewOpenRequest,
+): Promise<import('@slopus/happy-wire').TailscaleLocalPreviewOpenResponse> {
+    const { TAILSCALE_DIRECT_RPC_METHODS, TailscaleLocalPreviewOpenResponseSchema } = await import('@slopus/happy-wire');
+    const result = await apiSocket.machineRPC(machineId, TAILSCALE_DIRECT_RPC_METHODS.openLocalPreview, request, {
+        timeoutMs: 20_000,
+        overallTimeoutMs: 20_000,
+    });
+    return TailscaleLocalPreviewOpenResponseSchema.parse(result);
+}
+
+export async function machineTailscaleCloseLocalPreview(
+    machineId: string,
+    request: import('@slopus/happy-wire').TailscaleLocalPreviewCloseRequest,
+): Promise<import('@slopus/happy-wire').TailscaleLocalPreviewCloseResponse> {
+    const { TAILSCALE_DIRECT_RPC_METHODS, TailscaleLocalPreviewCloseResponseSchema } = await import('@slopus/happy-wire');
+    const result = await apiSocket.machineRPC(machineId, TAILSCALE_DIRECT_RPC_METHODS.closeLocalPreview, request, {
+        timeoutMs: 15_000,
+        overallTimeoutMs: 15_000,
+    });
+    return TailscaleLocalPreviewCloseResponseSchema.parse(result);
+}

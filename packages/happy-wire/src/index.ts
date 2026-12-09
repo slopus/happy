@@ -37,3 +37,4 @@ export * from './motionWorkbench';
 export * from './antigravityModelCatalog';
 export * from './conversationWriteFence';
 export * from './conversationSubmission';
+export * from './tailscaleDirect';

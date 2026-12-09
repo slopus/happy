@@ -28,7 +28,7 @@ export function MobileProjectFileReader({ path, scope, footer }: { path: string;
     const restore = () => scroll.current?.scrollTo({ y: positions.get(positionKey) ?? 0, animated: false });
     const markdown = /\.(md|markdown)$/i.test(path);
     const html = /\.(html?|svg)$/i.test(path);
-    const mediaUri = React.useMemo(() => document?.media?.mime.startsWith('image/') ? `data:${document.media.mime};base64,${encodeBase64(document.media.bytes)}` : undefined, [document?.media]);
+    const mediaUri = React.useMemo(() => document?.media?.mime.startsWith('image/') ? (document.media.streamUrl ?? (document.media.bytes ? `data:${document.media.mime};base64,${encodeBase64(document.media.bytes)}` : undefined)) : undefined, [document?.media]);
     return <View style={styles.reader} testID="project-mobile-reader">
         <View style={styles.toolbar}>
             <Text numberOfLines={1} style={styles.name}>{path.slice(workspace.root.length + 1)}</Text>

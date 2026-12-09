@@ -1,11 +1,30 @@
 import { sessionReadFile, sessionListDirectory, sessionWorkspaceListDirectory, sessionWorkspaceReadFile, sessionWorkspaceWriteFile } from '@/sync/ops';
+import { tryResolveDirectFileGrant } from '@/sync/tailscaleDirect';
 import type { FileWorkspaceIO } from './controller';
+import { readChunkedBytes } from './readChunkedBytes';
 import { t } from '@/text';
 
 const imageMime = new Map([
     ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'],
     ['gif', 'image/gif'], ['webp', 'image/webp'], ['avif', 'image/avif'],
 ]);
+
+const streamableMediaMime = new Map([
+    ['mp4', 'video/mp4'], ['m4v', 'video/mp4'], ['webm', 'video/webm'], ['mov', 'video/quicktime'],
+    ['mp3', 'audio/mpeg'], ['wav', 'audio/wav'], ['m4a', 'audio/mp4'], ['ogg', 'audio/ogg'],
+    ['flac', 'audio/flac'], ['aac', 'audio/aac'], ['weba', 'audio/webm'],
+    ['pdf', 'application/pdf'],
+]);
+
+export function resolveWorkspaceMediaMime(path: string): { mime: string; kind: 'image' | 'streamable' } | null {
+    const ext = path.split('.').pop()?.toLowerCase() ?? '';
+    const img = imageMime.get(ext);
+    if (img) return { mime: img, kind: 'image' };
+    const media = streamableMediaMime.get(ext);
+    if (media) return { mime: media, kind: 'streamable' };
+    return null;
+}
+
 export async function readWorkspaceBytes(sessionId: string, path: string, limit = 10 * 1024 * 1024, externalReadOnly = false): Promise<Uint8Array> {
     let response;
     try {
@@ -28,8 +47,73 @@ export async function readWorkspaceBytes(sessionId: string, path: string, limit 
     if (bytes.byteLength > limit) throw new Error(t('fileWorkspace.tooLarge'));
     return bytes;
 }
-export async function readWorkspaceText(sessionId: string, path: string, externalReadOnly = false): ReturnType<FileWorkspaceIO['read']> {
-    const mime = imageMime.get(path.split('.').pop()?.toLowerCase() ?? '');
+
+export async function readWorkspaceText(
+    sessionId: string,
+    path: string,
+    externalReadOnly = false,
+    options?: { machineId?: string; root?: string; signal?: AbortSignal },
+): ReturnType<FileWorkspaceIO['read']> {
+    const mediaInfo = resolveWorkspaceMediaMime(path);
+
+    if (mediaInfo && options?.machineId) {
+        const directGrant = await tryResolveDirectFileGrant({
+            machineId: options.machineId,
+            sessionId,
+            path,
+            workingDirectory: options.root,
+            scopeRoot: externalReadOnly ? undefined : options.root,
+            signal: options.signal,
+        });
+        if (directGrant) {
+            return {
+                content: '',
+                hash: directGrant.revision,
+                fileRevision: directGrant.revision,
+                media: {
+                    streamUrl: directGrant.url,
+                    downloadUrl: directGrant.downloadUrl,
+                    mime: mediaInfo.mime,
+                    size: directGrant.size,
+                    transport: 'tailscale-direct',
+                },
+            };
+        }
+    }
+
+    if (mediaInfo?.kind === 'streamable') {
+        const { apiSocket } = await import('@/sync/apiSocket');
+        try {
+            const bytes = await readChunkedBytes(
+                (offset, length, revision) => apiSocket.sessionRPC(sessionId, 'readFileChunk', {
+                    path,
+                    ...(!externalReadOnly && options?.root ? { scopeRoot: options.root } : {}),
+                    offset,
+                    length,
+                    ...(revision ? { revision } : {}),
+                }),
+                options?.signal,
+            );
+            const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource))).map(x => x.toString(16).padStart(2, '0')).join('');
+            return {
+                content: '',
+                hash,
+                media: {
+                    bytes,
+                    mime: mediaInfo.mime,
+                    size: bytes.byteLength,
+                    transport: 'relay',
+                },
+            };
+        } catch (error) {
+            if (error instanceof Error && /Invalid media range|tooLarge/i.test(error.message)) {
+                throw new Error(t('fileWorkspace.tooLarge'));
+            }
+            throw error;
+        }
+    }
+
+    const mime = mediaInfo?.kind === 'image' ? mediaInfo.mime : undefined;
     let bytes: Uint8Array;
     try {
         bytes = await readWorkspaceBytes(sessionId, path, (mime ? 10 : 2) * 1024 * 1024, externalReadOnly);
@@ -44,8 +128,13 @@ export async function readWorkspaceText(sessionId: string, path: string, externa
     if (!mime && bytes.includes(0)) throw new Error(t('fileWorkspace.binary'));
     const content = mime ? '' : new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource))).map(x => x.toString(16).padStart(2, '0')).join('');
-    return { content, hash, ...(mime ? { media: { bytes, mime } } : {}) };
+    return {
+        content,
+        hash,
+        ...(mime ? { media: { bytes, mime, size: bytes.byteLength, transport: 'relay' as const } } : {}),
+    };
 }
+
 export async function writeWorkspaceText(sessionId: string, path: string, content: string, expectedHash: string) {
     const bytes = new TextEncoder().encode(content);
     if (bytes.length > 2 * 1024 * 1024) throw new Error(t('fileWorkspace.tooLarge'));

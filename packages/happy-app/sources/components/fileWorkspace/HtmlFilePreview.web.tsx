@@ -7,8 +7,9 @@ import { WorkspaceButton } from './WorkspaceButton';
 import { readWorkspaceBytes } from './fileIO';
 import { buildHtmlFilePreview } from './htmlPreviewRuntime.web';
 import { readChunkedBytes } from './readChunkedBytes';
+import { tryFetchDirectFileBytes } from '@/sync/tailscaleDirect';
 
-export const HtmlFilePreview = React.memo(function HtmlFilePreview({ sessionId, path, content, root, revision = 0, readBytes, onReady }: { sessionId: string; path: string; content: string; root: string; revision?: number; readBytes?: (path: string, signal?: AbortSignal) => Promise<Uint8Array>; onReady?: (ready: boolean) => void }) {
+export const HtmlFilePreview = React.memo(function HtmlFilePreview({ sessionId, machineId, path, content, root, revision = 0, readBytes, onReady }: { sessionId: string; machineId?: string; path: string; content: string; root: string; revision?: number; readBytes?: (path: string, signal?: AbortSignal) => Promise<Uint8Array>; onReady?: (ready: boolean) => void }) {
     const { theme } = useUnistyles();
     const [interactive, setInteractive] = React.useState(false);
     const frame = React.useRef<HTMLIFrameElement>(null);
@@ -54,11 +55,27 @@ export const HtmlFilePreview = React.memo(function HtmlFilePreview({ sessionId, 
             if (abort.signal.aborted) throw new Error('Read aborted');
             let bytes: Uint8Array;
             if (readBytes) bytes = await readBytes(file, abort.signal);
-            else if (/\.(mp4|webm|mp3|wav|ogg)$/i.test(file)) {
-                const { apiSocket } = await import('@/sync/apiSocket');
-                if (abort.signal.aborted) throw new Error('Read aborted');
-                bytes = await readChunkedBytes((offset, length, revision) => apiSocket.sessionRPC(sessionId, 'readFileChunk', { path: file, scopeRoot: previewRoot, offset, length, ...(revision ? { revision } : {}) }), abort.signal);
-            } else bytes = await readWorkspaceBytes(sessionId, file, undefined, external);
+            else {
+                const directBytes = machineId
+                    ? await tryFetchDirectFileBytes({
+                        machineId,
+                        sessionId,
+                        path: file,
+                        workingDirectory: root,
+                        scopeRoot: previewRoot,
+                        signal: abort.signal,
+                    })
+                    : null;
+                if (directBytes) {
+                    bytes = directBytes;
+                } else if (/\.(mp4|webm|mp3|wav|ogg)$/i.test(file)) {
+                    const { apiSocket } = await import('@/sync/apiSocket');
+                    if (abort.signal.aborted) throw new Error('Read aborted');
+                    bytes = await readChunkedBytes((offset, length, revision) => apiSocket.sessionRPC(sessionId, 'readFileChunk', { path: file, scopeRoot: previewRoot, offset, length, ...(revision ? { revision } : {}) }), abort.signal);
+                } else {
+                    bytes = await readWorkspaceBytes(sessionId, file, undefined, external);
+                }
+            }
             if (abort.signal.aborted) throw new Error('Read aborted');
             return bytes;
         };
@@ -67,7 +84,7 @@ export const HtmlFilePreview = React.memo(function HtmlFilePreview({ sessionId, 
             cleanup = value.dispose; setResult({ bundle: value }); onReady?.(true);
         }).catch(() => { if (!cancelled) setResult({ error: t('fileWorkspace.previewFailed') }); });
         return () => { cancelled = true; abort.abort(); cleanup?.(); };
-    }, [resourceScope, path, content, root, revision, readBytes, onReady]);
+    }, [resourceScope, machineId, path, content, root, revision, readBytes, onReady]);
     if (result.error) return <View style={{ padding: 24 }}><Text accessibilityRole="alert" style={{ color: theme.colors.textDestructive }}>{result.error}</Text></View>;
     if (!result.bundle) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={theme.colors.textSecondary} /></View>;
     return <View style={{ flex: 1, minHeight: 0 }}>

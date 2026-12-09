@@ -30,7 +30,7 @@ describe('workspace file reads', () => {
         const bytes = Buffer.alloc(2 * 1024 * 1024 + 1, 0);
         externalRead.mockResolvedValueOnce({ success: true, content: bytes.toString('base64') });
         const result = await readWorkspaceText('session', '/skills/画面.jpg', true);
-        expect(result.media?.bytes.byteLength).toBe(bytes.length);
+        expect(result.media?.bytes?.byteLength).toBe(bytes.length);
         expect(externalRead).toHaveBeenCalledExactlyOnceWith('session', '/skills/画面.jpg');
         expect(read).not.toHaveBeenCalled();
         externalRead.mockResolvedValueOnce({ success: true, content: 'A'.repeat(Math.ceil(10 * 1024 * 1024 / 3) * 4 + 5) });

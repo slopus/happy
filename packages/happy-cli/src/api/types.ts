@@ -1,4 +1,4 @@
-import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema, ConversationSubmissionStateSchema } from '@slopus/happy-wire';
+import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema, ConversationSubmissionStateSchema, TailscaleDirectDaemonSnapshotSchema } from '@slopus/happy-wire';
 import type { DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2 } from '@slopus/happy-wire';
 import type { PortableContextDescriptor, PortableContextBoundary } from '@slopus/happy-wire';
 import { z } from 'zod'
@@ -150,6 +150,7 @@ export const MachineMetadataSchema = z.object({
   crossAgentContinuation: z.literal(1).optional(),
     magpieModelCatalog: z.literal(1).optional(),
     antigravityModelCatalog: z.literal(1).optional(),
+  tailscaleDirect: z.literal(1).optional(),
   cliAvailability: z.object({
     ask: z.boolean().optional(),
     claude: z.boolean(),
@@ -248,6 +249,7 @@ export const DaemonStateSchema = z.object({
   goalProjectCanvasChange: z.object({ token: z.string().min(1), change: GoalProjectCanvasChangeNoticeSchema }).strict().optional(),
   codexUsage: CodexUsageSnapshotSchema.optional(),
   codexAccountUsage: z.array(CodexAccountUsageSnapshotSchema).optional(),
+  tailscaleDirect: TailscaleDirectDaemonSnapshotSchema.optional(),
 })
 
 export type DaemonState = z.infer<typeof DaemonStateSchema>

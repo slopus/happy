@@ -5,7 +5,14 @@ export type FileDocument = {
     path: string; revision: number; phase: 'loading' | 'ready' | 'error'; content: string; draft: string;
     hash: string | null; draftBaseHash: string | null; saving: boolean; conflict: boolean; error: string | null;
     readOnly?: boolean;
-    media?: { bytes: Uint8Array; mime: string };
+    media?: {
+        bytes?: Uint8Array;
+        streamUrl?: string;
+        downloadUrl?: string;
+        mime: string;
+        size?: number;
+        transport?: 'tailscale-direct' | 'relay';
+    };
     directory?: DirectoryEntry[];
     fileRevision?: string;
 };

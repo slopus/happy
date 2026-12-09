@@ -5,7 +5,20 @@ import { validConversationCodexConfiguration } from '@/daemon/conversationSessio
 import { ConversationSubmissionRequestSchema, type ConversationSubmissionRequest, type ConversationSubmissionResponse } from '@slopus/happy-wire';
 import type { NativeToolResultPage } from '@/continuation/recoverToolResult';
 import type { PortableContextExportPage } from '@/continuation/portableContextStore';
-import { DelegationRequestSchema, MachineDelegationRolesRequestSchema, type DelegationRequest, type DelegationResponse, type MachineDelegationRolesRequest } from '@slopus/happy-wire';
+import {
+    DelegationRequestSchema,
+    MachineDelegationRolesRequestSchema,
+    TAILSCALE_DIRECT_RPC_METHODS,
+    TailscaleConfigureRequestSchema,
+    TailscaleIssueFileGrantRequestSchema,
+    TailscaleLocalPreviewCloseRequestSchema,
+    TailscaleLocalPreviewOpenRequestSchema,
+    TailscaleStatusRequestSchema,
+    type DelegationRequest,
+    type DelegationResponse,
+    type MachineDelegationRolesRequest,
+} from '@slopus/happy-wire';
+import type { TailscaleDirectManager } from '@/tailscale/tailscaleDirectManager';
 import { createCodingAgentService } from '@/environment/codingAgentService';
 import { createArtifactRuntime, authorizeArtifactRoot, watchArtifactChanges, artifactAccountScope } from '@/modules/artifacts/runtime';
 import { registerMotionAssociationCatalog } from '@/modules/motionWorkbench/associationCatalog';
@@ -150,6 +163,7 @@ type MachineRpcHandlers = {
     refreshCodexUsage?: () => Promise<void>;
     refreshCodexAccountQuota?: (grant: string) => Promise<{ type: 'success'; accepted: boolean } | { type: 'error'; errorMessage: string }>;
     projectGoals?: Pick<ProjectGoalDependencies, 'history' | 'send' | 'conversationCatalog' | 'conversationIndex' | 'releaseConversationCatalog' | 'disposeConversationCatalog'>;
+    tailscaleDirect?: TailscaleDirectManager;
 }
 
 function requireNonEmptyString(value: unknown, name: string): string {
@@ -291,6 +305,7 @@ export class ApiMachineClient {
         projectGoals,
         resolveMotionSession,
         getMotionSessionAuthority,
+        tailscaleDirect,
     }: MachineRpcHandlers) {
         this.motionWorkbench?.dispose();
         this.motionWorkbench = undefined;
@@ -641,6 +656,49 @@ export class ApiMachineClient {
 
             return { message: 'Daemon stop request acknowledged, starting shutdown sequence...' };
         });
+
+        for (const method of Object.values(TAILSCALE_DIRECT_RPC_METHODS)) {
+            if (this.rpcHandlerManager.hasHandler(method)) {
+                this.rpcHandlerManager.unregisterHandler(method);
+            }
+        }
+        if (tailscaleDirect) {
+            this.rpcHandlerManager.registerHandler(TAILSCALE_DIRECT_RPC_METHODS.status, async (raw: unknown) => {
+                const parsed = TailscaleStatusRequestSchema.safeParse(raw);
+                return tailscaleDirect.getStatus(parsed.success ? parsed.data : undefined);
+            });
+            this.rpcHandlerManager.registerHandler(TAILSCALE_DIRECT_RPC_METHODS.configure, async (raw: unknown) => {
+                const parsed = TailscaleConfigureRequestSchema.safeParse(raw);
+                if (!parsed.success) {
+                    return { success: false, snapshot: tailscaleDirect.getSnapshot(), error: 'Invalid Tailscale configuration request.' };
+                }
+                return tailscaleDirect.configure(parsed.data);
+            });
+            this.rpcHandlerManager.registerHandler(TAILSCALE_DIRECT_RPC_METHODS.issueFileGrant, async (raw: unknown) => {
+                const parsed = TailscaleIssueFileGrantRequestSchema.safeParse(raw);
+                if (!parsed.success) {
+                    return { success: false as const, error: 'Invalid file grant request.', reasonCode: 'invalid-path' as const };
+                }
+                return tailscaleDirect.issueFileGrant(parsed.data);
+            });
+            this.rpcHandlerManager.registerHandler(TAILSCALE_DIRECT_RPC_METHODS.listLocalPreviews, async () => {
+                return tailscaleDirect.listLocalPreviews();
+            });
+            this.rpcHandlerManager.registerHandler(TAILSCALE_DIRECT_RPC_METHODS.openLocalPreview, async (raw: unknown) => {
+                const parsed = TailscaleLocalPreviewOpenRequestSchema.safeParse(raw);
+                if (!parsed.success) {
+                    return { success: false as const, error: 'Invalid localhost preview request.', reasonCode: 'invalid-port' as const };
+                }
+                return tailscaleDirect.openLocalPreview(parsed.data);
+            });
+            this.rpcHandlerManager.registerHandler(TAILSCALE_DIRECT_RPC_METHODS.closeLocalPreview, async (raw: unknown) => {
+                const parsed = TailscaleLocalPreviewCloseRequestSchema.safeParse(raw);
+                if (!parsed.success) {
+                    return { success: false as const, error: 'Invalid close preview request.' };
+                }
+                return tailscaleDirect.closeLocalPreview(parsed.data);
+            });
+        }
     }
 
     private async advertiseMotionWorkbench(expectedEpoch = this.machine.daemonState?.startedAt): Promise<void> {

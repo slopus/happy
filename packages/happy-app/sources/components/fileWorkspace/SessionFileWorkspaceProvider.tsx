@@ -50,7 +50,12 @@ function FileWorkspaceOwner({ sessionId, root, enabled, scope, binding, children
     const controller = React.useMemo(() => new FileWorkspaceController({ root, allowExternalReadOnly: !binding,
         read: async (path, signal) => {
             const external = !resolveSessionFilePath(path, root)?.withinSessionRoot;
-            const content = await (binding ? binding.readText(path, signal) : readWorkspaceText(transportSession.current, path, external));
+            const mediaPath = /\.(png|jpe?g|gif|webp|avif|mp4|m4v|webm|mov|mp3|wav|m4a|ogg|flac|aac|weba|pdf)$/i.test(path);
+            const content = await (binding
+                ? binding.readText(path, signal)
+                : mediaPath && machineId
+                    ? readWorkspaceText(transportSession.current, path, external, { machineId, root: root || undefined, signal })
+                    : readWorkspaceText(transportSession.current, path, external));
             if (!content.directory && !external && !binding?.readOnly && machineId && /\.(md|markdown|html?)$/i.test(path)) {
                 void versions.current(path).catch(() => {});
             }
@@ -296,5 +301,5 @@ function FileWorkspaceOwner({ sessionId, root, enabled, scope, binding, children
             readView: reference.motion ? motionContextReaders.current.get(reference.motion.projectPath) : undefined,
         });
     }, [sessionId, intentCurrent]);
-    return <FileWorkspaceContext.Provider value={{ sessionId, readOnly: binding?.readOnly, readBytes: binding?.readBytes, openRequestId, locationRequest, motionRequest, requestMotionAssociation, consumeMotionAssociationRequest, motionAssociationRequest, beginMotionSelection, openMotionProject, motionProjectRequest, motionProjectOpening: motionIntent.opening, motionProjectOpenError: motionIntent.error, closeMotionProject, registerMotionLeaveGuard, prepareLeave, prepareMotionContext, registerMotionContextReader, versions, versionSnapshot, restoreVersion, draftCacheError: draftCacheError || referenceCacheError, enabled, root, controller, snapshot, reference, setReference, openReference, chatWidth, chatWidthCustomized, setChatWidth, maximized, setMaximized }}>{children}</FileWorkspaceContext.Provider>;
+    return <FileWorkspaceContext.Provider value={{ sessionId, machineId: machineId || undefined, readOnly: binding?.readOnly, readBytes: binding?.readBytes, openRequestId, locationRequest, motionRequest, requestMotionAssociation, consumeMotionAssociationRequest, motionAssociationRequest, beginMotionSelection, openMotionProject, motionProjectRequest, motionProjectOpening: motionIntent.opening, motionProjectOpenError: motionIntent.error, closeMotionProject, registerMotionLeaveGuard, prepareLeave, prepareMotionContext, registerMotionContextReader, versions, versionSnapshot, restoreVersion, draftCacheError: draftCacheError || referenceCacheError, enabled, root, controller, snapshot, reference, setReference, openReference, chatWidth, chatWidthCustomized, setChatWidth, maximized, setMaximized }}>{children}</FileWorkspaceContext.Provider>;
 }
