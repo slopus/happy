@@ -135,8 +135,13 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
   for a request sent and a screen put up for a ticket.
 - **Covered is not abandoned.** Work for a ticket still awaited waits for the cover to go and
   then goes on; only work whose ticket is no longer awaited is dropped.
-- **The same account signing in again is not another account**: its old answers are dropped,
-  its screens stay.
+- **The same account signing in again is not another account**: its screens stay, and what
+  was held for it stays, since it is that account's. Only the old session's refusals go: a call
+  refused because the session it was sent under was replaced is asked again under the new one,
+  inside the same effect and its limit, and an `expired` held from before the new sign-in is
+  not given but asked again likewise. A refused call made nothing, so asking again is safe,
+  a create included. If asking again cannot be done, the answer is `failed`, never `expired`.
+  An account that cannot be told to be the same is another account.
 - **A randomized test of the driver** runs the real driver and `step` over a network whose
   every call the test settles later, in any order, with taps, covers, account changes and
   limits between them, and checks these rules after every move. The clients' ordering bugs
