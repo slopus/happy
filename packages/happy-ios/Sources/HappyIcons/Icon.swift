@@ -64,7 +64,8 @@ public struct IconGlyph: Equatable, Sendable {
 }
 
 /// Every icon the app ships. The tables are generated from the icon fonts by
-/// `scripts/generate-icons.py`; only icons happy-app references are included.
+/// `scripts/generate-icons.py`: every Ionicons glyph, so any name a server
+/// sends draws, and of the other fonts only the icons the app names.
 public enum IconCatalog {
     /// Nil for an icon that was not generated. Tests check that every icon
     /// the app names is in the table.
