@@ -279,6 +279,10 @@ fun artifactListItems(state: ArtifactCatalogFeed.State, query: String, words: Ar
     return items
 }
 
+/** Whether [ArtifactSlot] draws a picture for it: a cover, its own picture, or its entry's still. */
+internal val ArtifactSummary.previewed: Boolean
+    get() = drawnCover != null || imagePath != null || showsPicture
+
 /** The glyph and tint a kind's tile shows when the row has no picture (iOS's `ArtifactListItems.tile`). */
 internal fun artifactTile(artifact: ArtifactSummary): Pair<Ionicon, RowTile> =
     if (artifact.live) Ionicon.GlobeOutline to RowTile.Teal else artifactTile(artifact.type)
@@ -549,9 +553,10 @@ private fun ArtifactRow(item: ArtifactListItem.Row, thumbnails: ArtifactThumbnai
  * keeps one (a cover without one is read whole), over its ThumbHash, and
  * fades in. Without either, the kind's glyph centred on its tile colour,
  * and an older daemon's picture or recording read here over it as before.
+ * A chat's artifact card holds the same slot.
  */
 @Composable
-private fun ArtifactSlot(artifact: ArtifactSummary, thumbnails: ArtifactThumbnails?, covers: FeedCovers?) {
+internal fun ArtifactSlot(artifact: ArtifactSummary, thumbnails: ArtifactThumbnails?, covers: FeedCovers?) {
     val colors = HappyTheme.colors
     val shape = RoundedCornerShape(CardListSpec.tileRadius)
     val cover = artifact.drawnCover

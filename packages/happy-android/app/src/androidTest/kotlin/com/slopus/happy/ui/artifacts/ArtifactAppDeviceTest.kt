@@ -31,7 +31,6 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.artifacts.ArtifactClient
-import com.slopus.happy.artifacts.ArtifactPageMode
 import com.slopus.happy.artifacts.ArtifactRef
 import com.slopus.happy.browser.LocalSocket
 import com.slopus.happy.connection.RequestCategory
@@ -39,7 +38,6 @@ import com.slopus.happy.connection.Transport
 import com.slopus.happy.connection.TransportResponse
 import com.slopus.happy.connection.TransportSocket
 import com.slopus.happy.conversation.ConversationRow
-import com.slopus.happy.references.References
 import com.slopus.happy.ui.chat.MessageCallbacks
 import com.slopus.happy.ui.chat.userMessageBubblePalette
 import com.slopus.happy.ui.conversation.ConversationRowActions
@@ -52,7 +50,6 @@ import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -69,7 +66,7 @@ import kotlin.concurrent.thread
  * An artifact that runs as an app (happy-agent's docs/DESIGN.md §1.8), on a
  * device: a canvas game over a made-up agent that exists only in this
  * test's memory, its files served to the real BrowserProxy by a byte-level
- * fake daemon. Inline it is a card; opened, it is full screen with the bars
+ * fake daemon. In a chat it is only its card; opened, it is full screen with the bars
  * hidden, never scrolls or zooms, and back or the × closes it and gives the
  * bars back. Screenshots go to the app's files, `app-mode/`.
  */
@@ -157,11 +154,6 @@ class ArtifactAppDeviceTest {
         }
         val client = AgentClient(Agent(), "device-token")
         val files = ArtifactClient(client)
-        val pages = InlinePages(
-            prepare = { _, _ -> error("an app is never prepared inline") },
-            onOpen = {},
-            mode = { id, page -> ArtifactPageMode.of(files, id, page.version, page.entry) },
-        )
         scenario = ActivityScenario.launch(ComponentActivity::class.java)
         content = {
             HappyTheme {
@@ -169,9 +161,9 @@ class ArtifactAppDeviceTest {
                     Column(Modifier.safeDrawingPadding().padding(top = 24.dp)) {
                         Text("A chat with an app in it", Modifier.padding(16.dp), color = HappyTheme.colors.text)
                         ConversationRowView(
-                            ConversationRow.Artifact("r1", ID, "Paddle", "html", 1, "latest", page = References.Page(1, "index.html")),
+                            ConversationRow.Artifact("r1", ID, "Paddle", "html", 1, "latest"),
                             userMessageBubblePalette(null, HappyTheme.colors.dark),
-                            ConversationRowActions(legacy = MessageCallbacks(), onRetryFailure = {}, loadMedia = { ByteArray(0) }, onOpenArtifact = { open = true }, pages = pages),
+                            ConversationRowActions(legacy = MessageCallbacks(), onRetryFailure = {}, loadMedia = { ByteArray(0) }, onOpenArtifact = { open = true }),
                         )
                     }
                     if (open) {
@@ -262,7 +254,7 @@ class ArtifactAppDeviceTest {
     }
 
     private fun openApp() {
-        device.findObject(By.text("Open")).click()
+        device.findObject(By.text("Paddle")).click()
         var seen = ""
         try {
             waitFor("the app's page") { js("document.documentElement.getAttribute('data-happy-page-mode') + ' ' + location.href").also { seen = it }.startsWith("app ") }
@@ -277,10 +269,8 @@ class ArtifactAppDeviceTest {
     }
 
     @Test fun anAppOpensFullScreenNeverScrollsAndBackOrCloseLeaves() {
-        // Inline: a card that says App and Open, never a live page.
-        waitFor("the card") { device.hasObject(By.text("Open")) }
-        assertTrue(device.hasObject(By.text("App")))
-        assertNotNull(device.hasObject(By.text("Paddle")))
+        // In the chat: its card, never a live page.
+        waitFor("the card") { device.hasObject(By.text("Paddle")) }
         shot("01-inline-card")
         assertTrue("bars before", barsVisible(dialog = false))
 
@@ -336,7 +326,7 @@ class ArtifactAppDeviceTest {
             Thread.sleep(1_000)
             show()
         }
-        waitFor("the card") { device.hasObject(By.text("Open")) }
+        waitFor("the card") { device.hasObject(By.text("Paddle")) }
         openApp()
         fun px(script: String) = js(script).removeSuffix("px").toFloat()
         fun inset(side: String) = px("getComputedStyle(document.documentElement).getPropertyValue('--happy-app-inset-$side')")
@@ -359,7 +349,7 @@ class ArtifactAppDeviceTest {
      * swipe comes from outside, `adb shell input swipe 2 1200 500 1200 250`.
      */
     @Test fun theBackGestureCloses() {
-        waitFor("the card") { device.hasObject(By.text("Open")) }
+        waitFor("the card") { device.hasObject(By.text("Paddle")) }
         openApp()
         assertFalse("bars hidden", barsVisible(dialog = true))
         val (w, h) = device.displayWidth to device.displayHeight
@@ -373,7 +363,7 @@ class ArtifactAppDeviceTest {
     @Test fun screenshotSet() {
         val (w, h) = device.displayWidth to device.displayHeight
         val side = if (w > h) "landscape" else "portrait"
-        waitFor("the card") { device.hasObject(By.text("Open")) }
+        waitFor("the card") { device.hasObject(By.text("Paddle")) }
         shot("$side-1-inline-card")
         openApp()
         assertFalse("bars hidden in the app", barsVisible(dialog = true))
@@ -419,7 +409,7 @@ class ArtifactAppDeviceTest {
     @Test fun theCloseButtonGoesWhereThePageAsks() {
         for (where in listOf("top-end", "bottom-start")) {
             corner = where
-            waitFor("the card") { device.hasObject(By.text("Open")) }
+            waitFor("the card") { device.hasObject(By.text("Paddle")) }
             openApp()
             val told = pageClose()
             assertTrue(told, told.startsWith("$where ") && told.endsWith("48px 48px"))
@@ -438,7 +428,7 @@ class ArtifactAppDeviceTest {
             waitFor("closed by happyApp.close()", 10_000) { !open }
         }
         corner = "none"
-        waitFor("the card") { device.hasObject(By.text("Open")) }
+        waitFor("the card") { device.hasObject(By.text("Paddle")) }
         openApp()
         val told = pageClose()
         assertEquals("none 0px 0px 0px 0px", told)

@@ -4,12 +4,16 @@ import com.slopus.happy.analytics.Analytics
 import com.slopus.happy.analytics.AnalyticsEvent
 import com.slopus.happy.analytics.FailureAction
 import com.slopus.happy.analytics.FailureKind
-import com.slopus.happy.ui.artifacts.ArtifactInlinePage
-import com.slopus.happy.ui.artifacts.InlinePages
 import com.slopus.happy.ui.genui.GenUiInline
-import com.slopus.happy.ui.genui.GenUiInlineBlock
 import com.slopus.happy.ui.artifacts.artifactCardDetail
 import com.slopus.happy.ui.artifacts.artifactCardGlyph
+import com.slopus.happy.ui.artifacts.ArtifactListSpec
+import com.slopus.happy.ui.artifacts.ArtifactSlot
+import com.slopus.happy.ui.artifacts.ArtifactThumbnails
+import com.slopus.happy.ui.artifacts.artifactTile
+import com.slopus.happy.ui.artifacts.previewed
+import com.slopus.happy.ui.cards.CardListSpec
+import com.slopus.happy.feed.FeedCovers
 import com.slopus.happy.conversation.InlinePicture
 import com.slopus.happy.conversation.pictureSize
 import androidx.compose.foundation.background
@@ -61,6 +65,7 @@ import com.slopus.happy.chat.UserDisplay
 import com.slopus.happy.artifacts.formatDuration
 import com.slopus.happy.conversation.Block
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import com.slopus.happy.conversation.UploadPhase
 import com.slopus.happy.conversation.UploadBoard
 import com.slopus.happy.conversation.KeptMedia
@@ -115,7 +120,7 @@ object ConversationRowTags {
     const val MEDIA = "conversation.media"
     const val MEDIA_FILE = "conversation.media.file"
     const val ARTIFACT = "conversation.artifact"
-    const val ARTIFACT_ACTION = "conversation.artifact.action"
+    const val ARTIFACT_SLOT = "conversation.artifact.slot"
     const val COLLABORATOR = "conversation.collaborator"
     const val FAILURE = "conversation.failure"
     const val FAILURE_RETRY = "conversation.failure.retry"
@@ -178,10 +183,12 @@ class ConversationRowActions(
     val kept: KeptMedia? = null,
     /** A recording's tap: it plays once its first range is here, the tile spinning till then. */
     val videos: VideoOpening? = null,
-    /** HTML artifacts shown inline under their cards; null where none are. */
-    val pages: InlinePages? = null,
-    /** Gen UI artifacts drawn under their cards; null where none are. */
+    /** What a `gen_ui` tool result's block acts through; null where nothing does. */
     val genUi: GenUiInline? = null,
+    /** Where an artifact card's cover or still is read; null where none is, and each card keeps its kind's tile. */
+    val artifactCovers: FeedCovers? = null,
+    /** An older computer's pictures, read whole for a card that has no still; null where none is. */
+    val artifactThumbnails: ArtifactThumbnails? = null,
     /** Opens the run a pipeline's result tells of; null where nothing opens it, and its card is only read. */
     val onOpenPipelineRun: ((PipelineRunNotice) -> Unit)? = null,
     /** Reports a message that couldn't be shown as a bug; null where nothing reports, and its row has no button. */
@@ -241,9 +248,12 @@ private fun ToolResult(tool: ToolUse?, actions: ConversationRowActions, modifier
  * the viewer, which pages through every picture and recording of the
  * conversation. Media is read on demand; files are a surfaceHigh card
  * (radius 12, padding 12) naming the file and saying where it opens.
- * Artifacts the same card: the type's glyph, the title ("Untitled
- * artifact" without one), and the kind with the version a change made
- * (iOS's `ChatMediaPlan.card(artifact:)`). Another agent's
+ * Artifacts the same card, and never anything under it whatever
+ * `display` they ask for (Steve): a 72 × 40 slot with the artifact's
+ * cover, picture or still where it has one, else its kind's glyph on
+ * its tile, the title ("Untitled artifact" without one), and the kind
+ * with the version a change made (iOS's `ChatMediaPlan.card(artifact:)`);
+ * a tap opens it. Another agent's
  * message: "From another agent" (13/18 semibold, textSecondary) over its
  * Markdown. A failure: a surfaceHigh card with the reason in
  * textDestructive and Retry (13/18 semibold, link colour) while it can
@@ -284,37 +294,16 @@ fun ConversationRowView(row: ConversationRow, bubble: BubblePalette, actions: Co
             is ConversationRow.GenUi -> com.slopus.happy.ui.genui.GenUiMessageBlock(
                 row.key, row.document, actions.genUi, content.padding(vertical = ConversationRowSpec.marginVertical),
             )
+            // Only ever its card, whatever display it asks for: the artifact opens on its own screen.
             is ConversationRow.Artifact -> ToolResult(row.tool, actions, content) {
-                Column(it) {
-                    val page = row.page
-                    val pages = actions.pages
-                    // A page that runs as an app is never run in the chat: its card says App and opens it full screen.
-                    val app = page != null && !page.genUi && pages != null && pages.isApp(row.artifactId, page)
-                    InfoCard(
-                        icon = if (app) Ionicon.AppsOutline else artifactCardGlyph(row.type.orEmpty()),
-                        title = row.title.ifEmpty { stringResource(R.string.artifact_untitled) },
-                        detail = if (actions.onOpenArtifact == null) stringResource(R.string.conversation_artifact_unavailable) else artifactCardDetail(row.type.orEmpty(), row.version ?: 1, app),
-                        onClick = actions.onOpenArtifact?.let { open -> { open(row) } },
-                        modifier = Modifier.testTag(ConversationRowTags.ARTIFACT),
-                        action = if (app) stringResource(R.string.artifact_list_open) else null,
-                    )
-                    val genUi = actions.genUi
-                    if (page != null && page.genUi && genUi != null) {
-                        val picture = stringResource(R.string.artifact_picture)
-                        val named = stringResource(R.string.artifact_media_label)
-                        GenUiInlineBlock(
-                            row.artifactId, page.version, genUi, label = { path -> named.format(picture, path.substringAfterLast('/')) },
-                            Modifier.padding(top = 2.dp, bottom = ConversationRowSpec.marginVertical),
-                        )
-                    }
-                    // Desktop's inline page, under its card, at the column's width.
-                    if (page != null && !page.genUi && pages != null && !app) {
-                        ArtifactInlinePage(
-                            row.artifactId, row.title, page, pages,
-                            Modifier.padding(start = ConversationRowSpec.marginHorizontal, end = ConversationRowSpec.marginHorizontal, top = 2.dp, bottom = ConversationRowSpec.marginVertical),
-                        )
-                    }
-                }
+                InfoCard(
+                    icon = artifactCardGlyph(row.type.orEmpty()),
+                    title = row.title.ifEmpty { stringResource(R.string.artifact_untitled) },
+                    detail = if (actions.onOpenArtifact == null) stringResource(R.string.conversation_artifact_unavailable) else artifactCardDetail(row.type.orEmpty(), row.version ?: 1),
+                    onClick = actions.onOpenArtifact?.let { open -> { open(row) } },
+                    modifier = it.testTag(ConversationRowTags.ARTIFACT),
+                    chip = { ArtifactCardSlot(row, actions) },
+                )
             }
             is ConversationRow.Collaborator -> CollaboratorProse(row, actions.legacy, content)
             is ConversationRow.SelfNote -> SelfNoteRow(row, actions, content)
@@ -799,6 +788,28 @@ internal fun rememberMediaBytes(ref: MediaRef, load: suspend (MediaRef) -> ByteA
     return bytes
 }
 
+/**
+ * An artifact card's leading slot, the artifact lists' 16:9 at 72 × 40
+ * ([ArtifactSlot]), there from the first frame so the card never moves:
+ * the artifact's cover, own picture or still once it is read and has one,
+ * else its kind's glyph on its tile colour.
+ */
+@Composable
+private fun ArtifactCardSlot(row: ConversationRow.Artifact, actions: ConversationRowActions) {
+    Box(Modifier.size(ArtifactListSpec.slotWidth, CardListSpec.tile).testTag(ConversationRowTags.ARTIFACT_SLOT), contentAlignment = Alignment.Center) {
+        val preview = row.preview?.takeIf { it.previewed }
+        if (preview != null) {
+            ArtifactSlot(preview, actions.artifactThumbnails, actions.artifactCovers)
+        } else {
+            val colors = HappyTheme.colors
+            val tint = artifactTile(row.type.orEmpty()).second
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(CardListSpec.tileRadius)).background(tint.fill(colors.dark)), contentAlignment = Alignment.Center) {
+                Icon(artifactCardGlyph(row.type.orEmpty()), CardListSpec.tileGlyph, tint.ink(colors.dark))
+            }
+        }
+    }
+}
+
 @Composable
 private fun InfoCard(
     icon: Ionicon,
@@ -807,10 +818,8 @@ private fun InfoCard(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     vertical: androidx.compose.ui.unit.Dp = ConversationRowSpec.marginVertical,
-    /** In the icon's place: a file's chip that follows its download. */
+    /** In the icon's place: a file's chip that follows its download, or an artifact's slot. */
     chip: (@Composable () -> Unit)? = null,
-    /** In the chevron's place, in the link colour: what a tap does ("Open"). */
-    action: String? = null,
     /** A row inside a person's bubble ([PeerSpec]): no card of its own, [PeerSpec.cardWidth] at most, 8 above and below. */
     bare: Boolean = false,
 ) {
@@ -839,10 +848,7 @@ private fun InfoCard(
             Text(title, style = ConversationRowSpec.label, color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (detail != null) Text(detail, style = ConversationRowSpec.notice, color = colors.textSecondary)
         }
-        if (onClick != null) {
-            if (action != null) Text(action, style = ConversationRowSpec.label, color = colors.textLink, modifier = Modifier.testTag(ConversationRowTags.ARTIFACT_ACTION))
-            else Icon(Ionicon.ChevronForward, ConversationRowSpec.icon, colors.textSecondary)
-        }
+        if (onClick != null) Icon(Ionicon.ChevronForward, ConversationRowSpec.icon, colors.textSecondary)
     }
 }
 

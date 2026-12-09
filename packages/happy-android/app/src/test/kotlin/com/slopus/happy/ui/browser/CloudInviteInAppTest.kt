@@ -268,7 +268,7 @@ class CloudInviteInAppTest {
                 assertTrue("${file.name}:${index + 1}\n$body", "cloudInviteNavigation(url)" in body || "DeepLinks.offerCloudInvite(url)" in body)
             }
         }
-        assertEquals("the in-app browser, the window a page opens, and an inline page", 3, clients)
+        assertEquals("the in-app browser and the window a page opens", 2, clients)
         val state = sources.single { it.name == "BrowserState.kt" }.readText()
         val load = state.substringAfter("internal fun load(url: String, view: WebView) {").substringBefore("view.loadUrl(url)")
         assertTrue(load, "if (DeepLinks.offerCloudInvite(url)) return" in load)

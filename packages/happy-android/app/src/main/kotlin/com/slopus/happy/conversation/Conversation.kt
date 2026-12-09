@@ -300,7 +300,7 @@ class Conversation(
     private val builder = ConversationRowBuilder(typesetter = typesetter).apply {
         references = this@Conversation.references?.references?.value
         named = this@Conversation.references?.let { reader -> reader::read }
-        pages = this@Conversation.references?.let { reader -> reader::readArtifacts }
+        shown = this@Conversation.references?.let { reader -> reader::readArtifacts }
         hasPage = hasSettingsPage
         here = this@Conversation.here
     }

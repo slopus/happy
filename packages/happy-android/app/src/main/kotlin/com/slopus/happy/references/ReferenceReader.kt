@@ -6,6 +6,7 @@ import com.slopus.happy.agent.AgentClient
 import com.slopus.happy.agent.AgentEvent
 import com.slopus.happy.agent.AgentFeed
 import com.slopus.happy.agent.decode
+import com.slopus.happy.artifacts.ArtifactSummary
 import com.slopus.happy.chat.num
 import com.slopus.happy.chat.obj
 import com.slopus.happy.chat.str
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.coroutines.CoroutineContext
 
 /**
@@ -32,9 +34,8 @@ import kotlin.coroutines.CoroutineContext
  * entities from its [catalog], and the artifact titles and people's names
  * its messages named, read once each when a message is first built
  * ([read]) and kept for as long as the connection. An `artifact.updated`
- * or `artifact.deleted` changes a title already read, and an HTML
- * artifact's is read again, so a page shown inline follows its latest
- * version, entry and display.
+ * or `artifact.deleted` changes a title already read, and a new version
+ * is read again, so a card's preview follows it.
  */
 class ReferenceReader(
     private val scope: CoroutineScope,
@@ -49,7 +50,7 @@ class ReferenceReader(
     compute: CoroutineContext = Dispatchers.Default,
 ) {
     private val artifacts = MutableStateFlow<Map<String, References.Artifact>>(emptyMap())
-    private val pages = MutableStateFlow<Map<String, References.Page>>(emptyMap())
+    private val summaries = MutableStateFlow<Map<String, ArtifactSummary>>(emptyMap())
     private val users = MutableStateFlow<Map<String, String>>(emptyMap())
     private val missingUsers = MutableStateFlow<Set<String>>(emptySet())
     private val wordState = MutableStateFlow(ReferenceWords.English)
@@ -73,9 +74,9 @@ class ReferenceReader(
     /** What references read as now; equal readings are the same instance, so a row built with one is built again only when it changes. */
     val references: StateFlow<References> = combine(
         catalog.map(::entities).distinctUntilChanged(),
-        combine(artifacts, pages, ::Pair), users, missingUsers, wordState,
-    ) { entities, (artifacts, pages), users, missing, words ->
-        References(entities.agents, entities.workspaces, artifacts, pages, users = users, me = entities.me, missingUsers = missing, words = words, surfaces = entities.surfaces)
+        combine(artifacts, summaries, ::Pair), users, missingUsers, wordState,
+    ) { entities, (artifacts, summaries), users, missing, words ->
+        References(entities.agents, entities.workspaces, artifacts, summaries, users = users, me = entities.me, missingUsers = missing, words = words, surfaces = entities.surfaces)
     }
         .distinctUntilChanged()
         .flowOn(compute)
@@ -112,16 +113,16 @@ class ReferenceReader(
         if (people.isNotEmpty()) readPeople(people)
     }
 
-    /** Reads [ids]' titles, whether or not they were read before; one read at a time each. */
+    /** Reads [ids]' titles and summaries, whether or not they were read before; one read at a time each. */
     fun readArtifacts(ids: List<String>) {
         val wanted = synchronized(artifactReads) { ids.filter(artifactReads::add) }
         if (wanted.isEmpty()) return
         scope.launch(io) {
             for (id in wanted) {
-                var page: References.Page? = null
+                var summary: ArtifactSummary? = null
                 val read = try {
                     readArtifact(id).let { artifact ->
-                        page = References.page(artifact)
+                        summary = ArtifactSummary.parse(JsonObject(artifact + ("id" to JsonPrimitive(id))))
                         References.artifact(artifact)
                     }
                 } catch (e: CancellationException) {
@@ -134,7 +135,7 @@ class ReferenceReader(
                 synchronized(artifactReads) { artifactReads.remove(id) }
                 // Not read (offline, refused): asked again by the next message that names it.
                 if (read != null) {
-                    pages.update { held -> page?.let { held + (id to it) } ?: (held - id) }
+                    summaries.update { held -> summary?.let { held + (id to it) } ?: (held - id) }
                     artifacts.update { it + (id to read) }
                 }
             }
@@ -161,7 +162,7 @@ class ReferenceReader(
         }
     }
 
-    /** An artifact a message named changed: its title, or its deletion, follows; an HTML one's page is read again. */
+    /** An artifact a message named changed: its title, or its deletion, follows; a new version is read again for its preview. */
     private fun take(event: AgentEvent) {
         if (event.type != "artifact.updated" && event.type != "artifact.deleted") return
         val id = event.data["artifactId"].str ?: return
@@ -186,8 +187,8 @@ class ReferenceReader(
             if (after == before) held else held + (id to after)
         }
         if (deleted) {
-            pages.update { it - id }
-        } else if ((artifacts.value[id] as? References.Artifact.Active)?.type.let { it == "html" || it == "gen_ui" }) {
+            summaries.update { it - id }
+        } else if (changes["latestVersion"] != null && artifacts.value[id] is References.Artifact.Active) {
             readArtifacts(listOf(id))
         }
     }

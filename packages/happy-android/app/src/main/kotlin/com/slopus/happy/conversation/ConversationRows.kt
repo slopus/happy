@@ -174,8 +174,8 @@ sealed interface ConversationRow {
     data class GenUi(override val key: String, val document: com.slopus.happy.genui.RenderDocument, val tool: ToolUse) : ConversationRow
 
     /**
-     * An artifact a tool made or changed, under the [tool]'s line; `shows: "latest"` follows it, else it opens [version].
-     * [page]: an HTML artifact that follows its latest version and asks to be shown inline, drawn under its card.
+     * An artifact a tool made or changed, under the [tool]'s line, only ever as its card; `shows: "latest"` follows it, else it opens [version].
+     * [preview]: the artifact as its lists know it, once read, for its card's picture; null until then, or for a version other than the latest.
      */
     data class Artifact(
         override val key: String,
@@ -185,7 +185,7 @@ sealed interface ConversationRow {
         val version: Int? = null,
         val shows: String? = null,
         val tool: ToolUse? = null,
-        val page: References.Page? = null,
+        val preview: com.slopus.happy.artifacts.ArtifactSummary? = null,
     ) : ConversationRow {
         val ref: com.slopus.happy.artifacts.ArtifactRef get() = com.slopus.happy.artifacts.ArtifactRef.presented(artifactId, version, type, title, shows)
     }
@@ -346,11 +346,11 @@ class ConversationRowBuilder(
     /** Told the words of each message built that may name references, so their titles and names are read. */
     var named: ((String) -> Unit)? = null
 
-    /** Told the HTML artifacts calls show at their latest version whose artifact isn't read yet, so whether each is shown inline is read. */
-    var pages: ((List<String>) -> Unit)? = null
+    /** Told the artifacts calls show whose artifact isn't read yet, so each card's preview is read. */
+    var shown: ((List<String>) -> Unit)? = null
 
     /**
-     * [names]: the message's words may hold a reference, or it shows an HTML artifact, so its rows follow [references];
+     * [names]: the message's words may hold a reference, or it shows an artifact's card, so its rows follow [references];
      * a configuration record's follow [catalog].
      */
     private class Built(val message: Message, val streaming: Boolean, val rows: List<ConversationRow>, val references: References?, val names: Boolean, val catalog: ModeCatalog? = null)
@@ -372,10 +372,10 @@ class ConversationRowBuilder(
             listOf(undisplayable(message.id, "rows: ${e.javaClass.simpleName}"))
         }
         rows.firstOrNull { it is ConversationRow.Undisplayable }?.let { UndisplayableLog.once(agentId, it as ConversationRow.Undisplayable) }
-        val shown = message.content.mapNotNull { block -> (block as? Block.ToolCall)?.presentation?.let(::inlineCandidate) }
-        val names = shown.isNotEmpty() || message.content.any { it is Block.Text && References.mayHold(it.text) }
+        val cards = message.content.mapNotNull { block -> ((block as? Block.ToolCall)?.presentation as? Presentation.Artifact)?.artifactId }
+        val names = cards.isNotEmpty() || message.content.any { it is Block.Text && References.mayHold(it.text) }
         if (names) named?.let { tell -> message.content.forEach { if (it is Block.Text) tell(HappyReferences.linkTags(it.text, here)) } }
-        if (references != null) shown.filter { references.artifacts[it] == null }.takeIf { it.isNotEmpty() }?.let { pages?.invoke(it) }
+        if (references != null) cards.filter { references.artifacts[it] == null }.distinct().takeIf { it.isNotEmpty() }?.let { shown?.invoke(it) }
         // The pictures are read here, on the lane, so the rows find them read on the main thread.
         for (row in rows) when (row) {
             is ConversationRow.User -> row.pictures.forEach(InlinePicture::of)
@@ -513,10 +513,6 @@ class ConversationRowBuilder(
             return rows
         }
 
-        /** The artifact [presentation] shows, when it may be shown inline: HTML or Gen UI, following its latest version. */
-        private fun inlineCandidate(presentation: Presentation): String? =
-            (presentation as? Presentation.Artifact)?.takeIf { (it.artifactType == "html" || it.artifactType == "gen_ui") && it.shows == "latest" }?.artifactId
-
         private fun toolRows(key: String, call: Block.ToolCall, references: References?): List<ConversationRow> {
             if (call.name == Question.TOOL_NAME && call.id != null) {
                 // Answered, as the card the call keeps says, or else its result: it settles here.
@@ -538,13 +534,11 @@ class ConversationRowBuilder(
                 } else {
                     listOf(ConversationRow.Media(key, p.items.mapIndexed { index, item -> MediaRef(call.id, index, item) }, p.columns, tool))
                 }
-                // Desktop's inline page, under its card: only where the call follows the latest version.
-                is Presentation.Artifact -> listOf(
-                    ConversationRow.Artifact(
-                        key, p.artifactId, p.title.orEmpty(), p.artifactType, p.version, p.shows, tool,
-                        page = if (p.shows == "latest") references?.pages?.get(p.artifactId) else null,
-                    ),
-                )
+                is Presentation.Artifact -> {
+                    // The picture the lists show, where the card shows the latest version.
+                    val preview = references?.summaries?.get(p.artifactId)?.takeIf { p.shows == "latest" || p.version == it.latestVersion }
+                    listOf(ConversationRow.Artifact(key, p.artifactId, p.title.orEmpty(), p.artifactType, p.version, p.shows, tool, preview))
+                }
                 else -> listOf(ConversationRow.Tool(key, call.id, tool))
             }
         }
