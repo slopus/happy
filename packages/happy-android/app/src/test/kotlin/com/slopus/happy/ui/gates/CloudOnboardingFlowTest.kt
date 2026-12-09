@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.gates
 
+import com.slopus.happy.R
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performScrollTo
@@ -109,7 +110,7 @@ class CloudOnboardingFlowTest {
         val rows = pluginRows(gate, loaded)
         assertEquals(listOf("github" to true, "linear" to false), rows.map { it.id to it.active })
         assertEquals(listOf(false, true), rows.map { it.required })
-        assertEquals(listOf("slack"), morePlugins(gate, loaded).map { it.id })
+        assertEquals(listOf(R.string.cloud_onboarding_tools_more to listOf("slack")), toolSections(gate, loaded).map { it.title to it.plugins.map { p -> p.id } })
         // Before the catalog answers: the gate's own word.
         assertEquals(listOf(PluginRow("linear", "linear", "Linear", required = true, active = false)), pluginRows(gate, com.slopus.happy.plugins.PluginsState.Loading))
     }

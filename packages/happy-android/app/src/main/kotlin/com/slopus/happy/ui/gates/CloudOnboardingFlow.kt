@@ -1,5 +1,7 @@
 package com.slopus.happy.ui.gates
 
+import com.slopus.happy.ui.connection.LocalAgentPictures
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
 import androidx.annotation.RawRes
 import androidx.compose.animation.AnimatedContent
@@ -415,131 +417,134 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
             null
         }
     }
-    CloudOnboardingFlow(
-        onboarding = onboarding,
-        plan = shown,
-        server = graph.cloudOnboardingMarks.name(session.server) ?: session.server.orEmpty(),
-        seed = rememberPersonSeed(graph, connectionId),
-        name = profile.name.ifEmpty { saved.orEmpty() },
-        actions = OnboardingActions(
-            skip = { id ->
-                // A step done meanwhile just goes.
-                val now = source.current.value?.gate(id)
-                if (now?.status != OnboardingGate.Status.Done && now?.status != OnboardingGate.Status.Skipped) source.took(OnboardingApi.skip(client, id))
-                leave(id)
-            },
-            check = { source.check() },
-            saveName = { name -> session.profile.rename(name); source.check() },
-            savePhoto = { jpeg -> session.profile.setPhoto(jpeg); source.check() },
-            web = HappyCloud.webApp(session.server),
-            onBack = back,
-            exit = exit.takeUnless { finishing },
-            leaves = shown.blocked,
-            done = shown.currentDone && shown.stance == OnboardingPlan.Stance.Act,
-            skippable = shown.skippable,
-            leave = { leave(current.id) },
-            inference = current.takeIf { it.kind is OnboardingGate.Kind.Inference }?.let {
-                val scope = rememberCoroutineScope()
-                val allowed = remember(session) { destinations(session) }
-                val providers = remember(session) {
-                    CloudProvidersSource(
-                        { CloudProviders.read(client) },
-                        { CloudProviders.signIns(client) },
-                        session.events,
-                        scope,
-                        readCustom = if (CloudDestination.Team in allowed) suspend { CloudProviders.customCount(client) } else null,
-                    )
-                }
-                remember(providers, allowed) {
-                    InferenceHost(
-                        providers = providers.connections,
-                        capabilities = providers.capabilities,
-                        customCount = providers.customCount,
-                        allowed = allowed,
-                        addCredential = { to, vendor, kind, secret ->
-                            CloudProviders.addCredential(client, CloudProviders.container(to, vendor), vendor, kind, secret)
-                            graph.onboardingWalks.connected(connectionId, vendor)
-                        },
-                        signIn = { vendor, to, runScope ->
-                            CloudSignInRun(client, runScope, vendor, to, signedIn = { graph.onboardingWalks.connected(connectionId, vendor) })
-                        },
-                        defineCustom = { draft ->
-                            CloudProviders.defineCustom(client, draft)
-                            graph.onboardingWalks.connected(connectionId, "custom")
-                        },
-                        saveBedrockRegion = { region -> CloudProviders.saveBedrockRegion(client, region) },
-                        // The connections, and the gate, which a first account completes.
-                        changed = {
-                            providers.retry()
-                            scope.launch { runCatching { source.check() } }
-                        },
-                    )
-                }
-            },
-            plugins = current.takeIf { it.kind is OnboardingGate.Kind.Plugins }?.let {
-                val scope = rememberCoroutineScope()
-                val plugins = remember(session) {
-                    PluginsSource(ClusterPlugins(client) { session.permissions.value.allows(Permission.MCP_MANAGE) }, session.events, scope)
-                }
-                val dark = HappyTheme.colors.dark
-                PluginsHost(
-                    plugins.state,
-                    open = { key ->
-                        // A plugin that signs in on the web (GitHub's App) goes straight to that page; any other to its own.
-                        val snapshot = (plugins.state.value as? PluginsState.Loaded)?.snapshot
-                        val plugin = snapshot?.plugin(key)
-                        val method = plugin?.authMethods?.firstOrNull { it is PluginAuthMethod.OAuth }
-                        if (snapshot == null || plugin == null || method == null || !snapshot.mayInstall(plugin)) {
-                            nav.navigate(PluginRoute(connectionId, key))
-                        } else {
-                            scope.launch {
-                                runCatching {
-                                    plugins.write {
-                                        val id = snapshot.installationsOf(key).firstOrNull { it.status != InstallationStatus.Active }?.id ?: install(plugin)
-                                        connect(id, method.id)
-                                    }
-                                }.onSuccess { openCustomTab(context, it, dark) }.onFailure { nav.navigate(PluginRoute(connectionId, key)) }
-                            }
-                        }
-                    },
-                    refresh = plugins::refresh,
-                )
-            },
-            teammates = current.takeIf { it.kind is OnboardingGate.Kind.Teammates }?.let {
-                TeammatesHost(
-                    invite = { email ->
-                        val account = graph.analyticsAccount(connectionId)
-                        TeamInvites.invite(client, email).also { AnalyticsReasons.inviteCreated(link = email == null, InviteSurface.Onboarding, account) }
-                    },
-                    share = { link -> shareLink(context, link) },
-                )
-            },
-            notifications = (current.kind as? OnboardingGate.Kind.MobileApp)?.let { app ->
-                val permission = rememberNotificationPermission()
-                val services = remember(context) { PushServices.get(context) }
-                NotificationsHost(
-                    turnOn = {
-                        when {
-                            !withContext(Dispatchers.IO) { services.fcm.supported } -> PushOutcome.Unsupported
-                            !permission.requestOrOpenSettings().granted -> PushOutcome.Denied
-                            else -> coroutineScope {
-                                // Listening before asking, so a quick registration isn't missed.
-                                val taken = async(start = CoroutineStart.UNDISPATCHED) { graph.cloudPush.registered.first { it == connectionId } }
-                                graph.cloudPush.refresh()
-                                withTimeoutOrNull(REGISTRATION_WAIT) { taken.await() } ?: run {
-                                    taken.cancel()
-                                    throw IllegalStateException("push registration not taken")
+    // The tools step wears each plugin's logo, as Plugins does.
+    CompositionLocalProvider(LocalAgentPictures provides session.pictures) {
+        CloudOnboardingFlow(
+            onboarding = onboarding,
+            plan = shown,
+            server = graph.cloudOnboardingMarks.name(session.server) ?: session.server.orEmpty(),
+            seed = rememberPersonSeed(graph, connectionId),
+            name = profile.name.ifEmpty { saved.orEmpty() },
+            actions = OnboardingActions(
+                skip = { id ->
+                    // A step done meanwhile just goes.
+                    val now = source.current.value?.gate(id)
+                    if (now?.status != OnboardingGate.Status.Done && now?.status != OnboardingGate.Status.Skipped) source.took(OnboardingApi.skip(client, id))
+                    leave(id)
+                },
+                check = { source.check() },
+                saveName = { name -> session.profile.rename(name); source.check() },
+                savePhoto = { jpeg -> session.profile.setPhoto(jpeg); source.check() },
+                web = HappyCloud.webApp(session.server),
+                onBack = back,
+                exit = exit.takeUnless { finishing },
+                leaves = shown.blocked,
+                done = shown.currentDone && shown.stance == OnboardingPlan.Stance.Act,
+                skippable = shown.skippable,
+                leave = { leave(current.id) },
+                inference = current.takeIf { it.kind is OnboardingGate.Kind.Inference }?.let {
+                    val scope = rememberCoroutineScope()
+                    val allowed = remember(session) { destinations(session) }
+                    val providers = remember(session) {
+                        CloudProvidersSource(
+                            { CloudProviders.read(client) },
+                            { CloudProviders.signIns(client) },
+                            session.events,
+                            scope,
+                            readCustom = if (CloudDestination.Team in allowed) suspend { CloudProviders.customCount(client) } else null,
+                        )
+                    }
+                    remember(providers, allowed) {
+                        InferenceHost(
+                            providers = providers.connections,
+                            capabilities = providers.capabilities,
+                            customCount = providers.customCount,
+                            allowed = allowed,
+                            addCredential = { to, vendor, kind, secret ->
+                                CloudProviders.addCredential(client, CloudProviders.container(to, vendor), vendor, kind, secret)
+                                graph.onboardingWalks.connected(connectionId, vendor)
+                            },
+                            signIn = { vendor, to, runScope ->
+                                CloudSignInRun(client, runScope, vendor, to, signedIn = { graph.onboardingWalks.connected(connectionId, vendor) })
+                            },
+                            defineCustom = { draft ->
+                                CloudProviders.defineCustom(client, draft)
+                                graph.onboardingWalks.connected(connectionId, "custom")
+                            },
+                            saveBedrockRegion = { region -> CloudProviders.saveBedrockRegion(client, region) },
+                            // The connections, and the gate, which a first account completes.
+                            changed = {
+                                providers.retry()
+                                scope.launch { runCatching { source.check() } }
+                            },
+                        )
+                    }
+                },
+                plugins = current.takeIf { it.kind is OnboardingGate.Kind.Plugins }?.let {
+                    val scope = rememberCoroutineScope()
+                    val plugins = remember(session) {
+                        PluginsSource(ClusterPlugins(client) { session.permissions.value.allows(Permission.MCP_MANAGE) }, session.events, scope)
+                    }
+                    val dark = HappyTheme.colors.dark
+                    PluginsHost(
+                        plugins.state,
+                        open = { key ->
+                            // A plugin that signs in on the web (GitHub's App) goes straight to that page; any other to its own.
+                            val snapshot = (plugins.state.value as? PluginsState.Loaded)?.snapshot
+                            val plugin = snapshot?.plugin(key)
+                            val method = plugin?.authMethods?.firstOrNull { it is PluginAuthMethod.OAuth }
+                            if (snapshot == null || plugin == null || method == null || !snapshot.mayInstall(plugin)) {
+                                nav.navigate(PluginRoute(connectionId, key))
+                            } else {
+                                scope.launch {
+                                    runCatching {
+                                        plugins.write {
+                                            val id = snapshot.installationsOf(key).firstOrNull { it.status != InstallationStatus.Active }?.id ?: install(plugin)
+                                            connect(id, method.id)
+                                        }
+                                    }.onSuccess { openCustomTab(context, it, dark) }.onFailure { nav.navigate(PluginRoute(connectionId, key)) }
                                 }
-                                PushOutcome.Registered
                             }
-                        }
-                    },
-                    openSettings = permission::openSettings,
-                    store = { openUrl(context, app.playStoreUrl ?: PLAY_STORE) },
-                )
-            },
-        ),
-    )
+                        },
+                        refresh = plugins::refresh,
+                    )
+                },
+                teammates = current.takeIf { it.kind is OnboardingGate.Kind.Teammates }?.let {
+                    TeammatesHost(
+                        invite = { email ->
+                            val account = graph.analyticsAccount(connectionId)
+                            TeamInvites.invite(client, email).also { AnalyticsReasons.inviteCreated(link = email == null, InviteSurface.Onboarding, account) }
+                        },
+                        share = { link -> shareLink(context, link) },
+                    )
+                },
+                notifications = (current.kind as? OnboardingGate.Kind.MobileApp)?.let { app ->
+                    val permission = rememberNotificationPermission()
+                    val services = remember(context) { PushServices.get(context) }
+                    NotificationsHost(
+                        turnOn = {
+                            when {
+                                !withContext(Dispatchers.IO) { services.fcm.supported } -> PushOutcome.Unsupported
+                                !permission.requestOrOpenSettings().granted -> PushOutcome.Denied
+                                else -> coroutineScope {
+                                    // Listening before asking, so a quick registration isn't missed.
+                                    val taken = async(start = CoroutineStart.UNDISPATCHED) { graph.cloudPush.registered.first { it == connectionId } }
+                                    graph.cloudPush.refresh()
+                                    withTimeoutOrNull(REGISTRATION_WAIT) { taken.await() } ?: run {
+                                        taken.cancel()
+                                        throw IllegalStateException("push registration not taken")
+                                    }
+                                    PushOutcome.Registered
+                                }
+                            }
+                        },
+                        openSettings = permission::openSettings,
+                        store = { openUrl(context, app.playStoreUrl ?: PLAY_STORE) },
+                    )
+                },
+            ),
+        )
+    }
 }
 
 /** How long the finish waits for where the server lands the person before it goes home instead. */

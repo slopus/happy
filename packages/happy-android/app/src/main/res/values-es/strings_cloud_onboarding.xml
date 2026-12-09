@@ -58,5 +58,10 @@
     <string name="cloud_onboarding_owners_or">%1$s o %2$s</string>
     <string name="cloud_onboarding_step_computer">Ordenador</string>
     <string name="cloud_onboarding_plugins_body_github">Empieza con GitHub para que los agentes puedan trabajar en el código de tu equipo.</string>
-    <string name="cloud_onboarding_plugins_more">%1$s y más: conéctalos cuando quieras desde Plugins.</string>
+    <string name="cloud_onboarding_plugins_more">Tu Chief of Staff es quien mejor los configura: pídeselo cuando entres. O toca uno para hacerlo ahora.</string>
+    <string name="cloud_onboarding_tools_ship">Publicar</string>
+    <string name="cloud_onboarding_tools_apps">Apps móviles</string>
+    <string name="cloud_onboarding_tools_web">Web y navegación</string>
+    <string name="cloud_onboarding_tools_growth">Crecimiento</string>
+    <string name="cloud_onboarding_tools_more">Más</string>
 </resources>

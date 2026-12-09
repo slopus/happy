@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -48,6 +47,7 @@ import com.slopus.happy.onboarding.TeamInvite
 import com.slopus.happy.onboarding.TeamInviteRefusal
 import com.slopus.happy.plugins.InstallationStatus
 import com.slopus.happy.plugins.Plugin
+import com.slopus.happy.plugins.PluginImage
 import com.slopus.happy.plugins.PluginsState
 import com.slopus.happy.ui.components.Avatar
 import com.slopus.happy.ui.components.Icon
@@ -163,44 +163,76 @@ internal fun InferenceStep(gate: OnboardingGate, actions: OnboardingActions, ser
     if (shown != null && host != null) AiProviderSheet(shown, host, server, onDismiss = { open = null })
 }
 
-/** One row of the plugins gate: a plugin and whether it is connected. */
-internal data class PluginRow(val key: String, val id: String, val name: String, val required: Boolean, val active: Boolean)
+/** One row of the plugins gate: a plugin, its logo and words, and whether it is connected. */
+internal data class PluginRow(
+    val key: String,
+    val id: String,
+    val name: String,
+    val required: Boolean,
+    val active: Boolean,
+    val image: PluginImage? = null,
+    val description: String = "",
+)
 
 private const val GITHUB = "github"
 
 /**
  * The gate's rows on a phone: GitHub first wherever it is offered, then the
  * plugins the server needs, in its order; each connected as the catalog's
- * installations say, else as the gate did. Every other tool is only shown
- * ([morePlugins]), never set up here.
+ * installations say, else as the gate did. Every other tool is offered in
+ * [toolSections].
  */
 internal fun pluginRows(gate: OnboardingGate.Kind.Plugins, state: PluginsState): List<PluginRow> {
     val snapshot = (state as? PluginsState.Loaded)?.snapshot
     fun active(key: String, fallback: Boolean) =
         snapshot?.installationsOf(key)?.any { it.status == InstallationStatus.Active } ?: fallback
-    fun row(p: OnboardingGate.Kind.Plugins.Plugin, required: Boolean): PluginRow {
-        val plugin = snapshot?.plugins?.firstOrNull { it.id == p.id }
-        return PluginRow(plugin?.key ?: p.id, p.id, plugin?.name ?: p.name, required, active(plugin?.key ?: p.id, p.active))
+    fun row(id: String, name: String, required: Boolean, fallback: Boolean): PluginRow {
+        val plugin = snapshot?.plugins?.firstOrNull { it.id == id }
+        val key = plugin?.key ?: id
+        return PluginRow(key, id, plugin?.name ?: name, required, active(key, fallback), plugin?.image, plugin?.description.orEmpty())
     }
     val needed = gate.plugins.filter { it.required || it.id in gate.required }
-    val github = gate.plugins.firstOrNull { it.id == GITHUB }?.let { row(it, it in needed) }
-        ?: snapshot?.plugins?.firstOrNull { it.id == GITHUB && !it.feature }?.let { PluginRow(it.key, it.id, it.name, required = false, active = active(it.key, false)) }
-    return listOfNotNull(github) + needed.filter { it.id != GITHUB }.map { row(it, required = true) }
+    val github = gate.plugins.firstOrNull { it.id == GITHUB }?.let { row(it.id, it.name, it in needed, it.active) }
+        ?: snapshot?.plugins?.firstOrNull { it.id == GITHUB && !it.feature }?.let { row(it.id, it.name, required = false, fallback = false) }
+    return listOfNotNull(github) + needed.filter { it.id != GITHUB }.map { row(it.id, it.name, required = true, fallback = it.active) }
 }
 
-/** The other tools the team can connect later, from Plugins: the catalog's integrations not in [pluginRows], as a promise. */
-internal fun morePlugins(gate: OnboardingGate.Kind.Plugins, state: PluginsState): List<Plugin> {
+/** The jobs the other tools are grouped by, desktop's (happyAgentPluginJobs.ts), each with the plugins it lists in order. */
+private val TOOL_JOBS: List<Pair<Int, List<String>>> = listOf(
+    R.string.cloud_onboarding_tools_ship to listOf("vercel", "cloudflare", "kubernetes"),
+    R.string.cloud_onboarding_tools_apps to listOf("app_store", "google_play"),
+    R.string.cloud_onboarding_tools_web to listOf("browser_use", "browserbase"),
+    R.string.cloud_onboarding_tools_growth to listOf("revenuecat", "firecrawl"),
+)
+
+/** At most this many tools a section; Plugins lists every one. */
+private const val TOOLS_PER_SECTION = 3
+
+/** One group of the other tools: its job's name and the tools in it. */
+internal data class ToolSection(val title: Int, val plugins: List<Plugin>)
+
+/**
+ * The other tools the team can connect, by the job they do, desktop's
+ * order, then those no job claims under More; never a feature plugin or
+ * one of [pluginRows]. Each section holds at most [TOOLS_PER_SECTION].
+ */
+internal fun toolSections(gate: OnboardingGate.Kind.Plugins, state: PluginsState): List<ToolSection> {
     val shown = pluginRows(gate, state).map { it.id }.toSet()
-    return (state as? PluginsState.Loaded)?.snapshot?.plugins.orEmpty().filter { !it.feature && it.id !in shown }
+    val offered = (state as? PluginsState.Loaded)?.snapshot?.plugins.orEmpty().filter { !it.feature && it.id !in shown }
+    val claimed = TOOL_JOBS.flatMap { it.second }.toSet()
+    val sections = TOOL_JOBS.map { (title, ids) -> ToolSection(title, ids.mapNotNull { id -> offered.firstOrNull { it.id == id } }) } +
+        ToolSection(R.string.cloud_onboarding_tools_more, offered.filter { it.id !in claimed })
+    return sections.map { it.copy(plugins = it.plugins.take(TOOLS_PER_SECTION)) }.filter { it.plugins.isNotEmpty() }
 }
 
 /**
  * The plugins gate on a phone: GitHub at the top, then any plugin the
- * server needs, each with Set up (its own page, pushed over the flow) or
- * Connected. Every other tool is only shown, as icons under the rows:
- * setting them up is for a computer, or Plugins later. Read again on
- * coming back. Continue, once nothing needed is left, moves on: skipping
- * the gate while it is optional and still open.
+ * server needs, each a card with its logo and Set up (straight to its
+ * sign-in where it has one on the web) or Connected. The other tools
+ * follow by job, a few to a section: best left to the Chief of Staff, but
+ * any can be tapped into. Read again on coming back. Continue, once
+ * nothing needed is left, moves on: skipping the gate while it is optional
+ * and still open.
  */
 @Composable
 internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: OnboardingActions, gateId: String = "plugins") {
@@ -209,7 +241,7 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { host?.refresh?.invoke() }
     val runner = rememberRunner()
     val rows = pluginRows(plugins, state)
-    val more = morePlugins(plugins, state).take(MORE_ICONS)
+    val sections = toolSections(plugins, state)
     val github = rows.any { it.id == GITHUB }
     val skip = skipAction(actions, runner, gateId)
     CloudFrame(
@@ -223,7 +255,7 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
         primary = when {
             state == PluginsState.Failed -> CloudAction(stringResource(R.string.cloud_onboarding_try_again), { host?.refresh?.invoke() })
             actions.done -> continueAction(actions)
-            // Continue past it while optional: what is left is for Plugins later.
+            // Continue past it while optional: the rest is for the Chief of Staff, or Plugins, later.
             skip != null && rows.all { !it.required || it.active } -> CloudAction(stringResource(R.string.common_continue), skip.onClick, enabled = skip.enabled)
             else -> null
         },
@@ -235,54 +267,100 @@ internal fun PluginsStep(plugins: OnboardingGate.Kind.Plugins, actions: Onboardi
         Column(verticalArrangement = Arrangement.spacedBy(CloudSpec.rowGap)) {
             for (row in rows) PluginGateRow(row, onOpen = { host?.open?.invoke(row.key) })
         }
-        if (more.isNotEmpty()) MoreTools(more)
+        if (sections.isNotEmpty()) MoreTools(sections, onOpen = { host?.open?.invoke(it.key) })
         if (state == PluginsState.Failed) Problem(stringResource(R.string.cloud_onboarding_plugins_failed))
         Problem(runner.problem)
     }
 }
 
-/** At most this many of the other tools' icons; Plugins lists every one. */
-private const val MORE_ICONS = 12
+/** The plugins gate's measures: the GitHub card's, iOS's CloudServerRow, and the tool tiles'. */
+private object ToolsSpec {
+    val rowPicture = 48.dp
+    val rowPictureRadius = 12.dp
+    val tile = 56.dp
+    val tileRadius = 14.dp
+}
 
-/** The other tools, shown and not set up here: their icons, and that they connect later. */
+/**
+ * The other tools by job: a line saying the Chief of Staff is best at
+ * setting them up, then a card a job, its name over up to three tiles,
+ * each a logo over its name that opens the tool, as Set up does.
+ */
 @Composable
-private fun MoreTools(plugins: List<Plugin>) {
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        FlowRow(
-            Modifier.fillMaxWidth().testTag(OnboardingStepTags.MORE),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            for (plugin in plugins) PluginMark(plugin.image, 36.dp)
-        }
+private fun MoreTools(sections: List<ToolSection>, onOpen: (Plugin) -> Unit) {
+    val colors = HappyTheme.colors
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).testTag(OnboardingStepTags.MORE), verticalArrangement = Arrangement.spacedBy(CloudSpec.rowGap)) {
         Text(
-            stringResource(R.string.cloud_onboarding_plugins_more, plugins.take(3).joinToString(", ") { it.name }),
+            stringResource(R.string.cloud_onboarding_plugins_more),
             style = happyTextStyle(fontSize = 15, lineHeight = 21),
-            color = HappyTheme.colors.textSecondary,
+            color = colors.textSecondary,
             textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+        for (section in sections) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(CloudSpec.rowRadius))
+                    .background(colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
+                    .padding(start = CloudSpec.rowPadding, end = CloudSpec.rowPadding, top = 12.dp, bottom = 8.dp),
+            ) {
+                Text(stringResource(section.title), style = happyTextStyle(fontSize = 13, lineHeight = 18, weight = FontWeight.SemiBold), color = colors.textSecondary)
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    for (index in 0 until TOOLS_PER_SECTION) {
+                        val plugin = section.plugins.getOrNull(index)
+                        if (plugin == null) Box(Modifier.weight(1f)) else ToolTile(plugin, Modifier.weight(1f), onOpen = { onOpen(plugin) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolTile(plugin: Plugin, modifier: Modifier, onOpen: () -> Unit) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(ToolsSpec.tileRadius))
+            .clickable(role = Role.Button, onClick = onOpen)
+            .padding(vertical = 8.dp)
+            .testTag(OnboardingStepTags.plugin(plugin.id)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PluginMark(plugin.image, ToolsSpec.tile, ToolsSpec.tileRadius)
+        Text(
+            plugin.name,
+            style = happyTextStyle(fontSize = 13, lineHeight = 18),
+            color = HappyTheme.colors.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
+/** A plugin to set up here, iOS's card: its logo, its name over what it does, then Set up or Connected. */
 @Composable
 private fun PluginGateRow(row: PluginRow, onOpen: () -> Unit) {
     val colors = HappyTheme.colors
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 76.dp)
             .clip(RoundedCornerShape(CloudSpec.rowRadius))
             .background(colors.surface.copy(alpha = CloudSpec.SURFACE_ALPHA))
             .clickable(enabled = !row.active, role = Role.Button, onClick = onOpen)
-            .padding(horizontal = CloudSpec.rowPadding, vertical = 12.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag(OnboardingStepTags.plugin(row.id)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        PluginMark(row.image, ToolsSpec.rowPicture, ToolsSpec.rowPictureRadius)
         Column(Modifier.weight(1f)) {
-            Text(row.name, style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold), color = colors.text)
-            if (row.required && !row.active) {
-                Text(stringResource(R.string.cloud_onboarding_required), style = happyTextStyle(fontSize = 13, lineHeight = 18), color = colors.textSecondary)
+            Text(row.name, style = happyTextStyle(fontSize = 17, lineHeight = 22, weight = FontWeight.SemiBold), color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val subtitle = if (row.required && !row.active) stringResource(R.string.cloud_onboarding_required) else row.description
+            if (subtitle.isNotEmpty()) {
+                Text(subtitle, style = happyTextStyle(fontSize = 15, lineHeight = 20), color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         if (row.active) {
@@ -291,7 +369,12 @@ private fun PluginGateRow(row: PluginRow, onOpen: () -> Unit) {
                 Text(stringResource(R.string.cloud_onboarding_connected), style = happyTextStyle(fontSize = 15, lineHeight = 20), color = colors.textSecondary)
             }
         } else {
-            Text(stringResource(R.string.cloud_onboarding_set_up), style = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.SemiBold), color = colors.textLink)
+            Text(
+                stringResource(R.string.cloud_onboarding_set_up),
+                style = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.SemiBold),
+                color = colors.button.primaryTint,
+                modifier = Modifier.clip(CircleShape).background(colors.button.primaryBackground).padding(horizontal = 16.dp, vertical = 8.dp),
+            )
         }
     }
 }
