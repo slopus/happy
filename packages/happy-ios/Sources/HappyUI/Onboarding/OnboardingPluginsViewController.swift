@@ -1,13 +1,16 @@
 #if canImport(UIKit)
 import HappyCore
 import HappyLayout
+import SafariServices
 import UIKit
 
 /// The plugins gate on a phone: GitHub at the top, then any plugin the
 /// server needs, each a row with Set Up, or Connected with a check once it
-/// has an active installation. Set Up opens the plugin's own page on the
-/// flow (`PluginScreens.open`), where it is installed and signed in as
-/// from Plugins. Every other tool is only shown, as icons under the rows:
+/// has an active installation. Set Up on a plugin that signs in on the
+/// web (GitHub's App) goes straight to that page in the in-app browser:
+/// installed where needed, no plugin page between, and the page goes once
+/// the installation is active, back on this step. Any other opens the
+/// plugin's own page on the flow (`PluginScreens.open`). Every other tool is only shown, as icons under the rows:
 /// setting them up is for a computer, or Plugins later. A change to what
 /// is connected reads onboarding again. Continue, once nothing needed is
 /// left, moves on: skipping the gate while it is optional and still open.
@@ -32,6 +35,10 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
     private var connectedHere = false
     /// Lets the flow go on to the next step (Continue).
     var released: (() -> Void)?
+    /// The sign-in page open for an installation, until it is active.
+    private var browser: (page: SFSafariViewController, installationId: String)?
+    /// A plugin whose sign-in is being started.
+    private var starting: String?
 
     init(context: AppContext, session: Session, plugins: OnboardingGate.Plugins, optional: Bool) {
         self.session = session
@@ -89,6 +96,10 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         let state = session.plugins.state
         if state == .loading, rows.isEmpty { spinner.startAnimating() } else { spinner.stopAnimating() }
         rebuild(state.catalog)
+        if let browser, state.catalog?.installations?.first(where: { $0.id == browser.installationId })?.status == .active {
+            self.browser = nil
+            browser.page.dismiss(animated: true)
+        }
         // Connected here or anywhere (or before the gate was read): the
         // server says what the gate makes of it.
         if let catalog = state.catalog {
@@ -170,8 +181,43 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         relayout()
     }
 
+    /// Straight to the web sign-in where the plugin has one (GitHub's
+    /// App), reusing an installation still waiting for it; else its page.
     private func open(_ pluginId: String) {
-        PluginScreens.open(pluginId: pluginId, session: session, from: self)
+        let catalog = session.plugins.state.catalog
+        guard let plugin = catalog?.plugin(pluginId), catalog?.canManage == true,
+              let method = plugin.authMethods.first(where: { if case .oauth = $0 { true } else { false } }) else {
+            PluginScreens.open(pluginId: pluginId, session: session, from: self)
+            return
+        }
+        guard starting == nil, browser == nil else { return }
+        starting = pluginId
+        rows[pluginId]?.join.isEnabled = false
+        let waiting = catalog?.installations(of: pluginId).first { $0.status != .active }?.id
+        let methodId = method.id
+        Task { @MainActor [weak self, session] in
+            do {
+                let (id, url) = try await session.plugins.write { client in
+                    var id = waiting
+                    if id == nil { id = try await client.installPlugin(pluginId).id }
+                    guard let id else { throw CancellationError() }
+                    return (id, try await client.connectPluginInstallation(id, method: methodId))
+                }
+                guard let self else { return }
+                starting = nil
+                rows[pluginId]?.join.isEnabled = true
+                let page = SFSafariViewController(url: url)
+                page.dismissButtonStyle = .close
+                page.delegate = self
+                browser = (page, id)
+                present(page, animated: true)
+            } catch {
+                guard let self else { return }
+                starting = nil
+                rows[pluginId]?.join.isEnabled = true
+                say(Strings.Plugins.words(error))
+            }
+        }
     }
 
     /// Its picture once read, its ThumbHash until then, else the plugin glyph.
@@ -229,6 +275,13 @@ final class OnboardingPluginsViewController: CloudStageViewController, Onboardin
         for (icon, frame) in zip(icons, strip) { icon.setLayoutFrame(frame) }
         caption.setLayoutFrame(frames[order.count + 1])
         spinner.setLayoutFrame(frames[frames.count - 1])
+    }
+}
+extension OnboardingPluginsViewController: @MainActor SFSafariViewControllerDelegate {
+    /// Closed by hand: the list is read again, and says what came of it.
+    func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
+        browser = nil
+        session.plugins.load()
     }
 }
 #endif

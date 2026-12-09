@@ -82,6 +82,9 @@ import com.slopus.happy.ui.connection.rememberProfilePhotoPicker
 import com.slopus.happy.agent.CloudDestination
 import com.slopus.happy.agent.CloudProviders
 import com.slopus.happy.plugins.ClusterPlugins
+import com.slopus.happy.plugins.InstallationStatus
+import com.slopus.happy.plugins.PluginAuthMethod
+import com.slopus.happy.plugins.PluginsState
 import com.slopus.happy.plugins.PluginsSource
 import com.slopus.happy.ui.connection.destinations
 import com.slopus.happy.agent.CloudProvidersSource
@@ -91,6 +94,7 @@ import com.slopus.happy.ui.page
 import com.slopus.happy.ui.NavMotion
 import com.slopus.happy.ui.start.GrainGradient
 import com.slopus.happy.ui.start.StartSpec
+import com.slopus.happy.ui.browser.openCustomTab
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.onboarding.TeamInvites
 import com.slopus.happy.push.PushServices
@@ -477,7 +481,29 @@ private fun CloudOnboardingPage(graph: AppGraph, nav: NavHostController, route: 
                 val plugins = remember(session) {
                     PluginsSource(ClusterPlugins(client) { session.permissions.value.allows(Permission.MCP_MANAGE) }, session.events, scope)
                 }
-                PluginsHost(plugins.state, open = { key -> nav.navigate(PluginRoute(connectionId, key)) }, refresh = plugins::refresh)
+                val dark = HappyTheme.colors.dark
+                PluginsHost(
+                    plugins.state,
+                    open = { key ->
+                        // A plugin that signs in on the web (GitHub's App) goes straight to that page; any other to its own.
+                        val snapshot = (plugins.state.value as? PluginsState.Loaded)?.snapshot
+                        val plugin = snapshot?.plugin(key)
+                        val method = plugin?.authMethods?.firstOrNull { it is PluginAuthMethod.OAuth }
+                        if (snapshot == null || plugin == null || method == null || !snapshot.mayInstall(plugin)) {
+                            nav.navigate(PluginRoute(connectionId, key))
+                        } else {
+                            scope.launch {
+                                runCatching {
+                                    plugins.write {
+                                        val id = snapshot.installationsOf(key).firstOrNull { it.status != InstallationStatus.Active }?.id ?: install(plugin)
+                                        connect(id, method.id)
+                                    }
+                                }.onSuccess { openCustomTab(context, it, dark) }.onFailure { nav.navigate(PluginRoute(connectionId, key)) }
+                            }
+                        }
+                    },
+                    refresh = plugins::refresh,
+                )
             },
             teammates = current.takeIf { it.kind is OnboardingGate.Kind.Teammates }?.let {
                 TeammatesHost(
