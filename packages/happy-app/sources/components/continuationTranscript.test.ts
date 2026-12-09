@@ -65,3 +65,21 @@ it('projects browser runs per source and hides linked frames without losing thei
     expect(items[0].source?.sessionId).toBe('old');
     expect(items[0].source?.browserRuns?.[0].steps[0].id).toBe('frame');
 });
+
+it.each([false, true])('preserves attachment-only frozen identities and chronology without inventing text (grouping=%s)', groupTools => {
+    const blank = { kind: 'agent-text' as const, id: 'blank', localId: null, createdAt: 2, text: '' };
+    const newest = { ...blank, id: 'newest', createdAt: 3, text: 'Final response' };
+    const oldest = { ...msg('Question'), id: 'oldest', createdAt: 1 };
+    const unrelatedBlank = { ...blank, id: 'unrelated-blank' };
+    const attachments = { list: (id: string) => id === 'blank' ? [{ id: 'image', name: 'reference.png', size: 3, kind: 'image' as const }] : [],
+        resolve: vi.fn(), isCurrent: () => true };
+    const items = composeContinuationItems([{ id: 'frozen:target:snapshot', metadata: null,
+        messages: [newest, blank, unrelatedBlank, oldest], attachments }], 'target', groupTools, false);
+    const projected = items.flatMap(item => item.type === 'message' ? [item.message] : item.messages);
+    expect(projected.filter(message => message.id === 'blank')).toEqual([blank]);
+    expect(projected.findIndex(message => message.id === 'newest')).toBeLessThan(projected.findIndex(message => message.id === 'blank'));
+    expect(projected.findIndex(message => message.id === 'blank')).toBeLessThan(projected.findIndex(message => message.id === 'oldest'));
+    expect(projected.find(message => message.id === 'blank')).toMatchObject({ kind: 'agent-text', text: '' });
+    if (groupTools) expect(projected.some(message => message.id === 'unrelated-blank')).toBe(false);
+    expect(attachments.resolve).not.toHaveBeenCalled();
+});

@@ -3153,7 +3153,7 @@ class Sync {
         const { readSessionDeletionCatalog } = await import('./sessionDeletionCatalog');
         assertCurrent();
         return readSessionDeletionCatalog(
-            cursor => fetchSessionSnapshotPage(credentials, { ...(cursor ? { cursor } : {}), limit: 200 }),
+            options => fetchSessionSnapshotPage(credentials, options),
             rows => this.writeSessionSnapshots(async () => rows),
             assertCurrent,
         );

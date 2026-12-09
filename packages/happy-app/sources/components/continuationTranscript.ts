@@ -20,10 +20,24 @@ export function composeContinuationItems(sections: ContinuationSection[], curren
     return sections.flatMap(section => {
         const browserRuns = getBrowserStepRuns(section.messages);
         const source = { sessionId: section.id, metadata: section.metadata, readOnly: section.id !== currentId, reading: section.reading, attachments: section.attachments, browserRuns };
-        const items: ScopedTranscriptItem[] = groupMessagesForDisplay(hideLinkedBrowserSteps(section.messages, browserRuns), groupTools,
-            { currentTurnActive: !source.readOnly && currentTurnActive }).map(item => ({
-                ...item, id: JSON.stringify([section.id, item.id]), source,
-            }));
+        const messages = hideLinkedBrowserSteps(section.messages, browserRuns);
+        let displayed = groupMessagesForDisplay(messages, groupTools, { currentTurnActive: !source.readOnly && currentTurnActive });
+        if (section.attachments) {
+            const members = (item: DisplayItem) => item.type === 'message' ? [item.message] : item.messages;
+            const represented = new Set(displayed.flatMap(members).map(message => message.id));
+            // Empty historical text is normally invisible. Its manifest-owned
+            // attachments still need a row, with the original identity/order.
+            const missing = messages.filter(message => !represented.has(message.id) && section.attachments!.list(message.id).length > 0);
+            if (missing.length) {
+                const positions = new Map(messages.map((message, index) => [message.id, index]));
+                const position = (item: DisplayItem) => Math.max(...members(item).map(message => positions.get(message.id) ?? -1));
+                displayed = [...displayed, ...missing.map(message => ({ type: 'message' as const, id: message.id, message }))]
+                    .sort((left, right) => position(left) - position(right));
+            }
+        }
+        const items: ScopedTranscriptItem[] = displayed.map(item => ({
+            ...item, id: JSON.stringify([section.id, item.id]), source,
+        }));
         if (section.metadata?.continuationOfSessionId) {
             const id = JSON.stringify([section.id, 'continuation-boundary']);
             const previous = sections.find(previous => previous.id === section.metadata?.continuationOfSessionId);

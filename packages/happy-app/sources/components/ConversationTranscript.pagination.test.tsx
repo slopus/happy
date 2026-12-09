@@ -2072,7 +2072,7 @@ it('keeps saved attachment access on read-only frozen rows without adding live m
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     Platform.OS = 'web'; grouped.renderRows = true; grouped.items = null;
     const old = userMessage('frozen:snapshot:old-message');
-    const attachments = { list: vi.fn(), resolve: vi.fn(), isCurrent: () => true };
+    const attachments = { list: vi.fn(() => [{ id: 'saved-image', name: 'image.png', kind: 'image' as const, size: 3 }]), resolve: vi.fn(), isCurrent: () => true };
     let renderer: any;
     await act(async () => { renderer = TestRenderer.create(<ConversationTranscript sessionId="new" metadata={null} messages={[]}
         showMessageActions scopedItems={[{ type: 'message', id: 'frozen-row', message: old,

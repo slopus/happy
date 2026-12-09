@@ -627,9 +627,6 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
                     )}
                     onEditUserMessage={readOnly ? undefined : props.onEditUserMessage}
                 />
-                {item.source?.attachments && <React.Suspense fallback={null}>
-                    <FrozenAttachmentList reader={item.source.attachments} messageId={item.message.id} />
-                </React.Suspense>}
             </>
         );
     }, [
@@ -655,8 +652,16 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
         const tasks = delegatedTasks.get(item.id);
         const sourceId = item.source?.sessionId ?? props.sessionId;
         const row = item.source ? <TranscriptReadOnlyContext.Provider value={item.source.readOnly}><BrowserProgressContext.Provider value={{ sessionId: item.source.sessionId, runs: item.source.browserRuns ?? [] }}>{renderItemContent({ item })}</BrowserProgressContext.Provider></TranscriptReadOnlyContext.Provider> : renderItemContent({ item });
+        const attachmentReader = item.source?.attachments;
+        const attachmentMessages = attachmentReader ? itemMessages(item).filter(message => attachmentReader.list(message.id).length > 0) : [];
+        const rowWithAttachments = attachmentReader && attachmentMessages.length > 0 ? <>
+            {row}
+            <React.Suspense fallback={null}>
+                {attachmentMessages.map(message => <FrozenAttachmentList key={message.id} reader={attachmentReader} messageId={message.id} />)}
+            </React.Suspense>
+        </> : row;
         const content = <TranscriptReadingMarker messageId={itemMessages(item)[0]?.id ?? item.id}>
-            {tasks?.length && sourceId ? <>{row}<DelegatedTaskGroup sessionId={sourceId} tasks={tasks} /></> : row}
+            {tasks?.length && sourceId ? <>{rowWithAttachments}<DelegatedTaskGroup sessionId={sourceId} tasks={tasks} /></> : rowWithAttachments}
         </TranscriptReadingMarker>;
         if (Platform.OS !== 'web') {
             return props.itemContainerStyle ? <View style={props.itemContainerStyle}>{content}</View> : content;
