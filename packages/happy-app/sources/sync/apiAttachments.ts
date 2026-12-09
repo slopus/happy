@@ -16,6 +16,7 @@ import { appendFormFile } from './uploadFormFile';
 import type { AttachmentKind } from './attachmentTypes';
 import { captureAttachmentContext, subscribeAttachmentCache, type AttachmentContext } from './attachmentCacheContext';
 import { waitForAttachmentTransfer, withAttachmentDeadline } from './attachmentTransfer';
+import { fetchAttachmentBlob } from './fetchAttachmentBlob';
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB — encrypted image lane
 export const MAX_MEDIA_FILE_SIZE = 500 * 1024 * 1024; // 500MB — plaintext audio/video lane
@@ -251,16 +252,36 @@ export async function downloadEncryptedAttachment(
         const transfer = async (signal?: AbortSignal) => {
             let blobRes: Response;
             try {
-                blobRes = await fetch(source.uri, { headers: source.headers, ...(signal ? { signal } : {}) });
+                const request = { headers: source.headers, ...(signal ? { signal } : {}) };
+                blobRes = options.maxBytes === undefined ? await fetch(source.uri, request) : await fetchAttachmentBlob(source.uri, request);
             } catch {
                 throw new Error('Attachment download network error');
             }
             if (!blobRes.ok) throw new Error(`Attachment download failed: ${blobRes.status}`);
             const declared = blobRes.headers.get('content-length');
-            if (declared) checkSize(Number(declared));
-            const bytes = new Uint8Array(await blobRes.arrayBuffer());
-            checkSize(bytes.byteLength);
-            return bytes;
+            if (declared) {
+                try { checkSize(Number(declared)); }
+                catch (error) { await blobRes.body?.cancel().catch(() => {}); throw error; }
+            }
+            if (options.maxBytes === undefined) return new Uint8Array(await blobRes.arrayBuffer());
+            if (!blobRes.body) throw new Error('Attachment streaming response is unavailable');
+            const reader = blobRes.body.getReader();
+            const chunks: Uint8Array[] = [];
+            let received = 0;
+            try {
+                for (;;) {
+                    const chunk = await reader.read();
+                    if (chunk.done) break;
+                    await context.assertCurrent();
+                    received += chunk.value.byteLength;
+                    checkSize(received); // never retain or allocate the oversized body
+                    chunks.push(chunk.value);
+                }
+                const bytes = new Uint8Array(received);
+                let offset = 0;
+                for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+                return bytes;
+            } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
         };
         // Only explicitly bounded consumers opt in. This single deadline covers
         // both headers and body and releases the shared waiter on failure.

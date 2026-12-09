@@ -10,6 +10,7 @@ import type { Metadata } from './storageTypes';
 import { hasConversationClaim, resolveConversationRootSessionId } from './conversationSession';
 import { uploadPortableContextChunks } from './uploadPortableContextChunks';
 import { encodePortableContextUpload } from './portableContextEncoding';
+import { retainPortableContextAttachments } from './retainPortableContextAttachments';
 
 export { assertPortableContextSourceScope, buildPortableContextPreview } from './portableContext';
 export type PreparedSessionContinuationContext = {
@@ -169,7 +170,13 @@ export async function prepareSessionContinuationContext(id: string): Promise<Pre
         assertCurrent();
     };
     assertCurrent();
-    const prefix = inheritedFrom ? await readFrozenPrefix(machineId!, rootSessionId, inheritedFrom, assertCurrent) : undefined;
+    const inherited = inheritedFrom ? await readFrozenPrefix(machineId!, rootSessionId, inheritedFrom, assertCurrent) : undefined;
+    // Legacy archives retain original provenance only. Their owner can already
+    // hold deterministic protected copies after the original session is gone.
+    // Bind those locators before exporting to another independent destination,
+    // without rewriting the owner's immutable archive or its bound hash.
+    const prefix = inherited ? await retainPortableContextAttachments(rootSessionId, inherited, assertCurrent) : undefined;
+    assertCurrent();
     const ordered = [...segments].reverse();
     const heads = [...(prefix?.snapshot.heads ?? []), ...ordered.map(segment => segment.head)];
     if (new Set(heads.map(head => head.sessionId)).size !== heads.length) throw new Error('portable-context-invalid-lineage');
@@ -217,7 +224,15 @@ export async function attachSessionContinuationContext(targetId: string, sourceI
     };
     await prepared.verifyCurrent();
     await awaitPortableContextCapability(targetId, assertCurrent);
-    const text = JSON.stringify(prepared.archive);
+    const hasAttachments = prepared.archive.snapshot.items.some(item => item.attachments?.length);
+    const receiver = storage.getState().sessions[targetId]?.metadata;
+    if (hasAttachments && (receiver?.portableContextAttachmentStorage?.version !== 1
+        || receiver.portableContextAttachmentStorage.hostPid !== receiver.hostPid)) {
+        throw new Error('portable-context-worker-upgrade-required');
+    }
+    const archive = await retainPortableContextAttachments(targetId, prepared.archive, assertCurrent);
+    const text = JSON.stringify(archive);
+    const sha256 = archive === prepared.archive ? prepared.sha256 : await digestStringAsync(CryptoDigestAlgorithm.SHA256, text);
     const targetMetadata = storage.getState().sessions[targetId]?.metadata;
     const transport = await encodePortableContextUpload(text, targetMetadata?.portableContextCompression?.gzip === true
         && targetMetadata.portableContextCompression.hostPid === targetMetadata.hostPid);
@@ -230,12 +245,12 @@ export async function attachSessionContinuationContext(targetId: string, sourceI
         if (!result?.success) throw new Error('portable-context-upload-failed');
     }, assertCurrent);
     const result = await apiSocket.sessionRPC<{ success: boolean; descriptor?: PortableContextDescriptor }, object>(targetId, 'portable-context-upload', {
-        action: 'commit', snapshotId, chunks, sha256: prepared.sha256,
+        action: 'commit', snapshotId, chunks, sha256,
         ...(transport.encoding ? { encoding: transport.encoding } : {}),
     });
     assertCurrent();
     const descriptor = PortableContextDescriptorSchema.parse(result?.descriptor);
-    if (!result.success || descriptor.id !== snapshotId || descriptor.sha256 !== prepared.sha256
+    if (!result.success || descriptor.id !== snapshotId || descriptor.sha256 !== sha256
         || descriptor.rootSessionId !== prepared.archive.snapshot.rootSessionId || descriptor.sourceSessionId !== sourceId
         || !sameHistoryHeads(descriptor.heads, prepared.archive.snapshot.heads)) throw new Error('portable-context-commit-unconfirmed');
     await prepared.verifyCurrent();

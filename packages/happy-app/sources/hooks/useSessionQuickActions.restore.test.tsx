@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
     archive: vi.fn(),
     kill: vi.fn(),
     delete: vi.fn(),
+    retainHistory: vi.fn(),
     removeLocal: vi.fn(),
     hydrate: vi.fn(),
     refreshConversation: vi.fn(),
@@ -78,6 +79,7 @@ vi.mock('@/hooks/useWorktreeCleanup', () => ({ maybeCleanupWorktree: vi.fn() }))
 vi.mock('@/hooks/useSessionManagementPreferences', () => ({
     useSessionManagementPreferences: () => ({ isPinned: () => false, togglePinned: mocks.togglePinned }),
 }));
+vi.mock('@/sync/retainDependentHistory', () => ({ retainDependentHistory: mocks.retainHistory }));
 vi.mock('@/sync/crossAgentContinuation', () => ({ createCrossAgentContinuation: vi.fn() }));
 vi.mock('@/sync/sessionContinuation', () => ({ createSessionContinuation: vi.fn() }));
 vi.mock('@/utils/copySessionMetadataToClipboard', () => ({}));
@@ -125,6 +127,7 @@ async function restore() {
 describe('restoring archived sessions', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        mocks.retainHistory.mockResolvedValue(undefined);
         mocks.connected = false;
         mocks.online = true;
         mocks.latestSession = session;
@@ -329,6 +332,19 @@ describe('restoring archived sessions', () => {
         expect(mocks.removeLocal.mock.calls.map(([id]) => id)).toEqual([history.id, active.id, root.id]);
         expect(mocks.extraSessions[separate.id]).toBe(separate);
         expect(mocks.afterDelete).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the whole conversation usable when inherited-history preservation fails', async () => {
+        const { root } = conversation();
+        mocks.retainHistory.mockRejectedValueOnce(new Error('machine-offline'));
+        mount(root, { onAfterDelete: mocks.afterDelete });
+        await act(async () => actions.confirmDeleteSession());
+        expect(mocks.delete).not.toHaveBeenCalled();
+        expect(mocks.kill).not.toHaveBeenCalled();
+        expect(mocks.updateMetadata).not.toHaveBeenCalled();
+        expect(mocks.latestSession?.metadata?.conversationDeletePlan).toBeUndefined();
+        expect(mocks.afterDelete).not.toHaveBeenCalled();
+        expect(mocks.alert).toHaveBeenCalledWith('common.error', 'session.continueDeleteProtectionFailed', expect.any(Array));
     });
 
     it('reports a partial deletion and retains the root when a later segment fails', async () => {

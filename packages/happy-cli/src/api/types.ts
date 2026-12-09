@@ -387,6 +387,7 @@ export type MessageContent = z.infer<typeof MessageContentSchema>
 export type Metadata = {
   portableContextProtocol?: 1;
   portableContextCompression?: { gzip: true; hostPid: number };
+  portableContextAttachmentStorage?: { version: 1; hostPid: number };
   portableContext?: PortableContextDescriptor;
   portableContextBoundary?: PortableContextBoundary;
   continuationContext?: string;

@@ -284,6 +284,7 @@ describe('PortableContextStore', () => {
             if (req.method === 'POST') {
                 let body = ''; for await (const chunk of req) body += chunk;
                 const ref = JSON.parse(body).ref;
+                if (ref.includes('/retained-')) { res.statusCode = 404; res.end(); return; }
                 requested.push({ path: req.url!, ref, auth: req.headers.authorization });
                 res.setHeader('content-type', 'application/json');
                 res.end(JSON.stringify({ downloadUrl: `${serverUrl}/blob/${ref.split('/').at(-1).split('.')[0]}` }));
@@ -312,6 +313,49 @@ describe('PortableContextStore', () => {
         await expect(f.store.attachment({ attachmentId: 'https://evil' })).rejects.toThrow('manifest');
         await f.store.dispose();
         for (const path of paths) await expect(fs.stat(path)).rejects.toThrow();
+    });
+
+    it.each(['explicit', 'legacy'] as const)('reads %s retained ciphertext after the original session is deleted, including after restart', async mode => {
+        const original = Buffer.from('retained private PDF');
+        const encrypted = encryptBlob(original, new Uint8Array(32).fill(7));
+        const originalRef = 'sessions/source/attachments/document.enc';
+        const retainedRef = `sessions/target/attachments/retained-${digest(`source\0${originalRef}`)}`;
+        const requests: string[] = [];
+        let serverUrl = '';
+        const server = createServer(async (req, res) => {
+            requests.push(req.url!);
+            if (req.method === 'POST') {
+                let body = ''; for await (const chunk of req) body += chunk;
+                if (req.url !== '/v1/sessions/target/attachments/request-download' || JSON.parse(body).ref !== retainedRef) {
+                    res.statusCode = 404; res.end(); return;
+                }
+                res.setHeader('content-type', 'application/json');
+                res.end(JSON.stringify({ downloadUrl: `${serverUrl}/retained` }));
+            } else res.end(encrypted);
+        });
+        serverUrl = await listen(server);
+        const f = await fixture(serverUrl), value = archive();
+        value.snapshot.items[0].attachments = [{ id: 'pdf', sourceSessionId: 'source', ref: originalRef,
+            name: 'document.pdf', kind: 'file', size: original.length, encrypted: true,
+            ...(mode === 'explicit' ? { storage: { sessionId: 'target', ref: retainedRef } } : {}) }];
+        f.activate(await upload(f.store, value));
+        await f.store.dispose();
+        const restarted = new PortableContextStore(f.options); cleanups.push(() => restarted.dispose());
+        const result = decode(await restarted.attachment({ attachmentId: 'pdf' }));
+        expect(await fs.readFile(result.path)).toEqual(original);
+        expect(result.sourceSessionId).toBe('source');
+        expect(requests.some(path => path.includes('/sessions/source/'))).toBe(false);
+    });
+
+    it.each([403, 500])('does not fall back on HTTP %s even when its body mentions 404', async status => {
+        const paths: string[] = [];
+        const server = createServer((req, res) => { paths.push(req.url!); res.statusCode = status; res.end('status=404'); });
+        const f = await fixture(await listen(server)), value = archive();
+        value.snapshot.items[0].attachments = [{ id: 'pdf', sourceSessionId: 'source', ref: 'sessions/source/attachments/a.enc',
+            name: 'a.pdf', kind: 'file', size: 2, encrypted: true }];
+        f.activate(await upload(f.store, value));
+        await expect(f.store.attachment({ attachmentId: 'pdf' })).rejects.toThrow('could not be materialized');
+        expect(paths).toEqual(['/v1/sessions/target/attachments/request-download']);
     });
 
     it('does not expose a file after the active descriptor is revoked during download', async () => {

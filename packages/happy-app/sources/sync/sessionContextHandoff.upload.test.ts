@@ -1,16 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
+import { digestStringAsync } from 'expo-crypto';
 import { gunzipSync } from 'node:zlib';
 import type { PreparedSessionContinuationContext } from './sessionContextHandoff';
 
-const mock = vi.hoisted(() => ({ sessions: {} as Record<string, any>, rpc: vi.fn(), update: vi.fn() }));
+const mock = vi.hoisted(() => ({ sessions: {} as Record<string, any>, rpc: vi.fn(), update: vi.fn(), request: vi.fn() }));
 vi.mock('expo-crypto', () => ({ randomUUID: vi.fn(), CryptoDigestAlgorithm: { SHA256: 'SHA256' }, digestStringAsync: vi.fn() }));
 vi.mock('@/auth/accountRuntime', () => ({ assertAccountRuntime: () => {} }));
 vi.mock('./storage', () => ({ storage: { getState: () => ({ sessions: mock.sessions,
     applySessions: (sessions: any[]) => sessions.forEach(session => { mock.sessions[session.id] = session; }),
 }), subscribe: vi.fn() } }));
 vi.mock('./sync', () => ({ sync: {} }));
-vi.mock('./apiSocket', () => ({ apiSocket: { sessionRPC: mock.rpc } }));
+vi.mock('./apiSocket', () => ({ apiSocket: { sessionRPC: mock.rpc, request: mock.request } }));
 vi.mock('./ops', () => ({ sessionUpdateMetadata: mock.update }));
 vi.mock('./portableContextEncoding', async () => import('./portableContextEncoding.web'));
 import { attachSessionContinuationContext } from './sessionContextHandoff';
@@ -21,6 +22,7 @@ let prepared: PreparedSessionContinuationContext;
 let raw: string;
 beforeEach(() => {
     vi.resetAllMocks(); chunks.clear();
+    vi.mocked(digestStringAsync).mockImplementation(async (_algorithm, text) => createHash('sha256').update(text).digest('hex'));
     mock.sessions = { target: { id: 'target', metadataVersion: 2, metadata: {
         machineId: 'machine', path: '/project', hostPid: 123, portableContextProtocol: 1,
         portableContextCompression: { gzip: true, hostPid: 123 },
@@ -66,4 +68,26 @@ describe('worker-bound portable history upload', () => {
         expect(mock.rpc).toHaveBeenCalledTimes(1);
         expect(mock.update).not.toHaveBeenCalled();
     });
+});
+
+it('requires the receiving worker to understand retained attachment locators before copying', async () => {
+    prepared.archive.snapshot.items[0].attachments = [{ id: 'pdf', sourceSessionId: 'source', ref: 'sessions/source/attachments/a.enc', name: 'a.pdf', kind: 'file', size: 1, encrypted: false }];
+    await expect(attachSessionContinuationContext('target', 'source', prepared)).rejects.toThrow('worker-upgrade-required');
+    expect(mock.request).not.toHaveBeenCalled(); expect(mock.rpc).not.toHaveBeenCalled(); expect(mock.update).not.toHaveBeenCalled();
+});
+it('binds the digest of the copied attachment archive only after retention succeeds', async () => {
+    mock.sessions.target.metadata.portableContextAttachmentStorage = { version: 1, hostPid: 123 };
+    const ref = 'sessions/source/attachments/a.enc';
+    prepared.archive.snapshot.items[0].attachments = [{ id: 'pdf', sourceSessionId: 'source', ref, name: 'a.pdf', kind: 'file', size: 1, encrypted: false }];
+    mock.request.mockResolvedValue(new Response(JSON.stringify({ attachments: [{ sourceSessionId: 'source', ref,
+        retainedRef: `sessions/target/attachments/retained-${createHash('sha256').update('source' + String.fromCharCode(0) + ref).digest('hex')}` }] })));
+    mock.rpc.mockImplementation(async (_target, _method, request) => {
+        if (request.action === 'append') { chunks.set(request.index, request.chunk); return { success: true }; }
+        return { success: true, descriptor: { version: 1, id, sha256: request.sha256, rootSessionId: 'source', sourceSessionId: 'source', heads: prepared.archive.snapshot.heads } };
+    });
+    await attachSessionContinuationContext('target', 'source', prepared);
+    const decoded = gunzipSync(Buffer.from(chunks.get(0)!, 'base64')).toString('utf8');
+    expect(JSON.parse(decoded).snapshot.items[0].attachments[0].storage.sessionId).toBe('target');
+    expect(mock.sessions.target.metadata.portableContext.sha256).toBe(createHash('sha256').update(decoded).digest('hex'));
+    expect(prepared.archive.snapshot.items[0].attachments![0]).not.toHaveProperty('storage');
 });

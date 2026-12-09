@@ -25,7 +25,7 @@ it('allows only one of two actual processes to save the same expected revision',
   const t = await setup(), expectedRevision = (await t.store.read(t.ref)).workingRevision;
   const results = await Promise.all(['one', 'two'].map(text => output(child({ storage: t.storage, root: t.root, action: 'save', request: { ...t.ref, operationId: text, expectedRevision, entryContent: text } }))));
   expect(results.filter(r => r.ok)).toHaveLength(1);
-  expect(['CONFLICT', 'WRITER_ACTIVE']).toContain(results.find(r => !r.ok).code);
+  expect(['CONFLICT', 'WRITER_ACTIVE'], JSON.stringify(results)).toContain(results.find(r => !r.ok).code);
   expect((await t.store.versions(t.ref)).versions).toHaveLength(2);
   expect(['one', 'two']).toContain(await readFile(join(t.root, 'a.md'), 'utf8'));
 });
@@ -38,7 +38,7 @@ it('serializes a restore against a competing process save using the actual curre
     output(child({ storage: t.storage, action: 'save', request: { ...t.ref, operationId: 'save-race', expectedRevision: second.workingRevision, entryContent: 'third' } })),
   ]);
   expect(results.filter(r => r.ok)).toHaveLength(1);
-  expect(['CONFLICT', 'WRITER_ACTIVE']).toContain(results.find(r => !r.ok).code);
+  expect(['CONFLICT', 'WRITER_ACTIVE'], JSON.stringify(results)).toContain(results.find(r => !r.ok).code);
   expect((await t.store.versions(t.ref)).versions).toHaveLength(3);
 });
 

@@ -118,7 +118,7 @@ export async function resolveSessionsForBulkAction(selected: Session[]): Promise
 }
 
 type DeletePlan = NonNullable<Metadata['conversationDeletePlan']>;
-type DeleteBatch = { sessionIds: string[]; rootId?: string; plan?: DeletePlan };
+type DeleteBatch = { sessionIds: string[]; rootId?: string; plan?: DeletePlan; needsPlanWrite?: boolean };
 
 function sameDeletePlan(a: DeletePlan, b: DeletePlan): boolean {
     return a.activeSessionId === b.activeSessionId && JSON.stringify(a.sessionIds) === JSON.stringify(b.sessionIds);
@@ -193,14 +193,14 @@ async function prepareDeleteBatches(selected: Session[]): Promise<DeleteBatch[]>
         let root = authority.root;
         if (!root?.metadata) throw new Error(t('session.conversationDeleteStateUnavailable'));
         let plan = root.metadata.conversationDeletePlan;
+        const needsPlanWrite = !plan;
         if (!plan) {
             const chain = await resolveSessionsForBulkAction([root]);
             root = storage.getState().sessions[rootId];
             plan = { sessionIds: chain.map(segment => segment.id), completedSessionIds: [], activeSessionId: root.metadata?.conversationActiveSessionId ?? root.id };
-            plan = await writeDeletePlan(rootId, plan);
         }
         validateDeletePlan(storage.getState().sessions[rootId], plan);
-        batches.push({ rootId, plan, sessionIds: plan.sessionIds.filter(id => !plan!.completedSessionIds.includes(id)) });
+        batches.push({ rootId, plan, needsPlanWrite, sessionIds: plan.sessionIds.filter(id => !plan!.completedSessionIds.includes(id)) });
     }
     return batches;
 }
@@ -244,6 +244,16 @@ export async function bulkArchiveSessions(sessions: Session[]): Promise<void> {
 
 export async function bulkDeleteSessions(sessions: Session[]): Promise<void> {
     const batches = await prepareDeleteBatches(sessions);
+    try {
+        const { retainDependentHistory } = await import('@/sync/retainDependentHistory');
+        await retainDependentHistory(batches.flatMap(batch => batch.sessionIds));
+    }
+    catch { throw new Error(t('session.continueDeleteProtectionFailed')); }
+    // Do not mark a chat as deleting until all surviving dependencies are safe.
+    // Saved partial plans retain their existing durable recovery state.
+    for (const batch of batches) if (batch.needsPlanWrite && batch.rootId && batch.plan) {
+        batch.plan = await writeDeletePlan(batch.rootId, batch.plan);
+    }
     const completedIds: string[] = [];
     const pendingIds = batches.flatMap(batch => batch.sessionIds);
     for (const batch of batches) {

@@ -39,6 +39,7 @@ function enrichAttachmentDownloadError(error: unknown, phase: string, url: strin
         ].filter(Boolean).join(' ');
         const enriched = new Error(details);
         enriched.cause = error;
+        if (typeof status === 'number') Object.assign(enriched, { attachmentHttpStatus: status });
         return enriched;
     }
     return error instanceof Error ? error : new Error(String(error));
@@ -92,7 +93,7 @@ export async function openAttachmentDownload(input: AttachmentDownloadInput): Pr
     if (!response.ok) {
         if (input.restrictOrigin) {
             await response.body?.cancel();
-            throw new Error(`attachment download failed: ${response.status}`);
+            throw Object.assign(new Error(`attachment download failed: ${response.status}`), { attachmentHttpStatus: response.status });
         }
         const body = await response.text().catch(() => '');
         throw new Error(`attachment download failed: ${response.status}${body ? ` ${body}` : ''}`);

@@ -4,18 +4,20 @@ import { useShallow } from 'zustand/react/shallow';
 import { storage } from '@/sync/storage';
 import { sync } from '@/sync/sync';
 import { ensureSessionHydratedWithRetry } from '@/sync/ensureSessionHydratedWithRetry';
+import { resolveConversationRootSessionId } from '@/sync/conversationSession';
 import { accountRuntimeCurrent } from '@/auth/accountRuntime';
 import { visibleContinuationIds, type ContinuationSection } from '@/components/continuationTranscript';
 import { t } from '@/text';
 import type { PortableContextItem } from '@slopus/happy-wire';
+import type { FrozenAttachmentReader } from '@/sync/frozenContextAttachments';
 import type { Message } from '@/sync/typesMessage';
 import type { Metadata } from '@/sync/storageTypes';
 
 const FROZEN_PAGE_SIZE = 200;
-type FrozenPrefix = { ownerId: string; snapshotId: string; sha256: string; identity: string; encryption: unknown; items: PortableContextItem[]; count: number };
+type FrozenPrefix = { ownerId: string; snapshotId: string; sha256: string; identity: string; encryption: unknown; items: PortableContextItem[]; count: number; attachments?: FrozenAttachmentReader };
 const frozenIdentity = (metadata: Metadata | null | undefined): string => JSON.stringify([
     metadata?.machineId, metadata?.path, metadata?.portableFork, metadata?.parentSessionId,
-    metadata?.continuationOfSessionId, metadata?.portableContext,
+    metadata?.continuationOfSessionId, metadata?.conversationRootSessionId, metadata?.portableContext,
 ]);
 
 /** Historical tools are shown as evidence text, never restored as live approvals or calls. */
@@ -26,7 +28,7 @@ function frozenMessages(prefix: FrozenPrefix, createdAt: number): Message[] {
     }));
 }
 
-/** Live segments retain their own stores; portable forks read only their frozen prefix. */
+/** Live segments retain their stores; independent conversations read their saved inherited prefix. */
 export function useContinuationHistory(currentId: string) {
     const [ids, setIds] = React.useState([currentId]);
     const [frozen, setFrozen] = React.useState<FrozenPrefix | null>(null);
@@ -53,10 +55,14 @@ export function useContinuationHistory(currentId: string) {
     const oldestMetadata = oldestSession?.metadata;
     const parentId = oldestMetadata?.continuationOfSessionId;
     const portableFork = oldestMetadata?.portableFork === 1;
-    const prefixCleared = portableFork && Boolean(oldestMetadata?.portableContextBoundary);
+    const logicalRootId = storage(state => resolveConversationRootSessionId(state.sessions, oldestId));
+    // Each switched agent has a portable archive too. Only the logical root
+    // owns an inherited prefix; intermediate agents must show their live chain.
+    const frozenPrefix = portableFork || Boolean(oldestMetadata?.portableContext && logicalRootId === oldestId);
+    const prefixCleared = Boolean(oldestMetadata?.portableContextBoundary);
     const snapshotId = oldestMetadata?.portableContext?.id;
     const identity = frozenIdentity(oldestMetadata);
-    const currentFrozen = portableFork && frozen?.ownerId === oldestId && frozen.snapshotId === snapshotId
+    const currentFrozen = frozenPrefix && frozen?.ownerId === oldestId && frozen.snapshotId === snapshotId
         && frozen.sha256 === oldestMetadata?.portableContext?.sha256 && frozen.identity === identity
         && frozen.encryption === sync.encryption ? frozen : null;
     // Restored session pages can be readable before machines and the socket
@@ -74,12 +80,12 @@ export function useContinuationHistory(currentId: string) {
     React.useEffect(() => {
         const recovered = !wasFrozenRpcReady.current && frozenRpcReady;
         wasFrozenRpcReady.current = frozenRpcReady;
-        if (recovered && portableFork && !currentFrozen) setError(null);
-    }, [frozenRpcReady, portableFork, currentFrozen]);
+        if (recovered && frozenPrefix && !currentFrozen) setError(null);
+    }, [frozenRpcReady, frozenPrefix, currentFrozen]);
     if (currentFrozen && !prefixCleared && oldest?.isLoaded && !oldest.hasMoreOlder) {
         const messages = frozenMessages(currentFrozen, oldestSession?.createdAt ?? 0);
         const key = `frozen:${oldestId}:${currentFrozen.snapshotId}`;
-        sections.push({ id: key, metadata: null, messages, reading: {
+        sections.push({ id: key, metadata: null, messages, attachments: currentFrozen.attachments, reading: {
             key, read: () => Promise.resolve(null), save: () => {}, wireId: id => id,
             wireSeq: id => currentFrozen.items.find(item => `frozen:${currentFrozen.snapshotId}:${item.id}` === id)?.seq ?? null,
         } });
@@ -107,10 +113,10 @@ export function useContinuationHistory(currentId: string) {
         if (!oldest?.isLoaded) { await sync.ensureMessagesLoaded(oldestId); return; }
         if (oldest.hasMoreOlder) { await sync.loadOlderMessages(oldestId, viewport); return; }
         if (!parentId || prefixCleared) return;
-        if (portableFork) {
+        if (frozenPrefix) {
             const descriptor = oldestMetadata?.portableContext;
             if (!oldestMetadata?.machineId || !snapshotId || !descriptor
-                || oldestMetadata.parentSessionId !== parentId || descriptor.sourceSessionId !== parentId) throw new Error('unreadable');
+                || (portableFork && oldestMetadata.parentSessionId !== parentId) || descriptor.sourceSessionId !== parentId) throw new Error('unreadable');
             if (currentFrozen) {
                 setFrozen({ ...currentFrozen, count: Math.min(currentFrozen.items.length, currentFrozen.count + FROZEN_PAGE_SIZE) });
                 return;
@@ -119,10 +125,12 @@ export function useContinuationHistory(currentId: string) {
             if (!frozenRpcReady) throw new Error('unreadable');
             const machineId = oldestMetadata.machineId, path = oldestMetadata.path, encryption = sync.encryption;
             const assertCurrent = () => {
-                const metadata = storage.getState().sessions[oldestId]?.metadata;
-                if (!isCurrent() || sync.encryption !== encryption || metadata?.portableFork !== 1
+                const state = storage.getState(), metadata = state.sessions[oldestId]?.metadata;
+                if (!isCurrent() || sync.encryption !== encryption || !metadata
+                    || (metadata.portableFork !== 1 && resolveConversationRootSessionId(state.sessions, oldestId) !== oldestId)
                     || frozenIdentity(metadata) !== identity || metadata.machineId !== machineId
-                    || metadata.path !== path || metadata.continuationOfSessionId !== parentId || metadata.parentSessionId !== parentId
+                    || metadata.path !== path || metadata.continuationOfSessionId !== parentId
+                    || (metadata.portableFork === 1 && metadata.parentSessionId !== parentId)
                     || metadata.portableContext?.sourceSessionId !== parentId || metadata.portableContextBoundary) throw new Error('unreadable');
             };
             const { readFrozenPrefix } = await import('@/sync/sessionContextHandoff');
@@ -130,7 +138,13 @@ export function useContinuationHistory(currentId: string) {
             const archive = await readFrozenPrefix(machineId, oldestId, parentId, assertCurrent, descriptor);
             assertCurrent();
             if (archive.snapshot.id !== snapshotId) throw new Error('unreadable');
-            setFrozen({ ownerId: oldestId, snapshotId, sha256: descriptor.sha256, identity, encryption, items: archive.snapshot.items, count: FROZEN_PAGE_SIZE });
+            let attachments: FrozenAttachmentReader | undefined;
+            if (archive.snapshot.items.some(item => item.attachments?.length)) {
+                const { createFrozenAttachmentReader } = await import('@/sync/frozenContextAttachments');
+                assertCurrent();
+                attachments = createFrozenAttachmentReader(oldestId, archive, assertCurrent);
+            }
+            setFrozen({ ownerId: oldestId, snapshotId, sha256: descriptor.sha256, identity, encryption, items: archive.snapshot.items, count: FROZEN_PAGE_SIZE, attachments });
             return;
         }
         if (ids.includes(parentId)) throw new Error('cycle');
@@ -149,8 +163,8 @@ export function useContinuationHistory(currentId: string) {
     });
     // An empty fresh session still immediately shows the saved conversation.
     React.useEffect(() => {
-        if (!loading && ids.length === 1 && oldest?.isLoaded && !oldest.hasMoreOlder && parentId && !error && !prefixCleared && (!portableFork || (!currentFrozen && !waitingForFrozenRpc))) void loadOlder();
-    }, [currentId, oldest?.isLoaded, oldest?.hasMoreOlder, parentId, identity, snapshotId, prefixCleared, ids.length, error, loading, frozenRpcReady, waitingForFrozenRpc]);
+        if (!loading && ids.length === 1 && oldest?.isLoaded && !oldest.hasMoreOlder && parentId && !error && !prefixCleared && (!frozenPrefix || (!currentFrozen && !waitingForFrozenRpc))) void loadOlder();
+    }, [currentId, oldest?.isLoaded, oldest?.hasMoreOlder, parentId, identity, snapshotId, prefixCleared, frozenPrefix, ids.length, error, loading, frozenRpcReady, waitingForFrozenRpc]);
     const loadNewer = (viewport?: HistoryViewportReader) => run(async () => { await sync.loadNewerMessages(newestId, viewport); });
     const jumpLatest = () => run(async isCurrent => {
         await sync.jumpToLatestMessages(currentId);
@@ -158,12 +172,12 @@ export function useContinuationHistory(currentId: string) {
     });
     return { sections, loadOlder, loadNewer, jumpLatest,
         hasMoreOlder: !oldest?.isLoaded || !!oldest.hasMoreOlder || Boolean(parentId && !prefixCleared
-            && (!portableFork || !currentFrozen || currentFrozen.count < currentFrozen.items.length)),
+            && (!frozenPrefix || !currentFrozen || currentFrozen.count < currentFrozen.items.length)),
         hasMoreNewer: !!newest?.hasMoreNewer,
         isAtLatest: newestId === currentId && newest?.isAtLatest !== false,
         olderCursor: `${oldestId}:${sync.getHistoryBoundarySeq(oldestId, 'older') ?? ''}:${currentFrozen?.count ?? ''}`,
         newerCursor: `${newestId}:${sync.getHistoryBoundarySeq(newestId, 'newer') ?? ''}`,
-        loading: loading || Boolean(portableFork && !currentFrozen && !prefixCleared && parentId
+        loading: loading || Boolean(frozenPrefix && !currentFrozen && !prefixCleared && parentId
             && oldest?.isLoaded && !oldest.hasMoreOlder && waitingForFrozenRpc),
         olderRetryable, olderError: error ?? oldest?.olderError ?? null,
         olderErrorMessage: error ?? (oldest?.olderError ? t('session.continueHistoryError') : null),

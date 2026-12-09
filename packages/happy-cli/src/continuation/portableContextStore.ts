@@ -73,6 +73,10 @@ function parseArchive(raw: string, snapshotId: string): PortableContextArchive {
                 || (attachment.encrypted && !Object.hasOwn(blobKeys, item.sourceSessionId))) {
                 throw new Error('Invalid portable history attachment manifest');
             }
+            if (attachment.storage && (!/^[a-zA-Z0-9_-]+$/.test(attachment.storage.sessionId)
+                || !new RegExp(`^sessions/${attachment.storage.sessionId}/attachments/retained-[a-f0-9]{64}$`).test(attachment.storage.ref))) {
+                throw new Error('Invalid portable history retained attachment');
+            }
             attachments.add(attachment.id);
         }
     }
@@ -388,8 +392,21 @@ export class PortableContextStore {
         let materializedDirectory: string | undefined;
         let response: Response | undefined;
         try {
-            response = await openAttachmentDownload({ serverUrl: this.options.serverUrl, token: this.options.token,
-                sessionId: attachment.sourceSessionId, ref: attachment.ref, timeoutMs: 120000, restrictOrigin: true });
+            const download = (sessionId: string, ref: string) => openAttachmentDownload({ serverUrl: this.options.serverUrl,
+                token: this.options.token, sessionId, ref, timeoutMs: 120000, restrictOrigin: true });
+            if (attachment.storage) {
+                if (attachment.storage.sessionId !== this.options.sessionId) throw new Error('Retained attachment is not owned by this history');
+                response = await download(attachment.storage.sessionId, attachment.storage.ref);
+            } else {
+                // Legacy manifests can be protected before source deletion without
+                // rewriting their immutable archive. Only absence allows fallback.
+                const retained = `sessions/${this.options.sessionId}/attachments/retained-${sha(`${attachment.sourceSessionId}\0${attachment.ref}`)}`;
+                try { response = await download(this.options.sessionId, retained); }
+                catch (error) {
+                    if (!(error instanceof Error) || (error as Error & { attachmentHttpStatus?: number }).attachmentHttpStatus !== 404) throw error;
+                    response = await download(attachment.sourceSessionId, attachment.ref);
+                }
+            }
             const maxWireBytes = attachment.size + (attachment.encrypted ? 40 : 0);
             if (!response.body) throw new Error('Attachment has no body');
             const contentLength = response.headers.get('content-length');

@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { randomUUID } from 'node:crypto';
 import { Client } from 'minio';
 
 const useLocalStorage = !process.env.S3_HOST;
@@ -132,6 +133,37 @@ export async function copyFile(sourcePath: string, destinationPath: string): Pro
         return;
     }
     await s3client.copyObject(s3bucket, destinationPath, `/${s3bucket}/${sourcePath}`);
+}
+
+export async function retainedAttachmentExists(filePath: string): Promise<boolean> {
+    if (fs.existsSync(path.join(localFilesDir, filePath))) return true;
+    if (useLocalStorage) return false;
+    try { await s3client.statObject(s3bucket, filePath); return true; }
+    catch (error) {
+        if (['NoSuchKey', 'NoSuchObject', 'NotFound'].includes((error as { code?: string }).code ?? '')) return false;
+        throw error;
+    }
+}
+
+/** Retain opaque attachment bytes without loading media into server memory.
+ * Local publication is atomic and never replaces an already retained object.
+ * A local attachment fallback stays local even when S3 is configured. */
+export async function copyRetainedAttachment(sourcePath: string, destinationPath: string): Promise<void> {
+    if (await retainedAttachmentExists(destinationPath)) return;
+    const source = path.join(localFilesDir, sourcePath);
+    const destination = path.join(localFilesDir, destinationPath);
+    if (useLocalStorage || fs.existsSync(source)) {
+        if (fs.existsSync(destination)) return;
+        await fs.promises.mkdir(path.dirname(destination), { recursive: true });
+        const temporary = `${destination}.${randomUUID()}.tmp`;
+        try {
+            await fs.promises.copyFile(source, temporary);
+            try { await fs.promises.link(temporary, destination); }
+            catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
+        } finally { await fs.promises.rm(temporary, { force: true }); }
+        return;
+    }
+    await copyFile(sourcePath, destinationPath);
 }
 
 /**

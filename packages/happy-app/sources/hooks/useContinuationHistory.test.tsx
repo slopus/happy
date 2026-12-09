@@ -8,9 +8,11 @@ import { storage } from '@/sync/storage';
 import { sync } from '@/sync/sync';
 import { readFrozenPrefix } from '@/sync/sessionContextHandoff';
 import { ensureSessionHydratedWithRetry } from '@/sync/ensureSessionHydratedWithRetry';
+import { createFrozenAttachmentReader } from '@/sync/frozenContextAttachments';
 
 const runtime = vi.hoisted(() => ({ machineEncryption: {} as object | null }));
 vi.mock('@/sync/sessionContextHandoff', () => ({ readFrozenPrefix: vi.fn() }));
+vi.mock('@/sync/frozenContextAttachments', () => ({ createFrozenAttachmentReader: vi.fn(() => ({ list: () => [], resolve: vi.fn(), isCurrent: () => true })) }));
 vi.mock('@/sync/storage', async () => ({ storage: (await import('zustand')).create(() => ({ sessions: {}, sessionMessages: {} })) }));
 vi.mock('@/sync/sync', () => ({ sync: {
     encryption: { getMachineEncryption: () => runtime.machineEncryption },
@@ -357,4 +359,121 @@ it('does not silently repeat an archive integrity failure on unrelated machine u
     await act(async () => store.setState({ machines: { machine: { id: 'machine', metadataVersion: 2 } } }));
     expect(readFrozenPrefix).toHaveBeenCalledTimes(1);
     expect(latest.olderError).toBe('session.continueHistoryError');
+});
+
+function ordinaryContinuation() {
+    portableFork();
+    store.setState((state: any) => {
+        const { portableFork: _fork, parentSessionId: _parent, ...metadata } = state.sessions.new.metadata;
+        return { sessions: { ...state.sessions, new: { ...state.sessions.new, metadata } } };
+    });
+}
+
+it('reads an ordinary continuation from its saved prefix after the original session was deleted', async () => {
+    ordinaryContinuation();
+    store.setState((state: any) => ({ sessions: { new: state.sessions.new }, sessionMessages: { new: page({
+        messages: [{ id: 'own-reply', kind: 'agent-text', text: 'Current answer' }],
+    }) } }));
+    vi.mocked(ensureSessionHydratedWithRetry).mockResolvedValue(false);
+    vi.mocked(sync.checkSessionExists).mockResolvedValue(false);
+    vi.mocked(readFrozenPrefix).mockResolvedValue(frozenArchive() as any);
+    await mount();
+    expect(latest.olderError).toBeNull();
+    expect(latest.sections.flatMap(section => section.messages).map(message => 'text' in message ? message.text : ''))
+        .toEqual(['Current answer', 'Frozen selected answer', 'Frozen question']);
+    expect(readFrozenPrefix).toHaveBeenCalledWith('machine', 'new', 'old', expect.any(Function), expect.objectContaining({ id: 'snapshot-1' }));
+    expect(ensureSessionHydratedWithRetry).not.toHaveBeenCalled();
+    expect(sync.ensureMessagesLoaded).not.toHaveBeenCalled();
+    expect(sync.checkSessionExists).not.toHaveBeenCalled();
+    expect(latest.hasMoreOlder).toBe(false);
+});
+
+it.each([true, false])('preserves live agent segments before the root frozen prefix (explicit membership: %s)', async explicit => {
+    ordinaryContinuation();
+    const rootMessage = { id: 'live-tool', kind: 'tool-call', tool: { name: 'Read', state: 'completed' } };
+    store.setState((state: any) => ({ sessions: { ...state.sessions,
+        new: { ...state.sessions.new, metadata: { ...state.sessions.new.metadata, conversationActiveSessionId: 'later' } },
+        later: { id: 'later', metadata: { machineId: 'machine', path: '/project', continuationOfSessionId: 'new',
+            ...(explicit ? { conversationRootSessionId: 'new' } : {}),
+            portableContext: { id: 'later-snapshot', sourceSessionId: 'new', sha256: 'c'.repeat(64) } } },
+    }, sessionMessages: { ...state.sessionMessages, new: page({ messages: [rootMessage] }), later: page() } }));
+    vi.mocked(readFrozenPrefix).mockResolvedValue(frozenArchive() as any);
+    await mount('later');
+    expect(latest.sections.map(section => section.id)).toEqual(['later', 'new']);
+    expect(readFrozenPrefix).not.toHaveBeenCalled();
+    await act(async () => latest.loadOlder());
+    expect(readFrozenPrefix).toHaveBeenCalledTimes(1);
+    expect(readFrozenPrefix).toHaveBeenCalledWith('machine', 'new', 'old', expect.any(Function), expect.objectContaining({ id: 'snapshot-1' }));
+    expect(latest.sections[1].messages[0]).toBe(rootMessage);
+    expect(latest.sections.map(section => section.id)).toEqual(['later', 'new', 'frozen:new:snapshot-1']);
+    expect(sync.ensureMessagesLoaded).toHaveBeenCalledWith('new');
+    expect(sync.ensureMessagesLoaded).not.toHaveBeenCalledWith('old');
+});
+
+it('keeps a failed ordinary continuation archive separate from the live original history', async () => {
+    ordinaryContinuation();
+    vi.mocked(readFrozenPrefix).mockRejectedValue(new Error('portable-context-invalid-inherited-history'));
+    await mount();
+    expect(latest.olderError).toBe('session.continueHistoryError');
+    expect(latest.olderRetryable).toBe(true);
+    expect(latest.sections.flatMap(section => section.messages)).toEqual([]);
+    expect(ensureSessionHydratedWithRetry).not.toHaveBeenCalled();
+    expect(sync.ensureMessagesLoaded).not.toHaveBeenCalled();
+});
+
+it('rejects an ordinary continuation descriptor bound to a different predecessor', async () => {
+    ordinaryContinuation();
+    store.setState((state: any) => ({ sessions: { ...state.sessions, new: { ...state.sessions.new, metadata: {
+        ...state.sessions.new.metadata, portableContext: { ...state.sessions.new.metadata.portableContext, sourceSessionId: 'different-source' },
+    } } } }));
+    await mount();
+    expect(latest.olderError).toBe('session.continueHistoryError');
+    expect(readFrozenPrefix).not.toHaveBeenCalled();
+    expect(ensureSessionHydratedWithRetry).not.toHaveBeenCalled();
+});
+
+it('does not resurrect an ordinary continuation prefix after explicit history clear', async () => {
+    ordinaryContinuation();
+    vi.mocked(readFrozenPrefix).mockResolvedValue(frozenArchive() as any);
+    await mount();
+    expect(latest.sections.flatMap(section => section.messages)).toHaveLength(2);
+    await act(async () => store.setState((state: any) => ({ sessions: { ...state.sessions, new: { ...state.sessions.new, metadata: {
+        ...state.sessions.new.metadata, portableContextBoundary: { id: 'clear-continuation', afterSeq: 3 },
+    } } } })));
+    expect(latest.sections.map(section => section.id)).toEqual(['new']);
+    expect(latest.hasMoreOlder).toBe(false);
+    expect(sync.ensureMessagesLoaded).not.toHaveBeenCalled();
+    await act(async () => latest.loadOlder());
+    expect(readFrozenPrefix).toHaveBeenCalledTimes(1);
+});
+
+it('pages a complete ordinary continuation archive without reopening the deleted original', async () => {
+    ordinaryContinuation();
+    const archive = frozenArchive();
+    archive.snapshot.items = Array.from({ length: 201 }, (_, index) => ({ id: `old/${index + 1}/0`, sourceSessionId: 'old', seq: index + 1, role: 'assistant', text: `History ${index + 1}` }));
+    vi.mocked(readFrozenPrefix).mockResolvedValue(archive as any);
+    await mount();
+    expect(latest.sections[1].messages).toHaveLength(200);
+    expect(latest.hasMoreOlder).toBe(true);
+    await act(async () => latest.loadOlder());
+    expect(latest.sections[1].messages).toHaveLength(201);
+    expect(latest.sections[1].messages.at(-1)).toMatchObject({ text: 'History 1' });
+    expect(latest.hasMoreOlder).toBe(false);
+    expect(readFrozenPrefix).toHaveBeenCalledTimes(1);
+    expect(sync.loadOlderMessages).not.toHaveBeenCalled();
+    expect(sync.ensureMessagesLoaded).not.toHaveBeenCalled();
+});
+
+
+it('exposes a manifest-scoped attachment reader on the frozen section only', async () => {
+    ordinaryContinuation();
+    const archive = frozenArchive() as any;
+    archive.snapshot.items[1].attachments = [{ id: 'saved-image', sourceSessionId: 'old', ref: 'sessions/old/attachments/image.png', name: 'image.png', size: 3, encrypted: true, kind: 'image' }];
+    archive.blobKeys.old = 'private-archive-key';
+    vi.mocked(readFrozenPrefix).mockResolvedValue(archive);
+    await mount();
+    expect(createFrozenAttachmentReader).toHaveBeenCalledWith('new', archive, expect.any(Function));
+    expect(latest.sections[0].attachments).toBeUndefined();
+    expect(latest.sections[1].attachments).toBe(vi.mocked(createFrozenAttachmentReader).mock.results[0].value);
+    expect(JSON.stringify(latest.sections[1].messages)).not.toContain('private-archive-key');
 });

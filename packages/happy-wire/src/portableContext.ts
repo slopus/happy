@@ -11,6 +11,8 @@ export const PortableContextAttachmentSchema = z.object({
     name: z.string(), size: z.number().int().nonnegative(),
     kind: z.enum(['image', 'file', 'audio', 'video']), mimeType: z.string().optional(),
     encrypted: z.boolean(),
+    /** Byte-identical retained blob; sourceSessionId remains historical provenance/key owner. */
+    storage: z.object({ sessionId: z.string().min(1), ref: z.string().min(1) }).strict().optional(),
 }).strict();
 export const PortableContextItemSchema = z.object({
     id: z.string().min(1), sourceSessionId: z.string().min(1), seq: z.number().int().positive(),

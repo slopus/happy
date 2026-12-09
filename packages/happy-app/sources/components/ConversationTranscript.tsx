@@ -53,6 +53,9 @@ import { getBrowserStepRuns, hideLinkedBrowserSteps } from './rightPanel/browser
 import { setGroupExpansion, groupIsExpanded, itemMessages, TranscriptReadingContext, TranscriptReadingMarker,
     TranscriptGroupExpansionContext, useTranscriptReading, type TranscriptReadingAdapter } from './transcriptReading';
 
+// Ordinary live transcripts must not load frozen media/viewer dependencies.
+const FrozenAttachmentList = React.lazy(() => import('./FrozenAttachmentList').then(module => ({ default: module.FrozenAttachmentList })));
+
 const SCROLL_THRESHOLD = 300;
 const ANCHOR_PILL_LINGER_MS = 1600;
 
@@ -603,26 +606,31 @@ export const ConversationTranscript = React.memo((props: ConversationTranscriptP
             );
         }
         return (
-            <MessageView
-                message={item.message}
-                turnAvatar={showTurnAvatars && (item.message.kind === 'user-text' || firstAgentIds.has(item.message.id)) ? props.turnAvatar : undefined}
-                metadata={sourceMetadata}
-                sessionId={sourceId}
-                onForkFromMessage={readOnly ? undefined : props.onForkFromMessage}
-                forkingFromMessageId={props.forkingFromMessageId}
-                agentForkTarget={item.message.kind === 'agent-text' ? agentForkTargets.get(item.message.id) : undefined}
-                replyAgentRelay={!readOnly && sourceId === props.sessionId && props.replyAgentRelay?.messageId === item.message.id
-                    ? props.replyAgentRelay : undefined}
-                showAgentMessageActions={!readOnly && props.showMessageActions}
-                showUserMessageActions={!readOnly && props.showMessageActions}
-                canEditUserMessage={Boolean(
-                    !readOnly && props.canEditLatestUserMessage
-                    && item.message.kind === 'user-text'
-                    && item.message.id === latestVisibleUserMessageId
-                    && !props.hasPendingPermission
-                )}
-                onEditUserMessage={readOnly ? undefined : props.onEditUserMessage}
-            />
+            <>
+                <MessageView
+                    message={item.message}
+                    turnAvatar={showTurnAvatars && (item.message.kind === 'user-text' || firstAgentIds.has(item.message.id)) ? props.turnAvatar : undefined}
+                    metadata={sourceMetadata}
+                    sessionId={sourceId}
+                    onForkFromMessage={readOnly ? undefined : props.onForkFromMessage}
+                    forkingFromMessageId={props.forkingFromMessageId}
+                    agentForkTarget={item.message.kind === 'agent-text' ? agentForkTargets.get(item.message.id) : undefined}
+                    replyAgentRelay={!readOnly && sourceId === props.sessionId && props.replyAgentRelay?.messageId === item.message.id
+                        ? props.replyAgentRelay : undefined}
+                    showAgentMessageActions={!readOnly && props.showMessageActions}
+                    showUserMessageActions={!readOnly && props.showMessageActions}
+                    canEditUserMessage={Boolean(
+                        !readOnly && props.canEditLatestUserMessage
+                        && item.message.kind === 'user-text'
+                        && item.message.id === latestVisibleUserMessageId
+                        && !props.hasPendingPermission
+                    )}
+                    onEditUserMessage={readOnly ? undefined : props.onEditUserMessage}
+                />
+                {item.source?.attachments && <React.Suspense fallback={null}>
+                    <FrozenAttachmentList reader={item.source.attachments} messageId={item.message.id} />
+                </React.Suspense>}
+            </>
         );
     }, [
         agentForkTargets,

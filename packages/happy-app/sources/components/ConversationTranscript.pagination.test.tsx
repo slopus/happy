@@ -83,6 +83,10 @@ vi.mock('@/utils/messageForkPoint', () => ({ getAgentMessageForkTargets: () => n
 vi.mock('@/modal/components/BaseModal', () => ({ BaseModal: 'BaseModal' }));
 vi.mock('@/text', () => ({ t: (key: string, params?: { count: number }) => params ? `${key}:${params.count}` : key }));
 vi.mock('./MessageView', () => ({ MessageView: 'MessageView' }));
+vi.mock('./FrozenAttachmentList', async () => {
+    const React = await import('react');
+    return { FrozenAttachmentList: (props: Record<string, unknown>) => React.createElement('FrozenAttachmentList', props) };
+});
 vi.mock('./ToolGroupView', () => ({
     AgentWorkGroupView: (props: any) => {
         grouped.renders.push({ id: props.group.id, expanded: props.expanded });
@@ -2061,5 +2065,20 @@ it('routes scoped historical message rows to their original session and disables
     expect(rows.find((row: any) => row.props.message.id === 'new-message').props).toMatchObject({
         sessionId: 'new', showUserMessageActions: true, onEditUserMessage: edit, onForkFromMessage: fork,
     });
+    act(() => renderer.unmount()); grouped.renderRows = false;
+});
+
+it('keeps saved attachment access on read-only frozen rows without adding live message actions', async () => {
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+    Platform.OS = 'web'; grouped.renderRows = true; grouped.items = null;
+    const old = userMessage('frozen:snapshot:old-message');
+    const attachments = { list: vi.fn(), resolve: vi.fn(), isCurrent: () => true };
+    let renderer: any;
+    await act(async () => { renderer = TestRenderer.create(<ConversationTranscript sessionId="new" metadata={null} messages={[]}
+        showMessageActions scopedItems={[{ type: 'message', id: 'frozen-row', message: old,
+            source: { sessionId: 'frozen:new:snapshot', metadata: null, readOnly: true, attachments } }]} />); });
+    expect(renderer.root.findByType('FrozenAttachmentList').props).toMatchObject({ reader: attachments, messageId: old.id });
+    expect(renderer.root.findByType('MessageView').props).toMatchObject({ showUserMessageActions: false, canEditUserMessage: false, onForkFromMessage: undefined });
+    expect(attachments.resolve).not.toHaveBeenCalled();
     act(() => renderer.unmount()); grouped.renderRows = false;
 });

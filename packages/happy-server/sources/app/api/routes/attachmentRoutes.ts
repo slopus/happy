@@ -14,7 +14,7 @@ import * as path from 'path';
 import * as crypto from 'crypto';
 import { Fastify } from '../types';
 import { db } from '@/storage/db';
-import { s3client, s3bucket, isLocalStorage, getLocalFilesDir, putLocalFile } from '@/storage/files';
+import { s3client, s3bucket, isLocalStorage, getLocalFilesDir, putLocalFile, copyRetainedAttachment, retainedAttachmentExists } from '@/storage/files';
 
 // Images stay capped at 50MB. S3 media uploads stream from the client and get
 // the larger ceiling; local PUT is still buffered by Fastify and remains 50MB.
@@ -106,7 +106,80 @@ function hasLocalAttachment(ref: string): boolean {
     return fs.existsSync(getLocalAttachmentPath(ref));
 }
 
+/** Source provenance remains separate from this destination-owned byte copy. */
+export function retainedAttachmentRef(targetSessionId: string, sourceSessionId: string, ref: string): string {
+    const digest = crypto.createHash('sha256').update(`${sourceSessionId}\0${ref}`).digest('hex');
+    return `sessions/${targetSessionId}/attachments/retained-${digest}`;
+}
+
 export function attachmentRoutes(app: Fastify) {
+
+    app.post('/v1/sessions/:sessionId/attachments/retain', {
+        schema: {
+            params: z.object({ sessionId: z.string().min(1).max(256).regex(/^[a-zA-Z0-9_-]+$/) }),
+            body: z.object({ attachments: z.array(z.object({
+                sourceSessionId: z.string().min(1).max(256).regex(/^[a-zA-Z0-9_-]+$/),
+                ref: z.string().min(1).max(1024),
+            }).strict()).min(1).max(100) }).strict(),
+            response: {
+                200: z.object({ attachments: z.array(z.object({
+                    sourceSessionId: z.string(), ref: z.string(), retainedRef: z.string(),
+                })) }),
+                400: z.object({ error: z.string() }),
+                404: z.object({ error: z.string() }),
+                429: z.object({ error: z.string() }),
+                503: z.object({ error: z.string() }),
+            },
+        },
+        preHandler: app.authenticate,
+    }, async (request, reply) => {
+        const { sessionId } = request.params;
+        const { attachments } = request.body;
+        // Validate the entire batch before any writes, including references
+        // later in the batch. Neither URLs nor arbitrary storage paths cross
+        // this boundary, and each source is authorized independently.
+        for (const attachment of attachments) {
+            const prefix = `sessions/${attachment.sourceSessionId}/attachments/`;
+            if (!attachment.ref.startsWith(prefix)
+                || !/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/.test(attachment.ref.slice(prefix.length))) {
+                return reply.code(400).send({ error: 'Invalid attachment ref' });
+            }
+        }
+        if (!await db.session.findFirst({ where: { id: sessionId, accountId: request.userId } })) {
+            return reply.code(404).send({ error: 'Session not found' });
+        }
+        if (!checkUploadRate(request.userId)) {
+            return reply.code(429).send({ error: 'Too many upload requests. Try again in a minute.' });
+        }
+        const retained = attachments.map(attachment => ({ ...attachment,
+            retainedRef: retainedAttachmentRef(sessionId, attachment.sourceSessionId, attachment.ref) }));
+        try {
+            const pending = [];
+            for (const attachment of retained) {
+                // A deletion retry can confirm its destination-owned bytes
+                // after the original row is gone. Never read that source in
+                // this case; the authenticated target owns the existing copy.
+                if (!await retainedAttachmentExists(attachment.retainedRef)) pending.push(attachment);
+            }
+            for (const id of new Set(pending.map(attachment => attachment.sourceSessionId))) {
+                if (!await db.session.findFirst({ where: { id, accountId: request.userId } })) {
+                    return reply.code(404).send({ error: 'Session not found' });
+                }
+            }
+            for (const attachment of pending) await copyRetainedAttachment(attachment.ref, attachment.retainedRef);
+        } catch (error) {
+            const code = (error as { code?: string }).code;
+            if (['ENOENT', 'NoSuchKey', 'NoSuchObject', 'NotFound'].includes(code ?? '')) {
+                return reply.code(404).send({ error: 'Attachment not found' });
+            }
+            return reply.code(503).send({ error: 'Attachment retention failed' });
+        }
+        // Do not acknowledge a destination removed while storage was copying.
+        if (!await db.session.findFirst({ where: { id: sessionId, accountId: request.userId } })) {
+            return reply.code(404).send({ error: 'Session not found' });
+        }
+        return reply.send({ attachments: retained });
+    });
 
     /**
      * Request an upload URL for an attachment.
@@ -239,7 +312,7 @@ export function attachmentRoutes(app: Fastify) {
         }
 
         // Path traversal protection
-        if (attachmentFile.includes('..') || attachmentFile.includes('/')) {
+        if (attachmentFile.startsWith('retained-') || attachmentFile.includes('..') || attachmentFile.includes('/')) {
             return reply.code(404).send({ error: 'Invalid attachment file' });
         }
 

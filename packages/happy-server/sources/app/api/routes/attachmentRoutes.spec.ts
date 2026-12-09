@@ -73,6 +73,13 @@ const {
         putLocalFile: vi.fn(async (filePath: string, data: Buffer) => {
             state.uploads.set(filePath, data);
         }),
+        retainedAttachmentExists: vi.fn(async (filePath: string) => state.uploads.has(filePath)),
+        copyRetainedAttachment: vi.fn(async (source: string, destination: string) => {
+            if (state.uploads.has(destination)) return;
+            const bytes = state.uploads.get(source);
+            if (!bytes) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+            state.uploads.set(destination, Buffer.from(bytes));
+        }),
     };
 
     const fsMock = {
@@ -96,7 +103,7 @@ vi.mock("fs", async () => {
     return { ...actual, existsSync: fsMock.existsSync, readFileSync: fsMock.readFileSync };
 });
 
-import { attachmentRoutes } from "./attachmentRoutes";
+import { attachmentRoutes, retainedAttachmentRef } from "./attachmentRoutes";
 
 async function createApp() {
     const app = fastify();
@@ -534,5 +541,126 @@ describe("attachmentRoutes — GET (download)", () => {
             headers: { "x-user-id": "u1" },
         });
         expect(res.statusCode).toBe(404);
+    });
+});
+
+
+describe("attachmentRoutes — retain inherited attachments", () => {
+    let app: Fastify;
+    const source = { sourceSessionId: "source", ref: "sessions/source/attachments/original.enc" };
+    const request = (attachments = [source], userId = "owner", target = "target") => ({
+        method: "POST" as const, url: `/v1/sessions/${target}/attachments/retain`,
+        headers: { "x-user-id": userId }, payload: { attachments },
+    });
+    beforeEach(() => {
+        resetState(); vi.clearAllMocks();
+        seedSession("source", "owner"); seedSession("target", "owner");
+        state.uploads.set(source.ref, Buffer.from("opaque authenticated encrypted bytes"));
+    });
+    afterEach(async () => { if (app) await app.close(); });
+
+    it("retains a destination-owned byte copy that remains readable after the original is deleted", async () => {
+        app = await createApp();
+        const result = await app.inject(request());
+        const retainedRef = retainedAttachmentRef("target", source.sourceSessionId, source.ref);
+        expect(result.statusCode).toBe(200);
+        expect(result.json()).toEqual({ attachments: [{ ...source, retainedRef }] });
+        const originalBytes = state.uploads.get(source.ref)!;
+        expect(state.uploads.get(retainedRef)).toEqual(originalBytes);
+        expect(state.uploads.get(retainedRef)).not.toBe(originalBytes);
+        state.sessions = state.sessions.filter(session => session.id !== "source");
+        state.uploads.delete(source.ref);
+        const download = await app.inject({ method: "GET", url: `/v1/sessions/target/attachments/${retainedRef.split("/").at(-1)}`,
+            headers: { "x-user-id": "owner" } });
+        expect(download.statusCode).toBe(200);
+        expect(download.rawPayload).toEqual(originalBytes);
+        const denied = await app.inject({ method: "GET", url: `/v1/sessions/target/attachments/${retainedRef.split("/").at(-1)}`,
+            headers: { "x-user-id": "another-account" } });
+        expect(denied.statusCode).toBe(404);
+    });
+
+    it("uses a stable ref and leaves retained bytes unchanged on retry", async () => {
+        app = await createApp();
+        const first = await app.inject(request());
+        const retainedRef = first.json().attachments[0].retainedRef;
+        const bytes = state.uploads.get(retainedRef);
+        state.uploads.set(source.ref, Buffer.from("later source replacement"));
+        const second = await app.inject(request());
+        expect(second.statusCode).toBe(200);
+        expect(second.json()).toEqual(first.json());
+        expect(state.uploads.get(retainedRef)).toEqual(bytes);
+        expect(retainedRef).toMatch(/^sessions\/target\/attachments\/retained-[a-f0-9]{64}$/);
+    });
+
+    it("confirms an existing target-owned copy after source deletion without reading the source", async () => {
+        app = await createApp();
+        const first = await app.inject(request());
+        state.sessions = state.sessions.filter(session => session.id !== "source"); state.uploads.delete(source.ref);
+        filesMock.copyRetainedAttachment.mockClear();
+        const retry = await app.inject(request());
+        expect(retry.statusCode).toBe(200);
+        expect(retry.json()).toEqual(first.json());
+        expect(filesMock.copyRetainedAttachment).not.toHaveBeenCalled();
+    });
+
+    it.each(["target", "source"])("checks ownership of %s before any copy", async id => {
+        state.sessions.find(session => session.id === id)!.accountId = "another-account";
+        app = await createApp();
+        expect((await app.inject(request())).statusCode).toBe(404);
+        expect(filesMock.copyRetainedAttachment).not.toHaveBeenCalled();
+    });
+
+    it("authorizes every source before starting a batch", async () => {
+        seedSession("foreign", "another-account");
+        app = await createApp();
+        const result = await app.inject(request([source, { sourceSessionId: "foreign", ref: "sessions/foreign/attachments/image.enc" }]));
+        expect(result.statusCode).toBe(404);
+        expect(filesMock.copyRetainedAttachment).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        "sessions/another/attachments/image.enc", "sessions/source/attachments/../secret", "sessions/source/attachments/nested/image.enc",
+        "sessions/source/attachments/..evil", "sessions/source/attachments/%2e%2e", "https://example.test/image.enc",
+    ])("rejects unsafe ref %s before copying any item", async ref => {
+        app = await createApp();
+        expect((await app.inject(request([source, { sourceSessionId: "source", ref }]))).statusCode).toBe(400);
+        expect(filesMock.copyRetainedAttachment).not.toHaveBeenCalled();
+    });
+
+    it("rejects unauthenticated requests and unbounded batches", async () => {
+        app = await createApp();
+        const noAuth = request(); delete (noAuth as any).headers;
+        expect((await app.inject(noAuth)).statusCode).toBe(401);
+        expect((await app.inject(request(Array.from({ length: 101 }, () => source)))).statusCode).toBe(400);
+        expect(filesMock.copyRetainedAttachment).not.toHaveBeenCalled();
+    });
+
+    it("does not acknowledge a missing source blob", async () => {
+        state.uploads.clear(); app = await createApp();
+        const result = await app.inject(request());
+        expect(result.statusCode).toBe(404);
+        expect(result.json()).toEqual({ error: "Attachment not found" });
+    });
+
+    it("keeps storage diagnostics private and never acknowledges a failed copy", async () => {
+        app = await createApp();
+        filesMock.copyRetainedAttachment.mockRejectedValueOnce(new Error("private storage URL and credentials"));
+        const result = await app.inject(request());
+        expect(result.statusCode).toBe(503);
+        expect(result.json()).toEqual({ error: "Attachment retention failed" });
+    });
+
+    it("does not acknowledge a target deleted during copy", async () => {
+        app = await createApp();
+        filesMock.copyRetainedAttachment.mockImplementationOnce(async () => { state.sessions = state.sessions.filter(session => session.id !== "target"); });
+        expect((await app.inject(request())).statusCode).toBe(404);
+    });
+
+    it("blocks attempts to overwrite a retained copy through local PUT", async () => {
+        app = await createApp();
+        const result = await app.inject({ method: "PUT", url: "/v1/sessions/target/attachments/retained-test",
+            headers: { "x-user-id": "owner", "content-type": "application/octet-stream" }, payload: Buffer.from("replacement") });
+        expect(result.statusCode).toBe(404);
+        expect(filesMock.putLocalFile).not.toHaveBeenCalled();
     });
 });

@@ -1447,6 +1447,7 @@ export const ca: TranslationStructure = {
         continueWaiting: "Esperant el teu missatge.",
         continueOld: "Previous session · read-only history",
         continueHistoryError: "Could not load previous conversation. Retry to view saved history.",
+        continueDeleteProtectionFailed: projectGoalsBase.session.continueDeleteProtectionFailed,
         continueHistoryUnavailable: "La sessió anterior s’ha eliminat o ja no està disponible. No se’n pot carregar l’historial.",
         continueCycle: "The conversation links contain a cycle. Original sessions are still available.",
         continueUnknown: "The creation result is unknown. Check the session list before starting another session.",

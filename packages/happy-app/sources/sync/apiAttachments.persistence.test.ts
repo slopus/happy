@@ -63,3 +63,37 @@ it('bounds a requested tool download and lets explicit retry start a fresh trans
     expect(attempts).toBe(2);
     vi.useRealTimers(); vi.unstubAllGlobals();
 });
+
+it.each([undefined, '1'])('cancels oversized streaming bodies before arrayBuffer allocation (Content-Length: %s)', async length => {
+    const cancelled = vi.fn();
+    const stream = new ReadableStream({ start(controller) {
+        controller.enqueue(Buffer.alloc(2)); controller.enqueue(Buffer.alloc(3));
+    }, cancel: cancelled });
+    const response = new Response(stream, { headers: length ? { 'content-length': length } : {} });
+    const arrayBuffer = vi.spyOn(response, 'arrayBuffer');
+    const network = vi.fn().mockImplementation(async (url: string) => url.includes('request-download') ? descriptor() : response);
+    vi.stubGlobal('fetch', network);
+    await expect(downloadEncryptedAttachment(credentials, `stream-${length ?? 'none'}`, 'ref', { maxBytes: 4 })).rejects.toThrow('size mismatch');
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(arrayBuffer).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+});
+it('rejects an oversized declared body and cancels it before consumption', async () => {
+    const cancelled = vi.fn();
+    const response = new Response(new ReadableStream({ cancel: cancelled }), { headers: { 'content-length': '999' } });
+    const arrayBuffer = vi.spyOn(response, 'arrayBuffer');
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string) => url.includes('request-download') ? descriptor() : response));
+    await expect(downloadEncryptedAttachment(credentials, 'declared-too-large', 'ref', { maxBytes: 4 })).rejects.toThrow('size mismatch');
+    expect(cancelled).toHaveBeenCalledOnce(); expect(arrayBuffer).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+});
+it('assembles only a bounded completed stream and persists the exact bytes', async () => {
+    const response = new Response(new ReadableStream({ start(controller) {
+        controller.enqueue(Buffer.from([1, 2])); controller.enqueue(Buffer.from([3, 4])); controller.close();
+    } }));
+    const arrayBuffer = vi.spyOn(response, 'arrayBuffer');
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (url: string) => url.includes('request-download') ? descriptor() : response));
+    expect(Array.from(await downloadEncryptedAttachment(credentials, 'bounded-complete', 'ref', { maxBytes: 4 }))).toEqual([1, 2, 3, 4]);
+    expect(arrayBuffer).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+});

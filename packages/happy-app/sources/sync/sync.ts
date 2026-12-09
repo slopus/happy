@@ -3140,6 +3140,25 @@ class Sync {
         return this.sessionsSync.invalidateAndAwait();
     }
 
+    /** Explicit deletion preflight reads the complete catalog, never the
+     * bounded sidebar list. Corrupt/undecryptable rows fail closed. */
+    public refreshSessionCatalogForDeletion = async (): Promise<string[]> => {
+        const credentials = this.credentials, encryption = this.encryption;
+        const owner = this.captureHistoryOwner('');
+        const assertCurrent = () => {
+            if (!credentials || this.credentials !== credentials || this.encryption !== encryption
+                || !accountRuntimeCurrent() || !owner.isCurrent()) throw new Error('dependent-history-owner-changed');
+        };
+        assertCurrent();
+        const { readSessionDeletionCatalog } = await import('./sessionDeletionCatalog');
+        assertCurrent();
+        return readSessionDeletionCatalog(
+            cursor => fetchSessionSnapshotPage(credentials, { ...(cursor ? { cursor } : {}), limit: 200 }),
+            rows => this.writeSessionSnapshots(async () => rows),
+            assertCurrent,
+        );
+    };
+
     /**
      * Hydrate one freshly spawned session without decrypting the account's
      * complete history. The daemon only resolves a successful spawn after the

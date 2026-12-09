@@ -1672,6 +1672,7 @@ export const ru: TranslationStructure = {
         continueWaiting: "Ожидание вашего сообщения.",
         continueOld: "Previous session · read-only history",
         continueHistoryError: "Could not load previous conversation. Retry to view saved history.",
+        continueDeleteProtectionFailed: projectGoalsBase.session.continueDeleteProtectionFailed,
         continueHistoryUnavailable: "Предыдущая сессия удалена или недоступна. Загрузить её историю невозможно.",
         continueCycle: "The conversation links contain a cycle. Original sessions are still available.",
         continueUnknown: "The creation result is unknown. Check the session list before starting another session.",

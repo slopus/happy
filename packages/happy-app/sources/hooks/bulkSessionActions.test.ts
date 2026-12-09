@@ -13,7 +13,10 @@ const mocks = vi.hoisted(() => ({
     refreshConversationSession: vi.fn(),
     hydrate: vi.fn(),
     sessionUpdateMetadata: vi.fn(),
+    retainDependentHistory: vi.fn(),
 }));
+
+vi.mock('@/sync/retainDependentHistory', () => ({ retainDependentHistory: mocks.retainDependentHistory }));
 
 vi.mock('@/sync/ops', () => ({
     sessionArchive: mocks.sessionArchive,
@@ -63,6 +66,7 @@ describe('bulkSessionActions', () => {
         mocks.sessionKill.mockResolvedValue({ success: true });
         mocks.sessionArchive.mockResolvedValue({ success: true });
         mocks.sessionDelete.mockResolvedValue({ success: true });
+        mocks.retainDependentHistory.mockReset().mockResolvedValue(undefined);
     });
 
     const metadata = { path: '/repo', host: 'test', machineId: 'machine' };
@@ -73,6 +77,18 @@ describe('bulkSessionActions', () => {
         mocks.sessions = { root, old, current };
         return { root, old, current };
     }
+
+    it('protects dependent history before killing or deleting the first source', async () => {
+        const { root } = sharedChat();
+        mocks.retainDependentHistory.mockRejectedValueOnce(new Error('copy failed'));
+        await expect(bulkDeleteSessions([root])).rejects.toThrow(t('session.continueDeleteProtectionFailed'));
+        expect(mocks.retainDependentHistory).toHaveBeenCalledWith(['old', 'current', 'root']);
+        expect(mocks.sessionUpdateMetadata).not.toHaveBeenCalled();
+        expect(mocks.sessions.root.metadata?.conversationDeletePlan).toBeUndefined();
+        expect(mocks.sessionKill).not.toHaveBeenCalled();
+        expect(mocks.sessionDelete).not.toHaveBeenCalled();
+        expect(mocks.deleteLocalSession).not.toHaveBeenCalled();
+    });
 
     it('deletes all segments once, keeping the current worker and root until earlier history succeeds', async () => {
         const { root, current } = sharedChat();

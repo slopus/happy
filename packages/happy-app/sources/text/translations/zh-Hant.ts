@@ -1638,6 +1638,7 @@ export const zhHant: TranslationStructure = {
         continueWaiting: "等待你傳送訊息。",
         continueOld: "Previous session · read-only history",
         continueHistoryError: "Could not load previous conversation. Retry to view saved history.",
+        continueDeleteProtectionFailed: "無法保留其他會話依賴的歷史，已停止刪除。請更新並連線至相關執行機後重試。",
         continueHistoryUnavailable: "原會話已刪除或不再可用，無法載入其歷史對話。",
         continueCycle: "The conversation links contain a cycle. Original sessions are still available.",
         continueUnknown: "The creation result is unknown. Check the session list before starting another session.",

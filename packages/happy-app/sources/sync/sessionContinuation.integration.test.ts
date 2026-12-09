@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 const mock = vi.hoisted(() => ({ sessions: {} as Record<string, any>, machines: { machine: {} },
-    segments: {} as Record<string, any>, read: vi.fn(), spawn: vi.fn(), update: vi.fn(), send: vi.fn(), hydrate: vi.fn(), rpc: vi.fn(), machineRpc: vi.fn(),
+    segments: {} as Record<string, any>, read: vi.fn(), spawn: vi.fn(), update: vi.fn(), send: vi.fn(), hydrate: vi.fn(), rpc: vi.fn(), machineRpc: vi.fn(), request: vi.fn(),
     updateSessionFastMode: vi.fn(), updateSessionPermissionMode: vi.fn(), updateSessionModelMode: vi.fn(), updateSessionEffortLevel: vi.fn(),
     applySessions: (rows: any[]) => { for (const row of rows) mock.sessions[row.id] = row; },
 }));
@@ -15,7 +15,7 @@ vi.mock('expo-crypto', () => ({ randomUUID: () => '9efc1c63-e694-44c6-b14e-3b1e6
     digestStringAsync: async (_alg: string, text: string) => (await import('node:crypto')).createHash('sha256').update(text).digest('hex') }));
 vi.mock('./storage', () => ({ storage: { getState: () => mock, subscribe: () => () => {} } }));
 vi.mock('./sync', () => ({ sync: { sendMessage: mock.send, readPortableContextSegment: mock.read } }));
-vi.mock('./apiSocket', () => ({ apiSocket: { sessionRPC: mock.rpc, machineRPC: mock.machineRpc } }));
+vi.mock('./apiSocket', () => ({ apiSocket: { sessionRPC: mock.rpc, machineRPC: mock.machineRpc, request: mock.request } }));
 vi.mock('./ops', () => ({ machineSpawnNewSession: mock.spawn, sessionUpdateMetadata: mock.update }));
 vi.mock('./ensureSessionHydratedWithRetry', () => ({ ensureSessionHydratedWithRetry: mock.hydrate }));
 vi.mock('@/auth/accountRuntime', () => ({ accountStorageId: () => 'portable-test-continuation', assertAccountRuntime: () => {}, getRuntimeAccountSelection: () => null }));
@@ -289,4 +289,58 @@ describe('frozen portable fork identity', () => {
         expect(() => assertPortableContextSourceScope({ ...metadata, parentSessionId: 'other' })).toThrow('portable-context-fork-boundary-unverified');
         expect(() => assertPortableContextSourceScope({ ...metadata, portableContext: { ...descriptor, heads: [] } })).toThrow('portable-context-fork-boundary-unverified');
     });
+});
+
+
+it('continues a protected legacy branch after original deletion by copying from its retained owner', async () => {
+    source('child', 'CHILD_WORK');
+    mock.sessions.child.metadata.continuationOfSessionId = 'deleted-parent';
+    const originalRef = 'sessions/deleted-parent/attachments/photo.enc';
+    const retainedRef = (owner: string, sourceId: string, ref: string) =>
+        `sessions/${owner}/attachments/retained-${createHash('sha256').update(sourceId + String.fromCharCode(0) + ref).digest('hex')}`;
+    const childRef = retainedRef('child', 'deleted-parent', originalRef);
+    const prefix = { snapshot: { version: 1, id: '542f508a-1122-446b-9039-b98f8a3f67ea', rootSessionId: 'deleted-parent', sourceSessionId: 'deleted-parent',
+        heads: [{ sessionId: 'deleted-parent', throughSeq: 1, afterSeq: 0 }], items: [{
+            id: 'deleted-parent/1/0', sourceSessionId: 'deleted-parent', seq: 1, role: 'tool', text: 'Original photo', attachments: [{
+                id: 'photo', sourceSessionId: 'deleted-parent', ref: originalRef, name: 'photo.png', size: 3, kind: 'image', encrypted: true,
+            }],
+        }] }, blobKeys: { 'deleted-parent': Buffer.alloc(32, 1).toString('base64') } };
+    const originalText = JSON.stringify(prefix);
+    const originalHash = createHash('sha256').update(originalText).digest('hex');
+    const descriptor = { version: 1, id: prefix.snapshot.id, sha256: originalHash,
+        rootSessionId: 'deleted-parent', sourceSessionId: 'deleted-parent', heads: prefix.snapshot.heads };
+    mock.sessions.child.metadata.portableContext = descriptor;
+    mock.machineRpc.mockResolvedValue({ success: true, chunk: originalText, nextTextOffset: null, descriptor });
+    // These model server storage: pre-delete retention copied the bytes to
+    // child, then the original session and its attachment disappeared.
+    const copies = new Set([childRef]);
+    mock.request.mockImplementation(async (url, options) => {
+        const owner = /sessions\/([^/]+)\/attachments\/retain$/.exec(url)![1];
+        const attachments = JSON.parse(options.body).attachments.map((attachment: any) => {
+            const ref = retainedRef(owner, attachment.sourceSessionId, attachment.ref);
+            if (!copies.has(ref)) {
+                expect(mock.sessions[attachment.sourceSessionId]).toBeDefined();
+                expect(copies.has(attachment.ref)).toBe(true);
+                copies.add(ref);
+            }
+            return { ...attachment, retainedRef: ref };
+        });
+        return new Response(JSON.stringify({ attachments }));
+    });
+    mock.sessions.target = { id: 'target', metadataVersion: 1, metadata: { path: '/project', machineId: 'machine', portableContextProtocol: 1,
+        hostPid: 123, portableContextAttachmentStorage: { version: 1, hostPid: 123 } } };
+    const { prepareSessionContinuationContext, attachSessionContinuationContext } = await import('./sessionContextHandoff');
+    const prepared = await prepareSessionContinuationContext('child');
+    expect(prepared.archive.snapshot.items[0].attachments![0].storage).toEqual({ sessionId: 'child', ref: childRef });
+    await attachSessionContinuationContext('target', 'child', prepared);
+    expect(mock.request).toHaveBeenCalledTimes(2);
+    expect(mock.request.mock.calls[0][0]).toBe('/v1/sessions/child/attachments/retain');
+    expect(JSON.parse(mock.request.mock.calls[1][1].body).attachments).toEqual([{ sourceSessionId: 'child', ref: childRef }]);
+    const installed = JSON.parse(archiveText.join(''));
+    expect(installed.snapshot.items[0].attachments[0]).toMatchObject({ sourceSessionId: 'deleted-parent', ref: originalRef,
+        storage: { sessionId: 'target', ref: retainedRef('target', 'child', childRef) } });
+    expect(installed.blobKeys).toEqual(prefix.blobKeys);
+    expect(mock.sessions.child.metadata.portableContext.sha256).toBe(originalHash);
+    expect(JSON.stringify(prefix)).toBe(originalText);
+    expect(mock.read).toHaveBeenCalledExactlyOnceWith('child');
 });

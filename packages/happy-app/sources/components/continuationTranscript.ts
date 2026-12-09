@@ -3,11 +3,12 @@ import type { Metadata } from '@/sync/storageTypes';
 import type { Message } from '@/sync/typesMessage';
 import { getBrowserStepRuns, hideLinkedBrowserSteps } from './rightPanel/browserStepRunsModel';
 import type { TranscriptReadingAdapter } from './transcriptReading';
+import type { FrozenAttachmentReader } from '@/sync/frozenContextAttachments';
 
-export type ContinuationSection = { id: string; metadata: Metadata | null; messages: Message[]; reading?: TranscriptReadingAdapter };
+export type ContinuationSection = { id: string; metadata: Metadata | null; messages: Message[]; reading?: TranscriptReadingAdapter; attachments?: FrozenAttachmentReader };
 export type ContextHandoffEndpoint = { label: string; agent?: string | null };
 export type ScopedTranscriptItem = DisplayItem & {
-    source?: { sessionId: string; metadata: Metadata | null; readOnly: boolean; reading?: TranscriptReadingAdapter; browserRuns?: ReturnType<typeof getBrowserStepRuns> };
+    source?: { sessionId: string; metadata: Metadata | null; readOnly: boolean; reading?: TranscriptReadingAdapter; attachments?: FrozenAttachmentReader; browserRuns?: ReturnType<typeof getBrowserStepRuns> };
     continuationBoundary?: boolean;
     continuationWaiting?: boolean;
     handoffEndpoints?: { from: ContextHandoffEndpoint; to: ContextHandoffEndpoint };
@@ -18,7 +19,7 @@ export function composeContinuationItems(sections: ContinuationSection[], curren
     groupTools: boolean, currentTurnActive: boolean): ScopedTranscriptItem[] {
     return sections.flatMap(section => {
         const browserRuns = getBrowserStepRuns(section.messages);
-        const source = { sessionId: section.id, metadata: section.metadata, readOnly: section.id !== currentId, reading: section.reading, browserRuns };
+        const source = { sessionId: section.id, metadata: section.metadata, readOnly: section.id !== currentId, reading: section.reading, attachments: section.attachments, browserRuns };
         const items: ScopedTranscriptItem[] = groupMessagesForDisplay(hideLinkedBrowserSteps(section.messages, browserRuns), groupTools,
             { currentTurnActive: !source.readOnly && currentTurnActive }).map(item => ({
                 ...item, id: JSON.stringify([section.id, item.id]), source,

@@ -1863,6 +1863,7 @@ export const zhHans: TranslationStructure = {
         continueWaiting: "等待你发送消息。",
         continueOld: "之前的会话 · 历史只读",
         continueHistoryError: "暂时无法加载之前的对话，请重试读取已保存的历史。",
+        continueDeleteProtectionFailed: "无法保留其他会话依赖的历史，已停止删除。请更新并连接相关执行机后重试。",
         continueHistoryUnavailable: "原会话已删除或不再可用，无法加载其历史对话。",
         continueCycle: "会话关联出现循环，原会话仍然保留。",
         continueUnknown: "创建结果尚未确认，请先检查会话列表，避免重复创建。",
