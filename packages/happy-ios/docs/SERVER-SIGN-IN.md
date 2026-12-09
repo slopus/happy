@@ -265,9 +265,12 @@ split contract (v1, frozen 2026-11-15).
     and what analytics hears (a server made here is created, not joined).
     While something outside the flow covers its screen (an invite, the
     scanner, Set up Happy on my machine, a sheet, an alert) or the stack
-    is moving, answers and ticks are held (`covered`) and given to the
-    model, in order, once its screen is on top again; `dismissed` drops
-    them.
+    is moving, or a step is about to take its screen's place once a
+    sheet has gone (`CloudScreens.replace`: the cover going and the next
+    screen coming are one move), answers, ticks and `sessionEnded` are
+    held (`covered`) and given to the model, in order, once its screen is
+    on top again; `dismissed` drops them, and so does the account
+    changing (below), so nothing held for one account reaches another.
   - `CloudFlowDriver` (HappyUI, one for the app, `CloudScreens.driver`) is
     that work on a phone, and maps `flow.screen` to the navigation stack.
     The screens draw what it tells them and send it events (`driver`);
@@ -278,7 +281,8 @@ split contract (v1, frozen 2026-11-15).
     link), the access screen's sheet put away included, takes the flow
     off screen and signs nobody out. The account changing under the
     flow's screens (an invite for another email) starts it again in the
-    same place: the new flow's first screen takes the old ones' place at
+    same place (`dismissed`, then `opened`), from every screen with a list
+    under it, a server's included; only a kept server's own screen stays: the new flow's first screen takes the old ones' place at
     once, under whatever lies over them. The stack always matches
     `flow.screen`: a sign-in's list read that answers takes its email
     steps off, whatever it said.
@@ -300,7 +304,14 @@ split contract (v1, frozen 2026-11-15).
   from `GET /v1/me`. `create` is `POST /v1/servers`, where 200 (a name
   this account already made) and 201 are the same server. `ask` is a token
   for the server and the server's own answer (`CloudAccount.admission`);
-  for a kept server, its kept connection's (`AgentConnections.access`).
+  for a kept server, its kept connection's (`AgentConnections.access`,
+  which waits for the kept servers still being read back after a start).
+  A kept server whose own sign-in ended answers `failed`, never `expired`:
+  no token is asked for it and nobody is signed out; its screen shows it
+  signed out (`ServerSignedOutView`, as home does) with Sign In before
+  its waitlist, which brings up Happy Cloud's sign-in, whose list keeps it
+  again in the same row. The switcher's row says "Sign in again" in place
+  of "Waitlist".
   `enter` signs in with the token of the answer that let the account in
   (no other is asked for), Create your profile first where the server
   wants one, and saves the connection. `keep` saves a waitlisted server
@@ -309,13 +320,20 @@ split contract (v1, frozen 2026-11-15).
   stored where a restart finds it (`failed` otherwise: Try Again, never
   You're on the waitlist); it is run only when the model says so, as is
   `open`. What is saved is saved in the model's order, so a keep never
-  lands after the sign-in that let the server in.
+  lands after the sign-in that let the server in. The write is the last
+  thing before the answer: right before it, after every wait, the flow
+  still waits for that ticket, nothing covers it and nothing is held
+  ahead of it, or nothing is written (`writing(for:)`). Nothing in the
+  flow removes a connection an abandoned attempt saved, so a later retry
+  or invite that took it up is never undone.
 
   Outside the model, as before: the sign-in itself (the welcome's
   providers, email and its code; `CloudScreens.signedIn` tells the flow
   when one finishes), invites and their own Connecting
   (`CloudScreens.join`), the scanner, the name check while typing (which
-  sends `sessionEnded` when it finds the session ended), Set up Happy on
+  sends `sessionEnded` when it finds the session ended, only while the
+  sign-in it was started under is still the one there, and never leaves
+  "checking" with nothing asked), Set up Happy on
   my machine over the waitlist, and Create your profile inside `enter`,
   which answers once whatever happens to it while it saves.
 - **Your servers** (`CloudServersViewController`, Steve, 2026-12-03):

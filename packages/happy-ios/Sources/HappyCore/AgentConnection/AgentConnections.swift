@@ -136,6 +136,8 @@ public final class AgentConnections {
     /// refused. Active lets it in again: its refusal goes and its engine
     /// connects at once; otherwise its refusal is what it said.
     public func access(_ id: String) async throws -> CloudServer.Access {
+        // Still being restored after a start: not ended, only not read yet.
+        if !loaded { try await restore() }
         guard let credential = credentials[id], credential.signIn != nil, let origin = credential.publicUrl else { throw ServerSignInError.rejected }
         let authorization = authorization(credential, for: id)
         var token = try await authorization.bearer()
@@ -446,7 +448,9 @@ public final class AgentConnections {
         account.status = .connecting
         account.waitlisted = waitlisted ? true : nil
         await stop(id)
-        try await storage.add(account, credentials: value, select: select)
+        // Not stored: the connection there goes on with the sign-in it had,
+        // and the new one is in use nowhere.
+        do { try await storage.add(account, credentials: value, select: select) } catch { startConnections(); throw error }
         credentials[id] = value
         // Signed in again: a refusal comes back with the server's next 403.
         refusals[id] = waitlisted ? .waitlisted : nil

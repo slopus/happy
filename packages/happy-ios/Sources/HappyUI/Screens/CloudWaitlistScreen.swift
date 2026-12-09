@@ -206,6 +206,26 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
 
     // MARK: What the flow says
 
+    /// The kept server's own sign-in ended: it shows as home shows a
+    /// server signed out (`ServerSignedOutView`), its Sign In over the
+    /// waitlist. Nil: the waitlist again.
+    private(set) var signedOutView: ServerSignedOutView?
+
+    func showSignedOut(_ server: String?, signIn: @escaping () -> Void) {
+        guard let server else {
+            signedOutView?.removeFromSuperview()
+            signedOutView = nil
+            return
+        }
+        guard signedOutView == nil else { return }
+        view.endEditing(true)
+        let signedOut = ServerSignedOutView(server: server, signIn: signIn)
+        signedOut.frame = view.bounds
+        signedOut.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(signedOut)
+        signedOutView = signedOut
+    }
+
     /// The form as the flow has it: the address the list came with, and
     /// whether the handle is on its way.
     func show(email: String?, busy: Bool) {
@@ -278,14 +298,21 @@ final class CloudWaitlistViewController: CloudStageViewController, UITextFieldDe
             do {
                 if let availability { answer = .success(try await availability(name)) }
                 else if let account { answer = .success(try await account.availability(name)) }
-                else { return }
+                // Nobody to ask: nothing said, never "checking" with nothing asked.
+                else {
+                    self?.check = nil
+                    self?.say()
+                    return
+                }
             } catch { answer = .failure(error) }
             guard !Task.isCancelled, let self, self.handle == name else { return }
             switch answer {
             case .success(let availability): check = .answered(availability)
             // The session ended: the flow's sign-in, which says so.
             case .failure(CloudAccountError.signInRequired):
-                driver?.send(.sessionEnded)
+                check = nil
+                say()
+                driver?.sessionEnded(under: account)
                 return
             case .failure: check = .failed
             }

@@ -707,6 +707,35 @@ final class CloudFlowRunnerTests: XCTestCase {
         XCTAssertEqual(kept.cloud.did, [])
     }
 
+    /// The session found ended outside the flow is held while the flow
+    /// is covered, like an answer; put away meanwhile, it is nobody's.
+    func testTheSessionFoundEndedWaitsWhileCovered() async {
+        let bench = Bench()
+        var covered = false
+        bench.runner.covered = { covered }
+        await bench.signIn()
+        let listed = home([], waitlist: true)
+        await bench.answer(.load, .home(listed))
+        covered = true
+        bench.runner.send(.sessionEnded)
+        XCTAssertTrue(bench.runner.holding)
+        XCTAssertEqual(bench.screen, .naming(listed, problem: nil))
+        XCTAssertEqual(bench.cloud.did, [])
+        covered = false
+        bench.runner.release()
+        XCTAssertEqual(bench.screen, .signedOut)
+        XCTAssertEqual(bench.cloud.did, ["signOut"])
+
+        let dismissed = Bench()
+        await dismissed.signIn()
+        await dismissed.answer(.load, .home(listed))
+        dismissed.runner.covered = { true }
+        dismissed.runner.send(.sessionEnded)
+        dismissed.runner.send(.dismissed)
+        XCTAssertFalse(dismissed.runner.holding)
+        XCTAssertEqual(dismissed.cloud.did, [])
+    }
+
     /// Use another account is there while the list loads and when it
     /// couldn't be read.
     func testUseAnotherAccountWhileTheListLoadsOrFailed() async {

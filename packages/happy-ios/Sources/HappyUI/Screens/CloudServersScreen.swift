@@ -258,6 +258,9 @@ enum CloudScreens {
             navigation.setViewControllers(stack, animated: true)
         }
         guard navigation.presentedViewController != nil || navigation.transitionCoordinator != nil else { return go() }
+        // The cover going and `screen` coming are one move: what the flow
+        // holds isn't let go in between (`replacing`).
+        replacing += 1
         Task { @MainActor in
             var waited = 0
             while navigation.presentedViewController != nil || navigation.transitionCoordinator != nil, waited < 40 {
@@ -265,8 +268,13 @@ enum CloudScreens {
                 waited += 1
             }
             go()
+            replacing -= 1
         }
     }
+
+    /// Replaces waiting for a sheet or a move to end before they put their
+    /// screen up: until they have, the flow's screen counts as covered.
+    private(set) static var replacing = 0
 
     /// The Close `controller` wears as its navigation's first screen (the
     /// sheet's, a kept server's), which goes with the flow to whatever
@@ -426,7 +434,7 @@ enum CloudScreens {
     static func enter(_ server: CloudServer, access: OAuthAccess, grant: OAuthGrant, context: AppContext, on controller: UIViewController,
                       makeFlow: (String) throws -> ServerSignInFlow = { try ServerSignInFlow.cloud($0) }, clock: CloudFlowClock? = nil,
                       asking: ((CloudProfileViewController) -> Void)? = nil,
-                      before: @escaping @MainActor () async -> Void = {}) async throws -> (id: String, added: Bool, from: UIViewController, landing: Landing) {
+                      before: @escaping @MainActor () async throws -> Void = {}) async throws -> (id: String, added: Bool, from: UIViewController, landing: Landing) {
         guard let origin = server.origin else { throw ServerSignInError.invalidURL }
         let flow = try makeFlow(origin)
         let handle = HappyCloud.handle(server.name)
@@ -445,7 +453,7 @@ enum CloudScreens {
         // Its onboarding read first: the server opens on its first step, never on an empty wait.
         guard signedIn.needsProfile else {
             await flow.readOnboarding(for: signedIn)
-            await before()
+            try await before()
             let (id, added) = try await inTime(handle) { try await accounts.addServer(signedIn, open: false) }
             return (id, added, controller, landing)
         }
@@ -485,7 +493,7 @@ enum CloudScreens {
                 landed.photoFailed = !photoSaved
                 do {
                     await flow.readOnboarding(for: named)
-                    await before()
+                    try await before()
                     let (id, added) = try await inTime(handle) { try await accounts.addServer(named, open: false) }
                     resume(.success((id, added, screen, landed)))
                     await opened(id, over: screen, accounts: accounts)
@@ -1284,10 +1292,13 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         // Back leaves the screen under this one on top; a step replacing
         // this one, or the coordinator's new home, doesn't.
         guard signsOutOnBack, isMovingFromParent, let under, navigationController?.topViewController === under else { return }
-        // Only once Back has really gone back: an edge swipe let go of halfway stays.
+        // Only once Back has really gone back: an edge swipe let go of
+        // halfway stays. Only the sign-in this step had: another begun
+        // meanwhile isn't this Back's.
+        let account = CloudScreens.account
         if let coordinator = transitionCoordinator {
             coordinator.animate(alongsideTransition: nil) { context in
-                if !context.isCancelled { CloudScreens.account = nil }
+                if !context.isCancelled, CloudScreens.account === account { CloudScreens.account = nil }
             }
         } else {
             CloudScreens.account = nil
@@ -2322,7 +2333,11 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
             do {
                 if let availability { answer = .success(try await availability(name)) }
                 else if let account { answer = .success(try await account.availability(name)) }
-                else { return }
+                // Nobody to ask: nothing said, never "checking" with nothing asked.
+                else {
+                    self?.say("")
+                    return
+                }
             } catch { answer = .failure(error) }
             guard !Task.isCancelled, let self, self.name == name else { return }
             switch answer {
@@ -2331,7 +2346,9 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
                 primary.isEnabled = true
             case .success(let answer): say(Strings.CloudConnect.unavailable(answer, name: name) ?? "", problem: true)
             // The session ended: the flow's sign-in, which says so.
-            case .failure(CloudAccountError.signInRequired): driver?.send(.sessionEnded)
+            case .failure(CloudAccountError.signInRequired):
+                say("")
+                driver?.sessionEnded(under: account)
             case .failure(let error): say(Strings.HappyCloud.failure(error), problem: true)
             }
         }

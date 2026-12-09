@@ -188,7 +188,8 @@ public final class CloudFlowRunner<Work: CloudFlowWork> {
     /// (from inside an effect's work, say) is taken right after it, in order.
     public func send(_ event: Model.Event, why: (any Error)? = nil) {
         switch event {
-        case .answer, .tick:
+        // The session found ended outside the flow is an answer too.
+        case .answer, .tick, .sessionEnded:
             // Behind what covers the screen, or behind what waits already.
             if !held.isEmpty || covered?() == true {
                 held.append((event, why))

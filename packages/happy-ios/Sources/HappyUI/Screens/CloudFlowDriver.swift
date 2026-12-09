@@ -246,6 +246,15 @@ final class CloudFlowDriver: CloudFlowWork {
         begin(inPlaceOf: controller)
     }
 
+    /// A name check started under `account` found the session ended: the
+    /// flow hears it (held while covered, like an answer) only while that
+    /// sign-in is still the one there. After another sign-in began, it
+    /// speaks for nobody.
+    func sessionEnded(under account: CloudAccount?) {
+        guard account === CloudScreens.account else { return }
+        runner.send(.sessionEnded)
+    }
+
     /// The sign-in whose list is being read: its way, for the label the
     /// next sign-in offers (`CloudLastSignIn`), kept under the load's
     /// ticket so no other answer names it.
@@ -519,6 +528,12 @@ final class CloudFlowDriver: CloudFlowWork {
                 case .reserved(let home, let server, _):
                     if let email = home?.account?.email { waitlist.show(email: email, busy: false) }
                     waitlist.join(server.server, connection: server.kept ?? keptAs[server.server.id])
+                    // A kept server whose own sign-in ended: signed out, Sign In before the waitlist.
+                    let ended = server.kept.map { context.account.agentConnections.signedOut($0) } ?? false
+                    waitlist.showSignedOut(ended ? HappyCloud.handle(server.server.name) : nil) { [weak self, weak waitlist] in
+                        guard let waitlist else { return }
+                        self?.signInAgain(from: waitlist)
+                    }
                 default: break
                 }
             case let connecting as CloudConnectingViewController:
@@ -618,8 +633,10 @@ final class CloudFlowDriver: CloudFlowWork {
     /// Whether the flow's screen is out of the person's sight or on its
     /// way: something outside the flow over it (an invite or Set up Happy
     /// pushed over it, the scanner, a sheet, an alert), the stack moving
-    /// (a push, a pop, an edge swipe under a finger), or the screen not
-    /// on its stack yet. Answers and ticks wait meanwhile
+    /// (a push, a pop, an edge swipe under a finger), the screen not on
+    /// its stack yet, or a step about to take its place as soon as a
+    /// sheet has gone (`CloudScreens.replace`): the flow's screen is never
+    /// on top in between. Answers and ticks wait meanwhile
     /// (`CloudFlowRunner.covered`), so nothing moves, saves or opens
     /// under or over what the person is looking at. What lies over the
     /// flow's screen as part of it doesn't cover it: the sign-in's own
@@ -630,6 +647,8 @@ final class CloudFlowDriver: CloudFlowWork {
         default: break
         }
         guard let top = shown.last else { return false }
+        // Something is about to take its place, once what covers it is gone.
+        guard CloudScreens.replacing == 0 else { return true }
         guard let navigation = top.navigationController, navigation.transitionCoordinator == nil else { return true }
         var root: UIViewController = navigation
         while let parent = root.parent { root = parent }
@@ -722,6 +741,17 @@ final class CloudFlowDriver: CloudFlowWork {
     /// Time to ask again, from the flow's screen: it appeared, its timer
     /// fired, the app came back. While something covers it, the tick
     /// waits until it is on top again (`covered`).
+    /// Sign In on a kept server signed out: its sheet goes, and Happy
+    /// Cloud's sign-in comes up where it was, whose list keeps it again.
+    private func signInAgain(from controller: UIViewController) {
+        let context = context
+        guard let sheet = controller.navigationController, let host = sheet.presentingViewController else {
+            return AccountAdding.connectToCloud(context: context, from: controller)
+        }
+        CloudScreens.closing(sheet)
+        sheet.dismiss(animated: true) { AccountAdding.connectToCloud(context: context, from: host) }
+    }
+
     func tick(from controller: UIViewController) {
         guard shown.last === controller else { return }
         runner.send(.tick)
@@ -775,6 +805,9 @@ final class CloudFlowDriver: CloudFlowWork {
 
     func ask(_ server: CloudFlowServer) async -> Answer {
         if let asks { return await asks(server) }
+        // A kept server's own sign-in ending is not the account's: `failed`,
+        // never `expired`, and no token is asked for it. Its screen offers
+        // signing in again (`CloudWaitlistViewController.signedOut`).
         if let kept = server.kept {
             do {
                 return CloudFlowAnswer(.admitted(try await context.account.agentConnections.access(kept), .kept(kept)))
@@ -821,6 +854,15 @@ final class CloudFlowDriver: CloudFlowWork {
     /// server is saved, so a server let in is never left waitlisted.
     private var saving: Task<Void, Never>?
 
+    /// Right before a write made for `ticket`'s answer, after every wait:
+    /// the flow still waits for that answer, nothing covers it and
+    /// nothing is held ahead of it, or nothing is written. While covered
+    /// it waits; a limit that passed meanwhile is held, and taken first.
+    private func writing(for ticket: Model.Ticket) async throws {
+        while screen.waits == ticket, covered || runner.holding { try await Task.sleep(for: .milliseconds(50)) }
+        guard screen.waits == ticket else { throw CancellationError() }
+    }
+
     private func save(_ job: @escaping @MainActor () async -> Void) {
         let before = saving
         saving = Task { @MainActor in
@@ -840,7 +882,10 @@ final class CloudFlowDriver: CloudFlowWork {
             do {
                 let saved = try await CloudScreens.enter(server.server, access: access, grant: grant, context: context, on: controller, makeFlow: makeFlow,
                                                          clock: clock, asking: { [weak self] in self?.profiles[ticket] = AskedProfile(screen: $0) },
-                                                         before: { [weak self] in await self?.saving?.value })
+                                                         before: { [weak self] in
+                                                             await self?.saving?.value
+                                                             try await self?.writing(for: ticket)
+                                                         })
                 entries[ticket] = Entry(server: server.server.id, connection: saved.id, added: saved.added, landing: saved.landing)
                 return CloudFlowAnswer(.ready)
             } catch {
@@ -860,10 +905,14 @@ final class CloudFlowDriver: CloudFlowWork {
             save { [weak self] in
                 do {
                     let signedIn = try makeFlow(origin).keptWaitlisted(access: access, grant: grant)
-                    // What a restart shows of it, stored with it: its name, and the address its waitlist names (this account's, as its list said).
+                    let id = try await Self.unhurried {
+                        try await self?.writing(for: ticket)
+                        return try await context.account.addServer(signedIn, open: false, waitlisted: true).id
+                    }
+                    // What a restart shows of it, once it is stored: its name, and the address its
+                    // waitlist names (this account's, as its list said; none, not another's).
                     OnboardingCache.keepTitle(server.server.title, for: signedIn.origin.value)
-                    if let email { CloudScreens.waitlistEmails[signedIn.origin.value] = email }
-                    let id = try await Self.unhurried { try await context.account.addServer(signedIn, open: false, waitlisted: true).id }
+                    CloudScreens.waitlistEmails[signedIn.origin.value] = email
                     self?.keeps[ticket] = id
                     continuation.resume(returning: CloudFlowAnswer(.ready))
                 } catch {

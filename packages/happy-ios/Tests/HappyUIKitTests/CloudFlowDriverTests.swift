@@ -1171,6 +1171,176 @@ final class CloudFlowDriverTests: XCTestCase {
         XCTAssertTrue(isList(driver.screen, reloading: false))
     }
 
+    // MARK: What the reviews of the clients asked of the driver
+
+    /// The name check found the session ended while an invite lay over
+    /// the form: held like any answer, the form stays and the account
+    /// with it; back on the form, the flow's sign-in, which says so.
+    func testTheNameChecksEndedSessionWaitsWhileCovered() async throws {
+        await lists([])
+        await cloud.answer("GET /v1/servers/availability", 401, #"{"code":"unauthorized","error":"Sign in."}"#)
+        await cloud.hold("GET /v1/servers/availability")
+        open()
+        let create = try await on(CloudCreateViewController.self)
+        create.field.text.text = "hello"
+        create.edited()
+        await settle("the name being checked") { await cloud.count("GET /v1/servers/availability") == 1 }
+        navigation.pushViewController(CloudInviteViewController(context: context, link: .invalid), animated: false)
+        await cloud.release("GET /v1/servers/availability")
+        await settle("held") { driver.runner.holding }
+        await quiet()
+        guard case .naming = driver.screen else { return XCTFail("taken under the invite: \(driver.screen)") }
+        XCTAssertTrue(CloudScreens.account === account)
+        XCTAssertEqual(stack, ["Start", "Create", "Invite"])
+        await back()
+        let welcome = try await on(CloudWelcomeViewController.self)
+        XCTAssertNil(CloudScreens.account)
+        await settle("the welcome says so") { welcome.toast.message != nil }
+        guard case .signedOut = driver.screen else { return XCTFail("\(driver.screen)") }
+    }
+
+    /// A name check speaks only for the sign-in it was started under:
+    /// another sign-in began while it was asked, and its finding the old
+    /// session ended signs nobody out.
+    func testANameCheckSpeaksOnlyForTheSignInItBeganUnder() async throws {
+        await lists([])
+        await cloud.answer("GET /v1/servers/availability", 401, #"{"code":"unauthorized","error":"Sign in."}"#)
+        await cloud.hold("GET /v1/servers/availability")
+        open()
+        let create = try await on(CloudCreateViewController.self)
+        create.field.text.text = "hello"
+        create.edited()
+        await settle("the name being checked") { await cloud.count("GET /v1/servers/availability") == 1 }
+
+        // Signed in as someone else meanwhile: the flow starts again for them.
+        let other = CloudAccount.preview(token: "other", http: cloud)
+        CloudScreens.account = other
+        let theirs = try await on(CloudCreateViewController.self, "the new account's form")
+        XCTAssertFalse(theirs === create)
+        await cloud.release("GET /v1/servers/availability")
+        await quiet()
+        XCTAssertTrue(CloudScreens.account === other, "the old sign-in's name check signed the new one out")
+        guard case .naming = driver.screen else { return XCTFail("\(driver.screen)") }
+        withExtendedLifetime(create) {}
+    }
+
+    /// What was held belongs to the account it was asked for: the list
+    /// read again under an invite found the session ended, and before it
+    /// was taken the invite signed someone else in. The held `expired`
+    /// is dropped and the list is read for the new account, which stays
+    /// signed in.
+    func testAHeldExpiredDoesNotSignOutTheNextAccount() async throws {
+        await lists(["acme"])
+        open()
+        let list = try await on(CloudServersViewController.self)
+        _ = try await row("acme", in: list)
+        await cloud.hold("GET /v1/servers")
+        foreground()
+        await settle("read again") { isList(driver.screen, reloading: true) }
+        navigation.pushViewController(CloudInviteViewController(context: context, link: .invalid), animated: false)
+        await cloud.answer("GET /v1/servers", 401, #"{"code":"unauthorized","error":"Sign in."}"#)
+        await cloud.release("GET /v1/servers")
+        await settle("the ended session held") { driver.runner.holding }
+        guard case .list = driver.screen else { return XCTFail("taken under the invite: \(driver.screen)") }
+
+        await lists(["globex"])
+        let other = CloudAccount.preview(token: "other", http: cloud)
+        CloudScreens.account = other
+        XCTAssertFalse(driver.runner.holding, "the old account's answer is still held")
+        await back()
+        let theirs = try await on(CloudServersViewController.self)
+        _ = try await row("globex", in: theirs)
+        XCTAssertTrue(CloudScreens.account === other, "the old account's expired signed the new one out")
+        XCTAssertTrue(isList(driver.screen, reloading: false), "\(driver.screen)")
+    }
+
+    /// A server's screen over the list is restarted too when the account
+    /// changes: account A's server let A in while an invite lay over its
+    /// Connecting, and before that was taken the invite signed B in. The
+    /// held answer is dropped; nothing signs in or opens, and the flow
+    /// reads B's list.
+    func testAHeldLetInForTheOldAccountOpensNothingAfterAnotherSignsIn() async throws {
+        await lists(["acme"])
+        await serves("acme", "active")
+        open()
+        let list = try await on(CloudServersViewController.self)
+        await cloud.hold("GET /v0/server/access")
+        try await row("acme", in: list).tapped()
+        _ = try await on(CloudConnectingViewController.self)
+        await settle("asked") { await cloud.count("GET /v0/server/access") == 1 }
+        navigation.pushViewController(CloudInviteViewController(context: context, link: .invalid), animated: false)
+        await cloud.release("GET /v0/server/access")
+        await settle("the let-in held") { driver.runner.holding }
+
+        await lists(["globex"])
+        let other = CloudAccount.preview(token: "other", http: cloud)
+        CloudScreens.account = other
+        XCTAssertFalse(driver.runner.holding, "account A's answer is still held")
+        await back()
+        let theirs = try await on(CloudServersViewController.self)
+        _ = try await row("globex", in: theirs)
+        await quiet()
+        XCTAssertTrue(isList(driver.screen, reloading: false), "\(driver.screen)")
+        XCTAssertNil(connections.activeID, "account A's server opened for B")
+        XCTAssertTrue(connections.accounts.isEmpty)
+        let signedIn = await cloud.asked
+        XCTAssertFalse(signedIn.contains("GET /v0/authentication"), "it signed in to A's server")
+    }
+
+    /// A write made for an answer is the last thing before it: the keep
+    /// found its screen covered as it was about to store the server, and
+    /// waited; its limit passed meanwhile. Once uncovered the limit is
+    /// taken first, and the server is never stored for an answer nobody
+    /// waits for.
+    func testAKeepWritesNothingOnceItsAnswerIsNoLongerAwaited() async throws {
+        await lists([], waitlist: true)
+        await serves("hello", "waitlisted")
+        let cloud = cloud, daemon = daemon, navigation = navigation!, context = context!
+        driver.makeFlow = { origin in
+            MainActor.assumeIsolated {
+                if !(navigation.topViewController is CloudInviteViewController) {
+                    navigation.pushViewController(CloudInviteViewController(context: context, link: .invalid), animated: false)
+                }
+            }
+            return try ServerSignInFlow.cloud(origin, http: cloud, makeTransport: { _ in daemon })
+        }
+        driver.runner.limits.keep = .milliseconds(300)
+        open()
+        let form = try await on(CloudWaitlistViewController.self)
+        form.field.text.text = "hello"
+        form.primary.tapped()
+        await lists(["hello"], waitlist: true)
+        await settle("covered as it was to be stored") { navigation.topViewController is CloudInviteViewController }
+        try? await Task.sleep(for: .milliseconds(800))
+        guard case .keeping = driver.screen else { return XCTFail("taken under the invite: \(driver.screen)") }
+        XCTAssertTrue(connections.accounts.isEmpty, "stored under the invite")
+
+        await back()
+        _ = try await on(CloudConnectingViewController.self, "the limit taken")
+        await quiet()
+        guard case .failed = driver.screen else { return XCTFail("\(driver.screen)") }
+        XCTAssertTrue(connections.accounts.isEmpty, "stored for an answer nobody waits for")
+    }
+
+    /// A kept row's waitlist names the account that kept it, and no
+    /// other: kept again by an account whose list names no email, the
+    /// email the row had is gone, not left for another member's.
+    func testAKeptRowNamesOnlyTheAccountThatKeptIt() async throws {
+        CloudScreens.waitlistEmails = [origin("hello"): "sam@example.com"]
+        await lists([], waitlist: true, email: nil)
+        await serves("hello", "waitlisted")
+        open()
+        let form = try await on(CloudWaitlistViewController.self)
+        form.field.text.text = "hello"
+        form.primary.tapped()
+        await lists(["hello"], waitlist: true, email: nil)
+        let reservation = try await on(CloudWaitlistViewController.self)
+        await settle("kept") { reservation.connection != nil }
+        let kept = try XCTUnwrap(reservation.connection)
+        XCTAssertEqual(connections.server(for: kept), origin("hello"))
+        XCTAssertNil(CloudScreens.waitlistEmails[origin("hello")], "another member's email left on the row")
+    }
+
     /// A server that wants the member's profile: Create your profile over
     /// Connecting. The token is the server's; the name is asked.
     private func profiled() async throws -> CloudProfileViewController {
