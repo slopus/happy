@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -112,6 +113,22 @@ internal class FakeCloudNetwork : CloudFlowNetwork {
         log += "signOut"
         signOuts++
     }
+
+    /** The sign-in each sign-out was for, as the flow said it. */
+    val signOutsFor = mutableListOf<Long?>()
+
+    override fun signOut(acting: Long?) {
+        signOutsFor += acting
+        signOut()
+    }
+
+    /** The account's sign-in now, and whose each sign-in is (its `sub`): none known, each its own. */
+    var signIn: Long? = null
+    val subjects = mutableMapOf<Long, String>()
+
+    override fun signIn(): Long? = signIn
+
+    override fun sameAccount(a: Long, b: Long): Boolean = a == b || subjects[a].let { it != null && it == subjects[b] }
 
     /** The oldest call of [what] nobody answered yet. */
     fun pending(what: String): Call = calls.first { it.what == what && !it.answer.isCompleted && !it.cancelled }
@@ -741,7 +758,7 @@ class CloudFlowDriverTest {
         val throwing = object : CloudFlowNetwork by net {
             override suspend fun load(): CloudAnswer = throw java.io.IOException("offline")
         }
-        driver = CloudFlowDriver(throwing, scope = backgroundScope)
+        driver = CloudFlowDriver(throwing, scope = backgroundScope, now = { testScheduler.currentTime })
         driver.open(account = true)
         assertEquals(Screen.LoadFailed, screen)
     }
@@ -752,7 +769,7 @@ class CloudFlowDriverTest {
             override suspend fun load() = CloudAnswer(Result.Home(home(acme)))
             override suspend fun ask(server: CloudServer) = CloudAnswer(Result.Admitted(Access.Waitlisted, pass()))
         }
-        driver = CloudFlowDriver(instant, scope = backgroundScope)
+        driver = CloudFlowDriver(instant, scope = backgroundScope, now = { testScheduler.currentTime })
         driver.open(account = true)
         assertEquals(Screen.List(home(acme), null), screen)
         driver.tap("s1")
@@ -1058,7 +1075,7 @@ class CloudFlowDriverTest {
                 return cloudCreate({ answer.await() }, picture, told = { error, _ -> told += error?.reason?.name ?: "made" }) { server, _ -> made += server.name }
             }
         }
-        driver = CloudFlowDriver(creating, scope = backgroundScope)
+        driver = CloudFlowDriver(creating, scope = backgroundScope, now = { testScheduler.currentTime })
         // A reserve, made: told.
         driver.open(account = true)
         net.answer("load", Result.Home(home(waitlist = true)))
@@ -1111,5 +1128,315 @@ class CloudFlowDriverTest {
         assertEquals(Screen.List(home(acme), null), screen)
         driver.tap("s1")
         assertEquals(Screen.Connecting(home(acme), acme, 1), screen)
+    }
+
+    /** Signed in as [signIn] ([sub]'s) with the list read as [home], the flow opened for it as its navigator opens it. */
+    private fun listedAs(signIn: Long, sub: String, home: CloudHome) {
+        net.signIn = signIn
+        net.subjects[signIn] = sub
+        driver.openedFor = signIn
+        listed(home)
+    }
+
+    /**
+     * The same account signing in again is not another account: an
+     * invite over the server's page signs Alex in again while acme's ask
+     * is out, and that ask is refused as the sign-in it was sent as. It is
+     * asked again as the new sign-in, inside the same effect, and the
+     * refusal never reaches the flow: nobody is signed out, the page stays.
+     */
+    @Test
+    fun aRequestRefusedAsTheSameAccountSignsInAgainIsAskedAgain() = flow {
+        listedAs(1, "alex", home(acme, beta))
+        driver.tap("s1")
+        driver.cover(true)
+        net.signIn = 2
+        net.subjects[2] = "alex"
+        driver.signedIn(2, kept = false)
+        driver.cover(false)
+        net.answer("ask acme", Result.Expired)
+        assertEquals(listOf("load", "ask acme", "ask acme"), net.log)
+        assertTrue(screen is Screen.Connecting)
+        admitted(acme, Access.Active)
+        assertTrue(screen is Screen.Entering)
+        assertEquals(0, net.signOuts)
+    }
+
+    /**
+     * Found by the randomized test ([CloudFlowFuzzTest], seed 41): Alex
+     * signs in again while acme's ask is out, a sheet comes over the page,
+     * and the ask is refused as the old sign-in. Asked again, but only
+     * once the page is on top: no request goes out under the sheet.
+     */
+    @Test
+    fun aRequestAskedAgainAsTheSameAccountWaitsForTheCoverToGo() = flow {
+        listedAs(1, "alex", home(acme, beta))
+        driver.tap("s1")
+        net.signIn = 2
+        net.subjects[2] = "alex"
+        driver.signedIn(2, kept = false)
+        driver.cover(true)
+        net.answer("ask acme", Result.Expired)
+        assertEquals(listOf("load", "ask acme"), net.log)
+        driver.cover(false)
+        assertEquals(listOf("load", "ask acme", "ask acme"), net.log)
+        admitted(acme, Access.Active)
+        assertTrue(screen is Screen.Entering)
+        assertEquals(0, net.signOuts)
+    }
+
+    /**
+     * An `expired` already held from before the same account signed in
+     * again: not given to the flow, its request asked again as the new
+     * sign-in once the page is on top; a name check's `sessionEnded` held
+     * from before is dropped. What else was held stays.
+     */
+    @Test
+    fun anExpiredHeldFromBeforeTheSameAccountSignedInAgainIsAskedAgain() = flow {
+        listedAs(1, "alex", home(acme, beta))
+        driver.tap("s1")
+        driver.cover(true)
+        net.answer("ask acme", Result.Expired)
+        driver.send(Event.SessionEnded)
+        net.signIn = 2
+        net.subjects[2] = "alex"
+        driver.signedIn(2, kept = false)
+        // Asked again only once the page is on top: nothing is sent under the invite.
+        assertEquals(listOf("load", "ask acme"), net.log)
+        driver.cover(false)
+        assertEquals(listOf("load", "ask acme", "ask acme"), net.log)
+        assertTrue(screen is Screen.Connecting)
+        admitted(acme, Access.Active)
+        assertTrue(screen is Screen.Entering)
+        assertEquals(0, net.signOuts)
+    }
+
+    /** The same account again keeps what was held for it: a list read under the invite is the list once it goes. */
+    @Test
+    fun theSameAccountAgainKeepsWhatWasHeldForIt() = flow {
+        listedAs(1, "alex", home(acme))
+        driver.cover(true)
+        driver.send(Event.Tick)
+        driver.cover(false)
+        driver.cover(true)
+        net.answer("load", Result.Home(home(acme, beta)))
+        net.signIn = 2
+        net.subjects[2] = "alex"
+        driver.signedIn(2, kept = false)
+        driver.cover(false)
+        assertEquals(Screen.List(home(acme, beta), null), screen)
+        assertEquals(listOf("load", "load"), net.log)
+    }
+
+    /** Another account (another `sub`, or one not known) is the flow opened again for it, what was held dropped. */
+    @Test
+    fun anotherAccountsSignInOpensTheFlowAgainForIt() = flow {
+        listedAs(1, "alex", home(acme))
+        driver.tap("s1")
+        driver.cover(true)
+        net.answer("ask acme", Result.Admitted(Access.Active, pass()))
+        net.signIn = 2
+        net.subjects[2] = "blake"
+        driver.signedIn(2, kept = false)
+        assertTrue(screen is Screen.Loading)
+        driver.cover(false)
+        assertTrue(net.entered.isEmpty())
+        assertEquals(listOf("load", "ask acme", "load"), net.log)
+        assertEquals(2L, driver.openedFor)
+    }
+
+    /** The flow's sign-out says whose it is: the sign-in it was opened for, so another account's since isn't ended ([CloudSignIns]). */
+    @Test
+    fun theFlowsSignOutIsForTheSignInItWasOpenedFor() = flow {
+        listedAs(1, "alex", home(acme))
+        driver.send(Event.Back)
+        assertEquals(listOf<Long?>(1), net.signOutsFor)
+        // The network's rule: the sign-in there now is ended only when it is that account's.
+        val same = { a: Long, b: Long -> a == b || (a in 1L..2L && b in 1L..2L) }
+        assertTrue(CloudSignIns.mayEnd(acting = 1, now = 1, same))
+        assertTrue(CloudSignIns.mayEnd(acting = 1, now = 2, same))
+        assertFalse(CloudSignIns.mayEnd(acting = 1, now = 3, same))
+        assertTrue(CloudSignIns.mayEnd(acting = null, now = 3, same))
+    }
+
+    /**
+     * Desktop's review, checked here: a call that answered in time has
+     * answered, however long a cover lasts. Acme's server let the keep
+     * through at once, and its write waits for the page; a sheet stays up
+     * twice the limit. Once it goes, the keep is written and the waitlist
+     * shows: never a timeout for the time the page was covered.
+     */
+    @Test
+    fun aKeepAnsweredInTimeWaitsOutALongCoverAndIsKept() = runTest(UnconfinedTestDispatcher()) {
+        var written = false
+        val let = CompletableDeferred<Unit>()
+        val network = object : CloudFlowNetwork by net {
+            override suspend fun keep(server: CloudServer, pass: CloudPass, owner: CloudMe?, gate: KeepGate): CloudAnswer {
+                let.await()
+                while (!gate.open()) if (!gate.await()) return CloudAnswer(Result.Failed)
+                written = true
+                return CloudAnswer(Result.Ready)
+            }
+        }
+        driver = CloudFlowDriver(network, CloudFlowLimits(), backgroundScope, now = { testScheduler.currentTime })
+        listed(home(acme, waitlist = true))
+        driver.tap("s1")
+        admitted(acme, Access.Waitlisted)
+        assertTrue(screen is Screen.Keeping)
+        // Let through at once, and a sheet over the page before the write.
+        driver.cover(true)
+        let.complete(Unit)
+        advanceTimeBy(60_000)
+        assertFalse(written)
+        driver.cover(false)
+        runCurrent()
+        assertTrue(written)
+        assertTrue("$screen", screen is Screen.Reserved)
+    }
+
+    /** The same for the device's sign-in: done once its write may go, after a cover longer than its limit, it is in. */
+    @Test
+    fun anEnterWhoseWriteWaitsOutALongCoverIsNoTimeout() = flow {
+        listed(home(acme))
+        driver.tap("s1")
+        admitted(acme, Access.Active)
+        driver.cover(true)
+        advanceTimeBy(60_000)
+        driver.cover(false)
+        net.entries.single().done()
+        assertEquals(listOf(acme), net.opened)
+    }
+
+    /**
+     * Desktop's review: a create outstanding for Alex is never sent again
+     * for a sign-in whose account isn't known to be Alex's. Refused as the
+     * old sign-in after one whose `sub` the phone can't read landed, it is
+     * another account's: the flow opens again for it, and the create isn't
+     * sent again.
+     */
+    @Test
+    fun aCreateIsNeverSentAgainForASignInWhoseAccountIsNotKnown() = flow {
+        listedAs(1, "alex", home())
+        driver.submit("acme")
+        net.signIn = 2
+        driver.signedIn(2, kept = false)
+        net.answer("create acme create", Result.Expired)
+        assertEquals(1, net.log.count { it.startsWith("create") })
+        assertTrue(screen is Screen.Loading)
+        assertEquals(0, net.signOuts)
+    }
+
+    /**
+     * Desktop's review: Back on the old account's list after another
+     * account signed in, before the flow heard of it. The flow's sign-out
+     * is for the account it was opened for, which the network won't apply
+     * to the one there now ([CloudSignIns.mayEnd]).
+     */
+    @Test
+    fun aBackOnTheOldListBeforeTheNewSignInIsHeardSignsNobodyNewOut() = flow {
+        listedAs(1, "alex", home(acme))
+        net.signIn = 2
+        net.subjects[2] = "blake"
+        driver.send(Event.Back)
+        assertEquals(listOf<Long?>(1), net.signOutsFor)
+        assertFalse(CloudSignIns.mayEnd(net.signOutsFor.single(), net.signIn, net::sameAccount))
+    }
+
+    /**
+     * Desktop's review: another account signed in (an invite's), and the
+     * flow hasn't heard yet. Acme's let-in for Alex arrives meanwhile: it
+     * is held, nothing is entered, and once the flow hears it is opened
+     * again for Blake and the let-in is dropped.
+     */
+    @Test
+    fun anAnswerForTheLastAccountWaitsUntilTheFlowHearsOfTheNextAndIsDropped() = flow {
+        listedAs(1, "alex", home(acme))
+        driver.tap("s1")
+        net.signIn = 2
+        net.subjects[2] = "blake"
+        admitted(acme, Access.Active)
+        assertTrue(screen is Screen.Connecting)
+        assertTrue(net.entered.isEmpty())
+        driver.signedIn(2, kept = false)
+        assertTrue(screen is Screen.Loading)
+        assertTrue(net.entered.isEmpty())
+        // The same account signing in again lets what was held go on.
+        net.answer("load", Result.Home(home(acme, account = CloudFlowFixtures.blake)))
+        driver.tap("s1")
+        net.signIn = 3
+        net.subjects[3] = "blake"
+        admitted(acme, Access.Active)
+        assertTrue(screen is Screen.Entering)
+    }
+
+    /** The rule of a refusal after a sign-in: `expired` for the same account, `failed` for another's. */
+    @Test
+    fun aRefusalAfterAnotherAccountSignedInIsFailedNotExpired() {
+        val same = { a: Long, b: Long -> a == b || setOf(a, b) == setOf(1L, 2L) }
+        assertEquals(Result.Expired, CloudSignIns.refused(1, 1, same))
+        assertEquals(Result.Expired, CloudSignIns.refused(1, null, same))
+        assertEquals(Result.Expired, CloudSignIns.refused(1, 2, same))
+        assertEquals(Result.Failed, CloudSignIns.refused(1, 3, same))
+    }
+
+    /**
+     * Found by the randomized test ([CloudFlowFuzzTest], seed 4083): Casey's
+     * list up, another account signs in and the flow hasn't heard yet; a
+     * server tapped meanwhile is not asked as that account (its answer would
+     * be theirs, and Casey signing in again would let it through). Nothing
+     * is sent, and the flow, opened again for them as it hears, drops it.
+     */
+    @Test
+    fun aRequestIsNeverSentAsAnAccountTheFlowIsNotFor() = flow {
+        listedAs(1, "casey", home(acme))
+        net.signIn = 2
+        net.subjects[2] = "alex"
+        driver.tap("s1")
+        assertEquals(listOf("load"), net.log)
+        assertTrue(screen is Screen.Connecting)
+        // Casey again: the same account; what was held goes on, and the tap is a failure to try again, never Alex's answer.
+        net.signIn = 3
+        net.subjects[3] = "casey"
+        driver.signedIn(3, kept = false)
+        assertTrue("$screen", screen is Screen.Failed)
+        assertEquals(listOf("load"), net.log)
+    }
+
+    /** Held for another account's sign-in, then that account signed out: what was held goes on, never left waiting. */
+    @Test
+    fun aHeldAnswerGoesOnOnceTheAccountThatHeldItSignsOut() = flow {
+        listedAs(1, "alex", home(acme))
+        driver.tap("s1")
+        net.signIn = 2
+        net.subjects[2] = "blake"
+        admitted(acme, Access.Active)
+        assertTrue(screen is Screen.Connecting)
+        net.signIn = null
+        driver.signedOut()
+        assertTrue(screen is Screen.Entering)
+    }
+
+    /**
+     * Found by the randomized test ([CloudFlowFuzzTest], seed 464): Casey's
+     * list read under an invite that signs Casey out; the read is refused
+     * (`expired`, held), and Casey signs in again before the flow has heard.
+     * As the invite goes, that refusal is not the flow's: nobody is signed
+     * out, and the list is asked again as Casey's new sign-in.
+     */
+    @Test
+    fun anExpiredOfASessionTheSameAccountReplacedIsAskedAgainEvenBeforeTheFlowHears() = flow {
+        net.signIn = 1
+        net.subjects[1] = "casey"
+        driver.openedFor = 1
+        driver.open(account = true)
+        driver.cover(true)
+        net.signIn = null
+        net.answer("load", Result.Expired)
+        net.signIn = 2
+        net.subjects[2] = "casey"
+        driver.cover(false)
+        assertEquals(listOf("load", "load"), net.log)
+        assertTrue(screen is Screen.Loading)
+        assertEquals(0, net.signOuts)
     }
 }

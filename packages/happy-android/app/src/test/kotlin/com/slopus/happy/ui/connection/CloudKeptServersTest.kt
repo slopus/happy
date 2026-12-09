@@ -35,10 +35,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -230,6 +232,98 @@ class CloudKeptServersTest {
         check.join()
         driver.until("let in") { it is Screen.Entering }
         assertEquals(connection.id, net.entered.single().second.kept)
+        driver.onCleared()
+    }
+
+    /**
+     * Found on iOS, checked here: the flow's ask of a kept waitlist row
+     * finds it let in while something covers the page, and the flow is
+     * closed before it is uncovered. That held, then dropped, answer
+     * changes nothing kept: the row is still waitlisted, nothing opens.
+     * The app's own check on resume still lets the person in, with
+     * nothing for them to do; and an answer the flow takes keeps it.
+     */
+    @Test
+    fun aKeptServersLetInHeldThenDroppedKeepsNothing() = runBlocking {
+        val connections = connections()
+        val connection = kept(connections)
+        val server = checkNotNull(keptCloudServer(connection))
+        val asked = Channel<Unit>(Channel.UNLIMITED)
+        val net = FakeCloudNetwork()
+        val network = object : CloudFlowNetwork by KeptNetwork(net, CloudKeptServers(connections, scope), origin) {
+            override suspend fun ask(server: CloudServer): CloudAnswer =
+                CloudKeptServers(connections, scope).ask(checkNotNull(server.connection)).also { asked.send(Unit) }
+        }
+        val driver = driver(network)
+        admission = "active"
+        // Asked, and an invite over the page before the server answers.
+        driver.openKept(server)
+        driver.cover(true)
+        withTimeout(10_000) { asked.receive() }
+        yield()
+        assertTrue("held: nothing kept of it", connections.accounts.value.single().waitlisted)
+        driver.send(com.slopus.happy.cloudflow.Event.Dismissed)
+        driver.cover(false)
+        yield()
+        assertTrue("dropped: nothing kept of it", connections.accounts.value.single().waitlisted)
+        assertTrue(net.entered.isEmpty())
+
+        // Taken: kept as the flow goes on with it.
+        driver.openKept(server)
+        driver.until("let in") { it is Screen.Entering }
+        withTimeout(10_000) { connections.accounts.first { it.single().access == ServerAccess.Active } }
+        driver.onCleared()
+    }
+
+    /** The same dropped answer, and the app's own check on resume: the person is let in with nothing to do. */
+    @Test
+    fun aDroppedLetInStillLetsThePersonInByTheAppsOwnCheck() = runBlocking {
+        val connections = connections()
+        val connection = kept(connections)
+        val asked = Channel<Unit>(Channel.UNLIMITED)
+        val network = object : CloudFlowNetwork by KeptNetwork(FakeCloudNetwork(), CloudKeptServers(connections, scope), origin) {
+            override suspend fun ask(server: CloudServer): CloudAnswer =
+                CloudKeptServers(connections, scope).ask(checkNotNull(server.connection)).also { asked.send(Unit) }
+        }
+        val driver = driver(network)
+        admission = "active"
+        driver.openKept(checkNotNull(keptCloudServer(connection)))
+        driver.cover(true)
+        withTimeout(10_000) { asked.receive() }
+        driver.send(com.slopus.happy.cloudflow.Event.Dismissed)
+        driver.cover(false)
+        assertTrue(connections.accounts.value.single().waitlisted)
+        connections.recheckWaitlisted()
+        val now = connections.accounts.value.single()
+        assertEquals(ServerAccess.Active, now.access)
+        assertTrue("its join is still to come", keptWaiting(now))
+        driver.onCleared()
+    }
+
+    /**
+     * Desktop's review, checked here: the server's own link followed while
+     * the flow failed on it takes the flow off screen (`dismissed`), and
+     * that takes nothing with it: the server's kept sign-in is there, whole,
+     * for the link to open. The flow's dismissal removes no connection on
+     * Android; nothing is queued to remove one later.
+     */
+    @Test
+    fun aServersLinkFollowedOverItsFailedFlowKeepsItsSavedSignIn() = runBlocking {
+        val connections = connections()
+        val connection = kept(connections)
+        admission = "active"
+        val net = FakeCloudNetwork()
+        val driver = driver(KeptNetwork(net, CloudKeptServers(connections, scope), origin))
+        driver.openKept(checkNotNull(keptCloudServer(connection)))
+        driver.until("let in") { it is Screen.Entering }
+        net.entries.single().state.value = ServerSignInState.Failed(address, ServerAuthException.Reason.Unreachable)
+        driver.until("failed") { it is Screen.Failed }
+        // The link: the flow's pages go, the server opens.
+        driver.send(com.slopus.happy.cloudflow.Event.Dismissed)
+        yield()
+        assertEquals(connection.id, connections.accounts.value.single().id)
+        assertFalse(connections.accounts.value.single().sessionEnded)
+        assertNotNull(connections.serverGrant(connection.id))
         driver.onCleared()
     }
 

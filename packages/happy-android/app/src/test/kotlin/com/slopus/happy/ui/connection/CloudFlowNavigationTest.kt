@@ -18,6 +18,13 @@ import com.slopus.happy.connection.CloudMe
 import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.connection.ServerSignInState
 import com.slopus.happy.ui.HomeRoute
+import com.slopus.happy.ui.connect.ConnectFlow
+import com.slopus.happy.ui.connect.ConnectKind
+import com.slopus.happy.ui.connect.DeepLinkEffect
+import com.slopus.happy.ui.connect.DeepLinks
+import com.slopus.happy.ui.connect.QrScanner
+import com.slopus.happy.ui.connect.ScanResult
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -61,15 +68,34 @@ class CloudFlowNavigationTest {
     private lateinit var host: CloudFlowHost
     private val screen get() = driver.flow.value.screen
 
+    /** Every event the flow took, as it took it. */
+    private val events = mutableListOf<Event<*, *, *, *>>()
+
+    /** The app's Add flow, whose scanner Happy Cloud's Scan an invite opens; with it, what is on its way over the flow is the app's own ([cloudIncoming]) and links open as the app opens them. */
+    private var add: ConnectFlow? = null
+
+    init {
+        driver.stepped = { event, _, _ -> events += event }
+    }
+
     @After
-    fun over() = driver.onCleared()
+    fun over() {
+        driver.onCleared()
+        DeepLinks.pending.value?.let(DeepLinks::consume)
+        CloudInvites.take()
+    }
 
     /** Where Happy Cloud was opened from (Home), and the app's pages that matter here, each telling the navigator it is on top as the app's do. */
     private fun app() {
         rule.setContent {
             nav = rememberNavController()
-            val flow = rememberCloudFlow(driver, nav, signIn, incoming = { incoming }, incomingChanges = androidx.compose.runtime.snapshotFlow { incoming }) { session }
+            val scans = add
+            val (comes, changes) = androidx.compose.runtime.remember(scans) {
+                if (scans != null) cloudIncoming(scans) else ({ incoming } to androidx.compose.runtime.snapshotFlow { incoming })
+            }
+            val flow = rememberCloudFlow(driver, nav, signIn, incoming = comes, incomingChanges = changes) { session }
             host = flow
+            if (scans != null) DeepLinkEffect(nav, signedIn = true, cloudInvites = true)
             NavHost(nav, startDestination = HomeRoute) {
                 composable<HomeRoute> { Text("home") }
                 composable<CloudRoute> { entry ->
@@ -470,6 +496,105 @@ class CloudFlowNavigationTest {
     }
 
     /**
+     * Found on iOS, checked here: an invite accepted after its own sign-in
+     * as another account, all the way to entering its server. Acme's
+     * answer for Alex is held under the invite; Use another account signs
+     * Alex out (the invite's doing) and its sign-in's welcome comes up over
+     * the invite; Blake signs in and that welcome goes as the invite's Join
+     * comes back. No page anyone pressed Back on is the flow's `back`, so
+     * nobody is signed out by the flow; nothing of Alex's opens; accepted,
+     * the server's sign-in takes the invite's place and enters it.
+     */
+    @Test
+    fun anInviteAcceptedAsAnotherAccountEntersItsServerAndNoBackIsSentThatNobodyPressed() {
+        listed(acme, beta)
+        act { driver.tap("s1") }
+        act { nav.navigate(CloudInviteRoute) { launchSingleTop = true } }
+        act { net.answer("ask acme", Result.Admitted(Access.Active, CloudFlowFixtures.pass())) }
+        // The invite's email isn't Alex's: Use another account, which signs Alex out and opens the sign-in over the invite.
+        act {
+            session = false
+            signIn.value = null
+        }
+        act { nav.navigate(CloudRoute) { launchSingleTop = true } }
+        assertEquals(Screen.SignedOut, screen)
+        assertEquals(listOf("HomeRoute", "CloudRoute", "CloudInviteRoute", "CloudRoute"), stack())
+        // Blake signs in: the welcome goes, the invite's Join comes back.
+        act {
+            session = true
+            signIn.value = 2
+        }
+        assertEquals(listOf("HomeRoute", "CloudRoute", "CloudInviteRoute"), stack())
+        // Accepted: the server's sign-in in the invite's place, then in, the app's stack its home.
+        act { nav.replaceInviteWithSignIn() }
+        assertEquals(listOf("HomeRoute", "CloudRoute", "ServerSignInRoute"), stack())
+        act { nav.navigate(HomeRoute) { popUpTo(nav.graph.id) { inclusive = true } } }
+        assertEquals(listOf("HomeRoute"), stack())
+        assertTrue("no back nobody pressed: $events", events.none { it is Event.Back })
+        assertEquals(0, net.signOuts)
+        assertTrue(net.entered.isEmpty())
+        assertTrue(net.opened.isEmpty())
+        assertFalse(driver.shown)
+    }
+
+    /**
+     * Found on iOS, checked here with the app's own pieces: its Add flow's
+     * scanner and the app's link handling. Scan is opened while the list
+     * is being read; the list answers under the scanner; the scanner's
+     * activity goes away before what it read is routed. The flow's page is
+     * covered all along, from the scanner's opening until the invite it
+     * read is up, so the held list is never let go and nothing moves; the
+     * invite opens over the flow's page. A Cancel lets it go at once.
+     */
+    @Test
+    fun aScansCoverLastsFromTheScannerOpeningUntilWhatItReadIsUp() {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate + kotlinx.coroutines.SupervisorJob())
+        val read = kotlinx.coroutines.CompletableDeferred<ScanResult>()
+        val flow = ConnectFlow(ConnectKind.Terminal, scope).apply { scanner = QrScanner { read.await() } }
+        add = flow
+        session = true
+        signIn.value = 1
+        app()
+        act { nav.navigate(CloudRoute) { launchSingleTop = true } }
+        assertTrue(screen is Screen.Loading)
+        // Scan an invite: the scanner's activity over the app, the list answering under it.
+        act {
+            flow.scan()
+            host.navigator.visibleChanged(false)
+        }
+        act { net.answer("load", Result.Home(CloudFlowFixtures.home(acme, beta))) }
+        assertTrue(screen is Screen.Loading)
+        // The scanner gone, the app resumed, what it read not routed yet: still covered.
+        act { host.navigator.visibleChanged(true) }
+        assertTrue(host.navigator.covered)
+        assertTrue(screen is Screen.Loading)
+        act { read.complete(ScanResult.Scanned("happy://cloud/join#AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde")) }
+        assertEquals(listOf("HomeRoute", "CloudRoute", "CloudInviteRoute"), stack())
+        assertTrue(screen is Screen.Loading)
+        assertTrue(host.navigator.covered)
+        // Back from the invite: the list, as it was read.
+        act { nav.popBackStack() }
+        assertTrue(screen is Screen.List)
+
+        // Cancelled: the page is on top again at once, and what came meanwhile is taken.
+        act { driver.send(Event.Tick) }
+        val cancel = kotlinx.coroutines.CompletableDeferred<ScanResult>()
+        flow.scanner = QrScanner { cancel.await() }
+        act {
+            flow.scan()
+            host.navigator.visibleChanged(false)
+        }
+        act { host.navigator.visibleChanged(true) }
+        act { net.answer("load", Result.Home(CloudFlowFixtures.home(acme))) }
+        assertEquals(2, (screen as Screen.List).home.servers.size)
+        act { cancel.complete(ScanResult.Cancelled) }
+        assertFalse(host.navigator.covered)
+        assertEquals(listOf(acme), (screen as Screen.List).home.servers)
+        assertEquals(0, net.signOuts)
+        scope.cancel()
+    }
+
+    /**
      * Finding 1, the scanner: back from its activity, the scan read is
      * still being routed (an invite link on its way) when the app resumes.
      * The flow's page counts as covered until what the scan opens is up, so
@@ -521,8 +646,10 @@ class CloudFlowNavigationTest {
         // The invite signed Blake in.
         act { signIn.value = 2 }
         assertTrue(screen is Screen.Loading)
-        assertEquals(listOf("load", "ask beta", "ask beta", "load"), net.log)
+        // Its list is asked for once the page is on top again, not under the invite.
+        assertEquals(listOf("load", "ask beta", "ask beta"), net.log)
         act { nav.popBackStack() }
+        assertEquals(listOf("load", "ask beta", "ask beta", "load"), net.log)
         assertTrue(net.entered.isEmpty())
         // The list's page, read for Blake.
         assertEquals(listOf("HomeRoute", "CloudRoute"), stack())

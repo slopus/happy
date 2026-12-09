@@ -1658,8 +1658,11 @@ change its wire behaviour on Android alone.
   within a time limit (`CloudFlowLimits`, 30 s; a timeout, a throw, and a
   cancellation of its own, `enter` failing as it is asked too, are all
   `failed`; only the driver ending answers nobody). `enter`'s limit is
-  the whole sign-in's, its clock stopped only while the person is on
-  their profile; it is measured on a monotonic clock that counts the
+  the whole sign-in's, its clock stopped while the person is on their
+  profile. **Every limit counts only the time the page is on top**: a
+  call that answered in time has answered, and a write waiting for the
+  page (a keep's, a sign-in's) is never a timeout for the time a cover
+  lasted. Each limit is measured on a monotonic clock that counts the
   time that passed (`SystemClock.elapsedRealtime`, a process the system
   held still included), every partial interval of the network's added
   up, never the time a wait asked for. An answer whose ticket no screen waits for is dropped by
@@ -1674,14 +1677,17 @@ change its wire behaviour on Android alone.
   ticket and the cover right before it writes, under the registry's lock,
   after every wait (`CloudFlowDriver.gate`, `KeepGate`, passed to
   `AgentConnections.keepServer`): covered, it waits for the page; nobody
-  waiting, it writes nothing (`KeepWithdrawnException`). **While something
+  waiting, it writes nothing (`KeepWithdrawnException`). A request is
+  sent the same way (`ticketed`): for the ticket still waited for, the
+  page on top, else it waits for the page (covered is not abandoned) or,
+  nobody waiting, sends nothing. **While something
   that isn't the flow's covers its page** (an invite, the email step, Set
   up Happy on my machine, any route over the flow's own, or another
   activity such as the scanner: the activity under RESUMED, since what
   such an activity hands back, a scan or a link, comes between STARTED and
   RESUMED; and something on its way over it, `ConnectFlow.scanning` from
   the scanner's opening until what it read is routed, or an invite link
-  waiting in `DeepLinks.pending`), the navigator tells the driver
+  waiting in `DeepLinks.pending`; both `cloudIncoming`), the navigator tells the driver
   (`CloudFlowDriver.cover`), which holds answers, ticks and a name check's
   `sessionEnded` and gives them to `step`, in order, once the page is on
   top again; the flow taken off screen meanwhile drops them. **Taking a
@@ -1692,10 +1698,32 @@ change its wire behaviour on Android alone.
   nothing held is let go, opened or switched to over the new sign-in.
   **An account change under the flow** (an invite's other account signed
   in while the flow is up: a new number on `CloudAccount.signIn` that
-  isn't the one the flow was opened for, `CloudFlowDriver.openedFor`) is
-  the flow `dismissed` and `opened` again for the account there now,
-  whatever was held dropped, from every page with a list under it, a
-  server's included; only a kept server's own page stays. So
+  isn't the one the flow was opened for, `CloudFlowDriver.openedFor`,
+  and whose session token names another `sub`, or none the phone can
+  read: `CloudAccount.sameAccount`) is the flow `dismissed` and `opened`
+  again for the account there now, whatever was held dropped, from every
+  page with a list under it, a server's included; only a kept server's
+  own page stays (`CloudFlowDriver.signedIn`). **The same account signing
+  in again is not another account**: its pages stay and what was held for
+  it stays; a request refused as the sign-in it was sent as is asked again
+  as the new one inside the same effect and limit (a refused call made
+  nothing, a create included), an `expired` held from before is asked
+  again the same way, and a name check's held `sessionEnded` is dropped:
+  none of them reaches the flow. A call of the account refused after
+  another account signed in in its place is `failed`, not `expired`
+  (`CloudSignIns`), and the flow's `signOut` is for the sign-in it was
+  opened for, never applied to another account's that replaced it. An
+  Between another account's sign-in landing and the flow hearing of it
+  (its navigator collects `signIn` a frame later), nothing of the last
+  account's moves: answers and ticks are held as under a cover, and a
+  request isn't sent as an account the flow isn't for (`replaced`); the
+  account signing out lets them go on (`CloudFlowDriver.signedOut`). An
+  `expired` of a session the same account has replaced since is never
+  taken, wherever it comes from: its request is asked again as the
+  sign-in there now. An
+  invite's own sign-in, its welcome popped back to the invite's Join as
+  it lands, is the flow `dismissed`, never its `back`: no page anyone
+  pressed Back on signs anyone out. So
   nothing moves, saves or opens under or over what the person looks at:
   an empty list read under an invite doesn't push the name form over it,
   and a sign-in done under one doesn't switch accounts.
@@ -1718,7 +1746,12 @@ change its wire behaviour on Android alone.
   `CloudKeptServers.ask`), never looked up again by address: its access
   as the server says it now, active, waitlisted or banned, whatever the
   app's own check on resume (`recheckWaitlisted`), a push or the notice
-  recorded meanwhile. **Its own sign-in ended is not the account's
+  recorded meanwhile. That ask reads the access and keeps nothing
+  (`AgentConnections.readAccess`); what it found is kept on the
+  connection (`recordAccess`) only as the flow takes the answer, so an
+  answer held under a cover and dropped turns no waitlisted row into an
+  ordinary server; the app's own check and a push keep theirs at once
+  (`recheckAccess`), and let the person in with nothing to do. **Its own sign-in ended is not the account's
   session ending**: its ask is `failed` (a sign-in required), never
   `expired`, asks for no token, and signs no account out; its page (the
   kept page, Reserved or Failed with its connection `sessionEnded`) shows
@@ -1726,7 +1759,8 @@ change its wire behaviour on Android alone.
   anything of its waitlist, and Try again signs in to it again as any
   kept server signed out does (`continueCloudWaitlist`:
   `startServerSignIn(replacing = it)`), which takes that same connection
-  over. Nothing renews it quietly. A waitlisted server is saved only by
+  over. Nothing renews it quietly. Signed in again (that sign-in, or the
+  switcher's), a page left Failed for it asks again as it is on top. A waitlisted server is saved only by
   running `keep`, and a server opened only by running `open`. `keep` is
   ticketed (`keeping`, still Connecting): it answers `ready` only once the
   sign-in is stored where a restart finds it (`AgentConnections.keepServer`
@@ -1810,15 +1844,20 @@ change its wire behaviour on Android alone.
   list answer, sign out then in with the old account's answer arriving
   late, Back while connecting, expiry, one answer per ticket, keeping,
   held answers, writes only as taken, the gate of a write, `enter`'s
-  clock), `CloudKeptServersTest` kept servers
+  clock, a cover longer than a limit, the same account signing in again
+  and another), `CloudKeptServersTest` kept servers
   through the real `AgentConnections` (a let-in recorded first by the
   app's own check, a ban, an ended sign-in failed and signed in again, a
   keep stored before the server is asked who it is, a write that fails,
-  the process ending mid-write, another member's waitlist kept beside),
+  the process ending mid-write, another member's waitlist kept beside, a
+  let-in held then dropped keeping nothing, a server's link over its
+  failed flow),
   `TeamServerTest` the two-commit credential (a failed commit, a process
   ending either side of it, an earlier version's entry),
   `CloudFlowNavigationTest` the pages following the flow (invites over
-  it, an accepted one, a scan being routed, an account change under it), `CloudFlowRecreationTest` the activity made anew and
+  it, an accepted one, one accepted as another account through to its
+  server with no Back nobody pressed, the scanner's cover from its
+  opening to the invite it read, an account change under it), `CloudFlowRecreationTest` the activity made anew and
   the process ended, `CloudFlowBackTest` Back and its gesture on the real
   pages in the app's host (and `CloudCreateRouteRestoreTest` the old
   route restored), and `CloudFlowPagesShots` the real pages drawn in each

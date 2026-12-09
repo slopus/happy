@@ -240,6 +240,16 @@ class CloudAccount(
     /** The number of the latest sign-in begun: one begun after this was read has a higher one, whenever it lands. */
     override fun signInMark(): Long = attempts.get()
 
+    /** Whose each sign-in that landed is, by its number: its session token's `sub`. */
+    private val subjects = java.util.concurrent.ConcurrentHashMap<Long, String>()
+
+    /**
+     * Whether sign-ins [a] and [b] are the same Happy Cloud account: the
+     * same sign-in, or two whose session tokens name the same `sub`. One
+     * whose account isn't known is another account.
+     */
+    fun sameAccount(a: Long, b: Long): Boolean = a == b || subjects[a].let { it != null && it == subjects[b] }
+
     /**
      * The account's session at [api]; its refresh token is good until
      * [liveUntil], 30 days from the sign-in. [signIn] is the sign-in it
@@ -435,6 +445,7 @@ class CloudAccount(
                 val token = field("access_token")?.takeIf { it.isNotEmpty() } ?: return CloudAccountState.Failed(ServerAuthException.Reason.InvalidToken)
                 if (!ServerAuthClient.audienceIs(token, api)) return CloudAccountState.Failed(ServerAuthException.Reason.WrongAudience)
                 val life = field("expires_in")?.toLongOrNull()?.takeIf { it > 0 }?.let { it * 1000 } ?: ACCESS_MILLIS
+                ServerAuthClient.subject(token)?.let { subjects[attempt] = it }
                 // The way first: the label is read as soon as the session is held.
                 signInMethod = methods.remove(attempt)
                 methods.clear()

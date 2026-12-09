@@ -408,6 +408,14 @@ internal class CloudFlowNavigator(
         }
     }
 
+    /** Whether the flow's first page is under [route]'s, so that popping back to it leaves the flow's pages up. */
+    private fun holdsBelow(route: kotlin.reflect.KClass<*>): Boolean {
+        val stack = nav.currentBackStack.value
+        val at = stack.indexOfLast { it.id == root }
+        val over = stack.indexOfLast { it.destination.hasRoute(route) }
+        return at >= 0 && over > at
+    }
+
     private fun holds(match: (NavDestination) -> Boolean): Boolean {
         val destination = nav.graph.firstOrNull(match) ?: return false
         return try {
@@ -470,17 +478,24 @@ internal class CloudFlowNavigator(
         attach()
         val screen = driver.flow.value.screen
         if (screen != Screen.SignedOut) {
-            // Another account signed in under the flow (an invite's other account): what it held and showed was the last
-            // account's. Every page with a list under it, a server's included, is the flow again for the one there now;
-            // only a kept server's own page, which has no account under it, stays.
-            if (driver.shown && placed != CloudFlowPage.Kept && driver.openedFor != signIn) {
-                driver.openedFor = signIn
-                driver.open(account = true)
-                updateCover()
-            }
+            // Signed in under the flow (an invite's sign-in): the same account again keeps its pages; another account's is
+            // the flow again for it on every page with a list under it, a server's included; only a kept server's own
+            // page, which has no account under it, stays.
+            driver.signedIn(signIn, kept = placed == CloudFlowPage.Kept)
+            updateCover()
             return
         }
-        if (holds { it.hasRoute<CloudInviteRoute>() } && nav.popBackStack<CloudInviteRoute>(inclusive = false)) return inviteSignedIn()
+        if (holds { it.hasRoute<CloudInviteRoute>() }) {
+            // The invite's own sign-in, over: its welcome goes as the invite's Join comes back, which no one pressed Back
+            // for. The flow is taken off screen (`dismissed`), never sent `back`.
+            if (root != null && !holdsBelow(CloudInviteRoute::class)) {
+                root = null
+                placed = null
+                save()
+                driver.send(Event.Dismissed)
+            }
+            if (nav.popBackStack<CloudInviteRoute>(inclusive = false)) return inviteSignedIn()
+        }
         driver.openedFor = signIn
         driver.send(Event.SignedIn)
     }
@@ -513,13 +528,19 @@ internal fun rememberCloudFlow(graph: AppGraph, nav: NavHostController, add: com
     val account = graph.cloudAccount ?: return null
     val network = graph.cloudFlowNetwork ?: return null
     val driver = viewModel<CloudFlowDriver> { CloudFlowDriver(network) }
-    // On its way over the flow's page: a scan being read or routed, an invite link not opened yet.
-    val incoming = remember(add) { { add?.scanning == true || com.slopus.happy.ui.connect.DeepLinks.pending.value is com.slopus.happy.ui.connect.DeepLink.CloudServerInvite } }
-    val changes = remember(add) {
-        kotlinx.coroutines.flow.merge(androidx.compose.runtime.snapshotFlow { add?.scanning }, com.slopus.happy.ui.connect.DeepLinks.pending)
-    }
+    val (incoming, changes) = remember(add) { cloudIncoming(add) }
     return rememberCloudFlow(driver, nav, account.signIn, inviteSignedIn = graph::rememberCloudSignIn, signedIn = account::signedIn, incoming = incoming, incomingChanges = changes)
 }
+
+/**
+ * What is on its way over the flow's page, and when that changes: a scan
+ * from the scanner's opening until what it read is routed ([add]'s
+ * `scanning`; a Cancel ends it at once), then an invite link it offered,
+ * until the link's screen is up ([com.slopus.happy.ui.connect.DeepLinks]).
+ */
+internal fun cloudIncoming(add: com.slopus.happy.ui.connect.ConnectFlow?): Pair<() -> Boolean, kotlinx.coroutines.flow.Flow<Any?>> =
+    { add?.scanning == true || com.slopus.happy.ui.connect.DeepLinks.pending.value is com.slopus.happy.ui.connect.DeepLink.CloudServerInvite } to
+        kotlinx.coroutines.flow.merge(androidx.compose.runtime.snapshotFlow { add?.scanning }, com.slopus.happy.ui.connect.DeepLinks.pending)
 
 /**
  * [driver]'s flow on [nav]: the back stack follows it, and it hears of the
@@ -556,7 +577,7 @@ internal fun rememberCloudFlow(
     val entry by driver.entry.collectAsStateWithLifecycle()
     val profile = key(entry) { entry?.state?.collectAsStateWithLifecycle()?.value } is ServerSignInState.NeedsName
     LaunchedEffect(host, flow, profile, host.navigator.covered) { host.navigator.follow(flow, profile) }
-    LaunchedEffect(host) { signIn.collect { if (it != null) host.navigator.signedIn(it) } }
+    LaunchedEffect(host) { signIn.collect { if (it != null) host.navigator.signedIn(it) else driver.signedOut() } }
     return host
 }
 
@@ -746,6 +767,17 @@ private fun CloudServerScreen(graph: AppGraph, account: CloudAccount, nav: NavHo
         surface = { graph.signInSurface() },
         account = { kept?.id?.let(graph::analyticsAccount) ?: AnalyticsAccount.HappyCloud(null, null, null) },
     )
+    // Its sign-in ended, then made again (Try again's sign-in, the switcher's): the page asks again as it is on top, never left
+    // failed over a waitlist that may let the member in now.
+    var sawEnded by remember(server?.connection) { mutableStateOf(false) }
+    if (ended != null) sawEnded = true
+    val resumed = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    val madeAgain = sawEnded && kept != null && !kept.sessionEnded && screen is Screen.Failed && resumed && !cloud.navigator.covered
+    LaunchedEffect(madeAgain) {
+        if (!madeAgain) return@LaunchedEffect
+        sawEnded = false
+        driver.send(Event.Retry)
+    }
     // The waitlist, asked again at once, every 5 s while shown and on coming back.
     if (screen is Screen.Reserved) PollWhileShown { driver.send(Event.Tick) }
     when {

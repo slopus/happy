@@ -24,7 +24,7 @@ class CloudServersOnReturnTest {
     @Test
     fun theServersAreReadAgainOnEveryReturn() = runTest(UnconfinedTestDispatcher()) {
         val net = FakeCloudNetwork()
-        val driver = CloudFlowDriver(net, scope = backgroundScope)
+        val driver = CloudFlowDriver(net, scope = backgroundScope, now = { testScheduler.currentTime })
         driver.open(account = true)
         // The page coming on top as the list is first read asks nothing more.
         driver.send(Event.Tick)
@@ -43,7 +43,7 @@ class CloudServersOnReturnTest {
     @Test
     fun aListThatFailsToLoadIsSkipped() = runTest(UnconfinedTestDispatcher()) {
         val net = FakeCloudNetwork()
-        val driver = CloudFlowDriver(net, scope = backgroundScope)
+        val driver = CloudFlowDriver(net, scope = backgroundScope, now = { testScheduler.currentTime })
         driver.open(account = true)
         net.answer("load", Result.Home(CloudFlowFixtures.home(acme)))
         driver.send(Event.Tick)
@@ -60,7 +60,7 @@ class CloudServersOnReturnTest {
     @Test
     fun theFirstServersFormIsNotReplacedByAReturn() = runTest(UnconfinedTestDispatcher()) {
         val net = FakeCloudNetwork()
-        val driver = CloudFlowDriver(net, scope = backgroundScope)
+        val driver = CloudFlowDriver(net, scope = backgroundScope, now = { testScheduler.currentTime })
         driver.open(account = true)
         net.answer("load", Result.Home(CloudFlowFixtures.home()))
         val form = driver.flow.value

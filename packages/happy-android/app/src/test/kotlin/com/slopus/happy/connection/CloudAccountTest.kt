@@ -18,6 +18,8 @@ import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -935,6 +937,35 @@ class CloudAccountTest {
         account.callback("happy://oauth/callback?code=c1&state=${page.queryParameter("state")}")
         val third = withTimeout(5_000) { account.signIn.first { it != null && it != second } }!!
         assertEquals(true, third <= later && third > second)
+    }
+
+    /**
+     * Whose a sign-in is, by its session token's `sub`: Alex signing in
+     * again is the same account (the connect flow keeps its pages), Blake
+     * another, and a sign-in not known is no one's but its own.
+     */
+    @Test
+    fun twoSignInsOfOneSubAreTheSameAccount() = runBlocking {
+        val account = account()
+        signIn(account, jwt(audience, tag = "alex"))
+        val first = account.signIn.value!!
+        server.enqueue(json("{}"))
+        account.signOut()
+        assertEquals("/revoke", server.takeRequest().target)
+        signIn(account, jwt(audience, tag = "alex"))
+        val again = account.signIn.value!!
+        server.enqueue(json("{}"))
+        account.signOut()
+        assertEquals("/revoke", server.takeRequest().target)
+        signIn(account, jwt(audience, tag = "blake"))
+        val other = account.signIn.value!!
+        assertTrue(account.sameAccount(first, again))
+        assertTrue(account.sameAccount(again, first))
+        assertFalse(account.sameAccount(first, other))
+        assertTrue(account.sameAccount(other, other))
+        assertFalse(account.sameAccount(first, other + 10))
+        // Two whose accounts aren't known are not taken for one.
+        assertFalse(account.sameAccount(other + 10, other + 11))
     }
 
     /**

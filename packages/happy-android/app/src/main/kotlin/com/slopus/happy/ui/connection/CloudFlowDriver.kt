@@ -11,6 +11,7 @@ import com.slopus.happy.cloudflow.Screen
 import com.slopus.happy.cloudflow.Ticket
 import com.slopus.happy.cloudflow.form
 import com.slopus.happy.cloudflow.step
+import com.slopus.happy.cloudflow.ticket
 import com.slopus.happy.cloudflow.waits
 import com.slopus.happy.connection.CloudException
 import com.slopus.happy.connection.CloudMe
@@ -42,7 +43,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.withTimeoutOrNull
 
 // The connect flow (com.slopus.happy.cloudflow) as this app holds it: a server is the API's own record of it,
 // a name the handle as typed, a pass the server's grant, and the account beside a list the one the API named.
@@ -148,6 +148,15 @@ interface CloudFlowNetwork {
 
     /** Ends the account's session. */
     fun signOut()
+
+    /** [signOut], for the flow acting as sign-in [acting] (null: not known): another account's since is left signed in. */
+    fun signOut(acting: Long?) = signOut()
+
+    /** The account's sign-in now, by its number ([CloudAccount.signIn]); null signed out. */
+    fun signIn(): Long? = null
+
+    /** Whether sign-ins [a] and [b] are the same account ([CloudAccount.sameAccount]). */
+    fun sameAccount(a: Long, b: Long): Boolean = a == b
 }
 
 /** On screen: neither closed nor over. */
@@ -264,6 +273,21 @@ class CloudFlowDriver(
         }
     private val held = ArrayList<CloudEvent>()
 
+    /** Each request under way or answered, by its ticket ([Effect.Load], [Effect.Create], [Effect.Ask]): asked again as the same account's next sign-in ([signedIn]). */
+    private val asked = HashMap<Ticket, CloudEffect>()
+
+    /** The sign-in each of [asked] was last sent as. */
+    private val issued = HashMap<Ticket, Long?>()
+
+    /** Each answer as an effect gives it, to [step] or to be held: for tests, which check each is answered once. */
+    internal var answers: ((Ticket, CloudAnswer) -> Unit)? = null
+
+    /** Each answer taken back before the flow had it, to be asked again ([signedIn]): for tests, which count answers. */
+    internal var withdrawn: ((Ticket) -> Unit)? = null
+
+    /** Each step taken, its event and effects: for tests, which check what the flow did. */
+    internal var stepped: ((CloudEvent, CloudFlow, List<CloudEffect>) -> Unit)? = null
+
     /** Where the flow's pages are on the back stack, as its navigator put them ([CloudFlowNavigator]). */
     internal var place: CloudFlowPlace? = null
 
@@ -278,9 +302,19 @@ class CloudFlowDriver(
 
     /** One event: a tap, or an answer. The only way the flow changes. */
     fun send(event: CloudEvent) {
+        // A refusal of a session the same account has replaced since (signed out, then in again, before the flow took it)
+        // says nothing of the session there now: never the flow's, its request asked again as the sign-in there now.
+        if (event is Event.Answer && event.result == Result.Expired && event.t == state.value.screen.waits && signedInAgain(event.t)) {
+            details.remove(event.t)
+            withdrawn?.invoke(event.t)
+            asked[event.t]?.let(::perform)
+            return
+        }
         // Under something that isn't the flow's: nothing moves, saves or opens until its page is on top again. The session
         // found ended outside the flow (the name check) is an answer too.
-        if (covered && (event is Event.Answer || event is Event.Tick || event is Event.SessionEnded)) {
+        // So too once another account has signed in, until the flow hears of it ([signedIn]): nothing of the last account's
+        // answers moves, opens or signs out meanwhile.
+        if ((covered || replaced()) && (event is Event.Answer || event is Event.Tick || event is Event.SessionEnded)) {
             if (event !is Event.Tick || held.none { it is Event.Tick }) held += event
             return
         }
@@ -302,10 +336,36 @@ class CloudFlowDriver(
     fun cover(covered: Boolean) {
         if (this.covered == covered) return
         this.covered = covered
-        if (covered) return
+        release()
+    }
+
+    /** What was held, given to [step] in the order it came, once nothing holds it any more. */
+    private fun release() {
+        if (covered || replaced()) return
         val due = held.toList()
         held.clear()
         due.forEach(::send)
+    }
+
+    /**
+     * Another account signed in in place of the one the flow was opened for
+     * ([openedFor]), and the flow hasn't heard of it yet ([signedIn]), on a
+     * page with that account under it (a kept server's own page has none).
+     */
+    private fun replaced(): Boolean {
+        val was = openedFor ?: return false
+        val now = network.signIn() ?: return false
+        if (network.sameAccount(was, now)) return false
+        return when (val screen = state.value.screen) {
+            is Screen.Loading, is Screen.LoadFailed, is Screen.List, is Screen.Naming, is Screen.Creating -> true
+            is Screen.Connecting -> screen.home != null
+            is Screen.Entering -> screen.home != null
+            is Screen.Keeping -> screen.home != null
+            is Screen.Reserved -> screen.home != null
+            is Screen.Failed -> screen.home != null
+            is Screen.Banned -> screen.home != null
+            else -> false
+        }
     }
 
     private fun take(event: CloudEvent) {
@@ -328,6 +388,9 @@ class CloudFlowDriver(
         }
         if (after.screen !is Screen.Closed && after.screen !is Screen.Entered) leaving = null
         state.value = after
+        stepped?.invoke(event, after, effects)
+        asked.keys.retainAll { it == after.screen.waits }
+        issued.keys.retainAll { it == after.screen.waits }
         // Taken: only now is what it fetched written, or told.
         taken?.accepted?.invoke()
         effects.forEach(::perform)
@@ -343,13 +406,13 @@ class CloudFlowDriver(
 
     private fun perform(effect: CloudEffect) {
         when (effect) {
-            is Effect.Load -> ticketed(effect.t, limits.load) { network.load() }
+            is Effect.Load -> request(effect, limits.load) { network.load() }
             is Effect.Create -> {
                 val jpeg = picture
                 val form = state.value.screen.form ?: Form.Create
-                ticketed(effect.t, limits.create) { network.create(effect.name, form, jpeg) }
+                request(effect, limits.create) { network.create(effect.name, form, jpeg) }
             }
-            is Effect.Ask -> ticketed(effect.t, limits.ask) { network.ask(effect.server) }
+            is Effect.Ask -> request(effect, limits.ask) { network.ask(effect.server) }
             is Effect.Enter -> enter(effect)
             is Effect.Keep -> {
                 // The account the list was read as; a kept server opened on its own keeps the one it was kept with.
@@ -357,9 +420,43 @@ class CloudFlowDriver(
                 ticketed(effect.t, limits.keep) { network.keep(effect.server, effect.pass, owner, gate(effect.t)) }
             }
             is Effect.Open -> leaving = if (network.open(effect.server)) CloudLeave.Switching else CloudLeave.Home
-            Effect.SignOut -> network.signOut()
+            // Only the account the flow was opened for: another signed in since stays.
+            Effect.SignOut -> network.signOut(openedFor)
             Effect.Close -> leaving = CloudLeave.Closed
         }
+    }
+
+    /**
+     * One of the account's requests, under [effect]'s ticket ([ticketed]),
+     * pinned to the sign-in there as it is sent. Refused as signed out
+     * (`expired`) once the same account has signed in again since, it is
+     * asked again as that sign-in, within the same limit, and that refusal
+     * never reaches the flow: the session that ended was replaced by the
+     * same account's. Another account's sign-in is the flow opened again
+     * ([signedIn]), which drops it.
+     */
+    private fun request(effect: CloudEffect, limit: Long, ask: suspend () -> CloudAnswer) {
+        val t = checkNotNull(effect.ticket)
+        asked[t] = effect
+        ticketed(t, limit) {
+            var answer: CloudAnswer
+            do {
+                // Sent only as the account the flow is for: with another signed in in its place, not heard of yet, it isn't
+                // sent as them; the flow, opened again for them as it hears, drops this.
+                if (replaced()) return@ticketed CloudAnswer(Result.Failed, ServerAuthException.Reason.Unreachable, CloudException.Reason.Unreachable)
+                issued[t] = network.signIn()
+                answer = ask()
+                // Asked again only as a request is sent: for [t] still waited for, the page on top.
+            } while (answer.result == Result.Expired && signedInAgain(t) && gate(t).pass())
+            answer
+        }
+    }
+
+    /** The same account signed in since [t]'s request was last sent as its sign-in. */
+    private fun signedInAgain(t: Ticket): Boolean {
+        val was = issued[t] ?: return false
+        val now = network.signIn() ?: return false
+        return now != was && network.sameAccount(was, now)
     }
 
     /**
@@ -373,6 +470,10 @@ class CloudFlowDriver(
      */
     private fun ticketed(t: Ticket, limit: Long, ask: suspend () -> CloudAnswer) {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            // Sent only while [t] is waited for and the page is uncovered, looked at right before: covered (the flow opened
+            // again for another account under an invite), it waits for the page, and its limit with it; nobody waiting,
+            // nothing is sent, and it answers nobody.
+            if (!gate(t).pass()) return@launch answered(t, CloudAnswer(Result.Failed, ServerAuthException.Reason.Unreachable, CloudException.Reason.Unreachable))
             val work = async(start = CoroutineStart.UNDISPATCHED) {
                 try {
                     ask()
@@ -384,7 +485,15 @@ class CloudFlowDriver(
             }
             if (work.isActive) working[t] = work
             val answer = try {
-                withTimeoutOrNull(limit) { work.await() } ?: CloudAnswer(Result.Failed, ServerAuthException.Reason.TimedOut, CloudException.Reason.Unreachable)
+                // Its limit counts only the time the page is on top: covered is not abandoned, and work that answered in time
+                // (a keep's server, its write waiting for the page) has answered, however long the cover lasts.
+                val late = CompletableDeferred<Unit>()
+                // Its own child: an answer there already is taken now, with nothing to wait for.
+                val clock = if (work.isCompleted) null else launch(start = CoroutineStart.UNDISPATCHED) { lapse(limit, coverState, late) }
+                select {
+                    work.onAwait { it }
+                    late.onAwait { null }
+                }.also { clock?.cancel() } ?: CloudAnswer(Result.Failed, ServerAuthException.Reason.TimedOut, CloudException.Reason.Unreachable)
             } catch (e: CancellationException) {
                 // The driver itself ending answers nobody; anything else that stopped the work is a failure.
                 ensureActive()
@@ -425,7 +534,8 @@ class CloudFlowDriver(
     /**
      * How [entry] ends, or [Result.Failed] once the network has been asked
      * for [limit] in all without an end. The clock runs while the network
-     * is asked and stops while the person is: a name takes as long as it
+     * is asked and stops while the person is, or while the page is
+     * covered (its write waits for the page): a name takes as long as it
      * takes, and the time before it and after it add up. It is [now]'s
      * time that passed, read again at each look, never the time a wait was
      * asked for: a process the system held still meanwhile, or an interval
@@ -434,24 +544,9 @@ class CloudFlowDriver(
     private suspend fun within(limit: Long, entry: CloudEntry): CloudAnswer = coroutineScope {
         val end = async(start = CoroutineStart.UNDISPATCHED) { entry.state.first { it is ServerSignInState.Done || it is ServerSignInState.Failed } }
         val late = CompletableDeferred<Unit>()
-        val clock = launch {
-            // The network's time spent in the turns that are over.
-            var spent = 0L
-            entry.state.map { it is ServerSignInState.NeedsName && !it.saving }.distinctUntilChanged().collectLatest { person ->
-                if (person) return@collectLatest
-                val began = now()
-                try {
-                    while (true) {
-                        val left = limit - spent - (now() - began)
-                        if (left <= 0) break
-                        delay(minOf(left, CLOCK_STEP))
-                    }
-                    late.complete(Unit)
-                } finally {
-                    spent += now() - began
-                }
-            }
-        }
+        // Stopped on the person's turn, and while the page is covered (its write waits for the page then).
+        val person = entry.state.map { it is ServerSignInState.NeedsName && !it.saving }
+        val clock = launch { lapse(limit, person.combine(coverState) { turn, covered -> turn || covered }, late) }
         val answer = select {
             end.onAwait { ended ->
                 when (ended) {
@@ -464,6 +559,30 @@ class CloudFlowDriver(
         clock.cancel()
         end.cancel()
         answer
+    }
+
+    /**
+     * Completes [late] once [limit] of [now]'s time has passed while
+     * [stopped] said false, the intervals between added up: read again at
+     * each look, so a process the system held still counts for what it was.
+     */
+    private suspend fun lapse(limit: Long, stopped: kotlinx.coroutines.flow.Flow<Boolean>, late: CompletableDeferred<Unit>) {
+        // The time spent in the turns that are over.
+        var spent = 0L
+        stopped.distinctUntilChanged().collectLatest { stop ->
+            if (stop) return@collectLatest
+            val began = now()
+            try {
+                while (true) {
+                    val left = limit - spent - (now() - began)
+                    if (left <= 0) break
+                    delay(minOf(left, CLOCK_STEP))
+                }
+                late.complete(Unit)
+            } finally {
+                spent += now() - began
+            }
+        }
     }
 
     private fun ended(sign: Entering) {
@@ -489,10 +608,56 @@ class CloudFlowDriver(
         }
     }
 
+    /** Waits, while covered, until [KeepGate.open] holds: true then; false once nobody waits. */
+    private suspend fun KeepGate.pass(): Boolean {
+        while (!open()) if (!await()) return false
+        return true
+    }
+
     private fun answered(t: Ticket, answer: CloudAnswer) {
+        answers?.invoke(t, answer)
         details[t] = answer
         send(Event.Answer(t, answer.result))
     }
+
+    /**
+     * The account's sign-in now is [signIn], landed while the flow is on
+     * screen past its welcome (the welcome's own is `signedIn`, its
+     * navigator's). [kept]: the flow is on a kept server's own page, which
+     * has no account under it, and stays as it is.
+     *
+     * - The same account signed in again (the same `sub`,
+     *   [CloudFlowNetwork.sameAccount]): its pages stay and what was held for
+     *   it stays, but an `expired` held from the sign-in before is asked
+     *   again as this one, and a name check's `sessionEnded` is dropped:
+     *   each spoke for a session that was replaced, not ended.
+     * - Another account: whatever was held is dropped and the flow is
+     *   opened again for it, `dismissed` then `opened`.
+     */
+    fun signedIn(signIn: Long, kept: Boolean) {
+        val was = openedFor
+        if (!shown || was == signIn) return
+        if (was != null && network.sameAccount(was, signIn)) {
+            openedFor = signIn
+            held.removeAll { it is Event.SessionEnded }
+            val waits = state.value.screen.waits
+            val expired = held.filter { it is Event.Answer && it.t == waits && it.result == Result.Expired }
+            held.removeAll(expired)
+            for (answer in expired) {
+                val t = (answer as Event.Answer).t
+                details.remove(t)
+                withdrawn?.invoke(t)
+                asked[t]?.let(::perform) ?: answered(t, CloudAnswer(Result.Failed, ServerAuthException.Reason.Unreachable, CloudException.Reason.Unreachable))
+            }
+            return release()
+        }
+        if (kept) return
+        openedFor = signIn
+        open(account = true)
+    }
+
+    /** The account signed out (no sign-in now): what was held only for another account's sign-in goes on. */
+    fun signedOut() = release()
 
     /**
      * The flow comes on screen, with a live session ([account]) or not.

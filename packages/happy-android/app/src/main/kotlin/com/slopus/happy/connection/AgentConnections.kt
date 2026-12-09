@@ -570,10 +570,18 @@ class AgentConnections(
      */
     suspend fun recheckAccess(id: String): ServerAccess? {
         val gate = synchronized(checkingAccess) { checkingAccess.getOrPut(id) { Mutex() } }
-        return gate.withLock { checkAccess(id) }
+        return gate.withLock { readAccess(id)?.let { recordAccess(id, it) } }
     }
 
-    private suspend fun checkAccess(id: String): ServerAccess? {
+    /** What [id]'s server said of its member, and under which of [id]'s sign-ins ([grant]) it was asked. */
+    class AccessRead(val access: ServerAccess, val generation: Long)
+
+    /**
+     * Asks [id]'s Happy Cloud server whether it lets its member in, as
+     * [recheckAccess] does, keeping nothing: the connect flow's ask, whose
+     * answer is recorded ([recordAccess]) only once the flow takes it.
+     */
+    suspend fun readAccess(id: String): AccessRead? {
         val auth = serverAuth ?: return null
         val origin = state.value.firstOrNull { it.id == id }?.takeUnless { it.sessionEnded }
             ?.server?.let(HappyCloud::originOf) ?: return null
@@ -595,8 +603,17 @@ class AgentConnections(
             android.util.Log.d("ServerAccess", "Access check failed: ${e.javaClass.simpleName}")
             return null
         }
+        return AccessRead(access, generation)
+    }
+
+    /**
+     * Keeps what [read] found of [id]'s access; null, and nothing changed,
+     * when [id] was signed in again, signed out or let go since it was asked.
+     */
+    suspend fun recordAccess(id: String, read: AccessRead): ServerAccess? {
+        val access = read.access
         return lock.withLock {
-            if (generation != grant(id) || state.value.none { it.id == id && !it.sessionEnded }) return@withLock null
+            if (read.generation != grant(id) || state.value.none { it.id == id && !it.sessionEnded }) return@withLock null
             change(id) {
                 it.copy(access = access, waitlistNotice = when {
                     access != ServerAccess.Active -> false

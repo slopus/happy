@@ -79,6 +79,7 @@ internal suspend fun cloudCreate(
     create: suspend () -> CloudServer,
     picture: (suspend () -> ByteArray?)?,
     told: (CloudException?, Long) -> Unit,
+    superseded: () -> Boolean = { false },
     made: (CloudServer, ByteArray?) -> Unit,
 ): CloudAnswer {
     val began = System.nanoTime()
@@ -103,13 +104,35 @@ internal suspend fun cloudCreate(
         val took = took()
         val tell = { told(e, took) }
         when (e.reason) {
-            CloudException.Reason.SignInRequired -> CloudAnswer(Result.Expired, ServerAuthException.Reason.SignInRequired, e.reason, accepted = tell)
+            // Refused because another sign-in took its place: not its session's end.
+            CloudException.Reason.SignInRequired -> if (superseded()) CloudAnswer(Result.Failed, cloud = CloudException.Reason.Unreachable, accepted = tell)
+                else CloudAnswer(Result.Expired, ServerAuthException.Reason.SignInRequired, e.reason, accepted = tell)
             CloudException.Reason.Taken -> CloudAnswer(Result.Rejected(Problem.Taken), cloud = e.reason, accepted = tell)
             // The API's own refusal, in its own words where it said any.
             CloudException.Reason.Limit, CloudException.Reason.Invalid -> CloudAnswer(Result.Rejected(Problem.Refused), cloud = e.reason, sentence = e.error, accepted = tell)
             else -> CloudAnswer(Result.Failed, cloud = e.reason, accepted = tell)
         }
     }
+}
+
+/** Which of the account's sign-ins the flow may end. */
+internal object CloudSignIns {
+    /**
+     * Whether the flow, acting as sign-in [acting] (null: not known), may
+     * sign out the sign-in there [now]: the same, or the same account's
+     * since ([same]); never another account's that took its place.
+     */
+    fun mayEnd(acting: Long?, now: Long?, same: (Long, Long) -> Boolean): Boolean =
+        acting == null || now == null || same(acting, now)
+
+    /**
+     * What a call sent as sign-in [sent], refused as signed out, answers
+     * with the sign-in there [now]: `expired`, its session over (or the same
+     * account's since, which the driver asks again as); `failed` once another
+     * account signed in in its place, whose session it says nothing of.
+     */
+    fun refused(sent: Long, now: Long?, same: (Long, Long) -> Boolean): CloudResult =
+        if (mayEnd(sent, now, same)) Result.Expired else Result.Failed
 }
 
 /**
@@ -122,7 +145,8 @@ internal class CloudKeptServers(private val connections: AgentConnections, priva
      * (`GET /v0/server/access`): its access as it answers now, active,
      * waitlisted or banned, whatever was recorded of it meanwhile (the
      * app's own check on resume, a push, the notice), and that sign-in as
-     * the pass; not reached, [Result.Failed].
+     * the pass; not reached, [Result.Failed]. That access is kept on the
+     * connection only as the flow takes the answer ([CloudAnswer.accepted]).
      *
      * Its own sign-in ended is not the Happy Cloud account's session
      * ending: [Result.Failed] for a sign-in required, never
@@ -137,9 +161,12 @@ internal class CloudKeptServers(private val connections: AgentConnections, priva
         val waited = keptWaiting(kept)
         fun reason() = if (connections.accounts.value.any { it.id == id && it.sessionEnded }) ServerAuthException.Reason.SignInRequired else ServerAuthException.Reason.Unreachable
         return try {
-            val access = connections.recheckAccess(id) ?: return failed(reason())
+            // Read, not kept: what it says of the connection is kept only once the flow takes it, never an answer held or
+            // dropped (the app's own check and a push keep theirs at once).
+            val read = connections.readAccess(id) ?: return failed(reason())
             val (grant, credential) = connections.serverGrant(id) ?: return failed(ServerAuthException.Reason.SignInRequired)
-            admitted(access, CloudPass(grant, credential, kept = id, waited = waited))
+            val answer = admitted(read.access, CloudPass(grant, credential, kept = id, waited = waited))
+            CloudAnswer(answer.result) { scope.launch { connections.recordAccess(id, read) } }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -217,13 +244,36 @@ internal class AppCloudFlowNetwork(
                 }
             }
         } catch (e: CloudException) {
-            if (e.reason == CloudException.Reason.SignInRequired) expired() else CloudAnswer(Result.Failed, cloud = e.reason)
+            if (e.reason == CloudException.Reason.SignInRequired) lapsed(signIn) else CloudAnswer(Result.Failed, cloud = e.reason)
         }
     }
 
+    /**
+     * [signIn]'s call refused as signed out: its session over, or the same
+     * account signed in again since, `expired` (which the driver asks again
+     * under the sign-in there now, never giving it to the flow,
+     * [CloudFlowDriver]); refused because another account signed in in its
+     * place, not that session's end and not the flow's to sign out: `failed`,
+     * and the flow, opened again for that account
+     * ([CloudFlowDriver.signedIn]), has dropped it by then.
+     */
+    private fun lapsed(signIn: Long): CloudAnswer =
+        if (CloudSignIns.refused(signIn, account.signIn.value, account::sameAccount) == Result.Failed) {
+            CloudAnswer(Result.Failed, ServerAuthException.Reason.Unreachable, CloudException.Reason.Unreachable)
+        } else {
+            expired()
+        }
+
+    /** Another account signed in in [signIn]'s place. */
+    private fun superseded(signIn: Long) = !CloudSignIns.mayEnd(signIn, account.signIn.value, account::sameAccount)
+
+    override fun signIn(): Long? = account.signIn.value
+
+    override fun sameAccount(a: Long, b: Long): Boolean = account.sameAccount(a, b)
+
     override suspend fun create(name: String, form: Form, picture: (suspend () -> ByteArray?)?): CloudAnswer {
         val signIn = account.signIn.value ?: return expired()
-        return cloudCreate({ account.create(name, signIn) }, picture, told = AnalyticsReasons::cloudServerCreated) { server, jpeg ->
+        return cloudCreate({ account.create(name, signIn) }, picture, told = AnalyticsReasons::cloudServerCreated, superseded = { superseded(signIn) }) { server, jpeg ->
             server.origin?.let { origin ->
                 made += origin
                 // Its picture, for once its creator's profile is saved, and its walk, which ends in a landing as a join's does.
@@ -239,14 +289,14 @@ internal class AppCloudFlowNetwork(
         val origin = server.origin?.let(HappyCloud::originOf) ?: return failed(ServerAuthException.Reason.InvalidAddress)
         val signIn = account.signIn.value ?: return expired()
         // One this sign-in kept: asked with the sign-in kept, whatever its access was recorded as since.
-        kept[origin.value]?.takeIf { it.signIn == signIn }?.let { mine ->
+        kept[origin.value]?.takeIf { it.signIn != null && account.sameAccount(it.signIn, signIn) }?.let { mine ->
             if (graph.agentConnections.accounts.value.any { it.id == mine.id && !it.sessionEnded }) return keptServers.ask(mine.id)
         }
         val (grant, credential) = try {
             account.serverToken(origin, server.id, signIn)
         } catch (e: ServerAuthException) {
             // The account's own session, over: nothing of the server's.
-            return if (e.reason == ServerAuthException.Reason.SignInRequired) expired() else failed(e.reason)
+            return if (e.reason == ServerAuthException.Reason.SignInRequired) lapsed(signIn) else failed(e.reason)
         }
         return try {
             admitted(graph.serverAuth.access(origin, grant.access.value), CloudPass(grant, credential))
@@ -344,9 +394,13 @@ internal class AppCloudFlowNetwork(
         return true
     }
 
-    override fun signOut() {
+    override fun signOut() = signOut(null)
+
+    override fun signOut(acting: Long?) {
         // The next account's servers are asked as its own.
         kept.clear()
+        // Only the account the flow acted as: another that took its place meanwhile (an invite's) isn't the flow's to end.
+        if (!CloudSignIns.mayEnd(acting, account.signIn.value, account::sameAccount)) return
         // A session that ended on its own is signed out already, and says so on the welcome.
         if (account.state.value == CloudAccountState.SignedIn) account.signOut()
     }

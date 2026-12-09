@@ -24,6 +24,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.AppGraph
+import com.slopus.happy.cloudflow.Access
 import com.slopus.happy.cloudflow.Event
 import com.slopus.happy.cloudflow.Result
 import com.slopus.happy.cloudflow.Screen
@@ -32,6 +33,7 @@ import com.slopus.happy.connection.AgentConnections
 import com.slopus.happy.connection.CloudServer
 import com.slopus.happy.connection.HappyCloud
 import com.slopus.happy.connection.ServerAccess
+import com.slopus.happy.connection.ServerSignInState
 import com.slopus.happy.testing.FakeHappyServer
 import com.slopus.happy.testing.SoftwareKeys
 import com.slopus.happy.ui.HomeRoute
@@ -255,6 +257,43 @@ class CloudFlowBackTest {
         assertEquals(0, rule.onAllNodesWithText(context.getString(com.slopus.happy.R.string.cloud_account_waitlist_joined_title)).fetchSemanticsNodes().size)
         act { rule.onNodeWithText(context.getString(com.slopus.happy.R.string.team_server_try_again)).performClick() }
         assertEquals(listOf("HomeRoute", "CloudWaitlistRoute", "ServerSignInRoute"), stack())
+        assertEquals(0, net.signOuts)
+    }
+
+    /**
+     * Desktop's review, checked here: a kept server's sign-in failed as its
+     * own sign-in ended, then made again (Try again's sign-in, or the
+     * switcher's). Back on top, its page asks the server again at once,
+     * never left saying it failed over a waitlist that may let the member
+     * in now.
+     */
+    @Test
+    fun aKeptServerSignedInAgainAfterItFailedAsksAgain() {
+        app()
+        act { nav.navigate(CloudWaitlistRoute("kept", closes = true)) { launchSingleTop = true } }
+        act { net.answer("ask gamma", Result.Admitted(Access.Active, CloudFlowFixtures.pass(kept = "kept"))) }
+        assertTrue(screen is Screen.Entering)
+        // Its sign-in found ended as it signed in.
+        act {
+            kotlinx.coroutines.runBlocking { graph.agentConnections.signedOut("kept") }
+            net.entries.single().state.value = ServerSignInState.Failed(null, com.slopus.happy.connection.ServerAuthException.Reason.SignInRequired)
+        }
+        assertTrue(screen is Screen.Failed)
+        rule.onNodeWithText(context.getString(com.slopus.happy.R.string.team_server_error_sign_in_required)).assertIsDisplayed()
+        // Signed in again elsewhere: the same connection, live again.
+        act {
+            kotlinx.coroutines.runBlocking {
+                val origin = com.slopus.happy.connection.AgentOrigin.parse("https://gamma.$base")
+                graph.agentConnections.keepServer(
+                    origin, com.slopus.happy.connection.OAuthCredential("happy-accounts", "happy", "https://gamma.$base/token", "refresh", "https://gamma.$base/"),
+                    com.slopus.happy.connection.AccessToken("again", null), fallbackName = "gamma", replacing = "kept",
+                    admission = ServerAccess.Waitlisted, continuing = "kept",
+                )
+            }
+        }
+        assertFalse(graph.agentConnections.accounts.value.single().sessionEnded)
+        assertTrue("$screen", screen is Screen.Connecting)
+        assertEquals(2, net.log.count { it == "ask gamma" })
         assertEquals(0, net.signOuts)
     }
 
