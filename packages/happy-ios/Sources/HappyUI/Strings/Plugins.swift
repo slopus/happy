@@ -47,6 +47,7 @@ extension Strings {
         static let view = "View"
         static let noResults = "No plugins match your search."
         static let nothingInstalledYet = "Nothing installed yet."
+        static let everythingInstalled = "You’ve installed every plugin."
         static let nothingFromTeam = "Your team hasn’t made a plugin yet."
         static func pill(_ action: PluginStoreAction) -> String {
             switch action {

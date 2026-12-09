@@ -461,8 +461,9 @@ extension PluginCatalog {
     /// The shelves a tab shows for `query`. Rows are by name, as the
     /// catalog is.
     ///
-    /// - Discover: the installed shelf, then a shelf per category by its
-    ///   order, then the plugins without a store page.
+    /// - Discover: only what isn't installed (needing setup counts as
+    ///   installed), a shelf per category by its order, then the plugins
+    ///   without a store page; a category with nothing left has no shelf.
     /// - Installed: everything installed, what needs setup first.
     /// - Made by your team: what isn't built in.
     /// - Searching, any tab: one shelf of what matches there.
@@ -481,10 +482,9 @@ extension PluginCatalog {
             let team = kept.filter { !$0.publisher.builtIn }
             return team.isEmpty ? [] : [PluginShelf(id: "team", title: words.team, plugins: team)]
         case .discover:
+            let kept = kept.filter { !isInstalled($0) }
             if searching { return kept.isEmpty ? [] : [PluginShelf(id: "results", title: words.results, plugins: kept)] }
             var shelves: [PluginShelf] = []
-            let installed = installedFirstSetup()
-            if !installed.isEmpty { shelves.append(PluginShelf(id: "installed", title: words.installed, plugins: installed)) }
             var categories: [PluginCategory] = []
             for plugin in kept {
                 if let category = plugin.store?.category, !categories.contains(where: { $0.id == category.id }) { categories.append(category) }
@@ -499,8 +499,12 @@ extension PluginCatalog {
         }
     }
 
-    /// The plugins on Discover's cards, as the catalog lists them.
-    public var featured: [Plugin] { plugins.filter { $0.store?.featured != nil } }
+    /// The plugins on Discover's cards, as the catalog lists them; an
+    /// installed one has none.
+    public var featured: [Plugin] { plugins.filter { $0.store?.featured != nil && !isInstalled($0) } }
+
+    /// Whether everything offered is installed, so Discover has nothing left.
+    public var everythingInstalled: Bool { !plugins.isEmpty && plugins.allSatisfy(isInstalled) }
 
     /// How many each tab holds, beside its name.
     public var installedCount: Int { plugins.filter(isInstalled).count }

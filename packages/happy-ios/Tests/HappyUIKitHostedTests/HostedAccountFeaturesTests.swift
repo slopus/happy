@@ -224,7 +224,8 @@ final class HostedAccountFeaturesTests: XCTestCase {
         shoot(rig.window, "4-home-pipelines-back")
     }
 
-    /// The Plugin Store lists Pipelines as installed, with Open, for a
+    /// The Plugin Store lists Pipelines on its Installed tab (Discover
+    /// leaves out what is installed), with Open, for a
     /// member who can't manage plugins; its page uninstalls it (`DELETE`)
     /// from "…", saying that nothing is deleted, and installs it again
     /// (`POST`), with no setup, sign-in or label. Home's row follows.
@@ -233,6 +234,7 @@ final class HostedAccountFeaturesTests: XCTestCase {
         let plugins = PluginsViewController(session: rig.session)
         rig.navigation.pushViewController(plugins, animated: true)
         try await settled(rig.navigation)
+        plugins.show(.installed)
         try await until("Pipelines listed") { plugins.shownAction("pipelines") != nil }
         XCTAssertEqual(plugins.shownAction("pipelines"), .open)
         XCTAssertEqual(plugins.shownShelves["installed"]?.contains("pipelines"), true)
@@ -255,6 +257,8 @@ final class HostedAccountFeaturesTests: XCTestCase {
 
         rig.navigation.popViewController(animated: true)
         try await settled(rig.navigation)
+        try await until("off the Installed tab") { plugins.shownAction("pipelines") == nil }
+        plugins.show(.discover)
         try await until("listed as not installed") { plugins.shownAction("pipelines") == .install }
         rig.navigation.popToRootViewController(animated: true)
         try await settled(rig.navigation)

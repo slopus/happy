@@ -155,15 +155,27 @@ final class PluginStoreTests: XCTestCase {
         XCTAssertEqual(catalog.action(try XCTUnwrap(catalog.plugin("memory"))), .open, "a feature is each person's own")
     }
 
-    /// Discover: installed (setup needed first), then a shelf per category
-    /// by its order, then the plugins without a store page.
-    func testDiscoverShelvesByCategoryOrder() throws {
-        let shelves = try catalog().shelves(.discover)
-        XCTAssertEqual(shelves.map(\.id), ["installed", "category-create", "category-developer", "category-cloud", "more"])
-        XCTAssertEqual(shelves[0].plugins.map(\.id), ["github", "deploy", "memory"])
-        XCTAssertEqual(shelves[1].plugins.map(\.id), ["image"])
-        XCTAssertEqual(shelves[4].plugins.map(\.id), ["legacy", "memory"])
-        XCTAssertEqual(try catalog().featured.map(\.id), ["image"])
+    /// Discover: only what isn't installed, a shelf per category by its
+    /// order, then the plugins without a store page. GitHub needs setup and
+    /// Deploy is ready; both are installed, so neither is here, and their
+    /// categories have no shelf.
+    func testDiscoverShelvesLeaveOutWhatIsInstalled() throws {
+        let catalog = try catalog()
+        let shelves = catalog.shelves(.discover)
+        XCTAssertEqual(shelves.map(\.id), ["category-create", "more"])
+        XCTAssertEqual(shelves[0].plugins.map(\.id), ["image"])
+        XCTAssertEqual(shelves[1].plugins.map(\.id), ["legacy"])
+        XCTAssertEqual(catalog.featured.map(\.id), ["image"])
+        XCTAssertFalse(catalog.everythingInstalled)
+    }
+
+    func testAFeaturedPluginOnceInstalledHasNoCard() throws {
+        var plugins = try plugins()
+        for index in plugins.indices { plugins[index].install = PluginInstallState(state: .ready, installationId: "i-\(plugins[index].id)") }
+        let catalog = PluginCatalog(plugins: plugins, installations: nil, canManage: true)
+        XCTAssertEqual(catalog.featured, [])
+        XCTAssertEqual(catalog.shelves(.discover), [])
+        XCTAssertTrue(catalog.everythingInstalled)
     }
 
     func testTheOtherTabsAndSearch() throws {
@@ -172,7 +184,8 @@ final class PluginStoreTests: XCTestCase {
         XCTAssertEqual(catalog.shelves(.team).flatMap(\.plugins).map(\.id), ["deploy"])
         XCTAssertEqual(catalog.installedCount, 3)
         XCTAssertEqual(catalog.teamCount, 1)
-        XCTAssertEqual(catalog.shelves(.discover, query: "pull REQUESTS").flatMap(\.plugins).map(\.id), ["github"])
+        XCTAssertEqual(catalog.shelves(.discover, query: "pull REQUESTS"), [], "installed, so only on Installed")
+        XCTAssertEqual(catalog.shelves(.installed, query: "pull REQUESTS").flatMap(\.plugins).map(\.id), ["github"])
         XCTAssertEqual(catalog.shelves(.discover, query: "edit images").map(\.id), ["results"], "a group's title is searched")
         XCTAssertEqual(catalog.shelves(.team, query: "image"), [])
     }

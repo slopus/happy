@@ -158,6 +158,7 @@ final class PluginsViewController: UIViewController, UISearchResultsUpdating {
         message.text = !query.trimmingCharacters(in: .whitespaces).isEmpty ? Text.noResults
             : segment == .installed ? Text.nothingInstalledYet
             : segment == .team ? Text.nothingFromTeam
+            : catalog.everythingInstalled ? Text.everythingInstalled
             : Text.noneOffered
         apply(catalog: catalog)
     }
