@@ -120,13 +120,18 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
   It is held while the flow is covered like any answer, and it speaks only for the sign-in it
   was started under: after another sign-in began, its result is dropped.
 - **`expired` and `sessionEnded` say the Happy Cloud account's session ended**, the one the
-  flow acts as. A kept server whose own sign-in ended is not that: its `ask` renews the sign-in
-  through the account when the account is the server's, and otherwise answers `failed` and the
-  app treats the server as it treats any kept server signed out. It never signs out an account
-  the server was not kept by.
+  flow acts as. A kept server whose own sign-in ended is not that: its `ask` answers `failed`,
+  and the app shows the server as it shows any kept server signed out, with a way to sign in
+  again that comes before "You're on the waitlist". It never signs out an account. A sign-in
+  still being restored after a start has not ended: the `ask` waits for it. A client may renew
+  the server's sign-in quietly instead, but only as the account that got it, which it checks
+  again, with the ticket, as it asks for the token; the simple answer is preferred.
 - **What is held belongs to the account it was asked for.** When the account changes while the
   flow is covered (an invite signs someone else in), what was held is dropped and the flow
-  loads again for the account there now.
+  loads again for the account there now: `dismissed`, then `opened`, from every screen that
+  has a list under it, a server's included. Only a kept server's own screen stays.
+- **A write made for an answer is the last thing before the answer**: the ticket and the cover
+  are checked again right before it, after every wait, not once at the start.
 - **A late answer undoes nothing a later attempt did.** An attempt that cleans up after itself
   (a sign-in it saved, a server it added) does so only while it still owns what it made: once a
   retry or an invite has taken the same sign-in up, the older attempt leaves it alone, also
