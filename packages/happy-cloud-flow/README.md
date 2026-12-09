@@ -117,6 +117,22 @@ All in [`CloudFlow/Proofs.lean`](CloudFlow/Proofs.lean), for every screen, event
   flow's screen is on top again. Nothing moves, saves or opens under or over what the person is
   looking at.
 - A read outside the flow that finds the session ended (the name check) sends `sessionEnded`.
+  It is held while the flow is covered like any answer, and it speaks only for the sign-in it
+  was started under: after another sign-in began, its result is dropped.
+- **`expired` and `sessionEnded` say the Happy Cloud account's session ended**, the one the
+  flow acts as. A kept server whose own sign-in ended is not that: its `ask` renews the sign-in
+  through the account when the account is the server's, and otherwise answers `failed` and the
+  app treats the server as it treats any kept server signed out. It never signs out an account
+  the server was not kept by.
+- **What is held belongs to the account it was asked for.** When the account changes while the
+  flow is covered (an invite signs someone else in), what was held is dropped and the flow
+  loads again for the account there now.
+- **A late answer undoes nothing a later attempt did.** An attempt that cleans up after itself
+  (a sign-in it saved, a server it added) does so only while it still owns what it made: once a
+  retry or an invite has taken the same sign-in up, the older attempt leaves it alone, also
+  after the flow closed.
+- Taking the cover away and putting the next screen up is one move: the flow's screen is never
+  on top in between, so nothing held is let go by a screen the person never saw.
 
 **Of the server**
 
