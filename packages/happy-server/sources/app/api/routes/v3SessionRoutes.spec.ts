@@ -178,7 +178,11 @@ const {
     ));
 
     const txClient = {
-        $queryRaw: vi.fn(async (query: { values: unknown[] }) => state.sessions.filter(row => row.id === query.values[0] && row.accountId === query.values[1]).map(row => ({ ...row }))),
+        $queryRaw: vi.fn(async (query: { values: unknown[] }) => {
+            const accountId = query.values.at(-1);
+            const ids = new Set(query.values.slice(0, -1));
+            return state.sessions.filter(row => ids.has(row.id) && row.accountId === accountId).map(row => ({ ...row }));
+        }),
         session: {
             findFirst: sessionFindFirst,
             update: sessionUpdate

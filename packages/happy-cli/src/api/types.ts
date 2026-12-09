@@ -1,6 +1,6 @@
 import { ArtifactChangedSchema, ARTIFACT_PROTOCOL, GoalProjectCanvasChangeNoticeSchema, MotionMachineCapabilitySchema, MotionMachineSessionChangeSchema, MotionProjectLinkSchema, ConversationSubmissionStateSchema, TailscaleDirectDaemonSnapshotSchema } from '@slopus/happy-wire';
 import type { DelegationRole, DelegatedTaskSummary, DelegationSnapshotV2 } from '@slopus/happy-wire';
-import type { PortableContextDescriptor, PortableContextBoundary } from '@slopus/happy-wire';
+import type { PortableContextDescriptor, PortableContextBoundary, PortableContextAttachmentsRetained, SessionHistoryDependencyEdge } from '@slopus/happy-wire';
 import { z } from 'zod'
 import type { AsyncQuestionResponse, GoalBoardBinding, GoalBoardSnapshot, Update, UpdateMachineBody, SessionStreamEnvelope } from '@slopus/happy-wire';
 import { UsageSchema } from '@/claude/types'
@@ -71,7 +71,9 @@ export interface ClientToServerEvents {
   }) => void
   'session-end': (data: { sid: string, time: number }) => void,
   'update-metadata': (data: { sid: string, expectedVersion: number, metadata: string, fenceProtocolVersion?: 1,
-    conversationSource?: { sessionId: string; seq: number } }, cb: (answer: {
+    conversationSource?: { sessionId: string; seq: number },
+    historyDependencies?: SessionHistoryDependencyEdge[],
+    requiredDependencySourceIds?: string[] }, cb: (answer: {
     result: 'error'
   } | {
     result: 'version-mismatch'
@@ -391,9 +393,14 @@ export type Metadata = {
   portableContextCompression?: { gzip: true; hostPid: number };
   portableContextAttachmentStorage?: { version: 1; hostPid: number };
   portableContext?: PortableContextDescriptor;
+  portableContextAttachmentsRetained?: PortableContextAttachmentsRetained;
   portableContextBoundary?: PortableContextBoundary;
   continuationContext?: string;
   continuationOfSessionId?: string;
+  conversationRootSessionId?: string;
+  conversationActiveSessionId?: string;
+  conversationSwitch?: { id: string; sourceSessionId: string; targetSessionId?: string };
+  conversationDeletePlan?: { sessionIds: string[]; completedSessionIds: string[]; activeSessionId: string };
   delegationProtocol?: 1;
   delegationRoles?: Array<DelegationRole & { model: string }>;
   delegatedTasks?: Array<DelegatedTaskSummary & { roleId: string; model: string }>;

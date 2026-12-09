@@ -46,6 +46,7 @@ model Account {
     Session             Session[]
     SessionChange       SessionChange[]
     sessionChangeCounter SessionChangeCounter?
+    sessionHistoryDependencies SessionHistoryDependency[]
     AccountPushToken    AccountPushToken[]
     TerminalAuthRequest TerminalAuthRequest[]
     AccountAuthRequest  AccountAuthRequest[]
@@ -117,6 +118,7 @@ model Session {
     account           Account          @relation(fields: [accountId], references: [id])
     metadata          String
     metadataVersion   Int              @default(0)
+    dependencyIndexedMetadataVersion Int?
     conversationWriteRootSessionId String?
     agentState        String?
     agentStateVersion Int              @default(0)
@@ -131,6 +133,8 @@ model Session {
     accessKeys        AccessKey[]
     publicShare       PublicSessionShare?
     interactivePreviews InteractivePreview[]
+    historyDependenciesAsDependent SessionHistoryDependency[] @relation("SessionHistoryDependenciesAsDependent")
+    historyDependenciesAsSource SessionHistoryDependency[] @relation("SessionHistoryDependenciesAsSource")
 
     @@unique([accountId, tag])
     @@index([accountId, updatedAt(sort: Desc)])
@@ -157,6 +161,26 @@ model SessionChange {
 
     @@id([accountId, sessionId])
     @@unique([accountId, revision])
+}
+
+// Server-enforced history dependency registry. Encrypted metadata remains opaque
+// to the server; clients index extracted edges with metadataVersion CAS, and
+// PostgreSQL enforces ON DELETE RESTRICT on sources plus ON DELETE CASCADE on dependents.
+model SessionHistoryDependency {
+    accountId          String
+    account            Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+    dependentSessionId String
+    dependent          Session  @relation("SessionHistoryDependenciesAsDependent", fields: [dependentSessionId], references: [id], onDelete: Cascade)
+    sourceSessionId    String
+    source             Session  @relation("SessionHistoryDependenciesAsSource", fields: [sourceSessionId], references: [id], onDelete: Restrict)
+    kind               String
+    createdAt          DateTime @default(now())
+    updatedAt          DateTime @updatedAt
+
+    @@id([dependentSessionId, sourceSessionId, kind])
+    @@index([sourceSessionId])
+    @@index([accountId, sourceSessionId])
+    @@index([accountId, dependentSessionId])
 }
 
 model PublicSessionShare {

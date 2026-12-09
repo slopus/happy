@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MotionMachineCapabilitySchema, MotionWorkbenchChangeSchema, MotionProjectLinkSchema, PortableContextDescriptorSchema, PortableContextBoundarySchema } from '@slopus/happy-wire';
+import { MotionMachineCapabilitySchema, MotionWorkbenchChangeSchema, MotionProjectLinkSchema, PortableContextDescriptorSchema, PortableContextBoundarySchema, PortableContextAttachmentsRetainedSchema } from '@slopus/happy-wire';
 import { messageOptionResponseSchema } from './messageOptionResponses';
 import { ApplicationSessionMetadataSchema, GoalBoardBindingSchema, GoalBoardSnapshotSchema, ARTIFACT_PROTOCOL, asyncQuestionResponseSchema, DelegationRoleV1Schema, DelegatedTaskSummaryV1Schema, DelegationSnapshotV2Schema } from "@slopus/happy-wire";
 
@@ -127,6 +127,7 @@ export const MetadataSchema = z.object({
     portableContextCompression: z.object({ gzip: z.literal(true), hostPid: z.number().int().positive() }).optional(),
     portableContextAttachmentStorage: z.object({ version: z.literal(1), hostPid: z.number().int().positive() }).optional(),
     portableContext: PortableContextDescriptorSchema.optional(),
+    portableContextAttachmentsRetained: PortableContextAttachmentsRetainedSchema.optional(),
     /** Independent branch whose inherited history is the verified frozen archive. */
     portableFork: z.literal(1).optional(),
     portableContextBoundary: PortableContextBoundarySchema.optional(),

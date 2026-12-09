@@ -38,3 +38,4 @@ export * from './antigravityModelCatalog';
 export * from './conversationWriteFence';
 export * from './conversationSubmission';
 export * from './tailscaleDirect';
+export * from './sessionHistoryDependency';

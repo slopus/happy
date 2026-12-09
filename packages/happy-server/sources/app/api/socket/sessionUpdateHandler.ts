@@ -4,8 +4,10 @@ import { buildNewMessageUpdate, buildSessionActivityEphemeral, buildUpdateSessio
 import { db } from "@/storage/db";
 import { allocateSessionSeqBatch, allocateUserSeq, allocateUserSeqBatch } from "@/storage/seq";
 import { afterTx, inTx } from "@/storage/inTx";
-import { ConversationSourceGuardSchema, ConversationWriteGuardSchema } from '@slopus/happy-wire';
+import { ConversationSourceGuardSchema, ConversationWriteGuardSchema, SessionHistoryDependenciesSchema } from '@slopus/happy-wire';
 import { checkConversationWrite, ConversationWriteError, lockConversationRows, sameEncryptedContent } from '@/app/session/conversationWriteFence';
+import { replaceSessionHistoryDependencies } from '@/app/session/sessionHistoryDependencies';
+import { z } from 'zod';
 import { AsyncLock } from "@/utils/lock";
 import { log } from "@/utils/log";
 import { randomKeyNaked } from "@/utils/randomKeyNaked";
@@ -24,8 +26,27 @@ export function sessionUpdateHandler(userId: string, socket: Socket, connection:
             const source = data.conversationSource === undefined ? undefined : ConversationSourceGuardSchema.safeParse(data.conversationSource);
             if (source && !source.success) { callback?.({ result: 'error', message: 'invalid-conversation-source' }); return; }
             const conversationSource = source?.data;
+            const parsedDeps = data.historyDependencies === undefined ? undefined : SessionHistoryDependenciesSchema.safeParse(data.historyDependencies);
+            if (parsedDeps && !parsedDeps.success) { callback?.({ result: 'error', message: 'invalid-history-dependencies' }); return; }
+            const historyDependencies = parsedDeps?.data;
+            const parsedRequiredSources = data.requiredDependencySourceIds === undefined
+                ? undefined
+                : z.array(z.string().min(1).max(256).regex(/^[a-zA-Z0-9_-]+$/)).max(1000).safeParse(data.requiredDependencySourceIds);
+            if (parsedRequiredSources && !parsedRequiredSources.success) { callback?.({ result: 'error', message: 'invalid-history-dependencies' }); return; }
+            const requiredDependencySourceIds = parsedRequiredSources?.data;
             const result = await inTx(async tx => {
-                const rows = await lockConversationRows(tx, userId, [sid, ...(conversationSource ? [conversationSource.sessionId] : [])]);
+                const optionalSourceIds = historyDependencies
+                    ? historyDependencies.map(edge => edge.sourceSessionId).filter(id => id !== sid)
+                    : [];
+                const extraOptionalIds = requiredDependencySourceIds
+                    ? [...optionalSourceIds, ...requiredDependencySourceIds.filter(id => id !== sid)]
+                    : optionalSourceIds;
+                const rows = await lockConversationRows(
+                    tx,
+                    userId,
+                    [sid, ...(conversationSource ? [conversationSource.sessionId] : [])],
+                    extraOptionalIds,
+                );
                 const session = rows.get(sid)!;
                 if (connection.connectionType !== 'session-scoped' && session.conversationWriteRootSessionId === sid && fenceProtocolVersion !== 1) {
                     return { result: 'error', message: 'conversation-fence-upgrade-required' };
@@ -36,12 +57,27 @@ export function sessionUpdateHandler(userId: string, socket: Socket, connection:
                         return { result: 'error', message: 'conversation-source-changed' };
                     }
                 }
+                if (requiredDependencySourceIds?.some(id => id !== sid && !rows.has(id))) {
+                    return { result: 'error', message: 'dependency-source-not-found' };
+                }
                 if (session.metadataVersion !== expectedVersion) return { result: 'version-mismatch', version: session.metadataVersion, metadata: session.metadata };
-                await tx.session.update({ where: { id: sid }, data: { metadata, metadataVersion: { increment: 1 } }, select: { id: true } });
+                const nextVersion = expectedVersion + 1;
+                await tx.session.update({
+                    where: { id: sid },
+                    data: {
+                        metadata,
+                        metadataVersion: { increment: 1 },
+                        ...(historyDependencies !== undefined ? { dependencyIndexedMetadataVersion: nextVersion } : {}),
+                    },
+                    select: { id: true },
+                });
+                if (historyDependencies !== undefined) {
+                    await replaceSessionHistoryDependencies(tx, userId, sid, new Set(rows.keys()), historyDependencies);
+                }
                 const [updSeq] = await allocateUserSeqBatch(userId, 1, tx);
-                const updatePayload = buildUpdateSessionUpdate(sid, updSeq, randomKeyNaked(12), { value: metadata, version: expectedVersion + 1 });
+                const updatePayload = buildUpdateSessionUpdate(sid, updSeq, randomKeyNaked(12), { value: metadata, version: nextVersion });
                 afterTx(tx, () => eventRouter.emitUpdate({ userId, payload: updatePayload, recipientFilter: { type: 'all-interested-in-session', sessionId: sid } }));
-                return { result: 'success', version: expectedVersion + 1, metadata };
+                return { result: 'success', version: nextVersion, metadata };
             });
             callback?.(result);
         } catch (error) {

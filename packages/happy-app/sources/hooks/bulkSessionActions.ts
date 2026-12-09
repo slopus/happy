@@ -242,28 +242,137 @@ export async function bulkArchiveSessions(sessions: Session[]): Promise<void> {
     }
 }
 
+function orderDeleteBatchesTopologically(batches: DeleteBatch[]): DeleteBatch[] {
+    if (batches.length <= 1) return batches;
+    const ownerOf = new Map<string, number>();
+    batches.forEach((batch, index) => {
+        for (const id of batch.sessionIds) ownerOf.set(id, index);
+    });
+    const sessions = storage.getState().sessions;
+    // Edge `dependent -> source` means `dependent` must be deleted BEFORE `source`.
+    const predecessors = Array.from({ length: batches.length }, () => new Set<number>());
+    const inDegree = new Array<number>(batches.length).fill(0);
+    for (let depIndex = 0; depIndex < batches.length; depIndex++) {
+        for (const id of batches[depIndex].sessionIds) {
+            const meta = sessions[id]?.metadata;
+            if (!meta) continue;
+            const refs = new Set<string>();
+            if (meta.continuationOfSessionId) refs.add(meta.continuationOfSessionId);
+            if (meta.conversationRootSessionId) refs.add(meta.conversationRootSessionId);
+            if (meta.conversationActiveSessionId) refs.add(meta.conversationActiveSessionId);
+            if (meta.portableContext) {
+                refs.add(meta.portableContext.sourceSessionId);
+                for (const head of meta.portableContext.heads) refs.add(head.sessionId);
+            }
+            for (const sourceId of refs) {
+                const sourceIndex = ownerOf.get(sourceId);
+                if (sourceIndex === undefined || sourceIndex === depIndex) continue;
+                if (!predecessors[depIndex].has(sourceIndex)) {
+                    predecessors[depIndex].add(sourceIndex);
+                    inDegree[sourceIndex]++;
+                }
+            }
+        }
+    }
+    const ready: number[] = [];
+    for (let index = 0; index < batches.length; index++) {
+        if (inDegree[index] === 0) ready.push(index);
+    }
+    const ordered: DeleteBatch[] = [];
+    const emitted = new Set<number>();
+    while (ready.length > 0) {
+        ready.sort((a, b) => a - b);
+        const current = ready.shift()!;
+        emitted.add(current);
+        ordered.push(batches[current]);
+        for (const next of predecessors[current]) {
+            inDegree[next]--;
+            if (inDegree[next] === 0) ready.push(next);
+        }
+    }
+    // Preserve any cyclic remnants in original order rather than dropping them.
+    for (let index = 0; index < batches.length; index++) {
+        if (!emitted.has(index)) ordered.push(batches[index]);
+    }
+    return ordered;
+}
+
 export async function bulkDeleteSessions(sessions: Session[]): Promise<void> {
-    const batches = await prepareDeleteBatches(sessions);
-    try {
-        const { retainDependentHistory } = await import('@/sync/retainDependentHistory');
-        await retainDependentHistory(batches.flatMap(batch => batch.sessionIds));
-    }
-    catch { throw new Error(t('session.continueDeleteProtectionFailed')); }
-    // Do not mark a chat as deleting until all surviving dependencies are safe.
-    // Saved partial plans retain their existing durable recovery state.
-    for (const batch of batches) if (batch.needsPlanWrite && batch.rootId && batch.plan) {
-        batch.plan = await writeDeletePlan(batch.rootId, batch.plan);
-    }
+    const batches = orderDeleteBatchesTopologically(await prepareDeleteBatches(sessions));
+    const retainModule = await import('@/sync/retainDependentHistory');
+    const protectAll = async (ids: readonly string[]) => {
+        try { await retainModule.retainDependentHistory(ids); }
+        catch { throw new Error(t('session.continueDeleteProtectionFailed')); }
+    };
+    const ensureGroupedPlanReleased = async (batch: DeleteBatch, remainingIds: readonly string[]) => {
+        if (!batch.rootId || !batch.plan || !retainModule.releaseGroupedDeletePlan) return;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            assertAccountRuntime();
+            const root = storage.getState().sessions[batch.rootId];
+            if (!root) return;
+            let release: Awaited<ReturnType<typeof retainModule.releaseGroupedDeletePlan>>;
+            try {
+                release = await retainModule.releaseGroupedDeletePlan(batch.rootId, batch.plan.sessionIds, root.metadataVersion);
+            } catch {
+                throw new Error(t('session.continueDeleteProtectionFailed'));
+            }
+            if (release.kind === 'unsupported' || release.kind === 'released') return;
+            if (release.errorCode === 'delete-plan-stale' && attempt < 2) {
+                if (!await sync.refreshConversationSession(batch.rootId)) {
+                    throw new Error(t('session.continueDeleteProtectionFailed'));
+                }
+                assertAccountRuntime();
+                const refreshedRoot = storage.getState().sessions[batch.rootId];
+                if (!refreshedRoot?.metadata?.conversationDeletePlan || !sameDeletePlan(refreshedRoot.metadata.conversationDeletePlan, batch.plan)) {
+                    throw new Error(t('session.continueDeleteProtectionFailed'));
+                }
+                validateDeletePlan(refreshedRoot, refreshedRoot.metadata.conversationDeletePlan);
+                batch.plan = refreshedRoot.metadata.conversationDeletePlan;
+                continue;
+            }
+            if ((release.errorCode === 'dependency-index-stale' || release.errorCode === 'session-has-dependents') && attempt < 2) {
+                await protectAll(remainingIds);
+                continue;
+            }
+            throw new Error(t('session.continueDeleteProtectionFailed'));
+        }
+    };
+
+    const initialIds = batches.flatMap(batch => batch.sessionIds);
+    await protectAll(initialIds);
     const completedIds: string[] = [];
     const pendingIds = batches.flatMap(batch => batch.sessionIds);
     for (const batch of batches) {
+        // Commit and release each grouped delete plan right before deleting that
+        // group's segments, after any topologically earlier dependent batches have
+        // already been deleted and cascaded away their outgoing edges.
+        try {
+            if (batch.needsPlanWrite && batch.rootId && batch.plan) {
+                batch.plan = await writeDeletePlan(batch.rootId, batch.plan);
+            }
+            await ensureGroupedPlanReleased(batch, [...pendingIds]);
+        } catch (error) {
+            if (completedIds.length > 0 && batch.sessionIds.length > 0) {
+                const failedId = batch.sessionIds[0];
+                throw new BulkSessionActionError('delete', [...completedIds], failedId, pendingIds.filter(pending => pending !== failedId), error);
+            }
+            throw error;
+        }
         completedIds.push(...batch.plan?.completedSessionIds ?? []);
         for (const id of batch.sessionIds) {
             try {
                 assertAccountRuntime();
                 const session = storage.getState().sessions[id] ?? sessions.find(candidate => candidate.id === id);
                 if (session?.active || session?.presence === 'online') await sessionKill(id).catch(() => {});
-                const deleteResult = await sessionDelete(id);
+                let deleteResult = await sessionDelete(id);
+                for (let attempt = 0; attempt < 2 && !deleteResult.success && deleteResult.status === 409
+                    && (deleteResult.errorCode === 'dependency-index-stale' || deleteResult.errorCode === 'session-has-dependents'); attempt++) {
+                    assertAccountRuntime();
+                    await protectAll([...pendingIds]);
+                    await ensureGroupedPlanReleased(batch, [...pendingIds]);
+                    assertAccountRuntime();
+                    deleteResult = await sessionDelete(id);
+                }
                 if (!deleteResult.success) throw new Error(deleteResult.message || t('sessionInfo.failedToDeleteSession'));
                 sync.removeSessionLocally(id);
                 completedIds.push(id);

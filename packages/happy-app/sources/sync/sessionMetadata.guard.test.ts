@@ -19,6 +19,27 @@ describe('user activity metadata ownership', () => {
         expect(mocks.emit.mock.calls.map(call => ({ protocol: call[1].fenceProtocolVersion, source: call[1].conversationSource }))).toEqual([
             { protocol: 1, source: { sessionId: 'source', seq: 7 } }, { protocol: 1, source: { sessionId: 'source', seq: 7 } },
         ]);
+        expect(mocks.emit.mock.calls[0][1].historyDependencies).toEqual([]);
+    });
+
+    it('emits extracted historyDependencies and requiredDependencySourceIds on metadata updates', async () => {
+        mocks.emit.mockImplementationOnce(async (_event, payload) => ({ result: 'success', version: 2, metadata: payload.metadata }));
+        await updateEncryptedSessionMetadata(
+            'child',
+            metadata,
+            1,
+            crypto(),
+            value => ({ ...value, continuationOfSessionId: 'source' }),
+            3,
+            () => {},
+            undefined,
+            ['source'],
+        );
+        expect(mocks.emit).toHaveBeenCalledWith('update-metadata', expect.objectContaining({
+            sid: 'child',
+            historyDependencies: [{ sourceSessionId: 'source', kind: 'live_continuation' }],
+            requiredDependencySourceIds: ['source'],
+        }));
     });
     it('keeps newer worker fields through an older reader projection and a successful user-clock CAS without a conflict', async () => {
         const serverMetadata = { ...metadata,

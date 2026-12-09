@@ -1,6 +1,7 @@
 import { createArtifactRuntime } from '@/modules/artifacts/runtime';
 import axios from 'axios'
 import { logger } from '@/ui/logger'
+import { extractSessionHistoryDependencies } from '@slopus/happy-wire';
 import type { AgentState, CreateSessionResponse, Metadata, Session, Machine, MachineMetadata, DaemonState } from '@/api/types'
 import { ApiSessionClient } from './apiSession';
 import { ApiMachineClient } from './apiMachine';
@@ -70,6 +71,7 @@ export class ApiClient {
           metadata: encodeBase64(encrypt(encryptionKey, encryptionVariant, opts.metadata)),
           agentState: opts.state ? encodeBase64(encrypt(encryptionKey, encryptionVariant, opts.state)) : null,
           dataEncryptionKey: dataEncryptionKey ? encodeBase64(dataEncryptionKey) : null,
+          historyDependencies: extractSessionHistoryDependencies('', opts.metadata),
         },
         {
           headers: {

@@ -27,7 +27,7 @@ export async function createDaemonConversationSubmissionRuntime(input: {
     verifyArchive(target: ConversationSubmissionSnapshot): Promise<void>;
     callSessionRpc(id: string, encryption: Encryption, method: string, request: unknown, timeoutMs: number): Promise<unknown>;
     compareMetadata(id: string, encryption: Encryption, expectedVersion: number, metadata: Metadata,
-        guard: { fenceProtocolVersion: 1; conversationSource?: { sessionId: string; seq: number } }): Promise<void>;
+        guard: { fenceProtocolVersion: 1; conversationSource?: { sessionId: string; seq: number }; requiredDependencySourceIds?: readonly string[] }): Promise<void>;
     publish(states: ConversationSubmissionState[]): Promise<void>;
 }) {
     const journal = await createConversationSubmissionJournal(input);
@@ -175,7 +175,8 @@ export async function createDaemonConversationSubmissionRuntime(input: {
         if (target.metadata.conversationRootSessionId === request.record.rootId) return snapshots;
         try {
             await input.compareMetadata(target.id, encryption(target.id), target.metadataVersion,
-                { ...target.metadata, conversationRootSessionId: request.record.rootId } as Metadata, { fenceProtocolVersion: 1 });
+                { ...target.metadata, conversationRootSessionId: request.record.rootId } as Metadata,
+                { fenceProtocolVersion: 1, requiredDependencySourceIds: [request.record.rootId, request.record.sourceId] });
         } catch { throw unavailable(); }
         const current = await bundle(request);
         if (!(allowCommitted && current.root.metadata.conversationActiveSessionId === target.id && !current.root.metadata.conversationSwitch)) checkReservation(request, current.root);
@@ -262,7 +263,7 @@ export async function createDaemonConversationSubmissionRuntime(input: {
             try {
                 await input.compareMetadata(snapshots.root.id, encryption(snapshots.root.id), snapshots.root.metadataVersion,
                     { ...metadata, conversationActiveSessionId: request.record.targetId } as Metadata,
-                    { fenceProtocolVersion: 1, conversationSource: { sessionId: request.record.sourceId, seq: entry.sourceSeq } });
+                    { fenceProtocolVersion: 1, conversationSource: { sessionId: request.record.sourceId, seq: entry.sourceSeq }, requiredDependencySourceIds: [request.record.targetId] });
             } catch {
                 snapshots = await bundle(request);
                 checkTarget(request, snapshots.root, snapshots.target, { allowWorkerChange: committed() });

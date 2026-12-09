@@ -8,6 +8,7 @@ import { ConversationWriteFenceRegistrationSchema, ConversationWriteGuardSchema 
 import { checkConversationWrite, ConversationWriteError, lockConversationRows, sameEncryptedContent } from '@/app/session/conversationWriteFence';
 import { type Fastify } from "../types";
 import { sessionChangesRoutes } from './sessionChangesRoutes';
+import { sessionDependencyRoutes } from './sessionDependencyRoutes';
 import { assertConversationFenceScheduleCompatible } from '@/app/scheduledTasks/store';
 import * as semver from 'semver';
 
@@ -70,6 +71,7 @@ function toSendResponseMessage(message: Omit<SelectedMessage, "content">) {
 
 export function v3SessionRoutes(app: Fastify) {
     sessionChangesRoutes(app);
+    sessionDependencyRoutes(app);
     app.get('/v3/sessions/:sessionId/messages', {
         preHandler: app.authenticate,
         schema: {

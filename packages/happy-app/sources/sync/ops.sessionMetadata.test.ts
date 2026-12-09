@@ -48,6 +48,7 @@ describe('sessionUpdateMetadata', () => {
             expectedVersion: 2,
             metadata: 'encrypted:{"path":"/repo","host":"mac","summary":{"text":"New title","updatedAt":123}}',
             fenceProtocolVersion: 1,
+            historyDependencies: [],
         });
         expect(result).toEqual({
             version: 3,
@@ -93,6 +94,7 @@ describe('sessionUpdateMetadata', () => {
             expectedVersion: 7,
             metadata: 'encrypted:{"path":"/repo","host":"mac","name":"latest","summary":{"text":"Manual","updatedAt":456}}',
             fenceProtocolVersion: 1,
+            historyDependencies: [],
         });
         expect(result.version).toBe(8);
         expect(result.metadata.summary?.text).toBe('Manual');

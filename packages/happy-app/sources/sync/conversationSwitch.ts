@@ -22,14 +22,19 @@ export function assertConversationSourceIdle(source: Session | undefined): asser
         || Object.keys(source.agentState?.requests ?? {}).length > 0) throw new Error(t('session.agentSwitchBusy'));
 }
 
-async function update(id: string, handler: (metadata: Metadata) => Metadata, conversationSource?: ConversationSourceGuard): Promise<void> {
+async function update(
+    id: string,
+    handler: (metadata: Metadata) => Metadata,
+    conversationSource?: ConversationSourceGuard,
+    requiredDependencySourceIds?: readonly string[],
+): Promise<void> {
     assertAccountRuntime();
     const source = storage.getState().sessions[id];
     if (!source?.metadata) throw unavailable();
     const result = await sessionUpdateMetadata(id, source.metadata, source.metadataVersion, metadata => {
         assertAccountRuntime();
         return handler(metadata);
-    }, 3, assertAccountRuntime, conversationSource);
+    }, 3, assertAccountRuntime, conversationSource, requiredDependencySourceIds);
     assertAccountRuntime();
     const live = storage.getState().sessions[id];
     if (!live) throw unavailable();
@@ -138,7 +143,7 @@ async function linkReservedCandidate(record: ConversationSwitch): Promise<void> 
     await update(record.targetId, metadata => {
         assertReservedCandidateScope(record, metadata);
         return metadata.conversationRootSessionId === record.rootId ? metadata : { ...metadata, conversationRootSessionId: record.rootId };
-    });
+    }, undefined, [record.rootId, record.sourceId]);
 }
 
 /** A lost CAS acknowledgement is not proof that the reservation failed. */
@@ -206,7 +211,7 @@ export async function claimConversationSwitch(record: ConversationSwitch): Promi
                 throw new Error(t('session.agentSwitchPending'));
             }
             return { ...metadata, conversationSwitch: { id: record.requestId, sourceSessionId: record.sourceId, targetSessionId: record.targetId } };
-        });
+        }, undefined, [record.sourceId, record.targetId]);
         await linkReservedCandidate(record);
     } catch (cause) {
         const outcome = await reconcileFailedClaim(record);
@@ -276,7 +281,7 @@ async function repairCommittedMembershipFromFreshRoot(rootId: string, reservatio
             if (metadata.conversationRootSessionId === rootId) return metadata;
             repaired = true;
             return { ...metadata, conversationRootSessionId: rootId };
-        });
+        }, undefined, [rootId, ...(predecessor ? [predecessor] : [])]);
     }
     assertRoot();
     return repaired;
@@ -314,7 +319,7 @@ export async function commitConversationSwitch(record: ConversationSwitch): Prom
             || pending.targetSessionId !== record.targetId) throw changed();
         const { conversationSwitch: _pending, ...rest } = metadata;
         return { ...rest, conversationActiveSessionId: record.targetId };
-    });
+    }, undefined, [record.targetId]);
 }
 
 /** Only the creator may release a claim it knows has never attempted delivery. */

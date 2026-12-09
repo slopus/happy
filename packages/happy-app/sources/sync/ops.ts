@@ -853,6 +853,7 @@ export async function sessionUpdateMetadata(
     maxRetries: number = 3,
     assertCurrent: () => void = () => {},
     conversationSource?: import('@slopus/happy-wire').ConversationSourceGuard,
+    requiredDependencySourceIds?: readonly string[],
 ): Promise<{ version: number; metadata: Metadata }> {
     const sessionEncryption = sync.encryption.getSessionEncryption(sessionId);
     if (!sessionEncryption) {
@@ -867,6 +868,7 @@ export async function sessionUpdateMetadata(
         maxRetries,
         assertCurrent,
         conversationSource,
+        requiredDependencySourceIds,
     );
 }
 
@@ -1245,22 +1247,37 @@ export async function sessionArchive(sessionId: string): Promise<{ success: bool
  * This will remove the session and all its associated data (messages, usage reports, access keys)
  * The session should be inactive/archived before deletion
  */
-export async function sessionDelete(sessionId: string): Promise<{ success: boolean; message?: string }> {
+export async function sessionDelete(sessionId: string): Promise<{
+    success: boolean;
+    message?: string;
+    status?: number;
+    errorCode?: string;
+    dependentSessionIds?: string[];
+}> {
     try {
         const response = await apiSocket.request(`/v1/sessions/${sessionId}`, {
             method: 'DELETE'
         });
         
         if (response.ok) {
-            const result = await response.json();
+            await response.json();
             return { success: true };
         } else if (response.status === 404) {
             return { success: true };
         } else {
-            const error = await response.text();
+            const errorText = await response.text();
+            let parsed: { error?: unknown; dependentSessionIds?: unknown } | null = null;
+            try { parsed = errorText ? JSON.parse(errorText) : null; } catch { parsed = null; }
+            const errorCode = typeof parsed?.error === 'string' ? parsed.error : undefined;
+            const dependentSessionIds = Array.isArray(parsed?.dependentSessionIds)
+                ? parsed.dependentSessionIds.filter((value): value is string => typeof value === 'string')
+                : undefined;
             return {
                 success: false,
-                message: error || 'Failed to delete session'
+                status: response.status,
+                ...(errorCode ? { errorCode } : {}),
+                ...(dependentSessionIds?.length ? { dependentSessionIds } : {}),
+                message: errorCode || errorText || 'Failed to delete session'
             };
         }
     } catch (error) {

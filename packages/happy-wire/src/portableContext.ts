@@ -5,6 +5,12 @@ export const PortableContextBoundarySchema = z.object({
 }).strict();
 export type PortableContextBoundary = z.infer<typeof PortableContextBoundarySchema>;
 
+export const PortableContextAttachmentsRetainedSchema = z.object({
+    snapshotId: z.string().uuid(),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict();
+export type PortableContextAttachmentsRetained = z.infer<typeof PortableContextAttachmentsRetainedSchema>;
+
 /** Sourced historical data, never executable provider tool calls or reasoning. */
 export const PortableContextAttachmentSchema = z.object({
     id: z.string().min(1), sourceSessionId: z.string().min(1), ref: z.string().min(1),

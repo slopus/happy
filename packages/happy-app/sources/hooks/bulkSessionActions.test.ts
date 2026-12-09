@@ -14,9 +14,13 @@ const mocks = vi.hoisted(() => ({
     hydrate: vi.fn(),
     sessionUpdateMetadata: vi.fn(),
     retainDependentHistory: vi.fn(),
+    releaseGroupedDeletePlan: vi.fn(),
 }));
 
-vi.mock('@/sync/retainDependentHistory', () => ({ retainDependentHistory: mocks.retainDependentHistory }));
+vi.mock('@/sync/retainDependentHistory', () => ({
+    retainDependentHistory: mocks.retainDependentHistory,
+    releaseGroupedDeletePlan: mocks.releaseGroupedDeletePlan,
+}));
 
 vi.mock('@/sync/ops', () => ({
     sessionArchive: mocks.sessionArchive,
@@ -67,6 +71,7 @@ describe('bulkSessionActions', () => {
         mocks.sessionArchive.mockResolvedValue({ success: true });
         mocks.sessionDelete.mockResolvedValue({ success: true });
         mocks.retainDependentHistory.mockReset().mockResolvedValue(undefined);
+        mocks.releaseGroupedDeletePlan.mockReset().mockResolvedValue({ kind: 'released', releasedCount: 0 });
     });
 
     const metadata = { path: '/repo', host: 'test', machineId: 'machine' };
@@ -342,6 +347,62 @@ describe('bulkSessionActions', () => {
         await expect(bulkDeleteSessions([root])).rejects.toThrow(t('session.conversationDeletePlanInvalid'));
         expect(mocks.sessionDelete).not.toHaveBeenCalled();
         expect(mocks.sessionUpdateMetadata).not.toHaveBeenCalled();
+    });
+
+    it('orders independent bulk-deleted dependents before their sources so server FK cascades succeed', async () => {
+        const parent = session({ id: 'parent', metadata });
+        const child = session({ id: 'child', metadata: { ...metadata, continuationOfSessionId: 'parent' } });
+        const grandchild = session({ id: 'grandchild', metadata: { ...metadata, continuationOfSessionId: 'child' } });
+
+        await bulkDeleteSessions([parent, grandchild, child]);
+
+        expect(mocks.sessionDelete.mock.calls.map(([id]) => id)).toEqual(['grandchild', 'child', 'parent']);
+    });
+
+    it('releases grouped delete-plan internal edges after committing the plan and before deleting the first segment', async () => {
+        const { root } = sharedChat();
+        await bulkDeleteSessions([root]);
+        expect(mocks.releaseGroupedDeletePlan).toHaveBeenCalledWith('root', ['old', 'current', 'root'], 2);
+        expect(mocks.sessionUpdateMetadata.mock.invocationCallOrder[0]).toBeLessThan(mocks.releaseGroupedDeletePlan.mock.invocationCallOrder[0]);
+        expect(mocks.releaseGroupedDeletePlan.mock.invocationCallOrder[0]).toBeLessThan(mocks.sessionDelete.mock.invocationCallOrder[0]);
+    });
+
+    it('recovers from a bounded 409 dependency-index-stale response during DELETE by re-running preflight', async () => {
+        const single = session({ id: 'solo', metadata });
+        mocks.sessionDelete
+            .mockResolvedValueOnce({ success: false, status: 409, errorCode: 'dependency-index-stale', message: 'dependency-index-stale' })
+            .mockResolvedValueOnce({ success: true });
+
+        await bulkDeleteSessions([single]);
+
+        expect(mocks.retainDependentHistory).toHaveBeenCalledTimes(2);
+        expect(mocks.sessionDelete).toHaveBeenCalledTimes(2);
+        expect(mocks.deleteLocalSession).toHaveBeenCalledExactlyOnceWith('solo');
+    });
+
+    it('stops deletion when grouped delete-plan release reports an unresolved external dependent', async () => {
+        const { root } = sharedChat();
+        mocks.releaseGroupedDeletePlan.mockResolvedValue({
+            kind: 'conflict',
+            errorCode: 'session-has-dependents',
+            dependentSessionIds: ['external'],
+        });
+        await expect(bulkDeleteSessions([root])).rejects.toThrow(t('session.continueDeleteProtectionFailed'));
+        expect(mocks.sessionDelete).not.toHaveBeenCalled();
+    });
+
+    it('deletes an independent dependent batch before committing and releasing the source group delete plan', async () => {
+        const { root } = sharedChat();
+        const child = session({ id: 'child-of-group', metadata: { ...metadata, continuationOfSessionId: 'old' } });
+        mocks.sessions['child-of-group'] = child;
+
+        await bulkDeleteSessions([root, child]);
+
+        expect(mocks.sessionDelete.mock.calls.map(([id]) => id)).toEqual(['child-of-group', 'old', 'current', 'root']);
+        // Child deletion runs BEFORE the source group writes its delete plan or releases internal edges.
+        expect(mocks.sessionDelete.mock.invocationCallOrder[0]).toBeLessThan(mocks.sessionUpdateMetadata.mock.invocationCallOrder[0]);
+        expect(mocks.sessionUpdateMetadata.mock.invocationCallOrder[0]).toBeLessThan(mocks.releaseGroupedDeletePlan.mock.invocationCallOrder[0]);
+        expect(mocks.releaseGroupedDeletePlan.mock.invocationCallOrder[0]).toBeLessThan(mocks.sessionDelete.mock.invocationCallOrder[1]);
     });
 
 });

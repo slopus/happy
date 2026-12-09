@@ -10,7 +10,7 @@ import { logger } from '@/ui/logger'
 import { createScheduledRunTracker } from './scheduledRun';
 import { createDelegationReporter } from '@/daemon/delegation/journal';
 import { delegationLaunchContext } from '@/daemon/delegationLaunchContext';
-import { DelegationRoleSchema, DelegatedTaskSummarySchema } from '@slopus/happy-wire';
+import { DelegationRoleSchema, DelegatedTaskSummarySchema, extractSessionHistoryDependencies } from '@slopus/happy-wire';
 import { projectDelegationSnapshotV1 } from '@/delegation/compatibility';
 import { z } from 'zod';
 import { scheduleJournalDirectory } from '@/daemon/scheduledTasks/journal';
@@ -1244,7 +1244,7 @@ export class ApiSessionClient extends EventEmitter {
         await this.portableContextStore.revoke(boundary);
         this.portableContextBoundary = boundary;
         await this.updateMetadataAndAwait(metadata => {
-            const { portableContext, continuationContext, claudeSessionId, codexThreadId, crossAgentSourceAgent, ...rest } = metadata;
+            const { portableContext, portableContextAttachmentsRetained, continuationContext, claudeSessionId, codexThreadId, crossAgentSourceAgent, ...rest } = metadata;
             return { ...rest, portableContextBoundary: boundary };
         });
         if (this.metadata?.portableContextBoundary?.id !== boundary.id || this.metadata.portableContextBoundary.afterSeq !== boundary.afterSeq || this.metadata.portableContext !== undefined
@@ -1367,7 +1367,12 @@ export class ApiSessionClient extends EventEmitter {
             await backoff(async () => {
                 const updated = this.retainWorkerDelegationMetadata(handler(this.metadata!));
                 if (updated === this.metadata) return;
-                const answer = await this.socket.emitWithAck('update-metadata', { sid: this.sessionId, expectedVersion: this.metadataVersion, metadata: encodeBase64(encrypt(this.encryptionKey, this.encryptionVariant, updated)) });
+                const answer = await this.socket.emitWithAck('update-metadata', {
+                    sid: this.sessionId,
+                    expectedVersion: this.metadataVersion,
+                    metadata: encodeBase64(encrypt(this.encryptionKey, this.encryptionVariant, updated)),
+                    historyDependencies: extractSessionHistoryDependencies(this.sessionId, updated),
+                });
                 if (answer.result === 'success') {
                     // A newer live snapshot may have arrived while this ACK was in flight.
                     this.acceptMetadata(answer.version, answer.metadata);

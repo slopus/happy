@@ -12,7 +12,12 @@ const fenceSelect = { id: true, accountId: true, metadataVersion: true, metadata
  * are re-read under lock. A newly discovered root is never locked out of order:
  * write validation fails closed and serializable retries handle enrollment races.
  * Missing referenced roots remain absent so old receipts can still be recovered. */
-export async function lockConversationRows(tx: Tx, accountId: string, sessionIds: string[]) {
+export async function lockConversationRows(
+    tx: Tx,
+    accountId: string,
+    sessionIds: string[],
+    optionalSessionIds: readonly string[] = [],
+) {
     const requestedIds = new Set(sessionIds);
     const ids = new Set(sessionIds);
     const existingIds = new Set<string>();
@@ -25,14 +30,29 @@ export async function lockConversationRows(tx: Tx, accountId: string, sessionIds
         existingIds.add(id);
         if (session.conversationWriteRootSessionId) ids.add(session.conversationWriteRootSessionId);
     }
+    const extraIds = [...new Set(optionalSessionIds)].filter(id => !existingIds.has(id) && !ids.has(id));
+    if (extraIds.length > 0) {
+        const extraRows = await tx.session.findMany({
+            where: { accountId, id: { in: extraIds } },
+            select: { id: true },
+        });
+        for (const row of extraRows) existingIds.add(row.id);
+    }
     const rows = new Map<string, Prisma.SessionGetPayload<{ select: typeof fenceSelect }>>();
-    for (const id of [...existingIds].sort()) {
-        const [row] = await tx.$queryRaw<Prisma.SessionGetPayload<{ select: typeof fenceSelect }>[]>(Prisma.sql`
+    const lockIds = [...existingIds].sort();
+    if (lockIds.length > 0) {
+        const locked = await tx.$queryRaw<Prisma.SessionGetPayload<{ select: typeof fenceSelect }>[]>(Prisma.sql`
             SELECT "id", "accountId", "metadataVersion", "metadata", "seq", "conversationWriteRootSessionId"
-            FROM "Session" WHERE "id" = ${id} AND "accountId" = ${accountId} FOR UPDATE
+            FROM "Session"
+            WHERE "id" IN (${Prisma.join(lockIds)})
+              AND "accountId" = ${accountId}
+            ORDER BY "id" COLLATE "C" ASC
+            FOR UPDATE
         `);
-        if (!row) throw new ConversationWriteError(404, 'Session not found');
-        rows.set(id, row);
+        for (const row of locked) rows.set(row.id, row);
+    }
+    for (const id of requestedIds) {
+        if (!rows.has(id)) throw new ConversationWriteError(404, 'Session not found');
     }
     return rows;
 }

@@ -5,8 +5,11 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { log } from "@/utils/log";
 import { randomKeyNaked } from "@/utils/randomKeyNaked";
-import { allocateUserSeq } from "@/storage/seq";
+import { allocateUserSeq, allocateUserSeqBatch } from "@/storage/seq";
 import { sessionDelete } from "@/app/session/sessionDelete";
+import { replaceSessionHistoryDependencies, SessionDeleteBlockedError } from "@/app/session/sessionHistoryDependencies";
+import { afterTx, inTx } from "@/storage/inTx";
+import { SessionHistoryDependenciesSchema } from "@slopus/happy-wire";
 
 const sessionSnapshotSelect = {
     id: true,
@@ -196,13 +199,14 @@ export function sessionRoutes(app: Fastify) {
                 tag: z.string(),
                 metadata: z.string(),
                 agentState: z.string().nullish(),
-                dataEncryptionKey: z.string().nullish()
+                dataEncryptionKey: z.string().nullish(),
+                historyDependencies: SessionHistoryDependenciesSchema.optional(),
             })
         },
         preHandler: app.authenticate
     }, async (request, reply) => {
         const userId = request.userId;
-        const { tag, metadata, dataEncryptionKey } = request.body;
+        const { tag, metadata, dataEncryptionKey, historyDependencies } = request.body;
 
         const session = await db.session.findFirst({
             where: {
@@ -214,6 +218,42 @@ export function sessionRoutes(app: Fastify) {
         if (session) {
             log({ module: 'session-create', sessionId: session.id, userId, tag }, `Found existing session: ${session.id} for tag ${tag}`);
             return reply.send({ session: serializeSessionSnapshot(session) });
+        } else if (historyDependencies && historyDependencies.length > 0) {
+            const sourceIds = [...new Set(historyDependencies.map(edge => edge.sourceSessionId))].sort();
+            const created = await inTx(async tx => {
+                // Strictly preserve global lock hierarchy:
+                // Session(id COLLATE "C" ASC) < SessionChangeCounter(accountId) < Account(accountId).
+                const lockedSources = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+                    SELECT "id" FROM "Session"
+                    WHERE "accountId" = ${userId} AND "id" IN (${Prisma.join(sourceIds)})
+                    ORDER BY "id" COLLATE "C" ASC
+                    FOR UPDATE
+                `);
+                const existingSourceIds = new Set(lockedSources.map(row => row.id));
+                const newSession = await tx.session.create({
+                    data: {
+                        accountId: userId,
+                        tag: tag,
+                        metadata: metadata,
+                        dependencyIndexedMetadataVersion: 0,
+                        dataEncryptionKey: dataEncryptionKey ? new Uint8Array(Buffer.from(dataEncryptionKey, 'base64')) : undefined
+                    },
+                    select: sessionSnapshotSelect,
+                });
+                await replaceSessionHistoryDependencies(tx, userId, newSession.id, existingSourceIds, historyDependencies);
+                const [updSeq] = await allocateUserSeqBatch(userId, 1, tx);
+                const updatePayload = buildNewSessionUpdate(newSession, updSeq, randomKeyNaked(12));
+                afterTx(tx, () => {
+                    eventRouter.emitUpdate({
+                        userId,
+                        payload: updatePayload,
+                        recipientFilter: { type: 'user-scoped-only' }
+                    });
+                });
+                return newSession;
+            });
+            log({ module: 'session-create', sessionId: created.id, userId }, `Session created: ${created.id}`);
+            return reply.send({ session: serializeSessionSnapshot(created) });
         } else {
 
             // Resolve seq
@@ -226,6 +266,7 @@ export function sessionRoutes(app: Fastify) {
                     accountId: userId,
                     tag: tag,
                     metadata: metadata,
+                    ...(historyDependencies !== undefined ? { dependencyIndexedMetadataVersion: 0 } : {}),
                     dataEncryptionKey: dataEncryptionKey ? new Uint8Array(Buffer.from(dataEncryptionKey, 'base64')) : undefined
                 },
                 select: sessionSnapshotSelect,
@@ -344,12 +385,25 @@ export function sessionRoutes(app: Fastify) {
         const userId = request.userId;
         const { sessionId } = request.params;
 
-        const deleted = await sessionDelete({ uid: userId }, sessionId);
+        try {
+            const deleted = await sessionDelete({ uid: userId }, sessionId);
 
-        if (!deleted) {
-            return reply.code(404).send({ error: 'Session not found or not owned by user' });
+            if (!deleted) {
+                return reply.code(404).send({ error: 'Session not found or not owned by user' });
+            }
+
+            return reply.send({ success: true });
+        } catch (error) {
+            if (error instanceof SessionDeleteBlockedError) {
+                return reply.code(409).send({
+                    error: error.code,
+                    ...(error.dependentSessionIds.length ? { dependentSessionIds: error.dependentSessionIds } : {}),
+                });
+            }
+            if ((error as { code?: string })?.code === 'P2003') {
+                return reply.code(409).send({ error: 'session-has-dependents' });
+            }
+            throw error;
         }
-
-        return reply.send({ success: true });
     });
 }

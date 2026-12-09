@@ -104,6 +104,11 @@ describe('Api server error handling', () => {
 
             await api.getOrCreateMachine({ machineId: 'machine-1', metadata: testMachineMetadata });
             await api.getOrCreateSession({ tag: 'tag-canary', metadata: { ...testMetadata, machineId: 'machine-1' }, state: null });
+            expect(mockPost).toHaveBeenLastCalledWith(
+                expect.stringContaining('/v1/sessions'),
+                expect.objectContaining({ historyDependencies: [] }),
+                expect.any(Object),
+            );
 
             const events = mockLoggerDebug.mock.calls
                 .filter(([label]) => label === '[SESSION STARTUP]')

@@ -61,6 +61,7 @@ describe('ensureSessionFallbackTitle', () => {
             sid: 'session-1',
             expectedVersion: 1,
             fenceProtocolVersion: 1,
+            historyDependencies: [],
             metadata: 'encrypted:{"path":"/repo","host":"mac","summary":{"text":"First prompt","updatedAt":123}}',
         });
         expect(result.metadata.summary?.text).toBe('First prompt');

@@ -2,7 +2,7 @@ import { registerAntigravityModelCatalogHandler } from '@/agent/acp/antigravityM
 import type { CrossAgentRequest } from '@/continuation/coordinator';
 import type { ConversationSessionLaunchRequest, ConversationSessionCancelRequest, ConversationSessionCancelResult } from '@/daemon/conversationSessionLaunch';
 import { validConversationCodexConfiguration } from '@/daemon/conversationSessionLaunch';
-import { ConversationSubmissionRequestSchema, type ConversationSubmissionRequest, type ConversationSubmissionResponse } from '@slopus/happy-wire';
+import { ConversationSubmissionRequestSchema, extractSessionHistoryDependencies, type ConversationSubmissionRequest, type ConversationSubmissionResponse } from '@slopus/happy-wire';
 import type { NativeToolResultPage } from '@/continuation/recoverToolResult';
 import type { PortableContextExportPage } from '@/continuation/portableContextStore';
 import {
@@ -766,12 +766,21 @@ export class ApiMachineClient {
      * The server must echo exactly the submitted ciphertext at the next version;
      * conflicts, malformed receipts and timeouts never retry a stale mutation. */
     async compareAndSetSessionMetadata(sessionId: string, encryption: { encryptionKey: Uint8Array; encryptionVariant: 'legacy' | 'dataKey' },
-        expectedVersion: number, metadata: Metadata, guard?: { fenceProtocolVersion: 1; conversationSource?: { sessionId: string; seq: number } }): Promise<void> {
+        expectedVersion: number, metadata: Metadata, guard?: { fenceProtocolVersion: 1; conversationSource?: { sessionId: string; seq: number }; requiredDependencySourceIds?: readonly string[] }): Promise<void> {
         if (!this.socket?.connected) throw new Error('Machine relay is disconnected');
         if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || expectedVersion >= Number.MAX_SAFE_INTEGER) throw new Error('Invalid session metadata version');
         const encrypted = encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, metadata));
+        const historyDependencies = extractSessionHistoryDependencies(sessionId, metadata);
         const answer = await this.socket.timeout(10_000).emitWithAck('update-metadata', {
-            sid: sessionId, expectedVersion, metadata: encrypted, ...(guard ?? {}),
+            sid: sessionId,
+            expectedVersion,
+            metadata: encrypted,
+            historyDependencies,
+            ...(guard ? {
+                fenceProtocolVersion: guard.fenceProtocolVersion,
+                ...(guard.conversationSource ? { conversationSource: guard.conversationSource } : {}),
+                ...(guard.requiredDependencySourceIds?.length ? { requiredDependencySourceIds: [...guard.requiredDependencySourceIds] } : {}),
+            } : {}),
         });
         if (!answer || answer.result !== 'success' || answer.version !== expectedVersion + 1 || answer.metadata !== encrypted) {
             throw new Error('Session metadata compare-and-set was not confirmed');

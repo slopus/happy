@@ -311,6 +311,7 @@ export async function attachSessionContinuationContext(targetId: string, sourceI
         assertCurrent();
         if (metadata.portableContextBoundary) throw new Error('portable-context-target-changed');
         return { ...metadata, continuationOfSessionId: sourceId, continuationContext: prepared.context, portableContext: descriptor,
+            portableContextAttachmentsRetained: { snapshotId: descriptor.id, sha256: descriptor.sha256 },
             ...(options?.portableFork ? { portableFork: 1 as const, parentSessionId: sourceId,
                 ...(options.portableFork.forkedFromMessageId ? { forkedFromMessageId: options.portableFork.forkedFromMessageId } : {}) } : {}) };
     });

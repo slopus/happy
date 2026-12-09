@@ -5,6 +5,7 @@ import { allocateUserSeq } from "@/storage/seq";
 import { randomKeyNaked } from "@/utils/randomKeyNaked";
 import { log } from "@/utils/log";
 import { deleteSessionAttachments } from "@/storage/files";
+import { assertSessionDeletionSafe } from "@/app/session/sessionHistoryDependencies";
 
 export async function fenceSessionInteractivePreviews(
     tx: { interactivePreview: { updateMany(input: unknown): Promise<unknown> } },
@@ -43,15 +44,15 @@ export async function fenceSessionInteractivePreviews(
  */
 export async function sessionDelete(ctx: Context, sessionId: string): Promise<boolean> {
     return await inTx(async (tx) => {
-        // Verify session exists and belongs to the user
-        const session = await tx.session.findFirst({
-            where: {
-                id: sessionId,
-                accountId: ctx.uid
-            }
-        });
+        // Lock the target session row before checking SessionChangeCounter and
+        // surviving dependencies so concurrent registrations serialize cleanly.
+        const locked = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM "Session"
+            WHERE "id" = ${sessionId} AND "accountId" = ${ctx.uid}
+            FOR UPDATE
+        `;
 
-        if (!session) {
+        if (locked.length === 0) {
             log({ 
                 module: 'session-delete', 
                 userId: ctx.uid, 
@@ -59,6 +60,8 @@ export async function sessionDelete(ctx: Context, sessionId: string): Promise<bo
             }, `Session not found or not owned by user`);
             return false;
         }
+
+        await assertSessionDeletionSafe(tx, ctx.uid, [sessionId]);
 
         // Delete all related data
         // Note: Order matters to avoid foreign key constraint violations
